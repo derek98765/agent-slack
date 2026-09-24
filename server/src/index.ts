@@ -8,6 +8,7 @@ import { openDb } from './db.ts';
 import { EventBus } from './events.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { ApprovalBroker } from './permissions.ts';
+import { ProfileStore } from './profile.ts';
 import { ensurePm, ensureSeed } from './seed.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
@@ -30,7 +31,8 @@ const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR, approvals });
 turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR, importDir: IMPORT_DIR });
+const profile = new ProfileStore(db, DATA_DIR);
+const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);

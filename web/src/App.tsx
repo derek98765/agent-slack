@@ -7,6 +7,7 @@ import NewAgentModal from './components/NewAgentModal.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Placeholder from './components/Placeholder.tsx';
 import Rail from './components/Rail.tsx';
+import ProfileModal from './components/ProfileModal.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
@@ -37,6 +38,7 @@ export default function App() {
       {panel?.kind === 'import' && <ImportAgentsModal />}
       {panel?.kind === 'addWorkspace' && <AddWorkspaceModal />}
       {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal />}
+      {panel?.kind === 'profile' && <ProfileModal />}
     </div>
   );
 }

@@ -1,9 +1,11 @@
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import type { Agent, MessageBlock } from 'shared';
-import { formatTime, splitRoutingLines, type GroupItem, type MessageGroup } from '../format.ts';
+import type { Agent } from 'shared';
+import { formatTime, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
+import { useStore } from '../store.ts';
+import { UserAvatar } from './Avatar.tsx';
 import ToolCallRow from './ToolCallRow.tsx';
 
 /** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
@@ -23,47 +25,55 @@ export function RoutingLines({ text, memberNames }: { text: string; memberNames:
   );
 }
 
-export function Blocks({ blocks, liveText, memberNames = [] }: { blocks: MessageBlock[]; liveText?: string; memberNames?: string[] }) {
-  const results = new Map(blocks.filter((b) => b.type === 'tool_result').map((b) => [b.toolUseId, b]));
-  return (
-    <>
-      {blocks.map((b, i) => {
-        if (b.type === 'text') return <ReactMarkdown key={i} remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(b.text, memberNames)}</ReactMarkdown>;
-        if (b.type === 'tool_use') return <ToolCallRow key={i} use={b} result={results.get(b.id)} />;
-        return null;
-      })}
-      {liveText !== undefined && (
-        <div>
-          {liveText ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{liveText}</ReactMarkdown> : null}
-          <span className="caret" />
-        </div>
-      )}
-    </>
-  );
+function Markdown({ text, memberNames }: { text: string; memberNames: string[] }) {
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(text, memberNames)}</ReactMarkdown>;
+}
+
+function PartView({ part, memberNames, bubble }: { part: Part; memberNames: string[]; bubble: boolean }) {
+  if (part.kind === 'tool') return <ToolCallRow use={part.use} result={part.result} />;
+  return bubble ? <div className="bubble"><Markdown text={part.text} memberNames={memberNames} /></div> : <Markdown text={part.text} memberNames={memberNames} />;
 }
 
 interface Props { group: MessageGroup; item: GroupItem; first: boolean; agent?: Agent; highlighted: boolean; memberNames?: string[] }
 
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames }: Props) {
+/** One message as rows: agent replies get one bubble per paragraph (tool calls between them); the user's message stays
+ *  one block. Name and time go on the first row of the group, the cost on the last row of the message. */
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [] }: Props) {
+  const profile = useStore((s) => s.profile);
   const mine = group.sender === 'user';
-  const name = mine ? 'You' : agent?.name ?? 'Agent';
-  const avatar = mine ? '🧑‍💻' : agent?.avatar ?? '🤖';
+  const name = mine ? profile.displayName : agent?.name ?? 'Agent';
+  const cost = item.costUsd != null ? <span className="msg-time">${item.costUsd.toFixed(3)}</span> : null;
+  const parts: Part[] = item.kind === 'routing' || mine
+    ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
+    : messageParts(item.blocks, item.liveText);
+  if (!parts.length) return null;
+
   return (
-    <div id={`msg-${item.id}`} className={`msg-row ${first ? '' : 'cont'} ${highlighted ? 'highlight' : ''}`}>
-      {first ? <div className="msg-avatar">{avatar}</div> : <div className="hover-time">{formatTime(item.createdAt)}</div>}
-      <div className="msg-body">
-        {first && (
-          <div className="font-black leading-tight">
-            {name}
-            <span className="msg-time">{formatTime(item.createdAt)}</span>
-            {item.costUsd != null && <span className="msg-time">${item.costUsd.toFixed(3)}</span>}
+    <div id={`msg-${item.id}`} className={highlighted ? 'highlight' : ''}>
+      {parts.map((part, i) => {
+        const head = first && i === 0;
+        const last = i === parts.length - 1;
+        return (
+          <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
+            {head
+              ? (mine ? <UserAvatar profile={profile} /> : <div className="msg-avatar">{agent?.avatar ?? '🤖'}</div>)
+              : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
+            <div className="msg-body">
+              {head && (
+                <div className="font-black leading-tight mb-0.5">
+                  {name}
+                  <span className="msg-time">{formatTime(item.createdAt)}</span>
+                  {last && cost}
+                </div>
+              )}
+              {item.kind === 'routing'
+                ? <RoutingLines text={item.text} memberNames={memberNames} />
+                : <PartView part={part} memberNames={memberNames} bubble={!mine} />}
+              {!head && last && cost}
+            </div>
           </div>
-        )}
-        {!first && item.costUsd != null && <span className="msg-time float-right">${item.costUsd.toFixed(3)}</span>}
-        {item.kind === 'routing'
-          ? <RoutingLines text={item.text} memberNames={memberNames ?? []} />
-          : <Blocks blocks={item.blocks} liveText={item.liveText} memberNames={memberNames} />}
-      </div>
+        );
+      })}
     </div>
   );
 }

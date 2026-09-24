@@ -198,3 +198,23 @@ describe('workspaces', () => {
     useStore.getState().closePanel();
   });
 });
+
+describe('profile', () => {
+  it('profile.changed replaces the profile', () => {
+    useStore.getState().handle({ type: 'profile.changed', profile: { displayName: 'Derek', avatar: 'tpl:fox' } });
+    expect(useStore.getState().profile).toEqual({ displayName: 'Derek', avatar: 'tpl:fox' });
+  });
+
+  it('saveProfile sends the name/template first, then the image, and keeps the last answer', async () => {
+    const calls: [string, string, unknown][] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push([String(url), init?.method ?? 'GET', body]);
+      const avatar = String(url).endsWith('/avatar') ? 'img:1' : 'tpl:initials';
+      return new Response(JSON.stringify({ displayName: 'D', avatar }), { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    await useStore.getState().saveProfile({ displayName: 'D' }, 'data:image/png;base64,AA==');
+    expect(calls.map(([u, m]) => `${m} ${u}`)).toEqual(['PUT /api/profile', 'PUT /api/profile/avatar']);
+    expect(useStore.getState().profile).toEqual({ displayName: 'D', avatar: 'img:1' });
+  });
+});

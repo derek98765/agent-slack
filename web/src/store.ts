@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Approval, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, WorkspaceInfo } from 'shared';
+import type { Approval, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, UserProfile, WorkspaceInfo } from 'shared';
 import { api, type Decision, type LimitsBody } from './api.ts';
 
 export interface LiveTurn {
@@ -7,12 +7,12 @@ export interface LiveTurn {
   conversationId: string;
   agentId: string;
   blocks: MessageBlock[]; // finalized blocks so far
-  liveText: string; // streaming text not yet finalized into a block
+  liveText: string; // streaming text not yet finalized into a block; only its finished paragraphs are shown (format.ts)
 }
 
 export type Panel =
   | { kind: 'new' } | { kind: 'newChannel' } | { kind: 'import' } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | null;
+  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | null;
 
 /** The left rail: Chat is the messaging UI; Task and Activity are placeholders until their stages. */
 export type View = 'chat' | 'task' | 'activity';
@@ -68,6 +68,9 @@ interface State {
   decide: (approvalId: string, decision: Decision) => Promise<void>;
   stopAll: () => Promise<void>;
   updateLimits: (id: string, patch: LimitsBody) => Promise<void>;
+  /** The user's display name and avatar; a placeholder until load() fetches it. */
+  profile: UserProfile;
+  saveProfile: (patch: { displayName?: string; avatar?: string }, imageDataUrl?: string | null) => Promise<void>;
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -82,8 +85,8 @@ export const useStore = create<State>((set, get) => ({
 
   load: async () => {
     await get().loadWorkspaces();
-    const conversations = await api.conversations();
-    set({ conversations });
+    const [conversations, profile] = await Promise.all([api.conversations(), api.profile()]);
+    set({ conversations, profile });
     const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
     if (!get().activeId && first) await get().select(first.id);
   },
@@ -201,6 +204,8 @@ export const useStore = create<State>((set, get) => ({
           if (list.some((a) => a.id === e.approval.id)) return s;
           return { approvals: { ...s.approvals, [cid]: [...list, e.approval] } };
         }
+        case 'profile.changed':
+          return { profile: e.profile };
         case 'approval.resolved': {
           const cid = e.approval.conversationId;
           return { approvals: { ...s.approvals, [cid]: (s.approvals[cid] ?? []).filter((a) => a.id !== e.approval.id) } };
@@ -281,6 +286,14 @@ export const useStore = create<State>((set, get) => ({
     const conv = await api.updateConversation(id, patch);
     set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
     if (patch.branch !== undefined || patch.cwdOverride !== undefined) void get().loadTarget(id);
+  },
+
+  profile: { displayName: 'You', avatar: 'tpl:initials' },
+  // An uploaded image replaces the avatar; the name/template patch goes first so a template pick can't undo the upload.
+  saveProfile: async (patch, imageDataUrl) => {
+    let profile = await api.updateProfile(patch);
+    if (imageDataUrl) profile = await api.uploadAvatar(imageDataUrl);
+    set({ profile });
   },
 
   // Switch to the hit's conversation, flash the message, and dismiss the search.

@@ -17,7 +17,7 @@ describe('groupMessages', () => {
     expect(groups.map((g) => g.items.map((i) => i.id))).toEqual([['u1', 'u2'], ['a1'], ['a2'], ['s1'], ['a3', 'a4']]);
   });
   it('appends the live turn to a trailing group from the same agent, else as its own group', () => {
-    const live = { turnId: 't', conversationId: 'c', agentId: 'A', blocks: [], liveText: 'typing' };
+    const live = { turnId: 't', conversationId: 'c', agentId: 'A', blocks: [], liveText: 'Done.\n\nNext\n' };
     expect(groupMessages([m('a1', 'agent', 'A', 0)], live).at(-1)?.items.map((i) => i.id)).toEqual(['a1', 'live:t']);
     expect(groupMessages([m('u1', 'user', null, 0)], live).map((g) => g.items.length)).toEqual([1, 1]);
   });
@@ -41,10 +41,44 @@ describe('splitRoutingLines', () => {
 describe('groupMessages with several live turns', () => {
   it('appends one live item per running agent', () => {
     const lives = [
-      { turnId: 't1', conversationId: 'c', agentId: 'A', blocks: [], liveText: 'a…' },
-      { turnId: 't2', conversationId: 'c', agentId: 'B', blocks: [], liveText: 'b…' },
+      { turnId: 't1', conversationId: 'c', agentId: 'A', blocks: [], liveText: 'a.\n\nb\n' },
+      { turnId: 't2', conversationId: 'c', agentId: 'B', blocks: [{ type: 'text' as const, text: 'x' }], liveText: '' },
     ];
     const groups = groupMessages([], lives);
-    expect(groups.map((g) => [g.agentId, g.items[0].liveText])).toEqual([['A', 'a…'], ['B', 'b…']]);
+    expect(groups.map((g) => [g.agentId, g.items[0].id])).toEqual([['A', 'live:t1'], ['B', 'live:t2']]);
+  });
+});
+
+describe('live turns with nothing to show yet', () => {
+  it('are left out of the groups (the indicator row stands in for them)', () => {
+    const live = { turnId: 't', conversationId: 'c', agentId: 'A', blocks: [], liveText: 'half a sente' };
+    expect(groupMessages([m('a1', 'agent', 'A', 0)], live).at(-1)?.items.map((i) => i.id)).toEqual(['a1']);
+  });
+});
+
+describe('messageParts', () => {
+  it('splits text blocks into bubbles with tool rows between, and adds only finished live bubbles', async () => {
+    const { messageParts } = await import('../src/format.ts');
+    const blocks = [
+      { type: 'text' as const, text: 'One.\n\nTwo.' },
+      { type: 'tool_use' as const, id: 'u1', name: 'Read', input: {} },
+      { type: 'tool_result' as const, toolUseId: 'u1', content: 'ok', isError: false },
+    ];
+    const parts = messageParts(blocks, 'Three.\n\nFour is still com');
+    expect(parts.map((p) => (p.kind === 'text' ? p.text : `tool:${p.use.name}:${p.result?.content}`))).toEqual(['One.', 'Two.', 'tool:Read:ok']);
+    expect(messageParts(blocks, 'Three.\n\nFour\n').at(-1)).toMatchObject({ kind: 'text', text: 'Three.' });
+    expect(new Set(messageParts(blocks, 'Three.\n\nFour\n').map((p) => p.key)).size).toBe(4);
+  });
+});
+
+describe('livePhase', () => {
+  const turn = (blocks: never[] | Record<string, unknown>[], liveText = '') => ({ turnId: 't', conversationId: 'c', agentId: 'A', blocks: blocks as never, liveText });
+  it('thinking before text, typing while text streams, thinking with the tool name while a tool runs', async () => {
+    const { livePhase } = await import('../src/format.ts');
+    expect(livePhase(turn([]))).toEqual({ phase: 'thinking', tool: null });
+    expect(livePhase(turn([], 'Hel'))).toEqual({ phase: 'typing', tool: null });
+    const use = { type: 'tool_use', id: 'u1', name: 'Bash', input: {} };
+    expect(livePhase(turn([use]))).toEqual({ phase: 'thinking', tool: 'Bash' });
+    expect(livePhase(turn([use, { type: 'tool_result', toolUseId: 'u1', content: '', isError: false }]))).toEqual({ phase: 'thinking', tool: null });
   });
 });

@@ -1,7 +1,37 @@
 import type { Message, MessageBlock, MessageKind, Sender } from 'shared';
+import { liveSegments, splitParagraphs } from './segments.ts';
 import type { LiveTurn } from './store.ts';
 
 export interface GroupItem { id: string; kind: MessageKind; text: string; blocks: MessageBlock[]; createdAt: string; costUsd: number | null; liveText?: string }
+
+type ToolUse = Extract<MessageBlock, { type: 'tool_use' }>;
+type ToolResult = Extract<MessageBlock, { type: 'tool_result' }>;
+
+/** One rendered row of a message: a paragraph bubble or a tool call. */
+export type Part = { kind: 'text'; key: string; text: string } | { kind: 'tool'; key: string; use: ToolUse; result?: ToolResult };
+
+/** A message's rows in order: each text block split into paragraph bubbles, tool calls in between. While a turn is
+ *  live, `liveText` (the text still streaming) contributes only the bubbles that are already finished. */
+export function messageParts(blocks: MessageBlock[], liveText?: string): Part[] {
+  const results = new Map(blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => [b.toolUseId, b]));
+  const parts: Part[] = [];
+  blocks.forEach((b, i) => {
+    if (b.type === 'text') splitParagraphs(b.text).forEach((text, j) => parts.push({ kind: 'text', key: `${i}.${j}`, text }));
+    else if (b.type === 'tool_use') parts.push({ kind: 'tool', key: `${i}`, use: b, result: results.get(b.id) });
+  });
+  if (liveText) liveSegments(liveText).forEach((text, j) => parts.push({ kind: 'text', key: `live.${j}`, text }));
+  return parts;
+}
+
+export interface LivePhase { phase: 'thinking' | 'typing'; tool: string | null }
+
+/** thinking: before any text arrives, and while a tool runs (named). typing: reply text is streaming in. */
+export function livePhase(turn: LiveTurn): LivePhase {
+  const done = new Set(turn.blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => b.toolUseId));
+  const running = turn.blocks.filter((b): b is ToolUse => b.type === 'tool_use' && !done.has(b.id)).at(-1);
+  if (running) return { phase: 'thinking', tool: running.name };
+  return { phase: turn.liveText.trim() ? 'typing' : 'thinking', tool: null };
+}
 
 export type RoutingLine = { to: string; task: string } | { then: true } | { text: string };
 
@@ -29,7 +59,8 @@ export function formatTime(iso: string): string {
 }
 
 /** Slack-style grouping: consecutive messages from one sender within 5 minutes share one avatar/name header.
- *  Every running turn is appended as a live item (joining a trailing group from the same agent when there is one). */
+ *  Every running turn that has something to show (a finished bubble or a tool call) is appended as a live item, joining
+ *  a trailing group from the same agent when there is one. A turn with nothing yet shows only in the indicator rows. */
 export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn = []): MessageGroup[] {
   const groups: MessageGroup[] = [];
   for (const msg of messages) {
@@ -41,6 +72,7 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
     else groups.push({ key: msg.id, sender: msg.sender, agentId: msg.agentId, items: [item] });
   }
   for (const live of Array.isArray(lives) ? lives : [lives]) {
+    if (!messageParts(live.blocks, live.liveText).length) continue;
     const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: new Date().toISOString(), costUsd: null, liveText: live.liveText };
     const last = groups.at(-1);
     if (last && last.sender === 'agent' && last.agentId === live.agentId) last.items.push(item);

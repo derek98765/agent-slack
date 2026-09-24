@@ -15,7 +15,9 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 
 ## Features
 
-- Direct chats with each agent, streaming replies, tool calls as collapsible rows, persisted history that resumes across restarts.
+- Direct chats with each agent, tool calls as collapsible rows, persisted history that resumes across restarts.
+- Agents feel like people typing: a **thinking…** bubble (with the tool name while a tool runs) and a **…** typing bubble sit under the last message, with the avatars of the agents in each state stacked. Replies appear one bubble per paragraph as each paragraph finishes; code blocks, lists and tables stay whole and a heading stays with what follows (`web/src/segments.ts`, same split for live and history).
+- **Your profile** (avatar at the top right): display name (defaults to your Mac username; agents see it in group chats) and an avatar picked from templates or uploaded (cropped to 256px, stored in `data/profile/`).
 - Channels: `@mention` agents to have them reply. Agents mentioned in one message (or assigned in one PM round) run **at the same time**; the mentions in their replies form the next round, which starts once they have all finished. Agents can `@mention` each other; the per-channel "max agent-to-agent turns" cap (default 4) and an optional per-conversation cost cap (both in Details → Limits) keep that bounded.
 - Permissions per agent: *disallowed tools* are blocked, *ask patterns* (default `Bash(rm *)`, `Bash(git push *)`) pause the turn with an approval card (Allow / Always allow / Deny), everything else runs hands-off. "Always allow" saves a rule onto the agent. Rules use Claude Code's `Tool(pattern)` syntax with `*` wildcards.
 - **Stop** in the header aborts the running turn, drops queued replies, and denies pending approvals for that conversation.

@@ -1,14 +1,14 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–9 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–10 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
 - [x] Stage 9: left rail (Chat / Task / Activity), workspaces = local folders, one worktree per branch shared by agents, agents never on main, folder browser, DM folder follows the selected workspace with an override.
-- [ ] Stage 10: thinking / typing bubbles under the last message with stacked avatars, replies revealed live one paragraph per bubble (markdown-aware, one stored message).
+- [x] Stage 10: thinking / typing bubbles under the last message with stacked avatars, replies revealed live one paragraph per bubble (markdown-aware, one stored message).
 - [ ] Stage 11: agent settings (language, reply length, tone), image avatars with colored placeholders, agent form redesign.
 - [ ] Stage 12: task board per workspace (Backlog / In progress / Review / Done; kanban + list toggle; title, description, assignee, priority, optional branch).
-- [ ] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges, display name setting.
+- [ ] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges. (Display name and avatar were done early, with stage 10; still to do: tell agents to address the user as `@Name`.)
 
 ## Later / ideas
 
@@ -18,7 +18,6 @@ Planned next (from the orchestrator design):
 
 
 - [ ] Electron or Tauri wrapper.
-- [ ] User display name setting (currently "You" in the UI and the OS username / `USER_NAME` env in group bundles).
 - [ ] Per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
 - [ ] Rolling summary when a channel catch-up bundle grows past N messages.
 - [ ] Multi-tab freshness: `agents.changed` / `conversations.changed` / `workspaces.changed` WebSocket events (the selected workspace is server-side, so two tabs share it).
@@ -95,3 +94,8 @@ Stage 9
 - [ ] `GET /api/workspaces` shells out to git per workspace on every call; fine for a handful.
 - [ ] Deleting a workspace deletes its channels and history after one confirm; no undo.
 - [ ] The Task and Activity rail items are placeholders until stages 12 and 13.
+
+Stage 10
+- [ ] After an agent's last text block and before `turn.done` the indicator briefly says "thinking…" under a reply that is already fully shown.
+- [ ] A reply's last paragraph appears only when the turn's text block is finalized (no newline after it), so it lands a moment after the rest.
+- [ ] Profile: an uploaded GIF is flattened to a still PNG (the client crops to 256px on a canvas).

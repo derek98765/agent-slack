@@ -104,6 +104,33 @@ export interface AgentSession {
   updatedAt: string;
 }
 
+/** The person using the app. `avatar` is `tpl:<template id>` (see AVATAR_TEMPLATES) or `img:<version>` for an
+ *  uploaded image served at /api/profile/avatar (the version busts the browser cache after a new upload). */
+export interface UserProfile {
+  displayName: string;
+  avatar: string;
+}
+
+/** Built-in avatars the user can pick instead of uploading an image. `initials` draws the first letter of the name. */
+export const AVATAR_TEMPLATES: ReadonlyArray<{ id: string; emoji: string; color: string }> = [
+  { id: 'initials', emoji: '', color: '#1264A3' },
+  { id: 'coder', emoji: '🧑‍💻', color: '#E8F0FB' },
+  { id: 'fox', emoji: '🦊', color: '#FDE7D2' },
+  { id: 'panda', emoji: '🐼', color: '#E9ECEF' },
+  { id: 'octopus', emoji: '🐙', color: '#FBE0EA' },
+  { id: 'owl', emoji: '🦉', color: '#EFE6D8' },
+  { id: 'frog', emoji: '🐸', color: '#DDF3DE' },
+  { id: 'cat', emoji: '🐱', color: '#FFF1C9' },
+  { id: 'rocket', emoji: '🚀', color: '#E3E1FA' },
+  { id: 'cactus', emoji: '🌵', color: '#DDF0E6' },
+  { id: 'coffee', emoji: '☕', color: '#EEE2D6' },
+  { id: 'headphones', emoji: '🎧', color: '#DCEFFA' },
+  { id: 'alien', emoji: '👾', color: '#EADDF7' },
+  { id: 'sun', emoji: '🌞', color: '#FFF4CC' },
+  { id: 'rainbow', emoji: '🌈', color: '#E4F4FF' },
+  { id: 'wave', emoji: '🌊', color: '#D9EEF7' },
+];
+
 export interface SearchHit { message: Message; conversationTitle: string }
 
 // A tool call waiting for (or answered by) the user. 'always' also saved a rule into the agent's alwaysAllow.
@@ -131,4 +158,5 @@ export type ServerEvent =
   | { type: 'turn.error'; turnId: string; conversationId: string; error: string }
   | { type: 'conversation.cleared'; conversationId: string }
   | { type: 'approval.requested'; approval: Approval }
-  | { type: 'approval.resolved'; approval: Approval };
+  | { type: 'approval.resolved'; approval: Approval }
+  | { type: 'profile.changed'; profile: UserProfile };

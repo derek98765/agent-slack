@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { groupMessages } from '../format.ts';
+import { groupMessages, livePhase, messageParts } from '../format.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import Composer from './Composer.tsx';
+import LiveIndicators from './LiveIndicators.tsx';
 import MessageRow from './MessageRow.tsx';
 
 /** Replaces the home folder with ~ so paths fit the header. */
@@ -20,7 +21,8 @@ export default function MessagePane() {
   const list = activeId ? messages[activeId] ?? [] : [];
   const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
   const live = lives.length > 0;
-  const liveKey = lives.map((t) => `${t.turnId}:${t.blocks.length}:${t.liveText.length}`).join('|');
+  // Changes only when something visible changes: a bubble finished, a tool started or ended, or the state flipped.
+  const liveKey = lives.map((t) => { const p = livePhase(t); return `${t.turnId}:${messageParts(t.blocks, t.liveText).length}:${p.phase}:${p.tool}`; }).join('|');
   const pending = activeId ? approvals[activeId] ?? [] : [];
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -103,6 +105,7 @@ export default function MessagePane() {
             ))
           ),
         )}
+        <LiveIndicators lives={lives} agentById={agentById} />
         {pending.map((a) => <ApprovalCard key={a.id} approval={a} agent={agentById.get(a.agentId)} />)}
         <div ref={bottom} />
       </div>

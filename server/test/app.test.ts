@@ -12,6 +12,7 @@ import { isLocalOrigin } from '../src/origin.ts';
 import { readMemory } from '../src/memory.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import { ensurePm } from '../src/seed.ts';
+import { ProfileStore } from '../src/profile.ts';
 import { tempRepo } from './helpers.ts';
 import type { ServerEvent } from 'shared';
 
@@ -38,7 +39,8 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const importDir = join(dataDir, 'claude-agents');
   mkdirSync(importDir);
-  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir });
+  const profile = new ProfileStore(db, dataDir, () => 'derek');
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { db, bus, events, agent, conv, ws, app, turns, orchestrator, approvals, dataDir, importDir, call };
@@ -559,5 +561,63 @@ describe('REST', () => {
     expect(hits[0]).toMatchObject({ conversationTitle: 'Bot', message: { text: 'deploy the "widget" service' } });
     expect((await call('GET', '/api/search?q=%22*%22')).status).toBe(200);
     expect(await (await call('GET', '/api/search?q=')).json()).toEqual([]);
+  });
+});
+
+describe('profile', () => {
+  const PNG = 'data:image/png;base64,' + Buffer.from('\x89PNG fake').toString('base64');
+
+  it('defaults to the OS name and initials, and renames with a profile.changed event', async () => {
+    const { call, events } = setup();
+    expect(await (await call('GET', '/api/profile')).json()).toEqual({ displayName: 'derek', avatar: 'tpl:initials' });
+    const res = await call('PUT', '/api/profile', { displayName: '  Derek   Fung ', avatar: 'tpl:fox' });
+    expect(await res.json()).toEqual({ displayName: 'Derek Fung', avatar: 'tpl:fox' });
+    expect(events.at(-1)).toEqual({ type: 'profile.changed', profile: { displayName: 'Derek Fung', avatar: 'tpl:fox' } });
+    // Blank resets to the default name.
+    expect((await (await call('PUT', '/api/profile', { displayName: ' ' })).json()).displayName).toBe('derek');
+  });
+
+  it('rejects bad names and unknown templates', async () => {
+    const { call } = setup();
+    expect((await call('PUT', '/api/profile', { displayName: 'x'.repeat(41) })).status).toBe(400);
+    expect((await call('PUT', '/api/profile', { displayName: '@me' })).status).toBe(400);
+    expect((await call('PUT', '/api/profile', { avatar: 'tpl:nope' })).status).toBe(400);
+    expect((await call('PUT', '/api/profile', { avatar: 'img:1' })).status).toBe(400);
+  });
+
+  it('stores an uploaded image, serves it, and drops it when a template is picked', async () => {
+    const { call, app } = setup();
+    expect((await app.request('/api/profile/avatar')).status).toBe(404);
+    const up = await (await call('PUT', '/api/profile/avatar', { dataUrl: PNG })).json();
+    expect(up.avatar).toMatch(/^img:\d+$/);
+    const img = await app.request('/api/profile/avatar');
+    expect(img.status).toBe(200);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(Buffer.from(await img.arrayBuffer()).toString()).toBe('\x89PNG fake');
+    await call('PUT', '/api/profile', { avatar: 'tpl:owl' });
+    expect((await app.request('/api/profile/avatar')).status).toBe(404);
+  });
+
+  it('refuses non-image or oversized uploads', async () => {
+    const { call } = setup();
+    expect((await call('PUT', '/api/profile/avatar', { dataUrl: 'data:text/plain;base64,aGk=' })).status).toBe(400);
+    expect((await call('PUT', '/api/profile/avatar', { dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' })).status).toBe(400);
+    expect((await call('PUT', '/api/profile/avatar', { dataUrl: 'not a url' })).status).toBe(400);
+    const big = 'data:image/png;base64,' + Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64');
+    expect((await call('PUT', '/api/profile/avatar', { dataUrl: big })).status).toBe(400);
+  });
+
+  it('group bundles use the display name once it is set', async () => {
+    const seen: string[] = [];
+    const { call, db, ws } = setup(async (i) => {
+      seen.push(i.prompt);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
+    });
+    const other = db.createAgent({ name: 'QA' });
+    const ch = await (await call('POST', '/api/conversations', { title: 'team', memberIds: [db.listAgents()[0].id, other.id], workspaceId: ws.id })).json();
+    await call('PUT', '/api/profile', { displayName: 'Captain' });
+    await call('POST', `/api/conversations/${ch.id}/messages`, { text: 'hi @QA' });
+    await flush(); await flush();
+    expect(seen.join('\n')).toContain('[Captain]: hi @QA');
   });
 });

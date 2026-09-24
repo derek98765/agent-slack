@@ -11,6 +11,7 @@ import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
+import type { ProfileStore } from './profile.ts';
 import { isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 
 export interface AppDeps {
@@ -22,6 +23,7 @@ export interface AppDeps {
   dataDir: string;
   /** Where Claude Code subagent files are read from for import (normally ~/.claude/agents). */
   importDir: string;
+  profile: ProfileStore;
 }
 
 type AgentBody = {
@@ -71,7 +73,7 @@ function parseBranch(v: unknown, repoPath: string | null): { error: string } | {
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, importDir }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, importDir, profile }: AppDeps): Hono {
   const app = new Hono();
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -364,6 +366,26 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir }
       db.setSetting('selected_workspace_id', id as string | null);
     }
     return c.json({ selectedWorkspaceId: turns.workspaces.selected()?.id ?? null });
+  });
+
+  // ---- the user's display name and avatar
+  app.get('/api/profile', (c) => c.json(profile.get()));
+  app.put('/api/profile', async (c) => {
+    const r = profile.update((await c.req.json().catch(() => ({}))) as { displayName?: unknown; avatar?: unknown });
+    if ('error' in r) return c.json({ error: r.error }, 400);
+    bus.emit({ type: 'profile.changed', profile: r.profile });
+    return c.json(r.profile);
+  });
+  app.put('/api/profile/avatar', async (c) => {
+    const r = profile.saveImage(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
+    if ('error' in r) return c.json({ error: r.error }, 400);
+    bus.emit({ type: 'profile.changed', profile: r.profile });
+    return c.json(r.profile);
+  });
+  app.get('/api/profile/avatar', (c) => {
+    const img = profile.image();
+    if (!img) return c.json({ error: 'no avatar image' }, 404);
+    return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000' });
   });
 
   // ---- folder browser (local app: the user's own disk)
