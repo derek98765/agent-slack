@@ -21,4 +21,11 @@ describe('store events', () => {
     useStore.getState().resetLive();
     expect(useStore.getState().liveTurns).toEqual({});
   });
+
+  it('panel state opens and closes', () => {
+    useStore.getState().openPanel({ kind: 'edit', agentId: 'a1' });
+    expect(useStore.getState().panel).toEqual({ kind: 'edit', agentId: 'a1' });
+    useStore.getState().closePanel();
+    expect(useStore.getState().panel).toBeNull();
+  });
 });

@@ -10,6 +10,8 @@ export interface LiveTurn {
   liveText: string; // streaming text not yet finalized into a block
 }
 
+export type Panel = { kind: 'new' } | { kind: 'edit'; agentId: string } | null;
+
 interface State {
   conversations: ConversationWithMembers[];
   activeId: string | null;
@@ -21,6 +23,10 @@ interface State {
   send: (text: string) => Promise<void>;
   handle: (e: ServerEvent) => void;
   resetLive: () => void;
+  panel: Panel;
+  openPanel: (p: Panel) => void;
+  closePanel: () => void;
+  refresh: () => Promise<void>;
 }
 
 export const useStore = create<State>((set, get) => ({
@@ -92,6 +98,20 @@ export const useStore = create<State>((set, get) => ({
 
   // After a reconnect, any turn we were watching may have finished or died while we were away.
   resetLive: () => set({ liveTurns: {} }),
+
+  panel: null,
+  openPanel: (panel) => set({ panel }),
+  closePanel: () => set({ panel: null }),
+
+  // Reload the conversation list after an agent is created/edited/deleted; keep the selection if it still exists.
+  refresh: async () => {
+    const conversations = await api.conversations();
+    const activeId = get().activeId;
+    set({ conversations });
+    if (activeId && conversations.some((c) => c.id === activeId)) return;
+    if (conversations[0]) await get().select(conversations[0].id);
+    else set({ activeId: null });
+  },
 }));
 
 function findTurn(turns: Record<string, LiveTurn>, turnId: string): LiveTurn | undefined {

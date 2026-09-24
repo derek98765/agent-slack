@@ -1,11 +1,23 @@
-import type { ConversationWithMembers, Message } from 'shared';
+import type { Agent, ConversationWithMembers, Message } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
   return res.json() as Promise<T>;
 }
 
+export interface AgentBody {
+  name?: string; avatar?: string; persona?: string; model?: string | null; workingDir?: string;
+  askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
+}
+const post = (url: string, method: string, body?: unknown) =>
+  fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+
 export const api = {
+  createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
+  updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
+  deleteAgent: async (id: string) => { const r = await post(`/api/agents/${id}`, 'DELETE'); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); },
+  getMemory: (id: string) => fetch(`/api/agents/${id}/memory`).then((r) => json<{ text: string }>(r)),
+  putMemory: (id: string, text: string) => post(`/api/agents/${id}/memory`, 'PUT', { text }).then((r) => json<{ text: string }>(r)),
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string) =>

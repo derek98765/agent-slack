@@ -1,10 +1,13 @@
 import { useStore } from '../store.ts';
 
 export default function Sidebar() {
-  const { conversations, activeId, select, liveTurns } = useStore();
+  const { conversations, activeId, select, liveTurns, openPanel } = useStore();
   return (
     <aside className="w-64 border-r border-neutral-200 bg-white flex flex-col">
-      <div className="px-4 py-3 font-semibold border-b border-neutral-200">Agents</div>
+      <div className="px-4 py-3 font-semibold border-b border-neutral-200 flex items-center justify-between">
+        <span>Agents</span>
+        <button onClick={() => openPanel({ kind: 'new' })} className="text-sm font-normal text-blue-600 hover:underline">+ New agent</button>
+      </div>
       <ul className="flex-1 overflow-y-auto">
         {conversations.map((c) => (
           <li key={c.id}>
