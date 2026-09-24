@@ -436,6 +436,7 @@ describe('REST', () => {
     expect(pm.disallowedTools).toContain('Bash');
     expect(ensurePm(db, dataDir).id).toBe('pm');
     expect(db.listAgents().filter((x) => x.id === 'pm')).toHaveLength(1);
+    expect(db.conversationsForAgent('pm').filter((c) => c.kind === 'direct')).toHaveLength(1);
     expect((await call('DELETE', '/api/agents/pm')).status).toBe(400);
     expect(db.getAgent('pm')).not.toBeNull();
     const edited = await call('PUT', '/api/agents/pm', { description: '  Routes   work  ', persona: 'terse' });

@@ -27,10 +27,18 @@ export function ensureSeed(db: Db, dataDir: string): void {
   db.addMember(conv.id, agent.id);
 }
 
-/** Recreates the PM whenever its AGENT.md is missing (fresh install, or someone removed the file). */
+/** Recreates the PM whenever its AGENT.md is missing (fresh install, or someone removed the file), and makes sure it has
+ *  a direct chat so its persona and model can be edited from Details like any other agent. */
 export function ensurePm(db: Db, dataDir: string): Agent {
-  const existing = db.getAgent(PM_ID);
-  if (existing) return existing;
+  const agent = db.getAgent(PM_ID) ?? createPm(db, dataDir);
+  if (!db.conversationsForAgent(PM_ID).some((c) => c.kind === 'direct')) {
+    const conv = db.createConversation({ kind: 'direct', title: agent.name });
+    db.addMember(conv.id, PM_ID);
+  }
+  return agent;
+}
+
+function createPm(db: Db, dataDir: string): Agent {
   const ts = new Date().toISOString();
   const pm: Agent = {
     id: PM_ID, name: 'PM', slug: slugify('PM'), avatar: '📋',
