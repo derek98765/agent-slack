@@ -1,14 +1,16 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationWithMembers,
   Message, MessageBlock, Sender,
 } from 'shared';
+import { AgentStore, migrateAgentsTable, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 
-export type NewAgent = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>> & {
-  name: string;
-  workingDir: string;
-};
+export { slugify };
+export type { NewAgent };
 
 export interface NewMessage {
   conversationId: string;
@@ -19,13 +21,8 @@ export interface NewMessage {
   costUsd?: number | null;
 }
 
+// Agents are not here: they are files (see agents.ts). Everything that is history or wiring stays in SQLite.
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS agents (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL, avatar TEXT NOT NULL,
-  persona TEXT NOT NULL, model TEXT, working_dir TEXT NOT NULL, isolation TEXT NOT NULL,
-  repo_path TEXT, branch TEXT, disallowed_tools TEXT NOT NULL, ask_patterns TEXT NOT NULL,
-  always_allow TEXT NOT NULL, max_budget_usd REAL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS conversations (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
   max_agent_turns INTEGER NOT NULL DEFAULT 4, max_cost_usd REAL, created_at TEXT NOT NULL
@@ -60,15 +57,7 @@ CREATE TABLE IF NOT EXISTS approvals (
 `;
 
 const now = () => new Date().toISOString();
-export const slugify = (s: string) =>
-  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
 
-type AgentRow = {
-  id: string; name: string; slug: string; avatar: string; persona: string; model: string | null;
-  working_dir: string; isolation: 'dir' | 'worktree'; repo_path: string | null; branch: string | null;
-  disallowed_tools: string; ask_patterns: string; always_allow: string; max_budget_usd: number | null;
-  created_at: string; updated_at: string;
-};
 type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; created_at: string;
@@ -86,13 +75,6 @@ type ApprovalRow = {
   status: ApprovalStatus; created_at: string; resolved_at: string | null;
 };
 
-const agentFromRow = (r: AgentRow): Agent => ({
-  id: r.id, name: r.name, slug: r.slug, avatar: r.avatar, persona: r.persona, model: r.model,
-  workingDir: r.working_dir, isolation: r.isolation, repoPath: r.repo_path, branch: r.branch,
-  disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
-  alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd,
-  createdAt: r.created_at, updatedAt: r.updated_at,
-});
 const conversationFromRow = (r: ConversationRow): Conversation => ({
   id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
   maxCostUsd: r.max_cost_usd, createdAt: r.created_at,
@@ -110,53 +92,23 @@ const approvalFromRow = (r: ApprovalRow): Approval => ({
   input: JSON.parse(r.input), status: r.status, createdAt: r.created_at, resolvedAt: r.resolved_at,
 });
 
+/** The data layer: SQLite for conversations, messages, sessions and approvals; AGENT.md files for agents. */
 export class Db {
-  constructor(private readonly sql: Database.Database) {
+  constructor(readonly sql: Database.Database, readonly agents: AgentStore) {
     sql.pragma('journal_mode = WAL');
     sql.exec(SCHEMA);
   }
 
   close() { this.sql.close(); }
 
-  // ---- agents
-  createAgent(input: NewAgent): Agent {
-    const id = randomUUID();
-    const ts = now();
-    this.sql.prepare(`INSERT INTO agents VALUES (@id,@name,@slug,@avatar,@persona,@model,@working_dir,
-      @isolation,@repo_path,@branch,@disallowed_tools,@ask_patterns,@always_allow,@max_budget_usd,@created_at,@updated_at)`)
-      .run({
-        id, name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '🤖',
-        persona: input.persona ?? '', model: input.model ?? null, working_dir: input.workingDir,
-        isolation: input.isolation ?? 'dir', repo_path: input.repoPath ?? null, branch: input.branch ?? null,
-        disallowed_tools: JSON.stringify(input.disallowedTools ?? []),
-        ask_patterns: JSON.stringify(input.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']),
-        always_allow: JSON.stringify(input.alwaysAllow ?? []),
-        max_budget_usd: input.maxBudgetUsd ?? null, created_at: ts, updated_at: ts,
-      });
-    return this.getAgent(id)!;
-  }
-  getAgent(id: string): Agent | null {
-    const r = this.sql.prepare('SELECT * FROM agents WHERE id = ?').get(id) as AgentRow | undefined;
-    return r ? agentFromRow(r) : null;
-  }
-  listAgents(): Agent[] {
-    return (this.sql.prepare('SELECT * FROM agents ORDER BY created_at').all() as AgentRow[]).map(agentFromRow);
-  }
-  updateAgent(id: string, patch: Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>>): Agent | null {
-    const cur = this.getAgent(id);
-    if (!cur) return null;
-    const next = { ...cur, ...patch, slug: patch.name ? slugify(patch.name) : cur.slug, updatedAt: now() };
-    this.sql.prepare(`UPDATE agents SET name=@name, slug=@slug, avatar=@avatar, persona=@persona, model=@model,
-      working_dir=@working_dir, isolation=@isolation, repo_path=@repo_path, branch=@branch,
-      disallowed_tools=@disallowed_tools, ask_patterns=@ask_patterns, always_allow=@always_allow,
-      max_budget_usd=@max_budget_usd, updated_at=@updated_at WHERE id=@id`).run({
-      id, name: next.name, slug: next.slug, avatar: next.avatar, persona: next.persona, model: next.model,
-      working_dir: next.workingDir, isolation: next.isolation, repo_path: next.repoPath, branch: next.branch,
-      disallowed_tools: JSON.stringify(next.disallowedTools), ask_patterns: JSON.stringify(next.askPatterns),
-      always_allow: JSON.stringify(next.alwaysAllow), max_budget_usd: next.maxBudgetUsd, updated_at: next.updatedAt,
-    });
-    return this.getAgent(id);
-  }
+  /** Moves a pre-stage-6 `agents` table into files. Safe to call on every boot. */
+  migrateLegacyAgents(): number { return migrateAgentsTable(this.sql, this.agents); }
+
+  // ---- agents (files; see agents.ts)
+  createAgent(input: NewAgent): Agent { return this.agents.create(input); }
+  getAgent(id: string): Agent | null { return this.agents.get(id); }
+  listAgents(): Agent[] { return this.agents.list(); }
+  updateAgent(id: string, patch: AgentPatch): Agent | null { return this.agents.update(id, patch); }
   /** Direct chats are titled after their single member; keep them in sync on rename. */
   renameDirectConversations(agentId: string, title: string): void {
     for (const conv of this.conversationsForAgent(agentId)) {
@@ -169,7 +121,7 @@ export class Db {
     const ids = (this.sql.prepare('SELECT conversation_id AS id FROM conversation_members WHERE agent_id = ?').all(agentId) as { id: string }[]).map((r) => r.id);
     return ids.map((id) => this.getConversation(id)).filter((c): c is ConversationWithMembers => c !== null);
   }
-  /** Removes the agent, its memberships, and every conversation it was the sole member of (with messages and sessions). */
+  /** Removes the agent file, its memberships, and every conversation it was the sole member of (with messages and sessions). */
   deleteAgent(id: string): void {
     const tx = this.sql.transaction(() => {
       for (const conv of this.conversationsForAgent(id)) {
@@ -178,9 +130,9 @@ export class Db {
       this.sql.prepare('DELETE FROM conversation_members WHERE agent_id = ?').run(id);
       this.sql.prepare('DELETE FROM agent_sessions WHERE agent_id = ?').run(id);
       this.sql.prepare('DELETE FROM approvals WHERE agent_id = ?').run(id);
-      this.sql.prepare('DELETE FROM agents WHERE id = ?').run(id);
     });
     tx();
+    this.agents.delete(id);
   }
 
   // ---- conversations
@@ -193,10 +145,11 @@ export class Db {
   addMember(conversationId: string, agentId: string): void {
     this.sql.prepare('INSERT OR IGNORE INTO conversation_members VALUES (?, ?)').run(conversationId, agentId);
   }
+  /** Members whose AGENT.md still exists, in creation order. A membership pointing at a missing file is simply skipped. */
   private members(conversationId: string): Agent[] {
-    return (this.sql.prepare(
-      'SELECT a.* FROM agents a JOIN conversation_members m ON m.agent_id = a.id WHERE m.conversation_id = ? ORDER BY a.created_at',
-    ).all(conversationId) as AgentRow[]).map(agentFromRow);
+    const ids = (this.sql.prepare('SELECT agent_id AS id FROM conversation_members WHERE conversation_id = ?').all(conversationId) as { id: string }[]);
+    return ids.map((r) => this.agents.get(r.id)).filter((a): a is Agent => a !== null)
+      .sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.name.localeCompare(y.name));
   }
   getConversation(id: string): ConversationWithMembers | null {
     const r = this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow | undefined;
@@ -307,6 +260,7 @@ export class Db {
   }
 }
 
-export function openDb(path: string): Db {
-  return new Db(new Database(path));
+/** `agentsDir` is where AGENT.md files live (data/agents). Omitted → a throwaway temp folder, for tests. */
+export function openDb(path: string, agentsDir?: string): Db {
+  return new Db(new Database(path), new AgentStore(agentsDir ?? mkdtempSync(join(tmpdir(), 'agents-'))));
 }

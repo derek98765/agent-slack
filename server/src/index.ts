@@ -15,7 +15,9 @@ const PORT = Number(process.env.PORT ?? 3001);
 const DATA_DIR = resolve(process.env.DATA_DIR ?? join(import.meta.dirname, '..', '..', 'data'));
 mkdirSync(DATA_DIR, { recursive: true });
 
-const db = openDb(join(DATA_DIR, 'app.db'));
+const db = openDb(join(DATA_DIR, 'app.db'), join(DATA_DIR, 'agents'));
+const migrated = db.migrateLegacyAgents();
+if (migrated) console.log(`moved ${migrated} agent(s) from the database into ${join(DATA_DIR, 'agents')}`);
 ensureSeed(db, DATA_DIR);
 const bus = new EventBus();
 const approvals = new ApprovalBroker({ db, bus });

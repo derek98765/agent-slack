@@ -1,0 +1,157 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type Database from 'better-sqlite3';
+import YAML from 'yaml';
+import type { Agent } from 'shared';
+
+/** An agent is a file: data/agents/<id>/AGENT.md with YAML frontmatter for the settings and the persona as the body. */
+export const AGENT_FILE = 'AGENT.md';
+
+export type NewAgent = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>> & { name: string; workingDir: string };
+export type AgentPatch = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>>;
+
+export const DEFAULT_ASK_PATTERNS = ['Bash(rm *)', 'Bash(git push *)'];
+const now = () => new Date().toISOString();
+
+export const slugify = (s: string) =>
+  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+
+function splitFrontmatter(text: string): { front: string; body: string } {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text);
+  if (!m) throw new Error('missing YAML frontmatter (--- ... ---)');
+  return { front: m[1], body: m[2] };
+}
+
+const strList = (v: unknown, fallback: string[]): string[] => {
+  if (v === undefined || v === null) return fallback;
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v;
+  if (typeof v === 'string') return v.split(',').map((s) => s.trim()).filter(Boolean);
+  throw new Error('expected a list of strings');
+};
+const optStr = (v: unknown): string | null => (v === undefined || v === null || v === '' ? null : String(v));
+
+/** Parses one AGENT.md. Throws with a readable message when the file can't be an agent. */
+export function parseAgentFile(id: string, text: string): Agent {
+  const { front, body } = splitFrontmatter(text);
+  const f = (YAML.parse(front) ?? {}) as Record<string, unknown>;
+  if (typeof f.name !== 'string' || !f.name.trim()) throw new Error('frontmatter needs a name');
+  if (typeof f.workingDir !== 'string' || !f.workingDir) throw new Error('frontmatter needs a workingDir');
+  const isolation = f.isolation === 'worktree' ? 'worktree' : 'dir';
+  const budget = f.maxBudgetUsd;
+  if (budget !== undefined && budget !== null && typeof budget !== 'number') throw new Error('maxBudgetUsd must be a number');
+  const created = optStr(f.createdAt) ?? now();
+  return {
+    id,
+    name: f.name.trim(),
+    slug: slugify(f.name),
+    avatar: optStr(f.avatar) ?? '🤖',
+    persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
+    model: optStr(f.model),
+    workingDir: f.workingDir,
+    isolation,
+    repoPath: optStr(f.repoPath),
+    branch: optStr(f.branch),
+    disallowedTools: strList(f.disallowedTools, []),
+    askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
+    alwaysAllow: strList(f.alwaysAllow, []),
+    maxBudgetUsd: budget === undefined ? null : (budget as number | null),
+    createdAt: created,
+    updatedAt: optStr(f.updatedAt) ?? created,
+  };
+}
+
+export function serializeAgent(a: Agent): string {
+  const front = {
+    name: a.name, avatar: a.avatar, model: a.model, workingDir: a.workingDir, isolation: a.isolation,
+    repoPath: a.repoPath, branch: a.branch, askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
+    alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
+  };
+  return `---\n${YAML.stringify(front)}---\n${a.persona}${a.persona ? '\n' : ''}`;
+}
+
+export class AgentStore {
+  constructor(readonly dir: string) {
+    mkdirSync(dir, { recursive: true });
+  }
+
+  path(id: string): string { return join(this.dir, id, AGENT_FILE); }
+
+  create(input: NewAgent): Agent {
+    const ts = now();
+    const agent: Agent = {
+      id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '🤖',
+      persona: input.persona ?? '', model: input.model ?? null, workingDir: input.workingDir,
+      isolation: input.isolation ?? 'dir', repoPath: input.repoPath ?? null, branch: input.branch ?? null,
+      disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
+      alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
+    };
+    this.put(agent);
+    return agent;
+  }
+
+  /** Writes the file as given (id and timestamps included). Used by create/update and by the migration. */
+  put(agent: Agent): void {
+    mkdirSync(join(this.dir, agent.id), { recursive: true });
+    writeFileSync(this.path(agent.id), serializeAgent(agent));
+  }
+
+  /** Always reads the disk, so edits made outside the app count on the next call. A broken file reads as no agent. */
+  get(id: string): Agent | null {
+    const p = this.path(id);
+    if (!existsSync(p)) return null;
+    try { return parseAgentFile(id, readFileSync(p, 'utf8')); }
+    catch (e) { console.error(`skipping ${p}: ${e instanceof Error ? e.message : String(e)}`); return null; }
+  }
+
+  list(): Agent[] {
+    const out: Agent[] = [];
+    for (const entry of readdirSync(this.dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const a = this.get(entry.name);
+      if (a) out.push(a);
+    }
+    return out.sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.name.localeCompare(y.name));
+  }
+
+  /** Read-modify-write of only the given keys, so two writers touching different fields don't clobber each other. */
+  update(id: string, patch: AgentPatch): Agent | null {
+    const cur = this.get(id);
+    if (!cur) return null;
+    const next: Agent = { ...cur, updatedAt: now() };
+    for (const [k, v] of Object.entries(patch)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
+    next.slug = slugify(next.name);
+    this.put(next);
+    return next;
+  }
+
+  /** Removes AGENT.md only; MEMORY.md and anything else in the folder stay on disk. */
+  delete(id: string): void {
+    const p = this.path(id);
+    if (existsSync(p)) unlinkSync(p);
+  }
+}
+
+/** One-time move of the pre-stage-6 `agents` table into files. Rows whose file already exists are left alone. Returns rows written. */
+export function migrateAgentsTable(sql: Database.Database, store: AgentStore): number {
+  const has = sql.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agents'").get();
+  if (!has) return 0;
+  type Row = {
+    id: string; name: string; avatar: string; persona: string; model: string | null; working_dir: string;
+    isolation: 'dir' | 'worktree'; repo_path: string | null; branch: string | null; disallowed_tools: string;
+    ask_patterns: string; always_allow: string; max_budget_usd: number | null; created_at: string; updated_at: string;
+  };
+  let written = 0;
+  for (const r of sql.prepare('SELECT * FROM agents').all() as Row[]) {
+    if (existsSync(store.path(r.id))) continue;
+    store.put({
+      id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, persona: r.persona, model: r.model,
+      workingDir: r.working_dir, isolation: r.isolation, repoPath: r.repo_path, branch: r.branch,
+      disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
+      alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd, createdAt: r.created_at, updatedAt: r.updated_at,
+    });
+    written += 1;
+  }
+  sql.exec('DROP TABLE agents');
+  return written;
+}
