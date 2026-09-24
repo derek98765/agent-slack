@@ -65,6 +65,20 @@ export interface AgentSession {
 
 export interface SearchHit { message: Message; conversationTitle: string }
 
+// A tool call waiting for (or answered by) the user. 'always' also saved a rule into the agent's alwaysAllow.
+export type ApprovalStatus = 'pending' | 'allowed' | 'always' | 'denied';
+
+export interface Approval {
+  id: string;
+  conversationId: string;
+  agentId: string;
+  toolName: string;
+  input: unknown;
+  status: ApprovalStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
 // Events broadcast from server to UI over WebSocket.
 export type ServerEvent =
   | { type: 'message.created'; message: Message }
@@ -73,4 +87,6 @@ export type ServerEvent =
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
   | { type: 'turn.done'; turnId: string; message: Message }
   | { type: 'turn.error'; turnId: string; conversationId: string; error: string }
-  | { type: 'conversation.cleared'; conversationId: string };
+  | { type: 'conversation.cleared'; conversationId: string }
+  | { type: 'approval.requested'; approval: Approval }
+  | { type: 'approval.resolved'; approval: Approval };

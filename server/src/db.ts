@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import type {
-  Agent, AgentSession, Conversation, ConversationKind, ConversationWithMembers,
+  Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationWithMembers,
   Message, MessageBlock, Sender,
 } from 'shared';
 
@@ -81,6 +81,10 @@ type SessionRow = {
   conversation_id: string; agent_id: string; claude_session_id: string | null;
   last_seen_message_id: string | null; cost_usd: number; updated_at: string;
 };
+type ApprovalRow = {
+  id: string; conversation_id: string; agent_id: string; tool_name: string; input: string;
+  status: ApprovalStatus; created_at: string; resolved_at: string | null;
+};
 
 const agentFromRow = (r: AgentRow): Agent => ({
   id: r.id, name: r.name, slug: r.slug, avatar: r.avatar, persona: r.persona, model: r.model,
@@ -100,6 +104,10 @@ const messageFromRow = (r: MessageRow): Message => ({
 const sessionFromRow = (r: SessionRow): AgentSession => ({
   conversationId: r.conversation_id, agentId: r.agent_id, claudeSessionId: r.claude_session_id,
   lastSeenMessageId: r.last_seen_message_id, costUsd: r.cost_usd, updatedAt: r.updated_at,
+});
+const approvalFromRow = (r: ApprovalRow): Approval => ({
+  id: r.id, conversationId: r.conversation_id, agentId: r.agent_id, toolName: r.tool_name,
+  input: JSON.parse(r.input), status: r.status, createdAt: r.created_at, resolvedAt: r.resolved_at,
 });
 
 export class Db {
@@ -169,6 +177,7 @@ export class Db {
       }
       this.sql.prepare('DELETE FROM conversation_members WHERE agent_id = ?').run(id);
       this.sql.prepare('DELETE FROM agent_sessions WHERE agent_id = ?').run(id);
+      this.sql.prepare('DELETE FROM approvals WHERE agent_id = ?').run(id);
       this.sql.prepare('DELETE FROM agents WHERE id = ?').run(id);
     });
     tx();
@@ -195,6 +204,7 @@ export class Db {
   }
   deleteConversation(id: string): void {
     this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id);
+    this.sql.prepare('DELETE FROM approvals WHERE conversation_id = ?').run(id);
     this.sql.prepare('DELETE FROM agent_sessions WHERE conversation_id = ?').run(id);
     this.sql.prepare('DELETE FROM conversation_members WHERE conversation_id = ?').run(id);
     this.sql.prepare('DELETE FROM conversations WHERE id = ?').run(id);
@@ -233,6 +243,7 @@ export class Db {
   }
   deleteMessages(conversationId: string): void {
     this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId);
+    this.sql.prepare('DELETE FROM approvals WHERE conversation_id = ?').run(conversationId);
   }
   searchMessages(q: string, limit = 50): Message[] {
     const safe = q.replace(/["*]/g, ' ').trim();
@@ -269,6 +280,30 @@ export class Db {
     this.sql.prepare(`INSERT OR REPLACE INTO agent_sessions VALUES (@conversation_id,@agent_id,@claude_session_id,
       @last_seen_message_id,@cost_usd,@updated_at)`).run(next);
     return sessionFromRow(next);
+  }
+
+  // ---- approvals
+  insertApproval(input: { conversationId: string; agentId: string; toolName: string; input: unknown }): Approval {
+    const id = randomUUID();
+    this.sql.prepare(`INSERT INTO approvals (id, conversation_id, agent_id, tool_name, input, status, created_at, resolved_at)
+      VALUES (?, ?, ?, ?, ?, 'pending', ?, NULL)`)
+      .run(id, input.conversationId, input.agentId, input.toolName, JSON.stringify(input.input ?? {}), now());
+    return this.getApproval(id)!;
+  }
+  getApproval(id: string): Approval | null {
+    const r = this.sql.prepare('SELECT * FROM approvals WHERE id = ?').get(id) as ApprovalRow | undefined;
+    return r ? approvalFromRow(r) : null;
+  }
+  /** Marks a pending approval. Returns null when it doesn't exist or was already resolved (the row is left alone). */
+  resolveApproval(id: string, status: Exclude<ApprovalStatus, 'pending'>): Approval | null {
+    const { changes } = this.sql.prepare(`UPDATE approvals SET status = ?, resolved_at = ? WHERE id = ? AND status = 'pending'`).run(status, now(), id);
+    return changes ? this.getApproval(id) : null;
+  }
+  listApprovals(status: ApprovalStatus, conversationId?: string): Approval[] {
+    const rows = conversationId
+      ? this.sql.prepare('SELECT * FROM approvals WHERE status = ? AND conversation_id = ? ORDER BY created_at').all(status, conversationId)
+      : this.sql.prepare('SELECT * FROM approvals WHERE status = ? ORDER BY created_at').all(status);
+    return (rows as ApprovalRow[]).map(approvalFromRow);
   }
 }
 

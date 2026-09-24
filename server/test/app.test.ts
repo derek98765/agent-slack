@@ -6,6 +6,7 @@ import { openDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
+import { ApprovalBroker } from '../src/permissions.ts';
 import { createApp } from '../src/app.ts';
 import { isLocalOrigin } from '../src/origin.ts';
 import { readMemory } from '../src/memory.ts';
@@ -26,12 +27,13 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
     return { text: 'hi', blocks: [{ type: 'text', text: 'hi' }], sessionId: 'sess-1', costUsd: 0.01, error: null };
   });
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
-  const turns = new TurnCoordinator({ db, bus, run, dataDir });
+  const approvals = new ApprovalBroker({ db, bus });
+  const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
-  const app = createApp({ db, bus, turns, orchestrator });
+  const app = createApp({ db, bus, turns, orchestrator, approvals });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  return { db, bus, events, agent, conv, app, turns, orchestrator, dataDir, call };
+  return { db, bus, events, agent, conv, app, turns, orchestrator, approvals, dataDir, call };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 10));
@@ -330,6 +332,32 @@ describe('REST', () => {
       expect((await call('PUT', `/api/conversations/${conv.id}`, bad)).status).toBe(400);
     }
     expect((await call('PUT', '/api/conversations/nope', {})).status).toBe(404);
+  });
+
+  it('an ask-pattern tool call blocks the turn until the approval is answered', async () => {
+    const asked: unknown[] = [];
+    const { call, conv, db, agent, events } = setup(async (i) => {
+      asked.push(await i.canUseTool!('Bash', { command: 'rm -rf x' }, { signal: i.signal!, suggestions: [], toolUseID: 't1', requestId: 'r1' }));
+      return { text: 'done', blocks: [{ type: 'text', text: 'done' }], sessionId: 's', costUsd: 0, error: null };
+    });
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'clean up' });
+    await flush();
+    const pending = await (await call('GET', `/api/conversations/${conv.id}/approvals`)).json();
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ agentId: agent.id, toolName: 'Bash', input: { command: 'rm -rf x' }, status: 'pending' });
+    expect(db.listMessages(conv.id)).toHaveLength(1);
+    expect(events.some((e) => e.type === 'approval.requested')).toBe(true);
+    expect((await call('POST', `/api/approvals/${pending[0].id}`, { decision: 'nope' })).status).toBe(400);
+    const res = await call('POST', `/api/approvals/${pending[0].id}`, { decision: 'allow' });
+    expect(res.status).toBe(200);
+    expect((await res.json()).status).toBe('allowed');
+    await flush();
+    expect(asked).toEqual([{ behavior: 'allow' }]);
+    expect(db.listMessages(conv.id).at(-1)?.text).toBe('done');
+    expect((await call('POST', `/api/approvals/${pending[0].id}`, { decision: 'deny' })).status).toBe(409);
+    expect((await call('POST', '/api/approvals/nope', { decision: 'deny' })).status).toBe(404);
+    expect(await (await call('GET', `/api/conversations/${conv.id}/approvals`)).json()).toEqual([]);
+    expect((await call('GET', '/api/conversations/nope/approvals')).status).toBe(404);
   });
 
   it('search returns hits with conversation titles and survives punctuation', async () => {

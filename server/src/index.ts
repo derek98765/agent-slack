@@ -6,6 +6,7 @@ import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { EventBus } from './events.ts';
 import { Orchestrator } from './orchestrator.ts';
+import { ApprovalBroker } from './permissions.ts';
 import { ensureSeed } from './seed.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
@@ -17,10 +18,12 @@ mkdirSync(DATA_DIR, { recursive: true });
 const db = openDb(join(DATA_DIR, 'app.db'));
 ensureSeed(db, DATA_DIR);
 const bus = new EventBus();
-const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR });
+const approvals = new ApprovalBroker({ db, bus });
+approvals.denyStale();
+const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR, approvals });
 turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
-const app = createApp({ db, bus, turns, orchestrator });
+const app = createApp({ db, bus, turns, orchestrator, approvals });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);

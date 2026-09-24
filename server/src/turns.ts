@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
+import { createCanUseTool, type ApprovalBroker } from './permissions.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 
 export class TurnBusyError extends Error {
@@ -19,6 +20,8 @@ export interface TurnCoordinatorDeps {
   bus: EventBus;
   dataDir: string;
   run?: RunFn;
+  /** Without a broker every tool call is allowed (tests, smoke script). */
+  approvals?: ApprovalBroker;
 }
 
 export class TurnCoordinator {
@@ -77,6 +80,7 @@ export class TurnCoordinator {
     this.running.set(conversationId, { turnId, agentId, abort });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
+    const canUseTool = this.deps.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
     const runOnce = (sessionId: string | null) =>
       this.run({
         agent,
@@ -84,6 +88,7 @@ export class TurnCoordinator {
         sessionId,
         memoryDir,
         signal: abort.signal,
+        canUseTool,
         onEvent: (e) => {
           if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
           else bus.emit({ type: 'turn.block', turnId, block: e.block });

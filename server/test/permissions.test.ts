@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { openDb } from '../src/db.ts';
+import { EventBus } from '../src/events.ts';
+import { ApprovalBroker, ApprovalResolvedError, createCanUseTool, decide, parseRule, ruleFor, ruleMatches } from '../src/permissions.ts';
+import type { Agent, ServerEvent } from 'shared';
+
+const agent = (over: Partial<Agent> = {}): Agent => ({
+  id: 'a1', name: 'Bot', slug: 'bot', avatar: '', persona: '', model: null, workingDir: '/tmp', isolation: 'dir', repoPath: null, branch: null,
+  disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '', ...over,
+});
+
+describe('rules', () => {
+  it('parses Tool and Tool(pattern)', () => {
+    expect(parseRule('Bash')).toEqual({ toolName: 'Bash', pattern: null });
+    expect(parseRule('Bash(git push *)')).toEqual({ toolName: 'Bash', pattern: 'git push *' });
+    expect(parseRule(' Read(/etc/*) ')).toEqual({ toolName: 'Read', pattern: '/etc/*' });
+  });
+
+  it('matches the primary input with * wildcards; a trailing " *" or ":*" also matches the bare prefix', () => {
+    expect(ruleMatches('Bash(git push *)', 'Bash', { command: 'git push origin main' })).toBe(true);
+    expect(ruleMatches('Bash(git push *)', 'Bash', { command: 'git push' })).toBe(true);
+    expect(ruleMatches('Bash(git push:*)', 'Bash', { command: 'git push --force' })).toBe(true);
+    expect(ruleMatches('Bash(git push *)', 'Bash', { command: 'git pushx' })).toBe(false);
+    expect(ruleMatches('Bash(git push *)', 'Bash', { command: 'echo git push' })).toBe(false);
+    expect(ruleMatches('Bash', 'Bash', { command: 'anything' })).toBe(true);
+    expect(ruleMatches('Bash(rm *)', 'Read', { file_path: 'rm x' })).toBe(false);
+    expect(ruleMatches('Read(/etc/*)', 'Read', { file_path: '/etc/hosts' })).toBe(true);
+    expect(ruleMatches('Read(/etc/*)', 'Read', { file_path: '/home/x' })).toBe(false);
+    expect(ruleMatches('Bash(*rm*)', 'Bash', { command: 'sudo rm -rf /' })).toBe(true);
+    expect(ruleMatches('mcp__x__y', 'mcp__x__y', { a: 1 })).toBe(true);
+  });
+
+  it('decides deny > always-allow > ask > allow', () => {
+    const a = agent({ disallowedTools: ['WebSearch'], alwaysAllow: ['Bash(git push origin *)'], askPatterns: ['Bash(git push *)', 'Bash(rm *)'] });
+    expect(decide(a, 'WebSearch', { query: 'x' })).toBe('deny');
+    expect(decide(a, 'Bash', { command: 'git push origin main' })).toBe('allow');
+    expect(decide(a, 'Bash', { command: 'git push upstream main' })).toBe('ask');
+    expect(decide(a, 'Bash', { command: 'rm -rf build' })).toBe('ask');
+    expect(decide(a, 'Bash', { command: 'ls' })).toBe('allow');
+    expect(decide(a, 'Read', { file_path: '/x' })).toBe('allow');
+    expect(decide(agent({ disallowedTools: ['Bash'], alwaysAllow: ['Bash'] }), 'Bash', { command: 'ls' })).toBe('deny');
+  });
+
+  it('ruleFor names exactly this call', () => {
+    expect(ruleFor('Bash', { command: 'rm -rf x' })).toBe('Bash(rm -rf x)');
+    expect(ruleFor('Edit', { file_path: '/a.ts', old_string: 'x' })).toBe('Edit(/a.ts)');
+  });
+});
+
+function setup() {
+  const db = openDb(':memory:');
+  const bus = new EventBus();
+  const events: ServerEvent[] = [];
+  bus.subscribe((e) => events.push(e));
+  const a = db.createAgent({ name: 'Bot', workingDir: '/tmp/w', askPatterns: ['Bash(git push *)'] });
+  const conv = db.createConversation({ kind: 'direct', title: 'Bot' });
+  db.addMember(conv.id, a.id);
+  const broker = new ApprovalBroker({ db, bus });
+  return { db, bus, events, a, conv, broker };
+}
+
+describe('ApprovalBroker', () => {
+  it('persists a pending request, emits, and resolves the waiter with the decision', async () => {
+    const { db, events, a, conv, broker } = setup();
+    const p = broker.request({ conversationId: conv.id, agentId: a.id, toolName: 'Bash', input: { command: 'git push' } });
+    const pending = broker.pending(conv.id);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ toolName: 'Bash', input: { command: 'git push' }, status: 'pending' });
+    expect(events.at(-1)).toMatchObject({ type: 'approval.requested', approval: { id: pending[0].id } });
+    const resolved = broker.resolve(pending[0].id, 'always');
+    expect(resolved?.status).toBe('always');
+    expect(resolved?.resolvedAt).toBeTruthy();
+    await expect(p).resolves.toBe('always');
+    expect(events.at(-1)).toMatchObject({ type: 'approval.resolved', approval: { status: 'always' } });
+    expect(() => broker.resolve(pending[0].id, 'deny')).toThrow(ApprovalResolvedError);
+    expect(broker.resolve('nope', 'deny')).toBeNull();
+    expect(db.getApproval(pending[0].id)?.status).toBe('always');
+  });
+
+  it('denyAll answers every pending request in the conversation; an aborted signal denies too', async () => {
+    const { db, a, conv, broker } = setup();
+    const other = db.createConversation({ kind: 'direct', title: 'x' });
+    const p1 = broker.request({ conversationId: conv.id, agentId: a.id, toolName: 'Bash', input: { command: 'a' } });
+    const p2 = broker.request({ conversationId: conv.id, agentId: a.id, toolName: 'Bash', input: { command: 'b' } });
+    const keep = broker.request({ conversationId: other.id, agentId: a.id, toolName: 'Bash', input: { command: 'c' } });
+    broker.denyAll(conv.id);
+    await expect(p1).resolves.toBe('denied');
+    await expect(p2).resolves.toBe('denied');
+    expect(broker.pending(other.id)).toHaveLength(1);
+    const ac = new AbortController();
+    const p3 = broker.request({ conversationId: conv.id, agentId: a.id, toolName: 'Bash', input: { command: 'd' }, signal: ac.signal });
+    ac.abort();
+    await expect(p3).resolves.toBe('denied');
+    expect(broker.pending(conv.id)).toEqual([]);
+    // Boot-time cleanup marks leftovers denied without waking anyone (there is no one to wake after a restart).
+    broker.denyStale();
+    expect(db.listApprovals('pending')).toEqual([]);
+    expect(db.listApprovals('denied', other.id)).toHaveLength(1);
+    void keep;
+  });
+});
+
+describe('createCanUseTool', () => {
+  const opts = (suggestions?: Parameters<ReturnType<typeof createCanUseTool>>[2]['suggestions']) => ({ signal: new AbortController().signal, suggestions, toolUseID: 't1', requestId: 'r1' });
+
+  it('allows non-matching tools without asking and denies disallowed ones', async () => {
+    const { db, a, conv, broker } = setup();
+    db.updateAgent(a.id, { disallowedTools: ['WebSearch'] });
+    const can = createCanUseTool({ agent: db.getAgent(a.id)!, conversationId: conv.id, broker, db });
+    await expect(can('Bash', { command: 'ls' }, opts())).resolves.toEqual({ behavior: 'allow' });
+    await expect(can('WebSearch', { query: 'x' }, opts())).resolves.toMatchObject({ behavior: 'deny' });
+    expect(broker.pending(conv.id)).toEqual([]);
+  });
+
+  it('asks for matching tools; deny returns a message, allow returns plain allow', async () => {
+    const { a, conv, broker } = setup();
+    const can = createCanUseTool({ agent: a, conversationId: conv.id, broker, db: setup().db });
+    const p = can('Bash', { command: 'git push' }, opts());
+    broker.resolve(broker.pending(conv.id)[0].id, 'deny');
+    await expect(p).resolves.toEqual({ behavior: 'deny', message: expect.stringMatching(/denied/) });
+    const p2 = can('Bash', { command: 'git push' }, opts());
+    broker.resolve(broker.pending(conv.id)[0].id, 'allow');
+    await expect(p2).resolves.toEqual({ behavior: 'allow' });
+  });
+
+  it('"always" saves the suggested rules on the agent (session-scoped for the SDK) and stops asking', async () => {
+    const { db, a, conv, broker } = setup();
+    const can = createCanUseTool({ agent: a, conversationId: conv.id, broker, db });
+    const suggestions = [{ type: 'addRules' as const, behavior: 'allow' as const, destination: 'userSettings' as const, rules: [{ toolName: 'Bash', ruleContent: 'git push:*' }] }];
+    const p = can('Bash', { command: 'git push origin main' }, opts(suggestions));
+    broker.resolve(broker.pending(conv.id)[0].id, 'always');
+    const r = await p;
+    expect(r).toMatchObject({ behavior: 'allow', updatedPermissions: [{ type: 'addRules', destination: 'session', rules: [{ toolName: 'Bash', ruleContent: 'git push:*' }] }] });
+    expect(db.getAgent(a.id)?.alwaysAllow).toEqual(['Bash(git push:*)']);
+    // The same callback no longer asks, because it re-reads the agent.
+    await expect(can('Bash', { command: 'git push --tags' }, opts())).resolves.toEqual({ behavior: 'allow' });
+    expect(broker.pending(conv.id)).toEqual([]);
+  });
+
+  it('"always" without suggestions remembers exactly this call', async () => {
+    const { db, a, conv, broker } = setup();
+    const can = createCanUseTool({ agent: a, conversationId: conv.id, broker, db });
+    const p = can('Bash', { command: 'git push' }, opts([]));
+    broker.resolve(broker.pending(conv.id)[0].id, 'always');
+    expect(await p).toMatchObject({ behavior: 'allow', updatedPermissions: [{ type: 'addRules', destination: 'session', rules: [{ toolName: 'Bash', ruleContent: 'git push' }] }] });
+    expect(db.getAgent(a.id)?.alwaysAllow).toEqual(['Bash(git push)']);
+  });
+});

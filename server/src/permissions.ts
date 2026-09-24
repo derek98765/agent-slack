@@ -1,0 +1,140 @@
+import type { CanUseTool, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
+import type { Agent, Approval, ApprovalStatus } from 'shared';
+import type { Db } from './db.ts';
+import type { EventBus } from './events.ts';
+
+export type Decision = 'deny' | 'ask' | 'allow';
+type Resolved = Exclude<ApprovalStatus, 'pending'>;
+
+/** Splits a Claude Code style rule: "Bash(git push *)" → Bash + "git push *"; "Bash" → Bash + null. */
+export function parseRule(rule: string): { toolName: string; pattern: string | null } {
+  const m = /^\s*([^\s(]+)\s*(?:\((.*)\))?\s*$/s.exec(rule);
+  if (!m) return { toolName: rule.trim(), pattern: null };
+  return { toolName: m[1], pattern: m[2] === undefined ? null : m[2] };
+}
+
+const PRIMARY_KEY: Record<string, string> = {
+  Bash: 'command', Read: 'file_path', Edit: 'file_path', Write: 'file_path', MultiEdit: 'file_path',
+  NotebookEdit: 'notebook_path', Glob: 'pattern', Grep: 'pattern', WebFetch: 'url', WebSearch: 'query',
+};
+
+/** The one string a rule pattern is matched against: the command for Bash, the path for file tools, and so on. */
+export function primaryInput(toolName: string, input: Record<string, unknown>): string {
+  const v = PRIMARY_KEY[toolName] ? input[PRIMARY_KEY[toolName]] : undefined;
+  return typeof v === 'string' ? v : JSON.stringify(input ?? {});
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const globToRe = (glob: string) => new RegExp('^' + glob.split('*').map(escapeRe).join('[\\s\\S]*') + '$');
+
+/** `*` is a wildcard. A trailing ` *` or `:*` (the CLI's prefix form) also matches the bare prefix, so "git push" fits "Bash(git push *)". */
+export function ruleMatches(rule: string, toolName: string, input: Record<string, unknown>): boolean {
+  const { toolName: t, pattern } = parseRule(rule);
+  if (t !== toolName) return false;
+  if (pattern === null) return true;
+  const glob = pattern.endsWith(':*') ? pattern.slice(0, -2) + ' *' : pattern;
+  const subject = primaryInput(toolName, input);
+  if (globToRe(glob).test(subject)) return true;
+  return glob.endsWith(' *') && globToRe(glob.slice(0, -2)).test(subject);
+}
+
+/** disallowed → deny; always-allow → allow; ask pattern → ask; anything else is hands-off. */
+export function decide(agent: Agent, toolName: string, input: Record<string, unknown>): Decision {
+  const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
+  if (hit(agent.disallowedTools)) return 'deny';
+  if (hit(agent.alwaysAllow)) return 'allow';
+  if (hit(agent.askPatterns)) return 'ask';
+  return 'allow';
+}
+
+/** The rule to remember when the SDK offers no suggestion: exactly this call. */
+export function ruleFor(toolName: string, input: Record<string, unknown>): string {
+  return `${toolName}(${primaryInput(toolName, input)})`;
+}
+
+/** Rule strings from the SDK's "don't ask again" suggestions (only allow rules count). */
+export function rulesFromSuggestions(suggestions: PermissionUpdate[]): string[] {
+  const out: string[] = [];
+  for (const s of suggestions) {
+    if ((s.type === 'addRules' || s.type === 'replaceRules') && s.behavior === 'allow') {
+      for (const r of s.rules) out.push(r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName);
+    }
+  }
+  return out;
+}
+
+export class ApprovalResolvedError extends Error {
+  constructor(id: string) { super(`approval ${id} was already answered`); }
+}
+
+/** Persists approval requests, tells the UI, and holds the SDK's permission callback until someone answers. */
+export class ApprovalBroker {
+  private waiting = new Map<string, (status: Resolved) => void>();
+
+  constructor(private readonly deps: { db: Db; bus: EventBus }) {}
+
+  request(a: { conversationId: string; agentId: string; toolName: string; input: Record<string, unknown>; signal?: AbortSignal }): Promise<Resolved> {
+    const approval = this.deps.db.insertApproval(a);
+    this.deps.bus.emit({ type: 'approval.requested', approval });
+    return new Promise((resolve) => {
+      this.waiting.set(approval.id, resolve);
+      a.signal?.addEventListener('abort', () => this.settle(approval.id, 'denied'), { once: true });
+    });
+  }
+
+  /** Answers a pending approval. Returns null for an unknown id; throws ApprovalResolvedError if it was already answered. */
+  resolve(id: string, decision: 'allow' | 'always' | 'deny'): Approval | null {
+    const cur = this.deps.db.getApproval(id);
+    if (!cur) return null;
+    if (cur.status !== 'pending') throw new ApprovalResolvedError(id);
+    return this.settle(id, decision === 'allow' ? 'allowed' : decision === 'always' ? 'always' : 'denied');
+  }
+
+  denyAll(conversationId: string): void {
+    for (const a of this.deps.db.listApprovals('pending', conversationId)) this.settle(a.id, 'denied');
+  }
+
+  pending(conversationId: string): Approval[] {
+    return this.deps.db.listApprovals('pending', conversationId);
+  }
+
+  /** On boot: a pending row belongs to a turn that died with the previous process. */
+  denyStale(): void {
+    for (const a of this.deps.db.listApprovals('pending')) this.deps.db.resolveApproval(a.id, 'denied');
+  }
+
+  private settle(id: string, status: Resolved): Approval | null {
+    const approval = this.deps.db.resolveApproval(id, status);
+    if (!approval) return null;
+    this.deps.bus.emit({ type: 'approval.resolved', approval });
+    const wake = this.waiting.get(id);
+    this.waiting.delete(id);
+    wake?.(status);
+    return approval;
+  }
+}
+
+/** The SDK callback for one turn. Re-reads the agent each call so an "always allow" earlier in the turn already counts. */
+export function createCanUseTool(a: { agent: Agent; conversationId: string; broker: ApprovalBroker; db: Db }): CanUseTool {
+  return async (toolName, input, options) => {
+    const agent = a.db.getAgent(a.agent.id) ?? a.agent;
+    const verdict = decide(agent, toolName, input);
+    if (verdict === 'deny') return { behavior: 'deny', message: `${toolName} is disallowed for ${agent.name}.` };
+    if (verdict === 'allow') return { behavior: 'allow' };
+
+    const status = await a.broker.request({ conversationId: a.conversationId, agentId: agent.id, toolName, input, signal: options.signal });
+    if (status === 'denied') return { behavior: 'deny', message: 'The user denied this action.' };
+    if (status === 'allowed') return { behavior: 'allow' };
+
+    // "Always allow": remember the SDK's suggested rules (or this exact call) on the agent, and tell the running
+    // session too. Destinations are forced to 'session' so nothing is written into the user's real Claude settings.
+    const suggestions = options.suggestions ?? [];
+    const rules = rulesFromSuggestions(suggestions);
+    if (!rules.length) rules.push(ruleFor(toolName, input));
+    a.db.updateAgent(agent.id, { alwaysAllow: [...new Set([...agent.alwaysAllow, ...rules])] });
+    const updatedPermissions: PermissionUpdate[] = suggestions.length
+      ? suggestions.map((s) => ({ ...s, destination: 'session' as const }))
+      : [{ type: 'addRules', behavior: 'allow', destination: 'session', rules: rules.map((r) => { const p = parseRule(r); return p.pattern === null ? { toolName: p.toolName } : { toolName: p.toolName, ruleContent: p.pattern }; }) }];
+    return { behavior: 'allow', updatedPermissions };
+  };
+}

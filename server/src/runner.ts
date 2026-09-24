@@ -1,4 +1,4 @@
-import { query as sdkQuery, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { query as sdkQuery, type CanUseTool, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, MessageBlock } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
@@ -15,6 +15,8 @@ export interface RunTurnInput {
   sessionId: string | null;
   memoryDir: string;
   signal?: AbortSignal;
+  /** The permission policy for this turn. Omitted = allow everything (tests, smoke). */
+  canUseTool?: CanUseTool;
   onEvent: (e: RunnerEvent) => void;
 }
 
@@ -48,10 +50,11 @@ export function buildOptions(input: RunTurnInput): Options {
     includePartialMessages: true,
     permissionMode: 'default',
     disallowedTools: agent.disallowedTools,
-    // Stage 1: hands-off. The real policy (ask patterns + approval cards) lands in stage 5.
-    canUseTool: async () => ({ behavior: 'allow' as const }),
+    canUseTool: input.canUseTool ?? (async () => ({ behavior: 'allow' as const })),
     abortController,
   };
+  // Rules the user answered "Always allow" to: the SDK skips the callback for these entirely.
+  if (agent.alwaysAllow.length) options.allowedTools = agent.alwaysAllow;
   if (agent.model) options.model = agent.model;
   if (agent.maxBudgetUsd != null) options.maxBudgetUsd = agent.maxBudgetUsd;
   if (input.sessionId) options.resume = input.sessionId;

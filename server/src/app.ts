@@ -6,6 +6,7 @@ import { readMemory, writeMemory } from './memory.ts';
 import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
 import type { Orchestrator } from './orchestrator.ts';
+import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
 
 export interface AppDeps {
@@ -13,6 +14,7 @@ export interface AppDeps {
   bus: EventBus;
   turns: TurnCoordinator;
   orchestrator: Orchestrator;
+  approvals: ApprovalBroker;
 }
 
 type AgentBody = {
@@ -51,7 +53,7 @@ function ensureDir(dir: string): string | null {
   catch (e) { return `could not create working directory: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-export function createApp({ db, bus, turns, orchestrator }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals }: AppDeps): Hono {
   const app = new Hono();
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -181,6 +183,25 @@ export function createApp({ db, bus, turns, orchestrator }: AppDeps): Hono {
     db.resetSessions(conv.id);
     bus.emit({ type: 'conversation.cleared', conversationId: conv.id });
     return c.body(null, 204);
+  });
+
+  app.get('/api/conversations/:id/approvals', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    return c.json(approvals.pending(conv.id));
+  });
+
+  app.post('/api/approvals/:id', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { decision?: unknown };
+    const decision = body.decision;
+    if (decision !== 'allow' && decision !== 'always' && decision !== 'deny') return c.json({ error: 'decision must be allow, always, or deny' }, 400);
+    try {
+      const approval = approvals.resolve(c.req.param('id'), decision);
+      return approval ? c.json(approval) : c.json({ error: 'not found' }, 404);
+    } catch (e) {
+      if (e instanceof ApprovalResolvedError) return c.json({ error: 'already answered' }, 409);
+      throw e;
+    }
   });
 
   app.get('/api/search', (c) => {
