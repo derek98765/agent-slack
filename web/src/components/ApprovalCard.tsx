@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Agent, Approval } from 'shared';
 import type { Decision } from '../api.ts';
 import { useStore } from '../store.ts';
+import { AgentAvatar } from './Avatar.tsx';
 
 /** The one field worth showing up front: the command, the path, the pattern... Everything else goes under "Full input". */
 function headline(input: Record<string, unknown>): string | null {
@@ -19,7 +20,7 @@ export default function ApprovalCard({ approval, agent }: { approval: Approval; 
 
   return (
     <div className="msg-row" id={`approval-${approval.id}`}>
-      <div className="msg-avatar">{agent?.avatar ?? '🤖'}</div>
+      <AgentAvatar agent={agent} />
       <div className="msg-body">
         <div className="approval-card" role="group" aria-label={`Approval request from ${agent?.name ?? 'agent'}`}>
           <div className="text-[14px]"><b>{agent?.name ?? 'Agent'}</b> wants to run <code>{approval.toolName}</code></div>

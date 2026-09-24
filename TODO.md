@@ -1,12 +1,12 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–10 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–11 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
 - [x] Stage 9: left rail (Chat / Task / Activity), workspaces = local folders, one worktree per branch shared by agents, agents never on main, folder browser, DM folder follows the selected workspace with an override.
 - [x] Stage 10: thinking / typing bubbles under the last message with stacked avatars, replies revealed live one paragraph per bubble (markdown-aware, one stored message).
-- [ ] Stage 11: agent settings (language, reply length, tone), image avatars with colored placeholders, agent form redesign.
+- [x] Stage 11: agent settings (language, reply length, tone), image avatars with colored placeholders, agent form redesign.
 - [ ] Stage 12: task board per workspace (Backlog / In progress / Review / Done; kanban + list toggle; title, description, assignee, priority, optional branch).
 - [ ] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges. (Display name and avatar were done early, with stage 10; still to do: tell agents to address the user as `@Name`.)
 
@@ -99,3 +99,10 @@ Stage 10
 - [ ] After an agent's last text block and before `turn.done` the indicator briefly says "thinking…" under a reply that is already fully shown.
 - [ ] A reply's last paragraph appears only when the turn's text block is finalized (no newline after it), so it lands a moment after the rest.
 - [ ] Profile: an uploaded GIF is flattened to a still PNG (the client crops to 256px on a canvas).
+
+Stage 11
+- [ ] The new-agent form previews the placeholder in a color picked from a temporary id; the saved agent gets its own color.
+- [ ] Agent images are flattened to PNG like the profile image (no animated GIFs).
+- [ ] No `agents.changed` event: another open tab shows a new avatar or style only after it refreshes.
+- [ ] Custom tone text has its whitespace collapsed to one line.
+- [ ] A hand-edited `language` / `tone` isn't length-checked (only the API limits them).

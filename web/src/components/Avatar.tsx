@@ -1,4 +1,4 @@
-import { AVATAR_TEMPLATES, type UserProfile } from 'shared';
+import { AVATAR_TEMPLATES, type Agent, type UserProfile } from 'shared';
 
 /** Where an `img:<version>` avatar is served; the version changes on every upload so the browser refetches. */
 export function avatarImageUrl(avatar: string): string | null {
@@ -21,4 +21,42 @@ export function AvatarFace({ avatar, name, size = 36, className = 'msg-avatar' }
 
 export function UserAvatar({ profile, size }: { profile: UserProfile; size?: number }) {
   return <AvatarFace avatar={profile.avatar} name={profile.displayName} size={size} />;
+}
+
+/** Colors for agents without an avatar; white text reads on all of them. */
+export const PLACEHOLDER_COLORS = ['#1264A3', '#2BAC76', '#E01E5A', '#7C3085', '#E8912D', '#0B8A8A', '#4A154B', '#3F6BD8', '#C2410C', '#5B6B7F'];
+
+/** A stable color per agent id, so an agent keeps its color across reloads and renames. */
+export function placeholderColor(id: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return PLACEHOLDER_COLORS[(h >>> 0) % PLACEHOLDER_COLORS.length];
+}
+
+type AgentFace = Pick<Agent, 'id' | 'name' | 'avatar' | 'updatedAt'>;
+
+/** Where an agent's uploaded image is served; `updatedAt` changes on upload so the browser refetches. */
+export function agentImageUrl(agent: AgentFace): string | null {
+  return agent.avatar.startsWith('file:') ? `/api/agents/${agent.id}/avatar?v=${encodeURIComponent(agent.updatedAt)}` : null;
+}
+
+/** The emoji to put in places that can only show text (like <option>), or '' for image and placeholder avatars. */
+export function avatarText(agent: Pick<Agent, 'avatar'>): string {
+  return agent.avatar.startsWith('file:') ? '' : agent.avatar;
+}
+
+/** Every agent avatar: the uploaded image, the emoji, or the initial on the agent's color. Missing agent = 🤖. */
+export function AgentAvatar({ agent, size = 36, className = 'msg-avatar', preview }: {
+  agent: AgentFace | undefined; size?: number; className?: string; preview?: string | null;
+}) {
+  const style = { width: size, height: size, fontSize: Math.round(size * 0.6) };
+  if (!agent) return <div className={className} style={style} aria-hidden>🤖</div>;
+  const url = preview ?? agentImageUrl(agent);
+  if (url) return <img className={`${className} object-cover`} style={style} src={url} alt="" />;
+  if (agent.avatar) return <div className={className} style={style} aria-hidden>{agent.avatar}</div>;
+  return (
+    <div className={className} style={{ ...style, background: placeholderColor(agent.id), color: '#fff', fontWeight: 900, fontSize: Math.round(size * 0.5) }} aria-hidden>
+      {(agent.name.trim()[0] ?? '?').toUpperCase()}
+    </div>
+  );
 }

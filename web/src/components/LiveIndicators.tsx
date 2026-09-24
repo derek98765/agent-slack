@@ -1,6 +1,7 @@
 import type { Agent } from 'shared';
 import { livePhase } from '../format.ts';
 import type { LiveTurn } from '../store.ts';
+import { AgentAvatar } from './Avatar.tsx';
 
 /** Under the last message: one row per state (thinking, typing) with the avatars of the agents in it stacked. */
 export default function LiveIndicators({ lives, agentById }: { lives: LiveTurn[]; agentById: Map<string, Agent> }) {
@@ -24,7 +25,7 @@ export default function LiveIndicators({ lives, agentById }: { lives: LiveTurn[]
         return (
           <div key={phase} className="live-row" role="status" aria-label={label} title={label}>
             <div className="avatar-stack" aria-hidden>
-              {who.slice(0, 4).map((w, i) => <div key={i} className="msg-avatar" style={{ zIndex: 10 - i }}>{w.agent?.avatar ?? '🤖'}</div>)}
+              {who.slice(0, 4).map((w, i) => <div key={i} style={{ zIndex: 10 - i }}><AgentAvatar agent={w.agent} size={28} /></div>)}
             </div>
             <div className="live-bubble" aria-hidden>
               {phase === 'typing'

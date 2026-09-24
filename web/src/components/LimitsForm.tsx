@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ConversationWithMembers } from 'shared';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
+import { avatarText } from './Avatar.tsx';
 
 const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
@@ -54,7 +55,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
         <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Orchestrator (handles messages with no @mention)
           <select className="field" value={orchestrator} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
             <option value="">None</option>
-            {conv.members.map((m) => <option key={m.id} value={m.id}>{m.avatar} {m.name}</option>)}
+            {conv.members.map((m) => <option key={m.id} value={m.id}>{`${avatarText(m)} ${m.name}`.trim()}</option>)}
           </select></label>
       )}
       {conv.kind === 'group' && (

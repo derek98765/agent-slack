@@ -4,6 +4,7 @@ import AgentForm from './AgentForm.tsx';
 import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
+import { AgentAvatar } from './Avatar.tsx';
 
 export default function DetailsPanel() {
   const { details, closeDetails, openDetails, conversations, activeId, refresh, clearHistory, memoryDirty, setMemoryDirty, deleteChannel } = useStore();
@@ -60,7 +61,7 @@ export default function DetailsPanel() {
                     <ul className="space-y-2">
                       {conv.members.map((m) => (
                         <li key={m.id} className="flex items-center gap-2">
-                          <span className="msg-avatar" style={{ width: 28, height: 28, fontSize: 16 }}>{m.avatar}</span>
+                          <AgentAvatar agent={m} size={28} />
                           <div className="min-w-0">
                             <div className="font-black text-[14px] leading-tight">{m.name}{m.id === conv.orchestratorId && <span className="ml-2 text-[11px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
                             <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
