@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDb } from '../src/db.ts';
+import { EventBus } from '../src/events.ts';
+import { TurnCoordinator } from '../src/turns.ts';
+import { Orchestrator, buildCatchUp, parseMentions } from '../src/orchestrator.ts';
+import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
+import type { Agent, Message } from 'shared';
+
+const mk = (name: string, id = name): Agent => ({
+  id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', persona: '', model: null, workingDir: '/tmp', isolation: 'dir',
+  repoPath: null, branch: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
+});
+
+describe('parseMentions', () => {
+  const members = [mk('Code Reviewer', 'cr'), mk('Coder', 'c'), mk('Planner', 'p')];
+  it('matches names and slugs case-insensitively, in order, de-duplicated, longest name wins', () => {
+    expect(parseMentions('@planner then @Code Reviewer and @coder again @Planner', members).map((a) => a.id)).toEqual(['p', 'cr', 'c']);
+    expect(parseMentions('hey @code-reviewer', members).map((a) => a.id)).toEqual(['cr']);
+    expect(parseMentions('@Code please', members).map((a) => a.id)).toEqual([]);
+    expect(parseMentions('email me@example.com @Nobody', members)).toEqual([]);
+  });
+});
+
+describe('buildCatchUp', () => {
+  const me = mk('Reviewer', 'r'); const other = mk('Planner', 'p');
+  const msg = (id: string, sender: Message['sender'], agentId: string | null, text: string): Message =>
+    ({ id, conversationId: 'g', sender, agentId, text, blocks: [], costUsd: null, createdAt: '' });
+  const all = [msg('m1', 'user', null, 'hi all'), msg('m2', 'agent', 'p', 'plan A'), msg('m3', 'system', null, 'restart'), msg('m4', 'agent', 'r', 'my own'), msg('m5', 'user', null, '@Reviewer thoughts?')];
+  it('includes only unseen non-system messages from others, prefixed with names', () => {
+    const { bundle, upTo } = buildCatchUp(all, me, [me, other], null, 'Derek', false, 'launch');
+    expect(bundle).toBe('[Derek]: hi all\n[Planner]: plan A\n[Derek]: @Reviewer thoughts?');
+    expect(upTo).toBe('m5');
+  });
+  it('starts after last seen and can add a header', () => {
+    const { bundle } = buildCatchUp(all, me, [me, other], 'm2', 'Derek', true, 'launch');
+    expect(bundle.split('\n')[0]).toMatch(/#launch.*Derek.*Planner.*Reviewer/);
+    expect(bundle).toContain('[Derek]: @Reviewer thoughts?');
+    expect(bundle).not.toContain('plan A');
+  });
+  it('returns an empty bundle when nothing is new', () => {
+    expect(buildCatchUp(all, me, [me, other], 'm5', 'Derek', false, 'x').bundle).toBe('');
+  });
+});
+
+function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
+  const db = openDb(':memory:');
+  const bus = new EventBus();
+  const a = db.createAgent({ name: 'Planner', workingDir: '/tmp/p' });
+  const b = db.createAgent({ name: 'Reviewer', workingDir: '/tmp/r' });
+  const conv = db.createConversation({ kind: 'group', title: 'launch' });
+  db.addMember(conv.id, a.id); db.addMember(conv.id, b.id);
+  const turns = new TurnCoordinator({ db, bus, run, dataDir: mkdtempSync(join(tmpdir(), 'd-')) });
+  const orch = new Orchestrator({ db, turns, userName: 'Derek' });
+  const post = (text: string) => {
+    const message = db.insertMessage({ conversationId: conv.id, sender: 'user', text });
+    orch.handleUserMessage(db.getConversation(conv.id)!, message);
+  };
+  return { db, a, b, conv, orch, post };
+}
+
+describe('Orchestrator', () => {
+  it('runs mentioned agents sequentially; the second sees the first reply; last_seen advances', async () => {
+    const prompts: { agent: string; prompt: string }[] = [];
+    const { db, a, b, conv, orch, post } = setup(async (i) => {
+      prompts.push({ agent: i.agent.name, prompt: i.prompt });
+      const text = `${i.agent.name} reply`;
+      return { text, blocks: [{ type: 'text', text }], sessionId: 's-' + i.agent.id, costUsd: 0, error: null };
+    });
+    post('@Planner and @Reviewer, go');
+    await orch.whenIdle(conv.id);
+    expect(prompts.map((p) => p.agent)).toEqual(['Planner', 'Reviewer']);
+    expect(prompts[0].prompt).toContain('[Derek]: @Planner and @Reviewer, go');
+    expect(prompts[0].prompt.split('\n')[0]).toContain('#launch');
+    expect(prompts[1].prompt).toContain('[Planner]: Planner reply');
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.map((m) => m.sender)).toEqual(['user', 'agent', 'agent']);
+    expect(db.getSession(conv.id, a.id)?.lastSeenMessageId).toBe(msgs[0].id);
+    expect(db.getSession(conv.id, b.id)?.lastSeenMessageId).toBe(msgs[1].id);
+  });
+
+  it('two posts before the agent starts are batched into one bundle', async () => {
+    const prompts: string[] = [];
+    const { conv, orch, post } = setup(async (i) => { prompts.push(i.prompt); return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null }; });
+    post('@Planner first'); post('@Planner second');
+    await orch.whenIdle(conv.id);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('[Derek]: @Planner first\n[Derek]: @Planner second');
+  });
+
+  it('a post that lands mid-turn runs the agent again with only the new message and no header', async () => {
+    const prompts: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { conv, orch, post } = setup(async (i) => {
+      prompts.push(i.prompt);
+      if (prompts.length === 1) await gate;
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
+    });
+    post('@Planner first');
+    await new Promise((r) => setTimeout(r, 5));
+    post('@Planner second');
+    release();
+    await orch.whenIdle(conv.id);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toBe('[Derek]: @Planner second');
+  });
+
+  it('a failed turn still advances last_seen and the queue continues', async () => {
+    const seen: string[] = [];
+    const { db, a, b, conv, orch, post } = setup(async (i) => {
+      seen.push(i.agent.name);
+      if (i.agent.name === 'Planner') return { text: '', blocks: [], sessionId: 's', costUsd: 0, error: 'error_during_execution' };
+      return { text: 'fine', blocks: [{ type: 'text', text: 'fine' }], sessionId: 's', costUsd: 0, error: null };
+    });
+    post('@Planner @Reviewer');
+    await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner', 'Reviewer']);
+    expect(db.getSession(conv.id, a.id)?.lastSeenMessageId).toBeTruthy();
+    expect(db.listMessages(conv.id).at(-1)?.text).toBe('fine');
+    void b;
+  });
+
+  it('no mentions means no turns; direct chats still get one turn', async () => {
+    const seen: string[] = [];
+    const { db, a, conv, orch, post } = setup(async (i) => { seen.push(i.agent.name); return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's', costUsd: 0, error: null }; });
+    post('hello everyone');
+    await orch.whenIdle(conv.id);
+    expect(seen).toEqual([]);
+    const direct = db.createConversation({ kind: 'direct', title: 'Planner' }); db.addMember(direct.id, a.id);
+    const m = db.insertMessage({ conversationId: direct.id, sender: 'user', text: 'hi' });
+    orch.handleUserMessage(db.getConversation(direct.id)!, m);
+    await orch.whenIdle(direct.id);
+    expect(seen).toEqual(['Planner']);
+  });
+});

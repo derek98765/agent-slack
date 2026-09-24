@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { EventBus } from './events.ts';
+import { Orchestrator } from './orchestrator.ts';
 import { ensureSeed } from './seed.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
@@ -18,7 +19,8 @@ ensureSeed(db, DATA_DIR);
 const bus = new EventBus();
 const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR });
 turns.recoverOrphanedTurns();
-const app = createApp({ db, bus, turns });
+const orchestrator = new Orchestrator({ db, turns });
+const app = createApp({ db, bus, turns, orchestrator });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);

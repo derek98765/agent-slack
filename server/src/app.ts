@@ -5,12 +5,14 @@ import type { Db } from './db.ts';
 import { readMemory, writeMemory } from './memory.ts';
 import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
-import { TurnBusyError, type TurnCoordinator } from './turns.ts';
+import type { Orchestrator } from './orchestrator.ts';
+import type { TurnCoordinator } from './turns.ts';
 
 export interface AppDeps {
   db: Db;
   bus: EventBus;
   turns: TurnCoordinator;
+  orchestrator: Orchestrator;
 }
 
 type AgentBody = {
@@ -49,7 +51,7 @@ function ensureDir(dir: string): string | null {
   catch (e) { return `could not create working directory: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-export function createApp({ db, bus, turns }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator }: AppDeps): Hono {
   const app = new Hono();
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -122,23 +124,13 @@ export function createApp({ db, bus, turns }: AppDeps): Hono {
     const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     if (!text) return c.json({ error: 'text is required' }, 400);
-    if (turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
+    // Direct chats are one turn at a time; group posts queue and agents catch up in order.
+    if (conv.kind === 'direct' && turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
 
     const message = db.insertMessage({ conversationId: conv.id, sender: 'user', text });
     bus.emit({ type: 'message.created', message });
-
-    // Stage 1: direct chat only. The single member replies.
-    const agent = conv.members[0];
-    let turnId: string | null = null;
-    if (agent) {
-      try {
-        turnId = turns.startTurn(conv.id, agent.id, text);
-      } catch (e) {
-        if (e instanceof TurnBusyError) return c.json({ error: e.message }, 409);
-        throw e;
-      }
-    }
-    return c.json({ message, turnId }, 201);
+    orchestrator.handleUserMessage(conv, message);
+    return c.json({ message }, 201);
   });
 
   app.delete('/api/conversations/:id/messages', (c) => {

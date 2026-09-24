@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { openDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
+import { Orchestrator } from '../src/orchestrator.ts';
 import { createApp } from '../src/app.ts';
 import { isLocalOrigin } from '../src/origin.ts';
 import { readMemory } from '../src/memory.ts';
@@ -26,10 +27,11 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   });
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
   const turns = new TurnCoordinator({ db, bus, run, dataDir });
-  const app = createApp({ db, bus, turns });
+  const orchestrator = new Orchestrator({ db, turns, userName: 'Derek' });
+  const app = createApp({ db, bus, turns, orchestrator });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  return { db, bus, events, agent, conv, app, turns, dataDir, call };
+  return { db, bus, events, agent, conv, app, turns, orchestrator, dataDir, call };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 10));

@@ -58,8 +58,8 @@ export class TurnCoordinator {
     }
   }
 
-  /** Starts a turn in the background and returns its id immediately. */
-  startTurn(conversationId: string, agentId: string, prompt: string): string {
+  /** Starts a turn in the background. `done` resolves once the reply is persisted (null if the turn threw). */
+  startTurn(conversationId: string, agentId: string, prompt: string): { turnId: string; done: Promise<RunTurnResult | null> } {
     if (this.running.has(conversationId)) throw new TurnBusyError(conversationId);
     const { db, bus } = this.deps;
     const agent = db.getAgent(agentId);
@@ -85,7 +85,7 @@ export class TurnCoordinator {
 
     const session = db.getSession(conversationId, agentId);
     const storedSessionId = session?.claudeSessionId ?? null;
-    void runOnce(storedSessionId)
+    const done = runOnce(storedSessionId)
       .then(async (first) => {
         // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
         if (storedSessionId && !first.blocks.length && /no conversation found/i.test(first.error ?? '')) {
@@ -107,11 +107,12 @@ export class TurnCoordinator {
         }
         if (result.error) this.fail(conversationId, agentId, turnId, result.error);
         else if (!result.blocks.length && !result.text) this.fail(conversationId, agentId, turnId, 'Agent returned no output');
+        return result;
       })
-      .catch((err: unknown) => this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => { this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err)); return null; })
       .finally(() => this.running.delete(conversationId));
 
-    return turnId;
+    return { turnId, done };
   }
 
   private fail(conversationId: string, agentId: string, turnId: string, error: string) {
