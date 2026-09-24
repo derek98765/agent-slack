@@ -621,3 +621,49 @@ describe('profile', () => {
     expect(seen.join('\n')).toContain('[Captain]: hi @QA');
   });
 });
+
+describe('agent style and avatar', () => {
+  const PNG = 'data:image/png;base64,' + Buffer.from('\x89PNG agent').toString('base64');
+
+  it('creates with a placeholder avatar and default style, and saves style settings', async () => {
+    const { call } = setup();
+    const { agent } = await (await call('POST', '/api/agents', { name: 'Stylist' })).json();
+    expect(agent).toMatchObject({ avatar: '', language: null, replyLength: 'medium', tone: null });
+    const res = await call('PUT', `/api/agents/${agent.id}`, { language: ' Cantonese ', replyLength: 'concise', tone: 'blunt', avatar: '🦊' });
+    expect(await res.json()).toMatchObject({ language: 'Cantonese', replyLength: 'concise', tone: 'blunt', avatar: '🦊' });
+    expect(await (await call('PUT', `/api/agents/${agent.id}`, { language: '', tone: null })).json()).toMatchObject({ language: null, tone: null });
+  });
+
+  it('rejects bad style values and avatars that are not an upload', async () => {
+    const { call, agent } = setup();
+    expect((await call('PUT', `/api/agents/${agent.id}`, { replyLength: 'epic' })).status).toBe(400);
+    expect((await call('PUT', `/api/agents/${agent.id}`, { language: 5 })).status).toBe(400);
+    expect((await call('PUT', `/api/agents/${agent.id}`, { tone: 'x'.repeat(301) })).status).toBe(400);
+    expect((await call('PUT', `/api/agents/${agent.id}`, { avatar: 'x'.repeat(17) })).status).toBe(400);
+    expect((await call('PUT', `/api/agents/${agent.id}`, { avatar: 'file:avatar.png' })).status).toBe(400);
+    expect((await call('POST', '/api/agents', { name: 'N', avatar: 'file:../../x' })).status).toBe(400);
+  });
+
+  it('uploads an image, serves it, keeps it on a save that repeats it, and deletes it when replaced', async () => {
+    const { call, app, agent, db } = setup();
+    expect((await app.request(`/api/agents/${agent.id}/avatar`)).status).toBe(404);
+    expect((await call('PUT', `/api/agents/${agent.id}/avatar`, { dataUrl: 'data:text/plain;base64,aGk=' })).status).toBe(400);
+    const up = await (await call('PUT', `/api/agents/${agent.id}/avatar`, { dataUrl: PNG })).json();
+    expect(up.avatar).toBe('file:avatar.png');
+    const img = await app.request(`/api/agents/${agent.id}/avatar`);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(Buffer.from(await img.arrayBuffer()).toString()).toBe('\x89PNG agent');
+    expect((await call('PUT', `/api/agents/${agent.id}`, { avatar: 'file:avatar.png', name: 'Bot 2' })).status).toBe(200);
+    expect(existsSync(join(db.agents.dir, agent.id, 'avatar.png'))).toBe(true);
+    await call('PUT', `/api/agents/${agent.id}`, { avatar: '' });
+    expect(existsSync(join(db.agents.dir, agent.id, 'avatar.png'))).toBe(false);
+    expect((await app.request(`/api/agents/${agent.id}/avatar`)).status).toBe(404);
+  });
+
+  it('serves nothing for a hand-edited avatar that points outside the agent folder', async () => {
+    const { app, agent, db } = setup();
+    writeFileSync(join(db.agents.dir, 'secret.png'), 'nope');
+    db.agents.put({ ...db.getAgent(agent.id)!, avatar: 'file:../secret.png' });
+    expect((await app.request(`/api/agents/${agent.id}/avatar`)).status).toBe(404);
+  });
+});
