@@ -21,12 +21,17 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 - **Stop** in the header aborts the running turn, drops queued replies, and denies pending approvals for that conversation.
 - Isolation: an agent runs in a plain directory, or in its own git worktree (`data/worktrees/<agent-id>` on branch `agent/<slug>`, created on the repo you point it at and removed when the agent is deleted). Merging the branch back is up to you.
 
+## Orchestrator (PM)
+
+A channel can name one member as its **orchestrator**. Messages with no `@mention` go to it; it reads the message and every member's one-line `description`, then assigns the work as `@Name: what to do` lines, which show as compact "→ Name: task" chips. The assigned agents run in order, then the orchestrator gets one follow-up turn to wrap up (`SAY: …`), ask you something (`ASK: …`), route further, or stay quiet (`DONE`). `@mentions` bypass it; mention it directly ("@PM put Reviewer on this first") to steer it. A **PM** agent always exists for this (editable, not deletable) and is preselected when you create a channel. Each un-mentioned message costs the orchestrator a turn before and after the work.
+
 ## Agents are files
 
 Each agent is `data/agents/<id>/AGENT.md`: YAML frontmatter for the settings, the persona as the body, next to the agent's `MEMORY.md`.
 
     ---
     name: Reviewer
+    description: Reviews plans critically, finds problems   # used by the orchestrator
     avatar: 🔍
     model: null            # null = SDK default
     workingDir: /path/to/project
@@ -43,7 +48,7 @@ Edit the file with any editor; the next reply uses it. An agent can also edit it
 ## Layout
 
 - `shared/` types shared by server and web
-- `server/` Node + Hono + SQLite. `agents.ts` reads and writes AGENT.md files; `runner.ts` runs one SDK turn; `turns.ts` coordinates turns per conversation; `orchestrator.ts` routes group chats, chained replies, and caps; `permissions.ts` holds the tool policy and approval broker; `importer.ts` maps subagent files; `worktrees.ts` wraps git; `db.ts` is SQLite for conversations, messages, sessions and approvals; `app.ts` is the REST API; `ws.ts` broadcasts events.
+- `server/` Node + Hono + SQLite. `agents.ts` reads and writes AGENT.md files; `runner.ts` runs one SDK turn; `turns.ts` coordinates turns per conversation; `orchestrator.ts` routes group chats, chained replies, PM rounds, and caps; `routing.ts` parses the PM's assignment lines; `permissions.ts` holds the tool policy and approval broker; `importer.ts` maps subagent files; `worktrees.ts` wraps git; `db.ts` is SQLite for conversations, messages, sessions and approvals; `app.ts` is the REST API; `ws.ts` broadcasts events.
 - `web/` React + Vite UI
 - `data/` (gitignored) `app.db`, `agents/<id>/AGENT.md` + `MEMORY.md`, default workspace, worktrees
 

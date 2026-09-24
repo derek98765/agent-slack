@@ -1,10 +1,15 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–6 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–7 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Later / ideas
 
-- [ ] Auto turn-taking strategy (`pickResponders`) beyond explicit mentions (the optional stage 5 item; skipped).
+Planned next (from the orchestrator design):
+- [ ] Agents running at the same time (the queue is per conversation and strictly sequential today).
+- [ ] Agent-to-agent messaging tools (an agent asking another a question mid-turn instead of via the transcript).
+- [ ] The PM running a discussion when agents disagree (today it can only report a disagreement with SAY:).
+
+
 - [ ] Electron or Tauri wrapper.
 - [ ] User display name setting (currently "You" in the UI and the OS username / `USER_NAME` env in group bundles).
 - [ ] Per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
@@ -62,3 +67,10 @@ Stage 6
 - [ ] `listAgents()` reads every file on every call; fine for tens of agents, wasteful for hundreds.
 - [ ] Two agents can share a name (slug collision) whether created by hand or imported twice under different files.
 - [ ] A restart in the middle of a code change can seed a second "Assistant" if the agents folder looks empty; orphaned direct chats are now deletable from Details.
+
+Stage 7
+- [ ] The PM's routing prompt is re-sent every orchestrating turn (members + format); fine for small teams, wasteful with many members.
+- [ ] A dispatched agent that @mentions the orchestrator in its reply triggers an extra PM turn before the scheduled follow-up (two PM turns in a row; the second sees nothing new and is skipped, but the first counts against the cap).
+- [ ] An `ASK:` from the PM is a plain message; there is no card or "waiting for you" state.
+- [ ] Routing chips render from the raw text; a task containing markdown shows it unrendered.
+- [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.

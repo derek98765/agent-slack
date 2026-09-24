@@ -67,6 +67,10 @@ Startup latency per turn (~1–2 s process spawn) is accepted. The runner is beh
 
 ### 3.2 Group chat (orchestrator.ts)
 
+> **Amended in stage 7:** a channel may name a member as its orchestrator (the always-present `pm` agent by default).
+> Mention-less messages go to it; it replies in `@Name: task` lines that the server dispatches, then gets a follow-up turn.
+> See `docs/superpowers/plans/2026-09-25-stage-7-orchestrator.md`.
+
 - A group conversation has members (agents). The shared transcript is the `messages` table.
 - On a user message: parse `@Name` mentions. Mentioned agents are queued **sequentially** in
   mention order (one agent runs at a time per conversation; parallel is a later option).
