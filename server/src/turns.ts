@@ -10,7 +10,7 @@ import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 
 export class TurnBusyError extends Error {
   constructor(conversationId: string) {
-    super(`A turn is already running in conversation ${conversationId}`);
+    super(`That agent already has a turn running in conversation ${conversationId}`);
   }
 }
 
@@ -31,7 +31,8 @@ export interface TurnCoordinatorDeps {
 }
 
 export class TurnCoordinator {
-  private running = new Map<string, { turnId: string; agentId: string; abort: AbortController; stopped: boolean }>();
+  /** Running turns, per conversation then per agent: several agents may run in one channel at once. */
+  private running = new Map<string, Map<string, { turnId: string; agentId: string; abort: AbortController; stopped: boolean }>>();
   private readonly run: RunFn;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
@@ -44,25 +45,26 @@ export class TurnCoordinator {
     return dir;
   }
 
+  /** True while any agent has a turn running in the conversation. */
   isBusy(conversationId: string): boolean {
-    return this.running.has(conversationId);
+    return (this.running.get(conversationId)?.size ?? 0) > 0;
   }
 
   isAgentBusy(agentId: string): boolean {
-    return [...this.running.values()].some((r) => r.agentId === agentId);
+    return [...this.running.values()].some((byAgent) => byAgent.has(agentId));
   }
 
   stopAll(): void {
-    for (const r of this.running.values()) r.abort.abort();
+    for (const byAgent of this.running.values()) for (const r of byAgent.values()) r.abort.abort();
   }
 
   /** The user pressed Stop: answer any approval the turn is waiting on with "deny", then abort it. Its outcome becomes "stopped". */
   stop(conversationId: string): void {
     this.deps.approvals?.denyAll(conversationId);
-    const r = this.running.get(conversationId);
-    if (!r) return;
-    r.stopped = true;
-    r.abort.abort();
+    for (const r of this.running.get(conversationId)?.values() ?? []) {
+      r.stopped = true;
+      r.abort.abort();
+    }
   }
 
   /** On boot: a conversation whose last message is from the user and still owed a reply was cut off by a restart. Say so.
@@ -85,14 +87,15 @@ export class TurnCoordinator {
 
   /** Starts a turn in the background. `done` resolves once the reply is persisted (null if the turn threw). */
   startTurn(conversationId: string, agentId: string, prompt: string, opts: StartTurnOptions = {}): { turnId: string; done: Promise<RunTurnResult | null> } {
-    if (this.running.has(conversationId)) throw new TurnBusyError(conversationId);
+    if (this.running.get(conversationId)?.has(agentId)) throw new TurnBusyError(conversationId);
     const { db, bus } = this.deps;
     const agent = db.getAgent(agentId);
     if (!agent) throw new Error(`Unknown agent ${agentId}`);
     const memoryDir = this.agentMemoryDir(agentId);
     const turnId = randomUUID();
     const abort = new AbortController();
-    this.running.set(conversationId, { turnId, agentId, abort, stopped: false });
+    if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
+    this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
     const canUseTool = this.deps.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
@@ -147,14 +150,17 @@ export class TurnCoordinator {
         else this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err));
         return null;
       })
-      .finally(() => this.running.delete(conversationId));
+      .finally(() => {
+        const byAgent = this.running.get(conversationId);
+        byAgent?.delete(agentId);
+        if (byAgent && byAgent.size === 0) this.running.delete(conversationId);
+      });
 
     return { turnId, done };
   }
 
   private wasStopped(conversationId: string, turnId: string): boolean {
-    const r = this.running.get(conversationId);
-    return r?.turnId === turnId && r.stopped;
+    return [...(this.running.get(conversationId)?.values() ?? [])].some((r) => r.turnId === turnId && r.stopped);
   }
 
   private stopped(conversationId: string, agentId: string, turnId: string) {

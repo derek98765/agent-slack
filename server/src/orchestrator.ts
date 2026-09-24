@@ -40,11 +40,15 @@ export function buildCatchUp(
 }
 
 /** Per-conversation bookkeeping. `chained` counts agent-triggered turns since the last user message;
- *  the "noted" flags make sure each cap posts one system note per user message; `gen` bumps on stop so queued jobs skip. */
+ *  the "noted" flags make sure each cap posts one system note per user message; `gen` bumps on stop so queued waves skip. */
 interface ConvState { chained: number; capNoted: boolean; costNoted: boolean; gen: number }
 
-/** Routes messages: direct chats get one turn per user message; group chats queue the @mentioned agents one after
- *  another, and an agent's reply can @mention other members to queue them too (bounded by the loop and cost caps). */
+/** One agent turn inside a wave. Resolves to the agents its reply @mentioned, which form the next wave. */
+type Job = () => Promise<Agent[]>;
+
+/** Routes messages. Direct chats get one turn per user message. Group chats run work in *waves*: every agent a message
+ *  (or a PM round) dispatches runs at the same time; the mentions found in their replies become the next wave, which
+ *  starts once the whole current wave has finished. Bounded by the loop and cost caps. */
 export class Orchestrator {
   private queues = new Map<string, Promise<void>>();
   private pending = new Map<string, number>();
@@ -60,20 +64,14 @@ export class Orchestrator {
     st.chained = 0; st.capNoted = false; st.costNoted = false;
     if (conv.kind === 'direct') {
       const agent = conv.members[0];
-      if (agent) this.enqueue(conv.id, () => this.runDirect(conv.id, agent.id, message.text));
+      if (agent) this.enqueueWave(conv.id, [() => this.runDirect(conv.id, agent.id, message.text)]);
       return;
     }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId) ?? null;
     const mentioned = parseMentions(message.text, conv.members);
-    if (mentioned.length) {
-      // Mentions win; the PM stays out of it unless it was mentioned itself, in which case it orchestrates.
-      for (const agent of mentioned) {
-        if (pm && agent.id === pm.id) this.enqueue(conv.id, () => this.runPm(conv.id, pm.id, false));
-        else this.enqueue(conv.id, () => this.runCatchUp(conv.id, agent.id, false));
-      }
-      return;
-    }
-    if (pm) this.enqueue(conv.id, () => this.runPm(conv.id, pm.id, false));
+    // Mentions win; the PM stays out of it unless it was mentioned itself, in which case it orchestrates.
+    if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false)));
+    else if (pm) this.enqueueWave(conv.id, [() => this.runPm(conv.id, pm.id, false)]);
     // No mentions and no orchestrator: nobody replies (the UI hints at this).
   }
 
@@ -82,13 +80,13 @@ export class Orchestrator {
     return (this.pending.get(conversationId) ?? 0) > 0;
   }
 
-  /** Stop: queued work is abandoned, the running turn is aborted (and its pending approval denied), replies stop chaining. */
+  /** Stop: queued waves are abandoned, every running turn is aborted (pending approvals denied), replies stop chaining. */
   stop(conversationId: string): void {
     this.state(conversationId).gen += 1;
     this.deps.turns.stop(conversationId);
   }
 
-  /** Resolves once everything queued for the conversation, including turns chained from replies, has finished. */
+  /** Resolves once everything queued for the conversation, including waves chained from replies, has finished. */
   async whenIdle(conversationId: string): Promise<void> {
     let q: Promise<void> | undefined;
     while (this.isActive(conversationId) && (q = this.queues.get(conversationId))) await q;
@@ -100,14 +98,30 @@ export class Orchestrator {
     return st;
   }
 
-  private enqueue(conversationId: string, job: () => Promise<void>): void {
+  /** The orchestrator is asked to route; anyone else just catches up. */
+  private jobFor(conversationId: string, agentId: string, chained: boolean): Job {
+    const conv = this.deps.db.getConversation(conversationId);
+    if (conv?.orchestratorId === agentId) return () => this.runPm(conversationId, agentId, chained);
+    return () => this.runCatchUp(conversationId, agentId, chained);
+  }
+
+  /** Runs the jobs together after the previous wave, then queues the mentions they produced as the next (chained) wave. */
+  private enqueueWave(conversationId: string, jobs: Job[]): void {
+    if (!jobs.length) return;
     const st = this.state(conversationId);
     const gen = st.gen;
     this.pending.set(conversationId, (this.pending.get(conversationId) ?? 0) + 1);
     const prev = this.queues.get(conversationId) ?? Promise.resolve();
     const next = prev
-      .then(() => (st.gen === gen ? job() : undefined))
-      .catch((err: unknown) => console.error(`queued turn in ${conversationId} failed:`, err))
+      .then(async () => {
+        if (st.gen !== gen) return;
+        const results = await Promise.all(jobs.map((job) => job().catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
+        if (st.gen !== gen) return;
+        const seen = new Set<string>();
+        const follow = results.flat().filter((a) => !seen.has(a.id) && seen.add(a.id));
+        this.enqueueWave(conversationId, follow.map((a) => this.jobFor(conversationId, a.id, true)));
+      })
+      .catch((err: unknown) => console.error(`wave in ${conversationId} failed:`, err))
       .finally(() => { this.pending.set(conversationId, (this.pending.get(conversationId) ?? 1) - 1); });
     this.queues.set(conversationId, next);
   }
@@ -129,38 +143,6 @@ export class Orchestrator {
     return true;
   }
 
-  private async runDirect(conversationId: string, agentId: string, text: string): Promise<void> {
-    const conv = this.deps.db.getConversation(conversationId);
-    if (!conv || this.costCapped(conv, this.state(conversationId))) return;
-    await this.deps.turns.startTurn(conversationId, agentId, text).done;
-  }
-
-  /** The PM reads what's new and answers in routing lines. Assignments run next, then the PM gets a follow-up turn.
-   *  The first round after a user message is free; follow-up rounds count against the agent-to-agent cap. */
-  private async runPm(conversationId: string, pmId: string, chained: boolean): Promise<void> {
-    const { db, turns } = this.deps;
-    const conv = db.getConversation(conversationId);
-    const pm = conv?.members.find((a) => a.id === pmId);
-    if (!conv || !pm) return;
-    const st = this.state(conversationId);
-    const gen = st.gen;
-    if (chained && this.capReached(conv, st)) return;
-    if (this.costCapped(conv, st)) return;
-    const session = db.getSession(conversationId, pmId);
-    const { bundle, upTo } = buildCatchUp(db.listMessages(conversationId), pm, conv.members, session?.lastSeenMessageId ?? null, this.userName, false, conv.title);
-    if (!bundle) return;
-    const prompt = buildOrchestratorPrompt({ title: conv.title, members: conv.members, self: pm, userName: this.userName, bundle });
-    if (chained) st.chained += 1;
-    const box: { parsed: ParsedReply | null } = { parsed: null };
-    await turns.startTurn(conversationId, pmId, prompt, {
-      finalize: (r) => { box.parsed = parseRoutingReply(r.text, conv.members, pm); return shapeReply(box.parsed, r.text); },
-    }).done;
-    db.upsertSession({ conversationId, agentId: pmId, lastSeenMessageId: upTo });
-    if (st.gen !== gen || !box.parsed?.assignments.length) return;
-    for (const { agent } of box.parsed.assignments) this.enqueue(conversationId, () => this.runCatchUp(conversationId, agent.id, chained));
-    this.enqueue(conversationId, () => this.runPm(conversationId, pmId, true));
-  }
-
   /** True (after posting one note per user message) when chained turns have hit the conversation's cap. */
   private capReached(conv: ConversationWithMembers, st: ConvState): boolean {
     if (st.chained < conv.maxAgentTurns) return false;
@@ -171,30 +153,59 @@ export class Orchestrator {
     return true;
   }
 
-  private async runCatchUp(conversationId: string, agentId: string, chained: boolean): Promise<void> {
+  private async runDirect(conversationId: string, agentId: string, text: string): Promise<Agent[]> {
+    const conv = this.deps.db.getConversation(conversationId);
+    if (!conv || this.costCapped(conv, this.state(conversationId))) return [];
+    await this.deps.turns.startTurn(conversationId, agentId, text).done;
+    return [];
+  }
+
+  /** The PM reads what's new and answers in routing lines. Its assignments run together as the next wave, then the PM
+   *  gets a follow-up turn. The first round after a user message is free; follow-up rounds count against the cap. */
+  private async runPm(conversationId: string, pmId: string, chained: boolean): Promise<Agent[]> {
+    const { db, turns } = this.deps;
+    const conv = db.getConversation(conversationId);
+    const pm = conv?.members.find((a) => a.id === pmId);
+    if (!conv || !pm) return [];
+    const st = this.state(conversationId);
+    const gen = st.gen;
+    if (chained && this.capReached(conv, st)) return [];
+    if (this.costCapped(conv, st)) return [];
+    const session = db.getSession(conversationId, pmId);
+    const { bundle, upTo } = buildCatchUp(db.listMessages(conversationId), pm, conv.members, session?.lastSeenMessageId ?? null, this.userName, false, conv.title);
+    if (!bundle) return [];
+    const prompt = buildOrchestratorPrompt({ title: conv.title, members: conv.members, self: pm, userName: this.userName, bundle });
+    if (chained) st.chained += 1;
+    const box: { parsed: ParsedReply | null } = { parsed: null };
+    await turns.startTurn(conversationId, pmId, prompt, {
+      finalize: (r) => { box.parsed = parseRoutingReply(r.text, conv.members, pm); return shapeReply(box.parsed, r.text); },
+    }).done;
+    db.upsertSession({ conversationId, agentId: pmId, lastSeenMessageId: upTo });
+    if (st.gen !== gen || !box.parsed?.assignments.length) return [];
+    this.enqueueWave(conversationId, box.parsed.assignments.map(({ agent }) => this.jobFor(conversationId, agent.id, chained)));
+    this.enqueueWave(conversationId, [() => this.runPm(conversationId, pmId, true)]);
+    return [];
+  }
+
+  private async runCatchUp(conversationId: string, agentId: string, chained: boolean): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
-    if (!conv || !agent) return;
+    if (!conv || !agent) return [];
     const st = this.state(conversationId);
     const gen = st.gen;
-    if (chained && this.capReached(conv, st)) return;
-    if (this.costCapped(conv, st)) return;
+    if (chained && this.capReached(conv, st)) return [];
+    if (this.costCapped(conv, st)) return [];
     const session = db.getSession(conversationId, agentId);
     const { bundle, upTo } = buildCatchUp(
       db.listMessages(conversationId), agent, conv.members, session?.lastSeenMessageId ?? null,
       this.userName, !session?.claudeSessionId, conv.title,
     );
-    if (!bundle) return;
+    if (!bundle) return [];
     if (chained) st.chained += 1;
     const result = await turns.startTurn(conversationId, agentId, bundle).done;
     db.upsertSession({ conversationId, agentId, lastSeenMessageId: upTo });
-    if (st.gen !== gen || !result?.text) return;
-    for (const other of parseMentions(result.text, conv.members)) {
-      if (other.id === agentId) continue;
-      // A reply that mentions the orchestrator asks it to route; anyone else is queued directly.
-      if (other.id === conv.orchestratorId) this.enqueue(conversationId, () => this.runPm(conversationId, other.id, true));
-      else this.enqueue(conversationId, () => this.runCatchUp(conversationId, other.id, true));
-    }
+    if (st.gen !== gen || !result?.text) return [];
+    return parseMentions(result.text, conv.members).filter((other) => other.id !== agentId);
   }
 }

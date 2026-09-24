@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { groupMessages } from '../format.ts';
-import { useStore } from '../store.ts';
+import { liveTurnsFor, useStore } from '../store.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import Composer from './Composer.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -10,7 +10,9 @@ export default function MessagePane() {
   const highlightId = useStore((s) => s.highlightId);
   const conv = conversations.find((c) => c.id === activeId);
   const list = activeId ? messages[activeId] ?? [] : [];
-  const live = activeId ? liveTurns[activeId] : undefined;
+  const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
+  const live = lives.length > 0;
+  const liveKey = lives.map((t) => `${t.turnId}:${t.blocks.length}:${t.liveText.length}`).join('|');
   const pending = activeId ? approvals[activeId] ?? [] : [];
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -21,7 +23,7 @@ export default function MessagePane() {
   }, [highlightId]);
   useEffect(() => {
     if (!useStore.getState().highlightId) bottom.current?.scrollIntoView();
-  }, [list.length, live?.liveText, live?.blocks.length, pending.length, activeId]);
+  }, [list.length, liveKey, pending.length, activeId]);
 
   if (!conv) {
     return <main className="grid place-items-center" style={{ color: 'var(--ink-muted)' }}>Pick a conversation, or add an agent.</main>;
@@ -30,7 +32,7 @@ export default function MessagePane() {
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
   const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
   const memberNames = conv.members.map((m) => m.name);
-  const groups = groupMessages(list, live);
+  const groups = groupMessages(list, lives);
 
   return (
     <main className="flex flex-col min-w-0 min-h-0 bg-white">

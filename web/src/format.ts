@@ -27,8 +27,9 @@ export function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-/** Slack-style grouping: consecutive messages from one sender within 5 minutes share one avatar/name header. */
-export function groupMessages(messages: Message[], live?: LiveTurn): MessageGroup[] {
+/** Slack-style grouping: consecutive messages from one sender within 5 minutes share one avatar/name header.
+ *  Every running turn is appended as a live item (joining a trailing group from the same agent when there is one). */
+export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn = []): MessageGroup[] {
   const groups: MessageGroup[] = [];
   for (const msg of messages) {
     const last = groups.at(-1);
@@ -38,7 +39,7 @@ export function groupMessages(messages: Message[], live?: LiveTurn): MessageGrou
     if (close) last.items.push(item);
     else groups.push({ key: msg.id, sender: msg.sender, agentId: msg.agentId, items: [item] });
   }
-  if (live) {
+  for (const live of Array.isArray(lives) ? lives : [lives]) {
     const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: new Date().toISOString(), costUsd: null, liveText: live.liveText };
     const last = groups.at(-1);
     if (last && last.sender === 'agent' && last.agentId === live.agentId) last.items.push(item);

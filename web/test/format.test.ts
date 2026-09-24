@@ -36,3 +36,14 @@ describe('splitRoutingLines', () => {
     expect(lines).toEqual([{ text: 'Plan:' }, { to: 'QA', task: 'run the suite' }, { text: '@Nobody: x' }, { text: 'then review' }]);
   });
 });
+
+describe('groupMessages with several live turns', () => {
+  it('appends one live item per running agent', () => {
+    const lives = [
+      { turnId: 't1', conversationId: 'c', agentId: 'A', blocks: [], liveText: 'a…' },
+      { turnId: 't2', conversationId: 'c', agentId: 'B', blocks: [], liveText: 'b…' },
+    ];
+    const groups = groupMessages([], lives);
+    expect(groups.map((g) => [g.agentId, g.items[0].liveText])).toEqual([['A', 'a…'], ['B', 'b…']]);
+  });
+});

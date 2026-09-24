@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Agent } from 'shared';
 import { activeMention, insertMention } from '../mentions.ts';
-import { useStore } from '../store.ts';
+import { liveTurnsFor, useStore } from '../store.ts';
 import MentionPopover from './MentionPopover.tsx';
 
 interface Props { name: string; members: Agent[]; isGroup: boolean }
@@ -13,7 +13,7 @@ export default function Composer({ name, members, isGroup }: Props) {
   const [dismissed, setDismissed] = useState<string | null>(null); // the query the user escaped from
   const ta = useRef<HTMLTextAreaElement>(null);
   const { send, activeId, liveTurns, error, hint } = useStore();
-  const live = activeId ? Boolean(liveTurns[activeId]) : false;
+  const live = activeId ? liveTurnsFor(liveTurns, activeId).length > 0 : false;
   const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
 
   const mention = isGroup ? activeMention(text, caret, members.map((m) => m.name)) : null;

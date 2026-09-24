@@ -79,6 +79,87 @@ function setupPm(replies: Record<string, string | ((prompt: string, n: number) =
   return { ...base, pm, calls };
 }
 
+/** A run fn whose turns block until released, recording who started. `replies` gives each agent's text per call. */
+function gated(replies: Record<string, (n: number) => string> = {}) {
+  const started: string[] = [];
+  const waiting: Record<string, (() => void)[]> = {};
+  const counts: Record<string, number> = {};
+  const run = async (i: RunTurnInput) => {
+    started.push(i.agent.name);
+    counts[i.agent.name] = (counts[i.agent.name] ?? 0) + 1;
+    await new Promise<void>((r) => { (waiting[i.agent.name] ??= []).push(r); });
+    const text = replies[i.agent.name]?.(counts[i.agent.name]) ?? `${i.agent.name} done`;
+    return { text, blocks: [{ type: 'text' as const, text }], sessionId: 's-' + i.agent.id, costUsd: 0, error: null };
+  };
+  const release = (name: string) => { waiting[name]?.shift()?.(); };
+  const tick = () => new Promise((r) => setTimeout(r, 10));
+  return { run, started, release, tick };
+}
+
+describe('Orchestrator waves (parallel agents)', () => {
+  it('two agents mentioned in one message start together', async () => {
+    const g = gated();
+    const { db, conv, orch, post } = setup(g.run);
+    post('@Planner and @Reviewer go');
+    await g.tick();
+    expect(g.started).toEqual(['Planner', 'Reviewer']); // both running before either finished
+    g.release('Reviewer'); g.release('Planner');
+    await orch.whenIdle(conv.id);
+    expect(db.listMessages(conv.id).map((m) => m.text).sort()).toEqual(['@Planner and @Reviewer go', 'Planner done', 'Reviewer done'].sort());
+  });
+
+  it('mentions from a parallel wave form one de-duplicated next wave after both finish', async () => {
+    const g = gated({ Planner: (n) => (n === 1 ? 'ping @Reviewer' : 'ok'), Reviewer: (n) => (n === 1 ? 'ping @Planner' : 'ok') });
+    const { conv, orch, post } = setup(g.run);
+    post('@Planner @Reviewer');
+    await g.tick();
+    g.release('Planner');
+    await g.tick();
+    expect(g.started).toHaveLength(2); // Reviewer's turn still running: no new wave yet
+    g.release('Reviewer');
+    await g.tick();
+    expect(g.started.slice(2).sort()).toEqual(['Planner', 'Reviewer']); // second wave, both at once
+    g.release('Planner'); g.release('Reviewer');
+    await orch.whenIdle(conv.id);
+    expect(g.started).toHaveLength(4);
+  });
+
+  it('a PM round runs its assignments together, then one follow-up', async () => {
+    const g = gated({ PM: (n) => (n === 1 ? '@Planner: a\n@Reviewer: b' : 'DONE') });
+    const { db, conv, orch, post } = setup(g.run);
+    const pm = db.createAgent({ name: 'PM', workingDir: '/tmp/pm' });
+    db.addMember(conv.id, pm.id);
+    db.updateConversation(conv.id, { orchestratorId: pm.id });
+    post('do a and b');
+    await g.tick();
+    g.release('PM');
+    await g.tick();
+    expect(g.started).toEqual(['PM', 'Planner', 'Reviewer']);
+    g.release('Planner'); g.release('Reviewer');
+    await g.tick();
+    expect(g.started).toEqual(['PM', 'Planner', 'Reviewer', 'PM']);
+    g.release('PM');
+    await orch.whenIdle(conv.id);
+    expect(db.listMessages(conv.id).map((m) => m.kind)).toEqual(['chat', 'routing', 'chat', 'chat']);
+  });
+
+  it('stop aborts every running turn in the wave and drops what follows', async () => {
+    const started: string[] = [];
+    const { db, conv, orch, post } = setup(async (i) => {
+      started.push(i.agent.name);
+      await new Promise<void>((r) => i.signal!.addEventListener('abort', () => r(), { once: true }));
+      return { text: `half @${i.agent.name === 'Planner' ? 'Reviewer' : 'Planner'}`, blocks: [], sessionId: 's', costUsd: 0, error: 'aborted' };
+    });
+    post('@Planner @Reviewer');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(started).toEqual(['Planner', 'Reviewer']);
+    orch.stop(conv.id);
+    await orch.whenIdle(conv.id);
+    expect(started).toHaveLength(2);
+    expect(db.listMessages(conv.id).filter((m) => /stopped/i.test(m.text))).toHaveLength(2);
+  });
+});
+
 describe('Orchestrator with a PM', () => {
   it('routes a mention-less message through the PM, runs the assignment, then a quiet follow-up', async () => {
     const { db, conv, orch, post, calls } = setupPm({
@@ -152,7 +233,7 @@ describe('Orchestrator with a PM', () => {
 });
 
 describe('Orchestrator', () => {
-  it('runs mentioned agents sequentially; the second sees the first reply; last_seen advances', async () => {
+  it('runs mentioned agents together; each sees the other reply on its next turn; last_seen advances', async () => {
     const prompts: { agent: string; prompt: string }[] = [];
     const { db, a, b, conv, orch, post } = setup(async (i) => {
       prompts.push({ agent: i.agent.name, prompt: i.prompt });
@@ -164,11 +245,14 @@ describe('Orchestrator', () => {
     expect(prompts.map((p) => p.agent)).toEqual(['Planner', 'Reviewer']);
     expect(prompts[0].prompt).toContain('[Derek]: @Planner and @Reviewer, go');
     expect(prompts[0].prompt.split('\n')[0]).toContain('#launch');
-    expect(prompts[1].prompt).toContain('[Planner]: Planner reply');
+    expect(prompts[1].prompt).not.toContain('Planner reply'); // same wave: built before Planner finished
     const msgs = db.listMessages(conv.id);
     expect(msgs.map((m) => m.sender)).toEqual(['user', 'agent', 'agent']);
     expect(db.getSession(conv.id, a.id)?.lastSeenMessageId).toBe(msgs[0].id);
-    expect(db.getSession(conv.id, b.id)?.lastSeenMessageId).toBe(msgs[1].id);
+    expect(db.getSession(conv.id, b.id)?.lastSeenMessageId).toBe(msgs[0].id);
+    post('@Reviewer thoughts?');
+    await orch.whenIdle(conv.id);
+    expect(prompts[2].prompt).toContain('[Planner]: Planner reply'); // caught up now
   });
 
   it('two posts before the agent starts are batched into one bundle', async () => {
@@ -248,7 +332,7 @@ describe('Orchestrator', () => {
     expect(db.listMessages(conv.id).filter((m) => m.sender === 'system')).toHaveLength(2);
   });
 
-  it('a chained mention of an agent already queued does not run it twice', async () => {
+  it('a chained mention of an agent from the same wave runs it again with only what it missed', async () => {
     const prompts: { agent: string; prompt: string }[] = [];
     const { conv, orch, post } = setup(async (i) => {
       prompts.push({ agent: i.agent.name, prompt: i.prompt });
@@ -257,8 +341,8 @@ describe('Orchestrator', () => {
     });
     post('@Planner @Reviewer');
     await orch.whenIdle(conv.id);
-    expect(prompts.map((p) => p.agent)).toEqual(['Planner', 'Reviewer']);
-    expect(prompts[1].prompt).toContain('[Planner]: @Reviewer look at this');
+    expect(prompts.map((p) => p.agent)).toEqual(['Planner', 'Reviewer', 'Reviewer']);
+    expect(prompts[2].prompt).toBe('[Planner]: @Reviewer look at this');
   });
 
   it('ignores self mentions', async () => {
@@ -286,7 +370,7 @@ describe('Orchestrator', () => {
       }
       return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
     });
-    post('@Planner @Reviewer');
+    post('@Planner');
     await startedP;
     orch.stop(conv.id);
     await orch.whenIdle(conv.id);

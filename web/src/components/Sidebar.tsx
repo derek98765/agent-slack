@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useStore } from '../store.ts';
+import { liveTurnsFor, useStore } from '../store.ts';
 
 function Section({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
@@ -31,7 +31,7 @@ export default function Sidebar() {
           {channels.map((c) => (
             <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
               <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
-              {liveTurns[c.id] && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
+              {liveTurnsFor(liveTurns, c.id).length > 0 && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
             </button>
           ))}
           <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
@@ -44,7 +44,7 @@ export default function Sidebar() {
             <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
               <span className="w-5 h-5 rounded bg-white/90 grid place-items-center text-[13px] shrink-0">{c.members[0]?.avatar ?? '💬'}</span>
               <span className="truncate">{c.title}</span>
-              {liveTurns[c.id] && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
+              {liveTurnsFor(liveTurns, c.id).length > 0 && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
             </button>
           ))}
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>

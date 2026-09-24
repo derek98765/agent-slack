@@ -17,7 +17,7 @@ describe('store events', () => {
   it('resetLive clears every live turn so the composer is usable after a reconnect', () => {
     const s = useStore.getState();
     s.handle({ type: 'turn.started', turnId: 't2', conversationId: 'c2', agentId: 'a1' });
-    expect(useStore.getState().liveTurns.c2).toBeTruthy();
+    expect(useStore.getState().liveTurns.t2).toBeTruthy();
     useStore.getState().resetLive();
     expect(useStore.getState().liveTurns).toEqual({});
   });
@@ -117,5 +117,25 @@ describe('unanswered hint', () => {
     expect(unansweredHint({ ...base, orchestratorId: 'pm' }, 'hello all')).toBeNull();
     expect(unansweredHint({ ...base, kind: 'direct' }, 'hello')).toBeNull();
     expect(unansweredHint(undefined, 'hello')).toBeNull();
+  });
+});
+
+describe('parallel live turns', () => {
+  it('keeps one live entry per turn; each done/error removes only its own; clearing drops the conversation\'s', () => {
+    useStore.setState({ liveTurns: {}, messages: {} });
+    const s = useStore.getState();
+    s.handle({ type: 'turn.started', turnId: 't1', conversationId: 'c1', agentId: 'a' });
+    s.handle({ type: 'turn.started', turnId: 't2', conversationId: 'c1', agentId: 'b' });
+    s.handle({ type: 'turn.started', turnId: 't3', conversationId: 'c2', agentId: 'a' });
+    s.handle({ type: 'turn.delta', turnId: 't2', text: 'hi' });
+    const { liveTurnsFor } = { liveTurnsFor: (t: Record<string, { conversationId: string }>, c: string) => Object.values(t).filter((x) => x.conversationId === c) };
+    expect(liveTurnsFor(useStore.getState().liveTurns, 'c1')).toHaveLength(2);
+    expect(useStore.getState().liveTurns.t2.liveText).toBe('hi');
+    s.handle({ type: 'turn.done', turnId: 't1', message: { ...msg('m1'), agentId: 'a' } });
+    expect(Object.keys(useStore.getState().liveTurns).sort()).toEqual(['t2', 't3']);
+    s.handle({ type: 'turn.silent', turnId: 't2', conversationId: 'c1' });
+    expect(Object.keys(useStore.getState().liveTurns)).toEqual(['t3']);
+    s.handle({ type: 'conversation.cleared', conversationId: 'c2' });
+    expect(useStore.getState().liveTurns).toEqual({});
   });
 });

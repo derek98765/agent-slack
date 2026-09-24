@@ -16,14 +16,14 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 ## Features
 
 - Direct chats with each agent, streaming replies, tool calls as collapsible rows, persisted history that resumes across restarts.
-- Channels: `@mention` agents to have them reply in turn. Agents can `@mention` each other; the per-channel "max agent-to-agent turns" cap (default 4) and an optional per-conversation cost cap (both in Details → Limits) keep that bounded.
+- Channels: `@mention` agents to have them reply. Agents mentioned in one message (or assigned in one PM round) run **at the same time**; the mentions in their replies form the next round, which starts once they have all finished. Agents can `@mention` each other; the per-channel "max agent-to-agent turns" cap (default 4) and an optional per-conversation cost cap (both in Details → Limits) keep that bounded.
 - Permissions per agent: *disallowed tools* are blocked, *ask patterns* (default `Bash(rm *)`, `Bash(git push *)`) pause the turn with an approval card (Allow / Always allow / Deny), everything else runs hands-off. "Always allow" saves a rule onto the agent. Rules use Claude Code's `Tool(pattern)` syntax with `*` wildcards.
 - **Stop** in the header aborts the running turn, drops queued replies, and denies pending approvals for that conversation.
 - Isolation: an agent runs in a plain directory, or in its own git worktree (`data/worktrees/<agent-id>` on branch `agent/<slug>`, created on the repo you point it at and removed when the agent is deleted). Merging the branch back is up to you.
 
 ## Orchestrator (PM)
 
-A channel can name one member as its **orchestrator**. Messages with no `@mention` go to it; it reads the message and every member's one-line `description`, then assigns the work as `@Name: what to do` lines, which show as compact "→ Name: task" chips. The assigned agents run in order, then the orchestrator gets one follow-up turn to wrap up (`SAY: …`), ask you something (`ASK: …`), route further, or stay quiet (`DONE`). `@mentions` bypass it; mention it directly ("@PM put Reviewer on this first") to steer it. A **PM** agent always exists for this (editable, not deletable) and is preselected when you create a channel. Each un-mentioned message costs the orchestrator a turn before and after the work.
+A channel can name one member as its **orchestrator**. Messages with no `@mention` go to it; it reads the message and every member's one-line `description`, then assigns the work as `@Name: what to do` lines, which show as compact "→ Name: task" chips. The assigned agents run at the same time, then the orchestrator gets one follow-up turn to wrap up (`SAY: …`), ask you something (`ASK: …`), route further, or stay quiet (`DONE`). `@mentions` bypass it; mention it directly ("@PM put Reviewer on this first") to steer it. A **PM** agent always exists for this (editable, not deletable) and is preselected when you create a channel. Each un-mentioned message costs the orchestrator a turn before and after the work.
 
 ## Agents are files
 

@@ -16,7 +16,7 @@ interface State {
   conversations: ConversationWithMembers[];
   activeId: string | null;
   messages: Record<string, Message[]>;
-  liveTurns: Record<string, LiveTurn>; // keyed by conversationId
+  liveTurns: Record<string, LiveTurn>; // keyed by turnId; several agents can run in one channel at once
   error: string | null;
   load: () => Promise<void>;
   select: (id: string) => Promise<void>;
@@ -93,32 +93,32 @@ export const useStore = create<State>((set, get) => ({
           return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] } };
         }
         case 'turn.started':
-          return { liveTurns: { ...s.liveTurns, [e.conversationId]: { ...e, blocks: [], liveText: '' } } };
+          return { liveTurns: { ...s.liveTurns, [e.turnId]: { turnId: e.turnId, conversationId: e.conversationId, agentId: e.agentId, blocks: [], liveText: '' } } };
         case 'turn.delta': {
-          const t = findTurn(s.liveTurns, e.turnId);
+          const t = s.liveTurns[e.turnId];
           if (!t) return s;
-          return { liveTurns: { ...s.liveTurns, [t.conversationId]: { ...t, liveText: t.liveText + e.text } } };
+          return { liveTurns: { ...s.liveTurns, [e.turnId]: { ...t, liveText: t.liveText + e.text } } };
         }
         case 'turn.block': {
-          const t = findTurn(s.liveTurns, e.turnId);
+          const t = s.liveTurns[e.turnId];
           if (!t) return s;
           const liveText = e.block.type === 'text' ? '' : t.liveText;
-          return { liveTurns: { ...s.liveTurns, [t.conversationId]: { ...t, blocks: [...t.blocks, e.block], liveText } } };
+          return { liveTurns: { ...s.liveTurns, [e.turnId]: { ...t, blocks: [...t.blocks, e.block], liveText } } };
         }
         case 'turn.done': {
           const list = s.messages[e.message.conversationId] ?? [];
-          const { [e.message.conversationId]: _drop, ...rest } = s.liveTurns;
+          const { [e.turnId]: _drop, ...rest } = s.liveTurns;
           const messages = list.some((m) => m.id === e.message.id) ? list : [...list, e.message];
           return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns: rest };
         }
         case 'turn.error':
         case 'turn.silent': {
-          const { [e.conversationId]: _drop, ...rest } = s.liveTurns;
+          const { [e.turnId]: _drop, ...rest } = s.liveTurns;
           return { liveTurns: rest };
         }
         case 'conversation.cleared': {
-          const { [e.conversationId]: _drop, ...rest } = s.liveTurns;
-          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns: rest, approvals: { ...s.approvals, [e.conversationId]: [] } };
+          const liveTurns = Object.fromEntries(Object.entries(s.liveTurns).filter(([, t]) => t.conversationId !== e.conversationId));
+          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] } };
         }
         case 'approval.requested': {
           const cid = e.approval.conversationId;
@@ -241,8 +241,9 @@ function mentionsAnyone(text: string, keys: string[]): boolean {
   return keys.some((k) => new RegExp(`(^|[^\\w.])@${k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(lower));
 }
 
-function findTurn(turns: Record<string, LiveTurn>, turnId: string): LiveTurn | undefined {
-  return Object.values(turns).find((t) => t.turnId === turnId);
+/** The turns currently running in a conversation, in start order. */
+export function liveTurnsFor(turns: Record<string, LiveTurn>, conversationId: string): LiveTurn[] {
+  return Object.values(turns).filter((t) => t.conversationId === conversationId);
 }
 
 export function connectWebSocket(): () => void {

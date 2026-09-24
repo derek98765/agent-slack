@@ -1,11 +1,10 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–7 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–8 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Later / ideas
 
 Planned next (from the orchestrator design):
-- [ ] Agents running at the same time (the queue is per conversation and strictly sequential today).
 - [ ] Agent-to-agent messaging tools (an agent asking another a question mid-turn instead of via the transcript).
 - [ ] The PM running a discussion when agents disagree (today it can only report a disagreement with SAY:).
 
@@ -74,3 +73,9 @@ Stage 7
 - [ ] An `ASK:` from the PM is a plain message; there is no card or "waiting for you" state.
 - [ ] Routing chips render from the raw text; a task containing markdown shows it unrendered.
 - [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.
+
+Stage 8
+- [ ] Agents in the same wave don't see each other's replies until their next turn; a "wait for X" instruction in a task can't be honored inside one wave.
+- [ ] Two agents writing to the same working directory at once can clash on files; worktree isolation avoids it but is not enforced.
+- [ ] Message order in the transcript is completion order, so the reply of the agent listed second can land first.
+- [ ] `whenIdle` polls the queue head; fine for tests, not a real event.
