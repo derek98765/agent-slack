@@ -13,6 +13,9 @@ const post = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const api = {
+  agents: () => fetch('/api/agents').then((r) => json<Agent[]>(r)),
+  createConversation: (b: { title: string; memberIds: string[] }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
+  deleteConversation: async (id: string) => { const r = await post(`/api/conversations/${id}`, 'DELETE'); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); },
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),

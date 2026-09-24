@@ -31,8 +31,13 @@ export default function Sidebar() {
           {channels.map((c) => (
             <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
               <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
+              {liveTurns[c.id] && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
             </button>
           ))}
+          <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
+            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[13px] shrink-0">+</span>
+            <span>Add channel</span>
+          </button>
         </Section>
         <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
           {dms.map((c) => (

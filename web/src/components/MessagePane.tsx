@@ -26,7 +26,8 @@ export default function MessagePane() {
   }
   const agentById = new Map(conv.members.map((a) => [a.id, a]));
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
-  const subtitle = primary?.persona.split('\n')[0] ?? `${conv.members.length} members`;
+  const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
+  const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, live);
 
   return (
@@ -51,8 +52,11 @@ export default function MessagePane() {
             <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>{primary?.avatar ?? '#'}</div>
             <h2 className="font-black text-[24px] mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p style={{ color: 'var(--ink-muted)' }}>
-              This is the very beginning of your conversation with <b>{conv.title}</b>.
-              {primary?.persona && <> {primary.persona}</>}
+              {conv.kind === 'direct' ? (
+                <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
+              ) : (
+                <>This is the very beginning of <b>#{conv.title}</b>. Mention an agent with @ to get a reply; agents only see messages posted after they were mentioned last.</>
+              )}
             </p>
           </div>
         )}
@@ -63,14 +67,14 @@ export default function MessagePane() {
             </div>
           ) : (
             g.items.map((item, idx) => (
-              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} />
+              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} />
             ))
           ),
         )}
         <div ref={bottom} />
       </div>
 
-      <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} />
+      <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'} />
     </main>
   );
 }

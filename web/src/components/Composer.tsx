@@ -1,17 +1,51 @@
 import { useRef, useState } from 'react';
+import type { Agent } from 'shared';
+import { activeMention, insertMention } from '../mentions.ts';
 import { useStore } from '../store.ts';
+import MentionPopover from './MentionPopover.tsx';
 
-export default function Composer({ name }: { name: string }) {
+interface Props { name: string; members: Agent[]; isGroup: boolean }
+
+export default function Composer({ name, members, isGroup }: Props) {
   const [text, setText] = useState('');
+  const [caret, setCaret] = useState(0);
+  const [selected, setSelected] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null); // the query the user escaped from
   const ta = useRef<HTMLTextAreaElement>(null);
   const { send, activeId, liveTurns, error } = useStore();
-  const busy = activeId ? Boolean(liveTurns[activeId]) : false;
+  const live = activeId ? Boolean(liveTurns[activeId]) : false;
+  const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
+
+  const mention = isGroup ? activeMention(text, caret, members.map((m) => m.name)) : null;
+  const candidates = mention && dismissed !== mention.query
+    ? members.filter((m) => m.name.toLowerCase().startsWith(mention.query.toLowerCase()))
+    : [];
+
+  const syncCaret = () => setCaret(ta.current?.selectionStart ?? 0);
+  const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => { setText(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelected(0); setDismissed(null); };
+
+  const pick = (a: Agent) => {
+    if (!mention) return;
+    const next = insertMention(text, mention.start, caret, a.name);
+    setText(next.text);
+    requestAnimationFrame(() => { ta.current?.focus(); ta.current?.setSelectionRange(next.caret, next.caret); setCaret(next.caret); });
+  };
 
   const submit = async () => {
     const t = text.trim();
     if (!t || busy) return;
     setText('');
     await send(t);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (candidates.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => (s + 1) % candidates.length); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => (s - 1 + candidates.length) % candidates.length); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(candidates[selected]); return; }
+      if (e.key === 'Escape') { e.preventDefault(); setDismissed(mention?.query ?? ''); return; }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); }
   };
 
   /** Wraps the current selection (or inserts a marker) the way Slack's B / I / code buttons do. */
@@ -21,32 +55,38 @@ export default function Composer({ name }: { name: string }) {
     const { selectionStart: a, selectionEnd: b } = el;
     const next = text.slice(0, a) + left + text.slice(a, b) + right + text.slice(b);
     setText(next);
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + left.length, b + left.length); });
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + left.length, b + left.length); setCaret(a + left.length); });
   };
 
+  const placeholder = busy ? `${name} is typing…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
+
   return (
-    <div className="shrink-0">
+    <div className="shrink-0 relative">
       {error && <div className="text-xs px-5 pb-1" style={{ color: '#E01E5A' }}>{error}</div>}
+      <MentionPopover candidates={candidates} selected={selected} onPick={pick} />
       <div className="composer">
         <textarea
           ref={ta}
           rows={2}
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }}
-          placeholder={busy ? `${name.replace(/^#/, '')} is typing…` : `Message ${name}`}
+          onChange={onChange}
+          onKeyDown={onKeyDown}
+          onKeyUp={syncCaret}
+          onClick={syncCaret}
+          onSelect={syncCaret}
+          placeholder={placeholder}
           aria-label="Message"
         />
         <div className="composer-bar">
-          <button className="icon-btn font-black" title="Bold" onClick={() => wrap('**')}>B</button>
-          <button className="icon-btn italic font-serif" title="Italic" onClick={() => wrap('_')}>I</button>
-          <button className="icon-btn line-through" title="Strikethrough" onClick={() => wrap('~~')}>S</button>
-          <button className="icon-btn font-mono" title="Code" onClick={() => wrap('`')}>{'</>'}</button>
-          <button className="icon-btn font-mono" title="Code block" onClick={() => wrap('\n```\n', '\n```\n')}>▤</button>
+          <button className="icon-btn font-black" title="Bold" aria-label="Bold" onClick={() => wrap('**')}>B</button>
+          <button className="icon-btn italic font-serif" title="Italic" aria-label="Italic" onClick={() => wrap('_')}>I</button>
+          <button className="icon-btn line-through" title="Strikethrough" aria-label="Strikethrough" onClick={() => wrap('~~')}>S</button>
+          <button className="icon-btn font-mono" title="Code" aria-label="Inline code" onClick={() => wrap('`')}>{'</>'}</button>
+          <button className="icon-btn font-mono" title="Code block" aria-label="Code block" onClick={() => wrap('\n```\n', '\n```\n')}>▤</button>
           <span className="w-px h-5 mx-1" style={{ background: 'var(--line)' }} />
-          <button className="icon-btn" title="Mention" onClick={() => wrap('@', '')}>@</button>
-          <button className="icon-btn" title="Emoji" onClick={() => wrap('🙂', '')}>☺</button>
-          <button className="send-btn" onClick={() => void submit()} disabled={busy || !text.trim()}>➤</button>
+          <button className="icon-btn" title="Mention" aria-label="Mention an agent" onClick={() => wrap('@', '')}>@</button>
+          <button className="icon-btn" title="Emoji" aria-label="Emoji" onClick={() => wrap('🙂', '')}>☺</button>
+          <button className="send-btn" aria-label="Send" onClick={() => void submit()} disabled={busy || !text.trim()}>➤</button>
         </div>
       </div>
     </div>

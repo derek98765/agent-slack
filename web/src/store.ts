@@ -10,7 +10,7 @@ export interface LiveTurn {
   liveText: string; // streaming text not yet finalized into a block
 }
 
-export type Panel = { kind: 'new' } | { kind: 'edit'; agentId: string } | null;
+export type Panel = { kind: 'new' } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string } | null;
 
 interface State {
   conversations: ConversationWithMembers[];
@@ -40,6 +40,8 @@ interface State {
   setMemoryDirty: (dirty: boolean) => void;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
+  createChannel: (title: string, memberIds: string[]) => Promise<void>;
+  deleteChannel: (id: string) => Promise<void>;
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -148,6 +150,17 @@ export const useStore = create<State>((set, get) => ({
     set({ memoryDirty: false });
     await get().select(id);
     return true;
+  },
+
+  createChannel: async (title, memberIds) => {
+    const conv = await api.createConversation({ title, memberIds });
+    await get().refresh();
+    await get().select(conv.id);
+  },
+  deleteChannel: async (id) => {
+    await api.deleteConversation(id);
+    get().closeDetails();
+    await get().refresh();
   },
 
   clearHistory: async () => {

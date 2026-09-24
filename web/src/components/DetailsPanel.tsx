@@ -4,7 +4,7 @@ import AgentForm from './AgentForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 
 export default function DetailsPanel() {
-  const { details, closeDetails, openDetails, conversations, activeId, refresh, clearHistory, memoryDirty, setMemoryDirty } = useStore();
+  const { details, closeDetails, openDetails, conversations, activeId, refresh, clearHistory, memoryDirty, setMemoryDirty, deleteChannel } = useStore();
   const conv = conversations.find((c) => c.id === activeId);
   const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
 
@@ -16,6 +16,10 @@ export default function DetailsPanel() {
     const who = conv.kind === 'group' ? `#${conv.title}` : conv.title;
     if (!confirm(`Clear all messages with ${who}? The agent starts a fresh session next time. MEMORY.md is kept.`)) return;
     await clearHistory();
+  };
+  const removeChannel = async () => {
+    if (!conv || !confirm(`Delete #${conv.title} and its history? The agents themselves are kept.`)) return;
+    try { await deleteChannel(conv.id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
   };
   const remove = async () => {
     if (!agent || !confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
@@ -43,7 +47,20 @@ export default function DetailsPanel() {
                 {agent ? (
                   <div className="p-4"><AgentForm key={agent.id} agent={agent} /></div>
                 ) : (
-                  <div className="p-4 text-[13px]" style={{ color: 'var(--ink-muted)' }}>Members: {conv.members.map((m) => m.name).join(', ') || 'none'}</div>
+                  <div className="p-4">
+                    <div className="text-[13px] font-black mb-2">Members · {conv.members.length}</div>
+                    <ul className="space-y-2">
+                      {conv.members.map((m) => (
+                        <li key={m.id} className="flex items-center gap-2">
+                          <span className="msg-avatar" style={{ width: 28, height: 28, fontSize: 16 }}>{m.avatar}</span>
+                          <div className="min-w-0">
+                            <div className="font-black text-[14px] leading-tight">{m.name}</div>
+                            <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.persona.split('\n')[0]}</div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
                 <button className="details-row" onClick={() => void clear()}>
                   <span>Clear history</span><span>›</span>
@@ -51,6 +68,11 @@ export default function DetailsPanel() {
                 {agent && (
                   <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>
                     <span>Delete agent</span><span>›</span>
+                  </button>
+                )}
+                {conv.kind === 'group' && (
+                  <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void removeChannel()}>
+                    <span>Delete channel</span><span>›</span>
                   </button>
                 )}
               </>

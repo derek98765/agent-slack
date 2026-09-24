@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import DetailsPanel from './components/DetailsPanel.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentModal from './components/NewAgentModal.tsx';
+import NewChannelModal from './components/NewChannelModal.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TopBar from './components/TopBar.tsx';
 import { connectWebSocket, useStore } from './store.ts';
@@ -21,6 +22,7 @@ export default function App() {
       <MessagePane />
       {detailsOpen && <DetailsPanel />}
       {panel?.kind === 'new' && <NewAgentModal />}
+      {panel?.kind === 'newChannel' && <NewChannelModal />}
     </div>
   );
 }
