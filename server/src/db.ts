@@ -1,0 +1,215 @@
+import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
+import type {
+  Agent, AgentSession, Conversation, ConversationKind, ConversationWithMembers,
+  Message, MessageBlock, Sender,
+} from 'shared';
+
+export type NewAgent = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>> & {
+  name: string;
+  workingDir: string;
+};
+
+export interface NewMessage {
+  conversationId: string;
+  sender: Sender;
+  agentId?: string | null;
+  text: string;
+  blocks?: MessageBlock[];
+  costUsd?: number | null;
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS agents (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL, avatar TEXT NOT NULL,
+  persona TEXT NOT NULL, model TEXT, working_dir TEXT NOT NULL, isolation TEXT NOT NULL,
+  repo_path TEXT, branch TEXT, disallowed_tools TEXT NOT NULL, ask_patterns TEXT NOT NULL,
+  always_allow TEXT NOT NULL, max_budget_usd REAL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
+  max_agent_turns INTEGER NOT NULL DEFAULT 4, max_cost_usd REAL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversation_members (
+  conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, agent_id)
+);
+CREATE TABLE IF NOT EXISTS agent_sessions (
+  conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL, claude_session_id TEXT,
+  last_seen_message_id TEXT, cost_usd REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+  PRIMARY KEY (conversation_id, agent_id)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, seq INTEGER NOT NULL,
+  sender TEXT NOT NULL, agent_id TEXT, text TEXT NOT NULL, blocks TEXT NOT NULL,
+  cost_usd REAL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_conv_seq ON messages(conversation_id, seq);
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(text, content='messages', content_rowid='seq');
+CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts(rowid, text) VALUES (new.seq, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts, rowid, text) VALUES ('delete', old.seq, old.text);
+END;
+CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+  tool_name TEXT NOT NULL, input TEXT NOT NULL, status TEXT NOT NULL,
+  created_at TEXT NOT NULL, resolved_at TEXT
+);
+`;
+
+const now = () => new Date().toISOString();
+export const slugify = (s: string) =>
+  s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
+
+type AgentRow = {
+  id: string; name: string; slug: string; avatar: string; persona: string; model: string | null;
+  working_dir: string; isolation: 'dir' | 'worktree'; repo_path: string | null; branch: string | null;
+  disallowed_tools: string; ask_patterns: string; always_allow: string; max_budget_usd: number | null;
+  created_at: string; updated_at: string;
+};
+type ConversationRow = {
+  id: string; kind: ConversationKind; title: string; max_agent_turns: number;
+  max_cost_usd: number | null; created_at: string;
+};
+type MessageRow = {
+  id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null;
+  text: string; blocks: string; cost_usd: number | null; created_at: string;
+};
+type SessionRow = {
+  conversation_id: string; agent_id: string; claude_session_id: string | null;
+  last_seen_message_id: string | null; cost_usd: number; updated_at: string;
+};
+
+const agentFromRow = (r: AgentRow): Agent => ({
+  id: r.id, name: r.name, slug: r.slug, avatar: r.avatar, persona: r.persona, model: r.model,
+  workingDir: r.working_dir, isolation: r.isolation, repoPath: r.repo_path, branch: r.branch,
+  disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
+  alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd,
+  createdAt: r.created_at, updatedAt: r.updated_at,
+});
+const conversationFromRow = (r: ConversationRow): Conversation => ({
+  id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
+  maxCostUsd: r.max_cost_usd, createdAt: r.created_at,
+});
+const messageFromRow = (r: MessageRow): Message => ({
+  id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id,
+  text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at,
+});
+const sessionFromRow = (r: SessionRow): AgentSession => ({
+  conversationId: r.conversation_id, agentId: r.agent_id, claudeSessionId: r.claude_session_id,
+  lastSeenMessageId: r.last_seen_message_id, costUsd: r.cost_usd, updatedAt: r.updated_at,
+});
+
+export class Db {
+  constructor(private readonly sql: Database.Database) {
+    sql.pragma('journal_mode = WAL');
+    sql.exec(SCHEMA);
+  }
+
+  close() { this.sql.close(); }
+
+  // ---- agents
+  createAgent(input: NewAgent): Agent {
+    const id = randomUUID();
+    const ts = now();
+    this.sql.prepare(`INSERT INTO agents VALUES (@id,@name,@slug,@avatar,@persona,@model,@working_dir,
+      @isolation,@repo_path,@branch,@disallowed_tools,@ask_patterns,@always_allow,@max_budget_usd,@created_at,@updated_at)`)
+      .run({
+        id, name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '🤖',
+        persona: input.persona ?? '', model: input.model ?? null, working_dir: input.workingDir,
+        isolation: input.isolation ?? 'dir', repo_path: input.repoPath ?? null, branch: input.branch ?? null,
+        disallowed_tools: JSON.stringify(input.disallowedTools ?? []),
+        ask_patterns: JSON.stringify(input.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']),
+        always_allow: JSON.stringify(input.alwaysAllow ?? []),
+        max_budget_usd: input.maxBudgetUsd ?? null, created_at: ts, updated_at: ts,
+      });
+    return this.getAgent(id)!;
+  }
+  getAgent(id: string): Agent | null {
+    const r = this.sql.prepare('SELECT * FROM agents WHERE id = ?').get(id) as AgentRow | undefined;
+    return r ? agentFromRow(r) : null;
+  }
+  listAgents(): Agent[] {
+    return (this.sql.prepare('SELECT * FROM agents ORDER BY created_at').all() as AgentRow[]).map(agentFromRow);
+  }
+
+  // ---- conversations
+  createConversation(input: { kind: ConversationKind; title: string }): Conversation {
+    const id = randomUUID();
+    this.sql.prepare('INSERT INTO conversations (id, kind, title, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, input.kind, input.title, now());
+    return conversationFromRow(this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow);
+  }
+  addMember(conversationId: string, agentId: string): void {
+    this.sql.prepare('INSERT OR IGNORE INTO conversation_members VALUES (?, ?)').run(conversationId, agentId);
+  }
+  private members(conversationId: string): Agent[] {
+    return (this.sql.prepare(
+      'SELECT a.* FROM agents a JOIN conversation_members m ON m.agent_id = a.id WHERE m.conversation_id = ? ORDER BY a.created_at',
+    ).all(conversationId) as AgentRow[]).map(agentFromRow);
+  }
+  getConversation(id: string): ConversationWithMembers | null {
+    const r = this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow | undefined;
+    return r ? { ...conversationFromRow(r), members: this.members(id) } : null;
+  }
+  listConversations(): ConversationWithMembers[] {
+    return (this.sql.prepare('SELECT * FROM conversations ORDER BY created_at').all() as ConversationRow[])
+      .map((r) => ({ ...conversationFromRow(r), members: this.members(r.id) }));
+  }
+
+  // ---- messages
+  insertMessage(input: NewMessage): Message {
+    const id = randomUUID();
+    const seq = (this.sql.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM messages').get() as { n: number }).n;
+    const blocks = input.blocks ?? [{ type: 'text', text: input.text }];
+    this.sql.prepare(`INSERT INTO messages (id, conversation_id, seq, sender, agent_id, text, blocks, cost_usd, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, input.conversationId, seq, input.sender, input.agentId ?? null, input.text,
+        JSON.stringify(blocks), input.costUsd ?? null, now());
+    return messageFromRow(this.sql.prepare('SELECT * FROM messages WHERE id = ?').get(id) as MessageRow);
+  }
+  listMessages(conversationId: string): Message[] {
+    return (this.sql.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY seq').all(conversationId) as MessageRow[])
+      .map(messageFromRow);
+  }
+  deleteMessages(conversationId: string): void {
+    this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId);
+  }
+  searchMessages(q: string, limit = 50): Message[] {
+    const safe = q.replace(/["*]/g, ' ').trim();
+    if (!safe) return [];
+    return (this.sql.prepare(
+      `SELECT m.* FROM messages_fts f JOIN messages m ON m.seq = f.rowid WHERE messages_fts MATCH ? ORDER BY m.seq DESC LIMIT ?`,
+    ).all(`"${safe}"`, limit) as MessageRow[]).map(messageFromRow);
+  }
+
+  // ---- sessions
+  getSession(conversationId: string, agentId: string): AgentSession | null {
+    const r = this.sql.prepare('SELECT * FROM agent_sessions WHERE conversation_id = ? AND agent_id = ?')
+      .get(conversationId, agentId) as SessionRow | undefined;
+    return r ? sessionFromRow(r) : null;
+  }
+  upsertSession(input: {
+    conversationId: string; agentId: string; claudeSessionId?: string | null;
+    costUsd?: number; lastSeenMessageId?: string | null;
+  }): AgentSession {
+    const existing = this.getSession(input.conversationId, input.agentId);
+    const next: SessionRow = {
+      conversation_id: input.conversationId,
+      agent_id: input.agentId,
+      claude_session_id: input.claudeSessionId === undefined ? (existing?.claudeSessionId ?? null) : input.claudeSessionId,
+      last_seen_message_id: input.lastSeenMessageId === undefined ? (existing?.lastSeenMessageId ?? null) : input.lastSeenMessageId,
+      cost_usd: (existing?.costUsd ?? 0) + (input.costUsd ?? 0),
+      updated_at: now(),
+    };
+    this.sql.prepare(`INSERT OR REPLACE INTO agent_sessions VALUES (@conversation_id,@agent_id,@claude_session_id,
+      @last_seen_message_id,@cost_usd,@updated_at)`).run(next);
+    return sessionFromRow(next);
+  }
+}
+
+export function openDb(path: string): Db {
+  return new Db(new Database(path));
+}

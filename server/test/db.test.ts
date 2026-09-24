@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { openDb, type Db } from '../src/db.ts';
+
+let db: Db;
+beforeEach(() => {
+  db = openDb(':memory:');
+});
+
+describe('agents', () => {
+  it('creates an agent with defaults and a slug', () => {
+    const a = db.createAgent({ name: 'Code Reviewer', workingDir: '/tmp/x' });
+    expect(a.id).toBeTruthy();
+    expect(a.slug).toBe('code-reviewer');
+    expect(a.isolation).toBe('dir');
+    expect(a.askPatterns).toEqual(['Bash(rm *)', 'Bash(git push *)']);
+    expect(db.getAgent(a.id)).toEqual(a);
+    expect(db.listAgents()).toHaveLength(1);
+  });
+});
+
+describe('conversations and members', () => {
+  it('creates a direct conversation and lists members', () => {
+    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
+    const c = db.createConversation({ kind: 'direct', title: 'A' });
+    db.addMember(c.id, a.id);
+    const got = db.getConversation(c.id);
+    expect(got?.members.map((m) => m.id)).toEqual([a.id]);
+    expect(db.listConversations()).toHaveLength(1);
+    expect(c.maxAgentTurns).toBe(4);
+  });
+});
+
+describe('messages', () => {
+  it('inserts and lists messages in order with blocks round-tripped', () => {
+    const c = db.createConversation({ kind: 'direct', title: 'x' });
+    const m1 = db.insertMessage({ conversationId: c.id, sender: 'user', text: 'hello' });
+    const m2 = db.insertMessage({
+      conversationId: c.id,
+      sender: 'agent',
+      agentId: null,
+      text: 'hi',
+      blocks: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/x' } }],
+      costUsd: 0.01,
+    });
+    const list = db.listMessages(c.id);
+    expect(list.map((m) => m.id)).toEqual([m1.id, m2.id]);
+    expect(list[1].blocks[0]).toEqual({ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/x' } });
+    expect(list[0].blocks).toEqual([{ type: 'text', text: 'hello' }]);
+    db.deleteMessages(c.id);
+    expect(db.listMessages(c.id)).toEqual([]);
+  });
+
+  it('searches message text with FTS', () => {
+    const c = db.createConversation({ kind: 'direct', title: 'x' });
+    db.insertMessage({ conversationId: c.id, sender: 'user', text: 'the quick brown fox' });
+    db.insertMessage({ conversationId: c.id, sender: 'user', text: 'nothing here' });
+    expect(db.searchMessages('brown').map((m) => m.text)).toEqual(['the quick brown fox']);
+  });
+});
+
+describe('sessions', () => {
+  it('upserts and accumulates cost', () => {
+    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
+    const c = db.createConversation({ kind: 'direct', title: 'A' });
+    expect(db.getSession(c.id, a.id)).toBeNull();
+    db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: 's1', costUsd: 0.5 });
+    const s = db.upsertSession({ conversationId: c.id, agentId: a.id, costUsd: 0.25 });
+    expect(s.claudeSessionId).toBe('s1');
+    expect(s.costUsd).toBeCloseTo(0.75);
+    db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: null });
+    expect(db.getSession(c.id, a.id)?.claudeSessionId).toBeNull();
+  });
+});
