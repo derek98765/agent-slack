@@ -1,7 +1,20 @@
 import { useStore } from '../store.ts';
+import { formatTime } from '../format.ts';
+
+/** Bold the query inside a short snippet around its first occurrence. */
+function Snippet({ text, q }: { text: string; q: string }) {
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return <>{text.slice(0, 120)}</>;
+  const start = Math.max(0, i - 40);
+  return (
+    <>
+      {start > 0 ? '…' : ''}{text.slice(start, i)}<b>{text.slice(i, i + q.length)}</b>{text.slice(i + q.length, i + q.length + 80)}
+    </>
+  );
+}
 
 export default function TopBar() {
-  const { searchQuery, setSearchQuery } = useStore();
+  const { searchQuery, setSearchQuery, searchHits, jumpTo } = useStore();
   return (
     <header className="relative flex items-center justify-center" style={{ gridColumn: '1 / -1', background: 'var(--top-bg)' }}>
       <input
@@ -9,8 +22,24 @@ export default function TopBar() {
         placeholder="Search Agent Chat"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setSearchQuery(''); }}
         aria-label="Search"
       />
+      {searchQuery.trim() && (
+        <div className="search-pop">
+          {searchHits.length === 0 && <div className="px-4 py-3 text-[13px]" style={{ color: 'var(--ink-muted)' }}>No messages match “{searchQuery}”</div>}
+          {searchHits.map((h) => (
+            <button key={h.message.id} className="search-hit" onClick={() => void jumpTo(h)}>
+              <div className="flex items-baseline gap-2 text-[13px]">
+                <span className="font-black">{h.conversationTitle}</span>
+                <span style={{ color: 'var(--ink-muted)' }}>{h.message.sender === 'user' ? 'You' : h.message.sender}</span>
+                <span className="ml-auto" style={{ color: 'var(--ink-muted)' }}>{formatTime(h.message.createdAt)}</span>
+              </div>
+              <div className="text-[14px] truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>
+            </button>
+          ))}
+        </div>
+      )}
       <span className="absolute right-4 text-white/80 text-sm select-none" title="Agent Chat">?</span>
     </header>
   );

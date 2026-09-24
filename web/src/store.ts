@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ConversationWithMembers, Message, MessageBlock, ServerEvent } from 'shared';
+import type { ConversationWithMembers, Message, MessageBlock, SearchHit, ServerEvent } from 'shared';
 import { api } from './api.ts';
 
 export interface LiveTurn {
@@ -31,9 +31,14 @@ interface State {
   openDetails: (tab?: 'about' | 'memory') => void;
   closeDetails: () => void;
   searchQuery: string;
+  searchHits: SearchHit[];
   setSearchQuery: (q: string) => void;
+  jumpTo: (hit: SearchHit) => Promise<void>;
   highlightId: string | null;
 }
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useStore = create<State>((set, get) => ({
   conversations: [],
@@ -110,8 +115,30 @@ export const useStore = create<State>((set, get) => ({
   closeDetails: () => set((s) => ({ details: { ...s.details, open: false } })),
 
   searchQuery: '',
-  setSearchQuery: (searchQuery) => set({ searchQuery }),
+  searchHits: [],
   highlightId: null,
+
+  // Debounced search; an empty query clears the dropdown immediately.
+  setSearchQuery: (searchQuery) => {
+    set({ searchQuery });
+    clearTimeout(searchTimer);
+    if (!searchQuery.trim()) { set({ searchHits: [] }); return; }
+    searchTimer = setTimeout(async () => {
+      try {
+        const searchHits = await api.search(searchQuery);
+        if (get().searchQuery === searchQuery) set({ searchHits });
+      } catch { set({ searchHits: [] }); }
+    }, 200);
+  },
+
+  // Switch to the hit's conversation, flash the message, and dismiss the search.
+  jumpTo: async (hit) => {
+    set({ searchQuery: '', searchHits: [] });
+    await get().select(hit.message.conversationId);
+    set({ highlightId: hit.message.id });
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => { if (get().highlightId === hit.message.id) set({ highlightId: null }); }, 2000);
+  },
 
   panel: null,
   openPanel: (panel) => set({ panel }),

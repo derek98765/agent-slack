@@ -35,4 +35,18 @@ describe('store events', () => {
     useStore.getState().closeDetails();
     expect(useStore.getState().details.open).toBe(false);
   });
+
+  it('jumpTo selects the conversation and highlights the message', async () => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      calls.push(String(url));
+      return new Response('[]', { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    useStore.setState({ searchQuery: 'x', searchHits: [] });
+    await useStore.getState().jumpTo({ conversationTitle: 'Bot', message: { id: 'm9', conversationId: 'c9', sender: 'user', agentId: null, text: 'x', blocks: [], costUsd: null, createdAt: '' } });
+    expect(useStore.getState().activeId).toBe('c9');
+    expect(useStore.getState().highlightId).toBe('m9');
+    expect(useStore.getState().searchQuery).toBe('');
+    expect(calls.some((u) => u.includes('/api/conversations/c9/messages'))).toBe(true);
+  });
 });
