@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@import "highlight.js/styles/github.css";
+.prose-chat pre { @apply rounded-lg bg-neutral-900 text-neutral-100 p-3 overflow-x-auto text-sm my-2; }
+.prose-chat code:not(pre code) { @apply bg-neutral-200 rounded px-1 text-sm; }
+.prose-chat p { @apply my-1; }
+.prose-chat ul { @apply list-disc pl-5 my-1; }
+.prose-chat ol { @apply list-decimal pl-5 my-1; }
