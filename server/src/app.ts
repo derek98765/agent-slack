@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { mkdirSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { Db } from './db.ts';
 import { readMemory, writeMemory } from './memory.ts';
 import type { EventBus } from './events.ts';
@@ -8,6 +8,7 @@ import { isLocalOrigin } from './origin.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
+import { addWorktree, isGitRepo, removeWorktree } from './worktrees.ts';
 
 export interface AppDeps {
   db: Db;
@@ -15,23 +16,39 @@ export interface AppDeps {
   turns: TurnCoordinator;
   orchestrator: Orchestrator;
   approvals: ApprovalBroker;
+  /** Worktrees are created under <dataDir>/worktrees/<agent-id>. */
+  dataDir: string;
 }
 
 type AgentBody = {
   name?: unknown; avatar?: unknown; persona?: unknown; model?: unknown; workingDir?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
+  isolation?: unknown; repoPath?: unknown; branch?: unknown;
 };
 const strList = (v: unknown): string[] | undefined =>
   Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : undefined;
 
-/** Validates an agent body. `partial` allows omitted fields (PUT). Returns { error } or { patch }. */
+/** Validates an agent body. `partial` allows omitted fields (PUT). Returns { error } or { patch }.
+ *  A worktree agent needs a repoPath instead of a workingDir; the route fills workingDir in after `git worktree add`. */
 function parseAgentBody(b: AgentBody, partial: boolean): { error: string } | { patch: Record<string, unknown> } {
   const patch: Record<string, unknown> = {};
   if (b.name !== undefined || !partial) {
     if (typeof b.name !== 'string' || !b.name.trim()) return { error: 'name is required' };
     patch.name = b.name.trim();
   }
-  if (b.workingDir !== undefined || !partial) {
+  if (b.isolation !== undefined) {
+    if (b.isolation !== 'dir' && b.isolation !== 'worktree') return { error: 'isolation must be dir or worktree' };
+    patch.isolation = b.isolation;
+  }
+  if (patch.isolation === 'worktree') {
+    if (typeof b.repoPath !== 'string' || !isAbsolute(b.repoPath)) return { error: 'repoPath must be an absolute path to a git repository' };
+    if (!isGitRepo(b.repoPath)) return { error: `repoPath is not a git repository: ${b.repoPath}` };
+    patch.repoPath = b.repoPath;
+    if (typeof b.branch === 'string' && b.branch.trim()) {
+      if (!/^[\w][\w./-]*$/.test(b.branch.trim()) || b.branch.includes('..')) return { error: 'branch must be a valid git branch name' };
+      patch.branch = b.branch.trim();
+    }
+  } else if (b.workingDir !== undefined || !partial) {
     if (typeof b.workingDir !== 'string' || !isAbsolute(b.workingDir)) return { error: 'workingDir must be an absolute path' };
     patch.workingDir = b.workingDir;
   }
@@ -53,7 +70,7 @@ function ensureDir(dir: string): string | null {
   catch (e) { return `could not create working directory: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, dataDir }: AppDeps): Hono {
   const app = new Hono();
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -71,31 +88,57 @@ export function createApp({ db, bus, turns, orchestrator, approvals }: AppDeps):
   app.post('/api/agents', async (c) => {
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody, false);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    const dirError = ensureDir(parsed.patch.workingDir as string);
-    if (dirError) return c.json({ error: dirError }, 400);
-    const agent = db.createAgent(parsed.patch as { name: string; workingDir: string });
+    let agent;
+    if (parsed.patch.isolation === 'worktree') {
+      // The worktree path needs the agent id, so create the row first and roll it back if git refuses.
+      const repoPath = parsed.patch.repoPath as string;
+      agent = db.createAgent({ ...parsed.patch, workingDir: repoPath } as { name: string; workingDir: string });
+      const branch = (parsed.patch.branch as string | undefined) ?? `agent/${agent.slug}`;
+      const dir = join(dataDir, 'worktrees', agent.id);
+      try { addWorktree({ repoPath, dir, branch }); }
+      catch (e) { db.deleteAgent(agent.id); return c.json({ error: `could not create worktree: ${e instanceof Error ? e.message : String(e)}` }, 400); }
+      agent = db.updateAgent(agent.id, { workingDir: dir, branch })!;
+    } else {
+      const dirError = ensureDir(parsed.patch.workingDir as string);
+      if (dirError) return c.json({ error: dirError }, 400);
+      agent = db.createAgent(parsed.patch as { name: string; workingDir: string });
+    }
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conversation.id, agent.id);
     return c.json({ agent, conversation: db.getConversation(conversation.id) }, 201);
   });
 
   app.put('/api/agents/:id', async (c) => {
-    if (!db.getAgent(c.req.param('id'))) return c.json({ error: 'not found' }, 404);
-    const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody, true);
+    const cur = db.getAgent(c.req.param('id'));
+    if (!cur) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as AgentBody;
+    // Isolation is decided at creation: switching modes or moving a worktree would mean re-running git.
+    const same = (v: unknown, have: string | null) => v === undefined || v === have || (v === '' && have === null);
+    if (!same(body.isolation, cur.isolation) || !same(body.repoPath, cur.repoPath) || !same(body.branch, cur.branch)) {
+      return c.json({ error: 'isolation, repoPath and branch are fixed after creation; create a new agent instead' }, 400);
+    }
+    const parsed = parseAgentBody({ ...body, isolation: undefined, repoPath: undefined, branch: undefined }, true);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    if (cur.isolation === 'worktree') delete parsed.patch.workingDir;
     if (parsed.patch.workingDir) {
       const dirError = ensureDir(parsed.patch.workingDir as string);
       if (dirError) return c.json({ error: dirError }, 400);
     }
-    const agent = db.updateAgent(c.req.param('id'), parsed.patch)!;
+    const agent = db.updateAgent(cur.id, parsed.patch)!;
     if (parsed.patch.name) db.renameDirectConversations(agent.id, agent.name);
     return c.json(agent);
   });
 
   app.delete('/api/agents/:id', (c) => {
     const id = c.req.param('id');
-    if (!db.getAgent(id)) return c.json({ error: 'not found' }, 404);
+    const agent = db.getAgent(id);
+    if (!agent) return c.json({ error: 'not found' }, 404);
     if (turns.isAgentBusy(id)) return c.json({ error: 'agent has a turn running' }, 409);
+    if (agent.isolation === 'worktree' && agent.repoPath) {
+      // Best effort: a moved or deleted repo must not make the agent undeletable.
+      try { removeWorktree({ repoPath: agent.repoPath, dir: agent.workingDir }); }
+      catch (e) { console.error(`could not remove worktree ${agent.workingDir}:`, e instanceof Error ? e.message : e); }
+    }
     db.deleteAgent(id);
     return c.body(null, 204);
   });

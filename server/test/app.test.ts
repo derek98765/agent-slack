@@ -11,6 +11,7 @@ import { createApp } from '../src/app.ts';
 import { isLocalOrigin } from '../src/origin.ts';
 import { readMemory } from '../src/memory.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
+import { tempRepo } from './helpers.ts';
 import type { ServerEvent } from 'shared';
 
 function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
@@ -30,7 +31,7 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const approvals = new ApprovalBroker({ db, bus });
   const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
-  const app = createApp({ db, bus, turns, orchestrator, approvals });
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { db, bus, events, agent, conv, app, turns, orchestrator, approvals, dataDir, call };
@@ -376,6 +377,38 @@ describe('REST', () => {
     expect((await call('POST', '/api/conversations/nope/stop')).status).toBe(404);
     expect((await call('POST', `/api/conversations/${conv.id}/stop`)).status).toBe(204);
     expect((await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'again' })).status).toBe(201);
+  });
+
+  it('creates a worktree agent, refuses a bad repo or branch clash, freezes its settings, removes the worktree on delete', async () => {
+    const { call, db, dataDir } = setup();
+    const repo = tempRepo();
+    expect((await call('POST', '/api/agents', { name: 'x', isolation: 'bogus', workingDir: '/tmp/x' })).status).toBe(400);
+    expect((await call('POST', '/api/agents', { name: 'x', isolation: 'worktree', repoPath: 'relative' })).status).toBe(400);
+    const bad = await call('POST', '/api/agents', { name: 'WT Bot', isolation: 'worktree', repoPath: '/nonexistent/for/sure' });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toMatch(/git repository/);
+    expect(db.listAgents()).toHaveLength(1);
+
+    const res = await call('POST', '/api/agents', { name: 'WT Bot', isolation: 'worktree', repoPath: repo });
+    expect(res.status).toBe(201);
+    const { agent } = await res.json();
+    expect(agent).toMatchObject({ isolation: 'worktree', repoPath: repo, branch: 'agent/wt-bot', workingDir: join(dataDir, 'worktrees', agent.id) });
+    expect(existsSync(join(agent.workingDir, '.git'))).toBe(true);
+
+    const dup = await call('POST', '/api/agents', { name: 'WT Bot 2', isolation: 'worktree', repoPath: repo, branch: 'agent/wt-bot' });
+    expect(dup.status).toBe(400);
+    expect((await dup.json()).error).toMatch(/worktree/i);
+    expect(db.listAgents()).toHaveLength(2);
+
+    expect((await call('PUT', `/api/agents/${agent.id}`, { branch: 'other' })).status).toBe(400);
+    expect((await call('PUT', `/api/agents/${agent.id}`, { isolation: 'dir', workingDir: '/tmp/x' })).status).toBe(400);
+    const ok = await call('PUT', `/api/agents/${agent.id}`, { persona: 'fine', isolation: 'worktree', repoPath: repo, branch: 'agent/wt-bot', workingDir: '/elsewhere' });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ persona: 'fine', workingDir: agent.workingDir });
+
+    expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(204);
+    expect(existsSync(agent.workingDir)).toBe(false);
+    expect(db.getAgent(agent.id)).toBeNull();
   });
 
   it('search returns hits with conversation titles and survives punctuation', async () => {

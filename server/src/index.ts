@@ -23,7 +23,7 @@ approvals.denyStale();
 const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR, approvals });
 turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
-const app = createApp({ db, bus, turns, orchestrator, approvals });
+const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);
