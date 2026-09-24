@@ -35,13 +35,35 @@ export interface RunTarget {
   warning: string | null;
 }
 
+export type ReplyLength = 'concise' | 'medium' | 'long';
+export const REPLY_LENGTHS: readonly ReplyLength[] = ['concise', 'medium', 'long'];
+
+/** Tone presets stored by id; any other `tone` value is custom text. */
+export const TONE_PRESETS: ReadonlyArray<{ id: string; label: string; prompt: string }> = [
+  { id: 'friendly', label: 'Friendly', prompt: 'warm and friendly, like a helpful colleague' },
+  { id: 'professional', label: 'Professional', prompt: 'professional and precise; no small talk' },
+  { id: 'blunt', label: 'Blunt', prompt: 'blunt and direct; say what is wrong plainly, skip softening' },
+  { id: 'playful', label: 'Playful', prompt: 'playful and light, with a bit of humor, while still being useful' },
+  { id: 'mentor', label: 'Mentor', prompt: 'like a patient mentor: explain the why and point the user to learn, not just the answer' },
+];
+
+/** Offered in the agent form; `language` also accepts any other text. */
+export const LANGUAGE_PRESETS: readonly string[] = [
+  'English', 'Cantonese', 'Chinese (Traditional)', 'Chinese (Simplified)', 'Japanese', 'Korean', 'Spanish', 'French', 'German',
+];
+
 export interface Agent {
   id: string;
   name: string;
   slug: string;
-  avatar: string; // emoji or short text
+  /** An emoji or short text, `file:avatar.<ext>` for an uploaded image (served at /api/agents/:id/avatar), or '' for
+   *  the placeholder (the initial on a color picked from the id). */
+  avatar: string;
   description: string; // one line on what this agent is for; the orchestrator routes by it
   persona: string; // system prompt append
+  language: string | null; // null = reply in the user's language
+  replyLength: ReplyLength;
+  tone: string | null; // a TONE_PRESETS id, custom text, or null = no instruction
   model: string | null; // null = SDK default
   disallowedTools: string[];
   askPatterns: string[];

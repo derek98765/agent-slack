@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFile
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import YAML from 'yaml';
-import type { Agent } from 'shared';
+import { REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
 
 /** An agent is a file: data/agents/<id>/AGENT.md with YAML frontmatter for the settings and the persona as the body. */
 export const AGENT_FILE = 'AGENT.md';
@@ -40,14 +40,19 @@ export function parseAgentFile(id: string, text: string): Agent {
   if (typeof f.name !== 'string' || !f.name.trim()) throw new Error('frontmatter needs a name');
   const budget = f.maxBudgetUsd;
   if (budget !== undefined && budget !== null && typeof budget !== 'number') throw new Error('maxBudgetUsd must be a number');
+  const replyLength = f.replyLength ?? 'medium';
+  if (!REPLY_LENGTHS.includes(replyLength as ReplyLength)) throw new Error(`replyLength must be one of ${REPLY_LENGTHS.join(', ')}`);
   const created = optStr(f.createdAt) ?? now();
   return {
     id,
     name: f.name.trim(),
     slug: slugify(f.name),
-    avatar: optStr(f.avatar) ?? '🤖',
+    avatar: optStr(f.avatar) ?? '',
     description: optStr(f.description) ?? '',
     persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
+    language: optStr(f.language),
+    replyLength: replyLength as ReplyLength,
+    tone: optStr(f.tone),
     model: optStr(f.model),
     disallowedTools: strList(f.disallowedTools, []),
     askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
@@ -60,7 +65,8 @@ export function parseAgentFile(id: string, text: string): Agent {
 
 export function serializeAgent(a: Agent): string {
   const front = {
-    name: a.name, description: a.description, avatar: a.avatar, model: a.model,
+    name: a.name, description: a.description, avatar: a.avatar,
+    language: a.language, replyLength: a.replyLength, tone: a.tone, model: a.model,
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
@@ -77,8 +83,9 @@ export class AgentStore {
   create(input: NewAgent): Agent {
     const ts = now();
     const agent: Agent = {
-      id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '🤖',
-      description: input.description ?? '', persona: input.persona ?? '', model: input.model ?? null,
+      id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '',
+      description: input.description ?? '', persona: input.persona ?? '', language: input.language ?? null,
+      replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, model: input.model ?? null,
       disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
     };
@@ -158,7 +165,8 @@ export function migrateAgentsTable(sql: Database.Database, store: AgentStore): n
   for (const r of sql.prepare('SELECT * FROM agents').all() as Row[]) {
     if (existsSync(store.path(r.id))) continue;
     store.put({
-      id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, description: '', persona: r.persona, model: r.model,
+      id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, description: '', persona: r.persona,
+      language: null, replyLength: 'medium', tone: null, model: r.model,
       disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
       alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd, createdAt: r.created_at, updatedAt: r.updated_at,
     });

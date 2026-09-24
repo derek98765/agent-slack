@@ -28,7 +28,7 @@ button { cursor: pointer; }
 .msg-row.cont { padding-top:2px; padding-bottom:2px; }
 .msg-row.cont .hover-time { visibility:hidden; font-size:11px; color:var(--ink-muted); text-align:right; padding-top:4px; }
 .msg-row.cont:hover .hover-time { visibility:visible; }
-.msg-avatar { width:36px; height:36px; border-radius:6px; display:grid; place-items:center; font-size:22px; background:#F2EFF2; }
+.msg-avatar { flex-shrink:0; width:36px; height:36px; border-radius:6px; display:grid; place-items:center; font-size:22px; background:#F2EFF2; }
 .msg-time { color: var(--ink-muted); font-size:12px; margin-left:6px; font-weight:400; }
 .msg-body { line-height:1.46; overflow-wrap:anywhere; min-width:0; }
 .msg-body pre { background: var(--code-bg); border:1px solid var(--code-line); border-radius:6px; padding:8px 12px; font-size:13px; overflow-x:auto; margin:6px 0; }
@@ -68,7 +68,8 @@ button { cursor: pointer; }
 /* Live indicator rows under the last message: stacked avatars + a thinking / typing bubble. */
 .live-row { display:flex; align-items:center; gap:10px; padding:4px 20px; }
 .avatar-stack { display:flex; flex-direction:row; min-width:36px; }
-.avatar-stack > * { width:28px; height:28px; font-size:16px; border:2px solid #fff; border-radius:8px; box-sizing:content-box; }
+.avatar-stack > * { width:28px; height:28px; border:2px solid #fff; border-radius:8px; box-sizing:content-box; overflow:hidden; }
+.avatar-stack .msg-avatar { border-radius:6px; }
 .avatar-stack > * + * { margin-left:-10px; }
 .live-bubble { background: var(--bubble-bg); border-radius: 4px 14px 14px 14px; padding: 5px 12px; font-size:13px; color: var(--ink-muted); display:flex; align-items:center; gap:6px; min-height:28px; }
 .live-bubble .tool { font-family: ui-monospace, Menlo, monospace; color: var(--ink); }
@@ -97,13 +98,25 @@ button { cursor: pointer; }
 .avatar-choice:focus-visible, .me-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .me-btn { position:absolute; right:10px; border-radius:6px; line-height:0; }
 .me-btn .msg-avatar { border-radius:6px; }
+/* Agent form: titled sections, a segmented reply-length control, short hints under fields. */
+.agent-form > * + * { margin-top:16px; }
+.agent-section + .agent-section { border-top:1px solid var(--line); padding-top:14px; }
+.agent-section > h3 { font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); margin-bottom:10px; }
+.agent-form .hint, .hint { display:block; font-size:12px; font-weight:400; color:var(--ink-muted); margin-top:4px; }
+.agent-form code { font-family: ui-monospace, Menlo, monospace; font-size:12px; }
+.btn.small { height:28px; padding:0 10px; font-size:12px; }
+.btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.emoji-field { width:56px; height:28px; padding:0 6px; text-align:center; font-size:16px; }
+.seg { display:inline-flex; border:1px solid #BBBABB; border-radius:4px; overflow:hidden; }
+.seg button { height:30px; padding:0 14px; font-size:13px; font-weight:700; background:#fff; color:var(--ink); }
+.seg button + button { border-left:1px solid #BBBABB; }
+.seg button[aria-pressed="true"] { background: var(--accent); color:#fff; }
+.seg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.agent-form .field { font-weight:400; }
+.agent-form .field.mono { font-family: ui-monospace, Menlo, monospace; font-size:13px; }
 
 /* Task board (stage 12). */
 .task-head { display:flex; align-items:center; gap:10px; padding:0 20px; height:49px; border-bottom:1px solid var(--line); flex-shrink:0; }
-.seg { display:inline-flex; border:1px solid #BBBABB; border-radius:6px; overflow:hidden; }
-.seg button { height:30px; padding:0 12px; font-size:13px; font-weight:700; color: var(--ink-muted); background:#fff; }
-.seg button + button { border-left:1px solid #BBBABB; }
-.seg button.on { background: var(--ink); color:#fff; }
 .task-board { flex:1; min-height:0; display:grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap:12px; padding:16px 20px; overflow:auto; background:#F8F8F8; }
 .task-col { display:flex; flex-direction:column; min-height:0; background:#F1EFF1; border-radius:10px; border:2px solid transparent; }
 .task-col.drop-over { border-color: #C9D8FF; background:#EEF3FF; }

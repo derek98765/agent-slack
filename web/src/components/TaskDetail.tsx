@@ -5,6 +5,7 @@ import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskPriority, type Task
 import type { TaskBody } from '../api.ts';
 import { useStore, visibleConversations } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
+import { avatarText } from './Avatar.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -107,7 +108,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           <select className="field" value={assignee ?? ''} onChange={(e) => pick(setAssignee, 'assignee')(e.target.value || null)} aria-label="Assignee">
             <option value="">Unassigned</option>
             <option value="user">{profile.displayName} (you)</option>
-            {agents.map((a) => <option key={a.id} value={a.id}>{a.avatar.startsWith('file:') ? '' : `${a.avatar} `}{a.name}</option>)}
+            {agents.map((a) => <option key={a.id} value={a.id}>{avatarText(a) ? `${avatarText(a)} ` : ''}{a.name}</option>)}
           </select>
           <label>Priority</label>
           <select className="field" value={priority} onChange={(e) => pick(setPriority, 'priority')(e.target.value as TaskPriority)} aria-label="Priority">

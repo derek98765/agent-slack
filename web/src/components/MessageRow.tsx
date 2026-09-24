@@ -5,7 +5,7 @@ import type { Agent } from 'shared';
 import { formatTime, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
-import { UserAvatar } from './Avatar.tsx';
+import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import ToolCallRow from './ToolCallRow.tsx';
 
 /** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
@@ -56,7 +56,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
         return (
           <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
             {head
-              ? (mine ? <UserAvatar profile={profile} /> : <div className="msg-avatar">{agent?.avatar ?? '🤖'}</div>)
+              ? (mine ? <UserAvatar profile={profile} /> : <AgentAvatar agent={agent} />)
               : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
             <div className="msg-body">
               {head && (

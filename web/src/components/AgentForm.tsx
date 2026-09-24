@@ -1,41 +1,89 @@
-import { useState } from 'react';
-import type { Agent } from 'shared';
+import { useRef, useState } from 'react';
+import { LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
+import { toSquareDataUrl } from '../image.ts';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
+import { AgentAvatar } from './Avatar.tsx';
 
 const lines = (s: string) => s.split('\n').map((l) => l.trim()).filter(Boolean);
+const SAME = '';
+const CUSTOM = '__custom';
+const LENGTH_HINT: Record<ReplyLength, string> = {
+  concise: 'A few sentences, only what you need.',
+  medium: 'Enough detail to be useful, no padding.',
+  long: 'Thorough: reasoning, edge cases, examples.',
+};
+
+/** A select with presets plus "Custom…": maps a stored value to (choice, custom text) and back. */
+function splitPreset(value: string | null, presets: string[]): { choice: string; custom: string } {
+  if (!value) return { choice: SAME, custom: '' };
+  const hit = presets.find((p) => p.toLowerCase() === value.toLowerCase());
+  return hit ? { choice: hit, custom: '' } : { choice: CUSTOM, custom: value };
+}
+const joinPreset = (choice: string, custom: string): string | null => (choice === CUSTOM ? custom.trim() || null : choice || null);
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="agent-section">
+      <h3>{title}</h3>
+      <div className="space-y-3">{children}</div>
+    </section>
+  );
+}
 
 export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel?: () => void }) {
   const { closePanel, refresh, select } = useStore();
-  void closePanel;
+  const toneIds = TONE_PRESETS.map((t) => t.id);
+  const lang0 = splitPreset(agent?.language ?? null, [...LANGUAGE_PRESETS]);
+  const tone0 = splitPreset(agent?.tone ?? null, toneIds);
   const [f, setF] = useState({
-    name: agent?.name ?? '', avatar: agent?.avatar ?? '🤖', description: agent?.description ?? '', persona: agent?.persona ?? '', model: agent?.model ?? '',
+    name: agent?.name ?? '', avatar: agent?.avatar ?? '', description: agent?.description ?? '', persona: agent?.persona ?? '', model: agent?.model ?? '',
+    language: lang0.choice, languageCustom: lang0.custom, tone: tone0.choice, toneCustom: tone0.custom,
+    replyLength: agent?.replyLength ?? ('medium' as ReplyLength),
     askPatterns: (agent?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (agent?.disallowedTools ?? []).join('\n'), maxBudgetUsd: agent?.maxBudgetUsd?.toString() ?? '',
   });
+  const [upload, setUpload] = useState<string | null>(null); // a picked image, sent after the agent is saved
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+
+  const pickFile = async (picked: File | undefined) => {
+    if (!picked) return;
+    if (!picked.type.startsWith('image/')) { setError('Pick an image file (PNG, JPEG, WebP or GIF).'); return; }
+    try { setUpload(await toSquareDataUrl(picked)); setError(null); }
+    catch { setError('That image could not be read. Try a PNG or JPEG.'); }
+  };
+  const setTextAvatar = (avatar: string) => { setUpload(null); setF({ ...f, avatar }); };
 
   const submit = async () => {
     setError(null); setStatus('');
     const budget = parseBudget(f.maxBudgetUsd);
     if ('error' in budget) { setError(budget.error); return; }
+    if (f.language === CUSTOM && !f.languageCustom.trim()) { setError('Type a language, or pick one from the list.'); return; }
+    if (f.tone === CUSTOM && !f.toneCustom.trim()) { setError('Describe the tone, or pick one from the list.'); return; }
     setSaving(true);
     const body: AgentBody = {
-      name: f.name, avatar: f.avatar, description: f.description, persona: f.persona, model: f.model || null,
+      name: f.name, description: f.description, persona: f.persona, model: f.model || null,
+      ...(upload ? {} : { avatar: f.avatar }),
+      language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
       askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: budget.value,
     };
     try {
       if (agent) {
         // Edit mode keeps the panel open so unsaved memory edits below are never discarded by this button.
-        await api.updateAgent(agent.id, body);
+        const saved = upload ? await api.uploadAgentAvatar(agent.id, upload).then(() => api.updateAgent(agent.id, body)) : await api.updateAgent(agent.id, body);
+        setF((cur) => ({ ...cur, avatar: saved.avatar }));
+        setUpload(null);
         await refresh();
         setStatus('Saved');
       } else {
-        const { conversation } = await api.createAgent(body);
+        const { agent: created, conversation } = await api.createAgent(body);
+        // The agent exists either way; a failed upload is reported but doesn't undo the create.
+        if (upload) await api.uploadAgentAvatar(created.id, upload).catch((e) => alert(`The agent was created, but its image could not be saved: ${e instanceof Error ? e.message : String(e)}`));
         await refresh();
         await select(conversation.id);
         closePanel();
@@ -44,36 +92,94 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
     finally { setSaving(false); }
   };
 
-  const field = 'field';
+  const face = { id: agent?.id ?? 'new', name: f.name || '?', avatar: f.avatar, updatedAt: agent?.updatedAt ?? '' };
+  const isImage = !!upload || f.avatar.startsWith('file:');
+  const emoji = isImage ? '' : f.avatar;
+
   return (
-    <div className="space-y-3">
-      <div className="flex gap-2">
-        <input className={`${field} w-16`} value={f.avatar} onChange={set('avatar')} aria-label="Avatar" />
-        <input className={field} placeholder="Name" value={f.name} onChange={set('name')} aria-label="Name" />
-      </div>
-      <input className={field} placeholder="Description, one line (an orchestrator routes work by it, e.g. “QA: tests features, finds bugs”)" value={f.description} onChange={set('description')} aria-label="Description" />
-      <textarea className={field} rows={5} placeholder="Persona / system prompt" value={f.persona} onChange={set('persona')} aria-label="Persona" />
-      {agent && (
-        <div className="text-xs break-all" style={{ color: 'var(--ink-muted)' }}>
-          Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.
+    <div className="agent-form">
+      <Section title="Identity">
+        <div className="flex gap-3 items-start">
+          <AgentAvatar agent={face} size={64} preview={upload} />
+          <div className="flex-1 min-w-0 space-y-2">
+            <label className="block text-[13px] font-bold">Name
+              <input className="field mt-1" value={f.name} onChange={set('name')} autoFocus={!agent} /></label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn small" onClick={() => file.current?.click()}>Upload image…</button>
+              <button type="button" className="btn small" onClick={() => setTextAvatar('')} aria-pressed={!isImage && !f.avatar} title="The first letter of the name on a color">Initial</button>
+              <input className="field emoji-field" value={emoji} placeholder="🙂" aria-label="Emoji avatar" maxLength={16}
+                onChange={(e) => setTextAvatar(e.target.value.trim())} />
+            </div>
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
         </div>
-      )}
-      {!agent && (
-        <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-          Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in Details).
+        <label className="block text-[13px] font-bold">Description
+          <input className="field mt-1" placeholder="One line, e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} />
+          <span className="hint">The orchestrator assigns work by this line.</span></label>
+        <label className="block text-[13px] font-bold">Persona
+          <textarea className="field mt-1" rows={5} placeholder="Who this agent is and how it works" value={f.persona} onChange={set('persona')} /></label>
+      </Section>
+
+      <Section title="Style">
+        <div>
+          <label className="block text-[13px] font-bold">Language
+            <select className="field mt-1" value={f.language} onChange={set('language')}>
+              <option value={SAME}>Same as the user</option>
+              {LANGUAGE_PRESETS.map((l) => <option key={l} value={l}>{l}</option>)}
+              <option value={CUSTOM}>Custom…</option>
+            </select></label>
+          {f.language === CUSTOM && <input className="field mt-2" placeholder="e.g. Portuguese (Brazil)" value={f.languageCustom} onChange={set('languageCustom')} aria-label="Custom language" maxLength={60} />}
         </div>
-      )}
-      <input className={field} placeholder="Model (blank = default, e.g. sonnet, opus)" value={f.model} onChange={set('model')} aria-label="Model" />
-      <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Ask before running (one pattern per line)
-        <textarea className={field} rows={2} value={f.askPatterns} onChange={set('askPatterns')} /></label>
-      <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Disallowed tools (one per line)
-        <textarea className={field} rows={2} value={f.disallowedTools} onChange={set('disallowedTools')} /></label>
-      <input className={field} placeholder="Max budget USD per turn (blank = none)" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} aria-label="Max budget" />
-      {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
+        <div>
+          <div className="text-[13px] font-bold" id="reply-length">Reply length</div>
+          <div className="seg mt-1" role="group" aria-labelledby="reply-length">
+            {REPLY_LENGTHS.map((l) => (
+              <button key={l} type="button" aria-pressed={f.replyLength === l} onClick={() => setF({ ...f, replyLength: l })}>{l[0].toUpperCase() + l.slice(1)}</button>
+            ))}
+          </div>
+          <span className="hint">{LENGTH_HINT[f.replyLength]}</span>
+        </div>
+        <div>
+          <label className="block text-[13px] font-bold">Tone
+            <select className="field mt-1" value={f.tone} onChange={set('tone')}>
+              <option value={SAME}>No preference</option>
+              {TONE_PRESETS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              <option value={CUSTOM}>Custom…</option>
+            </select></label>
+          {f.tone === CUSTOM && <textarea className="field mt-2" rows={2} placeholder="e.g. Dry British humor, never uses exclamation marks" value={f.toneCustom} onChange={set('toneCustom')} aria-label="Custom tone" maxLength={300} />}
+        </div>
+        <p className="hint">Applies to conversation. Routing lines, code and commit messages keep their own format.</p>
+      </Section>
+
+      <Section title="Permissions">
+        <label className="block text-[13px] font-bold">Ask before running
+          <textarea className="field mono mt-1" rows={2} value={f.askPatterns} onChange={set('askPatterns')} spellCheck={false} />
+          <span className="hint">One pattern per line, like <code>Bash(rm *)</code>. A match pauses for your approval.</span></label>
+        <label className="block text-[13px] font-bold">Disallowed tools
+          <textarea className="field mono mt-1" rows={2} value={f.disallowedTools} onChange={set('disallowedTools')} spellCheck={false} />
+          <span className="hint">One per line, like <code>WebSearch</code>.</span></label>
+      </Section>
+
+      <Section title="Model & budget">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-[13px] font-bold">Model
+            <input className="field mt-1" placeholder="Default" value={f.model} onChange={set('model')} />
+            <span className="hint">e.g. sonnet, opus</span></label>
+          <label className="block text-[13px] font-bold">Max $ per turn
+            <input className="field mt-1" placeholder="No limit" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} inputMode="decimal" /></label>
+        </div>
+      </Section>
+
+      <p className="hint break-all">
+        {agent
+          ? <>Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.</>
+          : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in Details).</>}
+      </p>
+      {error && <div className="text-[13px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
       <div className="flex gap-2 justify-end items-center">
-        <span className="text-xs mr-auto" style={{ color: 'var(--ink-muted)' }}>{status}</span>
+        <span className="text-[13px] mr-auto" style={{ color: 'var(--ink-muted)' }} role="status">{status}</span>
         {onCancel && <button onClick={onCancel} className="btn">Cancel</button>}
-        <button onClick={() => void submit()} disabled={saving} className="btn primary">{agent ? 'Save' : 'Create'}</button>
+        <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { TASK_PRIORITIES, type Agent, type TaskPriority } from 'shared';
 import { useStore } from '../store.ts';
-import { AvatarFace } from './Avatar.tsx';
+import { AgentAvatar, AvatarFace } from './Avatar.tsx';
 
 const PRIORITY_COLORS: Record<TaskPriority, { fg: string; bg: string }> = {
   urgent: { fg: '#fff', bg: '#E01E5A' },
@@ -21,14 +21,11 @@ export function assigneeName(assignee: string | null, agents: Agent[], userName:
   return agents.find((a) => a.id === assignee)?.name ?? 'Unknown agent';
 }
 
-/** The user's avatar, an agent's avatar (emoji, or an uploaded image), or an empty dashed circle. */
+/** The user's avatar, an agent's avatar, or an empty dashed circle when unassigned. */
 export function AssigneeFace({ assignee, agents, size = 22 }: { assignee: string | null; agents: Agent[]; size?: number }) {
   const profile = useStore((s) => s.profile);
   if (assignee === 'user') return <AvatarFace avatar={profile.avatar} name={profile.displayName} size={size} className="task-face" />;
   const agent = assignee ? agents.find((a) => a.id === assignee) : undefined;
   if (!agent) return <span className="task-face task-face-empty" style={{ width: size, height: size }} aria-hidden />;
-  if (agent.avatar.startsWith('file:')) {
-    return <img className="task-face object-cover" style={{ width: size, height: size }} src={`/api/agents/${agent.id}/avatar`} alt="" />;
-  }
-  return <span className="task-face" style={{ width: size, height: size, fontSize: Math.round(size * 0.65) }} aria-hidden>{agent.avatar}</span>;
+  return <AgentAvatar agent={agent} size={size} className="task-face" />;
 }

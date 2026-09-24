@@ -3,6 +3,7 @@ import type { Agent } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import { AgentAvatar, avatarText } from './Avatar.tsx';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
@@ -51,7 +52,7 @@ export default function NewChannelModal() {
               <li key={a.id}>
                 <label className="flex items-center gap-2 py-1 cursor-pointer">
                   <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
-                  <span className="text-lg">{a.avatar}</span><span className="font-bold">{a.name}</span>
+                  <AgentAvatar agent={a} size={24} /><span className="font-bold whitespace-nowrap">{a.name}</span>
                   <span className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{a.description || a.persona.split('\n')[0]}</span>
                 </label>
               </li>
@@ -70,7 +71,7 @@ export default function NewChannelModal() {
         <label className="block text-[13px] font-black">Orchestrator
           <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
             <option value="">None (only @mentioned agents reply)</option>
-            {agents.filter((a) => picked.has(a.id)).map((a) => <option key={a.id} value={a.id}>{a.avatar} {a.name}</option>)}
+            {agents.filter((a) => picked.has(a.id)).map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
           </select>
           <span className="block text-[12px] font-normal mt-1" style={{ color: 'var(--ink-muted)' }}>
             Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
