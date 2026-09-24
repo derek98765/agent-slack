@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–12 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–13 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -8,7 +8,7 @@ Build progress for Agent Chat. Stages 1–12 are done (see `docs/superpowers/pla
 - [x] Stage 10: thinking / typing bubbles under the last message with stacked avatars, replies revealed live one paragraph per bubble (markdown-aware, one stored message).
 - [x] Stage 11: agent settings (language, reply length, tone), image avatars with colored placeholders, agent form redesign.
 - [x] Stage 12: task board per workspace (Backlog / In progress / Review / Done; kanban + list toggle; title, description, assignee, priority, optional branch).
-- [ ] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges. (Display name and avatar were done early, with stage 10; still to do: tell agents to address the user as `@Name`.)
+- [x] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges, agents told to address the user as `@Name`.
 
 ## Later / ideas
 
@@ -93,7 +93,6 @@ Stage 9
 - [ ] Folder browser hides dotfolders and `node_modules` with no way to show them; no native dialog until Electron.
 - [ ] `GET /api/workspaces` shells out to git per workspace on every call; fine for a handful.
 - [ ] Deleting a workspace deletes its channels and history after one confirm; no undo.
-- [ ] The Task and Activity rail items are placeholders until stages 12 and 13.
 
 Stage 10
 - [ ] After an agent's last text block and before `turn.done` the indicator briefly says "thinking…" under a reply that is already fully shown.
@@ -112,3 +111,12 @@ Stage 12
 - [ ] Card positions are fractions halved on each insert between two neighbours; thousands of reorders in one spot would eventually need a renumber.
 - [ ] Task edits from two tabs at once: the last save wins, field by field (no conflict warning).
 - [ ] The branch field only checks the name; it does not create the branch or warn if it is checked out elsewhere (work starting from a task is out of scope).
+
+Stage 13
+- [ ] A mention needs the agent to write `@Name` exactly; a reply that says "Hi Derek" without the @ makes no item (the prompt asks for the exact form, but a model may still shorten it).
+- [ ] Reading a conversation marks every item in it read, including an approval not answered yet (the card stays until it is).
+- [ ] The feed shows the latest 200 items; nothing pages further back.
+- [ ] Task items are also made for changes the user makes themselves (agents don't pick tasks up yet), and carry no actor.
+- [ ] The rail's Chat count includes channels of every workspace while the sidebar lists only the selected one, so a count can show with no bold row in sight.
+- [ ] An item's snippet is captured when it is made; a later edit to the message or task title is not reflected.
+- [ ] In dev, saving a file under `server/src` restarts `tsx watch` and kills any running turn (a "server restarted" note is posted).

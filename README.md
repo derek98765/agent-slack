@@ -23,7 +23,7 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 - **Stop** in the header aborts the running turn, drops queued replies, and denies pending approvals for that conversation.
 - **Agent style**: each agent has a language (default: the user's), a reply length (concise / medium / long) and a tone (Friendly, Professional, Blunt, Playful, Mentor, or your own words). They become a `# Style` section in the agent's instructions and apply to conversation only; the PM's `@Name: task` lines and the `SAY:` / `ASK:` / `THEN` / `DONE` keywords keep their format.
 - **Agent avatars**: upload an image (cropped to 256px, stored as `data/agents/<id>/avatar.<ext>`), type an emoji, or keep the default: the agent's initial on a color picked from its id.
-- Left rail: **Chat**, **Task** (stage 12) and **Activity** (stage 13).
+- Left rail: **Chat**, **Task** (the workspace's board) and **Activity** (what needs you), with red unread counts.
 
 ## Workspaces
 
@@ -36,6 +36,10 @@ A Claude session cannot be resumed from another folder, so a DM keeps one transc
 ## Orchestrator (PM)
 
 A channel can name one member as its **orchestrator**. Messages with no `@mention` go to it; it reads the message and every member's one-line `description`, then assigns the work as `@Name: what to do` lines, which show as compact "→ Name: task" chips. Assignments in one block run at the same time; a `THEN` line between blocks makes the next block wait for the previous one, so the orchestrator decides what runs in parallel and what runs in order. Afterwards it gets one follow-up turn to wrap up (`SAY: …`), ask you something (`ASK: …`), route further, or stay quiet (`DONE`). `@mentions` bypass it; mention it directly ("@PM put Reviewer on this first") to steer it. A **PM** agent always exists for this (editable, not deletable) and is preselected when you create a channel. Each un-mentioned message costs the orchestrator a turn before and after the work.
+
+## Activity and unread
+
+The **Activity** rail item lists what needs you, newest first: an agent mentioning you as `@Name` in a channel, a PM question (`ASK: …`, shown with a "Question for you" tag), a tool approval request, and a task assigned to you or moved to Review. Unread items are highlighted and counted on the rail; clicking one opens the message (highlighted), the approval card, or the task, and **Mark all as read** clears the rest. In the sidebar a conversation with unread replies is **bold**; the red badge counts every unread reply in a DM, and in a channel only what is for you (mentions, questions, approvals), like Slack. The open conversation counts as read while the Chat view is on screen; coming back to the tab or to Chat reads it too. Agents are told your display name and to address you as `@Name` when they need you (a DM reply is never a "mention": the DM's badge covers it).
 
 ## Agents are files
 
@@ -61,7 +65,7 @@ Edit the file with any editor; the next reply uses it. Where an agent works is n
 ## Layout
 
 - `shared/` types shared by server and web
-- `server/` Node + Hono + SQLite. `agents.ts` reads and writes AGENT.md files; `runner.ts` runs one SDK turn; `turns.ts` coordinates turns per conversation; `orchestrator.ts` routes group chats, chained replies, PM rounds, and caps; `routing.ts` parses the PM's assignment lines; `permissions.ts` holds the tool policy and approval broker; `importer.ts` maps subagent files; `worktrees.ts` wraps git; `workspaces.ts` decides where a turn runs (worktree per branch, plain folder, DM override) and which Claude session it resumes; `fs.ts` lists folders for the in-app browser; `db.ts` is SQLite for conversations, messages, sessions, approvals, workspaces, worktrees and settings; `app.ts` is the REST API; `ws.ts` broadcasts events.
+- `server/` Node + Hono + SQLite. `agents.ts` reads and writes AGENT.md files; `runner.ts` runs one SDK turn; `turns.ts` coordinates turns per conversation; `orchestrator.ts` routes group chats, chained replies, PM rounds, and caps; `routing.ts` parses the PM's assignment lines; `permissions.ts` holds the tool policy and approval broker; `importer.ts` maps subagent files; `worktrees.ts` wraps git; `workspaces.ts` decides where a turn runs (worktree per branch, plain folder, DM override) and which Claude session it resumes; `fs.ts` lists folders for the in-app browser; `tasks.ts` is the task board; `activity.ts` keeps read positions and the activity feed; `db.ts` is SQLite for conversations, messages, sessions, approvals, workspaces, worktrees and settings; `app.ts` is the REST API; `ws.ts` broadcasts events.
 - `web/` React + Vite UI
 - `data/` (gitignored) `app.db`, `agents/<id>/AGENT.md` + `MEMORY.md`, `workspace/` (the fallback folder), `worktrees/<workspace-id>/<branch-slug>/`
 
