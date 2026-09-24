@@ -27,6 +27,12 @@ interface State {
   openPanel: (p: Panel) => void;
   closePanel: () => void;
   refresh: () => Promise<void>;
+  details: { open: boolean; tab: 'about' | 'memory' };
+  openDetails: (tab?: 'about' | 'memory') => void;
+  closeDetails: () => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  highlightId: string | null;
 }
 
 export const useStore = create<State>((set, get) => ({
@@ -98,6 +104,14 @@ export const useStore = create<State>((set, get) => ({
 
   // After a reconnect, any turn we were watching may have finished or died while we were away.
   resetLive: () => set({ liveTurns: {} }),
+
+  details: { open: false, tab: 'about' },
+  openDetails: (tab = 'about') => set({ details: { open: true, tab } }),
+  closeDetails: () => set((s) => ({ details: { ...s.details, open: false } })),
+
+  searchQuery: '',
+  setSearchQuery: (searchQuery) => set({ searchQuery }),
+  highlightId: null,
 
   panel: null,
   openPanel: (panel) => set({ panel }),

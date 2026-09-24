@@ -14,11 +14,11 @@ export default function MemoryEditor({ agentId, onDirtyChange }: { agentId: stri
   };
   return (
     <div className="space-y-2">
-      <div className="text-xs text-neutral-500">MEMORY.md — permanent notes the agent reads on every new session and updates itself.</div>
-      <textarea className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-mono h-64" value={text} onChange={(e) => setText(e.target.value)} aria-label="Memory" />
+      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>MEMORY.md — permanent notes the agent reads on every new session and updates itself.</div>
+      <textarea className="field font-mono h-72" value={text} onChange={(e) => setText(e.target.value)} aria-label="Memory" />
       <div className="flex items-center gap-3 justify-end">
-        <span className="text-xs text-neutral-500">{status}</span>
-        <button onClick={() => void save()} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm">Save memory</button>
+        <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>{status}</span>
+        <button onClick={() => void save()} className="btn primary">Save memory</button>
       </div>
     </div>
   );

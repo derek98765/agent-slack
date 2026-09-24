@@ -28,4 +28,11 @@ describe('store events', () => {
     useStore.getState().closePanel();
     expect(useStore.getState().panel).toBeNull();
   });
+
+  it('details panel opens on a tab and closes', () => {
+    useStore.getState().openDetails('memory');
+    expect(useStore.getState().details).toEqual({ open: true, tab: 'memory' });
+    useStore.getState().closeDetails();
+    expect(useStore.getState().details.open).toBe(false);
+  });
 });

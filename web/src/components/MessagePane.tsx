@@ -1,0 +1,76 @@
+import { useEffect, useRef } from 'react';
+import { groupMessages } from '../format.ts';
+import { useStore } from '../store.ts';
+import Composer from './Composer.tsx';
+import MessageRow from './MessageRow.tsx';
+
+export default function MessagePane() {
+  const { activeId, conversations, messages, liveTurns, openDetails, details } = useStore();
+  const highlightId = useStore((s) => s.highlightId);
+  const conv = conversations.find((c) => c.id === activeId);
+  const list = activeId ? messages[activeId] ?? [] : [];
+  const live = activeId ? liveTurns[activeId] : undefined;
+  const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (highlightId) {
+      document.getElementById(`msg-${highlightId}`)?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    bottom.current?.scrollIntoView();
+  }, [list.length, live?.liveText, live?.blocks.length, activeId, highlightId]);
+
+  if (!conv) {
+    return <main className="grid place-items-center" style={{ color: 'var(--ink-muted)' }}>Pick a conversation, or add an agent.</main>;
+  }
+  const agentById = new Map(conv.members.map((a) => [a.id, a]));
+  const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
+  const subtitle = primary?.persona.split('\n')[0] ?? `${conv.members.length} members`;
+  const groups = groupMessages(list, live);
+
+  return (
+    <main className="flex flex-col min-w-0 min-h-0 bg-white">
+      <header className="flex items-center justify-between px-5 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
+        <div className="min-w-0">
+          <div className="font-black text-[18px] leading-tight flex items-center gap-1.5">
+            {conv.kind === 'group' ? <span style={{ color: 'var(--ink-muted)' }}>#</span> : <span className="text-base">{primary?.avatar}</span>}
+            <span className="truncate">{conv.title}</span>
+          </div>
+          <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{subtitle}</div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[13px] px-2 py-1 rounded border" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}>👤 {conv.members.length}</span>
+          <button onClick={() => (details.open ? useStore.getState().closeDetails() : openDetails('about'))} title="Details" className="icon-btn text-base">ⓘ</button>
+        </div>
+      </header>
+
+      <div ref={scroller} className="flex-1 overflow-y-auto py-3">
+        {groups.length === 0 && (
+          <div className="px-5 py-6">
+            <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>{primary?.avatar ?? '#'}</div>
+            <h2 className="font-black text-[24px] mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
+            <p style={{ color: 'var(--ink-muted)' }}>
+              This is the very beginning of your conversation with <b>{conv.title}</b>.
+              {primary?.persona && <> {primary.persona}</>}
+            </p>
+          </div>
+        )}
+        {groups.map((g) =>
+          g.sender === 'system' ? (
+            <div key={g.key} className="text-center text-[13px] py-2" style={{ color: 'var(--ink-muted)' }}>
+              {g.items.map((i) => i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')).join(' ')}
+            </div>
+          ) : (
+            g.items.map((item, idx) => (
+              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} />
+            ))
+          ),
+        )}
+        <div ref={bottom} />
+      </div>
+
+      <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} />
+    </main>
+  );
+}

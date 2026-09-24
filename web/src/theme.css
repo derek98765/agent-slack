@@ -1,0 +1,57 @@
+:root {
+  --sb-bg: #3F0E40; --sb-bg-hover: rgba(255,255,255,.1); --sb-active: #1164A3; --sb-text: #CFC3CF; --sb-text-strong: #FFFFFF;
+  --sb-border: rgba(255,255,255,.12); --top-bg: #350D36; --top-search: rgba(255,255,255,.2);
+  --ink: #1D1C1D; --ink-muted: #616061; --line: #DDDDDD; --accent: #1264A3; --accent-hover: #0B4C8C; --green: #2BAC76;
+  --code-bg: #F8F8F8; --code-line: #E0E0E0; --hover-row: #F8F8F8; --highlight: #FFF9E0;
+}
+body { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 15px; color: var(--ink); background: #fff; }
+button { cursor: pointer; }
+.sb-item { display:flex; align-items:center; gap:8px; padding:0 12px 0 20px; height:28px; border-radius:6px; margin:0 8px; color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 16px); text-align:left; }
+.sb-item:hover { background: var(--sb-bg-hover); color: var(--sb-text-strong); }
+.sb-item.active, .sb-item.active:hover { background: var(--sb-active); color: #fff; }
+.sb-section { display:flex; align-items:center; gap:6px; padding:0 12px; height:28px; margin:12px 8px 2px; color:var(--sb-text); font-size:15px; cursor:pointer; border-radius:6px; width: calc(100% - 16px); text-align:left; }
+.sb-section:hover { background: var(--sb-bg-hover); color:#fff; }
+.msg-row { display:grid; grid-template-columns:36px minmax(0,1fr); column-gap:8px; padding:8px 20px; }
+.msg-row:hover { background: var(--hover-row); }
+.msg-row.cont { padding-top:2px; padding-bottom:2px; }
+.msg-row.cont .hover-time { visibility:hidden; font-size:11px; color:var(--ink-muted); text-align:right; padding-top:4px; }
+.msg-row.cont:hover .hover-time { visibility:visible; }
+.msg-avatar { width:36px; height:36px; border-radius:6px; display:grid; place-items:center; font-size:22px; background:#F2EFF2; }
+.msg-time { color: var(--ink-muted); font-size:12px; margin-left:6px; font-weight:400; }
+.msg-body { line-height:1.46; overflow-wrap:anywhere; min-width:0; }
+.msg-body pre { background: var(--code-bg); border:1px solid var(--code-line); border-radius:6px; padding:8px 12px; font-size:13px; overflow-x:auto; margin:6px 0; }
+.msg-body code:not(pre code) { background:#F8F8F8; border:1px solid #E0E0E0; border-radius:3px; padding:1px 4px; font-size:13px; color:#E01E5A; }
+.msg-body p { margin: 2px 0; } .msg-body ul { list-style:disc; padding-left:22px; } .msg-body ol { list-style:decimal; padding-left:22px; }
+.msg-body a { color: var(--accent); text-decoration: underline; }
+.msg-body table { border-collapse: collapse; margin: 6px 0; } .msg-body td, .msg-body th { border:1px solid var(--line); padding:4px 8px; }
+.tool-row { border:1px solid var(--line); border-radius:8px; background:#fff; margin:4px 0; font-size:13px; }
+.tool-row > button { width:100%; text-align:left; padding:6px 10px; display:flex; align-items:center; gap:8px; font-family: ui-monospace, Menlo, monospace; }
+.tool-row pre { font-size:12px; white-space:pre-wrap; word-break:break-all; background:var(--code-bg); border:1px solid var(--code-line); border-radius:6px; padding:8px; margin:0; max-height:16rem; overflow:auto; }
+.composer { border:1px solid #8D8D8D; border-radius:8px; margin:0 20px 20px; background:#fff; }
+.composer:focus-within { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.composer textarea { width:100%; border:0; outline:0; resize:none; padding:10px 12px; font: inherit; display:block; }
+.composer-bar { display:flex; align-items:center; gap:2px; padding:4px 8px; border-top:1px solid var(--line); color: var(--ink-muted); font-size:13px; }
+.icon-btn { width:28px; height:28px; border-radius:4px; display:grid; place-items:center; color:var(--ink-muted); font-size:14px; }
+.icon-btn:hover { background:#F0F0F0; color:var(--ink); }
+.send-btn { margin-left:auto; height:28px; padding:0 12px; border-radius:4px; background:#007A5A; color:#fff; font-weight:700; font-size:13px; }
+.send-btn:disabled { background:#E8E8E8; color:#A0A0A0; cursor:default; }
+.details-row { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-top:1px solid var(--line); font-weight:700; width:100%; text-align:left; }
+.details-row:hover { background: var(--hover-row); }
+.field { width:100%; border:1px solid #BBBABB; border-radius:4px; padding:8px 10px; font:inherit; font-size:14px; background:#fff; }
+.field:focus { outline:0; border-color: var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.btn { height:32px; padding:0 12px; border-radius:4px; font-weight:700; font-size:13px; border:1px solid #BBBABB; background:#fff; color: var(--ink); }
+.btn.primary { background:#007A5A; color:#fff; border-color:#007A5A; } .btn.danger { color:#E01E5A; }
+.btn:disabled { opacity:.5; cursor:default; }
+.tab { padding:10px 0; margin-right:16px; font-weight:700; font-size:13px; color: var(--ink-muted); border-bottom:2px solid transparent; }
+.tab.active { color: var(--accent); border-color: var(--accent); }
+@keyframes flash { from { background: #FFE58A; } to { background: var(--highlight); } }
+.msg-row.highlight { background: var(--highlight); animation: flash 1.2s ease-out; }
+@keyframes blink { 50% { opacity: 0; } }
+.caret { display:inline-block; width:2px; height:1em; background: var(--ink); vertical-align:text-bottom; margin-left:2px; animation: blink 1s step-end infinite; }
+.search-input { width:560px; max-width:60vw; height:26px; border-radius:6px; background: var(--top-search); color:#fff; padding:0 10px; font-size:13px; border:0; outline:0; }
+.search-input::placeholder { color: rgba(255,255,255,.75); }
+.search-input:focus { background:#fff; color: var(--ink); }
+.search-input:focus::placeholder { color: var(--ink-muted); }
+.search-pop { position:absolute; top:34px; left:50%; transform:translateX(-50%); width:560px; max-width:60vw; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); overflow:hidden; z-index:20; }
+.search-hit { display:block; width:100%; text-align:left; padding:10px 14px; border-top:1px solid var(--line); }
+.search-hit:first-child { border-top:0; } .search-hit:hover { background: var(--hover-row); }

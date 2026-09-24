@@ -1,0 +1,61 @@
+import { useRef } from 'react';
+import { api } from '../api.ts';
+import { useStore } from '../store.ts';
+import AgentForm from './AgentForm.tsx';
+import MemoryEditor from './MemoryEditor.tsx';
+
+export default function DetailsPanel() {
+  const { details, closeDetails, openDetails, conversations, activeId, refresh } = useStore();
+  const memoryDirty = useRef(false);
+  const conv = conversations.find((c) => c.id === activeId);
+  const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
+
+  const close = () => {
+    if (memoryDirty.current && !confirm('You have unsaved memory edits. Discard them?')) return;
+    memoryDirty.current = false;
+    closeDetails();
+  };
+  const remove = async () => {
+    if (!agent || !confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
+    try { await api.deleteAgent(agent.id); closeDetails(); await refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+  };
+
+  return (
+    <aside className="flex flex-col min-h-0 bg-white" style={{ borderLeft: '1px solid var(--line)' }}>
+      <div className="flex items-start justify-between px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
+        <div className="pt-2">
+          <div className="font-black text-[18px] leading-tight">Details</div>
+          <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{conv ? (conv.kind === 'group' ? `#${conv.title}` : conv.title) : ''}</div>
+        </div>
+        <button onClick={close} className="icon-btn mt-2" title="Close">✕</button>
+      </div>
+      {conv && (
+        <>
+          <div className="px-4 flex shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
+            <button className={`tab ${details.tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about')}>About</button>
+            {agent && <button className={`tab ${details.tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory')}>Memory</button>}
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {details.tab === 'about' && (
+              <>
+                {agent ? (
+                  <div className="p-4"><AgentForm agent={agent} /></div>
+                ) : (
+                  <div className="p-4 text-[13px]" style={{ color: 'var(--ink-muted)' }}>Members: {conv.members.map((m) => m.name).join(', ') || 'none'}</div>
+                )}
+                {agent && (
+                  <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>
+                    <span>Delete agent</span><span>›</span>
+                  </button>
+                )}
+              </>
+            )}
+            {details.tab === 'memory' && agent && (
+              <div className="p-4"><MemoryEditor agentId={agent.id} onDirtyChange={(d) => { memoryDirty.current = d; }} /></div>
+            )}
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}

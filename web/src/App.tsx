@@ -1,20 +1,26 @@
 import { useEffect } from 'react';
-import AgentPanel from './components/AgentPanel.tsx';
+import DetailsPanel from './components/DetailsPanel.tsx';
+import MessagePane from './components/MessagePane.tsx';
+import NewAgentModal from './components/NewAgentModal.tsx';
 import Sidebar from './components/Sidebar.tsx';
-import Thread from './components/Thread.tsx';
+import TopBar from './components/TopBar.tsx';
 import { connectWebSocket, useStore } from './store.ts';
 
 export default function App() {
   const load = useStore((s) => s.load);
+  const detailsOpen = useStore((s) => s.details.open);
+  const panel = useStore((s) => s.panel);
   useEffect(() => {
     void load();
     return connectWebSocket();
   }, [load]);
   return (
-    <div className="h-screen flex">
+    <div className="h-screen grid overflow-hidden" style={{ gridTemplateRows: '40px 1fr', gridTemplateColumns: detailsOpen ? '260px minmax(0,1fr) 340px' : '260px minmax(0,1fr)' }}>
+      <TopBar />
       <Sidebar />
-      <Thread />
-      <AgentPanel />
+      <MessagePane />
+      {detailsOpen && <DetailsPanel />}
+      {panel?.kind === 'new' && <NewAgentModal />}
     </div>
   );
 }
