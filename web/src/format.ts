@@ -3,7 +3,7 @@ import type { LiveTurn } from './store.ts';
 
 export interface GroupItem { id: string; kind: MessageKind; text: string; blocks: MessageBlock[]; createdAt: string; costUsd: number | null; liveText?: string }
 
-export type RoutingLine = { to: string; task: string } | { text: string };
+export type RoutingLine = { to: string; task: string } | { then: true } | { text: string };
 
 /** Splits an orchestrator's routing message into "→ Name: task" chips and leftover text lines. */
 export function splitRoutingLines(text: string, memberNames: string[]): RoutingLine[] {
@@ -12,6 +12,7 @@ export function splitRoutingLines(text: string, memberNames: string[]): RoutingL
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line || /^\**DONE\**\.?$/i.test(line)) continue;
+    if (/^(?:[-*•]|\d+[.)])?\s*\**THEN\**[.:]?$/i.test(line)) { out.push({ then: true }); continue; }
     const m = /^(?:[-*•]|\d+[.)])?\s*\**@([^:*]+?)\**\s*:\**\s*(.+?)$/.exec(line);
     const to = m ? byKey.get(m[1].trim().toLowerCase()) : undefined;
     if (m && to) out.push({ to, task: m[2].trim() });

@@ -182,7 +182,8 @@ export class Orchestrator {
     }).done;
     db.upsertSession({ conversationId, agentId: pmId, lastSeenMessageId: upTo });
     if (st.gen !== gen || !box.parsed?.assignments.length) return [];
-    this.enqueueWave(conversationId, box.parsed.assignments.map(({ agent }) => this.jobFor(conversationId, agent.id, chained)));
+    // Each THEN-separated step is its own wave: agents within a step run together, steps run in order.
+    for (const step of box.parsed.steps) this.enqueueWave(conversationId, step.map(({ agent }) => this.jobFor(conversationId, agent.id, chained)));
     this.enqueueWave(conversationId, [() => this.runPm(conversationId, pmId, true)]);
     return [];
   }

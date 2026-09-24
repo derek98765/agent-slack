@@ -27,6 +27,16 @@ describe('parseRoutingReply', () => {
     expect(p.other).toEqual(['Sure, here is the plan:', '@Nobody: nothing', '@PM: I do it myself', '@QA please also check mobile']);
   });
 
+  it('THEN splits assignments into ordered steps; no THEN means one step', () => {
+    const p = parseRoutingReply('@QA: test it\n@UI Designer: polish\nTHEN\n@QA: retest\n**Then**\n@UI Designer: ship', members, pm);
+    expect(p.steps.map((g) => g.map((a) => a.agent.name))).toEqual([['QA', 'UI Designer'], ['QA'], ['UI Designer']]);
+    expect(p.assignments.map((a) => a.task)).toEqual(['test it', 'polish', 'retest', 'ship']);
+    expect(p.other).toEqual([]);
+    expect(parseRoutingReply('@QA: a\n@UI Designer: b', members, pm).steps).toHaveLength(1);
+    expect(parseRoutingReply('THEN\n@QA: a\nTHEN', members, pm).steps).toEqual([[expect.objectContaining({ task: 'a' })]]);
+    expect(shapeReply(parseRoutingReply('THEN', members, pm), 'THEN')).toEqual({ kind: 'chat', text: '' });
+  });
+
   it('de-duplicates an agent assigned twice (first task wins)', () => {
     const p = parseRoutingReply('@QA: a\n@QA: b', members, pm);
     expect(p.assignments).toHaveLength(1);
@@ -56,6 +66,9 @@ describe('buildOrchestratorPrompt', () => {
     expect(s).toContain('- UI Designer: Builds screens.');
     expect(s).not.toContain('- PM:');
     expect(s).toMatch(/"@Name: what to do"/);
+    expect(s).toContain('AT THE SAME TIME');
+    expect(s).toContain('"THEN"');
+    expect(s).toMatch(/identical task/);
     expect(s).toContain('ask Derek');
     expect(s.endsWith('[Derek]: fix login')).toBe(true);
   });

@@ -143,6 +143,27 @@ describe('Orchestrator waves (parallel agents)', () => {
     expect(db.listMessages(conv.id).map((m) => m.kind)).toEqual(['chat', 'routing', 'chat', 'chat']);
   });
 
+  it('THEN in a PM reply runs the steps in order, agents within a step together', async () => {
+    const g = gated({ PM: (n) => (n === 1 ? '@Planner: draft\nTHEN\n@Reviewer: critique the draft' : 'DONE') });
+    const { db, conv, orch, post } = setup(g.run);
+    const pm = db.createAgent({ name: 'PM', workingDir: '/tmp/pm' });
+    db.addMember(conv.id, pm.id);
+    db.updateConversation(conv.id, { orchestratorId: pm.id });
+    post('draft then critique');
+    await g.tick();
+    g.release('PM');
+    await g.tick();
+    expect(g.started).toEqual(['PM', 'Planner']); // Reviewer waits for the first step
+    g.release('Planner');
+    await g.tick();
+    expect(g.started).toEqual(['PM', 'Planner', 'Reviewer']);
+    g.release('Reviewer');
+    await g.tick();
+    g.release('PM');
+    await orch.whenIdle(conv.id);
+    expect(g.started).toEqual(['PM', 'Planner', 'Reviewer', 'PM']);
+  });
+
   it('stop aborts every running turn in the wave and drops what follows', async () => {
     const started: string[] = [];
     const { db, conv, orch, post } = setup(async (i) => {

@@ -23,7 +23,7 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 
 ## Orchestrator (PM)
 
-A channel can name one member as its **orchestrator**. Messages with no `@mention` go to it; it reads the message and every member's one-line `description`, then assigns the work as `@Name: what to do` lines, which show as compact "→ Name: task" chips. The assigned agents run at the same time, then the orchestrator gets one follow-up turn to wrap up (`SAY: …`), ask you something (`ASK: …`), route further, or stay quiet (`DONE`). `@mentions` bypass it; mention it directly ("@PM put Reviewer on this first") to steer it. A **PM** agent always exists for this (editable, not deletable) and is preselected when you create a channel. Each un-mentioned message costs the orchestrator a turn before and after the work.
+A channel can name one member as its **orchestrator**. Messages with no `@mention` go to it; it reads the message and every member's one-line `description`, then assigns the work as `@Name: what to do` lines, which show as compact "→ Name: task" chips. Assignments in one block run at the same time; a `THEN` line between blocks makes the next block wait for the previous one, so the orchestrator decides what runs in parallel and what runs in order. Afterwards it gets one follow-up turn to wrap up (`SAY: …`), ask you something (`ASK: …`), route further, or stay quiet (`DONE`). `@mentions` bypass it; mention it directly ("@PM put Reviewer on this first") to steer it. A **PM** agent always exists for this (editable, not deletable) and is preselected when you create a channel. Each un-mentioned message costs the orchestrator a turn before and after the work.
 
 ## Agents are files
 

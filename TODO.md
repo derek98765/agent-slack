@@ -75,7 +75,7 @@ Stage 7
 - [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.
 
 Stage 8
-- [ ] Agents in the same wave don't see each other's replies until their next turn; a "wait for X" instruction in a task can't be honored inside one wave.
+- [ ] Agents in the same wave don't see each other's replies until their next turn; only a THEN step (or a later mention) gives an agent another agent's result.
 - [ ] Two agents writing to the same working directory at once can clash on files; worktree isolation avoids it but is not enforced.
 - [ ] Message order in the transcript is completion order, so the reply of the agent listed second can land first.
 - [ ] `whenIdle` polls the queue head; fine for tests, not a real event.

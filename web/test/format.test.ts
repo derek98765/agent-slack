@@ -34,6 +34,7 @@ describe('splitRoutingLines', () => {
     const { splitRoutingLines } = await import('../src/format.ts');
     const lines = splitRoutingLines('Plan:\n- **@qa:** run the suite\n@Nobody: x\nSAY: then review\nDONE', ['QA', 'Designer']);
     expect(lines).toEqual([{ text: 'Plan:' }, { to: 'QA', task: 'run the suite' }, { text: '@Nobody: x' }, { text: 'then review' }]);
+    expect(splitRoutingLines('@QA: a\nTHEN\n@Designer: b', ['QA', 'Designer'])).toEqual([{ to: 'QA', task: 'a' }, { then: true }, { to: 'Designer', task: 'b' }]);
   });
 });
 
