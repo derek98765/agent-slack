@@ -16,6 +16,7 @@ export const api = {
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
+  clearHistory: async (id: string) => { const r = await post(`/api/conversations/${id}/messages`, 'DELETE'); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); },
   deleteAgent: async (id: string) => { const r = await post(`/api/agents/${id}`, 'DELETE'); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); },
   getMemory: (id: string) => fetch(`/api/agents/${id}/memory`).then((r) => json<{ text: string }>(r)),
   putMemory: (id: string, text: string) => post(`/api/agents/${id}/memory`, 'PUT', { text }).then((r) => json<{ text: string }>(r)),

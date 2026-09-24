@@ -49,4 +49,11 @@ describe('store events', () => {
     expect(useStore.getState().searchQuery).toBe('');
     expect(calls.some((u) => u.includes('/api/conversations/c9/messages'))).toBe(true);
   });
+
+  it('conversation.cleared empties that conversation and drops its live turn', () => {
+    useStore.setState({ messages: { c1: [msg('m1')] }, liveTurns: { c1: { turnId: 't', conversationId: 'c1', agentId: 'a', blocks: [], liveText: '' } } });
+    useStore.getState().handle({ type: 'conversation.cleared', conversationId: 'c1' });
+    expect(useStore.getState().messages.c1).toEqual([]);
+    expect(useStore.getState().liveTurns.c1).toBeUndefined();
+  });
 });

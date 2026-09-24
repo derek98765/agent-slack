@@ -5,7 +5,7 @@ import AgentForm from './AgentForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 
 export default function DetailsPanel() {
-  const { details, closeDetails, openDetails, conversations, activeId, refresh } = useStore();
+  const { details, closeDetails, openDetails, conversations, activeId, refresh, clearHistory } = useStore();
   const memoryDirty = useRef(false);
   const conv = conversations.find((c) => c.id === activeId);
   const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
@@ -14,6 +14,12 @@ export default function DetailsPanel() {
     if (memoryDirty.current && !confirm('You have unsaved memory edits. Discard them?')) return;
     memoryDirty.current = false;
     closeDetails();
+  };
+  const clear = async () => {
+    if (!conv) return;
+    const who = conv.kind === 'group' ? `#${conv.title}` : conv.title;
+    if (!confirm(`Clear all messages with ${who}? The agent starts a fresh session next time. MEMORY.md is kept.`)) return;
+    await clearHistory();
   };
   const remove = async () => {
     if (!agent || !confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
@@ -43,6 +49,9 @@ export default function DetailsPanel() {
                 ) : (
                   <div className="p-4 text-[13px]" style={{ color: 'var(--ink-muted)' }}>Members: {conv.members.map((m) => m.name).join(', ') || 'none'}</div>
                 )}
+                <button className="details-row" onClick={() => void clear()}>
+                  <span>Clear history</span><span>›</span>
+                </button>
                 {agent && (
                   <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>
                     <span>Delete agent</span><span>›</span>

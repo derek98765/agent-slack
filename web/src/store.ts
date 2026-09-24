@@ -35,6 +35,7 @@ interface State {
   setSearchQuery: (q: string) => void;
   jumpTo: (hit: SearchHit) => Promise<void>;
   highlightId: string | null;
+  clearHistory: () => Promise<void>;
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -101,6 +102,10 @@ export const useStore = create<State>((set, get) => ({
           const { [e.conversationId]: _drop, ...rest } = s.liveTurns;
           return { liveTurns: rest };
         }
+        case 'conversation.cleared': {
+          const { [e.conversationId]: _drop, ...rest } = s.liveTurns;
+          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns: rest };
+        }
         default:
           return s;
       }
@@ -129,6 +134,13 @@ export const useStore = create<State>((set, get) => ({
         if (get().searchQuery === searchQuery) set({ searchHits });
       } catch { set({ searchHits: [] }); }
     }, 200);
+  },
+
+  clearHistory: async () => {
+    const id = get().activeId;
+    if (!id) return;
+    try { await api.clearHistory(id); set({ error: null }); }
+    catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
   },
 
   // Switch to the hit's conversation, flash the message, and dismiss the search.
