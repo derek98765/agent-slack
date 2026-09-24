@@ -69,3 +69,30 @@ describe('store events', () => {
     expect(useStore.getState().memoryDirty).toBe(false);
   });
 });
+
+describe('approvals', () => {
+  it('approval events add and remove pending cards without duplicates; clearing drops them', () => {
+    const s = useStore.getState();
+    const approval = { id: 'ap1', conversationId: 'c1', agentId: 'a1', toolName: 'Bash', input: { command: 'rm x' }, status: 'pending' as const, createdAt: '', resolvedAt: null };
+    s.handle({ type: 'approval.requested', approval });
+    s.handle({ type: 'approval.requested', approval });
+    expect(useStore.getState().approvals.c1.map((a) => a.id)).toEqual(['ap1']);
+    s.handle({ type: 'approval.resolved', approval: { ...approval, status: 'allowed' } });
+    expect(useStore.getState().approvals.c1).toEqual([]);
+    s.handle({ type: 'approval.requested', approval });
+    s.handle({ type: 'conversation.cleared', conversationId: 'c1' });
+    expect(useStore.getState().approvals.c1).toEqual([]);
+  });
+
+  it('select loads pending approvals alongside messages', async () => {
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      urls.push(String(url));
+      const body = String(url).includes('/approvals') ? '[{"id":"ap9","conversationId":"c5","agentId":"a","toolName":"Bash","input":{},"status":"pending","createdAt":"","resolvedAt":null}]' : '[]';
+      return new Response(body, { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    await useStore.getState().select('c5');
+    expect(urls.some((u) => u.endsWith('/api/conversations/c5/approvals'))).toBe(true);
+    expect(useStore.getState().approvals.c5.map((a) => a.id)).toEqual(['ap9']);
+  });
+});

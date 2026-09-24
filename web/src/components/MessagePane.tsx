@@ -1,15 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { groupMessages } from '../format.ts';
 import { useStore } from '../store.ts';
+import ApprovalCard from './ApprovalCard.tsx';
 import Composer from './Composer.tsx';
 import MessageRow from './MessageRow.tsx';
 
 export default function MessagePane() {
-  const { activeId, conversations, messages, liveTurns, openDetails, details } = useStore();
+  const { activeId, conversations, messages, liveTurns, openDetails, details, approvals, stopAll } = useStore();
   const highlightId = useStore((s) => s.highlightId);
   const conv = conversations.find((c) => c.id === activeId);
   const list = activeId ? messages[activeId] ?? [] : [];
   const live = activeId ? liveTurns[activeId] : undefined;
+  const pending = activeId ? approvals[activeId] ?? [] : [];
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -19,7 +21,7 @@ export default function MessagePane() {
   }, [highlightId]);
   useEffect(() => {
     if (!useStore.getState().highlightId) bottom.current?.scrollIntoView();
-  }, [list.length, live?.liveText, live?.blocks.length, activeId]);
+  }, [list.length, live?.liveText, live?.blocks.length, pending.length, activeId]);
 
   if (!conv) {
     return <main className="grid place-items-center" style={{ color: 'var(--ink-muted)' }}>Pick a conversation, or add an agent.</main>;
@@ -41,6 +43,9 @@ export default function MessagePane() {
           <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{subtitle}</div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {(live || pending.length > 0) && (
+            <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turn, drop queued replies, and deny pending approvals">■ Stop</button>
+          )}
           <span className="text-[13px] px-2 py-1 rounded border" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}>👤 {conv.members.length}</span>
           <button onClick={() => (details.open ? useStore.getState().closeDetails() : openDetails('about'))} title="Details" className="icon-btn text-base">ⓘ</button>
         </div>
@@ -71,6 +76,7 @@ export default function MessagePane() {
             ))
           ),
         )}
+        {pending.map((a) => <ApprovalCard key={a.id} approval={a} agent={agentById.get(a.agentId)} />)}
         <div ref={bottom} />
       </div>
 

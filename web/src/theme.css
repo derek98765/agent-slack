@@ -55,3 +55,7 @@ button { cursor: pointer; }
 .search-pop { position:absolute; top:34px; left:50%; transform:translateX(-50%); width:560px; max-width:60vw; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); overflow-y:auto; max-height: calc(100vh - 60px); z-index:20; }
 .search-hit { display:block; width:100%; text-align:left; padding:10px 14px; border-top:1px solid var(--line); }
 .search-hit:first-child { border-top:0; } .search-hit:hover { background: var(--hover-row); }
+.approval-card { border:1px solid #E8912D; border-left-width:4px; border-radius:8px; background:#FFF8EE; padding:10px 12px; margin:4px 0; max-width:640px; }
+.approval-card > * + * { margin-top:8px; }
+.approval-card pre { font-size:12px; white-space:pre-wrap; word-break:break-all; background:var(--code-bg); border:1px solid var(--code-line); border-radius:6px; padding:8px; margin:0; max-height:12rem; overflow:auto; }
+.approval-card code { font-family: ui-monospace, Menlo, monospace; font-size:13px; }

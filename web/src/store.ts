@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import type { ConversationWithMembers, Message, MessageBlock, SearchHit, ServerEvent } from 'shared';
-import { api } from './api.ts';
+import type { Approval, ConversationWithMembers, Message, MessageBlock, SearchHit, ServerEvent } from 'shared';
+import { api, type Decision, type LimitsBody } from './api.ts';
 
 export interface LiveTurn {
   turnId: string;
@@ -42,6 +42,10 @@ interface State {
   trySelect: (id: string) => Promise<boolean>;
   createChannel: (title: string, memberIds: string[]) => Promise<void>;
   deleteChannel: (id: string) => Promise<void>;
+  approvals: Record<string, Approval[]>; // pending only, keyed by conversationId
+  decide: (approvalId: string, decision: Decision) => Promise<void>;
+  stopAll: () => Promise<void>;
+  updateLimits: (id: string, patch: LimitsBody) => Promise<void>;
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -62,8 +66,8 @@ export const useStore = create<State>((set, get) => ({
 
   select: async (id) => {
     set({ activeId: id });
-    const messages = await api.messages(id);
-    set((s) => ({ messages: { ...s.messages, [id]: messages } }));
+    const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
+    set((s) => ({ messages: { ...s.messages, [id]: messages }, approvals: { ...s.approvals, [id]: approvals } }));
   },
 
   send: async (text) => {
@@ -110,7 +114,17 @@ export const useStore = create<State>((set, get) => ({
         }
         case 'conversation.cleared': {
           const { [e.conversationId]: _drop, ...rest } = s.liveTurns;
-          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns: rest };
+          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns: rest, approvals: { ...s.approvals, [e.conversationId]: [] } };
+        }
+        case 'approval.requested': {
+          const cid = e.approval.conversationId;
+          const list = s.approvals[cid] ?? [];
+          if (list.some((a) => a.id === e.approval.id)) return s;
+          return { approvals: { ...s.approvals, [cid]: [...list, e.approval] } };
+        }
+        case 'approval.resolved': {
+          const cid = e.approval.conversationId;
+          return { approvals: { ...s.approvals, [cid]: (s.approvals[cid] ?? []).filter((a) => a.id !== e.approval.id) } };
         }
         default:
           return s;
@@ -168,6 +182,23 @@ export const useStore = create<State>((set, get) => ({
     if (!id) return;
     try { await api.clearHistory(id); set({ error: null }); }
     catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
+  },
+
+  approvals: {},
+  // The card disappears on the server's approval.resolved event, so a failed decision leaves it in place to retry.
+  decide: async (approvalId, decision) => {
+    try { await api.decide(approvalId, decision); set({ error: null }); }
+    catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
+  },
+  stopAll: async () => {
+    const id = get().activeId;
+    if (!id) return;
+    try { await api.stop(id); set({ error: null }); }
+    catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
+  },
+  updateLimits: async (id, patch) => {
+    const conv = await api.updateConversation(id, patch);
+    set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
   },
 
   // Switch to the hit's conversation, flash the message, and dismiss the search.

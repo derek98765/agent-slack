@@ -1,6 +1,7 @@
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
+import LimitsForm from './LimitsForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 
 export default function DetailsPanel() {
@@ -62,6 +63,7 @@ export default function DetailsPanel() {
                     </ul>
                   </div>
                 )}
+                <LimitsForm key={conv.id} conv={conv} />
                 <button className="details-row" onClick={() => void clear()}>
                   <span>Clear history</span><span>›</span>
                 </button>
