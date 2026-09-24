@@ -4,6 +4,7 @@ import ImportAgentsModal from './components/ImportAgentsModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentModal from './components/NewAgentModal.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
+import ProfileModal from './components/ProfileModal.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TopBar from './components/TopBar.tsx';
 import { connectWebSocket, useStore } from './store.ts';
@@ -25,6 +26,7 @@ export default function App() {
       {panel?.kind === 'new' && <NewAgentModal />}
       {panel?.kind === 'newChannel' && <NewChannelModal />}
       {panel?.kind === 'import' && <ImportAgentsModal />}
+      {panel?.kind === 'profile' && <ProfileModal />}
     </div>
   );
 }

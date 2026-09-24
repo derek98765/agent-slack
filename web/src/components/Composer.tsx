@@ -58,7 +58,7 @@ export default function Composer({ name, members, isGroup }: Props) {
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + left.length, b + left.length); setCaret(a + left.length); });
   };
 
-  const placeholder = busy ? `${name} is typing…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
+  const placeholder = busy ? `Wait for ${name} to finish…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
 
   return (
     <div className="shrink-0 relative">

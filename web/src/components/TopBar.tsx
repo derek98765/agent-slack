@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../store.ts';
 import { formatTime } from '../format.ts';
+import { UserAvatar } from './Avatar.tsx';
 
 /** Bold the query inside a short snippet around its first occurrence. */
 function Snippet({ text, q }: { text: string; q: string }) {
@@ -15,7 +16,7 @@ function Snippet({ text, q }: { text: string; q: string }) {
 }
 
 export default function TopBar() {
-  const { searchQuery, setSearchQuery, searchHits, jumpTo } = useStore();
+  const { searchQuery, setSearchQuery, searchHits, jumpTo, profile, openPanel } = useStore();
   const root = useRef<HTMLElement>(null);
   // Click anywhere outside the search area dismisses the results.
   useEffect(() => {
@@ -40,7 +41,7 @@ export default function TopBar() {
             <button key={h.message.id} className="search-hit" onClick={() => void jumpTo(h)}>
               <div className="flex items-baseline gap-2 text-[13px]">
                 <span className="font-black">{h.conversationTitle}</span>
-                <span style={{ color: 'var(--ink-muted)' }}>{h.message.sender === 'user' ? 'You' : h.message.sender}</span>
+                <span style={{ color: 'var(--ink-muted)' }}>{h.message.sender === 'user' ? profile.displayName : h.message.sender}</span>
                 <span className="ml-auto" style={{ color: 'var(--ink-muted)' }}>{formatTime(h.message.createdAt)}</span>
               </div>
               <div className="text-[14px] truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>
@@ -48,7 +49,9 @@ export default function TopBar() {
           ))}
         </div>
       )}
-      <span className="absolute right-4 text-white/80 text-sm select-none" title="Agent Chat">?</span>
+      <button className="me-btn" onClick={() => openPanel({ kind: 'profile' })} title={`${profile.displayName} · Edit profile`} aria-label="Edit your profile">
+        <UserAvatar profile={profile} size={28} />
+      </button>
     </header>
   );
 }

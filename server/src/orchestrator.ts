@@ -1,7 +1,7 @@
-import { userInfo } from 'node:os';
 import type { Agent, ConversationWithMembers, Message } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
+import { defaultDisplayName } from './profile.ts';
 import { buildOrchestratorPrompt, parseRoutingReply, shapeReply, type ParsedReply } from './routing.ts';
 import type { TurnCoordinator } from './turns.ts';
 
@@ -53,10 +53,11 @@ export class Orchestrator {
   private queues = new Map<string, Promise<void>>();
   private pending = new Map<string, number>();
   private states = new Map<string, ConvState>();
-  private readonly userName: string;
+  constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string }) {}
 
-  constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string }) {
-    this.userName = deps.userName ?? process.env.USER_NAME ?? userInfo().username;
+  /** The user's display name from settings, read per turn so a rename applies to the next bundle. */
+  private get userName(): string {
+    return this.deps.db.getSetting('display_name') || this.deps.userName || defaultDisplayName();
   }
 
   handleUserMessage(conv: ConversationWithMembers, message: Message): void {

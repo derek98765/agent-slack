@@ -1,4 +1,4 @@
-import type { Agent, Approval, ConversationWithMembers, Message, SearchHit } from 'shared';
+import type { Agent, Approval, ConversationWithMembers, Message, SearchHit, UserProfile } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -35,6 +35,9 @@ export const api = {
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
   getMemory: (id: string) => fetch(`/api/agents/${id}/memory`).then((r) => json<{ text: string }>(r)),
   putMemory: (id: string, text: string) => post(`/api/agents/${id}/memory`, 'PUT', { text }).then((r) => json<{ text: string }>(r)),
+  profile: () => fetch('/api/profile').then((r) => json<UserProfile>(r)),
+  updateProfile: (b: { displayName?: string; avatar?: string }) => post('/api/profile', 'PUT', b).then((r) => json<UserProfile>(r)),
+  uploadAvatar: (dataUrl: string) => post('/api/profile/avatar', 'PUT', { dataUrl }).then((r) => json<UserProfile>(r)),
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string) => post(`/api/conversations/${id}/messages`, 'POST', { text }).then((r) => json<{ message: Message }>(r)),
