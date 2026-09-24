@@ -1,0 +1,128 @@
+import { query as sdkQuery, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Agent, MessageBlock } from 'shared';
+import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
+
+export type QueryFn = typeof sdkQuery;
+
+export type RunnerEvent = { type: 'delta'; text: string } | { type: 'block'; block: MessageBlock };
+
+export interface RunTurnInput {
+  agent: Agent;
+  prompt: string;
+  sessionId: string | null;
+  memoryDir: string;
+  signal?: AbortSignal;
+  onEvent: (e: RunnerEvent) => void;
+}
+
+export interface RunTurnResult {
+  text: string;
+  blocks: MessageBlock[];
+  sessionId: string | null;
+  costUsd: number;
+  error: string | null;
+}
+
+export function memoryPath(memoryDir: string): string {
+  return join(memoryDir, 'MEMORY.md');
+}
+
+function readMemory(memoryDir: string): string | null {
+  const p = memoryPath(memoryDir);
+  return existsSync(p) ? readFileSync(p, 'utf8') : null;
+}
+
+function flattenContent(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((c) => (c && typeof c === 'object' && 'text' in c ? String((c as { text: unknown }).text) : ''))
+      .filter(Boolean)
+      .join('\n');
+  }
+  return content == null ? '' : JSON.stringify(content);
+}
+
+export function buildOptions(input: RunTurnInput): Options {
+  const { agent } = input;
+  const abortController = new AbortController();
+  input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
+  const options: Options = {
+    cwd: agent.workingDir,
+    additionalDirectories: [input.memoryDir],
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir)) },
+    includePartialMessages: true,
+    permissionMode: 'default',
+    disallowedTools: agent.disallowedTools,
+    // Stage 1: hands-off. The real policy (ask patterns + approval cards) lands in stage 5.
+    canUseTool: async () => ({ behavior: 'allow' as const }),
+    abortController,
+  };
+  if (agent.model) options.model = agent.model;
+  if (agent.maxBudgetUsd != null) options.maxBudgetUsd = agent.maxBudgetUsd;
+  if (input.sessionId) options.resume = input.sessionId;
+  return options;
+}
+
+export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { query: sdkQuery }): Promise<RunTurnResult> {
+  const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir), input.prompt);
+  const options = buildOptions(input);
+
+  const blocks: MessageBlock[] = [];
+  let sessionId: string | null = input.sessionId;
+  let costUsd = 0;
+  let error: string | null = null;
+
+  const push = (block: MessageBlock) => {
+    blocks.push(block);
+    input.onEvent({ type: 'block', block });
+  };
+
+  for await (const msg of deps.query({ prompt, options }) as AsyncIterable<SDKMessage>) {
+    if ('parent_tool_use_id' in msg && msg.parent_tool_use_id) continue; // subagent frames
+
+    switch (msg.type) {
+      case 'stream_event': {
+        const ev = msg.event as { type: string; delta?: { type: string; text?: string } };
+        if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
+          input.onEvent({ type: 'delta', text: ev.delta.text });
+        }
+        break;
+      }
+      case 'assistant': {
+        for (const c of msg.message.content as unknown as Array<Record<string, unknown>>) {
+          if (c.type === 'text' && typeof c.text === 'string' && c.text.length) push({ type: 'text', text: c.text });
+          else if (c.type === 'tool_use') push({ type: 'tool_use', id: String(c.id), name: String(c.name), input: c.input });
+        }
+        break;
+      }
+      case 'user': {
+        const content = msg.message.content;
+        if (Array.isArray(content)) {
+          for (const c of content as unknown as Array<Record<string, unknown>>) {
+            if (c.type === 'tool_result') {
+              push({ type: 'tool_result', toolUseId: String(c.tool_use_id), content: flattenContent(c.content), isError: Boolean(c.is_error) });
+            }
+          }
+        }
+        break;
+      }
+      case 'result': {
+        sessionId = msg.session_id;
+        costUsd = msg.total_cost_usd;
+        if (msg.subtype !== 'success') {
+          const details = 'errors' in msg && Array.isArray(msg.errors) ? msg.errors.join('; ') : '';
+          error = `${msg.subtype}${details ? `: ${details}` : ''}`;
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  const text = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
+  return { text, blocks, sessionId, costUsd, error };
+}
