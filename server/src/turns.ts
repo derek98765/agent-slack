@@ -25,7 +25,7 @@ export interface TurnCoordinatorDeps {
 }
 
 export class TurnCoordinator {
-  private running = new Map<string, { turnId: string; agentId: string; abort: AbortController }>();
+  private running = new Map<string, { turnId: string; agentId: string; abort: AbortController; stopped: boolean }>();
   private readonly run: RunFn;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
@@ -48,6 +48,15 @@ export class TurnCoordinator {
 
   stopAll(): void {
     for (const r of this.running.values()) r.abort.abort();
+  }
+
+  /** The user pressed Stop: answer any approval the turn is waiting on with "deny", then abort it. Its outcome becomes "stopped". */
+  stop(conversationId: string): void {
+    this.deps.approvals?.denyAll(conversationId);
+    const r = this.running.get(conversationId);
+    if (!r) return;
+    r.stopped = true;
+    r.abort.abort();
   }
 
   /** On boot: a conversation whose last message is from the user and still owed a reply was cut off by a restart. Say so.
@@ -77,7 +86,7 @@ export class TurnCoordinator {
     const memoryDir = this.agentMemoryDir(agentId);
     const turnId = randomUUID();
     const abort = new AbortController();
-    this.running.set(conversationId, { turnId, agentId, abort });
+    this.running.set(conversationId, { turnId, agentId, abort, stopped: false });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
     const canUseTool = this.deps.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
@@ -117,14 +126,31 @@ export class TurnCoordinator {
           });
           bus.emit({ type: 'turn.done', turnId, message });
         }
-        if (result.error) this.fail(conversationId, agentId, turnId, result.error);
+        if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
+        else if (result.error) this.fail(conversationId, agentId, turnId, result.error);
         else if (!result.blocks.length && !result.text) this.fail(conversationId, agentId, turnId, 'Agent returned no output');
         return result;
       })
-      .catch((err: unknown) => { this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err)); return null; })
+      .catch((err: unknown) => {
+        if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
+        else this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err));
+        return null;
+      })
       .finally(() => this.running.delete(conversationId));
 
     return { turnId, done };
+  }
+
+  private wasStopped(conversationId: string, turnId: string): boolean {
+    const r = this.running.get(conversationId);
+    return r?.turnId === turnId && r.stopped;
+  }
+
+  private stopped(conversationId: string, agentId: string, turnId: string) {
+    const agent = this.deps.db.getAgent(agentId);
+    const message = this.deps.db.insertMessage({ conversationId, sender: 'system', text: `${agent?.name ?? 'Agent'} was stopped.` });
+    this.deps.bus.emit({ type: 'message.created', message });
+    this.deps.bus.emit({ type: 'turn.error', turnId, conversationId, error: 'stopped' });
   }
 
   private fail(conversationId: string, agentId: string, turnId: string, error: string) {

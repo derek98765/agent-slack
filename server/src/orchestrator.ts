@@ -70,6 +70,12 @@ export class Orchestrator {
     return (this.pending.get(conversationId) ?? 0) > 0;
   }
 
+  /** Stop: queued work is abandoned, the running turn is aborted (and its pending approval denied), replies stop chaining. */
+  stop(conversationId: string): void {
+    this.state(conversationId).gen += 1;
+    this.deps.turns.stop(conversationId);
+  }
+
   /** Resolves once everything queued for the conversation, including turns chained from replies, has finished. */
   async whenIdle(conversationId: string): Promise<void> {
     let q: Promise<void> | undefined;

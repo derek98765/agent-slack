@@ -175,6 +175,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals }: AppDeps):
     return c.json({ message }, 201);
   });
 
+  app.post('/api/conversations/:id/stop', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    orchestrator.stop(conv.id);
+    return c.body(null, 204);
+  });
+
   app.delete('/api/conversations/:id/messages', (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);

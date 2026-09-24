@@ -183,6 +183,33 @@ describe('Orchestrator', () => {
     expect(seen).toEqual(['Planner']);
   });
 
+  it('stop aborts the running turn, drops queued work, and ignores mentions in the partial reply', async () => {
+    const seen: string[] = [];
+    let started!: () => void;
+    const startedP = new Promise<void>((r) => (started = r));
+    const { db, conv, orch, post } = setup(async (i) => {
+      seen.push(i.agent.name);
+      if (seen.length === 1) {
+        started();
+        await new Promise<void>((r) => i.signal!.addEventListener('abort', () => r(), { once: true }));
+        return { text: 'half @Reviewer', blocks: [{ type: 'text', text: 'half @Reviewer' }], sessionId: 's', costUsd: 0, error: 'This operation was aborted' };
+      }
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
+    });
+    post('@Planner @Reviewer');
+    await startedP;
+    orch.stop(conv.id);
+    await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner']);
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.map((m) => m.sender)).toEqual(['user', 'agent', 'system']);
+    expect(msgs[1].text).toBe('half @Reviewer');
+    expect(msgs[2].text).toMatch(/stopped/i);
+    post('@Reviewer now');
+    await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner', 'Reviewer']);
+  });
+
   it('cost cap skips dispatch with a note until the cap is raised, in groups and direct chats', async () => {
     const seen: string[] = [];
     const { db, a, conv, orch, post } = setup(async (i) => {

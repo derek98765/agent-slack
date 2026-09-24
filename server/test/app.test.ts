@@ -360,6 +360,24 @@ describe('REST', () => {
     expect((await call('GET', '/api/conversations/nope/approvals')).status).toBe(404);
   });
 
+  it('stop denies a pending approval, aborts the turn, and notes it', async () => {
+    const { call, conv, db, events } = setup(async (i) => {
+      const r = await i.canUseTool!('Bash', { command: 'rm -rf x' }, { signal: i.signal!, suggestions: [], toolUseID: 't1', requestId: 'r1' });
+      return { text: '', blocks: [], sessionId: 's', costUsd: 0, error: r?.behavior === 'deny' ? 'This operation was aborted' : null };
+    });
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'clean up' });
+    await flush();
+    const [pending] = await (await call('GET', `/api/conversations/${conv.id}/approvals`)).json();
+    expect((await call('POST', `/api/conversations/${conv.id}/stop`)).status).toBe(204);
+    await flush();
+    expect(db.getApproval(pending.id)?.status).toBe('denied');
+    expect(db.listMessages(conv.id).at(-1)?.text).toMatch(/stopped/i);
+    expect(events.at(-1)).toMatchObject({ type: 'turn.error', error: 'stopped' });
+    expect((await call('POST', '/api/conversations/nope/stop')).status).toBe(404);
+    expect((await call('POST', `/api/conversations/${conv.id}/stop`)).status).toBe(204);
+    expect((await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'again' })).status).toBe(201);
+  });
+
   it('search returns hits with conversation titles and survives punctuation', async () => {
     const { call, conv, db } = setup();
     db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'deploy the "widget" service' });
