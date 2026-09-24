@@ -41,6 +41,16 @@ describe('rules', () => {
     expect(decide(agent({ disallowedTools: ['Bash'], alwaysAllow: ['Bash'] }), 'Bash', { command: 'ls' })).toBe('deny');
   });
 
+  it('always asks before an agent edits any AGENT.md, even with no rules and even if always-allowed', () => {
+    const a = agent({ askPatterns: [], alwaysAllow: ['Edit', 'Write'] });
+    expect(decide(a, 'Edit', { file_path: '/x/data/agents/abc/AGENT.md', old_string: 'a', new_string: 'b' })).toBe('ask');
+    expect(decide(a, 'Write', { file_path: 'AGENT.md', content: '' })).toBe('ask');
+    expect(decide(a, 'Read', { file_path: '/x/data/agents/abc/AGENT.md' })).toBe('allow');
+    expect(decide(a, 'Edit', { file_path: '/x/data/agents/abc/MEMORY.md' })).toBe('allow');
+    expect(decide(a, 'Edit', { file_path: '/x/NOT_AGENT.md' })).toBe('allow');
+    expect(decide(agent({ disallowedTools: ['Edit'] }), 'Edit', { file_path: '/x/AGENT.md' })).toBe('deny');
+  });
+
   it('ruleFor names exactly this call', () => {
     expect(ruleFor('Bash', { command: 'rm -rf x' })).toBe('Bash(rm -rf x)');
     expect(ruleFor('Edit', { file_path: '/a.ts', old_string: 'x' })).toBe('Edit(/a.ts)');

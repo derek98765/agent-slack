@@ -38,10 +38,18 @@ export function ruleMatches(rule: string, toolName: string, input: Record<string
   return glob.endsWith(' *') && globToRe(glob.slice(0, -2)).test(subject);
 }
 
-/** disallowed → deny; always-allow → allow; ask pattern → ask; anything else is hands-off. */
+const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+
+/** An agent rewriting any AGENT.md (its own definition, permissions included) always goes through the user. */
+export function editsAgentFile(toolName: string, input: Record<string, unknown>): boolean {
+  return FILE_EDIT_TOOLS.has(toolName) && /(^|[\\/])AGENT\.md$/.test(primaryInput(toolName, input));
+}
+
+/** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit) → ask; anything else is hands-off. */
 export function decide(agent: Agent, toolName: string, input: Record<string, unknown>): Decision {
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
   if (hit(agent.disallowedTools)) return 'deny';
+  if (editsAgentFile(toolName, input)) return 'ask';
   if (hit(agent.alwaysAllow)) return 'allow';
   if (hit(agent.askPatterns)) return 'ask';
   return 'allow';

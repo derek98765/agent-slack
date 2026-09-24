@@ -16,6 +16,12 @@ describe('buildPersonaAppend', () => {
     expect(s).toContain('You review code harshly.');
     expect(s).toContain('/data/agents/a1/MEMORY.md');
   });
+  it('points the agent at its AGENT.md next to the memory file and says edits need approval', () => {
+    const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md');
+    expect(s).toContain('/data/agents/a1/AGENT.md');
+    expect(s).toMatch(/approval/i);
+    expect(s).toMatch(/frontmatter/i);
+  });
 });
 
 describe('buildFirstTurnPrompt', () => {
