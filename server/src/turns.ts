@@ -21,7 +21,7 @@ export interface TurnCoordinatorDeps {
 }
 
 export class TurnCoordinator {
-  private running = new Map<string, { turnId: string; abort: AbortController }>();
+  private running = new Map<string, { turnId: string; agentId: string; abort: AbortController }>();
   private readonly run: RunFn;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
@@ -36,6 +36,10 @@ export class TurnCoordinator {
 
   isBusy(conversationId: string): boolean {
     return this.running.has(conversationId);
+  }
+
+  isAgentBusy(agentId: string): boolean {
+    return [...this.running.values()].some((r) => r.agentId === agentId);
   }
 
   stopAll(): void {
@@ -63,7 +67,7 @@ export class TurnCoordinator {
     const memoryDir = this.agentMemoryDir(agentId);
     const turnId = randomUUID();
     const abort = new AbortController();
-    this.running.set(conversationId, { turnId, abort });
+    this.running.set(conversationId, { turnId, agentId, abort });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
     const runOnce = (sessionId: string | null) =>

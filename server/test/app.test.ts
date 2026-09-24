@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../src/db.ts';
@@ -7,6 +7,7 @@ import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { createApp } from '../src/app.ts';
 import { isLocalOrigin } from '../src/origin.ts';
+import { readMemory } from '../src/memory.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import type { ServerEvent } from 'shared';
 
@@ -23,9 +24,12 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
     i.onEvent({ type: 'block', block: { type: 'text', text: 'hi' } });
     return { text: 'hi', blocks: [{ type: 'text', text: 'hi' }], sessionId: 'sess-1', costUsd: 0.01, error: null };
   });
-  const turns = new TurnCoordinator({ db, bus, run, dataDir: mkdtempSync(join(tmpdir(), 'data-')) });
+  const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
+  const turns = new TurnCoordinator({ db, bus, run, dataDir });
   const app = createApp({ db, bus, turns });
-  return { db, bus, events, agent, conv, app, turns };
+  const call = (method: string, url: string, body?: unknown) =>
+    app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { db, bus, events, agent, conv, app, turns, dataDir, call };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 10));
@@ -177,6 +181,64 @@ describe('REST', () => {
     expect(events.at(-1)?.type).toBe('message.created');
     turns.recoverOrphanedTurns();
     expect(db.listMessages(conv.id)).toHaveLength(2);
+  });
+
+  it('creates an agent with its direct conversation and mkdirs the working dir', async () => {
+    const { call, db, dataDir } = setup();
+    const dir = join(dataDir, 'new-workspace');
+    const res = await call('POST', '/api/agents', { name: 'Planner', avatar: '🗺️', persona: 'plans', workingDir: dir, maxBudgetUsd: 1 });
+    expect(res.status).toBe(201);
+    const { agent, conversation } = await res.json();
+    expect(agent).toMatchObject({ name: 'Planner', slug: 'planner', workingDir: dir, maxBudgetUsd: 1 });
+    expect(conversation).toMatchObject({ kind: 'direct', title: 'Planner' });
+    expect(db.getConversation(conversation.id)?.members[0].id).toBe(agent.id);
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  it('rejects a missing name or a relative working dir with 400', async () => {
+    const { call } = setup();
+    expect((await call('POST', '/api/agents', { workingDir: '/tmp/x' })).status).toBe(400);
+    expect((await call('POST', '/api/agents', { name: 'X', workingDir: 'relative/dir' })).status).toBe(400);
+  });
+
+  it('updates an agent and the next turn uses the new persona', async () => {
+    const personas: string[] = [];
+    const { call, agent, conv } = setup(async (i) => {
+      personas.push(i.agent.persona);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
+    });
+    const res = await call('PUT', `/api/agents/${agent.id}`, { persona: 'be grumpy', name: 'Grump' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ persona: 'be grumpy', slug: 'grump' });
+    expect((await call('PUT', '/api/agents/nope', { persona: 'x' })).status).toBe(404);
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'hi' });
+    await flush();
+    expect(personas).toEqual(['be grumpy']);
+  });
+
+  it('deletes an agent and its conversation, but refuses while a turn is running', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { call, agent, conv, db } = setup(async () => { await gate; return { text: 'x', blocks: [], sessionId: 's', costUsd: 0, error: null }; });
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'hi' });
+    expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(409);
+    release();
+    await flush();
+    expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(204);
+    expect(db.getAgent(agent.id)).toBeNull();
+    expect(db.listConversations()).toEqual([]);
+    expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(404);
+  });
+
+  it('reads and writes MEMORY.md, including empty content', async () => {
+    const { call, agent, turns } = setup();
+    expect(await (await call('GET', `/api/agents/${agent.id}/memory`)).json()).toEqual({ text: '' });
+    const put = await call('PUT', `/api/agents/${agent.id}/memory`, { text: '- likes tabs' });
+    expect(await put.json()).toEqual({ text: '- likes tabs' });
+    expect(readMemory(turns.agentMemoryDir(agent.id))).toBe('- likes tabs');
+    await call('PUT', `/api/agents/${agent.id}/memory`, { text: '' });
+    expect(await (await call('GET', `/api/agents/${agent.id}/memory`)).json()).toEqual({ text: '' });
+    expect((await call('PUT', `/api/agents/${agent.id}/memory`, { text: 5 })).status).toBe(400);
   });
 
   it('searches messages', async () => {
