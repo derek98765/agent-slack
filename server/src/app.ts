@@ -112,6 +112,27 @@ export function createApp({ db, bus, turns, orchestrator }: AppDeps): Hono {
   });
   app.get('/api/conversations', (c) => c.json(db.listConversations()));
 
+  app.post('/api/conversations', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown };
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    if (!title) return c.json({ error: 'title is required' }, 400);
+    const ids = Array.isArray(body.memberIds) ? [...new Set(body.memberIds.filter((x): x is string => typeof x === 'string'))] : [];
+    if (ids.length < 2) return c.json({ error: 'a channel needs at least 2 agents' }, 400);
+    if (ids.some((id) => !db.getAgent(id))) return c.json({ error: 'unknown agent id' }, 400);
+    const conv = db.createConversation({ kind: 'group', title });
+    for (const id of ids) db.addMember(conv.id, id);
+    return c.json(db.getConversation(conv.id), 201);
+  });
+
+  app.delete('/api/conversations/:id', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    if (conv.kind !== 'group') return c.json({ error: 'delete the agent to remove a direct chat' }, 400);
+    if (turns.isBusy(conv.id) || orchestrator.isActive(conv.id)) return c.json({ error: 'agents are still replying' }, 409);
+    db.deleteConversation(conv.id);
+    return c.body(null, 204);
+  });
+
   app.get('/api/conversations/:id/messages', (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
@@ -136,7 +157,7 @@ export function createApp({ db, bus, turns, orchestrator }: AppDeps): Hono {
   app.delete('/api/conversations/:id/messages', (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    if (turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
+    if (turns.isBusy(conv.id) || orchestrator.isActive(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
     db.deleteMessages(conv.id);
     db.resetSessions(conv.id);
     bus.emit({ type: 'conversation.cleared', conversationId: conv.id });

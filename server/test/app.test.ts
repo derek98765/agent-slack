@@ -274,6 +274,36 @@ describe('REST', () => {
     expect((await call('DELETE', '/api/conversations/nope/messages')).status).toBe(404);
   });
 
+  it('creates a channel with 2+ members and rejects bad input', async () => {
+    const { call, db } = setup();
+    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const a = db.listAgents()[0];
+    expect((await call('POST', '/api/conversations', { title: '', memberIds: [a.id, b.id] })).status).toBe(400);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id] })).status).toBe(400);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, 'nope'] })).status).toBe(400);
+    const res = await call('POST', '/api/conversations', { title: 'launch', memberIds: [a.id, b.id] });
+    expect(res.status).toBe(201);
+    const conv = await res.json();
+    expect(conv).toMatchObject({ kind: 'group', title: 'launch' });
+    expect(conv.members.map((m: { id: string }) => m.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('deletes a channel, refuses direct chats and busy channels', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { call, db, conv: direct } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's', costUsd: 0, error: null }; });
+    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const a = db.listAgents()[0];
+    const g = await (await call('POST', '/api/conversations', { title: 'g', memberIds: [a.id, b.id] })).json();
+    expect((await call('DELETE', `/api/conversations/${direct.id}`)).status).toBe(400);
+    await call('POST', `/api/conversations/${g.id}/messages`, { text: '@Bot go' });
+    expect((await call('DELETE', `/api/conversations/${g.id}`)).status).toBe(409);
+    release();
+    await flush();
+    expect((await call('DELETE', `/api/conversations/${g.id}`)).status).toBe(204);
+    expect(db.getConversation(g.id)).toBeNull();
+  });
+
   it('search returns hits with conversation titles and survives punctuation', async () => {
     const { call, conv, db } = setup();
     db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'deploy the "widget" service' });

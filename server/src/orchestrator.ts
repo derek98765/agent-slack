@@ -40,6 +40,7 @@ export function buildCatchUp(
 /** Routes user messages: direct chats get one turn; group chats queue the @mentioned agents one after another. */
 export class Orchestrator {
   private queues = new Map<string, Promise<void>>();
+  private pending = new Map<string, number>();
   private readonly userName: string;
 
   constructor(private readonly deps: { db: Db; turns: TurnCoordinator; userName?: string }) {
@@ -55,14 +56,23 @@ export class Orchestrator {
     for (const agent of parseMentions(message.text, conv.members)) this.enqueue(conv.id, () => this.runCatchUp(conv.id, agent.id));
   }
 
+  /** True while the conversation has queued or running work. */
+  isActive(conversationId: string): boolean {
+    return (this.pending.get(conversationId) ?? 0) > 0;
+  }
+
   /** Resolves once everything queued for the conversation has finished. */
   whenIdle(conversationId: string): Promise<void> {
     return this.queues.get(conversationId) ?? Promise.resolve();
   }
 
   private enqueue(conversationId: string, job: () => Promise<void>): void {
+    this.pending.set(conversationId, (this.pending.get(conversationId) ?? 0) + 1);
     const prev = this.queues.get(conversationId) ?? Promise.resolve();
-    this.queues.set(conversationId, prev.then(job).catch(() => undefined));
+    const next = prev.then(job).catch(() => undefined).finally(() => {
+      this.pending.set(conversationId, (this.pending.get(conversationId) ?? 1) - 1);
+    });
+    this.queues.set(conversationId, next);
   }
 
   private async runCatchUp(conversationId: string, agentId: string): Promise<void> {
