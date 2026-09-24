@@ -21,11 +21,30 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 - **Stop** in the header aborts the running turn, drops queued replies, and denies pending approvals for that conversation.
 - Isolation: an agent runs in a plain directory, or in its own git worktree (`data/worktrees/<agent-id>` on branch `agent/<slug>`, created on the repo you point it at and removed when the agent is deleted). Merging the branch back is up to you.
 
+## Agents are files
+
+Each agent is `data/agents/<id>/AGENT.md`: YAML frontmatter for the settings, the persona as the body, next to the agent's `MEMORY.md`.
+
+    ---
+    name: Reviewer
+    avatar: 🔍
+    model: null            # null = SDK default
+    workingDir: /path/to/project
+    isolation: dir         # or worktree (+ repoPath, branch)
+    askPatterns: [Bash(rm *), Bash(git push *)]
+    disallowedTools: []
+    alwaysAllow: []
+    maxBudgetUsd: null
+    ---
+    You review plans critically but briefly.
+
+Edit the file with any editor; the next reply uses it. An agent can also edit its own file when you ask it to (an approval card appears first). **Import from ~/.claude** in the sidebar turns your Claude Code subagents (`~/.claude/agents/*.md`) into contacts: name, model, and the system prompt come across; tool allowlists and skills do not.
+
 ## Layout
 
 - `shared/` types shared by server and web
-- `server/` Node + Hono + SQLite. `runner.ts` runs one SDK turn; `turns.ts` coordinates turns per conversation; `orchestrator.ts` routes group chats, chained replies, and caps; `permissions.ts` holds the tool policy and approval broker; `worktrees.ts` wraps git; `app.ts` is the REST API; `ws.ts` broadcasts events.
+- `server/` Node + Hono + SQLite. `agents.ts` reads and writes AGENT.md files; `runner.ts` runs one SDK turn; `turns.ts` coordinates turns per conversation; `orchestrator.ts` routes group chats, chained replies, and caps; `permissions.ts` holds the tool policy and approval broker; `importer.ts` maps subagent files; `worktrees.ts` wraps git; `db.ts` is SQLite for conversations, messages, sessions and approvals; `app.ts` is the REST API; `ws.ts` broadcasts events.
 - `web/` React + Vite UI
-- `data/` (gitignored) SQLite db, per-agent `MEMORY.md`, default workspace, worktrees
+- `data/` (gitignored) `app.db`, `agents/<id>/AGENT.md` + `MEMORY.md`, default workspace, worktrees
 
 Design: `docs/superpowers/specs/2026-09-24-agent-chat-app-design.md`

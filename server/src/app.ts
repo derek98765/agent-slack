@@ -211,7 +211,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.delete('/api/conversations/:id', (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    if (conv.kind !== 'group') return c.json({ error: 'delete the agent to remove a direct chat' }, 400);
+    // A direct chat is removed with its agent, unless the agent's file is already gone (then it is just clutter).
+    if (conv.kind !== 'group' && conv.members.length) return c.json({ error: 'delete the agent to remove a direct chat' }, 400);
     if (turns.isBusy(conv.id) || orchestrator.isActive(conv.id)) return c.json({ error: 'agents are still replying' }, 409);
     db.deleteConversation(conv.id);
     return c.body(null, 204);

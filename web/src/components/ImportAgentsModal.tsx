@@ -53,7 +53,7 @@ export default function ImportAgentsModal() {
                 <span className="font-black text-[14px]">{c.name}</span>
                 {c.model && <span className="ml-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>{c.model}</span>}
                 {c.imported && <span className="ml-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>already imported</span>}
-                <span className="block text-[12px] line-clamp-2" style={{ color: 'var(--ink-muted)' }}>{c.description || c.file}</span>
+                <span className="line-clamp-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>{c.description || c.file}</span>
               </span>
             </label>
           ))}

@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–5 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–6 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Later / ideas
 
@@ -13,6 +13,8 @@ Build progress for Agent Chat. Stages 1–5 are done (see `docs/superpowers/plan
 - [ ] Channel membership editing (add/remove agents after creation).
 - [ ] Let a worktree agent's branch/repo be changed after creation (remove + re-add the worktree).
 - [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
+- [ ] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload.
+- [ ] Import from a project's `.claude/agents/` too, and carry `tools` allowlists over as disallow rules for everything else.
 
 ## Deferred minors from reviews
 
@@ -53,3 +55,10 @@ Stage 5
 - [ ] Limits form has no indication when another tab changed the limits (no `conversations.changed` event).
 - [ ] Worktree removal failure on delete is only logged (the stale worktree stays registered in the repo until `git worktree prune`).
 - [ ] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator.
+
+Stage 6
+- [ ] Bash can rewrite an AGENT.md without the approval card (only Edit/Write/MultiEdit/NotebookEdit are gated).
+- [ ] The UI shows stale name/avatar after a hand edit until something calls refresh (no file watcher).
+- [ ] `listAgents()` reads every file on every call; fine for tens of agents, wasteful for hundreds.
+- [ ] Two agents can share a name (slug collision) whether created by hand or imported twice under different files.
+- [ ] A restart in the middle of a code change can seed a second "Assistant" if the agents folder looks empty; orphaned direct chats are now deletable from Details.

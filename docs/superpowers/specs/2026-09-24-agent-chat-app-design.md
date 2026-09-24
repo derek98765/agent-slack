@@ -88,6 +88,10 @@ Startup latency per turn (~1–2 s process spawn) is accepted. The runner is beh
 
 ## 4. Data model (SQLite)
 
+> **Amended in stage 6:** the `agents` table below was replaced by one file per agent, `data/agents/<id>/AGENT.md`
+> (YAML frontmatter = the columns, body = persona). Everything else in this section still lives in SQLite.
+> See `docs/superpowers/plans/2026-09-25-stage-6-agent-files.md`.
+
 ```
 agents            id, name, slug, avatar, persona, model, working_dir, isolation('dir'|'worktree'),
                   repo_path, branch, disallowed_tools(json), ask_patterns(json), always_allow(json),

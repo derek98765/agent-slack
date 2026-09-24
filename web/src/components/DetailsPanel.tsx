@@ -19,7 +19,9 @@ export default function DetailsPanel() {
     await clearHistory();
   };
   const removeChannel = async () => {
-    if (!conv || !confirm(`Delete #${conv.title} and its history? The agents themselves are kept.`)) return;
+    if (!conv) return;
+    const ask = conv.kind === 'group' ? `Delete #${conv.title} and its history? The agents themselves are kept.` : `Delete this conversation and its history? Its agent's AGENT.md is already gone.`;
+    if (!confirm(ask)) return;
     try { await deleteChannel(conv.id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
   };
   const remove = async () => {
@@ -47,6 +49,10 @@ export default function DetailsPanel() {
               <>
                 {agent ? (
                   <div className="p-4"><AgentForm key={agent.id} agent={agent} /></div>
+                ) : conv.kind === 'direct' ? (
+                  <div className="p-4 text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+                    This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
+                  </div>
                 ) : (
                   <div className="p-4">
                     <div className="text-[13px] font-black mb-2">Members · {conv.members.length}</div>
@@ -72,9 +78,9 @@ export default function DetailsPanel() {
                     <span>Delete agent</span><span>›</span>
                   </button>
                 )}
-                {conv.kind === 'group' && (
+                {(conv.kind === 'group' || conv.members.length === 0) && (
                   <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void removeChannel()}>
-                    <span>Delete channel</span><span>›</span>
+                    <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><span>›</span>
                   </button>
                 )}
               </>

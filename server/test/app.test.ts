@@ -411,6 +411,15 @@ describe('REST', () => {
     expect(db.getAgent(agent.id)).toBeNull();
   });
 
+  it('a direct chat whose AGENT.md disappeared can be deleted', async () => {
+    const { call, db, conv, agent } = setup();
+    expect((await call('DELETE', `/api/conversations/${conv.id}`)).status).toBe(400);
+    db.agents.delete(agent.id); // e.g. removed by hand in the data folder
+    expect(db.getConversation(conv.id)?.members).toEqual([]);
+    expect((await call('DELETE', `/api/conversations/${conv.id}`)).status).toBe(204);
+    expect(db.getConversation(conv.id)).toBeNull();
+  });
+
   it('lists and imports Claude Code subagent files, skipping names that already exist', async () => {
     const { call, db, dataDir, importDir } = setup();
     writeFileSync(join(importDir, 'bot.md'), '---\nname: Bot\ndescription: dup of the seeded one\n---\nx');
