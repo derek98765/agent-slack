@@ -13,13 +13,13 @@ const agent: Agent = {
 };
 
 const r1 = await runTurn({
-  agent, cwd: dir, prompt: 'Say hello and remember the codeword "pineapple".', sessionId: null, memoryDir: dir,
+  agent, cwd: dir, prompt: 'Say hello and remember the codeword "pineapple".', sessionId: null, userName: 'you', memoryDir: dir,
   onEvent: (e) => { if (e.type === 'delta') process.stdout.write(e.text); },
 });
 console.log('\n--- turn 1', { sessionId: r1.sessionId, cost: r1.costUsd, error: r1.error });
 
 const r2 = await runTurn({
-  agent, cwd: dir, prompt: 'What was the codeword?', sessionId: r1.sessionId, memoryDir: dir,
+  agent, cwd: dir, prompt: 'What was the codeword?', sessionId: r1.sessionId, userName: 'you', memoryDir: dir,
   onEvent: (e) => { if (e.type === 'delta') process.stdout.write(e.text); },
 });
 console.log('\n--- turn 2 (resumed)', { sessionId: r2.sessionId, cost: r2.costUsd, error: r2.error });

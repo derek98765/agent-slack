@@ -50,7 +50,7 @@ describe('shapeReply', () => {
     expect(shapeReply(parseRoutingReply('DONE', members, pm), 'DONE')).toBe('drop');
     expect(shapeReply(parseRoutingReply('done.', members, pm), 'done.')).toBe('drop');
     expect(shapeReply(parseRoutingReply('SAY: all good\nDONE', members, pm), 'SAY: all good\nDONE')).toEqual({ kind: 'chat', text: 'all good' });
-    expect(shapeReply(parseRoutingReply('ASK: which env?', members, pm), 'ASK: which env?')).toEqual({ kind: 'chat', text: 'which env?' });
+    expect(shapeReply(parseRoutingReply('ASK: which env?', members, pm), 'ASK: which env?')).toEqual({ kind: 'ask', text: 'which env?' });
     expect(shapeReply(parseRoutingReply('@Nobody: x', members, pm), '@Nobody: x')).toEqual({ kind: 'chat', text: '@Nobody: x' });
   });
 });
