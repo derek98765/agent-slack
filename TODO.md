@@ -1,10 +1,10 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–8 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–9 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
-- [ ] Stage 9: left rail (Chat / Task / Activity), workspaces = local folders, one worktree per branch shared by agents, agents never on main, folder browser, DM folder follows the selected workspace with an override.
+- [x] Stage 9: left rail (Chat / Task / Activity), workspaces = local folders, one worktree per branch shared by agents, agents never on main, folder browser, DM folder follows the selected workspace with an override.
 - [ ] Stage 10: thinking / typing bubbles under the last message with stacked avatars, replies revealed live one paragraph per bubble (markdown-aware, one stored message).
 - [ ] Stage 11: agent settings (language, reply length, tone), image avatars with colored placeholders, agent form redesign.
 - [ ] Stage 12: task board per workspace (Backlog / In progress / Review / Done; kanban + list toggle; title, description, assignee, priority, optional branch).
@@ -21,9 +21,8 @@ Planned next (from the orchestrator design):
 - [ ] User display name setting (currently "You" in the UI and the OS username / `USER_NAME` env in group bundles).
 - [ ] Per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
 - [ ] Rolling summary when a channel catch-up bundle grows past N messages.
-- [ ] Multi-tab freshness: `agents.changed` / `conversations.changed` WebSocket events.
+- [ ] Multi-tab freshness: `agents.changed` / `conversations.changed` / `workspaces.changed` WebSocket events (the selected workspace is server-side, so two tabs share it).
 - [ ] Channel membership editing (add/remove agents after creation).
-- [ ] Let a worktree agent's branch/repo be changed after creation (remove + re-add the worktree).
 - [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
 - [ ] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload.
 - [ ] Import from a project's `.claude/agents/` too, and carry `tools` allowlists over as disallow rules for everything else.
@@ -65,7 +64,6 @@ Stage 5
 - [ ] Approval card shows only the primary input up front (path for Write/Edit); the full input is behind "Full input".
 - [ ] Cost cap counts only persisted message costs; a turn stopped before its result message is free in the total.
 - [ ] Limits form has no indication when another tab changed the limits (no `conversations.changed` event).
-- [ ] Worktree removal failure on delete is only logged (the stale worktree stays registered in the repo until `git worktree prune`).
 - [ ] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator.
 
 Stage 6
@@ -87,3 +85,13 @@ Stage 8
 - [ ] Two agents writing to the same working directory at once can clash on files; worktree isolation avoids it but is not enforced.
 - [ ] Message order in the transcript is completion order, so the reply of the agent listed second can land first.
 - [ ] `whenIdle` polls the queue head; fine for tests, not a real event.
+
+Stage 9
+- [ ] A DM's first turn in a new workspace re-sends the whole DM transcript as one catch-up bundle (no rolling summary).
+- [ ] A branch already checked out in the user's own checkout (or another worktree) only fails at turn start with git's message; the branch field doesn't warn ahead.
+- [ ] Changing a channel's branch leaves the old branch's worktree registered (removable from Workspace settings, not automatic).
+- [ ] Old per-agent worktrees (`data/worktrees/<agent-id>`) are listed in Workspace settings but not removable from the UI.
+- [ ] Folder browser hides dotfolders and `node_modules` with no way to show them; no native dialog until Electron.
+- [ ] `GET /api/workspaces` shells out to git per workspace on every call; fine for a handful.
+- [ ] Deleting a workspace deletes its channels and history after one confirm; no undo.
+- [ ] The Task and Activity rail items are placeholders until stages 12 and 13.
