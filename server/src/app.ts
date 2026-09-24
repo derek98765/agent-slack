@@ -141,7 +141,20 @@ export function createApp({ db, bus, turns }: AppDeps): Hono {
     return c.json({ message, turnId }, 201);
   });
 
-  app.get('/api/search', (c) => c.json(db.searchMessages(c.req.query('q') ?? '')));
+  app.delete('/api/conversations/:id/messages', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    if (turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
+    db.deleteMessages(conv.id);
+    db.resetSessions(conv.id);
+    bus.emit({ type: 'conversation.cleared', conversationId: conv.id });
+    return c.body(null, 204);
+  });
+
+  app.get('/api/search', (c) => {
+    const titles = new Map(db.listConversations().map((cv) => [cv.id, cv.title]));
+    return c.json(db.searchMessages(c.req.query('q') ?? '').map((message) => ({ message, conversationTitle: titles.get(message.conversationId) ?? '' })));
+  });
 
   return app;
 }

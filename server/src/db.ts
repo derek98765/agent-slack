@@ -236,6 +236,10 @@ export class Db {
       .get(conversationId, agentId) as SessionRow | undefined;
     return r ? sessionFromRow(r) : null;
   }
+  resetSessions(conversationId: string): void {
+    this.sql.prepare('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = ? WHERE conversation_id = ?')
+      .run(now(), conversationId);
+  }
   /** costUsd is the SDK's cumulative total for the current Claude session (set, not added). */
   upsertSession(input: {
     conversationId: string; agentId: string; claudeSessionId?: string | null;

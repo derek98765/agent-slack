@@ -63,6 +63,8 @@ export interface AgentSession {
   updatedAt: string;
 }
 
+export interface SearchHit { message: Message; conversationTitle: string }
+
 // Events broadcast from server to UI over WebSocket.
 export type ServerEvent =
   | { type: 'message.created'; message: Message }
@@ -70,4 +72,5 @@ export type ServerEvent =
   | { type: 'turn.delta'; turnId: string; text: string }
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
   | { type: 'turn.done'; turnId: string; message: Message }
-  | { type: 'turn.error'; turnId: string; conversationId: string; error: string };
+  | { type: 'turn.error'; turnId: string; conversationId: string; error: string }
+  | { type: 'conversation.cleared'; conversationId: string };

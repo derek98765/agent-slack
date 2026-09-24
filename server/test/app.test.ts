@@ -256,10 +256,29 @@ describe('REST', () => {
     expect((await call('PUT', `/api/agents/${agent.id}/memory`, { text: 5 })).status).toBe(400);
   });
 
-  it('searches messages', async () => {
-    const { app, conv, db } = setup();
-    db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'purple elephants' });
-    const body = await (await app.request('/api/search?q=purple')).json();
-    expect(body).toHaveLength(1);
+  it('clears history: deletes messages, resets sessions, emits conversation.cleared, refuses while busy', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { call, conv, db, agent, events } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's1', costUsd: 0.2, error: null }; });
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'hi' });
+    expect((await call('DELETE', `/api/conversations/${conv.id}/messages`)).status).toBe(409);
+    release();
+    await flush();
+    expect(db.getSession(conv.id, agent.id)?.claudeSessionId).toBe('s1');
+    expect((await call('DELETE', `/api/conversations/${conv.id}/messages`)).status).toBe(204);
+    expect(db.listMessages(conv.id)).toEqual([]);
+    expect(db.getSession(conv.id, agent.id)).toMatchObject({ claudeSessionId: null, costUsd: 0 });
+    expect(events.at(-1)).toEqual({ type: 'conversation.cleared', conversationId: conv.id });
+    expect((await call('DELETE', '/api/conversations/nope/messages')).status).toBe(404);
+  });
+
+  it('search returns hits with conversation titles and survives punctuation', async () => {
+    const { call, conv, db } = setup();
+    db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'deploy the "widget" service' });
+    const hits = await (await call('GET', '/api/search?q=widget')).json();
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ conversationTitle: 'Bot', message: { text: 'deploy the "widget" service' } });
+    expect((await call('GET', '/api/search?q=%22*%22')).status).toBe(200);
+    expect(await (await call('GET', '/api/search?q=')).json()).toEqual([]);
   });
 });

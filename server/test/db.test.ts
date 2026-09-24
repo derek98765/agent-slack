@@ -99,4 +99,12 @@ describe('sessions', () => {
     db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: null });
     expect(db.getSession(c.id, a.id)?.claudeSessionId).toBeNull();
   });
+
+  it('resetSessions clears session id, cost and last-seen for a conversation', () => {
+    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
+    const c = db.createConversation({ kind: 'direct', title: 'A' });
+    db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: 's1', costUsd: 2, lastSeenMessageId: 'm1' });
+    db.resetSessions(c.id);
+    expect(db.getSession(c.id, a.id)).toMatchObject({ claudeSessionId: null, costUsd: 0, lastSeenMessageId: null });
+  });
 });
