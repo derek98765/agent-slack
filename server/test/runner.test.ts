@@ -114,6 +114,36 @@ describe('runTurn', () => {
     expect(r.error).toContain('error_max_turns');
   });
 
+  it('keeps partial output and the init session id when the SDK throws mid-stream', async () => {
+    const query = ((() => {
+      async function* gen() {
+        yield { type: 'system', subtype: 'init', session_id: 's-init' };
+        yield assistant([{ type: 'text', text: 'partial' }]);
+        throw new Error('Claude Code process exited with code 1');
+      }
+      return gen();
+    }) as unknown) as QueryFn;
+    const r = await runTurn({ agent, prompt: 'x', sessionId: null, memoryDir: memDir(), onEvent: () => {} }, { query });
+    expect(r.blocks).toEqual([{ type: 'text', text: 'partial' }]);
+    expect(r.sessionId).toBe('s-init');
+    expect(r.error).toContain('exited with code 1');
+  });
+
+  it('ignores an exception thrown after the result message', async () => {
+    const query = ((() => {
+      async function* gen() {
+        yield assistant([{ type: 'text', text: 'ok' }]);
+        yield result();
+        throw new Error('exited with code 1');
+      }
+      return gen();
+    }) as unknown) as QueryFn;
+    const r = await runTurn({ agent, prompt: 'x', sessionId: null, memoryDir: memDir(), onEvent: () => {} }, { query });
+    expect(r.error).toBeNull();
+    expect(r.sessionId).toBe('s1');
+    expect(r.text).toBe('ok');
+  });
+
   it('ignores subagent frames (parent_tool_use_id set)', async () => {
     const { query } = fakeQuery([
       { ...textDelta('secret'), parent_tool_use_id: 'sub1' },

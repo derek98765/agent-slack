@@ -20,6 +20,7 @@ interface State {
   select: (id: string) => Promise<void>;
   send: (text: string) => Promise<void>;
   handle: (e: ServerEvent) => void;
+  resetLive: () => void;
 }
 
 export const useStore = create<State>((set, get) => ({
@@ -76,7 +77,8 @@ export const useStore = create<State>((set, get) => ({
         case 'turn.done': {
           const list = s.messages[e.message.conversationId] ?? [];
           const { [e.message.conversationId]: _drop, ...rest } = s.liveTurns;
-          return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] }, liveTurns: rest };
+          const messages = list.some((m) => m.id === e.message.id) ? list : [...list, e.message];
+          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns: rest };
         }
         case 'turn.error': {
           const { [e.conversationId]: _drop, ...rest } = s.liveTurns;
@@ -87,6 +89,9 @@ export const useStore = create<State>((set, get) => ({
       }
     });
   },
+
+  // After a reconnect, any turn we were watching may have finished or died while we were away.
+  resetLive: () => set({ liveTurns: {} }),
 }));
 
 function findTurn(turns: Record<string, LiveTurn>, turnId: string): LiveTurn | undefined {
@@ -98,6 +103,11 @@ export function connectWebSocket(): () => void {
   let closed = false;
   const open = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => {
+      const s = useStore.getState();
+      s.resetLive();
+      if (s.activeId) void s.select(s.activeId);
+    };
     ws.onmessage = (ev) => useStore.getState().handle(JSON.parse(ev.data) as ServerEvent);
     ws.onclose = () => { if (!closed) setTimeout(open, 1000); };
   };

@@ -6,6 +6,7 @@ import { openDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { createApp } from '../src/app.ts';
+import { isLocalOrigin } from '../src/origin.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import type { ServerEvent } from 'shared';
 
@@ -107,6 +108,75 @@ describe('REST', () => {
     const agentMsgs = db.listMessages(conv.id).filter((m) => m.sender === 'agent');
     expect(agentMsgs.map((m) => m.costUsd)).toEqual([0.3, expect.closeTo(0.2, 5)]);
     expect(db.getSession(conv.id, agent.id)?.costUsd).toBeCloseTo(0.5);
+  });
+
+  it('rejects POSTs that are not application/json with 415', async () => {
+    const { app, conv, db } = setup();
+    const res = await app.request(`/api/conversations/${conv.id}/messages`, {
+      method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ text: 'x' }),
+    });
+    expect(res.status).toBe(415);
+    expect(db.listMessages(conv.id)).toEqual([]);
+  });
+
+  it('rejects requests from a non-local Origin with 403', async () => {
+    const { app, conv } = setup();
+    const res = await app.request(`/api/conversations/${conv.id}/messages`, {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://evil.example' }, body: JSON.stringify({ text: 'x' }),
+    });
+    expect(res.status).toBe(403);
+    const ok = await app.request('/api/agents', { headers: { origin: 'http://localhost:5173' } });
+    expect(ok.status).toBe(200);
+  });
+
+  it('isLocalOrigin accepts localhost/127.0.0.1 on any port and no origin, rejects others', () => {
+    expect(isLocalOrigin(undefined)).toBe(true);
+    expect(isLocalOrigin('http://localhost:5173')).toBe(true);
+    expect(isLocalOrigin('http://127.0.0.1:3001')).toBe(true);
+    expect(isLocalOrigin('http://evil.example')).toBe(false);
+    expect(isLocalOrigin('http://localhost.evil.example')).toBe(false);
+    expect(isLocalOrigin('garbage')).toBe(false);
+  });
+
+  it('retries once as a fresh session when the stored session no longer exists', async () => {
+    const seen: (string | null)[] = [];
+    const { app, conv, db, agent } = setup(async (i) => {
+      seen.push(i.sessionId);
+      if (i.sessionId === 'stale') return { text: '', blocks: [], sessionId: 'stale', costUsd: 0, error: 'No conversation found with session ID: stale' };
+      return { text: 'fresh', blocks: [{ type: 'text', text: 'fresh' }], sessionId: 'sess-new', costUsd: 0.1, error: null };
+    });
+    db.upsertSession({ conversationId: conv.id, agentId: agent.id, claudeSessionId: 'stale', costUsd: 9 });
+    await app.request(`/api/conversations/${conv.id}/messages`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }),
+    });
+    await flush();
+    expect(seen).toEqual(['stale', null]);
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.map((m) => m.sender)).toEqual(['user', 'agent']);
+    expect(msgs[1].costUsd).toBeCloseTo(0.1);
+    expect(db.getSession(conv.id, agent.id)?.claudeSessionId).toBe('sess-new');
+  });
+
+  it('does not wipe the stored session id when a turn fails without one', async () => {
+    const { app, conv, db, agent } = setup(async () => ({ text: '', blocks: [], sessionId: null, costUsd: 0, error: 'boom' }));
+    db.upsertSession({ conversationId: conv.id, agentId: agent.id, claudeSessionId: 'keep', costUsd: 1 });
+    await app.request(`/api/conversations/${conv.id}/messages`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }),
+    });
+    await flush();
+    expect(db.getSession(conv.id, agent.id)).toMatchObject({ claudeSessionId: 'keep', costUsd: 1 });
+  });
+
+  it('recoverOrphanedTurns posts a system note where a user message never got a reply', async () => {
+    const { db, turns, conv, events } = setup();
+    db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'hello?' });
+    turns.recoverOrphanedTurns();
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.at(-1)?.sender).toBe('system');
+    expect(msgs.at(-1)?.text).toMatch(/restart/i);
+    expect(events.at(-1)?.type).toBe('message.created');
+    turns.recoverOrphanedTurns();
+    expect(db.listMessages(conv.id)).toHaveLength(2);
   });
 
   it('searches messages', async () => {

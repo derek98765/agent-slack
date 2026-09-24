@@ -17,11 +17,14 @@ const db = openDb(join(DATA_DIR, 'app.db'));
 ensureSeed(db, DATA_DIR);
 const bus = new EventBus();
 const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR });
+turns.recoverOrphanedTurns();
 const app = createApp({ db, bus, turns });
 
-const server = serve({ fetch: app.fetch, port: PORT }, (info) => {
+const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);
 }) as unknown as Server;
 attachWebSocket(server, bus);
 
-process.on('SIGINT', () => { turns.stopAll(); db.close(); process.exit(0); });
+const shutdown = () => { turns.stopAll(); db.close(); process.exit(0); };
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

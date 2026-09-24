@@ -42,34 +42,59 @@ export class TurnCoordinator {
     for (const r of this.running.values()) r.abort.abort();
   }
 
+  /** On boot: any conversation whose last message is from the user was cut off by a restart. Say so. */
+  recoverOrphanedTurns(): void {
+    for (const conv of this.deps.db.listConversations()) {
+      const last = this.deps.db.listMessages(conv.id).at(-1);
+      if (last?.sender !== 'user') continue;
+      const message = this.deps.db.insertMessage({
+        conversationId: conv.id, sender: 'system', text: 'The server restarted before the agent replied. Send your message again.',
+      });
+      this.deps.bus.emit({ type: 'message.created', message });
+    }
+  }
+
   /** Starts a turn in the background and returns its id immediately. */
   startTurn(conversationId: string, agentId: string, prompt: string): string {
     if (this.running.has(conversationId)) throw new TurnBusyError(conversationId);
     const { db, bus } = this.deps;
     const agent = db.getAgent(agentId);
     if (!agent) throw new Error(`Unknown agent ${agentId}`);
+    const memoryDir = this.agentMemoryDir(agentId);
     const turnId = randomUUID();
     const abort = new AbortController();
     this.running.set(conversationId, { turnId, abort });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
+    const runOnce = (sessionId: string | null) =>
+      this.run({
+        agent,
+        prompt,
+        sessionId,
+        memoryDir,
+        signal: abort.signal,
+        onEvent: (e) => {
+          if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
+          else bus.emit({ type: 'turn.block', turnId, block: e.block });
+        },
+      });
+
     const session = db.getSession(conversationId, agentId);
-    void this.run({
-      agent,
-      prompt,
-      sessionId: session?.claudeSessionId ?? null,
-      memoryDir: this.agentMemoryDir(agentId),
-      signal: abort.signal,
-      onEvent: (e) => {
-        if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
-        else bus.emit({ type: 'turn.block', turnId, block: e.block });
-      },
-    })
-      .then((result) => {
+    const storedSessionId = session?.claudeSessionId ?? null;
+    void runOnce(storedSessionId)
+      .then(async (first) => {
+        // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
+        if (storedSessionId && !first.blocks.length && /no conversation found/i.test(first.error ?? '')) {
+          db.upsertSession({ conversationId, agentId, claudeSessionId: null, costUsd: 0 });
+          return { result: await runOnce(null), priorTotal: 0 };
+        }
+        const priorTotal = storedSessionId && storedSessionId === first.sessionId ? session!.costUsd : 0;
+        return { result: first, priorTotal };
+      })
+      .then(({ result, priorTotal }) => {
         // The SDK reports a running total for a resumed session, so the turn's own cost is the delta.
-        const priorTotal = session?.claudeSessionId && session.claudeSessionId === result.sessionId ? session.costUsd : 0;
         const turnCost = Math.max(0, result.costUsd - priorTotal);
-        db.upsertSession({ conversationId, agentId, claudeSessionId: result.sessionId, costUsd: result.costUsd });
+        if (result.sessionId) db.upsertSession({ conversationId, agentId, claudeSessionId: result.sessionId, costUsd: result.costUsd });
         if (result.blocks.length || result.text) {
           const message = db.insertMessage({
             conversationId, sender: 'agent', agentId, text: result.text, blocks: result.blocks, costUsd: turnCost,

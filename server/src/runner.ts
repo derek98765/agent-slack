@@ -80,8 +80,11 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
     input.onEvent({ type: 'block', block });
   };
 
-  for await (const msg of deps.query({ prompt, options }) as AsyncIterable<SDKMessage>) {
+  let sawResult = false;
+  try {
+    for await (const msg of deps.query({ prompt, options }) as AsyncIterable<SDKMessage>) {
     if ('parent_tool_use_id' in msg && msg.parent_tool_use_id) continue; // subagent frames
+    if ('session_id' in msg && typeof msg.session_id === 'string' && !sessionId) sessionId = msg.session_id;
 
     switch (msg.type) {
       case 'stream_event': {
@@ -110,6 +113,7 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
         break;
       }
       case 'result': {
+        sawResult = true;
         sessionId = msg.session_id;
         costUsd = msg.total_cost_usd;
         if (msg.subtype !== 'success') {
@@ -121,6 +125,10 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
       default:
         break;
     }
+    }
+  } catch (err) {
+    // The SDK throws after the stream if the CLI exits non-zero. Keep what we got; only report it if no result arrived.
+    if (!sawResult) error = err instanceof Error ? err.message : String(err);
   }
 
   const text = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');

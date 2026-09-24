@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { useStore } from '../src/store.ts';
+import type { Message } from 'shared';
+
+const msg = (id: string, conversationId = 'c1'): Message => ({
+  id, conversationId, sender: 'agent', agentId: 'a1', text: id, blocks: [{ type: 'text', text: id }], costUsd: null, createdAt: '',
+});
+
+describe('store events', () => {
+  it('appends turn.done for a conversation it never saw start, without duplicates', () => {
+    const s = useStore.getState();
+    s.handle({ type: 'turn.done', turnId: 't1', message: msg('m1') });
+    s.handle({ type: 'turn.done', turnId: 't1', message: msg('m1') });
+    expect(useStore.getState().messages.c1.map((m) => m.id)).toEqual(['m1']);
+  });
+
+  it('resetLive clears every live turn so the composer is usable after a reconnect', () => {
+    const s = useStore.getState();
+    s.handle({ type: 'turn.started', turnId: 't2', conversationId: 'c2', agentId: 'a1' });
+    expect(useStore.getState().liveTurns.c2).toBeTruthy();
+    useStore.getState().resetLive();
+    expect(useStore.getState().liveTurns).toEqual({});
+  });
+});

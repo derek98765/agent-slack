@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
+import { isLocalOrigin } from './origin.ts';
 import { TurnBusyError, type TurnCoordinator } from './turns.ts';
 
 export interface AppDeps {
@@ -11,6 +12,15 @@ export interface AppDeps {
 
 export function createApp({ db, bus, turns }: AppDeps): Hono {
   const app = new Hono();
+
+  // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
+  app.use('*', async (c, next) => {
+    if (!isLocalOrigin(c.req.header('origin'))) return c.json({ error: 'forbidden origin' }, 403);
+    if (c.req.method !== 'GET' && !(c.req.header('content-type') ?? '').startsWith('application/json')) {
+      return c.json({ error: 'content-type must be application/json' }, 415);
+    }
+    await next();
+  });
 
   app.get('/api/health', (c) => c.json({ ok: true }));
   app.get('/api/agents', (c) => c.json(db.listAgents()));
