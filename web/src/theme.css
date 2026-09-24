@@ -59,3 +59,4 @@ button { cursor: pointer; }
 .approval-card > * + * { margin-top:8px; }
 .approval-card pre { font-size:12px; white-space:pre-wrap; word-break:break-all; background:var(--code-bg); border:1px solid var(--code-line); border-radius:6px; padding:8px; margin:0; max-height:12rem; overflow:auto; }
 .approval-card code { font-family: ui-monospace, Menlo, monospace; font-size:13px; }
+.route-chip { display:inline-block; font-size:13px; padding:2px 10px; border-radius:999px; background:#EEF3FF; border:1px solid #C9D8FF; color:var(--ink); }

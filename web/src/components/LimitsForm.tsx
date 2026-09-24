@@ -9,6 +9,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   const spent = useStore((s) => (s.messages[conv.id] ?? []).reduce((sum, m) => sum + (m.costUsd ?? 0), 0));
   const [turns, setTurns] = useState(String(conv.maxAgentTurns));
   const [cost, setCost] = useState(conv.maxCostUsd?.toString() ?? '');
+  const [orchestrator, setOrchestrator] = useState(conv.orchestratorId ?? '');
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
@@ -21,7 +22,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     if (conv.kind === 'group' && (!Number.isInteger(n) || n < 0 || n > 100)) { setError('Max agent-to-agent turns must be a whole number from 0 to 100'); return; }
     setSaving(true);
     try {
-      await updateLimits(conv.id, conv.kind === 'group' ? { maxAgentTurns: n, maxCostUsd: budget.value } : { maxCostUsd: budget.value });
+      await updateLimits(conv.id, conv.kind === 'group' ? { maxAgentTurns: n, maxCostUsd: budget.value, orchestratorId: orchestrator || null } : { maxCostUsd: budget.value });
       setStatus('Saved');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
@@ -29,7 +30,14 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
 
   return (
     <div className="p-4 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
-      <div className="text-[13px] font-black">Limits</div>
+      <div className="text-[13px] font-black">{conv.kind === 'group' ? 'Orchestrator and limits' : 'Limits'}</div>
+      {conv.kind === 'group' && (
+        <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Orchestrator (handles messages with no @mention)
+          <select className="field" value={orchestrator} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
+            <option value="">None</option>
+            {conv.members.map((m) => <option key={m.id} value={m.id}>{m.avatar} {m.name}</option>)}
+          </select></label>
+      )}
       {conv.kind === 'group' && (
         <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Max agent-to-agent turns per message
           <input className="field" value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" /></label>
@@ -40,7 +48,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
       {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
       <div className="flex gap-2 justify-end items-center">
         <span className="text-xs mr-auto" style={{ color: 'var(--ink-muted)' }}>{status}</span>
-        <button onClick={() => void save()} disabled={saving} className="btn primary">Save limits</button>
+        <button onClick={() => void save()} disabled={saving} className="btn primary">Save</button>
       </div>
     </div>
   );

@@ -8,15 +8,20 @@ export default function NewChannelModal() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [title, setTitle] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [orchestrator, setOrchestrator] = useState<string>('pm');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => { api.agents().then(setAgents).catch((e) => setError(String(e))); }, []);
+  // The PM is ticked by default so it can be the orchestrator; untick it for a channel without one.
+  useEffect(() => {
+    api.agents().then((list) => { setAgents(list); if (list.some((a) => a.id === 'pm')) setPicked((p) => new Set([...p, 'pm'])); }).catch((e) => setError(String(e)));
+  }, []);
 
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const orchestratorId = picked.has(orchestrator) ? orchestrator : null;
   const ok = title.trim().length > 0 && picked.size >= 2;
   const submit = async () => {
     setSaving(true); setError(null);
-    try { await createChannel(title.trim(), [...picked]); closePanel(); }
+    try { await createChannel(title.trim(), [...picked], orchestratorId); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
@@ -37,13 +42,22 @@ export default function NewChannelModal() {
                 <label className="flex items-center gap-2 py-1 cursor-pointer">
                   <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
                   <span className="text-lg">{a.avatar}</span><span className="font-bold">{a.name}</span>
-                  <span className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{a.persona.split('\n')[0]}</span>
+                  <span className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{a.description || a.persona.split('\n')[0]}</span>
                 </label>
               </li>
             ))}
             {agents.length < 2 && <li className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>You need at least two agents first.</li>}
           </ul>
         </div>
+        <label className="block text-[13px] font-black">Orchestrator
+          <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
+            <option value="">None (only @mentioned agents reply)</option>
+            {agents.filter((a) => picked.has(a.id)).map((a) => <option key={a.id} value={a.id}>{a.avatar} {a.name}</option>)}
+          </select>
+          <span className="block text-[12px] font-normal mt-1" style={{ color: 'var(--ink-muted)' }}>
+            Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
+          </span>
+        </label>
         {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
         <div className="flex gap-2 justify-end">
           <button className="btn" onClick={closePanel}>Cancel</button>

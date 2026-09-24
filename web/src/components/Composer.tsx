@@ -12,7 +12,7 @@ export default function Composer({ name, members, isGroup }: Props) {
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null); // the query the user escaped from
   const ta = useRef<HTMLTextAreaElement>(null);
-  const { send, activeId, liveTurns, error } = useStore();
+  const { send, activeId, liveTurns, error, hint } = useStore();
   const live = activeId ? Boolean(liveTurns[activeId]) : false;
   const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
 
@@ -63,6 +63,7 @@ export default function Composer({ name, members, isGroup }: Props) {
   return (
     <div className="shrink-0 relative">
       {error && <div className="text-xs px-5 pb-1" style={{ color: '#E01E5A' }}>{error}</div>}
+      {!error && hint && isGroup && <div className="text-xs px-5 pb-1" style={{ color: 'var(--ink-muted)' }}>{hint}</div>}
       <MentionPopover candidates={candidates} selected={selected} onPick={pick} />
       <div className="composer">
         <textarea

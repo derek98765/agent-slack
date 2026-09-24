@@ -1,7 +1,24 @@
-import type { Message, MessageBlock, Sender } from 'shared';
+import type { Message, MessageBlock, MessageKind, Sender } from 'shared';
 import type { LiveTurn } from './store.ts';
 
-export interface GroupItem { id: string; blocks: MessageBlock[]; createdAt: string; costUsd: number | null; liveText?: string }
+export interface GroupItem { id: string; kind: MessageKind; text: string; blocks: MessageBlock[]; createdAt: string; costUsd: number | null; liveText?: string }
+
+export type RoutingLine = { to: string; task: string } | { text: string };
+
+/** Splits an orchestrator's routing message into "→ Name: task" chips and leftover text lines. */
+export function splitRoutingLines(text: string, memberNames: string[]): RoutingLine[] {
+  const byKey = new Map(memberNames.map((n) => [n.toLowerCase(), n]));
+  const out: RoutingLine[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || /^\**DONE\**\.?$/i.test(line)) continue;
+    const m = /^(?:[-*•]|\d+[.)])?\s*\**@([^:*]+?)\**\s*:\**\s*(.+?)$/.exec(line);
+    const to = m ? byKey.get(m[1].trim().toLowerCase()) : undefined;
+    if (m && to) out.push({ to, task: m[2].trim() });
+    else out.push({ text: line.replace(/^\**(SAY|ASK)\**:\s*/i, '') });
+  }
+  return out;
+}
 export interface MessageGroup { key: string; sender: Sender; agentId: string | null; items: GroupItem[] }
 
 const FIVE_MIN = 5 * 60 * 1000;
@@ -15,14 +32,14 @@ export function groupMessages(messages: Message[], live?: LiveTurn): MessageGrou
   const groups: MessageGroup[] = [];
   for (const msg of messages) {
     const last = groups.at(-1);
-    const item: GroupItem = { id: msg.id, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd };
+    const item: GroupItem = { id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd };
     const close = last && last.sender !== 'system' && msg.sender !== 'system' && last.sender === msg.sender && last.agentId === msg.agentId
       && Date.parse(msg.createdAt) - Date.parse(last.items.at(-1)!.createdAt) < FIVE_MIN;
     if (close) last.items.push(item);
     else groups.push({ key: msg.id, sender: msg.sender, agentId: msg.agentId, items: [item] });
   }
   if (live) {
-    const item: GroupItem = { id: `live:${live.turnId}`, blocks: live.blocks, createdAt: new Date().toISOString(), costUsd: null, liveText: live.liveText };
+    const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: new Date().toISOString(), costUsd: null, liveText: live.liveText };
     const last = groups.at(-1);
     if (last && last.sender === 'agent' && last.agentId === live.agentId) last.items.push(item);
     else groups.push({ key: `live:${live.turnId}`, sender: 'agent', agentId: live.agentId, items: [item] });

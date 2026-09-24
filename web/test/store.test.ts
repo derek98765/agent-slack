@@ -105,3 +105,17 @@ describe('import panel', () => {
     expect(useStore.getState().panel).toBeNull();
   });
 });
+
+describe('unanswered hint', () => {
+  it('appears for a mention-less message in a channel without an orchestrator, and only then', async () => {
+    const { unansweredHint } = await import('../src/store.ts');
+    const member = { id: 'a', name: 'QA', slug: 'qa' } as never;
+    const base = { id: 'c', kind: 'group' as const, title: 't', maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, createdAt: '', members: [member] };
+    expect(unansweredHint(base, 'hello all')).toMatch(/no orchestrator/);
+    expect(unansweredHint(base, 'hey @QA look')).toBeNull();
+    expect(unansweredHint(base, 'hey @qa look')).toBeNull();
+    expect(unansweredHint({ ...base, orchestratorId: 'pm' }, 'hello all')).toBeNull();
+    expect(unansweredHint({ ...base, kind: 'direct' }, 'hello')).toBeNull();
+    expect(unansweredHint(undefined, 'hello')).toBeNull();
+  });
+});

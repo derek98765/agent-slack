@@ -2,9 +2,24 @@ import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import type { Agent, MessageBlock } from 'shared';
-import { formatTime, type GroupItem, type MessageGroup } from '../format.ts';
+import { formatTime, splitRoutingLines, type GroupItem, type MessageGroup } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import ToolCallRow from './ToolCallRow.tsx';
+
+/** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
+export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
+  return (
+    <div className="space-y-1">
+      {splitRoutingLines(text, memberNames).map((l, i) =>
+        'to' in l ? (
+          <div key={i} className="route-chip"><span style={{ color: 'var(--ink-muted)' }}>→</span> <b>{l.to}</b>: {l.task}</div>
+        ) : (
+          <div key={i} className="text-[14px]">{l.text}</div>
+        ),
+      )}
+    </div>
+  );
+}
 
 export function Blocks({ blocks, liveText, memberNames = [] }: { blocks: MessageBlock[]; liveText?: string; memberNames?: string[] }) {
   const results = new Map(blocks.filter((b) => b.type === 'tool_result').map((b) => [b.toolUseId, b]));
@@ -43,7 +58,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           </div>
         )}
         {!first && item.costUsd != null && <span className="msg-time float-right">${item.costUsd.toFixed(3)}</span>}
-        <Blocks blocks={item.blocks} liveText={item.liveText} memberNames={memberNames} />
+        {item.kind === 'routing'
+          ? <RoutingLines text={item.text} memberNames={memberNames ?? []} />
+          : <Blocks blocks={item.blocks} liveText={item.liveText} memberNames={memberNames} />}
       </div>
     </div>
   );

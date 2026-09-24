@@ -40,7 +40,9 @@ interface State {
   setMemoryDirty: (dirty: boolean) => void;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
-  createChannel: (title: string, memberIds: string[]) => Promise<void>;
+  createChannel: (title: string, memberIds: string[], orchestratorId: string | null) => Promise<void>;
+  /** Shown under the composer after a message that nobody will answer (no mention, no orchestrator). */
+  hint: string | null;
   deleteChannel: (id: string) => Promise<void>;
   approvals: Record<string, Approval[]>; // pending only, keyed by conversationId
   decide: (approvalId: string, decision: Decision) => Promise<void>;
@@ -75,11 +77,12 @@ export const useStore = create<State>((set, get) => ({
     if (!id) return;
     try {
       await api.send(id, text);
-      set({ error: null });
+      set({ error: null, hint: unansweredHint(get().conversations.find((c) => c.id === id), text) });
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e) });
     }
   },
+  hint: null,
 
   handle: (e) => {
     set((s) => {
@@ -167,8 +170,8 @@ export const useStore = create<State>((set, get) => ({
     return true;
   },
 
-  createChannel: async (title, memberIds) => {
-    const conv = await api.createConversation({ title, memberIds });
+  createChannel: async (title, memberIds, orchestratorId) => {
+    const conv = await api.createConversation({ title, memberIds, orchestratorId });
     await get().refresh();
     await get().select(conv.id);
   },
@@ -225,6 +228,18 @@ export const useStore = create<State>((set, get) => ({
     else set({ activeId: null });
   },
 }));
+
+/** In a channel with no orchestrator, a message that mentions nobody gets no reply; say so once. */
+export function unansweredHint(conv: ConversationWithMembers | undefined, text: string): string | null {
+  if (!conv || conv.kind !== 'group' || conv.orchestratorId) return null;
+  if (mentionsAnyone(text, conv.members.map((m) => [m.name, m.slug]).flat())) return null;
+  return 'Nobody was mentioned and this channel has no orchestrator, so no one will reply. Mention an agent with @, or pick an orchestrator in Details.';
+}
+
+function mentionsAnyone(text: string, keys: string[]): boolean {
+  const lower = text.toLowerCase();
+  return keys.some((k) => new RegExp(`(^|[^\\w.])@${k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(lower));
+}
 
 function findTurn(turns: Record<string, LiveTurn>, turnId: string): LiveTurn | undefined {
   return Object.values(turns).find((t) => t.turnId === turnId);

@@ -60,7 +60,11 @@ export default function MessagePane() {
               {conv.kind === 'direct' ? (
                 <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
               ) : (
-                <>This is the very beginning of <b>#{conv.title}</b>. Mention an agent with @ to get a reply; agents only see messages posted after they were mentioned last.</>
+                conv.orchestratorId ? (
+                  <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{conv.members.find((m) => m.id === conv.orchestratorId)?.name ?? 'the orchestrator'}</b> will assign it, or mention an agent with @ to talk to it directly.</>
+                ) : (
+                  <>This is the very beginning of <b>#{conv.title}</b>. Mention an agent with @ to get a reply, or pick an orchestrator in Details to route messages for you.</>
+                )
               )}
             </p>
           </div>

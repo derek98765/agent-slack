@@ -10,7 +10,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
   const { closePanel, refresh, select } = useStore();
   void closePanel;
   const [f, setF] = useState({
-    name: agent?.name ?? '', avatar: agent?.avatar ?? '🤖', persona: agent?.persona ?? '', model: agent?.model ?? '',
+    name: agent?.name ?? '', avatar: agent?.avatar ?? '🤖', description: agent?.description ?? '', persona: agent?.persona ?? '', model: agent?.model ?? '',
     workingDir: agent?.workingDir ?? '', askPatterns: (agent?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (agent?.disallowedTools ?? []).join('\n'), maxBudgetUsd: agent?.maxBudgetUsd?.toString() ?? '',
     isolation: agent?.isolation ?? 'dir', repoPath: agent?.repoPath ?? '', branch: agent?.branch ?? '',
@@ -27,7 +27,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
     if ('error' in budget) { setError(budget.error); return; }
     setSaving(true);
     const body: AgentBody = {
-      name: f.name, avatar: f.avatar, persona: f.persona, model: f.model || null, workingDir: f.workingDir,
+      name: f.name, avatar: f.avatar, description: f.description, persona: f.persona, model: f.model || null, workingDir: f.workingDir,
       askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: budget.value,
       // Isolation is fixed after creation; in edit mode these echo the agent's values so the server sees no change.
       isolation: worktree ? 'worktree' : 'dir', repoPath: worktree ? f.repoPath : null, branch: worktree ? f.branch.trim() || null : null,
@@ -55,6 +55,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
         <input className={`${field} w-16`} value={f.avatar} onChange={set('avatar')} aria-label="Avatar" />
         <input className={field} placeholder="Name" value={f.name} onChange={set('name')} aria-label="Name" />
       </div>
+      <input className={field} placeholder="Description, one line (an orchestrator routes work by it, e.g. “QA: tests features, finds bugs”)" value={f.description} onChange={set('description')} aria-label="Description" />
       <textarea className={field} rows={5} placeholder="Persona / system prompt" value={f.persona} onChange={set('persona')} aria-label="Persona" />
       {agent && (
         <div className="text-xs break-all" style={{ color: 'var(--ink-muted)' }}>

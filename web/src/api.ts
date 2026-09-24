@@ -6,12 +6,12 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export interface AgentBody {
-  name?: string; avatar?: string; persona?: string; model?: string | null; workingDir?: string;
+  name?: string; avatar?: string; description?: string; persona?: string; model?: string | null; workingDir?: string;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
   isolation?: 'dir' | 'worktree'; repoPath?: string | null; branch?: string | null;
 }
 export type Decision = 'allow' | 'always' | 'deny';
-export interface LimitsBody { maxAgentTurns?: number; maxCostUsd?: number | null }
+export interface LimitsBody { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null }
 export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
 
 const post = (url: string, method: string, body?: unknown) =>
@@ -20,7 +20,7 @@ const noBody = async (r: Response) => { if (!r.ok) throw new Error((await r.json
 
 export const api = {
   agents: () => fetch('/api/agents').then((r) => json<Agent[]>(r)),
-  createConversation: (b: { title: string; memberIds: string[] }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
+  createConversation: (b: { title: string; memberIds: string[]; orchestratorId: string | null }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
   updateConversation: (id: string, b: LimitsBody) => post(`/api/conversations/${id}`, 'PUT', b).then((r) => json<ConversationWithMembers>(r)),
   deleteConversation: (id: string) => post(`/api/conversations/${id}`, 'DELETE').then(noBody),
   stop: (id: string) => post(`/api/conversations/${id}/stop`, 'POST').then(noBody),

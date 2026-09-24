@@ -28,3 +28,11 @@ describe('formatTime', () => {
     expect(formatTime(new Date(2026, 0, 1, 13, 5).toISOString())).toBe('1:05 PM');
   });
 });
+
+describe('splitRoutingLines', () => {
+  it('turns @Name: lines for known members into chips and keeps the rest as text, dropping DONE and SAY/ASK prefixes', async () => {
+    const { splitRoutingLines } = await import('../src/format.ts');
+    const lines = splitRoutingLines('Plan:\n- **@qa:** run the suite\n@Nobody: x\nSAY: then review\nDONE', ['QA', 'Designer']);
+    expect(lines).toEqual([{ text: 'Plan:' }, { to: 'QA', task: 'run the suite' }, { text: '@Nobody: x' }, { text: 'then review' }]);
+  });
+});

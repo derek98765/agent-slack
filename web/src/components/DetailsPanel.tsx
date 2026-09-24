@@ -61,8 +61,8 @@ export default function DetailsPanel() {
                         <li key={m.id} className="flex items-center gap-2">
                           <span className="msg-avatar" style={{ width: 28, height: 28, fontSize: 16 }}>{m.avatar}</span>
                           <div className="min-w-0">
-                            <div className="font-black text-[14px] leading-tight">{m.name}</div>
-                            <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.persona.split('\n')[0]}</div>
+                            <div className="font-black text-[14px] leading-tight">{m.name}{m.id === conv.orchestratorId && <span className="ml-2 text-[11px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
+                            <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
                           </div>
                         </li>
                       ))}
@@ -73,7 +73,7 @@ export default function DetailsPanel() {
                 <button className="details-row" onClick={() => void clear()}>
                   <span>Clear history</span><span>›</span>
                 </button>
-                {agent && (
+                {agent && agent.id !== 'pm' && (
                   <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>
                     <span>Delete agent</span><span>›</span>
                   </button>
