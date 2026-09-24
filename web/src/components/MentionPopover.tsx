@@ -1,4 +1,5 @@
 import type { Agent } from 'shared';
+import { AgentAvatar } from './Avatar.tsx';
 
 export default function MentionPopover({ candidates, selected, onPick }: { candidates: Agent[]; selected: number; onPick: (a: Agent) => void }) {
   if (!candidates.length) return null;
@@ -12,7 +13,7 @@ export default function MentionPopover({ candidates, selected, onPick }: { candi
           className="w-full text-left px-3 py-1.5 flex items-center gap-2 text-[14px]"
           style={i === selected ? { background: 'var(--sb-active)', color: '#fff' } : undefined}
         >
-          <span>{a.avatar}</span><span className="font-bold">{a.name}</span>
+          <AgentAvatar agent={a} size={20} /><span className="font-bold">{a.name}</span>
           <span className="truncate text-[12px]" style={{ color: i === selected ? 'rgba(255,255,255,.8)' : 'var(--ink-muted)' }}>{a.persona.split('\n')[0]}</span>
         </button>
       ))}

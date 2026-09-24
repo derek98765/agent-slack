@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { liveTurnsFor, useStore, visibleConversations } from '../store.ts';
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
+import { AgentAvatar } from './Avatar.tsx';
 
 function Section({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
@@ -44,7 +45,7 @@ export default function Sidebar() {
         <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
           {dms.map((c) => (
             <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
-              <span className="w-5 h-5 rounded bg-white/90 grid place-items-center text-[13px] shrink-0">{c.members[0]?.avatar ?? '💬'}</span>
+              <AgentAvatar agent={c.members[0]} size={20} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
               <span className="truncate">{c.title}</span>
               {liveTurnsFor(liveTurns, c.id).length > 0 && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
             </button>

@@ -1,4 +1,4 @@
-import type { Agent, Approval, ConversationWithMembers, Message, RunTarget, SearchHit, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { Agent, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -7,6 +7,7 @@ async function json<T>(res: Response): Promise<T> {
 
 export interface AgentBody {
   name?: string; avatar?: string; description?: string; persona?: string; model?: string | null;
+  language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
 }
 export type Decision = 'allow' | 'always' | 'deny';
@@ -43,6 +44,7 @@ export const api = {
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
   selectWorkspace: (id: string | null) => post('/api/settings', 'PUT', { selectedWorkspaceId: id }).then((r) => json<{ selectedWorkspaceId: string | null }>(r)),
   dirs: (path?: string) => fetch(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`).then((r) => json<DirListing>(r)),
+  uploadAgentAvatar: (id: string, dataUrl: string) => post(`/api/agents/${id}/avatar`, 'PUT', { dataUrl }).then((r) => json<Agent>(r)),
   updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
   clearHistory: (id: string) => post(`/api/conversations/${id}/messages`, 'DELETE').then(noBody),
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),

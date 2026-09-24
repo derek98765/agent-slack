@@ -5,6 +5,7 @@ import ApprovalCard from './ApprovalCard.tsx';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MessageRow from './MessageRow.tsx';
+import { AgentAvatar } from './Avatar.tsx';
 
 /** Replaces the home folder with ~ so paths fit the header. */
 function shorten(p: string): string {
@@ -55,7 +56,7 @@ export default function MessagePane() {
       <header className="flex items-center justify-between px-5 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
         <div className="min-w-0">
           <div className="font-black text-[18px] leading-tight flex items-center gap-1.5">
-            {conv.kind === 'group' ? <span style={{ color: 'var(--ink-muted)' }}>#</span> : <span className="text-base">{primary?.avatar}</span>}
+            {conv.kind === 'group' ? <span style={{ color: 'var(--ink-muted)' }}>#</span> : <AgentAvatar agent={primary} size={22} />}
             <span className="truncate">{conv.title}</span>
           </div>
           <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>
@@ -79,7 +80,7 @@ export default function MessagePane() {
       <div ref={scroller} className="flex-1 overflow-y-auto py-3">
         {groups.length === 0 && (
           <div className="px-5 py-6">
-            <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>{primary?.avatar ?? '#'}</div>
+            {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>#</div>}
             <h2 className="font-black text-[24px] mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p style={{ color: 'var(--ink-muted)' }}>
               {conv.kind === 'direct' ? (

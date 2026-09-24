@@ -21,6 +21,8 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 - Channels: `@mention` agents to have them reply. Agents mentioned in one message (or assigned in one PM round) run **at the same time**; the mentions in their replies form the next round, which starts once they have all finished. Agents can `@mention` each other; the per-channel "max agent-to-agent turns" cap (default 4) and an optional per-conversation cost cap (both in Details → Limits) keep that bounded.
 - Permissions per agent: *disallowed tools* are blocked, *ask patterns* (default `Bash(rm *)`, `Bash(git push *)`) pause the turn with an approval card (Allow / Always allow / Deny), everything else runs hands-off. "Always allow" saves a rule onto the agent. Rules use Claude Code's `Tool(pattern)` syntax with `*` wildcards.
 - **Stop** in the header aborts the running turn, drops queued replies, and denies pending approvals for that conversation.
+- **Agent style**: each agent has a language (default: the user's), a reply length (concise / medium / long) and a tone (Friendly, Professional, Blunt, Playful, Mentor, or your own words). They become a `# Style` section in the agent's instructions and apply to conversation only; the PM's `@Name: task` lines and the `SAY:` / `ASK:` / `THEN` / `DONE` keywords keep their format.
+- **Agent avatars**: upload an image (cropped to 256px, stored as `data/agents/<id>/avatar.<ext>`), type an emoji, or keep the default: the agent's initial on a color picked from its id.
 - Left rail: **Chat**, **Task** (stage 12) and **Activity** (stage 13).
 
 ## Workspaces
@@ -42,7 +44,10 @@ Each agent is `data/agents/<id>/AGENT.md`: YAML frontmatter for the settings, th
     ---
     name: Reviewer
     description: Reviews plans critically, finds problems   # used by the orchestrator
-    avatar: 🔍
+    avatar: 🔍             # an emoji, file:avatar.png for an uploaded image, or "" for the colored initial
+    language: null         # null = the user's language; any text, e.g. Cantonese
+    replyLength: medium    # concise | medium | long
+    tone: blunt            # friendly | professional | blunt | playful | mentor, or your own words; null = none
     model: null            # null = SDK default
     askPatterns: [Bash(rm *), Bash(git push *)]
     disallowedTools: []

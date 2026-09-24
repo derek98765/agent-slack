@@ -13,7 +13,7 @@ describe('AGENT.md format', () => {
   it('round-trips every field, including a persona with --- lines and null model/budget', () => {
     const a: Agent = {
       id: 'abc', name: 'Code Reviewer', slug: 'code-reviewer', avatar: '🔍', description: '', persona: 'Be strict.\n\n---\n\nAlso be kind: "quotes" and #hashes.',
-      model: null,
+      language: 'Cantonese', replyLength: 'long', tone: 'mentor', model: null,
       disallowedTools: ['WebSearch'], askPatterns: ['Bash(rm *)'], alwaysAllow: ['Bash(git push:*)'], maxBudgetUsd: null,
       createdAt: '2026-09-25T00:00:00.000Z', updatedAt: '2026-09-25T01:00:00.000Z',
     };
@@ -28,12 +28,19 @@ describe('AGENT.md format', () => {
 
   it('fills defaults for a minimal hand-written file and rejects a broken one', () => {
     const a = parseAgentFile('x', '---\nname: Min\n---\nhello\n');
-    expect(a).toMatchObject({ name: 'Min', slug: 'min', avatar: '🤖', description: '', persona: 'hello', model: null, askPatterns: ['Bash(rm *)', 'Bash(git push *)'], disallowedTools: [], alwaysAllow: [], maxBudgetUsd: null });
+    expect(a).toMatchObject({ name: 'Min', slug: 'min', avatar: '', description: '', persona: 'hello', language: null, replyLength: 'medium', tone: null, model: null, askPatterns: ['Bash(rm *)', 'Bash(git push *)'], disallowedTools: [], alwaysAllow: [], maxBudgetUsd: null });
     expect(a.createdAt).toBe(a.updatedAt);
     expect(parseAgentFile('x', '---\nname: Comma\ndisallowedTools: WebSearch, WebFetch\n---\n').disallowedTools).toEqual(['WebSearch', 'WebFetch']);
     expect(() => parseAgentFile('x', 'no frontmatter')).toThrow(/frontmatter/);
     expect(() => parseAgentFile('x', '---\navatar: x\n---\n')).toThrow(/name/);
     expect(() => parseAgentFile('x', '---\nname: A\nmaxBudgetUsd: lots\n---\n')).toThrow(/maxBudgetUsd/);
+    expect(() => parseAgentFile('x', '---\nname: A\nreplyLength: huge\n---\n')).toThrow(/replyLength/);
+  });
+
+  it('reads style keys and image avatars written by hand', () => {
+    const a = parseAgentFile('x', '---\nname: S\navatar: file:avatar.png\nlanguage: Japanese\nreplyLength: concise\ntone: Talk like a pirate\n---\n');
+    expect(a).toMatchObject({ avatar: 'file:avatar.png', language: 'Japanese', replyLength: 'concise', tone: 'Talk like a pirate' });
+    expect(parseAgentFile('x', '---\nname: S\navatar: 🤖\n---\n').avatar).toBe('🤖');
   });
 
   it('ignores pre-stage-9 working-dir keys and drops them on the next save; the migration can still read them', () => {
@@ -64,7 +71,7 @@ describe('AgentStore', () => {
     expect(store.list().map((x) => x.id)).toEqual([a.id, b.id]);
     expect(store.get(b.id)).toEqual(b);
     // An edit made outside the app (say, in an editor) survives the next update because update reads first.
-    writeFileSync(store.path(a.id), readFileSync(store.path(a.id), 'utf8').replace('avatar: 🤖', 'avatar: 🦊'));
+    writeFileSync(store.path(a.id), readFileSync(store.path(a.id), 'utf8').replace('avatar: ""', 'avatar: 🦊'));
     const u = store.update(a.id, { alwaysAllow: ['Bash(ls *)'] })!;
     expect(u).toMatchObject({ avatar: '🦊', alwaysAllow: ['Bash(ls *)'] });
     expect(store.get(a.id)).toMatchObject({ avatar: '🦊', alwaysAllow: ['Bash(ls *)'], updatedAt: u.updatedAt });
@@ -103,7 +110,7 @@ describe('migrateAgentsTable', () => {
     const sql = new Database(':memory:');
     legacy(sql);
     const store = new AgentStore(dir());
-    store.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', model: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
+    store.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, model: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
     expect(migrateAgentsTable(sql, store)).toBe(1);
     expect(store.get('id1')).toMatchObject({ name: 'Old One', persona: 'was here', maxBudgetUsd: 1.5, askPatterns: ['Bash(rm *)'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' });
     expect(store.get('id2')?.name).toBe('Already');

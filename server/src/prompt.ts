@@ -1,5 +1,26 @@
 import { dirname, join } from 'node:path';
-import type { Agent } from 'shared';
+import { TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
+
+const LENGTH: Record<ReplyLength, string> = {
+  concise: 'Keep replies short: a few sentences or a short list, only what the user needs. Skip preambles and recaps.',
+  medium: 'Keep replies to a moderate length: enough detail to be useful, no padding.',
+  long: 'Give thorough, detailed replies: explain your reasoning, cover edge cases, and include examples when they help.',
+};
+
+/** How the agent talks. Only conversational text: fixed formats the app parses must stay exact. */
+export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' | 'tone'>): string {
+  const tone = agent.tone?.trim();
+  const preset = TONE_PRESETS.find((t) => t.id === tone?.toLowerCase());
+  return [
+    `# Style`,
+    agent.language?.trim() ? `- Language: reply in ${agent.language.trim()}.` : `- Language: reply in the language the user writes in.`,
+    `- Length: ${LENGTH[agent.replyLength]}`,
+    ...(tone ? [`- Tone: ${preset ? preset.prompt : tone}.`] : []),
+    `This style applies to your conversational replies. When you are asked to answer in a fixed format (for example`,
+    `"@Name: task" assignment lines), keep that format exactly. The keywords SAY:, ASK:, THEN and DONE stay in English;`,
+    `the text after SAY: or ASK: follows this style. Code, commands, file contents and commit messages follow the project's conventions.`,
+  ].join('\n');
+}
 
 export function buildPersonaAppend(agent: Agent, memoryPath: string): string {
   const agentFile = join(dirname(memoryPath), 'AGENT.md');
@@ -9,6 +30,8 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string): string {
     ``,
     `# Persona`,
     agent.persona.trim() || '(no specific persona)',
+    ``,
+    buildStyleSection(agent),
     ``,
     `# Memory`,
     `Your permanent notes live at ${memoryPath}. Read it when you need context.`,

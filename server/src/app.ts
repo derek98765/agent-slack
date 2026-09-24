@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { basename, isAbsolute, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
+import { REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
 import type { Db } from './db.ts';
 import { listDirs } from './fs.ts';
 import { readMemory, writeMemory } from './memory.ts';
@@ -12,6 +13,7 @@ import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
+import { decodeImage, readAvatarFile, removeAvatarFiles, writeAvatarFile } from './images.ts';
 import { isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 
 export interface AppDeps {
@@ -28,19 +30,46 @@ export interface AppDeps {
 
 type AgentBody = {
   name?: unknown; avatar?: unknown; description?: unknown; persona?: unknown; model?: unknown;
+  language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
 };
+const MAX_AVATAR_TEXT = 16;
+const MAX_LANGUAGE = 60;
+const MAX_TONE = 300;
+
+/** Blank = null; otherwise trimmed text up to `max` characters. */
+function optText(v: unknown, key: string, max: number): { error: string } | { value: string | null } {
+  if (v === null) return { value: null };
+  if (typeof v !== 'string') return { error: `${key} must be a string or null` };
+  const t = v.replace(/\s+/g, ' ').trim();
+  if (t.length > max) return { error: `${key} must be at most ${max} characters` };
+  return { value: t || null };
+}
 const strList = (v: unknown): string[] | undefined =>
   Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : undefined;
 
-/** Validates an agent body. `partial` allows omitted fields (PUT). Returns { error } or { patch }. */
-function parseAgentBody(b: AgentBody, partial: boolean): { error: string } | { patch: Record<string, unknown> } {
+/** Validates an agent body. `current` is the agent being edited (PUT); without it every required field must be there.
+ *  An image avatar (`file:...`) is only set by uploading, so the body may repeat the current one but not name a new one. */
+function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { patch: Record<string, unknown> } {
+  const partial = !!current;
   const patch: Record<string, unknown> = {};
   if (b.name !== undefined || !partial) {
     if (typeof b.name !== 'string' || !b.name.trim()) return { error: 'name is required' };
     patch.name = b.name.trim();
   }
-  if (b.avatar !== undefined) patch.avatar = String(b.avatar).trim() || '🤖';
+  if (b.avatar !== undefined) {
+    if (typeof b.avatar !== 'string') return { error: 'avatar must be a string' };
+    const v = b.avatar.trim();
+    if (v.startsWith('file:') && v !== current?.avatar) return { error: 'upload an image with PUT /api/agents/:id/avatar' };
+    if (!v.startsWith('file:') && [...v].length > MAX_AVATAR_TEXT) return { error: `avatar must be an emoji or at most ${MAX_AVATAR_TEXT} characters` };
+    patch.avatar = v; // '' = the colored placeholder
+  }
+  if (b.language !== undefined) { const r = optText(b.language, 'language', MAX_LANGUAGE); if ('error' in r) return r; patch.language = r.value; }
+  if (b.tone !== undefined) { const r = optText(b.tone, 'tone', MAX_TONE); if ('error' in r) return r; patch.tone = r.value; }
+  if (b.replyLength !== undefined) {
+    if (!REPLY_LENGTHS.includes(b.replyLength as ReplyLength)) return { error: `replyLength must be one of ${REPLY_LENGTHS.join(', ')}` };
+    patch.replyLength = b.replyLength;
+  }
   if (b.description !== undefined) patch.description = String(b.description).replace(/\s+/g, ' ').trim();
   if (b.persona !== undefined) patch.persona = String(b.persona);
   if (b.model !== undefined) patch.model = b.model ? String(b.model) : null;
@@ -75,6 +104,7 @@ const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9
 
 export function createApp({ db, bus, turns, orchestrator, approvals, importDir, profile }: AppDeps): Hono {
   const app = new Hono();
+  const agentDir = (id: string) => join(db.agents.dir, id);
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
   app.use('*', async (c, next) => {
@@ -89,7 +119,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
   app.get('/api/agents', (c) => c.json(db.listAgents()));
 
   app.post('/api/agents', async (c) => {
-    const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody, false);
+    const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     const agent = db.createAgent(parsed.patch as { name: string });
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
@@ -101,11 +131,29 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     const cur = db.getAgent(c.req.param('id'));
     if (!cur) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as AgentBody;
-    const parsed = parseAgentBody(body, true);
+    const parsed = parseAgentBody(body, cur);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     const agent = db.updateAgent(cur.id, parsed.patch)!;
+    if (cur.avatar.startsWith('file:') && !agent.avatar.startsWith('file:')) removeAvatarFiles(agentDir(cur.id));
     if (parsed.patch.name) db.renameDirectConversations(agent.id, agent.name);
     return c.json(agent);
+  });
+
+  // An uploaded image lives next to AGENT.md; the frontmatter says `avatar: file:avatar.<ext>`.
+  app.put('/api/agents/:id/avatar', async (c) => {
+    const cur = db.getAgent(c.req.param('id'));
+    if (!cur) return c.json({ error: 'not found' }, 404);
+    const img = decodeImage(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
+    if ('error' in img) return c.json({ error: img.error }, 400);
+    const file = writeAvatarFile(agentDir(cur.id), img);
+    return c.json(db.updateAgent(cur.id, { avatar: `file:${file}` })!);
+  });
+  app.get('/api/agents/:id/avatar', (c) => {
+    const agent = db.getAgent(c.req.param('id'));
+    const img = agent?.avatar.startsWith('file:') ? readAvatarFile(agentDir(agent.id), agent.avatar.slice(5)) : null;
+    if (!img) return c.json({ error: 'no avatar image' }, 404);
+    // The UI adds ?v=<updatedAt>, so a new upload is a new URL.
+    return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000' });
   });
 
   app.delete('/api/agents/:id', (c) => {

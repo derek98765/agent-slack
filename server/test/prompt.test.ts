@@ -1,15 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { buildFirstTurnPrompt, buildPersonaAppend } from '../src/prompt.ts';
+import { buildFirstTurnPrompt, buildPersonaAppend, buildStyleSection } from '../src/prompt.ts';
 import type { Agent } from 'shared';
 
 const agent: Agent = {
   id: 'a1', name: 'Reviewer', slug: 'reviewer', avatar: '🧐', description: '', persona: 'You review code harshly.',
-  model: null,
+  language: null, replyLength: 'medium', tone: null, model: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null,
   createdAt: '', updatedAt: '',
 };
 
+describe('buildStyleSection', () => {
+  it('defaults to the user\'s language, medium length and no tone line', () => {
+    const s = buildStyleSection(agent);
+    expect(s).toMatch(/^# Style/);
+    expect(s).toContain('the language the user writes in');
+    expect(s).toContain('moderate length');
+    expect(s).not.toContain('Tone:');
+  });
+  it('turns presets into instructions and passes custom text through', () => {
+    expect(buildStyleSection({ language: 'Cantonese', replyLength: 'concise', tone: 'blunt' })).toMatch(/reply in Cantonese[\s\S]*short[\s\S]*Tone: blunt and direct/);
+    expect(buildStyleSection({ language: null, replyLength: 'long', tone: 'Talk like a pirate' })).toMatch(/thorough[\s\S]*Tone: Talk like a pirate\./);
+  });
+  it('keeps the app\'s fixed formats out of the style', () => {
+    const s = buildStyleSection({ language: 'French', replyLength: 'medium', tone: null });
+    expect(s).toContain('"@Name: task"');
+    expect(s).toMatch(/SAY:, ASK:, THEN and DONE stay in English/);
+  });
+});
+
 describe('buildPersonaAppend', () => {
+  it('includes the style section', () => {
+    expect(buildPersonaAppend({ ...agent, language: 'German' }, '/m/MEMORY.md')).toMatch(/# Style\n- Language: reply in German\./);
+  });
   it('includes name, persona and memory path', () => {
     const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md');
     expect(s).toContain('Reviewer');

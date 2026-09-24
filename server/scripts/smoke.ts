@@ -8,7 +8,7 @@ import type { Agent } from 'shared';
 const dir = mkdtempSync(join(tmpdir(), 'smoke-'));
 const agent: Agent = {
   id: 'smoke', name: 'Smoke', slug: 'smoke', avatar: '🧪', description: '', persona: 'Answer in one short sentence.',
-  model: null,
+  language: null, replyLength: 'medium', tone: null, model: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: 0.5, createdAt: '', updatedAt: '',
 };
 
