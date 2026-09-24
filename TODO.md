@@ -1,26 +1,18 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–4 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
-
-## Stage 5: Agent-to-agent replies and safety (next)
-
-- [ ] Agent-to-agent mentions: when an agent's reply `@mentions` another member, queue that agent (orchestrator already has the queue; add the trigger).
-- [ ] Loop cap: `max_agent_turns` per user message (default 4, per conversation, editable in channel Details). Post a system note when the cap is hit and drain the queue.
-- [ ] Cost cap: optional `max_cost_usd` per conversation; stop dispatching when the running total exceeds it.
-- [ ] **Stop all** button in the header: abort in-flight turns (`TurnCoordinator.stopAll`), clear queues, resolve pending approvals as denied.
-- [ ] Permission policy: replace the stage-1 allow-all `canUseTool` with the real policy — `disallowed_tools` deny, `ask_patterns` → approval card in the thread (Allow / Always allow / Deny), everything else auto-allow. Persist "Always allow" into `always_allow`.
-- [ ] Approval cards in the UI (pending state per agent, WebSocket events `approval.requested` / `approval.resolved`).
-- [ ] Worktree isolation: agents with `isolation = 'worktree'` get `git worktree add data/worktrees/<agent-id> -b agent/<slug>` on create and `git worktree remove` on delete; expose repo path + branch in the agent form.
-- [ ] Optional: auto turn-taking strategy (`pickResponders`) beyond explicit mentions.
+Build progress for Agent Chat. Stages 1–5 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Later / ideas
 
+- [ ] Auto turn-taking strategy (`pickResponders`) beyond explicit mentions (the optional stage 5 item; skipped).
 - [ ] Electron or Tauri wrapper.
 - [ ] User display name setting (currently "You" in the UI and the OS username / `USER_NAME` env in group bundles).
-- [ ] Per-agent "light setup" option that skips inheriting skills/MCP servers to cut the ~$0.15–0.30 new-session cost.
+- [ ] Per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
 - [ ] Rolling summary when a channel catch-up bundle grows past N messages.
 - [ ] Multi-tab freshness: `agents.changed` / `conversations.changed` WebSocket events.
 - [ ] Channel membership editing (add/remove agents after creation).
+- [ ] Let a worktree agent's branch/repo be changed after creation (remove + re-add the worktree).
+- [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
 
 ## Deferred minors from reviews
 
@@ -46,9 +38,18 @@ Stage 3
 - [ ] Clear history row enabled while a turn is running (gets a clean 409).
 
 Stage 4
-- [ ] Queue job errors are swallowed silently (log or system note).
 - [ ] `boldMentions` rewrites inside code spans/URLs, is case-sensitive, ignores slugs, uses string replacement.
 - [ ] Composer `selected` index not clamped when candidates shrink.
 - [ ] Popover and server disagree on mentions after punctuation.
 - [ ] Session-reset fallback in a channel loses the bundle header/context.
 - [ ] Details panel blank when switching to a channel while on the Memory tab.
+
+Stage 5
+- [ ] Stop discards streamed text that was never finalized into a block (only completed blocks are persisted).
+- [ ] The policy hook is built from the agent as of turn start; a rule saved by "Always allow" mid-turn still routes through the callback (which re-reads the agent and allows) instead of skipping the hook.
+- [ ] "Always allow" without SDK suggestions remembers the exact command (`Bash(rm /x)`), not a prefix; the user can widen it in the agent form.
+- [ ] Approval card shows only the primary input up front (path for Write/Edit); the full input is behind "Full input".
+- [ ] Cost cap counts only persisted message costs; a turn stopped before its result message is free in the total.
+- [ ] Limits form has no indication when another tab changed the limits (no `conversations.changed` event).
+- [ ] Worktree removal failure on delete is only logged (the stale worktree stays registered in the repo until `git worktree prune`).
+- [ ] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator.
