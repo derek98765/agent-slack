@@ -1,20 +1,16 @@
-import { useRef } from 'react';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 
 export default function DetailsPanel() {
-  const { details, closeDetails, openDetails, conversations, activeId, refresh, clearHistory } = useStore();
-  const memoryDirty = useRef(false);
+  const { details, closeDetails, openDetails, conversations, activeId, refresh, clearHistory, memoryDirty, setMemoryDirty } = useStore();
   const conv = conversations.find((c) => c.id === activeId);
   const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
 
-  const close = () => {
-    if (memoryDirty.current && !confirm('You have unsaved memory edits. Discard them?')) return;
-    memoryDirty.current = false;
-    closeDetails();
-  };
+  const discardOk = () => !memoryDirty || confirm('You have unsaved memory edits. Discard them?');
+  const close = () => { if (!discardOk()) return; setMemoryDirty(false); closeDetails(); };
+  const showTab = (tab: 'about' | 'memory') => { if (tab === details.tab) return; if (!discardOk()) return; setMemoryDirty(false); openDetails(tab); };
   const clear = async () => {
     if (!conv) return;
     const who = conv.kind === 'group' ? `#${conv.title}` : conv.title;
@@ -38,14 +34,14 @@ export default function DetailsPanel() {
       {conv && (
         <>
           <div className="px-4 flex shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
-            <button className={`tab ${details.tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about')}>About</button>
-            {agent && <button className={`tab ${details.tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory')}>Memory</button>}
+            <button className={`tab ${details.tab === 'about' ? 'active' : ''}`} onClick={() => showTab('about')}>About</button>
+            {agent && <button className={`tab ${details.tab === 'memory' ? 'active' : ''}`} onClick={() => showTab('memory')}>Memory</button>}
           </div>
           <div className="flex-1 overflow-y-auto">
             {details.tab === 'about' && (
               <>
                 {agent ? (
-                  <div className="p-4"><AgentForm agent={agent} /></div>
+                  <div className="p-4"><AgentForm key={agent.id} agent={agent} /></div>
                 ) : (
                   <div className="p-4 text-[13px]" style={{ color: 'var(--ink-muted)' }}>Members: {conv.members.map((m) => m.name).join(', ') || 'none'}</div>
                 )}
@@ -60,7 +56,7 @@ export default function DetailsPanel() {
               </>
             )}
             {details.tab === 'memory' && agent && (
-              <div className="p-4"><MemoryEditor agentId={agent.id} onDirtyChange={(d) => { memoryDirty.current = d; }} /></div>
+              <div className="p-4"><MemoryEditor key={agent.id} agentId={agent.id} onDirtyChange={setMemoryDirty} /></div>
             )}
           </div>
         </>

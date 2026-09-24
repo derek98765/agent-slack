@@ -56,4 +56,16 @@ describe('store events', () => {
     expect(useStore.getState().messages.c1).toEqual([]);
     expect(useStore.getState().liveTurns.c1).toBeUndefined();
   });
+
+  it('trySelect refuses to switch while memory edits are unsaved and the user declines', async () => {
+    useStore.setState({ activeId: 'c1', memoryDirty: true });
+    globalThis.confirm = () => false;
+    await useStore.getState().trySelect('c2');
+    expect(useStore.getState().activeId).toBe('c1');
+    globalThis.confirm = () => true;
+    globalThis.fetch = (async () => new Response('[]', { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+    await useStore.getState().trySelect('c2');
+    expect(useStore.getState().activeId).toBe('c2');
+    expect(useStore.getState().memoryDirty).toBe(false);
+  });
 });

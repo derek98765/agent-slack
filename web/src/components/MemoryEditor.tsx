@@ -7,6 +7,7 @@ export default function MemoryEditor({ agentId, onDirtyChange }: { agentId: stri
   const [status, setStatus] = useState<string>('');
   useEffect(() => { api.getMemory(agentId).then((m) => { setText(m.text); setSaved(m.text); }).catch((e) => setStatus(String(e))); }, [agentId]);
   useEffect(() => { onDirtyChange?.(text !== null && text !== saved); }, [text, saved, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   if (text === null) return <div className="text-sm text-neutral-400">Loading memory…</div>;
   const save = async () => {
     try { await api.putMemory(agentId, text); setSaved(text); setStatus('Saved'); setTimeout(() => setStatus(''), 1500); }

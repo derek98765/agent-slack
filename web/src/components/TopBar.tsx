@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useStore } from '../store.ts';
 import { formatTime } from '../format.ts';
 
@@ -15,8 +16,15 @@ function Snippet({ text, q }: { text: string; q: string }) {
 
 export default function TopBar() {
   const { searchQuery, setSearchQuery, searchHits, jumpTo } = useStore();
+  const root = useRef<HTMLElement>(null);
+  // Click anywhere outside the search area dismisses the results.
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setSearchQuery(''); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [setSearchQuery]);
   return (
-    <header className="relative flex items-center justify-center" style={{ gridColumn: '1 / -1', background: 'var(--top-bg)' }}>
+    <header ref={root} className="relative flex items-center justify-center" style={{ gridColumn: '1 / -1', background: 'var(--top-bg)' }}>
       <input
         className="search-input"
         placeholder="Search Agent Chat"

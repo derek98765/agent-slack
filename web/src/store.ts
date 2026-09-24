@@ -36,6 +36,10 @@ interface State {
   jumpTo: (hit: SearchHit) => Promise<void>;
   highlightId: string | null;
   clearHistory: () => Promise<void>;
+  memoryDirty: boolean;
+  setMemoryDirty: (dirty: boolean) => void;
+  /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
+  trySelect: (id: string) => Promise<boolean>;
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -136,6 +140,16 @@ export const useStore = create<State>((set, get) => ({
     }, 200);
   },
 
+  memoryDirty: false,
+  setMemoryDirty: (memoryDirty) => set({ memoryDirty }),
+  trySelect: async (id) => {
+    if (id === get().activeId) return true;
+    if (get().memoryDirty && !confirm('You have unsaved memory edits. Discard them?')) return false;
+    set({ memoryDirty: false });
+    await get().select(id);
+    return true;
+  },
+
   clearHistory: async () => {
     const id = get().activeId;
     if (!id) return;
@@ -146,7 +160,7 @@ export const useStore = create<State>((set, get) => ({
   // Switch to the hit's conversation, flash the message, and dismiss the search.
   jumpTo: async (hit) => {
     set({ searchQuery: '', searchHits: [] });
-    await get().select(hit.message.conversationId);
+    if (!(await get().trySelect(hit.message.conversationId))) return;
     set({ highlightId: hit.message.id });
     clearTimeout(highlightTimer);
     highlightTimer = setTimeout(() => { if (get().highlightId === hit.message.id) set({ highlightId: null }); }, 2000);

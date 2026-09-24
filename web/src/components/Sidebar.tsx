@@ -14,7 +14,7 @@ function Section({ title, open, onToggle, children }: { title: string; open: boo
 }
 
 export default function Sidebar() {
-  const { conversations, activeId, select, liveTurns, openPanel } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel } = useStore();
   const [showChannels, setShowChannels] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
   const channels = conversations.filter((c) => c.kind === 'group');
@@ -29,14 +29,14 @@ export default function Sidebar() {
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}>
           {channels.length === 0 && <div className="sb-item opacity-60 cursor-default">No channels yet</div>}
           {channels.map((c) => (
-            <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void select(c.id)}>
+            <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
               <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
             </button>
           ))}
         </Section>
         <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
           {dms.map((c) => (
-            <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void select(c.id)}>
+            <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
               <span className="w-5 h-5 rounded bg-white/90 grid place-items-center text-[13px] shrink-0">{c.members[0]?.avatar ?? '💬'}</span>
               <span className="truncate">{c.title}</span>
               {liveTurns[c.id] && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}

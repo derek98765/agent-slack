@@ -13,13 +13,13 @@ export default function MessagePane() {
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
+  // Jumping to a search hit centers it; the highlight fading out later must NOT trigger the bottom scroll below.
   useEffect(() => {
-    if (highlightId) {
-      document.getElementById(`msg-${highlightId}`)?.scrollIntoView({ block: 'center' });
-      return;
-    }
-    bottom.current?.scrollIntoView();
-  }, [list.length, live?.liveText, live?.blocks.length, activeId, highlightId]);
+    if (highlightId) document.getElementById(`msg-${highlightId}`)?.scrollIntoView({ block: 'center' });
+  }, [highlightId]);
+  useEffect(() => {
+    if (!useStore.getState().highlightId) bottom.current?.scrollIntoView();
+  }, [list.length, live?.liveText, live?.blocks.length, activeId]);
 
   if (!conv) {
     return <main className="grid place-items-center" style={{ color: 'var(--ink-muted)' }}>Pick a conversation, or add an agent.</main>;
