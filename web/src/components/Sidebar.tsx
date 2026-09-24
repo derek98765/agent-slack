@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { liveTurnsFor, useStore, visibleConversations } from '../store.ts';
+import type { ConversationWithMembers } from 'shared';
+import { useActivity, waitingByConversation } from '../activity.ts';
+import { badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 
@@ -15,13 +17,29 @@ function Section({ title, open, onToggle, children }: { title: string; open: boo
   );
 }
 
+/** Live dot and red badge at the end of a sidebar row. */
+function RowEnd({ live, badge }: { live: boolean; badge: number }) {
+  if (!live && !badge) return null;
+  return (
+    <span className="ml-auto flex items-center gap-1.5 shrink-0">
+      {live && <span className="w-2 h-2 rounded-full" style={{ background: 'var(--green)' }} />}
+      {badge > 0 && <span className="sb-badge" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
+    </span>
+  );
+}
+
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread } = useStore();
+  const items = useActivity((s) => s.items);
   const [showChannels, setShowChannels] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
   const visible = visibleConversations(conversations, selectedWorkspaceId);
   const channels = visible.filter((c) => c.kind === 'group');
   const dms = visible.filter((c) => c.kind === 'direct');
+  const waiting = waitingByConversation(items);
+  // Slack-style: any unread reply makes the row bold; the badge counts what is for the user.
+  const rowClass = (c: ConversationWithMembers) =>
+    `sb-item ${activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || badgeFor(c, unread, waiting) > 0 ? 'unread' : ''}`;
   return (
     <aside className="flex flex-col min-h-0 min-w-0" style={{ background: "var(--sb-bg)", color: "var(--sb-text)" }}>
       <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
@@ -32,9 +50,9 @@ export default function Sidebar() {
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}>
           {channels.length === 0 && <div className="sb-item opacity-60 cursor-default">{selectedWorkspaceId ? 'No channels yet' : 'Add a workspace first'}</div>}
           {channels.map((c) => (
-            <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
+            <button key={c.id} className={rowClass(c)} onClick={() => void trySelect(c.id)}>
               <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
-              {liveTurnsFor(liveTurns, c.id).length > 0 && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
+              <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
             </button>
           ))}
           <button className="sb-item" onClick={() => openPanel(selectedWorkspaceId ? { kind: 'newChannel' } : { kind: 'addWorkspace' })}>
@@ -44,10 +62,10 @@ export default function Sidebar() {
         </Section>
         <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
           {dms.map((c) => (
-            <button key={c.id} className={`sb-item ${activeId === c.id ? 'active' : ''}`} onClick={() => void trySelect(c.id)}>
+            <button key={c.id} className={rowClass(c)} onClick={() => void trySelect(c.id)}>
               <AgentAvatar agent={c.members[0]} size={20} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
               <span className="truncate">{c.title}</span>
-              {liveTurnsFor(liveTurns, c.id).length > 0 && <span className="ml-auto w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--green)' }} />}
+              <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
             </button>
           ))}
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>

@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { ActivityItem } from 'shared';
+import { headline, unreadItems, useActivity, waitingByConversation } from '../src/activity.ts';
+
+const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
+  id, kind: 'mention', conversationId: 'c1', messageId: 'm1', approvalId: null, taskId: null, workspaceId: 'w', agentId: 'a',
+  text: 'hi', read: false, createdAt: '2026-09-25T10:00:00Z', ...over,
+});
+
+describe('activity helpers', () => {
+  it('counts unread items per conversation and overall', () => {
+    const items = [item('1'), item('2', { read: true }), item('3', { conversationId: 'c2' }), item('4', { conversationId: null, kind: 'task_assigned' })];
+    expect(waitingByConversation(items)).toEqual({ c1: 1, c2: 1 });
+    expect(unreadItems(items).map((i) => i.id)).toEqual(['1', '3', '4']);
+  });
+
+  it('writes a headline per kind, naming the channel when there is one', () => {
+    expect(headline(item('1'), 'Bot', '#launch')).toBe('Bot mentioned you in #launch');
+    expect(headline(item('1', { kind: 'ask' }), 'PM', '#launch')).toBe('PM asked you a question in #launch');
+    expect(headline(item('1', { kind: 'approval' }), 'Bot', null)).toBe('Bot is waiting for an approval');
+    expect(headline(item('1', { kind: 'task_assigned' }), '', null)).toBe('A task was assigned to you');
+    expect(headline(item('1', { kind: 'task_review' }), '', null)).toBe('A task moved to Review');
+  });
+});
+
+describe('activity store', () => {
+  it('handles created (no duplicates), read and deleted events', () => {
+    useActivity.setState({ items: [] });
+    const s = useActivity.getState();
+    s.handle({ type: 'activity.created', item: item('1') });
+    s.handle({ type: 'activity.created', item: item('2') });
+    s.handle({ type: 'activity.created', item: item('1') });
+    expect(useActivity.getState().items.map((i) => i.id)).toEqual(['2', '1']);
+    s.handle({ type: 'activity.read', ids: ['1', 'nope'] });
+    expect(useActivity.getState().items.map((i) => i.read)).toEqual([false, true]);
+    s.handle({ type: 'activity.deleted', ids: ['2'] });
+    expect(useActivity.getState().items.map((i) => i.id)).toEqual(['1']);
+  });
+
+  it('markRead is optimistic and posts the ids (or nothing for all)', async () => {
+    useActivity.setState({ items: [item('1'), item('2'), item('3', { read: true })] });
+    const bodies: string[] = [];
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      bodies.push(String(init?.body));
+      return new Response('{"ids":[]}', { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    await useActivity.getState().markRead(['1']);
+    expect(useActivity.getState().items.map((i) => i.read)).toEqual([true, false, true]);
+    await useActivity.getState().markRead();
+    expect(useActivity.getState().items.every((i) => i.read)).toBe(true);
+    expect(bodies).toEqual(['{"ids":["1"]}', '{}']);
+  });
+});

@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
+import ActivityPage from './components/ActivityPage.tsx';
 import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
 import DetailsPanel from './components/DetailsPanel.tsx';
 import ImportAgentsModal from './components/ImportAgentsModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentModal from './components/NewAgentModal.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
-import Placeholder from './components/Placeholder.tsx';
 import Rail from './components/Rail.tsx';
 import ProfileModal from './components/ProfileModal.tsx';
 import Sidebar from './components/Sidebar.tsx';
@@ -23,6 +23,12 @@ export default function App() {
     void load();
     return connectWebSocket();
   }, [load]);
+  // Coming back to the tab reads what arrived in the open conversation meanwhile.
+  useEffect(() => {
+    const onVisibility = () => { if (document.visibilityState === 'visible') useStore.getState().onVisible(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
   const chat = view === 'chat';
   const columns = chat ? (detailsOpen ? '56px 260px minmax(0,1fr) 340px' : '56px 260px minmax(0,1fr)') : '56px minmax(0,1fr)';
   return (
@@ -33,7 +39,7 @@ export default function App() {
       {chat && <MessagePane />}
       {chat && detailsOpen && <DetailsPanel />}
       {view === 'task' && <TaskPage />}
-      {view === 'activity' && <Placeholder title="Activity" text="Mentions, PM questions, approvals and task changes will show up here in stage 13." />}
+      {view === 'activity' && <ActivityPage />}
       {panel?.kind === 'new' && <NewAgentModal />}
       {panel?.kind === 'newChannel' && <NewChannelModal />}
       {panel?.kind === 'import' && <ImportAgentsModal />}
