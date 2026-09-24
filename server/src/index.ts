@@ -19,7 +19,7 @@ ensureSeed(db, DATA_DIR);
 const bus = new EventBus();
 const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR });
 turns.recoverOrphanedTurns();
-const orchestrator = new Orchestrator({ db, turns });
+const orchestrator = new Orchestrator({ db, bus, turns });
 const app = createApp({ db, bus, turns, orchestrator });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {

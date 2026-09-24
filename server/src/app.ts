@@ -124,6 +124,25 @@ export function createApp({ db, bus, turns, orchestrator }: AppDeps): Hono {
     return c.json(db.getConversation(conv.id), 201);
   });
 
+  app.put('/api/conversations/:id', async (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { maxAgentTurns?: unknown; maxCostUsd?: unknown };
+    const patch: { maxAgentTurns?: number; maxCostUsd?: number | null } = {};
+    if (body.maxAgentTurns !== undefined) {
+      const n = body.maxAgentTurns;
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 100) return c.json({ error: 'maxAgentTurns must be a whole number from 0 to 100' }, 400);
+      patch.maxAgentTurns = n;
+    }
+    if (body.maxCostUsd !== undefined) {
+      const n = body.maxCostUsd;
+      if (n !== null && (typeof n !== 'number' || !Number.isFinite(n) || n < 0)) return c.json({ error: 'maxCostUsd must be a non-negative number or null' }, 400);
+      patch.maxCostUsd = n;
+    }
+    db.updateConversation(conv.id, patch);
+    return c.json(db.getConversation(conv.id));
+  });
+
   app.delete('/api/conversations/:id', (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);

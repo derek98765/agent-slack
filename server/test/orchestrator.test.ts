@@ -53,7 +53,7 @@ function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const conv = db.createConversation({ kind: 'group', title: 'launch' });
   db.addMember(conv.id, a.id); db.addMember(conv.id, b.id);
   const turns = new TurnCoordinator({ db, bus, run, dataDir: mkdtempSync(join(tmpdir(), 'd-')) });
-  const orch = new Orchestrator({ db, turns, userName: 'Derek' });
+  const orch = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const post = (text: string) => {
     const message = db.insertMessage({ conversationId: conv.id, sender: 'user', text });
     orch.handleUserMessage(db.getConversation(conv.id)!, message);
@@ -134,5 +134,78 @@ describe('Orchestrator', () => {
     orch.handleUserMessage(db.getConversation(direct.id)!, m);
     await orch.whenIdle(direct.id);
     expect(seen).toEqual(['Planner']);
+  });
+
+  it('agents reply to each other until the loop cap, then one system note', async () => {
+    const seen: string[] = [];
+    const { db, conv, orch, post } = setup(async (i) => {
+      seen.push(i.agent.name);
+      const text = i.agent.name === 'Planner' ? '@Reviewer your turn' : '@Planner back to you';
+      return { text, blocks: [{ type: 'text', text }], sessionId: 's-' + i.agent.id, costUsd: 0, error: null };
+    });
+    post('@Planner go');
+    await orch.whenIdle(conv.id);
+    // 1 user-triggered turn + 4 chained (the default cap), then the 5th chained mention is refused.
+    expect(seen).toEqual(['Planner', 'Reviewer', 'Planner', 'Reviewer', 'Planner']);
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.at(-1)?.sender).toBe('system');
+    expect(msgs.at(-1)?.text).toMatch(/agent-to-agent/i);
+    expect(msgs.filter((m) => m.sender === 'system')).toHaveLength(1);
+    db.updateConversation(conv.id, { maxAgentTurns: 1 });
+    post('@Reviewer again');
+    await orch.whenIdle(conv.id);
+    expect(seen.slice(5)).toEqual(['Reviewer', 'Planner']);
+    expect(db.listMessages(conv.id).filter((m) => m.sender === 'system')).toHaveLength(2);
+  });
+
+  it('a chained mention of an agent already queued does not run it twice', async () => {
+    const prompts: { agent: string; prompt: string }[] = [];
+    const { conv, orch, post } = setup(async (i) => {
+      prompts.push({ agent: i.agent.name, prompt: i.prompt });
+      const text = i.agent.name === 'Planner' ? '@Reviewer look at this' : 'looks good';
+      return { text, blocks: [{ type: 'text', text }], sessionId: 's', costUsd: 0, error: null };
+    });
+    post('@Planner @Reviewer');
+    await orch.whenIdle(conv.id);
+    expect(prompts.map((p) => p.agent)).toEqual(['Planner', 'Reviewer']);
+    expect(prompts[1].prompt).toContain('[Planner]: @Reviewer look at this');
+  });
+
+  it('ignores self mentions', async () => {
+    const seen: string[] = [];
+    const { conv, orch, post } = setup(async (i) => {
+      seen.push(i.agent.name);
+      const text = '@Planner note to self';
+      return { text, blocks: [{ type: 'text', text }], sessionId: 's', costUsd: 0, error: null };
+    });
+    post('@Planner hi');
+    await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner']);
+  });
+
+  it('cost cap skips dispatch with a note until the cap is raised, in groups and direct chats', async () => {
+    const seen: string[] = [];
+    const { db, a, conv, orch, post } = setup(async (i) => {
+      seen.push(i.agent.name);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0.6, error: null };
+    });
+    db.updateConversation(conv.id, { maxCostUsd: 0.5 });
+    post('@Planner one'); await orch.whenIdle(conv.id);
+    post('@Planner two'); await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner']);
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.at(-1)?.sender).toBe('system');
+    expect(msgs.at(-1)?.text).toMatch(/cost cap/i);
+    db.updateConversation(conv.id, { maxCostUsd: 5 });
+    post('@Planner three'); await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner', 'Planner']);
+
+    const direct = db.createConversation({ kind: 'direct', title: 'Planner' }); db.addMember(direct.id, a.id);
+    db.updateConversation(direct.id, { maxCostUsd: 0 });
+    const m = db.insertMessage({ conversationId: direct.id, sender: 'user', text: 'hi' });
+    orch.handleUserMessage(db.getConversation(direct.id)!, m);
+    await orch.whenIdle(direct.id);
+    expect(seen).toHaveLength(2);
+    expect(db.listMessages(direct.id).at(-1)?.text).toMatch(/cost cap/i);
   });
 });

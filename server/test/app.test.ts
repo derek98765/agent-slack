@@ -27,7 +27,7 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   });
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
   const turns = new TurnCoordinator({ db, bus, run, dataDir });
-  const orchestrator = new Orchestrator({ db, turns, userName: 'Derek' });
+  const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const app = createApp({ db, bus, turns, orchestrator });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -317,6 +317,19 @@ describe('REST', () => {
     turns.recoverOrphanedTurns();
     expect(db.listMessages(quiet.id)).toHaveLength(1);
     expect(db.listMessages(lost.id).at(-1)?.sender).toBe('system');
+  });
+
+  it('updates conversation limits and validates them', async () => {
+    const { call, conv, agent } = setup();
+    const res = await call('PUT', `/api/conversations/${conv.id}`, { maxAgentTurns: 2, maxCostUsd: 1.5 });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ maxAgentTurns: 2, maxCostUsd: 1.5, members: [{ id: agent.id }] });
+    const cleared = await call('PUT', `/api/conversations/${conv.id}`, { maxCostUsd: null });
+    expect(await cleared.json()).toMatchObject({ maxAgentTurns: 2, maxCostUsd: null });
+    for (const bad of [{ maxAgentTurns: -1 }, { maxAgentTurns: 1.5 }, { maxAgentTurns: '3' }, { maxCostUsd: 'x' }, { maxCostUsd: -1 }]) {
+      expect((await call('PUT', `/api/conversations/${conv.id}`, bad)).status).toBe(400);
+    }
+    expect((await call('PUT', '/api/conversations/nope', {})).status).toBe(404);
   });
 
   it('search returns hits with conversation titles and survives punctuation', async () => {

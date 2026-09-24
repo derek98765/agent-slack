@@ -203,6 +203,18 @@ export class Db {
     return (this.sql.prepare('SELECT * FROM conversations ORDER BY created_at').all() as ConversationRow[])
       .map((r) => ({ ...conversationFromRow(r), members: this.members(r.id) }));
   }
+  updateConversation(id: string, patch: { maxAgentTurns?: number; maxCostUsd?: number | null }): Conversation | null {
+    const cur = this.getConversation(id);
+    if (!cur) return null;
+    this.sql.prepare('UPDATE conversations SET max_agent_turns = ?, max_cost_usd = ? WHERE id = ?').run(
+      patch.maxAgentTurns ?? cur.maxAgentTurns, patch.maxCostUsd === undefined ? cur.maxCostUsd : patch.maxCostUsd, id,
+    );
+    return conversationFromRow(this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow);
+  }
+  /** Total spend so far: the sum of every message's cost in the conversation. */
+  conversationCost(id: string): number {
+    return (this.sql.prepare('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM messages WHERE conversation_id = ?').get(id) as { c: number }).c;
+  }
 
   // ---- messages
   insertMessage(input: NewMessage): Message {
