@@ -92,6 +92,7 @@ export type ServerEvent =
   | { type: 'turn.delta'; turnId: string; text: string }
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
   | { type: 'turn.done'; turnId: string; message: Message }
+  | { type: 'turn.silent'; turnId: string; conversationId: string } // finished with nothing to show (e.g. the PM said DONE)
   | { type: 'turn.error'; turnId: string; conversationId: string; error: string }
   | { type: 'conversation.cleared'; conversationId: string }
   | { type: 'approval.requested'; approval: Approval }

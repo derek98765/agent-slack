@@ -2,6 +2,7 @@ import { userInfo } from 'node:os';
 import type { Agent, ConversationWithMembers, Message } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
+import { buildOrchestratorPrompt, parseRoutingReply, shapeReply, type ParsedReply } from './routing.ts';
 import type { TurnCoordinator } from './turns.ts';
 
 /** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated. */
@@ -62,7 +63,18 @@ export class Orchestrator {
       if (agent) this.enqueue(conv.id, () => this.runDirect(conv.id, agent.id, message.text));
       return;
     }
-    for (const agent of parseMentions(message.text, conv.members)) this.enqueue(conv.id, () => this.runCatchUp(conv.id, agent.id, false));
+    const pm = conv.members.find((a) => a.id === conv.orchestratorId) ?? null;
+    const mentioned = parseMentions(message.text, conv.members);
+    if (mentioned.length) {
+      // Mentions win; the PM stays out of it unless it was mentioned itself, in which case it orchestrates.
+      for (const agent of mentioned) {
+        if (pm && agent.id === pm.id) this.enqueue(conv.id, () => this.runPm(conv.id, pm.id, false));
+        else this.enqueue(conv.id, () => this.runCatchUp(conv.id, agent.id, false));
+      }
+      return;
+    }
+    if (pm) this.enqueue(conv.id, () => this.runPm(conv.id, pm.id, false));
+    // No mentions and no orchestrator: nobody replies (the UI hints at this).
   }
 
   /** True while the conversation has queued or running work. */
@@ -123,6 +135,42 @@ export class Orchestrator {
     await this.deps.turns.startTurn(conversationId, agentId, text).done;
   }
 
+  /** The PM reads what's new and answers in routing lines. Assignments run next, then the PM gets a follow-up turn.
+   *  The first round after a user message is free; follow-up rounds count against the agent-to-agent cap. */
+  private async runPm(conversationId: string, pmId: string, chained: boolean): Promise<void> {
+    const { db, turns } = this.deps;
+    const conv = db.getConversation(conversationId);
+    const pm = conv?.members.find((a) => a.id === pmId);
+    if (!conv || !pm) return;
+    const st = this.state(conversationId);
+    const gen = st.gen;
+    if (chained && this.capReached(conv, st)) return;
+    if (this.costCapped(conv, st)) return;
+    const session = db.getSession(conversationId, pmId);
+    const { bundle, upTo } = buildCatchUp(db.listMessages(conversationId), pm, conv.members, session?.lastSeenMessageId ?? null, this.userName, false, conv.title);
+    if (!bundle) return;
+    const prompt = buildOrchestratorPrompt({ title: conv.title, members: conv.members, self: pm, userName: this.userName, bundle });
+    if (chained) st.chained += 1;
+    const box: { parsed: ParsedReply | null } = { parsed: null };
+    await turns.startTurn(conversationId, pmId, prompt, {
+      finalize: (r) => { box.parsed = parseRoutingReply(r.text, conv.members, pm); return shapeReply(box.parsed, r.text); },
+    }).done;
+    db.upsertSession({ conversationId, agentId: pmId, lastSeenMessageId: upTo });
+    if (st.gen !== gen || !box.parsed?.assignments.length) return;
+    for (const { agent } of box.parsed.assignments) this.enqueue(conversationId, () => this.runCatchUp(conversationId, agent.id, chained));
+    this.enqueue(conversationId, () => this.runPm(conversationId, pmId, true));
+  }
+
+  /** True (after posting one note per user message) when chained turns have hit the conversation's cap. */
+  private capReached(conv: ConversationWithMembers, st: ConvState): boolean {
+    if (st.chained < conv.maxAgentTurns) return false;
+    if (!st.capNoted) {
+      st.capNoted = true;
+      this.note(conv.id, `Agent-to-agent replies paused after ${conv.maxAgentTurns} turn${conv.maxAgentTurns === 1 ? '' : 's'}. Send a message to continue.`);
+    }
+    return true;
+  }
+
   private async runCatchUp(conversationId: string, agentId: string, chained: boolean): Promise<void> {
     const { db, turns } = this.deps;
     const conv = db.getConversation(conversationId);
@@ -130,13 +178,7 @@ export class Orchestrator {
     if (!conv || !agent) return;
     const st = this.state(conversationId);
     const gen = st.gen;
-    if (chained && st.chained >= conv.maxAgentTurns) {
-      if (!st.capNoted) {
-        st.capNoted = true;
-        this.note(conversationId, `Agent-to-agent replies paused after ${conv.maxAgentTurns} turn${conv.maxAgentTurns === 1 ? '' : 's'}. Send a message to continue.`);
-      }
-      return;
-    }
+    if (chained && this.capReached(conv, st)) return;
     if (this.costCapped(conv, st)) return;
     const session = db.getSession(conversationId, agentId);
     const { bundle, upTo } = buildCatchUp(
@@ -149,7 +191,10 @@ export class Orchestrator {
     db.upsertSession({ conversationId, agentId, lastSeenMessageId: upTo });
     if (st.gen !== gen || !result?.text) return;
     for (const other of parseMentions(result.text, conv.members)) {
-      if (other.id !== agentId) this.enqueue(conversationId, () => this.runCatchUp(conversationId, other.id, true));
+      if (other.id === agentId) continue;
+      // A reply that mentions the orchestrator asks it to route; anyone else is queued directly.
+      if (other.id === conv.orchestratorId) this.enqueue(conversationId, () => this.runPm(conversationId, other.id, true));
+      else this.enqueue(conversationId, () => this.runCatchUp(conversationId, other.id, true));
     }
   }
 }

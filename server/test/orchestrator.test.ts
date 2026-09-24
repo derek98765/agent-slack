@@ -61,6 +61,96 @@ function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
   return { db, a, b, conv, orch, post };
 }
 
+/** Like setup(), plus a PM member set as the channel's orchestrator. `replies` maps agent name → reply text (or a function). */
+function setupPm(replies: Record<string, string | ((prompt: string, n: number) => string)>) {
+  const calls: { agent: string; prompt: string }[] = [];
+  const counts: Record<string, number> = {};
+  const base = setup(async (i) => {
+    calls.push({ agent: i.agent.name, prompt: i.prompt });
+    counts[i.agent.name] = (counts[i.agent.name] ?? 0) + 1;
+    const r = replies[i.agent.name];
+    const text = typeof r === 'function' ? r(i.prompt, counts[i.agent.name]) : (r ?? 'ok');
+    return { text, blocks: [{ type: 'text', text }], sessionId: 's-' + i.agent.id, costUsd: 0, error: null };
+  });
+  const pm = base.db.createAgent({ name: 'PM', workingDir: '/tmp/pm', description: 'Project manager' });
+  base.db.updateAgent(base.b.id, { description: 'Reviewer: reviews plans' });
+  base.db.addMember(base.conv.id, pm.id);
+  base.db.updateConversation(base.conv.id, { orchestratorId: pm.id });
+  return { ...base, pm, calls };
+}
+
+describe('Orchestrator with a PM', () => {
+  it('routes a mention-less message through the PM, runs the assignment, then a quiet follow-up', async () => {
+    const { db, conv, orch, post, calls } = setupPm({
+      PM: (_p, n) => (n === 1 ? '@Reviewer: check the plan' : 'DONE'),
+      Reviewer: 'Looks fine.',
+    });
+    post('please look at the plan');
+    await orch.whenIdle(conv.id);
+    expect(calls.map((c) => c.agent)).toEqual(['PM', 'Reviewer', 'PM']);
+    expect(calls[0].prompt).toContain('- Reviewer: Reviewer: reviews plans');
+    expect(calls[0].prompt).toContain('- Planner:');
+    expect(calls[0].prompt).not.toContain('- PM:');
+    expect(calls[0].prompt).toContain('[Derek]: please look at the plan');
+    expect(calls[1].prompt).toContain('[PM]: @Reviewer: check the plan');
+    expect(calls[2].prompt).toContain('[Reviewer]: Looks fine.');
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.map((m) => [m.sender, m.kind, m.text])).toEqual([
+      ['user', 'chat', 'please look at the plan'],
+      ['agent', 'routing', '@Reviewer: check the plan'],
+      ['agent', 'chat', 'Looks fine.'],
+    ]);
+  });
+
+  it('keeps a preamble, misspelled names and SAY/ASK lines as text; no assignment means no follow-up', async () => {
+    const { db, conv, orch, post, calls } = setupPm({ PM: (_p, n) => (n === 1 ? 'Sure:\n@Reviewer: check it' : 'SAY: all done, nice work') , Reviewer: 'fine' });
+    post('go');
+    await orch.whenIdle(conv.id);
+    expect(calls.map((c) => c.agent)).toEqual(['PM', 'Reviewer', 'PM']);
+    const msgs = db.listMessages(conv.id);
+    expect(msgs[1]).toMatchObject({ kind: 'routing', text: 'Sure:\n@Reviewer: check it' });
+    expect(msgs.at(-1)).toMatchObject({ kind: 'chat', text: 'all done, nice work' });
+
+    const bad = setupPm({ PM: '@Reviewr: check it' });
+    bad.post('go');
+    await bad.orch.whenIdle(bad.conv.id);
+    expect(bad.calls.map((c) => c.agent)).toEqual(['PM']);
+    expect(bad.db.listMessages(bad.conv.id).at(-1)).toMatchObject({ kind: 'chat', text: '@Reviewr: check it' });
+  });
+
+  it('a mention bypasses the PM; mentioning the PM makes it orchestrate', async () => {
+    const { conv, orch, post, calls } = setupPm({ PM: (_p, n) => (n === 1 ? '@Planner: do it' : 'DONE'), Reviewer: 'hi', Planner: 'did it' });
+    post('@Reviewer hi');
+    await orch.whenIdle(conv.id);
+    expect(calls.map((c) => c.agent)).toEqual(['Reviewer']);
+    post('@PM put Planner on this');
+    await orch.whenIdle(conv.id);
+    expect(calls.map((c) => c.agent)).toEqual(['Reviewer', 'PM', 'Planner', 'PM']);
+    expect(calls[1].prompt).toContain('Members you can assign');
+  });
+
+  it('follow-up rounds count against the loop cap; the first round is free', async () => {
+    const { db, conv, orch, post, calls } = setupPm({
+      PM: (_p, n) => (n === 1 ? '@Planner: step one' : '@Reviewer: step two'),
+      Planner: 'one done', Reviewer: 'two done',
+    });
+    db.updateConversation(conv.id, { maxAgentTurns: 1 });
+    post('two steps please');
+    await orch.whenIdle(conv.id);
+    // PM (free) → Planner (free) → PM follow-up (1 chained) → Reviewer refused by the cap.
+    expect(calls.map((c) => c.agent)).toEqual(['PM', 'Planner', 'PM']);
+    expect(db.listMessages(conv.id).at(-1)?.text).toMatch(/agent-to-agent/i);
+  });
+
+  it('without an orchestrator a mention-less message runs nobody', async () => {
+    const { db, conv, orch, post, calls } = setupPm({ PM: '@Reviewer: x' });
+    db.updateConversation(conv.id, { orchestratorId: null });
+    post('anyone?');
+    await orch.whenIdle(conv.id);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('Orchestrator', () => {
   it('runs mentioned agents sequentially; the second sees the first reply; last_seen advances', async () => {
     const prompts: { agent: string; prompt: string }[] = [];

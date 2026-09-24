@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import type { MessageKind } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
@@ -14,6 +15,11 @@ export class TurnBusyError extends Error {
 }
 
 export type RunFn = (input: RunTurnInput) => Promise<RunTurnResult>;
+
+export interface StartTurnOptions {
+  /** Reshape a successful reply before it is stored: change its kind/text, or 'drop' it (nothing shown, session still saved). */
+  finalize?: (result: RunTurnResult) => { kind: MessageKind; text: string } | 'drop';
+}
 
 export interface TurnCoordinatorDeps {
   db: Db;
@@ -78,7 +84,7 @@ export class TurnCoordinator {
   }
 
   /** Starts a turn in the background. `done` resolves once the reply is persisted (null if the turn threw). */
-  startTurn(conversationId: string, agentId: string, prompt: string): { turnId: string; done: Promise<RunTurnResult | null> } {
+  startTurn(conversationId: string, agentId: string, prompt: string, opts: StartTurnOptions = {}): { turnId: string; done: Promise<RunTurnResult | null> } {
     if (this.running.has(conversationId)) throw new TurnBusyError(conversationId);
     const { db, bus } = this.deps;
     const agent = db.getAgent(agentId);
@@ -120,9 +126,14 @@ export class TurnCoordinator {
         // The SDK reports a running total for a resumed session, so the turn's own cost is the delta.
         const turnCost = Math.max(0, result.costUsd - priorTotal);
         if (result.sessionId) db.upsertSession({ conversationId, agentId, claudeSessionId: result.sessionId, costUsd: result.costUsd });
-        if (result.blocks.length || result.text) {
+        const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
+        if (shaped === 'drop') {
+          bus.emit({ type: 'turn.silent', turnId, conversationId });
+        } else if (result.blocks.length || result.text) {
+          const text = shaped ? shaped.text : result.text;
+          const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
           const message = db.insertMessage({
-            conversationId, sender: 'agent', agentId, text: result.text, blocks: result.blocks, costUsd: turnCost,
+            conversationId, sender: 'agent', agentId, kind: shaped?.kind ?? 'chat', text, blocks, costUsd: turnCost,
           });
           bus.emit({ type: 'turn.done', turnId, message });
         }

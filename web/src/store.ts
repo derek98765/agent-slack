@@ -108,7 +108,8 @@ export const useStore = create<State>((set, get) => ({
           const messages = list.some((m) => m.id === e.message.id) ? list : [...list, e.message];
           return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns: rest };
         }
-        case 'turn.error': {
+        case 'turn.error':
+        case 'turn.silent': {
           const { [e.conversationId]: _drop, ...rest } = s.liveTurns;
           return { liveTurns: rest };
         }
