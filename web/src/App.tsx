@@ -9,6 +9,7 @@ import Placeholder from './components/Placeholder.tsx';
 import Rail from './components/Rail.tsx';
 import ProfileModal from './components/ProfileModal.tsx';
 import Sidebar from './components/Sidebar.tsx';
+import TaskPage from './components/TaskPage.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
 import { connectWebSocket, useStore } from './store.ts';
@@ -31,7 +32,7 @@ export default function App() {
       {chat && <Sidebar />}
       {chat && <MessagePane />}
       {chat && detailsOpen && <DetailsPanel />}
-      {view === 'task' && <Placeholder title="Tasks" text="The task board (Backlog, In progress, Review, Done) per workspace arrives in stage 12." />}
+      {view === 'task' && <TaskPage />}
       {view === 'activity' && <Placeholder title="Activity" text="Mentions, PM questions, approvals and task changes will show up here in stage 13." />}
       {panel?.kind === 'new' && <NewAgentModal />}
       {panel?.kind === 'newChannel' && <NewChannelModal />}

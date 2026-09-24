@@ -12,6 +12,7 @@ import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
+import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 
 export interface AppDeps {
@@ -70,11 +71,59 @@ function parseBranch(v: unknown, repoPath: string | null): { error: string } | {
   return { value: b };
 }
 
+type TaskBody = {
+  title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
+  branch?: unknown; conversationId?: unknown; index?: unknown;
+};
+
+/** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
+function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
+  { error: string } | { patch: Partial<TaskFields>; index?: number } {
+  const patch: Partial<TaskFields> = {};
+  if (b.title !== undefined || !partial) {
+    if (typeof b.title !== 'string' || !b.title.trim()) return { error: 'title is required' };
+    patch.title = b.title.trim();
+  }
+  if (b.description !== undefined) {
+    if (typeof b.description !== 'string') return { error: 'description must be a string' };
+    patch.description = b.description;
+  }
+  if (b.status !== undefined) {
+    if (!isTaskStatus(b.status)) return { error: 'status must be backlog, in_progress, review or done' };
+    patch.status = b.status;
+  }
+  if (b.priority !== undefined) {
+    if (!isTaskPriority(b.priority)) return { error: 'priority must be low, medium, high or urgent' };
+    patch.priority = b.priority;
+  }
+  if (b.assignee !== undefined) {
+    const a = b.assignee;
+    if (a !== null && (typeof a !== 'string' || (a !== 'user' && !db.getAgent(a)))) return { error: 'assignee must be "user", an agent id, or null' };
+    patch.assignee = a;
+  }
+  if (b.branch !== undefined) {
+    const branch = parseBranch(b.branch, repoPath);
+    if ('error' in branch) return { error: branch.error };
+    patch.branch = branch.value;
+  }
+  if (b.conversationId !== undefined) {
+    const id = b.conversationId;
+    if (id !== null && (typeof id !== 'string' || !db.getConversation(id))) return { error: 'conversationId must be an existing conversation or null' };
+    patch.conversationId = id;
+  }
+  if (b.index !== undefined) {
+    if (typeof b.index !== 'number' || !Number.isInteger(b.index) || b.index < 0) return { error: 'index must be a whole number from 0' };
+    return { patch, index: b.index };
+  }
+  return { patch };
+}
+
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
 export function createApp({ db, bus, turns, orchestrator, approvals, importDir, profile }: AppDeps): Hono {
   const app = new Hono();
+  const tasks = new TaskStore(db.sql);
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
   app.use('*', async (c, next) => {
@@ -115,6 +164,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     if (id === PM_ID) return c.json({ error: 'the PM agent cannot be deleted; edit it instead' }, 400);
     if (turns.isAgentBusy(id)) return c.json({ error: 'agent has a turn running' }, 409);
     db.deleteAgent(id);
+    for (const task of tasks.unassign(id)) bus.emit({ type: 'task.changed', task });
     return c.body(null, 204);
   });
 
@@ -226,6 +276,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     if (conv.kind !== 'group' && conv.members.length) return c.json({ error: 'delete the agent to remove a direct chat' }, 400);
     if (turns.isBusy(conv.id) || orchestrator.isActive(conv.id)) return c.json({ error: 'agents are still replying' }, 409);
     db.deleteConversation(conv.id);
+    for (const task of tasks.unlinkConversation(conv.id)) bus.emit({ type: 'task.changed', task });
     return c.body(null, 204);
   });
 
@@ -334,6 +385,48 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     if (busy) return c.json({ error: 'agents are still replying in this workspace' }, 409);
     turns.workspaces.removeAllWorktrees(ws);
     db.deleteWorkspace(ws.id);
+    tasks.deleteForWorkspace(ws.id);
+    return c.body(null, 204);
+  });
+
+  // ---- task board (per workspace)
+  app.get('/api/workspaces/:id/tasks', (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    return c.json(tasks.list(ws.id));
+  });
+
+  app.post('/api/workspaces/:id/tasks', async (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, false, db, ws.path);
+    if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    const task = tasks.create(ws.id, {
+      title: parsed.patch.title!, description: parsed.patch.description ?? '', status: parsed.patch.status ?? 'backlog',
+      assignee: parsed.patch.assignee ?? null, priority: parsed.patch.priority ?? 'medium', branch: parsed.patch.branch ?? null,
+      conversationId: parsed.patch.conversationId ?? null,
+    }, parsed.index);
+    bus.emit({ type: 'task.changed', task });
+    return c.json(task, 201);
+  });
+
+  /** Edits fields; `status` + `index` moves the card (index counts the target column without this card). */
+  app.put('/api/tasks/:id', async (c) => {
+    const cur = tasks.get(c.req.param('id'));
+    const ws = cur && db.getWorkspace(cur.workspaceId);
+    if (!cur || !ws) return c.json({ error: 'not found' }, 404);
+    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, true, db, ws.path);
+    if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    const task = tasks.update(cur.id, parsed.patch, parsed.index)!;
+    bus.emit({ type: 'task.changed', task });
+    return c.json(task);
+  });
+
+  app.delete('/api/tasks/:id', (c) => {
+    const task = tasks.get(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    tasks.delete(task.id);
+    bus.emit({ type: 'task.deleted', taskId: task.id, workspaceId: task.workspaceId });
     return c.body(null, 204);
   });
 

@@ -133,6 +133,52 @@ export const AVATAR_TEMPLATES: ReadonlyArray<{ id: string; emoji: string; color:
 
 export interface SearchHit { message: Message; conversationTitle: string }
 
+export type TaskStatus = 'backlog' | 'in_progress' | 'review' | 'done';
+export const TASK_STATUSES: ReadonlyArray<{ id: TaskStatus; label: string }> = [
+  { id: 'backlog', label: 'Backlog' },
+  { id: 'in_progress', label: 'In progress' },
+  { id: 'review', label: 'Review' },
+  { id: 'done', label: 'Done' },
+];
+
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+export const TASK_PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }> = [
+  { id: 'urgent', label: 'Urgent' },
+  { id: 'high', label: 'High' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'low', label: 'Low' },
+];
+
+/** A card on a workspace's board. `branch` null means work starts from main on a fresh branch. */
+export interface Task {
+  id: string;
+  workspaceId: string;
+  title: string;
+  description: string; // markdown
+  status: TaskStatus;
+  assignee: string | null; // 'user' or an agent id
+  priority: TaskPriority;
+  branch: string | null;
+  conversationId: string | null;
+  position: number; // order within its column, ascending
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A position that sorts between two neighbours (either may be missing at the ends of a column). */
+export function positionBetween(before: number | undefined, after: number | undefined): number {
+  if (before === undefined && after === undefined) return 1;
+  if (before === undefined) return after! - 1;
+  if (after === undefined) return before + 1;
+  return (before + after) / 2;
+}
+
+/** The position for dropping a task at `index` in a column's tasks sorted by position (the moving task left out). */
+export function positionAt(column: ReadonlyArray<{ position: number }>, index: number): number {
+  const i = Math.max(0, Math.min(index, column.length));
+  return positionBetween(column[i - 1]?.position, column[i]?.position);
+}
+
 // A tool call waiting for (or answered by) the user. 'always' also saved a rule into the agent's alwaysAllow.
 export type ApprovalStatus = 'pending' | 'allowed' | 'always' | 'denied';
 
@@ -159,4 +205,6 @@ export type ServerEvent =
   | { type: 'conversation.cleared'; conversationId: string }
   | { type: 'approval.requested'; approval: Approval }
   | { type: 'approval.resolved'; approval: Approval }
-  | { type: 'profile.changed'; profile: UserProfile };
+  | { type: 'profile.changed'; profile: UserProfile }
+  | { type: 'task.changed'; task: Task }
+  | { type: 'task.deleted'; taskId: string; workspaceId: string };

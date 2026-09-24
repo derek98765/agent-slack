@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Approval, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, UserProfile, WorkspaceInfo } from 'shared';
 import { api, type Decision, type LimitsBody } from './api.ts';
+import { useTasks } from './tasks.ts';
 
 export interface LiveTurn {
   turnId: string;
@@ -14,7 +15,7 @@ export type Panel =
   | { kind: 'new' } | { kind: 'newChannel' } | { kind: 'import' } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | null;
 
-/** The left rail: Chat is the messaging UI; Task and Activity are placeholders until their stages. */
+/** The left rail: Chat is the messaging UI, Task the workspace's board; Activity is a placeholder until stage 13. */
 export type View = 'chat' | 'task' | 'activity';
 
 interface State {
@@ -352,8 +353,14 @@ export function connectWebSocket(): () => void {
       const s = useStore.getState();
       s.resetLive();
       if (s.activeId) void s.select(s.activeId);
+      const t = useTasks.getState();
+      if (t.workspaceId) void t.load(t.workspaceId);
     };
-    ws.onmessage = (ev) => useStore.getState().handle(JSON.parse(ev.data) as ServerEvent);
+    ws.onmessage = (ev) => {
+      const e = JSON.parse(ev.data) as ServerEvent;
+      useStore.getState().handle(e);
+      useTasks.getState().handle(e);
+    };
     ws.onclose = () => { if (!closed) setTimeout(open, 1000); };
   };
   open();

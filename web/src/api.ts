@@ -1,4 +1,4 @@
-import type { Agent, Approval, ConversationWithMembers, Message, RunTarget, SearchHit, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { Agent, Approval, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -15,6 +15,10 @@ export interface WorkspaceList { workspaces: WorkspaceInfo[]; selectedId: string
 export interface DirListing {
   path: string; parent: string | null; exists: boolean; isGit: boolean; branch: string | null; defaultBranch: string | null;
   dirs: { name: string; path: string; isGit: boolean }[];
+}
+export interface TaskBody {
+  title?: string; description?: string; status?: TaskStatus; assignee?: string | null; priority?: TaskPriority;
+  branch?: string | null; conversationId?: string | null; index?: number;
 }
 export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
 
@@ -51,6 +55,10 @@ export const api = {
   profile: () => fetch('/api/profile').then((r) => json<UserProfile>(r)),
   updateProfile: (b: { displayName?: string; avatar?: string }) => post('/api/profile', 'PUT', b).then((r) => json<UserProfile>(r)),
   uploadAvatar: (dataUrl: string) => post('/api/profile/avatar', 'PUT', { dataUrl }).then((r) => json<UserProfile>(r)),
+  tasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/tasks`).then((r) => json<Task[]>(r)),
+  createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),
+  updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => json<Task>(r)),
+  deleteTask: (id: string) => post(`/api/tasks/${id}`, 'DELETE').then(noBody),
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string) => post(`/api/conversations/${id}/messages`, 'POST', { text }).then((r) => json<{ message: Message }>(r)),

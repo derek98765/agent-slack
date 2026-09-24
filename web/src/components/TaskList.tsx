@@ -1,0 +1,44 @@
+import { TASK_STATUSES } from 'shared';
+import { useStore } from '../store.ts';
+import { columnOf, formatWhen, useTasks } from '../tasks.ts';
+import { AssigneeFace, assigneeName, PriorityBadge } from './TaskBits.tsx';
+
+/** The same tasks as the board, as rows grouped by status in board order. Branch and Updated drop out when narrow. */
+export default function TaskList() {
+  const { tasks, agents, open, setOpen } = useTasks();
+  const userName = useStore((s) => s.profile.displayName);
+  return (
+    <div className="task-list" role="table" aria-label="Tasks">
+      <div className="task-grid task-list-head" role="row">
+        <span role="columnheader">Title</span><span role="columnheader">Priority</span><span role="columnheader">Assignee</span>
+        <span role="columnheader" className="opt">Branch</span><span role="columnheader" className="opt">Updated</span>
+      </div>
+      {TASK_STATUSES.map((col) => {
+        const rows = columnOf(tasks, col.id);
+        return (
+          <div key={col.id} role="rowgroup">
+            <div className="task-group-row" role="row">
+              <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
+              <span className="font-normal" style={{ color: 'var(--ink-muted)' }}>{rows.length}</span>
+              <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task">+</button>
+            </div>
+            {rows.map((t) => (
+              <div key={t.id} role="row" className={`task-grid task-row ${open?.mode === 'edit' && open.id === t.id ? 'active' : ''}`} tabIndex={0}
+                onClick={() => setOpen({ mode: 'edit', id: t.id })}
+                onKeyDown={(e) => { if (e.key === 'Enter') setOpen({ mode: 'edit', id: t.id }); }}>
+                <span role="cell" className="font-bold truncate">{t.title}</span>
+                <span role="cell"><PriorityBadge priority={t.priority} /></span>
+                <span role="cell" className="flex items-center gap-2 min-w-0">
+                  <AssigneeFace assignee={t.assignee} agents={agents} size={20} />
+                  <span className="truncate">{assigneeName(t.assignee, agents, userName)}</span>
+                </span>
+                <span role="cell" className="opt truncate">{t.branch ? <span className="branch-chip">{t.branch}</span> : <span style={{ color: 'var(--ink-muted)' }}>from main</span>}</span>
+                <span role="cell" className="opt" style={{ color: 'var(--ink-muted)' }}>{formatWhen(t.updatedAt)}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
