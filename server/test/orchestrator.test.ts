@@ -10,7 +10,7 @@ import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import type { Agent, Message } from 'shared';
 
 const mk = (name: string, id = name): Agent => ({
-  id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', persona: '', model: null, workingDir: '/tmp', isolation: 'dir',
+  id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description: '', persona: '', model: null, workingDir: '/tmp', isolation: 'dir',
   repoPath: null, branch: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
 });
 
@@ -27,7 +27,7 @@ describe('parseMentions', () => {
 describe('buildCatchUp', () => {
   const me = mk('Reviewer', 'r'); const other = mk('Planner', 'p');
   const msg = (id: string, sender: Message['sender'], agentId: string | null, text: string): Message =>
-    ({ id, conversationId: 'g', sender, agentId, text, blocks: [], costUsd: null, createdAt: '' });
+    ({ id, conversationId: 'g', sender, agentId, kind: 'chat', text, blocks: [], costUsd: null, createdAt: '' });
   const all = [msg('m1', 'user', null, 'hi all'), msg('m2', 'agent', 'p', 'plan A'), msg('m3', 'system', null, 'restart'), msg('m4', 'agent', 'r', 'my own'), msg('m5', 'user', null, '@Reviewer thoughts?')];
   it('includes only unseen non-system messages from others, prefixed with names', () => {
     const { bundle, upTo } = buildCatchUp(all, me, [me, other], null, 'Derek', false, 'launch');

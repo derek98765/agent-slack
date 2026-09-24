@@ -11,6 +11,7 @@ import { createApp } from '../src/app.ts';
 import { isLocalOrigin } from '../src/origin.ts';
 import { readMemory } from '../src/memory.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
+import { ensurePm } from '../src/seed.ts';
 import { tempRepo } from './helpers.ts';
 import type { ServerEvent } from 'shared';
 
@@ -409,6 +410,36 @@ describe('REST', () => {
     expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(204);
     expect(existsSync(agent.workingDir)).toBe(false);
     expect(db.getAgent(agent.id)).toBeNull();
+  });
+
+  it('channels take an orchestrator at creation and via PUT; it must be a member', async () => {
+    const { call, db, agent: a } = setup();
+    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const c = db.createAgent({ name: 'C', workingDir: '/tmp/c' });
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: c.id })).status).toBe(400);
+    const res = await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: a.id });
+    expect(res.status).toBe(201);
+    const conv = await res.json();
+    expect(conv.orchestratorId).toBe(a.id);
+    expect((await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: c.id })).status).toBe(400);
+    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: b.id })).json()).orchestratorId).toBe(b.id);
+    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: null })).json()).orchestratorId).toBeNull();
+    const none = await call('POST', '/api/conversations', { title: 'y', memberIds: [a.id, b.id] });
+    expect((await none.json()).orchestratorId).toBeNull();
+  });
+
+  it('the PM always exists, carries a description, and cannot be deleted', async () => {
+    const { call, db, dataDir } = setup();
+    const pm = ensurePm(db, dataDir);
+    expect(pm).toMatchObject({ id: 'pm', name: 'PM', model: 'haiku' });
+    expect(pm.description).toMatch(/project manager/i);
+    expect(pm.disallowedTools).toContain('Bash');
+    expect(ensurePm(db, dataDir).id).toBe('pm');
+    expect(db.listAgents().filter((x) => x.id === 'pm')).toHaveLength(1);
+    expect((await call('DELETE', '/api/agents/pm')).status).toBe(400);
+    expect(db.getAgent('pm')).not.toBeNull();
+    const edited = await call('PUT', '/api/agents/pm', { description: '  Routes   work  ', persona: 'terse' });
+    expect(await edited.json()).toMatchObject({ description: 'Routes work', persona: 'terse' });
   });
 
   it('a direct chat whose AGENT.md disappeared can be deleted', async () => {

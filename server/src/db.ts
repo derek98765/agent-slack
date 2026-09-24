@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationWithMembers,
-  Message, MessageBlock, Sender,
+  Message, MessageBlock, MessageKind, Sender,
 } from 'shared';
 import { AgentStore, migrateAgentsTable, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 
@@ -16,10 +16,17 @@ export interface NewMessage {
   conversationId: string;
   sender: Sender;
   agentId?: string | null;
+  kind?: MessageKind;
   text: string;
   blocks?: MessageBlock[];
   costUsd?: number | null;
 }
+
+/** Additive schema changes for databases created before the column existed. */
+const COLUMNS: { table: string; column: string; ddl: string }[] = [
+  { table: 'messages', column: 'kind', ddl: "TEXT NOT NULL DEFAULT 'chat'" },
+  { table: 'conversations', column: 'orchestrator_id', ddl: 'TEXT' },
+];
 
 // Agents are not here: they are files (see agents.ts). Everything that is history or wiring stays in SQLite.
 const SCHEMA = `
@@ -60,10 +67,10 @@ const now = () => new Date().toISOString();
 
 type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
-  max_cost_usd: number | null; created_at: string;
+  max_cost_usd: number | null; orchestrator_id: string | null; created_at: string;
 };
 type MessageRow = {
-  id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null;
+  id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
   text: string; blocks: string; cost_usd: number | null; created_at: string;
 };
 type SessionRow = {
@@ -77,10 +84,10 @@ type ApprovalRow = {
 
 const conversationFromRow = (r: ConversationRow): Conversation => ({
   id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
-  maxCostUsd: r.max_cost_usd, createdAt: r.created_at,
+  maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, createdAt: r.created_at,
 });
 const messageFromRow = (r: MessageRow): Message => ({
-  id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id,
+  id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
   text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at,
 });
 const sessionFromRow = (r: SessionRow): AgentSession => ({
@@ -97,6 +104,10 @@ export class Db {
   constructor(readonly sql: Database.Database, readonly agents: AgentStore) {
     sql.pragma('journal_mode = WAL');
     sql.exec(SCHEMA);
+    for (const c of COLUMNS) {
+      const have = (sql.prepare(`PRAGMA table_info(${c.table})`).all() as { name: string }[]).some((col) => col.name === c.column);
+      if (!have) sql.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.ddl}`);
+    }
   }
 
   close() { this.sql.close(); }
@@ -130,6 +141,7 @@ export class Db {
       this.sql.prepare('DELETE FROM conversation_members WHERE agent_id = ?').run(id);
       this.sql.prepare('DELETE FROM agent_sessions WHERE agent_id = ?').run(id);
       this.sql.prepare('DELETE FROM approvals WHERE agent_id = ?').run(id);
+      this.sql.prepare('UPDATE conversations SET orchestrator_id = NULL WHERE orchestrator_id = ?').run(id);
     });
     tx();
     this.agents.delete(id);
@@ -166,11 +178,12 @@ export class Db {
     return (this.sql.prepare('SELECT * FROM conversations ORDER BY created_at').all() as ConversationRow[])
       .map((r) => ({ ...conversationFromRow(r), members: this.members(r.id) }));
   }
-  updateConversation(id: string, patch: { maxAgentTurns?: number; maxCostUsd?: number | null }): Conversation | null {
+  updateConversation(id: string, patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null }): Conversation | null {
     const cur = this.getConversation(id);
     if (!cur) return null;
-    this.sql.prepare('UPDATE conversations SET max_agent_turns = ?, max_cost_usd = ? WHERE id = ?').run(
-      patch.maxAgentTurns ?? cur.maxAgentTurns, patch.maxCostUsd === undefined ? cur.maxCostUsd : patch.maxCostUsd, id,
+    this.sql.prepare('UPDATE conversations SET max_agent_turns = ?, max_cost_usd = ?, orchestrator_id = ? WHERE id = ?').run(
+      patch.maxAgentTurns ?? cur.maxAgentTurns, patch.maxCostUsd === undefined ? cur.maxCostUsd : patch.maxCostUsd,
+      patch.orchestratorId === undefined ? cur.orchestratorId : patch.orchestratorId, id,
     );
     return conversationFromRow(this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow);
   }
@@ -184,11 +197,14 @@ export class Db {
     const id = randomUUID();
     const seq = (this.sql.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM messages').get() as { n: number }).n;
     const blocks = input.blocks ?? [{ type: 'text', text: input.text }];
-    this.sql.prepare(`INSERT INTO messages (id, conversation_id, seq, sender, agent_id, text, blocks, cost_usd, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, input.conversationId, seq, input.sender, input.agentId ?? null, input.text,
+    this.sql.prepare(`INSERT INTO messages (id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, input.conversationId, seq, input.sender, input.agentId ?? null, input.kind ?? 'chat', input.text,
         JSON.stringify(blocks), input.costUsd ?? null, now());
     return messageFromRow(this.sql.prepare('SELECT * FROM messages WHERE id = ?').get(id) as MessageRow);
+  }
+  deleteMessage(id: string): void {
+    this.sql.prepare('DELETE FROM messages WHERE id = ?').run(id);
   }
   listMessages(conversationId: string): Message[] {
     return (this.sql.prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY seq').all(conversationId) as MessageRow[])

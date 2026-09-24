@@ -7,6 +7,7 @@ export interface Agent {
   name: string;
   slug: string;
   avatar: string; // emoji or short text
+  description: string; // one line on what this agent is for; the orchestrator routes by it
   persona: string; // system prompt append
   model: string | null; // null = SDK default
   workingDir: string; // cwd for 'dir' isolation; the worktree path for 'worktree'
@@ -29,6 +30,7 @@ export interface Conversation {
   title: string;
   maxAgentTurns: number;
   maxCostUsd: number | null;
+  orchestratorId: string | null; // a member that routes mention-less messages (groups only)
   createdAt: string;
 }
 
@@ -43,11 +45,15 @@ export type MessageBlock =
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean };
 
+// 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
+export type MessageKind = 'chat' | 'routing';
+
 export interface Message {
   id: string;
   conversationId: string;
   sender: Sender;
   agentId: string | null;
+  kind: MessageKind;
   text: string; // final visible text (markdown)
   blocks: MessageBlock[]; // full ordered trace
   costUsd: number | null;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { openDb, type Db } from '../src/db.ts';
+import { Db, openDb } from '../src/db.ts';
 
 let db: Db;
 beforeEach(() => {
@@ -43,6 +43,40 @@ describe('agents', () => {
     expect(db.listMessages(direct.id)).toEqual([]);
     expect(db.getSession(direct.id, a.id)).toBeNull();
     expect(db.getConversation(group.id)?.members.map((m) => m.id)).toEqual([b.id]);
+  });
+});
+
+describe('stage 7 columns', () => {
+  it('stores message kind, deletes a message, and keeps an orchestrator per conversation', () => {
+    const a = db.createAgent({ name: 'PM', workingDir: '/tmp/a' });
+    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const c = db.createConversation({ kind: 'group', title: 'G' });
+    db.addMember(c.id, a.id); db.addMember(c.id, b.id);
+    expect(c.orchestratorId).toBeNull();
+    const m = db.insertMessage({ conversationId: c.id, sender: 'agent', agentId: a.id, kind: 'routing', text: '@QA: test it' });
+    expect(db.listMessages(c.id)[0]).toMatchObject({ kind: 'routing', text: '@QA: test it' });
+    expect(db.insertMessage({ conversationId: c.id, sender: 'user', text: 'hi' }).kind).toBe('chat');
+    db.deleteMessage(m.id);
+    expect(db.listMessages(c.id).map((x) => x.text)).toEqual(['hi']);
+    expect(db.updateConversation(c.id, { orchestratorId: a.id })?.orchestratorId).toBe(a.id);
+    expect(db.updateConversation(c.id, { maxAgentTurns: 2 })?.orchestratorId).toBe(a.id);
+    db.deleteAgent(a.id);
+    expect(db.getConversation(c.id)?.orchestratorId).toBeNull();
+  });
+
+  it('adds the new columns to a database created before they existed', () => {
+    const old = openDb(':memory:');
+    old.sql.exec('DROP TABLE messages; DROP TABLE conversations;');
+    old.sql.exec(`CREATE TABLE conversations (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
+      max_agent_turns INTEGER NOT NULL DEFAULT 4, max_cost_usd REAL, created_at TEXT NOT NULL);
+      CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, sender TEXT NOT NULL,
+      agent_id TEXT, text TEXT NOT NULL, blocks TEXT NOT NULL, cost_usd REAL, created_at TEXT NOT NULL);
+      INSERT INTO conversations (id, kind, title, created_at) VALUES ('c1', 'group', 'old', 'x');
+      INSERT INTO messages VALUES ('m1', 'c1', 1, 'user', NULL, 'legacy', '[]', NULL, 'x');`);
+    const upgraded = new Db(old.sql, old.agents);
+    expect(upgraded.getConversation('c1')).toMatchObject({ orchestratorId: null });
+    expect(upgraded.listMessages('c1')[0]).toMatchObject({ kind: 'chat', text: 'legacy' });
+    expect(upgraded.insertMessage({ conversationId: 'c1', sender: 'user', kind: 'routing', text: 'r' }).kind).toBe('routing');
   });
 });
 

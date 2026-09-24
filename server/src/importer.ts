@@ -55,7 +55,7 @@ export function importAgents(db: Db, dir: string, files: string[], workingDir: s
     const p = resolve(root, file);
     if (!p.startsWith(root + sep) || !p.endsWith('.md')) throw new ImportError(`not an agent file in the import folder: ${file}`);
     if (!existsSync(p)) { skipped.push(file); continue; }
-    const { description: _d, ...fields } = mapSubagent(readFileSync(p, 'utf8'), basename(file, '.md'));
+    const fields = mapSubagent(readFileSync(p, 'utf8'), basename(file, '.md'));
     if (db.listAgents().some((a) => sameName(a.name, fields.name))) { skipped.push(file); continue; }
     const agent = db.createAgent({ ...fields, workingDir });
     const conv = db.createConversation({ kind: 'direct', title: agent.name });

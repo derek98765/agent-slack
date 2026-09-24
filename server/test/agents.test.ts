@@ -12,7 +12,7 @@ const dir = () => mkdtempSync(join(tmpdir(), 'agents-'));
 describe('AGENT.md format', () => {
   it('round-trips every field, including a persona with --- lines and null model/budget', () => {
     const a: Agent = {
-      id: 'abc', name: 'Code Reviewer', slug: 'code-reviewer', avatar: '🔍', persona: 'Be strict.\n\n---\n\nAlso be kind: "quotes" and #hashes.',
+      id: 'abc', name: 'Code Reviewer', slug: 'code-reviewer', avatar: '🔍', description: '', persona: 'Be strict.\n\n---\n\nAlso be kind: "quotes" and #hashes.',
       model: null, workingDir: '/tmp/w', isolation: 'worktree', repoPath: '/tmp/repo', branch: 'agent/code-reviewer',
       disallowedTools: ['WebSearch'], askPatterns: ['Bash(rm *)'], alwaysAllow: ['Bash(git push:*)'], maxBudgetUsd: null,
       createdAt: '2026-09-25T00:00:00.000Z', updatedAt: '2026-09-25T01:00:00.000Z',
@@ -21,11 +21,14 @@ describe('AGENT.md format', () => {
     expect(text.startsWith('---\nname: Code Reviewer\n')).toBe(true);
     expect(parseAgentFile('abc', text)).toEqual(a);
     expect(parseAgentFile('abc', serializeAgent({ ...a, persona: '', maxBudgetUsd: 2.5, model: 'opus' }))).toMatchObject({ persona: '', maxBudgetUsd: 2.5, model: 'opus' });
+    const described = serializeAgent({ ...a, description: 'QA: tests features, finds bugs' });
+    expect(described).toContain('description: "QA: tests features, finds bugs"');
+    expect(parseAgentFile('abc', described).description).toBe('QA: tests features, finds bugs');
   });
 
   it('fills defaults for a minimal hand-written file and rejects a broken one', () => {
     const a = parseAgentFile('x', '---\nname: Min\nworkingDir: /tmp/m\n---\nhello\n');
-    expect(a).toMatchObject({ name: 'Min', slug: 'min', avatar: '🤖', persona: 'hello', model: null, isolation: 'dir', askPatterns: ['Bash(rm *)', 'Bash(git push *)'], disallowedTools: [], alwaysAllow: [], maxBudgetUsd: null });
+    expect(a).toMatchObject({ name: 'Min', slug: 'min', avatar: '🤖', description: '', persona: 'hello', model: null, isolation: 'dir', askPatterns: ['Bash(rm *)', 'Bash(git push *)'], disallowedTools: [], alwaysAllow: [], maxBudgetUsd: null });
     expect(a.createdAt).toBe(a.updatedAt);
     expect(parseAgentFile('x', '---\nname: Comma\nworkingDir: /tmp\ndisallowedTools: WebSearch, WebFetch\n---\n').disallowedTools).toEqual(['WebSearch', 'WebFetch']);
     expect(() => parseAgentFile('x', 'no frontmatter')).toThrow(/frontmatter/);
@@ -84,7 +87,7 @@ describe('migrateAgentsTable', () => {
     const sql = new Database(':memory:');
     legacy(sql);
     const store = new AgentStore(dir());
-    store.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', persona: '', model: null, workingDir: '/x', isolation: 'dir', repoPath: null, branch: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
+    store.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', model: null, workingDir: '/x', isolation: 'dir', repoPath: null, branch: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
     expect(migrateAgentsTable(sql, store)).toBe(1);
     expect(store.get('id1')).toMatchObject({ name: 'Old One', persona: 'was here', maxBudgetUsd: 1.5, askPatterns: ['Bash(rm *)'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' });
     expect(store.get('id2')?.name).toBe('Already');

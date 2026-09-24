@@ -3,7 +3,7 @@ import { useStore } from '../src/store.ts';
 import type { Message } from 'shared';
 
 const msg = (id: string, conversationId = 'c1'): Message => ({
-  id, conversationId, sender: 'agent', agentId: 'a1', text: id, blocks: [{ type: 'text', text: id }], costUsd: null, createdAt: '',
+  id, conversationId, sender: 'agent', agentId: 'a1', kind: 'chat', text: id, blocks: [{ type: 'text', text: id }], costUsd: null, createdAt: '',
 });
 
 describe('store events', () => {
@@ -43,7 +43,7 @@ describe('store events', () => {
       return new Response('[]', { headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
     useStore.setState({ searchQuery: 'x', searchHits: [] });
-    await useStore.getState().jumpTo({ conversationTitle: 'Bot', message: { id: 'm9', conversationId: 'c9', sender: 'user', agentId: null, text: 'x', blocks: [], costUsd: null, createdAt: '' } });
+    await useStore.getState().jumpTo({ conversationTitle: 'Bot', message: { id: 'm9', conversationId: 'c9', sender: 'user', agentId: null, kind: 'chat', text: 'x', blocks: [], costUsd: null, createdAt: '' } });
     expect(useStore.getState().activeId).toBe('c9');
     expect(useStore.getState().highlightId).toBe('m9');
     expect(useStore.getState().searchQuery).toBe('');

@@ -9,6 +9,7 @@ import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates } from './importer.ts';
+import { PM_ID } from './seed.ts';
 import { addWorktree, isGitRepo, removeWorktree } from './worktrees.ts';
 
 export interface AppDeps {
@@ -24,7 +25,7 @@ export interface AppDeps {
 }
 
 type AgentBody = {
-  name?: unknown; avatar?: unknown; persona?: unknown; model?: unknown; workingDir?: unknown;
+  name?: unknown; avatar?: unknown; description?: unknown; persona?: unknown; model?: unknown; workingDir?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
   isolation?: unknown; repoPath?: unknown; branch?: unknown;
 };
@@ -56,6 +57,7 @@ function parseAgentBody(b: AgentBody, partial: boolean): { error: string } | { p
     patch.workingDir = b.workingDir;
   }
   if (b.avatar !== undefined) patch.avatar = String(b.avatar).trim() || '🤖';
+  if (b.description !== undefined) patch.description = String(b.description).replace(/\s+/g, ' ').trim();
   if (b.persona !== undefined) patch.persona = String(b.persona);
   if (b.model !== undefined) patch.model = b.model ? String(b.model) : null;
   if (b.askPatterns !== undefined) { const l = strList(b.askPatterns); if (!l) return { error: 'askPatterns must be a string array' }; patch.askPatterns = l; }
@@ -136,6 +138,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const id = c.req.param('id');
     const agent = db.getAgent(id);
     if (!agent) return c.json({ error: 'not found' }, 404);
+    if (id === PM_ID) return c.json({ error: 'the PM agent cannot be deleted; edit it instead' }, 400);
     if (turns.isAgentBusy(id)) return c.json({ error: 'agent has a turn running' }, 409);
     if (agent.isolation === 'worktree' && agent.repoPath) {
       // Best effort: a moved or deleted repo must not make the agent undeletable.
@@ -178,22 +181,31 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.get('/api/conversations', (c) => c.json(db.listConversations()));
 
   app.post('/api/conversations', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; orchestratorId?: unknown };
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title) return c.json({ error: 'title is required' }, 400);
     const ids = Array.isArray(body.memberIds) ? [...new Set(body.memberIds.filter((x): x is string => typeof x === 'string'))] : [];
     if (ids.length < 2) return c.json({ error: 'a channel needs at least 2 agents' }, 400);
     if (ids.some((id) => !db.getAgent(id))) return c.json({ error: 'unknown agent id' }, 400);
+    const orchestratorId = body.orchestratorId == null ? null : body.orchestratorId;
+    if (orchestratorId !== null && (typeof orchestratorId !== 'string' || !ids.includes(orchestratorId))) return c.json({ error: 'orchestratorId must be one of the members' }, 400);
     const conv = db.createConversation({ kind: 'group', title });
     for (const id of ids) db.addMember(conv.id, id);
+    if (orchestratorId) db.updateConversation(conv.id, { orchestratorId });
     return c.json(db.getConversation(conv.id), 201);
   });
 
   app.put('/api/conversations/:id', async (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { maxAgentTurns?: unknown; maxCostUsd?: unknown };
-    const patch: { maxAgentTurns?: number; maxCostUsd?: number | null } = {};
+    const body = (await c.req.json().catch(() => ({}))) as { maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown };
+    const patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null } = {};
+    if (body.orchestratorId !== undefined) {
+      const o = body.orchestratorId;
+      if (o !== null && (typeof o !== 'string' || !conv.members.some((m) => m.id === o))) return c.json({ error: 'orchestratorId must be a member or null' }, 400);
+      if (o !== null && conv.kind !== 'group') return c.json({ error: 'only channels have an orchestrator' }, 400);
+      patch.orchestratorId = o;
+    }
     if (body.maxAgentTurns !== undefined) {
       const n = body.maxAgentTurns;
       if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 100) return c.json({ error: 'maxAgentTurns must be a whole number from 0 to 100' }, 400);

@@ -46,6 +46,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     name: f.name.trim(),
     slug: slugify(f.name),
     avatar: optStr(f.avatar) ?? '🤖',
+    description: optStr(f.description) ?? '',
     persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
     model: optStr(f.model),
     workingDir: f.workingDir,
@@ -63,7 +64,7 @@ export function parseAgentFile(id: string, text: string): Agent {
 
 export function serializeAgent(a: Agent): string {
   const front = {
-    name: a.name, avatar: a.avatar, model: a.model, workingDir: a.workingDir, isolation: a.isolation,
+    name: a.name, description: a.description, avatar: a.avatar, model: a.model, workingDir: a.workingDir, isolation: a.isolation,
     repoPath: a.repoPath, branch: a.branch, askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
@@ -81,7 +82,7 @@ export class AgentStore {
     const ts = now();
     const agent: Agent = {
       id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '🤖',
-      persona: input.persona ?? '', model: input.model ?? null, workingDir: input.workingDir,
+      description: input.description ?? '', persona: input.persona ?? '', model: input.model ?? null, workingDir: input.workingDir,
       isolation: input.isolation ?? 'dir', repoPath: input.repoPath ?? null, branch: input.branch ?? null,
       disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
@@ -145,7 +146,7 @@ export function migrateAgentsTable(sql: Database.Database, store: AgentStore): n
   for (const r of sql.prepare('SELECT * FROM agents').all() as Row[]) {
     if (existsSync(store.path(r.id))) continue;
     store.put({
-      id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, persona: r.persona, model: r.model,
+      id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, description: '', persona: r.persona, model: r.model,
       workingDir: r.working_dir, isolation: r.isolation, repoPath: r.repo_path, branch: r.branch,
       disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
       alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd, createdAt: r.created_at, updatedAt: r.updated_at,

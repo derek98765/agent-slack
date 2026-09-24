@@ -8,7 +8,7 @@ import { openDb } from './db.ts';
 import { EventBus } from './events.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { ApprovalBroker } from './permissions.ts';
-import { ensureSeed } from './seed.ts';
+import { ensurePm, ensureSeed } from './seed.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
 
@@ -20,6 +20,7 @@ const db = openDb(join(DATA_DIR, 'app.db'), join(DATA_DIR, 'agents'));
 const migrated = db.migrateLegacyAgents();
 if (migrated) console.log(`moved ${migrated} agent(s) from the database into ${join(DATA_DIR, 'agents')}`);
 ensureSeed(db, DATA_DIR);
+ensurePm(db, DATA_DIR);
 const bus = new EventBus();
 const approvals = new ApprovalBroker({ db, bus });
 approvals.denyStale();

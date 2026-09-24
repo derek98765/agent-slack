@@ -57,7 +57,7 @@ describe('listCandidates / importAgents', () => {
     const r = importAgents(db, dir, ['audit-reporter.md', 'planner.md', 'missing.md'], '/tmp/work');
     expect(r.created.map((a) => a.name)).toEqual(['audit-reporter']);
     expect(r.skipped).toEqual(['planner.md', 'missing.md']);
-    expect(r.created[0]).toMatchObject({ workingDir: '/tmp/work', model: 'claude-sonnet-4-6', isolation: 'dir' });
+    expect(r.created[0]).toMatchObject({ workingDir: '/tmp/work', model: 'claude-sonnet-4-6', isolation: 'dir', description: 'Professional UX/UI audit agent. Runs a full audit and deploys the report.' });
     expect(db.listConversations().map((c) => c.title)).toEqual(['audit-reporter']);
     expect(listCandidates(dir, db.listAgents()).every((c) => c.imported)).toBe(true);
     expect(listCandidates('/nonexistent/dir', [])).toEqual([]);
