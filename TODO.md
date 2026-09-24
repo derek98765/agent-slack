@@ -2,6 +2,14 @@
 
 Build progress for Agent Chat. Stages 1–8 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
+## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
+
+- [ ] Stage 9: left rail (Chat / Task / Activity), workspaces = local folders, one worktree per branch shared by agents, agents never on main, folder browser, DM folder follows the selected workspace with an override.
+- [ ] Stage 10: thinking / typing bubbles under the last message with stacked avatars, replies revealed live one paragraph per bubble (markdown-aware, one stored message).
+- [ ] Stage 11: agent settings (language, reply length, tone), image avatars with colored placeholders, agent form redesign.
+- [ ] Stage 12: task board per workspace (Backlog / In progress / Review / Done; kanban + list toggle; title, description, assignee, priority, optional branch).
+- [ ] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges, display name setting.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
