@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationWithMembers,
-  Message, MessageBlock, MessageKind, Sender,
+  Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
 } from 'shared';
 import { AgentStore, migrateAgentsTable, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 
@@ -26,7 +26,13 @@ export interface NewMessage {
 const COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: 'messages', column: 'kind', ddl: "TEXT NOT NULL DEFAULT 'chat'" },
   { table: 'conversations', column: 'orchestrator_id', ddl: 'TEXT' },
+  { table: 'conversations', column: 'workspace_id', ddl: 'TEXT' },
+  { table: 'conversations', column: 'branch', ddl: 'TEXT' },
+  { table: 'conversations', column: 'cwd_override', ddl: 'TEXT' },
 ];
+
+/** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. */
+export type SettingKey = 'selected_workspace_id' | 'display_name';
 
 // Agents are not here: they are files (see agents.ts). Everything that is history or wiring stays in SQLite.
 const SCHEMA = `
@@ -39,10 +45,18 @@ CREATE TABLE IF NOT EXISTS conversation_members (
   PRIMARY KEY (conversation_id, agent_id)
 );
 CREATE TABLE IF NOT EXISTS agent_sessions (
-  conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL, claude_session_id TEXT,
+  conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL, workspace_id TEXT NOT NULL DEFAULT '', claude_session_id TEXT,
   last_seen_message_id TEXT, cost_usd REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
-  PRIMARY KEY (conversation_id, agent_id)
+  PRIMARY KEY (conversation_id, agent_id, workspace_id)
 );
+CREATE TABLE IF NOT EXISTS workspaces (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, color TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS worktrees (
+  workspace_id TEXT NOT NULL, branch TEXT NOT NULL, path TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, branch)
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, seq INTEGER NOT NULL,
   sender TEXT NOT NULL, agent_id TEXT, text TEXT NOT NULL, blocks TEXT NOT NULL,
@@ -65,18 +79,29 @@ CREATE TABLE IF NOT EXISTS approvals (
 
 const now = () => new Date().toISOString();
 
+/** A stable, readable color from an id, for workspace (and later agent) placeholders. */
+const PALETTE = ['#E01E5A', '#36C5F0', '#2EB67D', '#ECB22E', '#4A154B', '#1264A3', '#E8912D', '#611F69', '#007A5A', '#D65C9D'];
+export function colorFor(id: string): string {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
 type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
-  max_cost_usd: number | null; orchestrator_id: string | null; created_at: string;
+  max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
+  cwd_override: string | null; created_at: string;
 };
 type MessageRow = {
   id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
   text: string; blocks: string; cost_usd: number | null; created_at: string;
 };
 type SessionRow = {
-  conversation_id: string; agent_id: string; claude_session_id: string | null;
+  conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
   last_seen_message_id: string | null; cost_usd: number; updated_at: string;
 };
+type WorkspaceRow = { id: string; name: string; path: string; color: string; created_at: string };
+type WorktreeRow = { workspace_id: string; branch: string; path: string; created_at: string };
 type ApprovalRow = {
   id: string; conversation_id: string; agent_id: string; tool_name: string; input: string;
   status: ApprovalStatus; created_at: string; resolved_at: string | null;
@@ -84,14 +109,16 @@ type ApprovalRow = {
 
 const conversationFromRow = (r: ConversationRow): Conversation => ({
   id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
-  maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, createdAt: r.created_at,
+  maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, workspaceId: r.workspace_id, branch: r.branch,
+  cwdOverride: r.cwd_override, createdAt: r.created_at,
 });
+const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
   text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at,
 });
 const sessionFromRow = (r: SessionRow): AgentSession => ({
-  conversationId: r.conversation_id, agentId: r.agent_id, claudeSessionId: r.claude_session_id,
+  conversationId: r.conversation_id, agentId: r.agent_id, workspaceId: r.workspace_id, claudeSessionId: r.claude_session_id,
   lastSeenMessageId: r.last_seen_message_id, costUsd: r.cost_usd, updatedAt: r.updated_at,
 });
 const approvalFromRow = (r: ApprovalRow): Approval => ({
@@ -103,11 +130,50 @@ const approvalFromRow = (r: ApprovalRow): Approval => ({
 export class Db {
   constructor(readonly sql: Database.Database, readonly agents: AgentStore) {
     sql.pragma('journal_mode = WAL');
+    this.rebuildSessionsIfUnscoped();
     sql.exec(SCHEMA);
     for (const c of COLUMNS) {
-      const have = (sql.prepare(`PRAGMA table_info(${c.table})`).all() as { name: string }[]).some((col) => col.name === c.column);
-      if (!have) sql.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.ddl}`);
+      if (!this.hasColumn(c.table, c.column)) sql.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.ddl}`);
     }
+  }
+
+  private hasColumn(table: string, column: string): boolean {
+    return (this.sql.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((col) => col.name === column);
+  }
+
+  /** Stage 9 put the workspace into the sessions primary key. SQLite can't change a key in place, so a pre-stage-9
+   *  table is rebuilt with every row in the '' scope; ensureDefaultWorkspace() moves them into the Default workspace. */
+  private rebuildSessionsIfUnscoped(): void {
+    const has = this.sql.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_sessions'").get();
+    if (!has || this.hasColumn('agent_sessions', 'workspace_id')) return;
+    this.sql.exec(`
+      ALTER TABLE agent_sessions RENAME TO agent_sessions_old;
+      CREATE TABLE agent_sessions (
+        conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL, workspace_id TEXT NOT NULL DEFAULT '', claude_session_id TEXT,
+        last_seen_message_id TEXT, cost_usd REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, agent_id, workspace_id)
+      );
+      INSERT INTO agent_sessions (conversation_id, agent_id, workspace_id, claude_session_id, last_seen_message_id, cost_usd, updated_at)
+        SELECT conversation_id, agent_id, '', claude_session_id, last_seen_message_id, cost_usd, updated_at FROM agent_sessions_old;
+      DROP TABLE agent_sessions_old;`);
+  }
+
+  /** First boot after stage 9: everything that existed lands in one "Default" workspace. Its folder is the most common
+   *  old per-agent workingDir, else `fallbackPath`. Channels and session rows without a workspace move into it. Returns it. */
+  ensureDefaultWorkspace(fallbackPath: string): Workspace | null {
+    if (this.listWorkspaces().length) return null;
+    const stale = this.sql.prepare("SELECT 1 FROM conversations WHERE kind = 'group' AND workspace_id IS NULL LIMIT 1").get()
+      || this.sql.prepare("SELECT 1 FROM agent_sessions WHERE workspace_id = '' LIMIT 1").get()
+      || this.agents.legacyWorkingDirs().length;
+    if (!stale) return null;
+    const counts = new Map<string, number>();
+    for (const dir of this.agents.legacyWorkingDirs()) counts.set(dir, (counts.get(dir) ?? 0) + 1);
+    const path = [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0]?.[0] ?? fallbackPath;
+    const ws = this.createWorkspace({ name: 'Default', path });
+    this.sql.prepare("UPDATE conversations SET workspace_id = ? WHERE kind = 'group' AND workspace_id IS NULL").run(ws.id);
+    this.sql.prepare("UPDATE agent_sessions SET workspace_id = ? WHERE workspace_id = ''").run(ws.id);
+    this.setSetting('selected_workspace_id', ws.id);
+    return ws;
   }
 
   close() { this.sql.close(); }
@@ -148,10 +214,10 @@ export class Db {
   }
 
   // ---- conversations
-  createConversation(input: { kind: ConversationKind; title: string }): Conversation {
+  createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null }): Conversation {
     const id = randomUUID();
-    this.sql.prepare('INSERT INTO conversations (id, kind, title, created_at) VALUES (?, ?, ?, ?)')
-      .run(id, input.kind, input.title, now());
+    this.sql.prepare('INSERT INTO conversations (id, kind, title, workspace_id, branch, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(id, input.kind, input.title, input.workspaceId ?? null, input.branch ?? null, now());
     return conversationFromRow(this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow);
   }
   addMember(conversationId: string, agentId: string): void {
@@ -178,14 +244,22 @@ export class Db {
     return (this.sql.prepare('SELECT * FROM conversations ORDER BY created_at').all() as ConversationRow[])
       .map((r) => ({ ...conversationFromRow(r), members: this.members(r.id) }));
   }
-  updateConversation(id: string, patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null }): Conversation | null {
+  updateConversation(id: string, patch: {
+    maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
+  }): Conversation | null {
     const cur = this.getConversation(id);
     if (!cur) return null;
-    this.sql.prepare('UPDATE conversations SET max_agent_turns = ?, max_cost_usd = ?, orchestrator_id = ? WHERE id = ?').run(
-      patch.maxAgentTurns ?? cur.maxAgentTurns, patch.maxCostUsd === undefined ? cur.maxCostUsd : patch.maxCostUsd,
-      patch.orchestratorId === undefined ? cur.orchestratorId : patch.orchestratorId, id,
+    const pick = <T,>(v: T | undefined, have: T): T => (v === undefined ? have : v);
+    this.sql.prepare('UPDATE conversations SET max_agent_turns = ?, max_cost_usd = ?, orchestrator_id = ?, branch = ?, cwd_override = ? WHERE id = ?').run(
+      patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
+      pick(patch.branch, cur.branch), pick(patch.cwdOverride, cur.cwdOverride), id,
     );
     return conversationFromRow(this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow);
+  }
+  /** Channels of one workspace (DMs have none). */
+  conversationsInWorkspace(workspaceId: string): ConversationWithMembers[] {
+    return (this.sql.prepare('SELECT * FROM conversations WHERE workspace_id = ? ORDER BY created_at').all(workspaceId) as ConversationRow[])
+      .map((r) => ({ ...conversationFromRow(r), members: this.members(r.id) }));
   }
   /** Total spend so far: the sum of every message's cost in the conversation. */
   conversationCost(id: string): number {
@@ -222,33 +296,91 @@ export class Db {
     ).all(`"${safe}"`, limit) as MessageRow[]).map(messageFromRow);
   }
 
-  // ---- sessions
-  getSession(conversationId: string, agentId: string): AgentSession | null {
-    const r = this.sql.prepare('SELECT * FROM agent_sessions WHERE conversation_id = ? AND agent_id = ?')
-      .get(conversationId, agentId) as SessionRow | undefined;
+  // ---- sessions (scoped: one per conversation, agent and workspace; '' when there is no workspace at all)
+  getSession(conversationId: string, agentId: string, workspaceId = ''): AgentSession | null {
+    const r = this.sql.prepare('SELECT * FROM agent_sessions WHERE conversation_id = ? AND agent_id = ? AND workspace_id = ?')
+      .get(conversationId, agentId, workspaceId) as SessionRow | undefined;
     return r ? sessionFromRow(r) : null;
   }
+  /** Forgets every Claude session of the conversation, in every workspace. */
   resetSessions(conversationId: string): void {
     this.sql.prepare('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = ? WHERE conversation_id = ?')
       .run(now(), conversationId);
   }
   /** costUsd is the SDK's cumulative total for the current Claude session (set, not added). */
   upsertSession(input: {
-    conversationId: string; agentId: string; claudeSessionId?: string | null;
+    conversationId: string; agentId: string; workspaceId?: string; claudeSessionId?: string | null;
     costUsd?: number; lastSeenMessageId?: string | null;
   }): AgentSession {
-    const existing = this.getSession(input.conversationId, input.agentId);
+    const workspaceId = input.workspaceId ?? '';
+    const existing = this.getSession(input.conversationId, input.agentId, workspaceId);
     const next: SessionRow = {
       conversation_id: input.conversationId,
       agent_id: input.agentId,
+      workspace_id: workspaceId,
       claude_session_id: input.claudeSessionId === undefined ? (existing?.claudeSessionId ?? null) : input.claudeSessionId,
       last_seen_message_id: input.lastSeenMessageId === undefined ? (existing?.lastSeenMessageId ?? null) : input.lastSeenMessageId,
       cost_usd: input.costUsd ?? existing?.costUsd ?? 0,
       updated_at: now(),
     };
-    this.sql.prepare(`INSERT OR REPLACE INTO agent_sessions VALUES (@conversation_id,@agent_id,@claude_session_id,
+    this.sql.prepare(`INSERT OR REPLACE INTO agent_sessions VALUES (@conversation_id,@agent_id,@workspace_id,@claude_session_id,
       @last_seen_message_id,@cost_usd,@updated_at)`).run(next);
     return sessionFromRow(next);
+  }
+
+  // ---- workspaces, worktrees, settings
+  createWorkspace(input: { name: string; path: string; color?: string }): Workspace {
+    const id = randomUUID();
+    this.sql.prepare('INSERT INTO workspaces (id, name, path, color, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, input.name, input.path, input.color ?? colorFor(id), now());
+    return this.getWorkspace(id)!;
+  }
+  getWorkspace(id: string): Workspace | null {
+    const r = this.sql.prepare('SELECT * FROM workspaces WHERE id = ?').get(id) as WorkspaceRow | undefined;
+    return r ? workspaceFromRow(r) : null;
+  }
+  listWorkspaces(): Workspace[] {
+    return (this.sql.prepare('SELECT * FROM workspaces ORDER BY created_at').all() as WorkspaceRow[]).map(workspaceFromRow);
+  }
+  updateWorkspace(id: string, patch: { name?: string; color?: string }): Workspace | null {
+    const cur = this.getWorkspace(id);
+    if (!cur) return null;
+    this.sql.prepare('UPDATE workspaces SET name = ?, color = ? WHERE id = ?').run(patch.name ?? cur.name, patch.color ?? cur.color, id);
+    return this.getWorkspace(id);
+  }
+  /** Removes the workspace, its worktree rows, and its channels (with their history). Sessions of DMs in it are dropped too. */
+  deleteWorkspace(id: string): void {
+    const tx = this.sql.transaction(() => {
+      for (const conv of this.conversationsInWorkspace(id)) this.deleteConversation(conv.id);
+      this.sql.prepare('DELETE FROM agent_sessions WHERE workspace_id = ?').run(id);
+      this.sql.prepare('DELETE FROM worktrees WHERE workspace_id = ?').run(id);
+      this.sql.prepare('DELETE FROM workspaces WHERE id = ?').run(id);
+      if (this.getSetting('selected_workspace_id') === id) this.sql.prepare('DELETE FROM settings WHERE key = ?').run('selected_workspace_id');
+    });
+    tx();
+  }
+  registerWorktree(input: { workspaceId: string; branch: string; path: string }): void {
+    this.sql.prepare('INSERT OR REPLACE INTO worktrees (workspace_id, branch, path, created_at) VALUES (?, ?, ?, ?)')
+      .run(input.workspaceId, input.branch, input.path, now());
+  }
+  getWorktree(workspaceId: string, branch: string): Omit<Worktree, 'exists'> | null {
+    const r = this.sql.prepare('SELECT * FROM worktrees WHERE workspace_id = ? AND branch = ?').get(workspaceId, branch) as WorktreeRow | undefined;
+    return r ? { workspaceId: r.workspace_id, branch: r.branch, path: r.path, createdAt: r.created_at } : null;
+  }
+  listWorktrees(workspaceId: string): Omit<Worktree, 'exists'>[] {
+    return (this.sql.prepare('SELECT * FROM worktrees WHERE workspace_id = ? ORDER BY created_at').all(workspaceId) as WorktreeRow[])
+      .map((r) => ({ workspaceId: r.workspace_id, branch: r.branch, path: r.path, createdAt: r.created_at }));
+  }
+  unregisterWorktree(workspaceId: string, branch: string): void {
+    this.sql.prepare('DELETE FROM worktrees WHERE workspace_id = ? AND branch = ?').run(workspaceId, branch);
+  }
+  getSetting(key: SettingKey): string | null {
+    const r = this.sql.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return r?.value ?? null;
+  }
+  setSetting(key: SettingKey, value: string | null): void {
+    if (value === null) this.sql.prepare('DELETE FROM settings WHERE key = ?').run(key);
+    else this.sql.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, value);
   }
 
   // ---- approvals

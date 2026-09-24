@@ -3,8 +3,7 @@ import { buildOrchestratorPrompt, describeMember, parseRoutingReply, shapeReply 
 import type { Agent } from 'shared';
 
 const mk = (name: string, description = '', persona = ''): Agent => ({
-  id: name.toLowerCase(), name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description, persona, model: null, workingDir: '/tmp',
-  isolation: 'dir', repoPath: null, branch: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
+  id: name.toLowerCase(), name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description, persona, model: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
 });
 const pm = mk('PM', 'Project manager');
 const qa = mk('QA', 'QA: tests features, finds bugs');

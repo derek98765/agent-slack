@@ -12,6 +12,8 @@ export type RunnerEvent = { type: 'delta'; text: string } | { type: 'block'; blo
 
 export interface RunTurnInput {
   agent: Agent;
+  /** Where the agent runs: a workspace worktree, a plain folder, or a DM's override folder (see workspaces.ts). */
+  cwd: string;
   prompt: string;
   sessionId: string | null;
   memoryDir: string;
@@ -45,7 +47,7 @@ export function buildOptions(input: RunTurnInput): Options {
   const abortController = new AbortController();
   input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   const options: Options = {
-    cwd: agent.workingDir,
+    cwd: input.cwd,
     additionalDirectories: [input.memoryDir],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir)) },
     includePartialMessages: true,

@@ -29,3 +29,29 @@ describe('worktrees', () => {
     expect(isGitRepo('/nonexistent/for/sure')).toBe(false);
   });
 });
+
+describe('branch helpers', () => {
+  it('currentBranch, defaultBranch, isProtectedBranch, isValidBranchName, pruneWorktrees', async () => {
+    const { currentBranch, defaultBranch, isProtectedBranch, isValidBranchName, pruneWorktrees } = await import('../src/worktrees.ts');
+    const { rmSync } = await import('node:fs');
+    const repo = tempRepo();
+    const head = currentBranch(repo)!;
+    expect(['main', 'master']).toContain(head);
+    expect(defaultBranch(repo)).toBe(head);
+    expect(isProtectedBranch(repo, head)).toBe(true);
+    expect(isProtectedBranch(repo, 'main')).toBe(true);
+    expect(isProtectedBranch(repo, 'master')).toBe(true);
+    expect(isProtectedBranch(repo, 'chat/x')).toBe(false);
+    expect(currentBranch(mkdtempSync(join(tmpdir(), 'plain-')))).toBeNull();
+    for (const ok of ['chat/x', 'feature/one-two', 'v1.2', 'a_b']) expect(isValidBranchName(ok)).toBe(true);
+    for (const bad of ['', '-x', 'a b', 'a..b', 'x/', 'x.lock']) expect(isValidBranchName(bad)).toBe(false);
+    // A worktree folder deleted by hand blocks its branch until pruned.
+    const dir = join(mkdtempSync(join(tmpdir(), 'wt-')), 'gone');
+    addWorktree({ repoPath: repo, dir, branch: 'chat/gone' });
+    rmSync(dir, { recursive: true });
+    expect(() => addWorktree({ repoPath: repo, dir, branch: 'chat/gone' })).toThrow();
+    pruneWorktrees(repo);
+    addWorktree({ repoPath: repo, dir, branch: 'chat/gone' });
+    expect(currentBranch(dir)).toBe('chat/gone');
+  });
+});

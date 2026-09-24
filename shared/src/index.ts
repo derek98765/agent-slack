@@ -1,6 +1,39 @@
 // Domain models. These mirror the SQLite rows in server/src/db.ts.
 
-export type Isolation = 'dir' | 'worktree';
+/** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
+export interface Workspace {
+  id: string;
+  name: string;
+  path: string; // absolute
+  color: string; // hex, for the avatar placeholder
+  createdAt: string;
+}
+
+/** A workspace plus what git says about the user's own checkout of it. */
+export interface WorkspaceInfo extends Workspace {
+  isGit: boolean;
+  branch: string | null; // the user's current branch (null when not a repo or detached)
+}
+
+/** A registered worktree: <data>/worktrees/<workspace-id>/<branch-slug>, shared by every agent working on that branch. */
+export interface Worktree {
+  workspaceId: string;
+  branch: string;
+  path: string;
+  createdAt: string;
+  exists: boolean; // false when the folder was removed by hand; it is recreated on the next turn
+}
+
+/** Where an agent runs for a conversation, as resolved right now (nothing is created until a turn starts). */
+export interface RunTarget {
+  cwd: string;
+  /** worktree: a branch of a git workspace. dir: a workspace folder that is not a repo. override: a DM's folder override. fallback: no workspace at all. */
+  mode: 'worktree' | 'dir' | 'override' | 'fallback';
+  workspaceId: string | null;
+  branch: string | null; // the branch agents work on (worktree mode), or the folder's own branch (override mode)
+  /** Set when the target would be refused at turn start (branch is main) or deserves a warning (override on main). */
+  warning: string | null;
+}
 
 export interface Agent {
   id: string;
@@ -10,10 +43,6 @@ export interface Agent {
   description: string; // one line on what this agent is for; the orchestrator routes by it
   persona: string; // system prompt append
   model: string | null; // null = SDK default
-  workingDir: string; // cwd for 'dir' isolation; the worktree path for 'worktree'
-  isolation: Isolation;
-  repoPath: string | null; // only for 'worktree'
-  branch: string | null; // only for 'worktree'
   disallowedTools: string[];
   askPatterns: string[];
   alwaysAllow: string[];
@@ -31,6 +60,9 @@ export interface Conversation {
   maxAgentTurns: number;
   maxCostUsd: number | null;
   orchestratorId: string | null; // a member that routes mention-less messages (groups only)
+  workspaceId: string | null; // channels only; DMs follow the selected workspace
+  branch: string | null; // channels only; null = chat/<channel-slug>, created on the first agent turn
+  cwdOverride: string | null; // DMs only: run directly in this folder instead of a workspace worktree
   createdAt: string;
 }
 
@@ -60,9 +92,12 @@ export interface Message {
   createdAt: string;
 }
 
+/** One Claude session per (conversation, agent, workspace): resuming from another cwd is not guaranteed, so a DM keeps
+ *  one transcript but a separate session per workspace (`workspaceId` is the workspace id, or a DM's override folder). */
 export interface AgentSession {
   conversationId: string;
   agentId: string;
+  workspaceId: string;
   claudeSessionId: string | null;
   lastSeenMessageId: string | null;
   costUsd: number;

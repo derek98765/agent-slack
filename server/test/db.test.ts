@@ -8,17 +8,16 @@ beforeEach(() => {
 
 describe('agents', () => {
   it('creates an agent with defaults and a slug', () => {
-    const a = db.createAgent({ name: 'Code Reviewer', workingDir: '/tmp/x' });
+    const a = db.createAgent({ name: 'Code Reviewer' });
     expect(a.id).toBeTruthy();
     expect(a.slug).toBe('code-reviewer');
-    expect(a.isolation).toBe('dir');
     expect(a.askPatterns).toEqual(['Bash(rm *)', 'Bash(git push *)']);
     expect(db.getAgent(a.id)).toEqual(a);
     expect(db.listAgents()).toHaveLength(1);
   });
 
   it('updates fields and re-slugs on rename', () => {
-    const a = db.createAgent({ name: 'Old Name', workingDir: '/tmp/x' });
+    const a = db.createAgent({ name: 'Old Name' });
     const u = db.updateAgent(a.id, { name: 'New Name', persona: 'p2', maxBudgetUsd: 3, askPatterns: ['Bash(rm *)'] });
     expect(u).toMatchObject({ name: 'New Name', slug: 'new-name', persona: 'p2', maxBudgetUsd: 3, askPatterns: ['Bash(rm *)'] });
     expect(u!.updatedAt >= a.updatedAt).toBe(true);
@@ -26,8 +25,8 @@ describe('agents', () => {
   });
 
   it('deletes an agent and cascades its direct conversations', () => {
-    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
-    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const a = db.createAgent({ name: 'A' });
+    const b = db.createAgent({ name: 'B' });
     const direct = db.createConversation({ kind: 'direct', title: 'A' });
     db.addMember(direct.id, a.id);
     const group = db.createConversation({ kind: 'group', title: 'G' });
@@ -48,8 +47,8 @@ describe('agents', () => {
 
 describe('stage 7 columns', () => {
   it('stores message kind, deletes a message, and keeps an orchestrator per conversation', () => {
-    const a = db.createAgent({ name: 'PM', workingDir: '/tmp/a' });
-    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const a = db.createAgent({ name: 'PM' });
+    const b = db.createAgent({ name: 'B' });
     const c = db.createConversation({ kind: 'group', title: 'G' });
     db.addMember(c.id, a.id); db.addMember(c.id, b.id);
     expect(c.orchestratorId).toBeNull();
@@ -82,7 +81,7 @@ describe('stage 7 columns', () => {
 
 describe('conversations and members', () => {
   it('creates a direct conversation and lists members', () => {
-    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
+    const a = db.createAgent({ name: 'A' });
     const c = db.createConversation({ kind: 'direct', title: 'A' });
     db.addMember(c.id, a.id);
     const got = db.getConversation(c.id);
@@ -122,7 +121,7 @@ describe('messages', () => {
 
 describe('sessions', () => {
   it('upserts and stores the latest cumulative cost', () => {
-    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
+    const a = db.createAgent({ name: 'A' });
     const c = db.createConversation({ kind: 'direct', title: 'A' });
     expect(db.getSession(c.id, a.id)).toBeNull();
     db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: 's1', costUsd: 0.5 });
@@ -135,10 +134,71 @@ describe('sessions', () => {
   });
 
   it('resetSessions clears session id, cost and last-seen for a conversation', () => {
-    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
+    const a = db.createAgent({ name: 'A' });
     const c = db.createConversation({ kind: 'direct', title: 'A' });
     db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: 's1', costUsd: 2, lastSeenMessageId: 'm1' });
     db.resetSessions(c.id);
     expect(db.getSession(c.id, a.id)).toMatchObject({ claudeSessionId: null, costUsd: 0, lastSeenMessageId: null });
+  });
+});
+
+describe('stage 9 migration', () => {
+  it('rebuilds a pre-stage-9 sessions table and moves channels, sessions and agents into one Default workspace', async () => {
+    const Database = (await import('better-sqlite3')).default;
+    const { AgentStore } = await import('../src/agents.ts');
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const sql = new Database(':memory:');
+    sql.exec(`
+      CREATE TABLE conversations (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
+        max_agent_turns INTEGER NOT NULL DEFAULT 4, max_cost_usd REAL, created_at TEXT NOT NULL);
+      CREATE TABLE agent_sessions (conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL, claude_session_id TEXT,
+        last_seen_message_id TEXT, cost_usd REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (conversation_id, agent_id));
+      INSERT INTO conversations VALUES ('g1', 'group', 'launch', 4, NULL, 't'), ('d1', 'direct', 'Bot', 4, NULL, 't');
+      INSERT INTO agent_sessions VALUES ('g1', 'a1', 'sess-g', 'm3', 0.5, 't'), ('d1', 'a1', 'sess-d', NULL, 0.1, 't');`);
+    const store = new AgentStore(mkdtempSync(join(tmpdir(), 'agents-')));
+    const file = (id: string, dir: string) => { mkdirSync(join(store.dir, id)); writeFileSync(store.path(id), `---\nname: ${id}\nworkingDir: ${dir}\n---\n`); };
+    file('a1', '/tmp/proj'); file('a2', '/tmp/proj'); file('a3', '/tmp/other');
+    const db = new Db(sql, store);
+    // Old rows are readable in the '' scope before the migration runs.
+    expect(db.getSession('g1', 'a1')).toMatchObject({ workspaceId: '', claudeSessionId: 'sess-g', lastSeenMessageId: 'm3', costUsd: 0.5 });
+    const ws = db.ensureDefaultWorkspace('/tmp/fallback')!;
+    expect(ws).toMatchObject({ name: 'Default', path: '/tmp/proj' });
+    expect(db.getSetting('selected_workspace_id')).toBe(ws.id);
+    expect(db.getConversation('g1')).toMatchObject({ workspaceId: ws.id, branch: null });
+    expect(db.getConversation('d1')?.workspaceId).toBeNull();
+    expect(db.getSession('g1', 'a1', ws.id)).toMatchObject({ claudeSessionId: 'sess-g', lastSeenMessageId: 'm3', costUsd: 0.5 });
+    expect(db.getSession('d1', 'a1', ws.id)?.claudeSessionId).toBe('sess-d');
+    expect(db.getSession('g1', 'a1')).toBeNull();
+    expect(db.ensureDefaultWorkspace('/tmp/fallback')).toBeNull(); // idempotent
+    expect(db.listWorkspaces()).toHaveLength(1);
+  });
+
+  it('a fresh database with nothing to migrate gets no Default workspace', () => {
+    expect(db.ensureDefaultWorkspace('/tmp/x')).toBeNull();
+    expect(db.listWorkspaces()).toEqual([]);
+  });
+
+  it('workspaces, worktrees and settings round-trip; deleting a workspace removes its channels and sessions', () => {
+    const ws = db.createWorkspace({ name: 'W', path: '/tmp/w' });
+    expect(ws.color).toMatch(/^#[0-9A-F]{6}$/i);
+    expect(db.updateWorkspace(ws.id, { name: 'W2' })).toMatchObject({ name: 'W2', color: ws.color });
+    db.registerWorktree({ workspaceId: ws.id, branch: 'chat/x', path: '/tmp/wt' });
+    expect(db.listWorktrees(ws.id)).toEqual([expect.objectContaining({ branch: 'chat/x', path: '/tmp/wt' })]);
+    const a = db.createAgent({ name: 'A' });
+    const chan = db.createConversation({ kind: 'group', title: 'c', workspaceId: ws.id, branch: 'feature/x' });
+    const dm = db.createConversation({ kind: 'direct', title: 'A' });
+    db.upsertSession({ conversationId: dm.id, agentId: a.id, workspaceId: ws.id, claudeSessionId: 's' });
+    db.upsertSession({ conversationId: dm.id, agentId: a.id, workspaceId: 'other', claudeSessionId: 's2' });
+    db.setSetting('selected_workspace_id', ws.id);
+    expect(db.conversationsInWorkspace(ws.id).map((c) => c.id)).toEqual([chan.id]);
+    db.deleteWorkspace(ws.id);
+    expect(db.getConversation(chan.id)).toBeNull();
+    expect(db.getConversation(dm.id)).not.toBeNull();
+    expect(db.getSession(dm.id, a.id, ws.id)).toBeNull();
+    expect(db.getSession(dm.id, a.id, 'other')?.claudeSessionId).toBe('s2');
+    expect(db.listWorktrees(ws.id)).toEqual([]);
+    expect(db.getSetting('selected_workspace_id')).toBeNull();
   });
 });

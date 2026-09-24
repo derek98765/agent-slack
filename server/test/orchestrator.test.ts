@@ -10,8 +10,8 @@ import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import type { Agent, Message } from 'shared';
 
 const mk = (name: string, id = name): Agent => ({
-  id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description: '', persona: '', model: null, workingDir: '/tmp', isolation: 'dir',
-  repoPath: null, branch: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
+  id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description: '', persona: '', model: null,
+  disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
 });
 
 describe('parseMentions', () => {
@@ -48,8 +48,8 @@ describe('buildCatchUp', () => {
 function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const db = openDb(':memory:');
   const bus = new EventBus();
-  const a = db.createAgent({ name: 'Planner', workingDir: '/tmp/p' });
-  const b = db.createAgent({ name: 'Reviewer', workingDir: '/tmp/r' });
+  const a = db.createAgent({ name: 'Planner' });
+  const b = db.createAgent({ name: 'Reviewer' });
   const conv = db.createConversation({ kind: 'group', title: 'launch' });
   db.addMember(conv.id, a.id); db.addMember(conv.id, b.id);
   const turns = new TurnCoordinator({ db, bus, run, dataDir: mkdtempSync(join(tmpdir(), 'd-')) });
@@ -72,7 +72,7 @@ function setupPm(replies: Record<string, string | ((prompt: string, n: number) =
     const text = typeof r === 'function' ? r(i.prompt, counts[i.agent.name]) : (r ?? 'ok');
     return { text, blocks: [{ type: 'text', text }], sessionId: 's-' + i.agent.id, costUsd: 0, error: null };
   });
-  const pm = base.db.createAgent({ name: 'PM', workingDir: '/tmp/pm', description: 'Project manager' });
+  const pm = base.db.createAgent({ name: 'PM', description: 'Project manager' });
   base.db.updateAgent(base.b.id, { description: 'Reviewer: reviews plans' });
   base.db.addMember(base.conv.id, pm.id);
   base.db.updateConversation(base.conv.id, { orchestratorId: pm.id });
@@ -127,7 +127,7 @@ describe('Orchestrator waves (parallel agents)', () => {
   it('a PM round runs its assignments together, then one follow-up', async () => {
     const g = gated({ PM: (n) => (n === 1 ? '@Planner: a\n@Reviewer: b' : 'DONE') });
     const { db, conv, orch, post } = setup(g.run);
-    const pm = db.createAgent({ name: 'PM', workingDir: '/tmp/pm' });
+    const pm = db.createAgent({ name: 'PM' });
     db.addMember(conv.id, pm.id);
     db.updateConversation(conv.id, { orchestratorId: pm.id });
     post('do a and b');
@@ -146,7 +146,7 @@ describe('Orchestrator waves (parallel agents)', () => {
   it('THEN in a PM reply runs the steps in order, agents within a step together', async () => {
     const g = gated({ PM: (n) => (n === 1 ? '@Planner: draft\nTHEN\n@Reviewer: critique the draft' : 'DONE') });
     const { db, conv, orch, post } = setup(g.run);
-    const pm = db.createAgent({ name: 'PM', workingDir: '/tmp/pm' });
+    const pm = db.createAgent({ name: 'PM' });
     db.addMember(conv.id, pm.id);
     db.updateConversation(conv.id, { orchestratorId: pm.id });
     post('draft then critique');

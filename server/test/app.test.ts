@@ -20,7 +20,7 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const bus = new EventBus();
   const events: ServerEvent[] = [];
   bus.subscribe((e) => events.push(e));
-  const agent = db.createAgent({ name: 'Bot', workingDir: '/tmp/w' });
+  const agent = db.createAgent({ name: 'Bot' });
   const conv = db.createConversation({ kind: 'direct', title: 'Bot' });
   db.addMember(conv.id, agent.id);
   const run = runImpl ?? (async (i: RunTurnInput) => {
@@ -29,6 +29,10 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
     return { text: 'hi', blocks: [{ type: 'text', text: 'hi' }], sessionId: 'sess-1', costUsd: 0.01, error: null };
   });
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
+  // A plain (non-git) workspace, like the migrated Default one: channels need a workspace and DMs run in the selected one.
+  mkdirSync(join(dataDir, 'workspace'));
+  const ws = db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') });
+  db.setSetting('selected_workspace_id', ws.id);
   const approvals = new ApprovalBroker({ db, bus });
   const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
@@ -37,7 +41,7 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  return { db, bus, events, agent, conv, app, turns, orchestrator, approvals, dataDir, importDir, call };
+  return { db, bus, events, agent, conv, ws, app, turns, orchestrator, approvals, dataDir, importDir, call };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 10));
@@ -53,7 +57,7 @@ describe('REST', () => {
   });
 
   it('posts a message, runs a turn, persists the reply and session', async () => {
-    const { app, conv, db, events, agent } = setup();
+    const { ws, app, conv, db, events, agent } = setup();
     const res = await app.request(`/api/conversations/${conv.id}/messages`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'hello' }),
     });
@@ -61,7 +65,7 @@ describe('REST', () => {
     await flush();
     const msgs = db.listMessages(conv.id);
     expect(msgs.map((m) => [m.sender, m.text])).toEqual([['user', 'hello'], ['agent', 'hi']]);
-    expect(db.getSession(conv.id, agent.id)?.claudeSessionId).toBe('sess-1');
+    expect(db.getSession(conv.id, agent.id, ws.id)?.claudeSessionId).toBe('sess-1');
     expect(events.map((e) => e.type)).toEqual(['message.created', 'turn.started', 'turn.delta', 'turn.block', 'turn.done']);
     const list = await (await app.request(`/api/conversations/${conv.id}/messages`)).json();
     expect(list).toHaveLength(2);
@@ -107,7 +111,7 @@ describe('REST', () => {
 
   it('stores per-turn cost as the delta of the SDK cumulative total', async () => {
     let call = 0;
-    const { app, conv, db, agent } = setup(async (i) => {
+    const { ws, app, conv, db, agent } = setup(async (i) => {
       call += 1;
       // The SDK reports a running total for a resumed session: 0.3 after turn 1, 0.5 after turn 2.
       return { text: `t${call}`, blocks: [{ type: 'text', text: `t${call}` }], sessionId: 'sess', costUsd: i.sessionId ? 0.5 : 0.3, error: null };
@@ -119,7 +123,7 @@ describe('REST', () => {
     await post(); await flush();
     const agentMsgs = db.listMessages(conv.id).filter((m) => m.sender === 'agent');
     expect(agentMsgs.map((m) => m.costUsd)).toEqual([0.3, expect.closeTo(0.2, 5)]);
-    expect(db.getSession(conv.id, agent.id)?.costUsd).toBeCloseTo(0.5);
+    expect(db.getSession(conv.id, agent.id, ws.id)?.costUsd).toBeCloseTo(0.5);
   });
 
   it('rejects POSTs that are not application/json with 415', async () => {
@@ -152,12 +156,12 @@ describe('REST', () => {
 
   it('retries once as a fresh session when the stored session no longer exists', async () => {
     const seen: (string | null)[] = [];
-    const { app, conv, db, agent } = setup(async (i) => {
+    const { ws, app, conv, db, agent } = setup(async (i) => {
       seen.push(i.sessionId);
       if (i.sessionId === 'stale') return { text: '', blocks: [], sessionId: 'stale', costUsd: 0, error: 'No conversation found with session ID: stale' };
       return { text: 'fresh', blocks: [{ type: 'text', text: 'fresh' }], sessionId: 'sess-new', costUsd: 0.1, error: null };
     });
-    db.upsertSession({ conversationId: conv.id, agentId: agent.id, claudeSessionId: 'stale', costUsd: 9 });
+    db.upsertSession({ conversationId: conv.id, agentId: agent.id, workspaceId: ws.id, claudeSessionId: 'stale', costUsd: 9 });
     await app.request(`/api/conversations/${conv.id}/messages`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }),
     });
@@ -166,17 +170,17 @@ describe('REST', () => {
     const msgs = db.listMessages(conv.id);
     expect(msgs.map((m) => m.sender)).toEqual(['user', 'agent']);
     expect(msgs[1].costUsd).toBeCloseTo(0.1);
-    expect(db.getSession(conv.id, agent.id)?.claudeSessionId).toBe('sess-new');
+    expect(db.getSession(conv.id, agent.id, ws.id)?.claudeSessionId).toBe('sess-new');
   });
 
   it('does not wipe the stored session id when a turn fails without one', async () => {
-    const { app, conv, db, agent } = setup(async () => ({ text: '', blocks: [], sessionId: null, costUsd: 0, error: 'boom' }));
-    db.upsertSession({ conversationId: conv.id, agentId: agent.id, claudeSessionId: 'keep', costUsd: 1 });
+    const { ws, app, conv, db, agent } = setup(async () => ({ text: '', blocks: [], sessionId: null, costUsd: 0, error: 'boom' }));
+    db.upsertSession({ conversationId: conv.id, agentId: agent.id, workspaceId: ws.id, claudeSessionId: 'keep', costUsd: 1 });
     await app.request(`/api/conversations/${conv.id}/messages`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }),
     });
     await flush();
-    expect(db.getSession(conv.id, agent.id)).toMatchObject({ claudeSessionId: 'keep', costUsd: 1 });
+    expect(db.getSession(conv.id, agent.id, ws.id)).toMatchObject({ claudeSessionId: 'keep', costUsd: 1 });
   });
 
   it('recoverOrphanedTurns posts a system note where a user message never got a reply', async () => {
@@ -191,22 +195,20 @@ describe('REST', () => {
     expect(db.listMessages(conv.id)).toHaveLength(2);
   });
 
-  it('creates an agent with its direct conversation and mkdirs the working dir', async () => {
-    const { call, db, dataDir } = setup();
-    const dir = join(dataDir, 'new-workspace');
-    const res = await call('POST', '/api/agents', { name: 'Planner', avatar: '🗺️', persona: 'plans', workingDir: dir, maxBudgetUsd: 1 });
+  it('creates an agent with its direct conversation', async () => {
+    const { call, db } = setup();
+    const res = await call('POST', '/api/agents', { name: 'Planner', avatar: '🗺️', persona: 'plans', maxBudgetUsd: 1 });
     expect(res.status).toBe(201);
     const { agent, conversation } = await res.json();
-    expect(agent).toMatchObject({ name: 'Planner', slug: 'planner', workingDir: dir, maxBudgetUsd: 1 });
+    expect(agent).toMatchObject({ name: 'Planner', slug: 'planner', maxBudgetUsd: 1 });
     expect(conversation).toMatchObject({ kind: 'direct', title: 'Planner' });
     expect(db.getConversation(conversation.id)?.members[0].id).toBe(agent.id);
-    expect(existsSync(dir)).toBe(true);
   });
 
-  it('rejects a missing name or a relative working dir with 400', async () => {
+  it('rejects a missing or blank name with 400', async () => {
     const { call } = setup();
-    expect((await call('POST', '/api/agents', { workingDir: '/tmp/x' })).status).toBe(400);
-    expect((await call('POST', '/api/agents', { name: 'X', workingDir: 'relative/dir' })).status).toBe(400);
+    expect((await call('POST', '/api/agents', { avatar: 'x' })).status).toBe(400);
+    expect((await call('POST', '/api/agents', { name: '   ' })).status).toBe(400);
   });
 
   it('updates an agent and the next turn uses the new persona', async () => {
@@ -229,14 +231,6 @@ describe('REST', () => {
     await call('PUT', `/api/agents/${agent.id}`, { name: 'Renamed' });
     const convs = await (await call('GET', '/api/conversations')).json();
     expect(convs.find((c: { id: string }) => c.id === conv.id).title).toBe('Renamed');
-  });
-
-  it('returns 400 when the working directory cannot be created', async () => {
-    const { call, dataDir } = setup();
-    writeFileSync(join(dataDir, 'a-file'), 'x');
-    const res = await call('POST', '/api/agents', { name: 'Bad', workingDir: join(dataDir, 'a-file', 'sub') });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/working directory/i);
   });
 
   it('deletes an agent and its conversation, but refuses while a turn is running', async () => {
@@ -267,38 +261,39 @@ describe('REST', () => {
   it('clears history: deletes messages, resets sessions, emits conversation.cleared, refuses while busy', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const { call, conv, db, agent, events } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's1', costUsd: 0.2, error: null }; });
+    const { ws, call, conv, db, agent, events } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's1', costUsd: 0.2, error: null }; });
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'hi' });
     expect((await call('DELETE', `/api/conversations/${conv.id}/messages`)).status).toBe(409);
     release();
     await flush();
-    expect(db.getSession(conv.id, agent.id)?.claudeSessionId).toBe('s1');
+    expect(db.getSession(conv.id, agent.id, ws.id)?.claudeSessionId).toBe('s1');
     expect((await call('DELETE', `/api/conversations/${conv.id}/messages`)).status).toBe(204);
     expect(db.listMessages(conv.id)).toEqual([]);
-    expect(db.getSession(conv.id, agent.id)).toMatchObject({ claudeSessionId: null, costUsd: 0 });
+    expect(db.getSession(conv.id, agent.id, ws.id)).toMatchObject({ claudeSessionId: null, costUsd: 0 });
     expect(events.at(-1)).toEqual({ type: 'conversation.cleared', conversationId: conv.id });
     expect((await call('DELETE', '/api/conversations/nope/messages')).status).toBe(404);
   });
 
-  it('creates a channel with 2+ members and rejects bad input', async () => {
-    const { call, db, agent: a } = setup();
-    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
-    expect((await call('POST', '/api/conversations', { title: '', memberIds: [a.id, b.id] })).status).toBe(400);
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id] })).status).toBe(400);
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, 'nope'] })).status).toBe(400);
-    const res = await call('POST', '/api/conversations', { title: 'launch', memberIds: [a.id, b.id] });
+  it('creates a channel with 2+ members in a workspace and rejects bad input', async () => {
+    const { call, db, ws, agent: a } = setup();
+    const b = db.createAgent({ name: 'B' });
+    expect((await call('POST', '/api/conversations', { title: '', memberIds: [a.id, b.id], workspaceId: ws.id })).status).toBe(400);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id], workspaceId: ws.id })).status).toBe(400);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, 'nope'], workspaceId: ws.id })).status).toBe(400);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id] })).status).toBe(400);
+    const res = await call('POST', '/api/conversations', { title: 'launch', memberIds: [a.id, b.id], workspaceId: ws.id });
     expect(res.status).toBe(201);
     const conv = await res.json();
-    expect(conv).toMatchObject({ kind: 'group', title: 'launch' });
+    expect(conv).toMatchObject({ kind: 'group', title: 'launch', workspaceId: ws.id, branch: null });
     expect(conv.members.map((m: { id: string }) => m.id).sort()).toEqual([a.id, b.id].sort());
   });
 
   it('deletes a channel, refuses direct chats and busy channels', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const { call, db, conv: direct, agent: a } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's', costUsd: 0, error: null }; });
-    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
-    const g = await (await call('POST', '/api/conversations', { title: 'g', memberIds: [a.id, b.id] })).json();
+    const { call, db, ws, conv: direct, agent: a } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's', costUsd: 0, error: null }; });
+    const b = db.createAgent({ name: 'B' });
+    const g = await (await call('POST', '/api/conversations', { title: 'g', memberIds: [a.id, b.id], workspaceId: ws.id })).json();
     expect((await call('DELETE', `/api/conversations/${direct.id}`)).status).toBe(400);
     await call('POST', `/api/conversations/${g.id}/messages`, { text: '@Bot go' });
     expect((await call('DELETE', `/api/conversations/${g.id}`)).status).toBe(409);
@@ -310,7 +305,7 @@ describe('REST', () => {
 
   it('recoverOrphanedTurns in channels: notes only when a mentioned agent never got to reply', async () => {
     const { db, turns, agent } = setup();
-    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const b = db.createAgent({ name: 'B' });
     const quiet = db.createConversation({ kind: 'group', title: 'quiet' });
     db.addMember(quiet.id, agent.id); db.addMember(quiet.id, b.id);
     db.insertMessage({ conversationId: quiet.id, sender: 'user', text: 'thanks all' });
@@ -380,61 +375,145 @@ describe('REST', () => {
     expect((await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'again' })).status).toBe(201);
   });
 
-  it('creates a worktree agent, refuses a bad repo or branch clash, freezes its settings, removes the worktree on delete', async () => {
-    const { call, db, dataDir } = setup();
+  it('workspaces: add (folder created, name from basename), list with git info, rename, select, delete with channels', async () => {
+    const { call, db, dataDir, agent: a } = setup();
     const repo = tempRepo();
-    expect((await call('POST', '/api/agents', { name: 'x', isolation: 'bogus', workingDir: '/tmp/x' })).status).toBe(400);
-    expect((await call('POST', '/api/agents', { name: 'x', isolation: 'worktree', repoPath: 'relative' })).status).toBe(400);
-    const bad = await call('POST', '/api/agents', { name: 'WT Bot', isolation: 'worktree', repoPath: '/nonexistent/for/sure' });
-    expect(bad.status).toBe(400);
-    expect((await bad.json()).error).toMatch(/git repository/);
-    expect(db.listAgents()).toHaveLength(1);
+    expect((await call('POST', '/api/workspaces', { path: 'relative' })).status).toBe(400);
+    writeFileSync(join(dataDir, 'a-file'), 'x');
+    expect((await call('POST', '/api/workspaces', { path: join(dataDir, 'a-file') })).status).toBe(400);
+    const plain = await call('POST', '/api/workspaces', { path: join(dataDir, 'plain-project') });
+    expect(plain.status).toBe(201);
+    expect(await plain.json()).toMatchObject({ name: 'plain-project', isGit: false, branch: null });
+    expect(existsSync(join(dataDir, 'plain-project'))).toBe(true);
+    const git = await (await call('POST', '/api/workspaces', { path: repo, name: 'App', color: '#1264A3' })).json();
+    expect(git).toMatchObject({ name: 'App', path: repo, isGit: true, color: '#1264A3' });
+    expect(['main', 'master']).toContain(git.branch);
+    expect((await call('POST', '/api/workspaces', { path: repo })).status).toBe(400); // already a workspace
 
-    const res = await call('POST', '/api/agents', { name: 'WT Bot', isolation: 'worktree', repoPath: repo });
-    expect(res.status).toBe(201);
-    const { agent } = await res.json();
-    expect(agent).toMatchObject({ isolation: 'worktree', repoPath: repo, branch: 'agent/wt-bot', workingDir: join(dataDir, 'worktrees', agent.id) });
-    expect(existsSync(join(agent.workingDir, '.git'))).toBe(true);
+    const list = await (await call('GET', '/api/workspaces')).json();
+    expect(list.workspaces.map((w: { name: string }) => w.name)).toEqual(['Default', 'plain-project', 'App']);
+    expect(list.selectedId).toBe(list.workspaces[0].id); // the selection is unchanged by adding more
+    expect((await call('PUT', '/api/settings', { selectedWorkspaceId: 'nope' })).status).toBe(400);
+    expect(await (await call('PUT', '/api/settings', { selectedWorkspaceId: git.id })).json()).toEqual({ selectedWorkspaceId: git.id });
+    expect((await (await call('GET', '/api/settings')).json()).selectedWorkspaceId).toBe(git.id);
 
-    const dup = await call('POST', '/api/agents', { name: 'WT Bot 2', isolation: 'worktree', repoPath: repo, branch: 'agent/wt-bot' });
-    expect(dup.status).toBe(400);
-    expect((await dup.json()).error).toMatch(/worktree/i);
-    expect(db.listAgents()).toHaveLength(2);
+    expect((await call('PUT', `/api/workspaces/${git.id}`, { color: 'red' })).status).toBe(400);
+    expect(await (await call('PUT', `/api/workspaces/${git.id}`, { name: 'Renamed' })).json()).toMatchObject({ name: 'Renamed', color: '#1264A3' });
 
-    expect((await call('PUT', `/api/agents/${agent.id}`, { branch: 'other' })).status).toBe(400);
-    expect((await call('PUT', `/api/agents/${agent.id}`, { isolation: 'dir', workingDir: '/tmp/x' })).status).toBe(400);
-    const ok = await call('PUT', `/api/agents/${agent.id}`, { persona: 'fine', isolation: 'worktree', repoPath: repo, branch: 'agent/wt-bot', workingDir: '/elsewhere' });
-    expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ persona: 'fine', workingDir: agent.workingDir });
+    const b = db.createAgent({ name: 'B' });
+    const chan = await (await call('POST', '/api/conversations', { title: 'dev', memberIds: [a.id, b.id], workspaceId: git.id })).json();
+    expect(chan).toMatchObject({ workspaceId: git.id, branch: null });
+    expect((await call('DELETE', `/api/workspaces/${git.id}`)).status).toBe(204);
+    expect(db.getConversation(chan.id)).toBeNull();
+    expect((await call('DELETE', `/api/workspaces/${git.id}`)).status).toBe(404);
+    expect((await (await call('GET', '/api/workspaces')).json()).selectedId).toBe(list.workspaces[0].id); // the selection falls back to the first
+  });
 
-    expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(204);
-    expect(existsSync(agent.workingDir)).toBe(false);
-    expect(db.getAgent(agent.id)).toBeNull();
+  it('channels need a workspace; the branch is validated and never main; changing it resets sessions', async () => {
+    const { call, db, agent: a } = setup();
+    const repo = tempRepo();
+    const b = db.createAgent({ name: 'B' });
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id] })).status).toBe(400);
+    const ws = await (await call('POST', '/api/workspaces', { path: repo })).json();
+    const main = await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], workspaceId: ws.id, branch: 'main' });
+    expect(main.status).toBe(400);
+    expect((await main.json()).error).toMatch(/never work on main/);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], workspaceId: ws.id, branch: 'bad name' })).status).toBe(400);
+    const chan = await (await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], workspaceId: ws.id, branch: 'feature/one' })).json();
+    expect(chan.branch).toBe('feature/one');
+    db.upsertSession({ conversationId: chan.id, agentId: a.id, workspaceId: ws.id, claudeSessionId: 'keep', lastSeenMessageId: 'm1' });
+    expect((await call('PUT', `/api/conversations/${chan.id}`, { branch: 'master' })).status).toBe(400);
+    expect((await (await call('PUT', `/api/conversations/${chan.id}`, { maxAgentTurns: 3 })).json()).branch).toBe('feature/one');
+    expect(db.getSession(chan.id, a.id, ws.id)?.claudeSessionId).toBe('keep'); // untouched: the branch didn't change
+    expect((await (await call('PUT', `/api/conversations/${chan.id}`, { branch: '' })).json()).branch).toBeNull();
+    expect(db.getSession(chan.id, a.id, ws.id)).toMatchObject({ claudeSessionId: null, lastSeenMessageId: null });
+    expect((await call('PUT', `/api/conversations/${chan.id}`, { cwdOverride: '/tmp' })).status).toBe(400); // channels have no override
+  });
+
+  it('a DM can be pointed at a folder; the target endpoint reports where the agent runs', async () => {
+    const { call, conv, dataDir } = setup();
+    const repo = tempRepo();
+    expect((await call('PUT', `/api/conversations/${conv.id}`, { branch: 'x' })).status).toBe(400); // DMs have no branch
+    expect((await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: 'relative' })).status).toBe(400);
+    expect((await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: '/nonexistent/for/sure' })).status).toBe(400);
+    let target = await (await call('GET', `/api/conversations/${conv.id}/target`)).json();
+    expect(target).toMatchObject({ mode: 'dir', cwd: join(dataDir, 'workspace'), branch: null }); // the selected workspace is a plain folder
+    const ws = await (await call('POST', '/api/workspaces', { path: repo })).json();
+    await call('PUT', '/api/settings', { selectedWorkspaceId: ws.id });
+    target = await (await call('GET', `/api/conversations/${conv.id}/target`)).json();
+    expect(target).toMatchObject({ mode: 'worktree', workspaceId: ws.id, branch: 'chat/bot', cwd: join(dataDir, 'worktrees', ws.id, 'chat-bot'), warning: null });
+    const set = await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: repo });
+    expect((await set.json()).cwdOverride).toBe(repo);
+    target = await (await call('GET', `/api/conversations/${conv.id}/target`)).json();
+    expect(target).toMatchObject({ mode: 'override', cwd: repo });
+    expect(target.warning).toMatch(/checked out on (main|master)/);
+    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: null })).json()).cwdOverride).toBeNull();
+    expect((await call('GET', '/api/conversations/nope/target')).status).toBe(404);
+  });
+
+  it('a channel turn runs in a worktree of the workspace; worktrees are listed and removable', async () => {
+    const cwds: string[] = [];
+    const { call, db, dataDir, agent: a } = setup(async (i) => {
+      cwds.push(i.cwd);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
+    });
+    const repo = tempRepo();
+    const b = db.createAgent({ name: 'B' });
+    const ws = await (await call('POST', '/api/workspaces', { path: repo })).json();
+    const chan = await (await call('POST', '/api/conversations', { title: 'Launch Day', memberIds: [a.id, b.id], workspaceId: ws.id })).json();
+    await call('POST', `/api/conversations/${chan.id}/messages`, { text: '@Bot @B go' });
+    await flush();
+    const dir = join(dataDir, 'worktrees', ws.id, 'chat-launch-day');
+    expect(cwds).toEqual([dir, dir]); // both agents share the branch's worktree
+    expect(existsSync(join(dir, '.git'))).toBe(true);
+    const list = await (await call('GET', `/api/workspaces/${ws.id}/worktrees`)).json();
+    expect(list).toEqual([expect.objectContaining({ branch: 'chat/launch-day', path: dir, exists: true })]);
+    expect((await call('DELETE', `/api/workspaces/${ws.id}/worktrees?branch=nope`)).status).toBe(404);
+    expect((await call('DELETE', `/api/workspaces/${ws.id}/worktrees?branch=chat/launch-day`)).status).toBe(204);
+    expect(existsSync(dir)).toBe(false);
+    expect(await (await call('GET', `/api/workspaces/${ws.id}/worktrees`)).json()).toEqual([]);
+  });
+
+  it('the folder browser lists subfolders with git info and reports a missing path', async () => {
+    const { call, dataDir } = setup();
+    const repo = tempRepo();
+    mkdirSync(join(dataDir, 'browse', 'zeta'), { recursive: true });
+    mkdirSync(join(dataDir, 'browse', 'alpha'));
+    mkdirSync(join(dataDir, 'browse', '.hidden'));
+    writeFileSync(join(dataDir, 'browse', 'file.txt'), 'x');
+    const listing = await (await call('GET', `/api/fs/dirs?path=${encodeURIComponent(join(dataDir, 'browse'))}`)).json();
+    expect(listing).toMatchObject({ path: join(dataDir, 'browse'), parent: dataDir, exists: true, isGit: false });
+    expect(listing.dirs.map((d: { name: string }) => d.name)).toEqual(['alpha', 'zeta']);
+    const inRepo = await (await call('GET', `/api/fs/dirs?path=${encodeURIComponent(repo)}`)).json();
+    expect(inRepo.isGit).toBe(true);
+    expect(['main', 'master']).toContain(inRepo.branch);
+    expect((await (await call('GET', '/api/fs/dirs?path=/nonexistent/for/sure')).json()).exists).toBe(false);
+    expect((await (await call('GET', '/api/fs/dirs')).json()).exists).toBe(true); // home
   });
 
   it('channels take an orchestrator at creation and via PUT; it must be a member', async () => {
-    const { call, db, agent: a } = setup();
-    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
-    const c = db.createAgent({ name: 'C', workingDir: '/tmp/c' });
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: c.id })).status).toBe(400);
-    const res = await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: a.id });
+    const { call, db, ws, agent: a } = setup();
+    const b = db.createAgent({ name: 'B' });
+    const c = db.createAgent({ name: 'C' });
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: c.id, workspaceId: ws.id })).status).toBe(400);
+    const res = await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: a.id, workspaceId: ws.id });
     expect(res.status).toBe(201);
     const conv = await res.json();
     expect(conv.orchestratorId).toBe(a.id);
     expect((await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: c.id })).status).toBe(400);
     expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: b.id })).json()).orchestratorId).toBe(b.id);
     expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: null })).json()).orchestratorId).toBeNull();
-    const none = await call('POST', '/api/conversations', { title: 'y', memberIds: [a.id, b.id] });
+    const none = await call('POST', '/api/conversations', { title: 'y', memberIds: [a.id, b.id], workspaceId: ws.id });
     expect((await none.json()).orchestratorId).toBeNull();
   });
 
   it('the PM always exists, carries a description, and cannot be deleted', async () => {
-    const { call, db, dataDir } = setup();
-    const pm = ensurePm(db, dataDir);
+    const { call, db } = setup();
+    const pm = ensurePm(db);
     expect(pm).toMatchObject({ id: 'pm', name: 'PM', model: 'haiku' });
     expect(pm.description).toMatch(/project manager/i);
     expect(pm.disallowedTools).toContain('Bash');
-    expect(ensurePm(db, dataDir).id).toBe('pm');
+    expect(ensurePm(db).id).toBe('pm');
     expect(db.listAgents().filter((x) => x.id === 'pm')).toHaveLength(1);
     expect(db.conversationsForAgent('pm').filter((c) => c.kind === 'direct')).toHaveLength(1);
     expect((await call('DELETE', '/api/agents/pm')).status).toBe(400);
@@ -453,7 +532,7 @@ describe('REST', () => {
   });
 
   it('lists and imports Claude Code subagent files, skipping names that already exist', async () => {
-    const { call, db, dataDir, importDir } = setup();
+    const { call, db, importDir } = setup();
     writeFileSync(join(importDir, 'bot.md'), '---\nname: Bot\ndescription: dup of the seeded one\n---\nx');
     writeFileSync(join(importDir, 'planner.md'), '---\nname: Planner\ndescription: plans things\nmodel: sonnet\n---\nYou plan.');
     const list = await (await call('GET', '/api/import/agents')).json();
@@ -461,17 +540,14 @@ describe('REST', () => {
       { file: 'bot.md', name: 'Bot', description: 'dup of the seeded one', model: null, imported: true },
       { file: 'planner.md', name: 'Planner', description: 'plans things', model: 'sonnet', imported: false },
     ]);
-    expect((await call('POST', '/api/import/agents', { files: [], workingDir: '/tmp' })).status).toBe(400);
-    expect((await call('POST', '/api/import/agents', { files: ['planner.md'], workingDir: 'relative' })).status).toBe(400);
-    expect((await call('POST', '/api/import/agents', { files: ['../x.md'], workingDir: '/tmp' })).status).toBe(400);
-    const work = join(dataDir, 'imported-work');
-    const res = await call('POST', '/api/import/agents', { files: ['planner.md', 'bot.md'], workingDir: work });
+    expect((await call('POST', '/api/import/agents', { files: [] })).status).toBe(400);
+    expect((await call('POST', '/api/import/agents', { files: ['../x.md'] })).status).toBe(400);
+    const res = await call('POST', '/api/import/agents', { files: ['planner.md', 'bot.md'] });
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.created.map((a: { name: string }) => a.name)).toEqual(['Planner']);
     expect(body.skipped).toEqual(['bot.md']);
-    expect(body.created[0]).toMatchObject({ persona: 'You plan.', model: 'sonnet', workingDir: work });
-    expect(existsSync(work)).toBe(true);
+    expect(body.created[0]).toMatchObject({ persona: 'You plan.', model: 'sonnet' });
     expect(db.listConversations().map((c) => c.title)).toEqual(['Bot', 'Planner']);
   });
 

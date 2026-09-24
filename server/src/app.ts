@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
-import { mkdirSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { basename, isAbsolute, resolve } from 'node:path';
 import type { Db } from './db.ts';
+import { listDirs } from './fs.ts';
 import { readMemory, writeMemory } from './memory.ts';
 import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
@@ -10,7 +11,7 @@ import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
-import { addWorktree, isGitRepo, removeWorktree } from './worktrees.ts';
+import { isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 
 export interface AppDeps {
   db: Db;
@@ -18,43 +19,24 @@ export interface AppDeps {
   turns: TurnCoordinator;
   orchestrator: Orchestrator;
   approvals: ApprovalBroker;
-  /** Worktrees are created under <dataDir>/worktrees/<agent-id>. */
   dataDir: string;
   /** Where Claude Code subagent files are read from for import (normally ~/.claude/agents). */
   importDir: string;
 }
 
 type AgentBody = {
-  name?: unknown; avatar?: unknown; description?: unknown; persona?: unknown; model?: unknown; workingDir?: unknown;
+  name?: unknown; avatar?: unknown; description?: unknown; persona?: unknown; model?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  isolation?: unknown; repoPath?: unknown; branch?: unknown;
 };
 const strList = (v: unknown): string[] | undefined =>
   Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : undefined;
 
-/** Validates an agent body. `partial` allows omitted fields (PUT). Returns { error } or { patch }.
- *  A worktree agent needs a repoPath instead of a workingDir; the route fills workingDir in after `git worktree add`. */
+/** Validates an agent body. `partial` allows omitted fields (PUT). Returns { error } or { patch }. */
 function parseAgentBody(b: AgentBody, partial: boolean): { error: string } | { patch: Record<string, unknown> } {
   const patch: Record<string, unknown> = {};
   if (b.name !== undefined || !partial) {
     if (typeof b.name !== 'string' || !b.name.trim()) return { error: 'name is required' };
     patch.name = b.name.trim();
-  }
-  if (b.isolation !== undefined) {
-    if (b.isolation !== 'dir' && b.isolation !== 'worktree') return { error: 'isolation must be dir or worktree' };
-    patch.isolation = b.isolation;
-  }
-  if (patch.isolation === 'worktree') {
-    if (typeof b.repoPath !== 'string' || !isAbsolute(b.repoPath)) return { error: 'repoPath must be an absolute path to a git repository' };
-    if (!isGitRepo(b.repoPath)) return { error: `repoPath is not a git repository: ${b.repoPath}` };
-    patch.repoPath = b.repoPath;
-    if (typeof b.branch === 'string' && b.branch.trim()) {
-      if (!/^[\w][\w./-]*$/.test(b.branch.trim()) || b.branch.includes('..')) return { error: 'branch must be a valid git branch name' };
-      patch.branch = b.branch.trim();
-    }
-  } else if (b.workingDir !== undefined || !partial) {
-    if (typeof b.workingDir !== 'string' || !isAbsolute(b.workingDir)) return { error: 'workingDir must be an absolute path' };
-    patch.workingDir = b.workingDir;
   }
   if (b.avatar !== undefined) patch.avatar = String(b.avatar).trim() || '🤖';
   if (b.description !== undefined) patch.description = String(b.description).replace(/\s+/g, ' ').trim();
@@ -72,10 +54,24 @@ function parseAgentBody(b: AgentBody, partial: boolean): { error: string } | { p
 /** mkdir -p that reports a user-facing reason instead of a bare 500. */
 function ensureDir(dir: string): string | null {
   try { mkdirSync(dir, { recursive: true }); return null; }
-  catch (e) { return `could not create working directory: ${e instanceof Error ? e.message : String(e)}`; }
+  catch (e) { return `could not create the folder: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir }: AppDeps): Hono {
+/** A channel's branch: blank = auto (chat/<slug>); otherwise a valid name that is not the repo's main branch. */
+function parseBranch(v: unknown, repoPath: string | null): { error: string } | { value: string | null } {
+  if (v === undefined || v === null || v === '') return { value: null };
+  if (typeof v !== 'string') return { error: 'branch must be a string' };
+  const b = v.trim();
+  if (!b) return { value: null };
+  if (!isValidBranchName(b)) return { error: 'branch must be a valid git branch name' };
+  if (repoPath && isGitRepo(repoPath) && isProtectedBranch(repoPath, b)) return { error: `agents never work on ${b}; pick another branch` };
+  return { value: b };
+}
+
+const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+
+export function createApp({ db, bus, turns, orchestrator, approvals, importDir }: AppDeps): Hono {
   const app = new Hono();
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -93,21 +89,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.post('/api/agents', async (c) => {
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody, false);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    let agent;
-    if (parsed.patch.isolation === 'worktree') {
-      // The worktree path needs the agent id, so create the row first and roll it back if git refuses.
-      const repoPath = parsed.patch.repoPath as string;
-      agent = db.createAgent({ ...parsed.patch, workingDir: repoPath } as { name: string; workingDir: string });
-      const branch = (parsed.patch.branch as string | undefined) ?? `agent/${agent.slug}`;
-      const dir = join(dataDir, 'worktrees', agent.id);
-      try { addWorktree({ repoPath, dir, branch }); }
-      catch (e) { db.deleteAgent(agent.id); return c.json({ error: `could not create worktree: ${e instanceof Error ? e.message : String(e)}` }, 400); }
-      agent = db.updateAgent(agent.id, { workingDir: dir, branch })!;
-    } else {
-      const dirError = ensureDir(parsed.patch.workingDir as string);
-      if (dirError) return c.json({ error: dirError }, 400);
-      agent = db.createAgent(parsed.patch as { name: string; workingDir: string });
-    }
+    const agent = db.createAgent(parsed.patch as { name: string });
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conversation.id, agent.id);
     return c.json({ agent, conversation: db.getConversation(conversation.id) }, 201);
@@ -117,18 +99,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const cur = db.getAgent(c.req.param('id'));
     if (!cur) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as AgentBody;
-    // Isolation is decided at creation: switching modes or moving a worktree would mean re-running git.
-    const same = (v: unknown, have: string | null) => v === undefined || v === have || (v === '' && have === null);
-    if (!same(body.isolation, cur.isolation) || !same(body.repoPath, cur.repoPath) || !same(body.branch, cur.branch)) {
-      return c.json({ error: 'isolation, repoPath and branch are fixed after creation; create a new agent instead' }, 400);
-    }
-    const parsed = parseAgentBody({ ...body, isolation: undefined, repoPath: undefined, branch: undefined }, true);
+    const parsed = parseAgentBody(body, true);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    if (cur.isolation === 'worktree') delete parsed.patch.workingDir;
-    if (parsed.patch.workingDir) {
-      const dirError = ensureDir(parsed.patch.workingDir as string);
-      if (dirError) return c.json({ error: dirError }, 400);
-    }
     const agent = db.updateAgent(cur.id, parsed.patch)!;
     if (parsed.patch.name) db.renameDirectConversations(agent.id, agent.name);
     return c.json(agent);
@@ -140,11 +112,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (!agent) return c.json({ error: 'not found' }, 404);
     if (id === PM_ID) return c.json({ error: 'the PM agent cannot be deleted; edit it instead' }, 400);
     if (turns.isAgentBusy(id)) return c.json({ error: 'agent has a turn running' }, 409);
-    if (agent.isolation === 'worktree' && agent.repoPath) {
-      // Best effort: a moved or deleted repo must not make the agent undeletable.
-      try { removeWorktree({ repoPath: agent.repoPath, dir: agent.workingDir }); }
-      catch (e) { console.error(`could not remove worktree ${agent.workingDir}:`, e instanceof Error ? e.message : e); }
-    }
     db.deleteAgent(id);
     return c.body(null, 204);
   });
@@ -152,14 +119,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.get('/api/import/agents', (c) => c.json(listCandidates(importDir, db.listAgents())));
 
   app.post('/api/import/agents', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { files?: unknown; workingDir?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { files?: unknown };
     const files = Array.isArray(body.files) ? body.files.filter((f): f is string => typeof f === 'string') : [];
     if (!files.length) return c.json({ error: 'pick at least one agent file' }, 400);
-    if (typeof body.workingDir !== 'string' || !isAbsolute(body.workingDir)) return c.json({ error: 'workingDir must be an absolute path' }, 400);
-    const dirError = ensureDir(body.workingDir);
-    if (dirError) return c.json({ error: dirError }, 400);
     try {
-      return c.json(importAgents(db, importDir, files, body.workingDir), 201);
+      return c.json(importAgents(db, importDir, files), 201);
     } catch (e) {
       if (e instanceof ImportError) return c.json({ error: e.message }, 400);
       throw e;
@@ -181,15 +145,19 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.get('/api/conversations', (c) => c.json(db.listConversations()));
 
   app.post('/api/conversations', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; orchestratorId?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; orchestratorId?: unknown; workspaceId?: unknown; branch?: unknown };
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title) return c.json({ error: 'title is required' }, 400);
+    const ws = typeof body.workspaceId === 'string' ? db.getWorkspace(body.workspaceId) : null;
+    if (!ws) return c.json({ error: 'workspaceId must be an existing workspace' }, 400);
+    const branch = parseBranch(body.branch, ws.path);
+    if ('error' in branch) return c.json({ error: branch.error }, 400);
     const ids = Array.isArray(body.memberIds) ? [...new Set(body.memberIds.filter((x): x is string => typeof x === 'string'))] : [];
     if (ids.length < 2) return c.json({ error: 'a channel needs at least 2 agents' }, 400);
     if (ids.some((id) => !db.getAgent(id))) return c.json({ error: 'unknown agent id' }, 400);
     const orchestratorId = body.orchestratorId == null ? null : body.orchestratorId;
     if (orchestratorId !== null && (typeof orchestratorId !== 'string' || !ids.includes(orchestratorId))) return c.json({ error: 'orchestratorId must be one of the members' }, 400);
-    const conv = db.createConversation({ kind: 'group', title });
+    const conv = db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value });
     for (const id of ids) db.addMember(conv.id, id);
     if (orchestratorId) db.updateConversation(conv.id, { orchestratorId });
     return c.json(db.getConversation(conv.id), 201);
@@ -198,8 +166,28 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.put('/api/conversations/:id', async (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown };
-    const patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null } = {};
+    const body = (await c.req.json().catch(() => ({}))) as {
+      maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown;
+    };
+    const patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null } = {};
+    if (body.branch !== undefined) {
+      if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM follows the selected workspace' }, 400);
+      const ws = conv.workspaceId ? db.getWorkspace(conv.workspaceId) : null;
+      const branch = parseBranch(body.branch, ws?.path ?? null);
+      if ('error' in branch) return c.json({ error: branch.error }, 400);
+      if (branch.value !== conv.branch && (turns.isBusy(conv.id) || orchestrator.isActive(conv.id))) return c.json({ error: 'agents are still replying' }, 409);
+      patch.branch = branch.value;
+    }
+    if (body.cwdOverride !== undefined) {
+      if (conv.kind !== 'direct') return c.json({ error: 'only DMs have a folder override' }, 400);
+      const o = body.cwdOverride;
+      if (o !== null) {
+        if (typeof o !== 'string' || !isAbsolute(o)) return c.json({ error: 'cwdOverride must be an absolute path or null' }, 400);
+        if (!isDir(o)) return c.json({ error: `not a folder: ${o}` }, 400);
+      }
+      if (turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
+      patch.cwdOverride = o === null ? null : resolve(o);
+    }
     if (body.orchestratorId !== undefined) {
       const o = body.orchestratorId;
       if (o !== null && (typeof o !== 'string' || !conv.members.some((m) => m.id === o))) return c.json({ error: 'orchestratorId must be a member or null' }, 400);
@@ -216,8 +204,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       if (n !== null && (typeof n !== 'number' || !Number.isFinite(n) || n < 0)) return c.json({ error: 'maxCostUsd must be a non-negative number or null' }, 400);
       patch.maxCostUsd = n;
     }
+    // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
+    if (patch.branch !== undefined && patch.branch !== conv.branch) db.resetSessions(conv.id);
     db.updateConversation(conv.id, patch);
     return c.json(db.getConversation(conv.id));
+  });
+
+  /** Where an agent would run right now (nothing is created). For a DM the first member's slug names the auto branch. */
+  app.get('/api/conversations/:id/target', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    return c.json(turns.workspaces.targetFor(conv, conv.members[0]?.slug));
   });
 
   app.delete('/api/conversations/:id', (c) => {
@@ -286,6 +283,91 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       throw e;
     }
   });
+
+  // ---- workspaces
+  const workspaceList = () => ({
+    workspaces: db.listWorkspaces().map((w) => turns.workspaces.info(w)),
+    selectedId: turns.workspaces.selected()?.id ?? null,
+    legacyWorktrees: turns.workspaces.legacyWorktrees(),
+  });
+  app.get('/api/workspaces', (c) => c.json(workspaceList()));
+
+  app.post('/api/workspaces', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; path?: unknown; color?: unknown };
+    if (typeof body.path !== 'string' || !isAbsolute(body.path)) return c.json({ error: 'path must be an absolute folder path' }, 400);
+    const path = resolve(body.path);
+    if (existsSync(path) && !isDir(path)) return c.json({ error: `not a folder: ${path}` }, 400);
+    const dirError = ensureDir(path);
+    if (dirError) return c.json({ error: dirError }, 400);
+    if (db.listWorkspaces().some((w) => w.path === path)) return c.json({ error: 'that folder is already a workspace' }, 400);
+    const name = (typeof body.name === 'string' && body.name.trim()) || basename(path) || path;
+    if (body.color !== undefined && !isHexColor(body.color)) return c.json({ error: 'color must be a hex color like #1264A3' }, 400);
+    const ws = db.createWorkspace({ name, path, color: body.color as string | undefined });
+    if (!db.getSetting('selected_workspace_id')) db.setSetting('selected_workspace_id', ws.id);
+    return c.json(turns.workspaces.info(ws), 201);
+  });
+
+  app.put('/api/workspaces/:id', async (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; color?: unknown };
+    const patch: { name?: string; color?: string } = {};
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || !body.name.trim()) return c.json({ error: 'name is required' }, 400);
+      patch.name = body.name.trim();
+    }
+    if (body.color !== undefined) {
+      if (!isHexColor(body.color)) return c.json({ error: 'color must be a hex color like #1264A3' }, 400);
+      patch.color = body.color;
+    }
+    return c.json(turns.workspaces.info(db.updateWorkspace(ws.id, patch)!));
+  });
+
+  /** Deletes the workspace with its channels and worktrees (the folder itself and its branches are untouched). */
+  app.delete('/api/workspaces/:id', (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    const busy = db.conversationsInWorkspace(ws.id).some((cv) => turns.isBusy(cv.id) || orchestrator.isActive(cv.id))
+      || db.listConversations().some((cv) => cv.kind === 'direct' && turns.isBusy(cv.id) && turns.workspaces.scopeFor(cv) === ws.id);
+    if (busy) return c.json({ error: 'agents are still replying in this workspace' }, 409);
+    turns.workspaces.removeAllWorktrees(ws);
+    db.deleteWorkspace(ws.id);
+    return c.body(null, 204);
+  });
+
+  app.get('/api/workspaces/:id/worktrees', (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    return c.json(turns.workspaces.listWorktrees(ws.id));
+  });
+
+  app.delete('/api/workspaces/:id/worktrees', (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    const branch = c.req.query('branch') ?? '';
+    if (!db.getWorktree(ws.id, branch)) return c.json({ error: 'no such worktree' }, 404);
+    const inUse = db.conversationsInWorkspace(ws.id).some((cv) => turns.isBusy(cv.id) && turns.workspaces.branchFor(cv) === branch)
+      || db.listConversations().some((cv) => cv.kind === 'direct' && turns.isBusy(cv.id) && turns.workspaces.scopeFor(cv) === ws.id && turns.workspaces.branchFor(cv, cv.members[0]?.slug) === branch);
+    if (inUse) return c.json({ error: 'an agent is working in that worktree' }, 409);
+    try { turns.workspaces.removeWorktree(ws, branch); }
+    catch (e) { return c.json({ error: `could not remove the worktree: ${e instanceof Error ? e.message : String(e)}` }, 400); }
+    return c.body(null, 204);
+  });
+
+  // ---- settings
+  app.get('/api/settings', (c) => c.json({ selectedWorkspaceId: turns.workspaces.selected()?.id ?? null }));
+  app.put('/api/settings', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { selectedWorkspaceId?: unknown };
+    if (body.selectedWorkspaceId !== undefined) {
+      const id = body.selectedWorkspaceId;
+      if (id !== null && (typeof id !== 'string' || !db.getWorkspace(id))) return c.json({ error: 'selectedWorkspaceId must be an existing workspace or null' }, 400);
+      db.setSetting('selected_workspace_id', id as string | null);
+    }
+    return c.json({ selectedWorkspaceId: turns.workspaces.selected()?.id ?? null });
+  });
+
+  // ---- folder browser (local app: the user's own disk)
+  app.get('/api/fs/dirs', (c) => c.json(listDirs(c.req.query('path') || undefined)));
 
   app.get('/api/search', (c) => {
     const titles = new Map(db.listConversations().map((cv) => [cv.id, cv.title]));

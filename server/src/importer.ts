@@ -8,7 +8,7 @@ import type { Db } from './db.ts';
 /** A Claude Code subagent file (~/.claude/agents/*.md) as the import dialog shows it. */
 export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
 
-export type SubagentMapping = Omit<NewAgent, 'workingDir'> & {
+export type SubagentMapping = NewAgent & {
   name: string; description: string; persona: string; model: string | null; disallowedTools: string[]; askPatterns: string[];
 };
 
@@ -47,7 +47,7 @@ export function listCandidates(dir: string, existing: Agent[]): ImportCandidate[
 }
 
 /** Creates an agent (plus its direct chat) per file. Names that already exist are skipped. Paths outside `dir` are refused. */
-export function importAgents(db: Db, dir: string, files: string[], workingDir: string): { created: Agent[]; skipped: string[] } {
+export function importAgents(db: Db, dir: string, files: string[]): { created: Agent[]; skipped: string[] } {
   const root = resolve(dir);
   const created: Agent[] = [];
   const skipped: string[] = [];
@@ -57,7 +57,7 @@ export function importAgents(db: Db, dir: string, files: string[], workingDir: s
     if (!existsSync(p)) { skipped.push(file); continue; }
     const fields = mapSubagent(readFileSync(p, 'utf8'), basename(file, '.md'));
     if (db.listAgents().some((a) => sameName(a.name, fields.name))) { skipped.push(file); continue; }
-    const agent = db.createAgent({ ...fields, workingDir });
+    const agent = db.createAgent(fields);
     const conv = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conv.id, agent.id);
     created.push(agent);

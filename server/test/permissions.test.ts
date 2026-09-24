@@ -5,7 +5,7 @@ import { ApprovalBroker, ApprovalResolvedError, createCanUseTool, createPolicyHo
 import type { Agent, ServerEvent } from 'shared';
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
-  id: 'a1', name: 'Bot', slug: 'bot', avatar: '', description: '', persona: '', model: null, workingDir: '/tmp', isolation: 'dir', repoPath: null, branch: null,
+  id: 'a1', name: 'Bot', slug: 'bot', avatar: '', description: '', persona: '', model: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '', ...over,
 });
 
@@ -62,7 +62,7 @@ function setup() {
   const bus = new EventBus();
   const events: ServerEvent[] = [];
   bus.subscribe((e) => events.push(e));
-  const a = db.createAgent({ name: 'Bot', workingDir: '/tmp/w', askPatterns: ['Bash(git push *)'] });
+  const a = db.createAgent({ name: 'Bot', askPatterns: ['Bash(git push *)'] });
   const conv = db.createConversation({ kind: 'direct', title: 'Bot' });
   db.addMember(conv.id, a.id);
   const broker = new ApprovalBroker({ db, bus });

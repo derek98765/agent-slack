@@ -8,18 +8,18 @@ import type { Agent } from 'shared';
 const dir = mkdtempSync(join(tmpdir(), 'smoke-'));
 const agent: Agent = {
   id: 'smoke', name: 'Smoke', slug: 'smoke', avatar: '🧪', description: '', persona: 'Answer in one short sentence.',
-  model: null, workingDir: dir, isolation: 'dir', repoPath: null, branch: null,
+  model: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: 0.5, createdAt: '', updatedAt: '',
 };
 
 const r1 = await runTurn({
-  agent, prompt: 'Say hello and remember the codeword "pineapple".', sessionId: null, memoryDir: dir,
+  agent, cwd: dir, prompt: 'Say hello and remember the codeword "pineapple".', sessionId: null, memoryDir: dir,
   onEvent: (e) => { if (e.type === 'delta') process.stdout.write(e.text); },
 });
 console.log('\n--- turn 1', { sessionId: r1.sessionId, cost: r1.costUsd, error: r1.error });
 
 const r2 = await runTurn({
-  agent, prompt: 'What was the codeword?', sessionId: r1.sessionId, memoryDir: dir,
+  agent, cwd: dir, prompt: 'What was the codeword?', sessionId: r1.sessionId, memoryDir: dir,
   onEvent: (e) => { if (e.type === 'delta') process.stdout.write(e.text); },
 });
 console.log('\n--- turn 2 (resumed)', { sessionId: r2.sessionId, cost: r2.costUsd, error: r2.error });

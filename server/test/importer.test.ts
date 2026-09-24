@@ -49,15 +49,15 @@ describe('listCandidates / importAgents', () => {
   it('lists .md files sorted, flags names that already exist, and imports the rest with direct chats', () => {
     const dir = folder();
     const db = openDb(':memory:');
-    db.createAgent({ name: 'planner', workingDir: '/tmp/p' });
+    db.createAgent({ name: 'planner' });
     const list = listCandidates(dir, db.listAgents());
     expect(list.map((c) => [c.file, c.name, c.imported])).toEqual([['audit-reporter.md', 'audit-reporter', false], ['planner.md', 'Planner', true]]);
     expect(list[0].description).toMatch(/audit/);
 
-    const r = importAgents(db, dir, ['audit-reporter.md', 'planner.md', 'missing.md'], '/tmp/work');
+    const r = importAgents(db, dir, ['audit-reporter.md', 'planner.md', 'missing.md']);
     expect(r.created.map((a) => a.name)).toEqual(['audit-reporter']);
     expect(r.skipped).toEqual(['planner.md', 'missing.md']);
-    expect(r.created[0]).toMatchObject({ workingDir: '/tmp/work', model: 'claude-sonnet-4-6', isolation: 'dir', description: 'Professional UX/UI audit agent. Runs a full audit and deploys the report.' });
+    expect(r.created[0]).toMatchObject({ model: 'claude-sonnet-4-6', description: 'Professional UX/UI audit agent. Runs a full audit and deploys the report.' });
     expect(db.listConversations().map((c) => c.title)).toEqual(['audit-reporter']);
     expect(listCandidates(dir, db.listAgents()).every((c) => c.imported)).toBe(true);
     expect(listCandidates('/nonexistent/dir', [])).toEqual([]);
@@ -66,8 +66,8 @@ describe('listCandidates / importAgents', () => {
   it('refuses paths outside the folder', () => {
     const dir = folder();
     const db = openDb(':memory:');
-    expect(() => importAgents(db, dir, ['../../etc/passwd'], '/tmp')).toThrow(ImportError);
-    expect(() => importAgents(db, dir, ['notes.txt'], '/tmp')).toThrow(ImportError);
+    expect(() => importAgents(db, dir, ['../../etc/passwd'])).toThrow(ImportError);
+    expect(() => importAgents(db, dir, ['notes.txt'])).toThrow(ImportError);
     expect(db.listAgents()).toEqual([]);
   });
 });

@@ -8,7 +8,7 @@ import type { Agent } from 'shared';
 /** An agent is a file: data/agents/<id>/AGENT.md with YAML frontmatter for the settings and the persona as the body. */
 export const AGENT_FILE = 'AGENT.md';
 
-export type NewAgent = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>> & { name: string; workingDir: string };
+export type NewAgent = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>> & { name: string };
 export type AgentPatch = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>>;
 
 export const DEFAULT_ASK_PATTERNS = ['Bash(rm *)', 'Bash(git push *)'];
@@ -31,13 +31,13 @@ const strList = (v: unknown, fallback: string[]): string[] => {
 };
 const optStr = (v: unknown): string | null => (v === undefined || v === null || v === '' ? null : String(v));
 
-/** Parses one AGENT.md. Throws with a readable message when the file can't be an agent. */
+/** Parses one AGENT.md. Throws with a readable message when the file can't be an agent.
+ *  Pre-stage-9 keys (workingDir, isolation, repoPath, branch) are ignored: where an agent runs is now decided per
+ *  conversation by its workspace. They are dropped from the file on the next save. */
 export function parseAgentFile(id: string, text: string): Agent {
   const { front, body } = splitFrontmatter(text);
   const f = (YAML.parse(front) ?? {}) as Record<string, unknown>;
   if (typeof f.name !== 'string' || !f.name.trim()) throw new Error('frontmatter needs a name');
-  if (typeof f.workingDir !== 'string' || !f.workingDir) throw new Error('frontmatter needs a workingDir');
-  const isolation = f.isolation === 'worktree' ? 'worktree' : 'dir';
   const budget = f.maxBudgetUsd;
   if (budget !== undefined && budget !== null && typeof budget !== 'number') throw new Error('maxBudgetUsd must be a number');
   const created = optStr(f.createdAt) ?? now();
@@ -49,10 +49,6 @@ export function parseAgentFile(id: string, text: string): Agent {
     description: optStr(f.description) ?? '',
     persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
     model: optStr(f.model),
-    workingDir: f.workingDir,
-    isolation,
-    repoPath: optStr(f.repoPath),
-    branch: optStr(f.branch),
     disallowedTools: strList(f.disallowedTools, []),
     askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
     alwaysAllow: strList(f.alwaysAllow, []),
@@ -64,8 +60,8 @@ export function parseAgentFile(id: string, text: string): Agent {
 
 export function serializeAgent(a: Agent): string {
   const front = {
-    name: a.name, description: a.description, avatar: a.avatar, model: a.model, workingDir: a.workingDir, isolation: a.isolation,
-    repoPath: a.repoPath, branch: a.branch, askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
+    name: a.name, description: a.description, avatar: a.avatar, model: a.model,
+    askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
   return `---\n${YAML.stringify(front)}---\n${a.persona}${a.persona ? '\n' : ''}`;
@@ -82,8 +78,7 @@ export class AgentStore {
     const ts = now();
     const agent: Agent = {
       id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '🤖',
-      description: input.description ?? '', persona: input.persona ?? '', model: input.model ?? null, workingDir: input.workingDir,
-      isolation: input.isolation ?? 'dir', repoPath: input.repoPath ?? null, branch: input.branch ?? null,
+      description: input.description ?? '', persona: input.persona ?? '', model: input.model ?? null,
       disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
     };
@@ -126,6 +121,23 @@ export class AgentStore {
     return next;
   }
 
+  /** The `workingDir` values agents had before stage 9, read raw from the files. Only the workspace migration needs them. */
+  legacyWorkingDirs(): string[] {
+    const out: string[] = [];
+    for (const entry of readdirSync(this.dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const p = this.path(entry.name);
+      if (!existsSync(p)) continue;
+      try {
+        const f = (YAML.parse(splitFrontmatter(readFileSync(p, 'utf8')).front) ?? {}) as Record<string, unknown>;
+        // A worktree agent's workingDir was its worktree; the repo it came from is the folder that matters.
+        const dir = f.isolation === 'worktree' && typeof f.repoPath === 'string' ? f.repoPath : f.workingDir;
+        if (typeof dir === 'string' && dir) out.push(dir);
+      } catch { /* not an agent file */ }
+    }
+    return out;
+  }
+
   /** Removes AGENT.md only; MEMORY.md and anything else in the folder stay on disk. */
   delete(id: string): void {
     const p = this.path(id);
@@ -147,7 +159,6 @@ export function migrateAgentsTable(sql: Database.Database, store: AgentStore): n
     if (existsSync(store.path(r.id))) continue;
     store.put({
       id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, description: '', persona: r.persona, model: r.model,
-      workingDir: r.working_dir, isolation: r.isolation, repoPath: r.repo_path, branch: r.branch,
       disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
       alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd, createdAt: r.created_at, updatedAt: r.updated_at,
     });

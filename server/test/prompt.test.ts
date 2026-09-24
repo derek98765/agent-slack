@@ -4,7 +4,7 @@ import type { Agent } from 'shared';
 
 const agent: Agent = {
   id: 'a1', name: 'Reviewer', slug: 'reviewer', avatar: '🧐', description: '', persona: 'You review code harshly.',
-  model: null, workingDir: '/tmp/w', isolation: 'dir', repoPath: null, branch: null,
+  model: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null,
   createdAt: '', updatedAt: '',
 };

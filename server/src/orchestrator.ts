@@ -153,10 +153,27 @@ export class Orchestrator {
     return true;
   }
 
+  /** A DM turn. One Claude session per workspace: the first turn in a new workspace gets the earlier transcript as a
+   *  catch-up bundle (both sides, since that session never saw any of it), then every turn is just the user's text. */
   private async runDirect(conversationId: string, agentId: string, text: string): Promise<Agent[]> {
-    const conv = this.deps.db.getConversation(conversationId);
-    if (!conv || this.costCapped(conv, this.state(conversationId))) return [];
-    await this.deps.turns.startTurn(conversationId, agentId, text).done;
+    const { db, turns } = this.deps;
+    const conv = db.getConversation(conversationId);
+    const agent = conv?.members.find((a) => a.id === agentId);
+    if (!conv || !agent || this.costCapped(conv, this.state(conversationId))) return [];
+    const scope = turns.workspaces.scopeFor(conv);
+    const session = db.getSession(conversationId, agentId, scope);
+    const messages = db.listMessages(conversationId);
+    const last = messages.at(-1) ?? null;
+    let prompt = text;
+    if (!session?.claudeSessionId) {
+      const earlier = messages.slice(0, -1).filter((m) => m.sender !== 'system');
+      if (earlier.length) {
+        const lines = earlier.map((m) => `[${m.sender === 'user' ? this.userName : agent.name}]: ${m.text}`);
+        prompt = `(Earlier in this conversation, before this session started:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
+      }
+    }
+    await turns.startTurn(conversationId, agentId, prompt).done;
+    db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
     return [];
   }
 
@@ -171,7 +188,8 @@ export class Orchestrator {
     const gen = st.gen;
     if (chained && this.capReached(conv, st)) return [];
     if (this.costCapped(conv, st)) return [];
-    const session = db.getSession(conversationId, pmId);
+    const scope = turns.workspaces.scopeFor(conv);
+    const session = db.getSession(conversationId, pmId, scope);
     const { bundle, upTo } = buildCatchUp(db.listMessages(conversationId), pm, conv.members, session?.lastSeenMessageId ?? null, this.userName, false, conv.title);
     if (!bundle) return [];
     const prompt = buildOrchestratorPrompt({ title: conv.title, members: conv.members, self: pm, userName: this.userName, bundle });
@@ -180,7 +198,7 @@ export class Orchestrator {
     await turns.startTurn(conversationId, pmId, prompt, {
       finalize: (r) => { box.parsed = parseRoutingReply(r.text, conv.members, pm); return shapeReply(box.parsed, r.text); },
     }).done;
-    db.upsertSession({ conversationId, agentId: pmId, lastSeenMessageId: upTo });
+    db.upsertSession({ conversationId, agentId: pmId, workspaceId: scope, lastSeenMessageId: upTo });
     if (st.gen !== gen || !box.parsed?.assignments.length) return [];
     // Each THEN-separated step is its own wave: agents within a step run together, steps run in order.
     for (const step of box.parsed.steps) this.enqueueWave(conversationId, step.map(({ agent }) => this.jobFor(conversationId, agent.id, chained)));
@@ -197,7 +215,8 @@ export class Orchestrator {
     const gen = st.gen;
     if (chained && this.capReached(conv, st)) return [];
     if (this.costCapped(conv, st)) return [];
-    const session = db.getSession(conversationId, agentId);
+    const scope = turns.workspaces.scopeFor(conv);
+    const session = db.getSession(conversationId, agentId, scope);
     const { bundle, upTo } = buildCatchUp(
       db.listMessages(conversationId), agent, conv.members, session?.lastSeenMessageId ?? null,
       this.userName, !session?.claudeSessionId, conv.title,
@@ -205,7 +224,7 @@ export class Orchestrator {
     if (!bundle) return [];
     if (chained) st.chained += 1;
     const result = await turns.startTurn(conversationId, agentId, bundle).done;
-    db.upsertSession({ conversationId, agentId, lastSeenMessageId: upTo });
+    db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
     if (st.gen !== gen || !result?.text) return [];
     return parseMentions(result.text, conv.members).filter((other) => other.id !== agentId);
   }

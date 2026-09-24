@@ -7,6 +7,7 @@ import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
 import { createCanUseTool, type ApprovalBroker } from './permissions.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
+import { WorkspaceService } from './workspaces.ts';
 
 export class TurnBusyError extends Error {
   constructor(conversationId: string) {
@@ -28,15 +29,19 @@ export interface TurnCoordinatorDeps {
   run?: RunFn;
   /** Without a broker every tool call is allowed (tests, smoke script). */
   approvals?: ApprovalBroker;
+  /** Resolves where each turn runs; built from db + dataDir when omitted. */
+  workspaces?: WorkspaceService;
 }
 
 export class TurnCoordinator {
   /** Running turns, per conversation then per agent: several agents may run in one channel at once. */
   private running = new Map<string, Map<string, { turnId: string; agentId: string; abort: AbortController; stopped: boolean }>>();
   private readonly run: RunFn;
+  readonly workspaces: WorkspaceService;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
     this.run = deps.run ?? ((i) => runTurn(i));
+    this.workspaces = deps.workspaces ?? new WorkspaceService(deps.db, deps.dataDir);
   }
 
   agentMemoryDir(agentId: string): string {
@@ -74,8 +79,9 @@ export class TurnCoordinator {
       const last = this.deps.db.listMessages(conv.id).at(-1);
       if (last?.sender !== 'user') continue;
       if (conv.kind === 'group') {
+        const scope = this.workspaces.scopeFor(conv);
         const owed = parseMentions(last.text, conv.members)
-          .some((a) => this.deps.db.getSession(conv.id, a.id)?.lastSeenMessageId !== last.id);
+          .some((a) => this.deps.db.getSession(conv.id, a.id, scope)?.lastSeenMessageId !== last.id);
         if (!owed) continue;
       }
       const message = this.deps.db.insertMessage({
@@ -85,12 +91,16 @@ export class TurnCoordinator {
     }
   }
 
-  /** Starts a turn in the background. `done` resolves once the reply is persisted (null if the turn threw). */
+  /** Starts a turn in the background. `done` resolves once the reply is persisted (null if the turn threw).
+   *  The cwd comes from the conversation's workspace (a worktree is created on first use); a refusal, such as a branch
+   *  that is main, ends the turn with the usual system error message. */
   startTurn(conversationId: string, agentId: string, prompt: string, opts: StartTurnOptions = {}): { turnId: string; done: Promise<RunTurnResult | null> } {
     if (this.running.get(conversationId)?.has(agentId)) throw new TurnBusyError(conversationId);
     const { db, bus } = this.deps;
     const agent = db.getAgent(agentId);
     if (!agent) throw new Error(`Unknown agent ${agentId}`);
+    const conv = db.getConversation(conversationId);
+    if (!conv) throw new Error(`Unknown conversation ${conversationId}`);
     const memoryDir = this.agentMemoryDir(agentId);
     const turnId = randomUUID();
     const abort = new AbortController();
@@ -98,10 +108,12 @@ export class TurnCoordinator {
     this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
+    const scope = this.workspaces.scopeFor(conv);
     const canUseTool = this.deps.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
     const runOnce = (sessionId: string | null) =>
       this.run({
         agent,
+        cwd: this.workspaces.ensureCwd(conv, agent.slug),
         prompt,
         sessionId,
         memoryDir,
@@ -113,13 +125,14 @@ export class TurnCoordinator {
         },
       });
 
-    const session = db.getSession(conversationId, agentId);
+    const session = db.getSession(conversationId, agentId, scope);
     const storedSessionId = session?.claudeSessionId ?? null;
-    const done = runOnce(storedSessionId)
+    // ensureCwd may throw (branch is main, git failed): route that through the same error path as a failed turn.
+    const done = Promise.resolve().then(() => runOnce(storedSessionId))
       .then(async (first) => {
         // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
         if (storedSessionId && !first.blocks.length && /no conversation found/i.test(first.error ?? '')) {
-          db.upsertSession({ conversationId, agentId, claudeSessionId: null, costUsd: 0 });
+          db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0 });
           return { result: await runOnce(null), priorTotal: 0 };
         }
         const priorTotal = storedSessionId && storedSessionId === first.sessionId ? session!.costUsd : 0;
@@ -128,7 +141,7 @@ export class TurnCoordinator {
       .then(({ result, priorTotal }) => {
         // The SDK reports a running total for a resumed session, so the turn's own cost is the delta.
         const turnCost = Math.max(0, result.costUsd - priorTotal);
-        if (result.sessionId) db.upsertSession({ conversationId, agentId, claudeSessionId: result.sessionId, costUsd: result.costUsd });
+        if (result.sessionId) db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd });
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
         if (shaped === 'drop') {
           bus.emit({ type: 'turn.silent', turnId, conversationId });
