@@ -167,3 +167,93 @@ describe('marking and pruning', () => {
     expect(db.sql.prepare('SELECT conversation_id FROM conversation_reads').all()).toEqual([{ conversation_id: dm.id }]);
   });
 });
+
+describe('REST', () => {
+  async function app(replyText: string) {
+    const { createApp } = await import('../src/app.ts');
+    const { ApprovalBroker } = await import('../src/permissions.ts');
+    const { TurnCoordinator } = await import('../src/turns.ts');
+    const { Orchestrator } = await import('../src/orchestrator.ts');
+    const { ProfileStore } = await import('../src/profile.ts');
+    const { mkdirSync, mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const db = openDb(':memory:');
+    const bus = new EventBus();
+    const events: ServerEvent[] = [];
+    bus.subscribe((e) => events.push(e));
+    const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
+    mkdirSync(join(dataDir, 'workspace'));
+    const ws = db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') });
+    db.setSetting('selected_workspace_id', ws.id);
+    const agent = db.createAgent({ name: 'Bot' });
+    const other = db.createAgent({ name: 'Other' });
+    const dm = db.createConversation({ kind: 'direct', title: 'Bot' });
+    db.addMember(dm.id, agent.id);
+    const group = db.createConversation({ kind: 'group', title: 'launch', workspaceId: ws.id });
+    db.addMember(group.id, agent.id); db.addMember(group.id, other.id);
+    const approvals = new ApprovalBroker({ db, bus });
+    const run = async () => ({ text: replyText, blocks: [{ type: 'text' as const, text: replyText }], sessionId: 's', costUsd: 0, error: null });
+    const profile = new ProfileStore(db, dataDir, () => 'derek');
+    const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals, userName: () => profile.get().displayName });
+    const orchestrator = new Orchestrator({ db, bus, turns });
+    const importDir = join(dataDir, 'claude-agents');
+    mkdirSync(importDir);
+    const a = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile });
+    const call = async (method: string, url: string, body?: unknown) => {
+      const res = await a.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, body: res.status === 204 ? null : await res.json() };
+    };
+    const settle = async () => { await orchestrator.whenIdle(dm.id); await orchestrator.whenIdle(group.id); await tick(); };
+    return { db, events, ws, dm, group, agent, call, settle };
+  }
+
+  it('unread counts a DM reply until the conversation is read', async () => {
+    const { dm, call, settle, events } = await app('hello');
+    await call('POST', `/api/conversations/${dm.id}/messages`, { text: 'hi' });
+    await settle();
+    expect((await call('GET', '/api/unread')).body).toEqual({ [dm.id]: 1 });
+    expect((await call('POST', `/api/conversations/${dm.id}/read`)).body).toEqual({ lastReadSeq: 2 });
+    expect((await call('GET', '/api/unread')).body).toEqual({});
+    expect(events.some((e) => e.type === 'conversation.read' && e.conversationId === dm.id)).toBe(true);
+    expect((await call('POST', '/api/conversations/nope/read')).status).toBe(404);
+  });
+
+  it('a channel reply that mentions the user by display name lands in the feed; reading the channel clears it', async () => {
+    const { group, dm, call, settle, events } = await app('@Derek please look');
+    await call('POST', `/api/conversations/${group.id}/messages`, { text: '@Bot go' });
+    await call('POST', `/api/conversations/${dm.id}/messages`, { text: 'go' });
+    await settle();
+    const items = (await call('GET', '/api/activity')).body as { kind: string; conversationId: string; read: boolean }[];
+    expect(items.map((i) => [i.kind, i.conversationId, i.read])).toEqual([['mention', group.id, false]]);
+    expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(1);
+    await call('POST', `/api/conversations/${group.id}/read`);
+    expect(((await call('GET', '/api/activity')).body as { read: boolean }[]).map((i) => i.read)).toEqual([true]);
+  });
+
+  it('task items come and go with the task; mark-read takes ids or everything', async () => {
+    const { ws, call, events } = await app('x');
+    const t = (await call('POST', `/api/workspaces/${ws.id}/tasks`, { title: 'A', assignee: 'user' })).body as { id: string };
+    const u = (await call('POST', `/api/workspaces/${ws.id}/tasks`, { title: 'B' })).body as { id: string };
+    await call('PUT', `/api/tasks/${u.id}`, { status: 'review' });
+    await call('PUT', `/api/tasks/${u.id}`, { title: 'B2' });
+    let items = (await call('GET', '/api/activity')).body as { id: string; kind: string; taskId: string; read: boolean }[];
+    expect(items.map((i) => [i.kind, i.taskId])).toEqual([['task_review', u.id], ['task_assigned', t.id]]);
+    expect((await call('POST', '/api/activity/read', { ids: 5 })).status).toBe(400);
+    expect((await call('POST', '/api/activity/read', { ids: [items[0].id] })).body).toEqual({ ids: [items[0].id] });
+    expect((await call('POST', '/api/activity/read', {})).body).toEqual({ ids: [items[1].id] });
+    await call('DELETE', `/api/tasks/${u.id}`);
+    items = (await call('GET', '/api/activity')).body as typeof items;
+    expect(items.map((i) => i.taskId)).toEqual([t.id]);
+    expect(events.at(-1)).toMatchObject({ type: 'activity.deleted' });
+  });
+
+  it('clearing a channel drops the items that pointed at its messages', async () => {
+    const { group, call, settle } = await app('@derek?');
+    await call('POST', `/api/conversations/${group.id}/messages`, { text: '@Bot go' });
+    await settle();
+    expect((await call('GET', '/api/activity')).body).toHaveLength(1);
+    await call('DELETE', `/api/conversations/${group.id}/messages`);
+    expect((await call('GET', '/api/activity')).body).toEqual([]);
+  });
+});

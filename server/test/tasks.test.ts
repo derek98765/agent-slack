@@ -118,7 +118,7 @@ describe('task REST', () => {
     expect(r.body).toMatchObject({ title: 'b', assignee: 'user', priority: 'low', branch: null });
     expect((await call('PUT', `/api/tasks/${t.id}`, { assignee: null })).body.assignee).toBeNull();
     expect((await call('DELETE', `/api/tasks/${t.id}`)).status).toBe(204);
-    expect(events.at(-1)).toEqual({ type: 'task.deleted', taskId: t.id, workspaceId: t.workspaceId });
+    expect(events.filter((e) => e.type === 'task.deleted').at(-1)).toEqual({ type: 'task.deleted', taskId: t.id, workspaceId: t.workspaceId });
     expect((await call('PUT', `/api/tasks/${t.id}`, { title: 'c' })).status).toBe(404);
     expect((await call('DELETE', `/api/tasks/${t.id}`)).status).toBe(404);
   });
