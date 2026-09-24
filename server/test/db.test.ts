@@ -16,6 +16,34 @@ describe('agents', () => {
     expect(db.getAgent(a.id)).toEqual(a);
     expect(db.listAgents()).toHaveLength(1);
   });
+
+  it('updates fields and re-slugs on rename', () => {
+    const a = db.createAgent({ name: 'Old Name', workingDir: '/tmp/x' });
+    const u = db.updateAgent(a.id, { name: 'New Name', persona: 'p2', maxBudgetUsd: 3, askPatterns: ['Bash(rm *)'] });
+    expect(u).toMatchObject({ name: 'New Name', slug: 'new-name', persona: 'p2', maxBudgetUsd: 3, askPatterns: ['Bash(rm *)'] });
+    expect(u!.updatedAt >= a.updatedAt).toBe(true);
+    expect(db.updateAgent('nope', { name: 'x' })).toBeNull();
+  });
+
+  it('deletes an agent and cascades its direct conversations', () => {
+    const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
+    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const direct = db.createConversation({ kind: 'direct', title: 'A' });
+    db.addMember(direct.id, a.id);
+    const group = db.createConversation({ kind: 'group', title: 'G' });
+    db.addMember(group.id, a.id);
+    db.addMember(group.id, b.id);
+    db.insertMessage({ conversationId: direct.id, sender: 'user', text: 'hi' });
+    db.upsertSession({ conversationId: direct.id, agentId: a.id, claudeSessionId: 's' });
+    expect(db.conversationsForAgent(a.id).map((c) => c.id).sort()).toEqual([direct.id, group.id].sort());
+
+    db.deleteAgent(a.id);
+    expect(db.getAgent(a.id)).toBeNull();
+    expect(db.getConversation(direct.id)).toBeNull();
+    expect(db.listMessages(direct.id)).toEqual([]);
+    expect(db.getSession(direct.id, a.id)).toBeNull();
+    expect(db.getConversation(group.id)?.members.map((m) => m.id)).toEqual([b.id]);
+  });
 });
 
 describe('conversations and members', () => {

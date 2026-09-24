@@ -134,6 +134,37 @@ export class Db {
   listAgents(): Agent[] {
     return (this.sql.prepare('SELECT * FROM agents ORDER BY created_at').all() as AgentRow[]).map(agentFromRow);
   }
+  updateAgent(id: string, patch: Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>>): Agent | null {
+    const cur = this.getAgent(id);
+    if (!cur) return null;
+    const next = { ...cur, ...patch, slug: patch.name ? slugify(patch.name) : cur.slug, updatedAt: now() };
+    this.sql.prepare(`UPDATE agents SET name=@name, slug=@slug, avatar=@avatar, persona=@persona, model=@model,
+      working_dir=@working_dir, isolation=@isolation, repo_path=@repo_path, branch=@branch,
+      disallowed_tools=@disallowed_tools, ask_patterns=@ask_patterns, always_allow=@always_allow,
+      max_budget_usd=@max_budget_usd, updated_at=@updated_at WHERE id=@id`).run({
+      id, name: next.name, slug: next.slug, avatar: next.avatar, persona: next.persona, model: next.model,
+      working_dir: next.workingDir, isolation: next.isolation, repo_path: next.repoPath, branch: next.branch,
+      disallowed_tools: JSON.stringify(next.disallowedTools), ask_patterns: JSON.stringify(next.askPatterns),
+      always_allow: JSON.stringify(next.alwaysAllow), max_budget_usd: next.maxBudgetUsd, updated_at: next.updatedAt,
+    });
+    return this.getAgent(id);
+  }
+  conversationsForAgent(agentId: string): ConversationWithMembers[] {
+    const ids = (this.sql.prepare('SELECT conversation_id AS id FROM conversation_members WHERE agent_id = ?').all(agentId) as { id: string }[]).map((r) => r.id);
+    return ids.map((id) => this.getConversation(id)).filter((c): c is ConversationWithMembers => c !== null);
+  }
+  /** Removes the agent, its memberships, and every conversation it was the sole member of (with messages and sessions). */
+  deleteAgent(id: string): void {
+    const tx = this.sql.transaction(() => {
+      for (const conv of this.conversationsForAgent(id)) {
+        if (conv.members.length === 1) this.deleteConversation(conv.id);
+      }
+      this.sql.prepare('DELETE FROM conversation_members WHERE agent_id = ?').run(id);
+      this.sql.prepare('DELETE FROM agent_sessions WHERE agent_id = ?').run(id);
+      this.sql.prepare('DELETE FROM agents WHERE id = ?').run(id);
+    });
+    tx();
+  }
 
   // ---- conversations
   createConversation(input: { kind: ConversationKind; title: string }): Conversation {
@@ -153,6 +184,12 @@ export class Db {
   getConversation(id: string): ConversationWithMembers | null {
     const r = this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow | undefined;
     return r ? { ...conversationFromRow(r), members: this.members(id) } : null;
+  }
+  deleteConversation(id: string): void {
+    this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id);
+    this.sql.prepare('DELETE FROM agent_sessions WHERE conversation_id = ?').run(id);
+    this.sql.prepare('DELETE FROM conversation_members WHERE conversation_id = ?').run(id);
+    this.sql.prepare('DELETE FROM conversations WHERE id = ?').run(id);
   }
   listConversations(): ConversationWithMembers[] {
     return (this.sql.prepare('SELECT * FROM conversations ORDER BY created_at').all() as ConversationRow[])
