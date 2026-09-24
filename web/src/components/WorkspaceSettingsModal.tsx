@@ -1,0 +1,83 @@
+import { useEffect, useState } from 'react';
+import type { Worktree } from 'shared';
+import { api } from '../api.ts';
+import { useStore } from '../store.ts';
+import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+
+/** Rename, see and remove the workspace's worktrees, delete the workspace. */
+export default function WorkspaceSettingsModal() {
+  const { closePanel, workspaces, selectedWorkspaceId, renameWorkspace, deleteWorkspace, legacyWorktrees, conversations } = useStore();
+  const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
+  const [name, setName] = useState(ws?.name ?? '');
+  const [worktrees, setWorktrees] = useState<Worktree[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState('');
+  const channels = conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws?.id);
+
+  const loadWorktrees = () => { if (ws) api.worktrees(ws.id).then(setWorktrees).catch((e) => setError(String(e))); };
+  useEffect(loadWorktrees, [ws?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ws) return null;
+
+  const save = async () => {
+    setError(null); setStatus('');
+    try { await renameWorkspace(ws.id, name.trim()); setStatus('Saved'); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const removeWt = async (branch: string) => {
+    if (!confirm(`Remove the worktree for ${branch}? Uncommitted changes in it are lost; the branch itself is kept.`)) return;
+    try { await api.removeWorktree(ws.id, branch); loadWorktrees(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const remove = async () => {
+    const what = channels.length ? ` and its ${channels.length} channel${channels.length === 1 ? '' : 's'} (with history)` : '';
+    if (!confirm(`Delete workspace "${ws.name}"${what}? The folder ${ws.path} and its branches stay on disk; the app's worktrees are removed.`)) return;
+    try { await deleteWorkspace(ws.id); closePanel(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30" onClick={closePanel}>
+      <div className="bg-white rounded-xl shadow-2xl w-[600px] max-h-[90vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-3">
+          <WorkspaceAvatar ws={ws} size={40} />
+          <div className="min-w-0">
+            <h2 className="font-black text-[22px] leading-tight">{ws.name}</h2>
+            <div className="text-[13px] truncate font-mono" style={{ color: 'var(--ink-muted)' }}>{ws.path}</div>
+          </div>
+        </div>
+        <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+          {ws.isGit ? <>Git repo, your checkout is on <b>{ws.branch ?? 'a detached HEAD'}</b>. Agents work in worktrees below and never on the default branch.</> : <>Not a git repo: agents work directly in the folder.</>}
+        </div>
+        <label className="block text-[13px] font-black">Name
+          <div className="flex gap-2 mt-1">
+            <input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Workspace name" />
+            <button className="btn" onClick={() => void save()} disabled={!name.trim() || name.trim() === ws.name}>Save</button>
+          </div>
+        </label>
+        <div>
+          <div className="text-[13px] font-black mb-1">Worktrees</div>
+          {worktrees === null && <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
+          {worktrees?.length === 0 && <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>None yet. One is created per branch the first time an agent replies there.</div>}
+          <ul className="space-y-1">
+            {worktrees?.map((w) => (
+              <li key={w.branch} className="flex items-center gap-2 text-[13px]">
+                <span className="font-mono">{w.branch}</span>
+                {!w.exists && <span className="text-[11px] px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>folder missing, recreated on next turn</span>}
+                <span className="truncate ml-auto font-mono text-[12px]" style={{ color: 'var(--ink-muted)' }} title={w.path}>{w.path}</span>
+                <button className="btn" style={{ height: 26, padding: '0 8px' }} onClick={() => void removeWt(w.branch)}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {legacyWorktrees.length > 0 && (
+          <div className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+            Old per-agent worktrees from before workspaces are still on disk and no longer used: {legacyWorktrees.map((p) => <code key={p} className="mr-1">{p}</code>)} Remove them with <code>git worktree remove</code> when you are done with their branches.
+          </div>
+        )}
+        {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
+        <div className="flex gap-2 justify-end items-center">
+          <span className="text-xs mr-auto" style={{ color: 'var(--ink-muted)' }}>{status}</span>
+          <button className="btn danger" onClick={() => void remove()}>Delete workspace</button>
+          <button className="btn" onClick={closePanel}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}

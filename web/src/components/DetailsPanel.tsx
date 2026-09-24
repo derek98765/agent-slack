@@ -1,6 +1,7 @@
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
+import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 
@@ -69,6 +70,7 @@ export default function DetailsPanel() {
                     </ul>
                   </div>
                 )}
+                {agent && <FolderField key={`folder-${conv.id}`} conv={conv} />}
                 <LimitsForm key={conv.id} conv={conv} />
                 <button className="details-row" onClick={() => void clear()}>
                   <span>Clear history</span><span>›</span>

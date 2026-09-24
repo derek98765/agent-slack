@@ -2,8 +2,20 @@
   --sb-bg: #3F0E40; --sb-bg-hover: rgba(255,255,255,.1); --sb-active: #1164A3; --sb-text: #CFC3CF; --sb-text-strong: #FFFFFF;
   --sb-border: rgba(255,255,255,.12); --top-bg: #350D36; --top-search: rgba(255,255,255,.2);
   --ink: #1D1C1D; --ink-muted: #616061; --line: #DDDDDD; --accent: #1264A3; --accent-hover: #0B4C8C; --green: #2BAC76;
-  --code-bg: #F8F8F8; --code-line: #E0E0E0; --hover-row: #F8F8F8; --highlight: #FFF9E0;
+  --code-bg: #F8F8F8; --code-line: #E0E0E0; --hover-row: #F8F8F8; --highlight: #FFF9E0; --rail-bg: #2B0A2C;
 }
+.rail-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:48px; padding:6px 0 4px; border-radius:8px; color: rgba(255,255,255,.7); }
+.rail-item:hover { color:#fff; }
+.rail-item.active { color:#fff; }
+.rail-item .rail-icon { width:36px; height:36px; border-radius:8px; display:grid; place-items:center; font-size:18px; }
+.rail-item:hover .rail-icon { background: rgba(255,255,255,.12); }
+.rail-item.active .rail-icon { background: rgba(255,255,255,.22); }
+.ws-menu { position:absolute; top:36px; left:0; width:320px; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); padding:6px; z-index:25; }
+.ws-menu-item { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:6px 8px; border-radius:6px; }
+.ws-menu-item:hover { background: var(--hover-row); }
+.folder-list { border:1px solid var(--line); border-radius:6px; max-height:220px; overflow-y:auto; font-size:13px; }
+.folder-row { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:5px 10px; }
+.folder-row:hover:not(:disabled) { background: var(--hover-row); } .folder-row:disabled { opacity:.5; cursor:default; }
 body { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 15px; color: var(--ink); background: #fff; }
 button { cursor: pointer; }
 .sb-item { display:flex; align-items:center; gap:8px; padding:0 12px 0 20px; height:28px; border-radius:6px; margin:0 8px; color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 16px); text-align:left; }

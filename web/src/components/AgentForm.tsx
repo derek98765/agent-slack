@@ -11,15 +11,13 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
   void closePanel;
   const [f, setF] = useState({
     name: agent?.name ?? '', avatar: agent?.avatar ?? '🤖', description: agent?.description ?? '', persona: agent?.persona ?? '', model: agent?.model ?? '',
-    workingDir: agent?.workingDir ?? '', askPatterns: (agent?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
+    askPatterns: (agent?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (agent?.disallowedTools ?? []).join('\n'), maxBudgetUsd: agent?.maxBudgetUsd?.toString() ?? '',
-    isolation: agent?.isolation ?? 'dir', repoPath: agent?.repoPath ?? '', branch: agent?.branch ?? '',
   });
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
-  const worktree = f.isolation === 'worktree';
 
   const submit = async () => {
     setError(null); setStatus('');
@@ -27,10 +25,8 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
     if ('error' in budget) { setError(budget.error); return; }
     setSaving(true);
     const body: AgentBody = {
-      name: f.name, avatar: f.avatar, description: f.description, persona: f.persona, model: f.model || null, workingDir: f.workingDir,
+      name: f.name, avatar: f.avatar, description: f.description, persona: f.persona, model: f.model || null,
       askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: budget.value,
-      // Isolation is fixed after creation; in edit mode these echo the agent's values so the server sees no change.
-      isolation: worktree ? 'worktree' : 'dir', repoPath: worktree ? f.repoPath : null, branch: worktree ? f.branch.trim() || null : null,
     };
     try {
       if (agent) {
@@ -62,19 +58,10 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
           Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.
         </div>
       )}
-      <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Isolation{agent && ' (fixed after creation)'}
-        <select className={field} value={f.isolation} onChange={set('isolation')} disabled={!!agent} aria-label="Isolation">
-          <option value="dir">Directory</option>
-          <option value="worktree">Git worktree (own branch of a repo)</option>
-        </select></label>
-      {worktree ? (
-        <>
-          <input className={field} placeholder="Repository path (absolute)" value={f.repoPath} onChange={set('repoPath')} disabled={!!agent} aria-label="Repository path" />
-          <input className={field} placeholder="Branch (blank = agent/<name>)" value={f.branch} onChange={set('branch')} disabled={!!agent} aria-label="Branch" />
-          {agent && <div className="text-xs break-all" style={{ color: 'var(--ink-muted)' }}>Worktree: {agent.workingDir}</div>}
-        </>
-      ) : (
-        <input className={field} placeholder="Working directory (absolute path)" value={f.workingDir} onChange={set('workingDir')} aria-label="Working directory" />
+      {!agent && (
+        <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+          Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in Details).
+        </div>
       )}
       <input className={field} placeholder="Model (blank = default, e.g. sonnet, opus)" value={f.model} onChange={set('model')} aria-label="Model" />
       <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Ask before running (one pattern per line)

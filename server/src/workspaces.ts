@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
 import { slugify } from './agents.ts';
@@ -107,6 +107,8 @@ export class WorkspaceService {
       try { this.removeWorktree(ws, w.branch); }
       catch (e) { console.error(`could not remove worktree ${w.path}:`, e instanceof Error ? e.message : e); }
     }
+    // The workspace's folder under data/worktrees is dropped only when nothing is left in it.
+    try { rmdirSync(join(this.dataDir, 'worktrees', ws.id)); } catch { /* missing or not empty */ }
   }
 
   /** Folders under data/worktrees that are not workspaces: worktrees of pre-stage-9 per-agent isolation, left on disk. */

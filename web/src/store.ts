@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Approval, ConversationWithMembers, Message, MessageBlock, SearchHit, ServerEvent } from 'shared';
+import type { Approval, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, WorkspaceInfo } from 'shared';
 import { api, type Decision, type LimitsBody } from './api.ts';
 
 export interface LiveTurn {
@@ -10,7 +10,12 @@ export interface LiveTurn {
   liveText: string; // streaming text not yet finalized into a block
 }
 
-export type Panel = { kind: 'new' } | { kind: 'newChannel' } | { kind: 'import' } | { kind: 'edit'; agentId: string } | null;
+export type Panel =
+  | { kind: 'new' } | { kind: 'newChannel' } | { kind: 'import' } | { kind: 'edit'; agentId: string }
+  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | null;
+
+/** The left rail: Chat is the messaging UI; Task and Activity are placeholders until their stages. */
+export type View = 'chat' | 'task' | 'activity';
 
 interface State {
   conversations: ConversationWithMembers[];
@@ -40,7 +45,22 @@ interface State {
   setMemoryDirty: (dirty: boolean) => void;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
-  createChannel: (title: string, memberIds: string[], orchestratorId: string | null) => Promise<void>;
+  createChannel: (title: string, memberIds: string[], orchestratorId: string | null, branch: string | null) => Promise<void>;
+  // ---- workspaces
+  workspaces: WorkspaceInfo[];
+  selectedWorkspaceId: string | null;
+  legacyWorktrees: string[];
+  loadWorkspaces: () => Promise<void>;
+  /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
+  selectWorkspace: (id: string) => Promise<void>;
+  addWorkspace: (b: { path: string; name?: string }) => Promise<void>;
+  renameWorkspace: (id: string, name: string) => Promise<void>;
+  deleteWorkspace: (id: string) => Promise<void>;
+  /** Where the agent of each conversation runs right now, keyed by conversation id (fetched on select). */
+  targets: Record<string, RunTarget>;
+  loadTarget: (id: string) => Promise<void>;
+  view: View;
+  setView: (v: View) => void;
   /** Shown under the composer after a message that nobody will answer (no mention, no orchestrator). */
   hint: string | null;
   deleteChannel: (id: string) => Promise<void>;
@@ -61,16 +81,71 @@ export const useStore = create<State>((set, get) => ({
   error: null,
 
   load: async () => {
+    await get().loadWorkspaces();
     const conversations = await api.conversations();
     set({ conversations });
-    if (!get().activeId && conversations[0]) await get().select(conversations[0].id);
+    const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
+    if (!get().activeId && first) await get().select(first.id);
   },
 
   select: async (id) => {
     set({ activeId: id });
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
     set((s) => ({ messages: { ...s.messages, [id]: messages }, approvals: { ...s.approvals, [id]: approvals } }));
+    void get().loadTarget(id);
   },
+
+  workspaces: [],
+  selectedWorkspaceId: null,
+  legacyWorktrees: [],
+  loadWorkspaces: async () => {
+    const { workspaces, selectedId, legacyWorktrees } = await api.workspaces();
+    set({ workspaces, selectedWorkspaceId: selectedId, legacyWorktrees });
+  },
+  selectWorkspace: async (id) => {
+    if (id === get().selectedWorkspaceId) return;
+    const { selectedWorkspaceId } = await api.selectWorkspace(id);
+    set({ selectedWorkspaceId });
+    const { conversations, activeId } = get();
+    const active = conversations.find((c) => c.id === activeId);
+    // A channel of another workspace is hidden now: move to the first visible conversation.
+    if (active?.kind === 'group' && active.workspaceId !== selectedWorkspaceId) {
+      const first = visibleConversations(conversations, selectedWorkspaceId)[0];
+      if (first) await get().select(first.id); else set({ activeId: null });
+    } else if (activeId) {
+      // A DM's target moved with the workspace.
+      set((s) => { const { [activeId]: _drop, ...targets } = s.targets; return { targets }; });
+      void get().loadTarget(activeId);
+    }
+  },
+  addWorkspace: async (b) => {
+    const ws = await api.createWorkspace(b);
+    await get().loadWorkspaces();
+    await get().selectWorkspace(ws.id);
+  },
+  renameWorkspace: async (id, name) => {
+    await api.updateWorkspace(id, { name });
+    await get().loadWorkspaces();
+  },
+  deleteWorkspace: async (id) => {
+    await api.deleteWorkspace(id);
+    await get().loadWorkspaces();
+    await get().refresh();
+    const { conversations, selectedWorkspaceId, activeId } = get();
+    if (!activeId || !visibleConversations(conversations, selectedWorkspaceId).some((c) => c.id === activeId)) {
+      const first = visibleConversations(conversations, selectedWorkspaceId)[0];
+      if (first) await get().select(first.id); else set({ activeId: null });
+    }
+  },
+  targets: {},
+  loadTarget: async (id) => {
+    try {
+      const target = await api.target(id);
+      set((s) => ({ targets: { ...s.targets, [id]: target } }));
+    } catch { /* the header just shows nothing */ }
+  },
+  view: 'chat',
+  setView: (view) => set({ view }),
 
   send: async (text) => {
     const id = get().activeId;
@@ -170,8 +245,10 @@ export const useStore = create<State>((set, get) => ({
     return true;
   },
 
-  createChannel: async (title, memberIds, orchestratorId) => {
-    const conv = await api.createConversation({ title, memberIds, orchestratorId });
+  createChannel: async (title, memberIds, orchestratorId, branch) => {
+    const workspaceId = get().selectedWorkspaceId;
+    if (!workspaceId) throw new Error('Add a workspace first: channels belong to one.');
+    const conv = await api.createConversation({ title, memberIds, orchestratorId, workspaceId, branch });
     await get().refresh();
     await get().select(conv.id);
   },
@@ -203,6 +280,7 @@ export const useStore = create<State>((set, get) => ({
   updateLimits: async (id, patch) => {
     const conv = await api.updateConversation(id, patch);
     set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
+    if (patch.branch !== undefined || patch.cwdOverride !== undefined) void get().loadTarget(id);
   },
 
   // Switch to the hit's conversation, flash the message, and dismiss the search.
@@ -224,10 +302,16 @@ export const useStore = create<State>((set, get) => ({
     const activeId = get().activeId;
     set({ conversations });
     if (activeId && conversations.some((c) => c.id === activeId)) return;
-    if (conversations[0]) await get().select(conversations[0].id);
+    const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
+    if (first) await get().select(first.id);
     else set({ activeId: null });
   },
 }));
+
+/** What the sidebar shows: the selected workspace's channels, and every DM. */
+export function visibleConversations(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
+  return conversations.filter((c) => c.kind === 'direct' || c.workspaceId === workspaceId);
+}
 
 /** In a channel with no orchestrator, a message that mentions nobody gets no reply; say so once. */
 export function unansweredHint(conv: ConversationWithMembers | undefined, text: string): string | null {

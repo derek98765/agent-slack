@@ -5,9 +5,17 @@ import ApprovalCard from './ApprovalCard.tsx';
 import Composer from './Composer.tsx';
 import MessageRow from './MessageRow.tsx';
 
+/** Replaces the home folder with ~ so paths fit the header. */
+function shorten(p: string): string {
+  const m = /^\/Users\/[^/]+|^\/home\/[^/]+/.exec(p);
+  return m ? `~${p.slice(m[0].length)}` : p;
+}
+
 export default function MessagePane() {
   const { activeId, conversations, messages, liveTurns, openDetails, details, approvals, stopAll } = useStore();
   const highlightId = useStore((s) => s.highlightId);
+  const target = useStore((s) => (activeId ? s.targets[activeId] : undefined));
+  const workspaces = useStore((s) => s.workspaces);
   const conv = conversations.find((c) => c.id === activeId);
   const list = activeId ? messages[activeId] ?? [] : [];
   const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
@@ -31,6 +39,12 @@ export default function MessagePane() {
   const agentById = new Map(conv.members.map((a) => [a.id, a]));
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
   const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
+  const wsName = target?.workspaceId ? workspaces.find((w) => w.id === target.workspaceId)?.name : undefined;
+  const where = !target ? null
+    : target.mode === 'override' ? `📁 ${shorten(target.cwd)}${target.branch ? ` · ${target.branch}` : ''}`
+    : target.mode === 'worktree' ? `${wsName ? `⎇ ${wsName}` : '⎇'} · ${target.branch}`
+    : target.mode === 'dir' ? `📁 ${wsName ?? shorten(target.cwd)}`
+    : `📁 ${shorten(target.cwd)}`;
   const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, lives);
 
@@ -42,7 +56,14 @@ export default function MessagePane() {
             {conv.kind === 'group' ? <span style={{ color: 'var(--ink-muted)' }}>#</span> : <span className="text-base">{primary?.avatar}</span>}
             <span className="truncate">{conv.title}</span>
           </div>
-          <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{subtitle}</div>
+          <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>
+            {where && (
+              <button className="mr-2 hover:underline" title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')} style={{ color: target?.warning ? '#E01E5A' : undefined }}>
+                {target?.warning ? '⚠ ' : ''}{where}
+              </button>
+            )}
+            {subtitle}
+          </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {(live || pending.length > 0) && (

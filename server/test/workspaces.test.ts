@@ -61,6 +61,7 @@ describe('WorkspaceService', () => {
     expect(svc.listWorktrees(ws.id).map((w) => w.branch)).toEqual(['chat/launch-day']);
     svc.removeAllWorktrees(ws);
     expect(svc.listWorktrees(ws.id)).toEqual([]);
+    expect(existsSync(join(dataDir, 'worktrees', ws.id))).toBe(false);
   });
 
   it('non-git workspace: agents run in the folder itself; no workspace at all: data/workspace', () => {

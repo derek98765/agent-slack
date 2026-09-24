@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addWorktree, isGitRepo, removeWorktree } from '../src/worktrees.ts';
@@ -23,8 +23,11 @@ describe('worktrees', () => {
     expect(currentBranch(join(base, 'c'))).toBe('agent/x');
   });
 
-  it('isGitRepo is true for a repo and false for plain or missing dirs', () => {
-    expect(isGitRepo(tempRepo())).toBe(true);
+  it('isGitRepo is true for a repo root, false for a subfolder of one, plain or missing dirs', () => {
+    const repo = tempRepo();
+    expect(isGitRepo(repo)).toBe(true);
+    mkdirSync(join(repo, 'sub'));
+    expect(isGitRepo(join(repo, 'sub'))).toBe(false);
     expect(isGitRepo(mkdtempSync(join(tmpdir(), 'plain-')))).toBe(false);
     expect(isGitRepo('/nonexistent/for/sure')).toBe(false);
   });

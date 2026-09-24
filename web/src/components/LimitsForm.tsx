@@ -3,13 +3,18 @@ import type { ConversationWithMembers } from 'shared';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 
-/** Per-conversation caps. Channels get the agent-to-agent turn cap; every conversation gets the cost cap. */
+const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
+
+/** Per-conversation settings. Channels get their branch and the agent-to-agent turn cap; every conversation gets the cost cap. */
 export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) {
   const updateLimits = useStore((s) => s.updateLimits);
   const spent = useStore((s) => (s.messages[conv.id] ?? []).reduce((sum, m) => sum + (m.costUsd ?? 0), 0));
   const [turns, setTurns] = useState(String(conv.maxAgentTurns));
   const [cost, setCost] = useState(conv.maxCostUsd?.toString() ?? '');
   const [orchestrator, setOrchestrator] = useState(conv.orchestratorId ?? '');
+  const [branch, setBranch] = useState(conv.branch ?? '');
+  const ws = useStore((s) => s.workspaces.find((w) => w.id === conv.workspaceId));
+  const target = useStore((s) => s.targets[conv.id]);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
@@ -20,9 +25,13 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     if ('error' in budget) { setError(budget.error.replace('Max budget', 'Max cost')); return; }
     const n = Number(turns.trim());
     if (conv.kind === 'group' && (!Number.isInteger(n) || n < 0 || n > 100)) { setError('Max agent-to-agent turns must be a whole number from 0 to 100'); return; }
+    const branchChanged = conv.kind === 'group' && (branch.trim() || null) !== conv.branch;
+    if (branchChanged && !confirm('Changing the branch moves the agents to another worktree and starts fresh Claude sessions (they re-read the channel history). Continue?')) return;
     setSaving(true);
     try {
-      await updateLimits(conv.id, conv.kind === 'group' ? { maxAgentTurns: n, maxCostUsd: budget.value, orchestratorId: orchestrator || null } : { maxCostUsd: budget.value });
+      await updateLimits(conv.id, conv.kind === 'group'
+        ? { maxAgentTurns: n, maxCostUsd: budget.value, orchestratorId: orchestrator || null, ...(branchChanged ? { branch: branch.trim() || null } : {}) }
+        : { maxCostUsd: budget.value });
       setStatus('Saved');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
@@ -30,7 +39,17 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
 
   return (
     <div className="p-4 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
-      <div className="text-[13px] font-black">{conv.kind === 'group' ? 'Orchestrator and limits' : 'Limits'}</div>
+      <div className="text-[13px] font-black">{conv.kind === 'group' ? 'Branch, orchestrator and limits' : 'Limits'}</div>
+      {conv.kind === 'group' && ws && (
+        <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>
+          {ws.isGit ? <>Branch in <b>{ws.name}</b> (blank = <code>chat/{slugOf(conv.title)}</code>; never {ws.branch === 'master' ? 'master' : 'main'})</> : <>Workspace <b>{ws.name}</b> is not a git repo: agents work in <code>{ws.path}</code></>}
+          {ws.isGit && <input className="field font-mono text-[13px]" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />}
+          {ws.isGit && target?.mode === 'worktree' && <span className="block mt-1 font-mono text-[11px] truncate" title={target.cwd}>{target.warning ? <span style={{ color: '#E01E5A' }}>{target.warning}</span> : `worktree: ${target.cwd}`}</span>}
+        </label>
+      )}
+      {conv.kind === 'group' && !ws && (
+        <div className="text-xs" style={{ color: '#E01E5A' }}>This channel's workspace no longer exists; agents run in the fallback folder.</div>
+      )}
       {conv.kind === 'group' && (
         <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Orchestrator (handles messages with no @mention)
           <select className="field" value={orchestrator} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">

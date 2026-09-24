@@ -2,11 +2,16 @@ import { useEffect, useState } from 'react';
 import type { Agent } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
+import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+
+const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
 export default function NewChannelModal() {
-  const { closePanel, createChannel } = useStore();
+  const { closePanel, createChannel, workspaces, selectedWorkspaceId } = useStore();
+  const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [title, setTitle] = useState('');
+  const [branch, setBranch] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [orchestrator, setOrchestrator] = useState<string>('pm');
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +26,7 @@ export default function NewChannelModal() {
   const ok = title.trim().length > 0 && picked.size >= 2;
   const submit = async () => {
     setSaving(true); setError(null);
-    try { await createChannel(title.trim(), [...picked], orchestratorId); closePanel(); }
+    try { await createChannel(title.trim(), [...picked], orchestratorId, branch.trim() || null); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
@@ -30,6 +35,11 @@ export default function NewChannelModal() {
     <div className="fixed inset-0 bg-black/40 grid place-items-center z-30" onClick={closePanel}>
       <div className="bg-white rounded-xl shadow-2xl w-[520px] max-h-[90vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-black text-[22px]">Create a channel</h2>
+        {ws && (
+          <div className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+            <WorkspaceAvatar ws={ws} size={18} /> in <b style={{ color: 'var(--ink)' }}>{ws.name}</b> <span className="truncate font-mono text-[12px]">{ws.path}</span>
+          </div>
+        )}
         <label className="block text-[13px] font-black">Name
           <div className="flex items-center gap-1 mt-1"><span style={{ color: 'var(--ink-muted)' }}>#</span>
             <input className="field" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus /></div>
@@ -49,6 +59,14 @@ export default function NewChannelModal() {
             {agents.length < 2 && <li className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>You need at least two agents first.</li>}
           </ul>
         </div>
+        {ws?.isGit && (
+          <label className="block text-[13px] font-black">Branch
+            <input className="field mt-1 font-mono text-[13px]" placeholder={`chat/${slug(title)} (created when the first agent replies)`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" spellCheck={false} />
+            <span className="block text-[12px] font-normal mt-1" style={{ color: 'var(--ink-muted)' }}>
+              Every agent in this channel works in one worktree on this branch, never on {ws.branch === 'main' || ws.branch === 'master' ? ws.branch : 'main'}. Blank means a branch named after the channel.
+            </span>
+          </label>
+        )}
         <label className="block text-[13px] font-black">Orchestrator
           <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
             <option value="">None (only @mentioned agents reply)</option>

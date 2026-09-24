@@ -110,7 +110,7 @@ describe('unanswered hint', () => {
   it('appears for a mention-less message in a channel without an orchestrator, and only then', async () => {
     const { unansweredHint } = await import('../src/store.ts');
     const member = { id: 'a', name: 'QA', slug: 'qa' } as never;
-    const base = { id: 'c', kind: 'group' as const, title: 't', maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, createdAt: '', members: [member] };
+    const base = { id: 'c', kind: 'group' as const, title: 't', maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w', branch: null, cwdOverride: null, createdAt: '', members: [member] };
     expect(unansweredHint(base, 'hello all')).toMatch(/no orchestrator/);
     expect(unansweredHint(base, 'hey @QA look')).toBeNull();
     expect(unansweredHint(base, 'hey @qa look')).toBeNull();
@@ -137,5 +137,64 @@ describe('parallel live turns', () => {
     expect(Object.keys(useStore.getState().liveTurns)).toEqual(['t3']);
     s.handle({ type: 'conversation.cleared', conversationId: 'c2' });
     expect(useStore.getState().liveTurns).toEqual({});
+  });
+});
+
+describe('workspaces', () => {
+  const conv = (id: string, kind: 'group' | 'direct', workspaceId: string | null) =>
+    ({ id, kind, title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId, branch: null, cwdOverride: null, createdAt: '', members: [] });
+
+  it('the sidebar shows the selected workspace\'s channels and every DM', async () => {
+    const { visibleConversations } = await import('../src/store.ts');
+    const all = [conv('g1', 'group', 'w1'), conv('g2', 'group', 'w2'), conv('d1', 'direct', null)];
+    expect(visibleConversations(all, 'w1').map((c) => c.id)).toEqual(['g1', 'd1']);
+    expect(visibleConversations(all, 'w2').map((c) => c.id)).toEqual(['g2', 'd1']);
+    expect(visibleConversations(all, null).map((c) => c.id)).toEqual(['d1']);
+  });
+
+  it('switching workspace persists the selection, leaves a hidden channel, and refetches a DM target', async () => {
+    const calls: { url: string; method: string }[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? 'GET' });
+      const u = String(url);
+      const body = u.endsWith('/api/settings') ? '{"selectedWorkspaceId":"w2"}'
+        : u.endsWith('/target') ? '{"cwd":"/x","mode":"worktree","workspaceId":"w2","branch":"chat/bot","warning":null}'
+        : '[]';
+      return new Response(body, { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    useStore.setState({ conversations: [conv('g1', 'group', 'w1'), conv('g2', 'group', 'w2'), conv('d1', 'direct', null)], selectedWorkspaceId: 'w1', activeId: 'g1', targets: {} });
+    await useStore.getState().selectWorkspace('w2');
+    expect(calls.some((c) => c.url.endsWith('/api/settings') && c.method === 'PUT')).toBe(true);
+    expect(useStore.getState().selectedWorkspaceId).toBe('w2');
+    expect(useStore.getState().activeId).toBe('g2'); // g1 is hidden now; the first visible conversation is g2
+    calls.length = 0;
+    useStore.setState({ activeId: 'd1', targets: { d1: { cwd: '/old', mode: 'worktree', workspaceId: 'w2', branch: 'chat/bot', warning: null } } });
+    await useStore.getState().selectWorkspace('w1'); // the mock always answers w2, so the DM stays visible and its target is refetched
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls.some((c) => c.url.endsWith('/api/conversations/d1/target'))).toBe(true);
+    expect(useStore.getState().targets.d1?.cwd).toBe('/x');
+  });
+
+  it('createChannel refuses without a selected workspace and passes it otherwise', async () => {
+    useStore.setState({ selectedWorkspaceId: null });
+    await expect(useStore.getState().createChannel('x', ['a', 'b'], null, null)).rejects.toThrow(/workspace/);
+    const bodies: unknown[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (init?.body) bodies.push(JSON.parse(String(init.body)));
+      const body = String(url).endsWith('/api/conversations') && init?.method === 'POST' ? '{"id":"g9","kind":"group","title":"x","members":[],"workspaceId":"w1"}' : '[]';
+      return new Response(body, { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    useStore.setState({ selectedWorkspaceId: 'w1' });
+    await useStore.getState().createChannel('x', ['a', 'b'], null, 'feature/x');
+    expect(bodies[0]).toEqual({ title: 'x', memberIds: ['a', 'b'], orchestratorId: null, workspaceId: 'w1', branch: 'feature/x' });
+  });
+
+  it('the rail view and workspace panels open and close', () => {
+    useStore.getState().setView('task');
+    expect(useStore.getState().view).toBe('task');
+    useStore.getState().setView('chat');
+    useStore.getState().openPanel({ kind: 'addWorkspace' });
+    expect(useStore.getState().panel).toEqual({ kind: 'addWorkspace' });
+    useStore.getState().closePanel();
   });
 });

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /** Runs git in the repo and returns stdout. Failures throw with git's own stderr as the message. */
@@ -12,8 +12,10 @@ function git(repoPath: string, args: string[]): string {
   }
 }
 
+/** True only for the root of a working tree: a subfolder of a repo is treated as a plain folder, so a workspace
+ *  like data/workspace inside this app's own repo doesn't get worktrees of the wrong project. */
 export function isGitRepo(repoPath: string): boolean {
-  try { return git(repoPath, ['rev-parse', '--is-inside-work-tree']) === 'true'; } catch { return false; }
+  try { return realpathSync(git(repoPath, ['rev-parse', '--show-toplevel'])) === realpathSync(repoPath); } catch { return false; }
 }
 
 /** The checked-out branch of a working tree, or null when detached or not a repo. */

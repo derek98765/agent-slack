@@ -7,7 +7,6 @@ export default function ImportAgentsModal() {
   const { closePanel, refresh, select } = useStore();
   const [candidates, setCandidates] = useState<ImportCandidate[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [workingDir, setWorkingDir] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -20,7 +19,7 @@ export default function ImportAgentsModal() {
   const submit = async () => {
     setError(null); setBusy(true);
     try {
-      const { created, skipped } = await api.importAgents([...picked], workingDir.trim());
+      const { created, skipped } = await api.importAgents([...picked]);
       await refresh();
       if (created[0]) {
         const conv = useStore.getState().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === created[0].id);
@@ -59,11 +58,10 @@ export default function ImportAgentsModal() {
           ))}
         </div>
         <div className="px-5 pb-5 pt-3 space-y-3" style={{ borderTop: '1px solid var(--line)' }}>
-          <input className="field" placeholder="Working directory for the imported agents (absolute path)" value={workingDir} onChange={(e) => setWorkingDir(e.target.value)} aria-label="Working directory" />
           {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
           <div className="flex gap-2 justify-end">
             <button onClick={closePanel} className="btn">Cancel</button>
-            <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || !workingDir.trim() || available.length === 0}>
+            <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || available.length === 0}>
               Import {picked.size > 0 ? `${picked.size} agent${picked.size === 1 ? '' : 's'}` : ''}
             </button>
           </div>
