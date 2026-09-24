@@ -66,10 +66,13 @@ export class TurnCoordinator {
       },
     })
       .then((result) => {
+        // The SDK reports a running total for a resumed session, so the turn's own cost is the delta.
+        const priorTotal = session?.claudeSessionId && session.claudeSessionId === result.sessionId ? session.costUsd : 0;
+        const turnCost = Math.max(0, result.costUsd - priorTotal);
         db.upsertSession({ conversationId, agentId, claudeSessionId: result.sessionId, costUsd: result.costUsd });
         if (result.blocks.length || result.text) {
           const message = db.insertMessage({
-            conversationId, sender: 'agent', agentId, text: result.text, blocks: result.blocks, costUsd: result.costUsd,
+            conversationId, sender: 'agent', agentId, text: result.text, blocks: result.blocks, costUsd: turnCost,
           });
           bus.emit({ type: 'turn.done', turnId, message });
         }

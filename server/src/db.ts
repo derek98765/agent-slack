@@ -191,6 +191,7 @@ export class Db {
       .get(conversationId, agentId) as SessionRow | undefined;
     return r ? sessionFromRow(r) : null;
   }
+  /** costUsd is the SDK's cumulative total for the current Claude session (set, not added). */
   upsertSession(input: {
     conversationId: string; agentId: string; claudeSessionId?: string | null;
     costUsd?: number; lastSeenMessageId?: string | null;
@@ -201,7 +202,7 @@ export class Db {
       agent_id: input.agentId,
       claude_session_id: input.claudeSessionId === undefined ? (existing?.claudeSessionId ?? null) : input.claudeSessionId,
       last_seen_message_id: input.lastSeenMessageId === undefined ? (existing?.lastSeenMessageId ?? null) : input.lastSeenMessageId,
-      cost_usd: (existing?.costUsd ?? 0) + (input.costUsd ?? 0),
+      cost_usd: input.costUsd ?? existing?.costUsd ?? 0,
       updated_at: now(),
     };
     this.sql.prepare(`INSERT OR REPLACE INTO agent_sessions VALUES (@conversation_id,@agent_id,@claude_session_id,

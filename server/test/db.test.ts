@@ -59,14 +59,15 @@ describe('messages', () => {
 });
 
 describe('sessions', () => {
-  it('upserts and accumulates cost', () => {
+  it('upserts and stores the latest cumulative cost', () => {
     const a = db.createAgent({ name: 'A', workingDir: '/tmp/a' });
     const c = db.createConversation({ kind: 'direct', title: 'A' });
     expect(db.getSession(c.id, a.id)).toBeNull();
     db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: 's1', costUsd: 0.5 });
-    const s = db.upsertSession({ conversationId: c.id, agentId: a.id, costUsd: 0.25 });
+    const s = db.upsertSession({ conversationId: c.id, agentId: a.id, costUsd: 0.75 });
     expect(s.claudeSessionId).toBe('s1');
     expect(s.costUsd).toBeCloseTo(0.75);
+    expect(db.upsertSession({ conversationId: c.id, agentId: a.id }).costUsd).toBeCloseTo(0.75);
     db.upsertSession({ conversationId: c.id, agentId: a.id, claudeSessionId: null });
     expect(db.getSession(c.id, a.id)?.claudeSessionId).toBeNull();
   });

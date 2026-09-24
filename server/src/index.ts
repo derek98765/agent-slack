@@ -1,1 +1,27 @@
-console.log('server placeholder');
+import { serve } from '@hono/node-server';
+import { mkdirSync } from 'node:fs';
+import type { Server } from 'node:http';
+import { join, resolve } from 'node:path';
+import { createApp } from './app.ts';
+import { openDb } from './db.ts';
+import { EventBus } from './events.ts';
+import { ensureSeed } from './seed.ts';
+import { TurnCoordinator } from './turns.ts';
+import { attachWebSocket } from './ws.ts';
+
+const PORT = Number(process.env.PORT ?? 3001);
+const DATA_DIR = resolve(process.env.DATA_DIR ?? join(import.meta.dirname, '..', '..', 'data'));
+mkdirSync(DATA_DIR, { recursive: true });
+
+const db = openDb(join(DATA_DIR, 'app.db'));
+ensureSeed(db, DATA_DIR);
+const bus = new EventBus();
+const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR });
+const app = createApp({ db, bus, turns });
+
+const server = serve({ fetch: app.fetch, port: PORT }, (info) => {
+  console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);
+}) as unknown as Server;
+attachWebSocket(server, bus);
+
+process.on('SIGINT', () => { turns.stopAll(); db.close(); process.exit(0); });

@@ -92,6 +92,23 @@ describe('REST', () => {
     expect(events.some((e) => e.type === 'turn.error')).toBe(true);
   });
 
+  it('stores per-turn cost as the delta of the SDK cumulative total', async () => {
+    let call = 0;
+    const { app, conv, db, agent } = setup(async (i) => {
+      call += 1;
+      // The SDK reports a running total for a resumed session: 0.3 after turn 1, 0.5 after turn 2.
+      return { text: `t${call}`, blocks: [{ type: 'text', text: `t${call}` }], sessionId: 'sess', costUsd: i.sessionId ? 0.5 : 0.3, error: null };
+    });
+    const post = () => app.request(`/api/conversations/${conv.id}/messages`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }),
+    });
+    await post(); await flush();
+    await post(); await flush();
+    const agentMsgs = db.listMessages(conv.id).filter((m) => m.sender === 'agent');
+    expect(agentMsgs.map((m) => m.costUsd)).toEqual([0.3, expect.closeTo(0.2, 5)]);
+    expect(db.getSession(conv.id, agent.id)?.costUsd).toBeCloseTo(0.5);
+  });
+
   it('searches messages', async () => {
     const { app, conv, db } = setup();
     db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'purple elephants' });
