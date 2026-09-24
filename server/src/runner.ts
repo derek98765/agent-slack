@@ -1,8 +1,9 @@
 import { query as sdkQuery, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Agent, MessageBlock } from 'shared';
+import { memoryPath, readMemory } from './memory.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
+
+export { memoryPath };
 
 export type QueryFn = typeof sdkQuery;
 
@@ -23,15 +24,6 @@ export interface RunTurnResult {
   sessionId: string | null;
   costUsd: number;
   error: string | null;
-}
-
-export function memoryPath(memoryDir: string): string {
-  return join(memoryDir, 'MEMORY.md');
-}
-
-function readMemory(memoryDir: string): string | null {
-  const p = memoryPath(memoryDir);
-  return existsSync(p) ? readFileSync(p, 'utf8') : null;
 }
 
 function flattenContent(content: unknown): string {
@@ -67,7 +59,7 @@ export function buildOptions(input: RunTurnInput): Options {
 }
 
 export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { query: sdkQuery }): Promise<RunTurnResult> {
-  const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir), input.prompt);
+  const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt);
   const options = buildOptions(input);
 
   const blocks: MessageBlock[] = [];
