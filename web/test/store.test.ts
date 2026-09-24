@@ -96,3 +96,12 @@ describe('approvals', () => {
     expect(useStore.getState().approvals.c5.map((a) => a.id)).toEqual(['ap9']);
   });
 });
+
+describe('import panel', () => {
+  it('opens and closes like the other panels', () => {
+    useStore.getState().openPanel({ kind: 'import' });
+    expect(useStore.getState().panel).toEqual({ kind: 'import' });
+    useStore.getState().closePanel();
+    expect(useStore.getState().panel).toBeNull();
+  });
+});

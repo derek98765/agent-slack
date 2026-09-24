@@ -51,6 +51,10 @@ export default function Sidebar() {
             <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[13px] shrink-0">+</span>
             <span>Add agent</span>
           </button>
+          <button className="sb-item" onClick={() => openPanel({ kind: 'import' })}>
+            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[13px] shrink-0">⇣</span>
+            <span>Import from ~/.claude</span>
+          </button>
         </Section>
       </nav>
     </aside>

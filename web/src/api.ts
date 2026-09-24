@@ -12,6 +12,7 @@ export interface AgentBody {
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody { maxAgentTurns?: number; maxCostUsd?: number | null }
+export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
 
 const post = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -27,6 +28,8 @@ export const api = {
   decide: (approvalId: string, decision: Decision) => post(`/api/approvals/${approvalId}`, 'POST', { decision }).then((r) => json<Approval>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
+  importCandidates: () => fetch('/api/import/agents').then((r) => json<ImportCandidate[]>(r)),
+  importAgents: (files: string[], workingDir: string) => post('/api/import/agents', 'POST', { files, workingDir }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
   clearHistory: (id: string) => post(`/api/conversations/${id}/messages`, 'DELETE').then(noBody),
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),

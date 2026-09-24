@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import DetailsPanel from './components/DetailsPanel.tsx';
+import ImportAgentsModal from './components/ImportAgentsModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentModal from './components/NewAgentModal.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
@@ -23,6 +24,7 @@ export default function App() {
       {detailsOpen && <DetailsPanel />}
       {panel?.kind === 'new' && <NewAgentModal />}
       {panel?.kind === 'newChannel' && <NewChannelModal />}
+      {panel?.kind === 'import' && <ImportAgentsModal />}
     </div>
   );
 }

@@ -56,6 +56,11 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
         <input className={field} placeholder="Name" value={f.name} onChange={set('name')} aria-label="Name" />
       </div>
       <textarea className={field} rows={5} placeholder="Persona / system prompt" value={f.persona} onChange={set('persona')} aria-label="Persona" />
+      {agent && (
+        <div className="text-xs break-all" style={{ color: 'var(--ink-muted)' }}>
+          Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.
+        </div>
+      )}
       <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Isolation{agent && ' (fixed after creation)'}
         <select className={field} value={f.isolation} onChange={set('isolation')} disabled={!!agent} aria-label="Isolation">
           <option value="dir">Directory</option>

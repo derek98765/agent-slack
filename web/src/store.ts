@@ -10,7 +10,7 @@ export interface LiveTurn {
   liveText: string; // streaming text not yet finalized into a block
 }
 
-export type Panel = { kind: 'new' } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string } | null;
+export type Panel = { kind: 'new' } | { kind: 'newChannel' } | { kind: 'import' } | { kind: 'edit'; agentId: string } | null;
 
 interface State {
   conversations: ConversationWithMembers[];
