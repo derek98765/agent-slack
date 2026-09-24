@@ -17,7 +17,7 @@ const now = () => new Date().toISOString();
 export const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
 
-function splitFrontmatter(text: string): { front: string; body: string } {
+export function splitFrontmatter(text: string): { front: string; body: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text);
   if (!m) throw new Error('missing YAML frontmatter (--- ... ---)');
   return { front: m[1], body: m[2] };

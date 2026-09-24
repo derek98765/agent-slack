@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../src/db.ts';
@@ -31,10 +31,12 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const approvals = new ApprovalBroker({ db, bus });
   const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
-  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir });
+  const importDir = join(dataDir, 'claude-agents');
+  mkdirSync(importDir);
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  return { db, bus, events, agent, conv, app, turns, orchestrator, approvals, dataDir, call };
+  return { db, bus, events, agent, conv, app, turns, orchestrator, approvals, dataDir, importDir, call };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 10));
@@ -278,9 +280,8 @@ describe('REST', () => {
   });
 
   it('creates a channel with 2+ members and rejects bad input', async () => {
-    const { call, db } = setup();
+    const { call, db, agent: a } = setup();
     const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
-    const a = db.listAgents()[0];
     expect((await call('POST', '/api/conversations', { title: '', memberIds: [a.id, b.id] })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id] })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, 'nope'] })).status).toBe(400);
@@ -294,9 +295,8 @@ describe('REST', () => {
   it('deletes a channel, refuses direct chats and busy channels', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const { call, db, conv: direct } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's', costUsd: 0, error: null }; });
+    const { call, db, conv: direct, agent: a } = setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's', costUsd: 0, error: null }; });
     const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
-    const a = db.listAgents()[0];
     const g = await (await call('POST', '/api/conversations', { title: 'g', memberIds: [a.id, b.id] })).json();
     expect((await call('DELETE', `/api/conversations/${direct.id}`)).status).toBe(400);
     await call('POST', `/api/conversations/${g.id}/messages`, { text: '@Bot go' });
@@ -409,6 +409,29 @@ describe('REST', () => {
     expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(204);
     expect(existsSync(agent.workingDir)).toBe(false);
     expect(db.getAgent(agent.id)).toBeNull();
+  });
+
+  it('lists and imports Claude Code subagent files, skipping names that already exist', async () => {
+    const { call, db, dataDir, importDir } = setup();
+    writeFileSync(join(importDir, 'bot.md'), '---\nname: Bot\ndescription: dup of the seeded one\n---\nx');
+    writeFileSync(join(importDir, 'planner.md'), '---\nname: Planner\ndescription: plans things\nmodel: sonnet\n---\nYou plan.');
+    const list = await (await call('GET', '/api/import/agents')).json();
+    expect(list).toEqual([
+      { file: 'bot.md', name: 'Bot', description: 'dup of the seeded one', model: null, imported: true },
+      { file: 'planner.md', name: 'Planner', description: 'plans things', model: 'sonnet', imported: false },
+    ]);
+    expect((await call('POST', '/api/import/agents', { files: [], workingDir: '/tmp' })).status).toBe(400);
+    expect((await call('POST', '/api/import/agents', { files: ['planner.md'], workingDir: 'relative' })).status).toBe(400);
+    expect((await call('POST', '/api/import/agents', { files: ['../x.md'], workingDir: '/tmp' })).status).toBe(400);
+    const work = join(dataDir, 'imported-work');
+    const res = await call('POST', '/api/import/agents', { files: ['planner.md', 'bot.md'], workingDir: work });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.created.map((a: { name: string }) => a.name)).toEqual(['Planner']);
+    expect(body.skipped).toEqual(['bot.md']);
+    expect(body.created[0]).toMatchObject({ persona: 'You plan.', model: 'sonnet', workingDir: work });
+    expect(existsSync(work)).toBe(true);
+    expect(db.listConversations().map((c) => c.title)).toEqual(['Bot', 'Planner']);
   });
 
   it('search returns hits with conversation titles and survives punctuation', async () => {

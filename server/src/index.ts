@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { mkdirSync } from 'node:fs';
 import type { Server } from 'node:http';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createApp } from './app.ts';
 import { openDb } from './db.ts';
@@ -25,7 +26,8 @@ approvals.denyStale();
 const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR, approvals });
 turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
-const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR });
+const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
+const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR, importDir: IMPORT_DIR });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);

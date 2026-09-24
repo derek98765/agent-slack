@@ -8,6 +8,7 @@ import { isLocalOrigin } from './origin.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
+import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { addWorktree, isGitRepo, removeWorktree } from './worktrees.ts';
 
 export interface AppDeps {
@@ -18,6 +19,8 @@ export interface AppDeps {
   approvals: ApprovalBroker;
   /** Worktrees are created under <dataDir>/worktrees/<agent-id>. */
   dataDir: string;
+  /** Where Claude Code subagent files are read from for import (normally ~/.claude/agents). */
+  importDir: string;
 }
 
 type AgentBody = {
@@ -70,7 +73,7 @@ function ensureDir(dir: string): string | null {
   catch (e) { return `could not create working directory: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir }: AppDeps): Hono {
   const app = new Hono();
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -141,6 +144,23 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir }: 
     }
     db.deleteAgent(id);
     return c.body(null, 204);
+  });
+
+  app.get('/api/import/agents', (c) => c.json(listCandidates(importDir, db.listAgents())));
+
+  app.post('/api/import/agents', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { files?: unknown; workingDir?: unknown };
+    const files = Array.isArray(body.files) ? body.files.filter((f): f is string => typeof f === 'string') : [];
+    if (!files.length) return c.json({ error: 'pick at least one agent file' }, 400);
+    if (typeof body.workingDir !== 'string' || !isAbsolute(body.workingDir)) return c.json({ error: 'workingDir must be an absolute path' }, 400);
+    const dirError = ensureDir(body.workingDir);
+    if (dirError) return c.json({ error: dirError }, 400);
+    try {
+      return c.json(importAgents(db, importDir, files, body.workingDir), 201);
+    } catch (e) {
+      if (e instanceof ImportError) return c.json({ error: e.message }, 400);
+      throw e;
+    }
   });
 
   app.get('/api/agents/:id/memory', (c) => {
