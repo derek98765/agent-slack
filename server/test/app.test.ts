@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../src/db.ts';
@@ -214,6 +214,21 @@ describe('REST', () => {
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'hi' });
     await flush();
     expect(personas).toEqual(['be grumpy']);
+  });
+
+  it('renaming an agent renames its direct conversation', async () => {
+    const { call, agent, conv } = setup();
+    await call('PUT', `/api/agents/${agent.id}`, { name: 'Renamed' });
+    const convs = await (await call('GET', '/api/conversations')).json();
+    expect(convs.find((c: { id: string }) => c.id === conv.id).title).toBe('Renamed');
+  });
+
+  it('returns 400 when the working directory cannot be created', async () => {
+    const { call, dataDir } = setup();
+    writeFileSync(join(dataDir, 'a-file'), 'x');
+    const res = await call('POST', '/api/agents', { name: 'Bad', workingDir: join(dataDir, 'a-file', 'sub') });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/working directory/i);
   });
 
   it('deletes an agent and its conversation, but refuses while a turn is running', async () => {

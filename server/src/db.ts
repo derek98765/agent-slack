@@ -149,6 +149,14 @@ export class Db {
     });
     return this.getAgent(id);
   }
+  /** Direct chats are titled after their single member; keep them in sync on rename. */
+  renameDirectConversations(agentId: string, title: string): void {
+    for (const conv of this.conversationsForAgent(agentId)) {
+      if (conv.kind === 'direct' && conv.members.length === 1) {
+        this.sql.prepare('UPDATE conversations SET title = ? WHERE id = ?').run(title, conv.id);
+      }
+    }
+  }
   conversationsForAgent(agentId: string): ConversationWithMembers[] {
     const ids = (this.sql.prepare('SELECT conversation_id AS id FROM conversation_members WHERE agent_id = ?').all(agentId) as { id: string }[]).map((r) => r.id);
     return ids.map((id) => this.getConversation(id)).filter((c): c is ConversationWithMembers => c !== null);

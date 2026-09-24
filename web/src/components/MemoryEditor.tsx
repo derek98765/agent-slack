@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
 
-export default function MemoryEditor({ agentId }: { agentId: string }) {
+export default function MemoryEditor({ agentId, onDirtyChange }: { agentId: string; onDirtyChange?: (dirty: boolean) => void }) {
   const [text, setText] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string>('');
   const [status, setStatus] = useState<string>('');
-  useEffect(() => { api.getMemory(agentId).then((m) => setText(m.text)).catch((e) => setStatus(String(e))); }, [agentId]);
+  useEffect(() => { api.getMemory(agentId).then((m) => { setText(m.text); setSaved(m.text); }).catch((e) => setStatus(String(e))); }, [agentId]);
+  useEffect(() => { onDirtyChange?.(text !== null && text !== saved); }, [text, saved, onDirtyChange]);
   if (text === null) return <div className="text-sm text-neutral-400">Loading memory…</div>;
   const save = async () => {
-    try { await api.putMemory(agentId, text); setStatus('Saved'); setTimeout(() => setStatus(''), 1500); }
+    try { await api.putMemory(agentId, text); setSaved(text); setStatus('Saved'); setTimeout(() => setStatus(''), 1500); }
     catch (e) { setStatus(e instanceof Error ? e.message : String(e)); }
   };
   return (

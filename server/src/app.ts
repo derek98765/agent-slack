@@ -43,6 +43,12 @@ function parseAgentBody(b: AgentBody, partial: boolean): { error: string } | { p
   return { patch };
 }
 
+/** mkdir -p that reports a user-facing reason instead of a bare 500. */
+function ensureDir(dir: string): string | null {
+  try { mkdirSync(dir, { recursive: true }); return null; }
+  catch (e) { return `could not create working directory: ${e instanceof Error ? e.message : String(e)}`; }
+}
+
 export function createApp({ db, bus, turns }: AppDeps): Hono {
   const app = new Hono();
 
@@ -61,7 +67,8 @@ export function createApp({ db, bus, turns }: AppDeps): Hono {
   app.post('/api/agents', async (c) => {
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody, false);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    mkdirSync(parsed.patch.workingDir as string, { recursive: true });
+    const dirError = ensureDir(parsed.patch.workingDir as string);
+    if (dirError) return c.json({ error: dirError }, 400);
     const agent = db.createAgent(parsed.patch as { name: string; workingDir: string });
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conversation.id, agent.id);
@@ -72,8 +79,13 @@ export function createApp({ db, bus, turns }: AppDeps): Hono {
     if (!db.getAgent(c.req.param('id'))) return c.json({ error: 'not found' }, 404);
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody, true);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    if (parsed.patch.workingDir) mkdirSync(parsed.patch.workingDir as string, { recursive: true });
-    return c.json(db.updateAgent(c.req.param('id'), parsed.patch));
+    if (parsed.patch.workingDir) {
+      const dirError = ensureDir(parsed.patch.workingDir as string);
+      if (dirError) return c.json({ error: dirError }, 400);
+    }
+    const agent = db.updateAgent(c.req.param('id'), parsed.patch)!;
+    if (parsed.patch.name) db.renameDirectConversations(agent.id, agent.name);
+    return c.json(agent);
   });
 
   app.delete('/api/agents/:id', (c) => {
