@@ -304,6 +304,21 @@ describe('REST', () => {
     expect(db.getConversation(g.id)).toBeNull();
   });
 
+  it('recoverOrphanedTurns in channels: notes only when a mentioned agent never got to reply', async () => {
+    const { db, turns, agent } = setup();
+    const b = db.createAgent({ name: 'B', workingDir: '/tmp/b' });
+    const quiet = db.createConversation({ kind: 'group', title: 'quiet' });
+    db.addMember(quiet.id, agent.id); db.addMember(quiet.id, b.id);
+    db.insertMessage({ conversationId: quiet.id, sender: 'user', text: 'thanks all' });
+    const lost = db.createConversation({ kind: 'group', title: 'lost' });
+    db.addMember(lost.id, agent.id); db.addMember(lost.id, b.id);
+    const m = db.insertMessage({ conversationId: lost.id, sender: 'user', text: '@Bot and @B go' });
+    db.upsertSession({ conversationId: lost.id, agentId: agent.id, lastSeenMessageId: m.id }); // Bot already caught up; B never ran
+    turns.recoverOrphanedTurns();
+    expect(db.listMessages(quiet.id)).toHaveLength(1);
+    expect(db.listMessages(lost.id).at(-1)?.sender).toBe('system');
+  });
+
   it('search returns hits with conversation titles and survives punctuation', async () => {
     const { call, conv, db } = setup();
     db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'deploy the "widget" service' });

@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
+import { parseMentions } from './orchestrator.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 
 export class TurnBusyError extends Error {
@@ -46,11 +47,17 @@ export class TurnCoordinator {
     for (const r of this.running.values()) r.abort.abort();
   }
 
-  /** On boot: any conversation whose last message is from the user was cut off by a restart. Say so. */
+  /** On boot: a conversation whose last message is from the user and still owed a reply was cut off by a restart. Say so.
+   *  Direct chats always owe a reply; channels only when a mentioned member never caught up to that message. */
   recoverOrphanedTurns(): void {
     for (const conv of this.deps.db.listConversations()) {
       const last = this.deps.db.listMessages(conv.id).at(-1);
       if (last?.sender !== 'user') continue;
+      if (conv.kind === 'group') {
+        const owed = parseMentions(last.text, conv.members)
+          .some((a) => this.deps.db.getSession(conv.id, a.id)?.lastSeenMessageId !== last.id);
+        if (!owed) continue;
+      }
       const message = this.deps.db.insertMessage({
         conversationId: conv.id, sender: 'system', text: 'The server restarted before the agent replied. Send your message again.',
       });
