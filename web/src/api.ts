@@ -1,4 +1,4 @@
-import type { Agent, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -61,6 +61,10 @@ export const api = {
   createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),
   updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => json<Task>(r)),
   deleteTask: (id: string) => post(`/api/tasks/${id}`, 'DELETE').then(noBody),
+  unread: () => fetch('/api/unread').then((r) => json<UnreadCounts>(r)),
+  markRead: (id: string) => post(`/api/conversations/${id}/read`, 'POST').then((r) => json<{ lastReadSeq: number }>(r)),
+  activity: () => fetch('/api/activity').then((r) => json<ActivityItem[]>(r)),
+  markActivityRead: (ids?: string[]) => post('/api/activity/read', 'POST', ids ? { ids } : {}).then((r) => json<{ ids: string[] }>(r)),
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string) => post(`/api/conversations/${id}/messages`, 'POST', { text }).then((r) => json<{ message: Message }>(r)),

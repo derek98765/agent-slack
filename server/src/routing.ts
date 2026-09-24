@@ -49,7 +49,8 @@ export function parseRoutingReply(text: string, members: Agent[], self: Agent): 
   return out;
 }
 
-/** How the reply is stored: routing lines verbatim, a quiet DONE not at all, anything else as a plain message. */
+/** How the reply is stored: routing lines verbatim, a quiet DONE not at all, a question for the user as an 'ask',
+ *  anything else as a plain message. */
 export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKind; text: string } | 'drop' {
   if (parsed.assignments.length) return { kind: 'routing', text: text.trim() };
   if (parsed.done && !parsed.ask && !parsed.say && !parsed.other.length) return 'drop';
@@ -58,7 +59,7 @@ export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKi
     const s = SAY.exec(l); if (s) return s[1];
     return l;
   });
-  return { kind: 'chat', text: lines.join('\n').trim() };
+  return { kind: parsed.ask ? 'ask' : 'chat', text: lines.join('\n').trim() };
 }
 
 export const describeMember = (a: Agent): string => a.description.trim() || a.persona.split('\n').find((l) => l.trim())?.trim() || '(no description)';

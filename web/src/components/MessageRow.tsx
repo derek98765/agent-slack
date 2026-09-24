@@ -26,7 +26,8 @@ export function RoutingLines({ text, memberNames }: { text: string; memberNames:
 }
 
 function Markdown({ text, memberNames }: { text: string; memberNames: string[] }) {
-  return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(text, memberNames)}</ReactMarkdown>;
+  const me = useStore((s) => s.profile.displayName);
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(text, [...memberNames, me])}</ReactMarkdown>;
 }
 
 function PartView({ part, memberNames, bubble }: { part: Part; memberNames: string[]; bubble: boolean }) {
@@ -66,6 +67,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   {last && cost}
                 </div>
               )}
+              {i === 0 && item.kind === 'ask' && <div><span className="ask-tag">Question for you</span></div>}
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
                 : <PartView part={part} memberNames={memberNames} bubble={!mine} />}

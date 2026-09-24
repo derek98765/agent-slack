@@ -27,11 +27,11 @@ if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`)
 const bus = new EventBus();
 const approvals = new ApprovalBroker({ db, bus });
 approvals.denyStale();
-const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR, approvals });
+const profile = new ProfileStore(db, DATA_DIR);
+const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR, approvals, userName: () => profile.get().displayName });
 turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const profile = new ProfileStore(db, DATA_DIR);
 const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {

@@ -6,6 +6,7 @@ import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
 import { createCanUseTool, type ApprovalBroker } from './permissions.ts';
+import { defaultDisplayName } from './profile.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 
@@ -31,6 +32,8 @@ export interface TurnCoordinatorDeps {
   approvals?: ApprovalBroker;
   /** Resolves where each turn runs; built from db + dataDir when omitted. */
   workspaces?: WorkspaceService;
+  /** The user's display name, read per turn so a rename applies to the next one. Default: the settings table, else the OS user. */
+  userName?: () => string;
 }
 
 export class TurnCoordinator {
@@ -38,10 +41,12 @@ export class TurnCoordinator {
   private running = new Map<string, Map<string, { turnId: string; agentId: string; abort: AbortController; stopped: boolean }>>();
   private readonly run: RunFn;
   readonly workspaces: WorkspaceService;
+  readonly userName: () => string;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
     this.run = deps.run ?? ((i) => runTurn(i));
     this.workspaces = deps.workspaces ?? new WorkspaceService(deps.db, deps.dataDir);
+    this.userName = deps.userName ?? (() => deps.db.getSetting('display_name') || defaultDisplayName());
   }
 
   agentMemoryDir(agentId: string): string {
@@ -116,6 +121,7 @@ export class TurnCoordinator {
         cwd: this.workspaces.ensureCwd(conv, agent.slug),
         prompt,
         sessionId,
+        userName: this.userName(),
         memoryDir,
         signal: abort.signal,
         canUseTool,

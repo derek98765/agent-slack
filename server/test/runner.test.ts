@@ -53,7 +53,7 @@ describe('runTurn', () => {
       result(),
     ]);
     const events: RunnerEvent[] = [];
-    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'hi', sessionId: null, memoryDir: memDir(), onEvent: (e) => events.push(e) }, { query });
+    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'hi', sessionId: null, userName: 'Derek', memoryDir: memDir(), onEvent: (e) => events.push(e) }, { query });
     expect(events.filter((e) => e.type === 'delta').map((e: any) => e.text)).toEqual(['Hel', 'lo']);
     expect(r.blocks).toEqual([
       { type: 'text', text: 'Hello' },
@@ -69,7 +69,7 @@ describe('runTurn', () => {
 
   it('passes resume when a session id exists and does not inject memory', async () => {
     const { query, calls } = fakeQuery([result()]);
-    await runTurn({ agent, cwd: '/tmp/w', prompt: 'again', sessionId: 'prev', memoryDir: memDir('- remember me'), onEvent: () => {} }, { query });
+    await runTurn({ agent, cwd: '/tmp/w', prompt: 'again', sessionId: 'prev', userName: 'Derek', memoryDir: memDir('- remember me'), onEvent: () => {} }, { query });
     expect(calls[0].options.resume).toBe('prev');
     expect(calls[0].prompt).toBe('again');
   });
@@ -77,7 +77,7 @@ describe('runTurn', () => {
   it('injects MEMORY.md into the first turn of a new session and sets core options', async () => {
     const { query, calls } = fakeQuery([result()]);
     const dir = memDir('- remember me');
-    await runTurn({ agent, cwd: '/tmp/w', prompt: 'first', sessionId: null, memoryDir: dir, onEvent: () => {} }, { query });
+    await runTurn({ agent, cwd: '/tmp/w', prompt: 'first', sessionId: null, userName: 'Derek', memoryDir: dir, onEvent: () => {} }, { query });
     const o = calls[0].options;
     expect(calls[0].prompt).toContain('- remember me');
     expect(o.resume).toBeUndefined();
@@ -102,7 +102,7 @@ describe('runTurn', () => {
       toolResultUser([{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }]),
       result(),
     ]);
-    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, memoryDir: memDir(), onEvent: () => {} }, { query });
+    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, userName: 'Derek', memoryDir: memDir(), onEvent: () => {} }, { query });
     expect(r.blocks[1]).toEqual({ type: 'tool_result', toolUseId: 't1', content: 'a\nb', isError: false });
   });
 
@@ -111,7 +111,7 @@ describe('runTurn', () => {
       assistant([{ type: 'text', text: 'partial' }]),
       { type: 'result', subtype: 'error_max_turns', is_error: true, session_id: 's9', total_cost_usd: 0.5, num_turns: 3, errors: ['max turns'] },
     ]);
-    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, memoryDir: memDir(), onEvent: () => {} }, { query });
+    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, userName: 'Derek', memoryDir: memDir(), onEvent: () => {} }, { query });
     expect(r.sessionId).toBe('s9');
     expect(r.text).toBe('partial');
     expect(r.error).toContain('error_max_turns');
@@ -126,7 +126,7 @@ describe('runTurn', () => {
       }
       return gen();
     }) as unknown) as QueryFn;
-    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, memoryDir: memDir(), onEvent: () => {} }, { query });
+    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, userName: 'Derek', memoryDir: memDir(), onEvent: () => {} }, { query });
     expect(r.blocks).toEqual([{ type: 'text', text: 'partial' }]);
     expect(r.sessionId).toBe('s-init');
     expect(r.error).toContain('exited with code 1');
@@ -141,7 +141,7 @@ describe('runTurn', () => {
       }
       return gen();
     }) as unknown) as QueryFn;
-    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, memoryDir: memDir(), onEvent: () => {} }, { query });
+    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, userName: 'Derek', memoryDir: memDir(), onEvent: () => {} }, { query });
     expect(r.error).toBeNull();
     expect(r.sessionId).toBe('s1');
     expect(r.text).toBe('ok');
@@ -155,7 +155,7 @@ describe('runTurn', () => {
       result(),
     ]);
     const events: RunnerEvent[] = [];
-    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, memoryDir: memDir(), onEvent: (e) => events.push(e) }, { query });
+    const r = await runTurn({ agent, cwd: '/tmp/w', prompt: 'x', sessionId: null, userName: 'Derek', memoryDir: memDir(), onEvent: (e) => events.push(e) }, { query });
     expect(events).toHaveLength(1);
     expect(r.text).toBe('outer');
   });

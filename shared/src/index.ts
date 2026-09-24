@@ -100,7 +100,8 @@ export type MessageBlock =
   | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean };
 
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
-export type MessageKind = 'chat' | 'routing';
+// 'ask' = an orchestrator's question for the user ("ASK: ..."), a normal message with a label; it lands in Activity.
+export type MessageKind = 'chat' | 'routing' | 'ask';
 
 export interface Message {
   id: string;
@@ -201,6 +202,27 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
   return positionBetween(column[i - 1]?.position, column[i]?.position);
 }
 
+export type ActivityKind = 'mention' | 'ask' | 'approval' | 'task_assigned' | 'task_review';
+
+/** Something that needs the user's attention. The ids say where it points; `text` is a snippet captured when the item
+ *  was made (the message, the tool call, or the task title), so the feed needs no joins. */
+export interface ActivityItem {
+  id: string;
+  kind: ActivityKind;
+  conversationId: string | null;
+  messageId: string | null;
+  approvalId: string | null;
+  taskId: string | null;
+  workspaceId: string | null;
+  agentId: string | null; // who did it; null for task changes
+  text: string;
+  read: boolean;
+  createdAt: string;
+}
+
+/** Per conversation id: replies (agent and system messages) after the user's read position. Absent = 0. */
+export type UnreadCounts = Record<string, number>;
+
 // A tool call waiting for (or answered by) the user. 'always' also saved a rule into the agent's alwaysAllow.
 export type ApprovalStatus = 'pending' | 'allowed' | 'always' | 'denied';
 
@@ -229,4 +251,8 @@ export type ServerEvent =
   | { type: 'approval.resolved'; approval: Approval }
   | { type: 'profile.changed'; profile: UserProfile }
   | { type: 'task.changed'; task: Task }
-  | { type: 'task.deleted'; taskId: string; workspaceId: string };
+  | { type: 'task.deleted'; taskId: string; workspaceId: string }
+  | { type: 'activity.created'; item: ActivityItem }
+  | { type: 'activity.read'; ids: string[] }
+  | { type: 'activity.deleted'; ids: string[] }
+  | { type: 'conversation.read'; conversationId: string; lastReadSeq: number };

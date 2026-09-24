@@ -218,3 +218,36 @@ describe('profile', () => {
     expect(useStore.getState().profile).toEqual({ displayName: 'D', avatar: 'img:1' });
   });
 });
+
+describe('unread', () => {
+  it('counts replies in other conversations, reads the open one, and clears on conversation.read', async () => {
+    const { badgeFor } = await import('../src/store.ts');
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') urls.push(String(url));
+      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    useStore.setState({ activeId: 'c1', view: 'chat', unread: {}, messages: {}, liveTurns: {} });
+    const s = useStore.getState();
+    s.handle({ type: 'turn.done', turnId: 't1', message: msg('r1', 'c2') });
+    s.handle({ type: 'message.created', message: { ...msg('n1', 'c2'), sender: 'system', agentId: null } });
+    s.handle({ type: 'message.created', message: { ...msg('u1', 'c2'), sender: 'user', agentId: null } });
+    s.handle({ type: 'turn.done', turnId: 't1', message: msg('r1', 'c2') }); // a duplicate does not count twice
+    expect(useStore.getState().unread).toEqual({ c2: 2 });
+    s.handle({ type: 'turn.done', turnId: 't2', message: msg('r2', 'c1') });
+    expect(useStore.getState().unread.c1).toBe(0);
+    expect(urls).toEqual(['/api/conversations/c1/read']);
+    s.handle({ type: 'conversation.read', conversationId: 'c2', lastReadSeq: 9 });
+    expect(useStore.getState().unread.c2).toBe(0);
+    useStore.setState({ view: 'task' });
+    useStore.getState().handle({ type: 'turn.done', turnId: 't3', message: msg('r3', 'c1') });
+    expect(useStore.getState().unread.c1).toBe(1);
+    expect(urls).toHaveLength(1);
+    useStore.getState().setView('chat'); // coming back to the chat reads it
+    expect(useStore.getState().unread.c1).toBe(0);
+    expect(urls).toHaveLength(2);
+    expect(badgeFor({ id: 'd', kind: 'direct' }, { d: 3 }, { d: 1 })).toBe(4);
+    expect(badgeFor({ id: 'g', kind: 'group' }, { g: 3 }, { g: 1 })).toBe(1);
+    expect(badgeFor({ id: 'g', kind: 'group' }, { g: 3 }, {})).toBe(0);
+  });
+});

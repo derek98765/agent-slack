@@ -152,3 +152,17 @@ button { cursor: pointer; }
 .task-desc h1, .task-desc h2, .task-desc h3 { font-weight:900; margin:6px 0 2px; }
 .task-desc-empty { width:100%; text-align:left; font-size:14px; color: var(--ink-muted); border:1px dashed #CFCFCF; border-radius:6px; padding:10px 12px; }
 .task-desc-empty:hover { border-color:#9E9E9E; color: var(--ink); }
+
+/* Activity and unread (stage 13). */
+.rail-item { position:relative; }
+.rail-badge { position:absolute; top:-4px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#E01E5A; color:#fff; font-size:11px; font-weight:700; display:grid; place-items:center; border:2px solid var(--rail-bg); box-sizing:content-box; line-height:1; }
+.sb-item.unread { color:#fff; font-weight:700; }
+.sb-badge { min-width:18px; height:18px; padding:0 6px; border-radius:9px; background:#E01E5A; color:#fff; font-size:11px; font-weight:700; display:grid; place-items:center; flex-shrink:0; }
+.act-row { display:grid; grid-template-columns:36px minmax(0,1fr) auto; column-gap:12px; align-items:start; width:100%; text-align:left; padding:12px 20px; border-bottom:1px solid #EFEFEF; }
+.act-row:hover { background: var(--hover-row); }
+.act-row.unread { background:#F7FAFF; box-shadow: inset 3px 0 0 var(--accent); }
+.act-row.unread .act-head { font-weight:900; }
+.act-head { font-size:14px; line-height:1.35; }
+.act-text { font-size:14px; color:var(--ink-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.act-dot { width:8px; height:8px; border-radius:50%; background:#E01E5A; display:inline-block; }
+.ask-tag { display:inline-block; font-size:11px; font-weight:700; padding:1px 8px; border-radius:999px; background:#FFF4CC; color:#8A4B00; margin-bottom:3px; }

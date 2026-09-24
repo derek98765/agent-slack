@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
+import { ActivityStore } from './activity.ts';
 import type { Db } from './db.ts';
 import { listDirs } from './fs.ts';
 import { readMemory, writeMemory } from './memory.ts';
@@ -153,6 +154,7 @@ const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9
 export function createApp({ db, bus, turns, orchestrator, approvals, importDir, profile }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
+  const activity = new ActivityStore(db, bus, () => profile.get().displayName);
   const agentDir = (id: string) => join(db.agents.dir, id);
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -213,6 +215,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     if (turns.isAgentBusy(id)) return c.json({ error: 'agent has a turn running' }, 409);
     db.deleteAgent(id);
     for (const task of tasks.unassign(id)) bus.emit({ type: 'task.changed', task });
+    activity.prune();
     return c.body(null, 204);
   });
 
@@ -325,7 +328,15 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     if (turns.isBusy(conv.id) || orchestrator.isActive(conv.id)) return c.json({ error: 'agents are still replying' }, 409);
     db.deleteConversation(conv.id);
     for (const task of tasks.unlinkConversation(conv.id)) bus.emit({ type: 'task.changed', task });
+    activity.prune();
     return c.body(null, 204);
+  });
+
+  /** The user is looking at the conversation: its replies and activity items count as read. */
+  app.post('/api/conversations/:id/read', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    return c.json({ lastReadSeq: activity.markConversationRead(conv.id) });
   });
 
   app.get('/api/conversations/:id/messages', (c) => {
@@ -363,7 +374,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     db.deleteMessages(conv.id);
     db.resetSessions(conv.id);
     bus.emit({ type: 'conversation.cleared', conversationId: conv.id });
+    activity.prune();
     return c.body(null, 204);
+  });
+
+  // ---- unread and activity
+  app.get('/api/unread', (c) => c.json(activity.unreadCounts()));
+  app.get('/api/activity', (c) => c.json(activity.list()));
+  /** Marks items read: the given ids, or every unread item when none are given. */
+  app.post('/api/activity/read', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { ids?: unknown };
+    if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.every((x) => typeof x === 'string'))) return c.json({ error: 'ids must be a string array' }, 400);
+    return c.json({ ids: activity.markRead(body.ids as string[] | undefined) });
   });
 
   app.get('/api/conversations/:id/approvals', (c) => {
@@ -434,6 +456,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     turns.workspaces.removeAllWorktrees(ws);
     db.deleteWorkspace(ws.id);
     tasks.deleteForWorkspace(ws.id);
+    activity.prune();
     return c.body(null, 204);
   });
 
@@ -455,6 +478,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
       conversationId: parsed.patch.conversationId ?? null,
     }, parsed.index);
     bus.emit({ type: 'task.changed', task });
+    activity.taskChanged(null, task);
     return c.json(task, 201);
   });
 
@@ -467,6 +491,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     const task = tasks.update(cur.id, parsed.patch, parsed.index)!;
     bus.emit({ type: 'task.changed', task });
+    activity.taskChanged(cur, task);
     return c.json(task);
   });
 
@@ -475,6 +500,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
     if (!task) return c.json({ error: 'not found' }, 404);
     tasks.delete(task.id);
     bus.emit({ type: 'task.deleted', taskId: task.id, workspaceId: task.workspaceId });
+    activity.prune();
     return c.body(null, 204);
   });
 

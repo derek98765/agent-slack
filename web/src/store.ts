@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { Approval, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, UserProfile, WorkspaceInfo } from 'shared';
+import type { Approval, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
+import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
 
@@ -15,7 +16,7 @@ export type Panel =
   | { kind: 'new' } | { kind: 'newChannel' } | { kind: 'import' } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | null;
 
-/** The left rail: Chat is the messaging UI, Task the workspace's board; Activity is a placeholder until stage 13. */
+/** The left rail: Chat is the messaging UI, Task the workspace's board, Activity what needs the user. */
 export type View = 'chat' | 'task' | 'activity';
 
 interface State {
@@ -41,6 +42,14 @@ interface State {
   setSearchQuery: (q: string) => void;
   jumpTo: (hit: SearchHit) => Promise<void>;
   highlightId: string | null;
+  /** Selects the conversation (switching workspace for a channel of another one) and flashes the message, if any. */
+  jumpToMessage: (conversationId: string, messageId: string | null) => Promise<void>;
+  /** Replies per conversation past the user's read position. The conversation on screen is read as replies arrive. */
+  unread: UnreadCounts;
+  loadUnread: () => Promise<void>;
+  markRead: (id: string) => void;
+  /** The tab became visible again, or the view came back to chat: the active conversation counts as read. */
+  onVisible: () => void;
   clearHistory: () => Promise<void>;
   memoryDirty: boolean;
   setMemoryDirty: (dirty: boolean) => void;
@@ -86,8 +95,9 @@ export const useStore = create<State>((set, get) => ({
 
   load: async () => {
     await get().loadWorkspaces();
-    const [conversations, profile] = await Promise.all([api.conversations(), api.profile()]);
-    set({ conversations, profile });
+    const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
+    set({ conversations, profile, unread });
+    void useActivity.getState().load();
     const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
     if (!get().activeId && first) await get().select(first.id);
   },
@@ -97,6 +107,19 @@ export const useStore = create<State>((set, get) => ({
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
     set((s) => ({ messages: { ...s.messages, [id]: messages }, approvals: { ...s.approvals, [id]: approvals } }));
     void get().loadTarget(id);
+    if (canMarkRead(get())) get().markRead(id);
+  },
+
+  unread: {},
+  loadUnread: async () => set({ unread: await api.unread() }),
+  markRead: (id) => {
+    if ((get().unread[id] ?? 0) > 0) set((s) => ({ unread: { ...s.unread, [id]: 0 } }));
+    api.markRead(id).catch(() => { /* the count comes back on the next load */ });
+  },
+  onVisible: () => {
+    const s = get();
+    if (!s.activeId || !canMarkRead(s)) return;
+    if ((s.unread[s.activeId] ?? 0) > 0 || waitingByConversation(useActivity.getState().items)[s.activeId]) s.markRead(s.activeId);
   },
 
   workspaces: [],
@@ -149,7 +172,7 @@ export const useStore = create<State>((set, get) => ({
     } catch { /* the header just shows nothing */ }
   },
   view: 'chat',
-  setView: (view) => set({ view }),
+  setView: (view) => { set({ view }); if (view === 'chat') get().onVisible(); },
 
   send: async (text) => {
     const id = get().activeId;
@@ -169,7 +192,7 @@ export const useStore = create<State>((set, get) => ({
         case 'message.created': {
           const list = s.messages[e.message.conversationId] ?? [];
           if (list.some((m) => m.id === e.message.id)) return s;
-          return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] } };
+          return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] }, unread: bump(s.unread, e.message) };
         }
         case 'turn.started':
           return { liveTurns: { ...s.liveTurns, [e.turnId]: { turnId: e.turnId, conversationId: e.conversationId, agentId: e.agentId, blocks: [], liveText: '' } } };
@@ -187,8 +210,9 @@ export const useStore = create<State>((set, get) => ({
         case 'turn.done': {
           const list = s.messages[e.message.conversationId] ?? [];
           const { [e.turnId]: _drop, ...rest } = s.liveTurns;
-          const messages = list.some((m) => m.id === e.message.id) ? list : [...list, e.message];
-          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns: rest };
+          const seen = list.some((m) => m.id === e.message.id);
+          const messages = seen ? list : [...list, e.message];
+          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns: rest, unread: seen ? s.unread : bump(s.unread, e.message) };
         }
         case 'turn.error':
         case 'turn.silent': {
@@ -197,8 +221,10 @@ export const useStore = create<State>((set, get) => ({
         }
         case 'conversation.cleared': {
           const liveTurns = Object.fromEntries(Object.entries(s.liveTurns).filter(([, t]) => t.conversationId !== e.conversationId));
-          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] } };
+          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] }, unread: { ...s.unread, [e.conversationId]: 0 } };
         }
+        case 'conversation.read':
+          return { unread: { ...s.unread, [e.conversationId]: 0 } };
         case 'approval.requested': {
           const cid = e.approval.conversationId;
           const list = s.approvals[cid] ?? [];
@@ -215,6 +241,11 @@ export const useStore = create<State>((set, get) => ({
           return s;
       }
     });
+    // The conversation on screen is read as its replies arrive.
+    if ((e.type === 'message.created' || e.type === 'turn.done') && e.message.sender !== 'user') {
+      const s = get();
+      if (e.message.conversationId === s.activeId && canMarkRead(s)) s.markRead(s.activeId);
+    }
   },
 
   // After a reconnect, any turn we were watching may have finished or died while we were away.
@@ -300,10 +331,15 @@ export const useStore = create<State>((set, get) => ({
   // Switch to the hit's conversation, flash the message, and dismiss the search.
   jumpTo: async (hit) => {
     set({ searchQuery: '', searchHits: [] });
-    if (!(await get().trySelect(hit.message.conversationId))) return;
-    set({ highlightId: hit.message.id });
+    await get().jumpToMessage(hit.message.conversationId, hit.message.id);
+  },
+  jumpToMessage: async (conversationId, messageId) => {
+    const conv = get().conversations.find((c) => c.id === conversationId);
+    if (conv?.kind === 'group' && conv.workspaceId && conv.workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(conv.workspaceId);
+    if (!(await get().trySelect(conversationId)) || !messageId) return;
+    set({ highlightId: messageId });
     clearTimeout(highlightTimer);
-    highlightTimer = setTimeout(() => { if (get().highlightId === hit.message.id) set({ highlightId: null }); }, 2000);
+    highlightTimer = setTimeout(() => { if (get().highlightId === messageId) set({ highlightId: null }); }, 2000);
   },
 
   panel: null,
@@ -321,6 +357,22 @@ export const useStore = create<State>((set, get) => ({
     else set({ activeId: null });
   },
 }));
+
+/** A reply (agent or system message) adds to its conversation's unread count. */
+function bump(unread: UnreadCounts, message: Message): UnreadCounts {
+  return message.sender === 'user' ? unread : { ...unread, [message.conversationId]: (unread[message.conversationId] ?? 0) + 1 };
+}
+
+/** The active conversation only counts as read while the chat view is on screen. */
+function canMarkRead(s: Pick<State, 'view'>): boolean {
+  return s.view === 'chat' && (typeof document === 'undefined' || document.visibilityState === 'visible');
+}
+
+/** The red number next to a conversation: every unread reply in a DM, plus what waits in it (mentions, questions,
+ *  approvals) from the activity feed. Channels only get the latter, like Slack. */
+export function badgeFor(conv: Pick<ConversationWithMembers, 'id' | 'kind'>, unread: UnreadCounts, waiting: Record<string, number>): number {
+  return (conv.kind === 'direct' ? unread[conv.id] ?? 0 : 0) + (waiting[conv.id] ?? 0);
+}
 
 /** What the sidebar shows: the selected workspace's channels, and every DM. */
 export function visibleConversations(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
@@ -353,6 +405,8 @@ export function connectWebSocket(): () => void {
       const s = useStore.getState();
       s.resetLive();
       if (s.activeId) void s.select(s.activeId);
+      void s.loadUnread();
+      void useActivity.getState().load();
       const t = useTasks.getState();
       if (t.workspaceId) void t.load(t.workspaceId);
     };
@@ -360,6 +414,7 @@ export function connectWebSocket(): () => void {
       const e = JSON.parse(ev.data) as ServerEvent;
       useStore.getState().handle(e);
       useTasks.getState().handle(e);
+      useActivity.getState().handle(e);
     };
     ws.onclose = () => { if (!closed) setTimeout(open, 1000); };
   };

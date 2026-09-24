@@ -16,6 +16,8 @@ export interface RunTurnInput {
   cwd: string;
   prompt: string;
   sessionId: string | null;
+  /** The user's display name: agents are told it and asked to address them as @Name. */
+  userName: string;
   memoryDir: string;
   signal?: AbortSignal;
   /** The permission policy for this turn. Omitted = allow everything (tests, smoke). */
@@ -49,7 +51,7 @@ export function buildOptions(input: RunTurnInput): Options {
   const options: Options = {
     cwd: input.cwd,
     additionalDirectories: [input.memoryDir],
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir)) },
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName) },
     includePartialMessages: true,
     permissionMode: 'default',
     disallowedTools: agent.disallowedTools,

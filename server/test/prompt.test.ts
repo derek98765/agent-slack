@@ -30,16 +30,22 @@ describe('buildStyleSection', () => {
 
 describe('buildPersonaAppend', () => {
   it('includes the style section', () => {
-    expect(buildPersonaAppend({ ...agent, language: 'German' }, '/m/MEMORY.md')).toMatch(/# Style\n- Language: reply in German\./);
+    expect(buildPersonaAppend({ ...agent, language: 'German' }, '/m/MEMORY.md', 'Derek')).toMatch(/# Style\n- Language: reply in German\./);
   });
   it('includes name, persona and memory path', () => {
-    const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md');
+    const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md', 'Derek');
     expect(s).toContain('Reviewer');
     expect(s).toContain('You review code harshly.');
     expect(s).toContain('/data/agents/a1/MEMORY.md');
   });
+  it('names the user and asks for @Name when talking to them', () => {
+    const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md', 'Derek Fung');
+    expect(s).toMatch(/# The user\nThe user's name is Derek Fung\./);
+    expect(s).toContain('@Derek Fung');
+    expect(s).toContain('"[Derek Fung]: ..."');
+  });
   it('points the agent at its AGENT.md next to the memory file and says edits need approval', () => {
-    const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md');
+    const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md', 'Derek');
     expect(s).toContain('/data/agents/a1/AGENT.md');
     expect(s).toMatch(/approval/i);
     expect(s).toMatch(/frontmatter/i);

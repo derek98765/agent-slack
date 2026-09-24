@@ -22,11 +22,16 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
   ].join('\n');
 }
 
-export function buildPersonaAppend(agent: Agent, memoryPath: string): string {
+export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: string): string {
   const agentFile = join(dirname(memoryPath), 'AGENT.md');
   return [
     `# Identity`,
     `You are "${agent.name}", an agent inside a local messaging app. The user chats with you like a colleague.`,
+    ``,
+    `# The user`,
+    `The user's name is ${userName}. When you speak to them directly or need their attention (a question, a decision,`,
+    `something to review), address them as @${userName}, written exactly like that with the @, like a mention: that is what`,
+    `puts your message in their activity feed. Do not shorten the name and do not tag every sentence with it.`,
     ``,
     `# Persona`,
     agent.persona.trim() || '(no specific persona)',
@@ -44,7 +49,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string): string {
     `applies from your next reply. Any edit to that file is shown to the user for approval first. Leave the frontmatter alone.`,
     ``,
     `# Group chats`,
-    `In group chats, messages arrive prefixed with the sender's name in square brackets, like "[Derek]: ...".`,
+    `In group chats, messages arrive prefixed with the sender's name in square brackets, like "[${userName}]: ...".`,
     `Reply as yourself without a prefix. To address another agent, mention them as @Name.`,
   ].join('\n');
 }
