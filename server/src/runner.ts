@@ -1,6 +1,7 @@
 import { query as sdkQuery, type CanUseTool, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, MessageBlock } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
+import { createPolicyHook } from './permissions.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
 
 export { memoryPath };
@@ -51,6 +52,7 @@ export function buildOptions(input: RunTurnInput): Options {
     permissionMode: 'default',
     disallowedTools: agent.disallowedTools,
     canUseTool: input.canUseTool ?? (async () => ({ behavior: 'allow' as const })),
+    hooks: { PreToolUse: [createPolicyHook(agent)] },
     abortController,
   };
   // Rules the user answered "Always allow" to: the SDK skips the callback for these entirely.

@@ -1,4 +1,4 @@
-import type { CanUseTool, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
+import type { CanUseTool, HookCallbackMatcher, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Approval, ApprovalStatus } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -45,6 +45,27 @@ export function decide(agent: Agent, toolName: string, input: Record<string, unk
   if (hit(agent.alwaysAllow)) return 'allow';
   if (hit(agent.askPatterns)) return 'ask';
   return 'allow';
+}
+
+/** PreToolUse hook carrying the agent's policy. The CLI applies its own allow rules (including the user's ~/.claude
+ *  settings, often `Bash(*)`) before it would ever call canUseTool, which would silently skip ask patterns. A hook
+ *  decision runs ahead of those rules: "ask" routes the call to canUseTool, "deny" blocks it, no decision = hands-off. */
+export function createPolicyHook(agent: Agent): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name !== 'PreToolUse') return {};
+      const toolInput = (input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {}) as Record<string, unknown>;
+      const verdict = decide(agent, input.tool_name, toolInput);
+      if (verdict === 'allow') return {};
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: verdict,
+          permissionDecisionReason: verdict === 'deny' ? `${input.tool_name} is disallowed for ${agent.name}.` : 'Matches an ask pattern; approve it in Agent Chat.',
+        },
+      };
+    }],
+  };
 }
 
 /** The rule to remember when the SDK offers no suggestion: exactly this call. */

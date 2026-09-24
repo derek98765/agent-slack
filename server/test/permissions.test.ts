@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
-import { ApprovalBroker, ApprovalResolvedError, createCanUseTool, decide, parseRule, ruleFor, ruleMatches } from '../src/permissions.ts';
+import { ApprovalBroker, ApprovalResolvedError, createCanUseTool, createPolicyHook, decide, parseRule, ruleFor, ruleMatches } from '../src/permissions.ts';
 import type { Agent, ServerEvent } from 'shared';
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
@@ -58,6 +58,22 @@ function setup() {
   const broker = new ApprovalBroker({ db, bus });
   return { db, bus, events, a, conv, broker };
 }
+
+describe('createPolicyHook', () => {
+  const call = (a: Agent, tool_name: string, tool_input: unknown) =>
+    createPolicyHook(a).hooks[0](
+      { hook_event_name: 'PreToolUse', tool_name, tool_input, tool_use_id: 't', session_id: 's', transcript_path: '', cwd: '/' },
+      't', { signal: new AbortController().signal },
+    );
+  it('asks for ask patterns, denies disallowed tools, and stays silent otherwise (so user settings still auto-allow)', async () => {
+    const a = agent({ disallowedTools: ['WebSearch'], askPatterns: ['Bash(rm *)'], alwaysAllow: ['Bash(rm -rf build)'] });
+    await expect(call(a, 'Bash', { command: 'rm x' })).resolves.toMatchObject({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' } });
+    await expect(call(a, 'WebSearch', { query: 'x' })).resolves.toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+    await expect(call(a, 'Bash', { command: 'ls' })).resolves.toEqual({});
+    await expect(call(a, 'Bash', { command: 'rm -rf build' })).resolves.toEqual({});
+    await expect(call(a, 'Bash', 'not an object')).resolves.toEqual({});
+  });
+});
 
 describe('ApprovalBroker', () => {
   it('persists a pending request, emits, and resolves the waiter with the decision', async () => {

@@ -91,6 +91,10 @@ describe('runTurn', () => {
     expect(o.disallowedTools).toEqual(['WebSearch']);
     expect(o.maxBudgetUsd).toBe(2);
     await expect(o.canUseTool('Bash', {}, {})).resolves.toEqual({ behavior: 'allow' });
+    expect(o.hooks.PreToolUse).toHaveLength(1);
+    // The disallowed tool is blocked by the policy hook even though canUseTool itself would allow it.
+    await expect(o.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'WebSearch', tool_input: {} }, 't', {}))
+      .resolves.toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
   });
 
   it('flattens array tool results to text', async () => {
