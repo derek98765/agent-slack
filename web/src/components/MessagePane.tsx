@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { groupMessages, livePhase, messageParts } from '../format.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
+import MembersModal from './MembersModal.tsx';
 import MessageRow from './MessageRow.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
@@ -26,6 +27,9 @@ export default function MessagePane() {
   // Changes only when something visible changes: a bubble finished, a tool started or ended, or the state flipped.
   const liveKey = lives.map((t) => { const p = livePhase(t); return `${t.turnId}:${t.blocks.length}:${messageParts(t.blocks, t.liveText).length}:${p.phase}:${p.tool}`; }).join('|');
   const pending = activeId ? approvals[activeId] ?? [] : [];
+  // Keyed by conversation so switching conversations closes the modal.
+  const [membersFor, setMembersFor] = useState<string | null>(null);
+  const closeMembers = useCallback(() => setMembersFor(null), []);
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -79,7 +83,7 @@ export default function MessagePane() {
           {(live || pending.length > 0) && (
             <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turn, drop queued replies, and deny pending approvals"><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />Stop</button>
           )}
-          <span className="text-[14px] px-2 py-1 rounded border inline-flex items-center gap-1" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}><Icon name="user" size={13} />{conv.members.length}</span>
+          <button className="text-[14px] px-2 py-1 rounded border inline-flex items-center gap-1 hover:bg-[var(--hover-row)]" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }} onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>
           <button onClick={() => openDetails('about')} title="Details" className="icon-btn"><Icon name="info" size={18} /></button>
         </div>
       </header>
@@ -118,6 +122,7 @@ export default function MessagePane() {
         <div ref={bottom} />
       </div>
 
+      {membersFor === conv.id && <MembersModal conv={conv} onClose={closeMembers} />}
       <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'} />
     </main>
   );

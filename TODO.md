@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–14 are done; stages 15–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–15 are done; stages 16–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -15,11 +15,11 @@ Build progress for Agent Chat. Stages 1–14 are done; stages 15–19 are planne
 
 Goal: close the loop "task → agents build → you review → merge", keep you informed while agents work, add Slack-style right-click menus, then make agents cheaper to run.
 
-### Stage 15: channel members list (next up)
+### Stage 15: channel members list (done)
 
-- [ ] The members button at the top right of a conversation (the person icon with a count) opens a **Members** modal: every agent in the conversation with their avatar, name and role. The role is the agent's description (the persona's first line when it's empty), with an "Orchestrator" tag on the channel's orchestrator. The modal has a close button and Esc closes it; clicking outside does not. Nothing else: no add/remove (that's stage 17).
+- [x] The members button at the top right of a conversation (the person icon with a count) opens a **Members** modal: every agent in the conversation with their avatar, name and role. The role is the agent's description (the persona's first line when it's empty), with an "Orchestrator" tag on the channel's orchestrator. The modal has a close button and Esc closes it; clicking outside does not. Nothing else: no add/remove (that's stage 17).
 
-### Stage 16: the PM runs the task board, review and merge in the app
+### Stage 16: the PM runs the task board, review and merge in the app (next up)
 
 Moving a card is how you hand work over. The PM picks the agents, they work in a channel made for the task, and you review and merge the branch without leaving the app.
 
