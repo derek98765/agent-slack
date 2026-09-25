@@ -155,6 +155,17 @@ export interface ConversationUsage {
   summaryThreshold: number;
 }
 
+/** An agent's (or a workspace team's) memory: the index that goes into every new session, the topic files next to it,
+ *  and what is over the caps (then the UI suggests tidying). */
+export interface MemoryStatus {
+  indexChars: number;
+  indexLines: number;
+  topics: { name: string; chars: number }[];
+  totalChars: number;
+  problems: string[];
+  limits: { indexLines: number; indexChars: number; totalChars: number };
+}
+
 /** One Claude session per (conversation, agent, workspace): resuming from another cwd is not guaranteed, so a DM keeps
  *  one transcript but a separate session per workspace (`workspaceId` is the workspace id, or a DM's override folder). */
 export interface AgentSession {

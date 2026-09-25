@@ -10,6 +10,7 @@ import { Orchestrator } from './orchestrator.ts';
 import { ApprovalBroker } from './permissions.ts';
 import { ProfileStore } from './profile.ts';
 import { ensurePm, ensureSeed } from './seed.ts';
+import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
 
@@ -22,6 +23,8 @@ const migrated = db.migrateLegacyAgents();
 if (migrated) console.log(`moved ${migrated} agent(s) from the database into ${join(DATA_DIR, 'agents')}`);
 ensureSeed(db);
 ensurePm(db);
+const splitMemories = prepareMemories(db, DATA_DIR);
+if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) into an index and topic files (originals kept as MEMORY.backup.md)`);
 const defaultWs = db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
 const bus = new EventBus();

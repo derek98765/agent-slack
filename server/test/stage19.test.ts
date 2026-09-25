@@ -46,3 +46,45 @@ describe('token usage', () => {
     expect(db.usage.agentTotals('b').turns).toBe(1);
   });
 });
+
+import { existsSync, mkdtempSync as mkd, readFileSync, writeFileSync } from 'node:fs';
+import { agentMemory, buildIndex, deleteTopic, INDEX_MAX_CHARS, listTopics, memoryStatus, readIndex, readTopic, splitNotes, upgradeMemory, writeTopic } from '../src/memoryIndex.ts';
+
+describe('memory index', () => {
+  it('splits notes at headings, drops a lone title, keeps text before the first heading', () => {
+    const t = splitNotes('# Notes\n\nintro line\n\n## Deploy\n- Tuesdays\n\n## Deploy\n- twice\n\n## Empty\n\n### Code style\n- tabs');
+    expect(t.map((x) => [x.title, x.file])).toEqual([['General', 'general.md'], ['Deploy', 'deploy.md'], ['Deploy', 'deploy-2.md'], ['Code style', 'code-style.md']]);
+    expect(splitNotes('- a\n- b').map((x) => [x.title, x.file, x.body])).toEqual([['Notes', 'notes.md', '- a\n- b']]);
+    expect(buildIndex(t.slice(1, 2), 'memory', 'Memory index')).toBe('# Memory index\n\n- [Deploy](memory/deploy.md) — Tuesdays\n');
+  });
+
+  it('upgrades a big flat MEMORY.md once, keeps a backup, and leaves a small one alone', () => {
+    const small = agentMemory(mkd(join(tmpdir(), 'mem-')));
+    writeFileSync(join(small.dir, 'MEMORY.md'), '- one note');
+    expect(upgradeMemory(small)).toBe(false);
+    expect(readIndex(small)).toBe('- one note');
+
+    const big = agentMemory(mkd(join(tmpdir(), 'mem-')));
+    const flat = `## A\n${'- a note that is long enough\n'.repeat(160)}\n## B\n- the b fact\n`;
+    writeFileSync(join(big.dir, 'MEMORY.md'), flat);
+    expect(flat.length).toBeGreaterThan(INDEX_MAX_CHARS);
+    expect(upgradeMemory(big)).toBe(true);
+    expect(readFileSync(join(big.dir, 'MEMORY.backup.md'), 'utf8')).toBe(flat);
+    expect(readIndex(big)).toContain('- [B](memory/b.md) — the b fact');
+    expect(readTopic(big, 'b.md')).toBe('# B\n\n- the b fact\n');
+    expect(upgradeMemory(big)).toBe(false); // once
+  });
+
+  it('reports sizes and what is over the caps; topic names are checked', () => {
+    const p = agentMemory(mkd(join(tmpdir(), 'mem-')));
+    writeTopic(p, 'a.md', 'x'.repeat(41_000));
+    expect(() => writeTopic(p, '../evil.md', 'x')).toThrow();
+    expect(() => writeTopic(p, 'noext', 'x')).toThrow();
+    const st = memoryStatus(p);
+    expect(st.topics).toEqual([{ name: 'a.md', chars: 41_000 }]);
+    expect(st.problems.join()).toMatch(/41k characters/);
+    expect(deleteTopic(p, 'a.md')).toBe(true);
+    expect(listTopics(p)).toEqual([]);
+    expect(existsSync(join(p.dir, 'memory'))).toBe(true);
+  });
+});

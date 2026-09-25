@@ -4,6 +4,8 @@ import type { EventBus } from './events.ts';
 import { defaultDisplayName } from './profile.ts';
 import { buildOrchestratorPrompt, parseRoutingReply, shapeReply, type ParsedReply } from './routing.ts';
 import type { TurnCoordinator } from './turns.ts';
+import { agentMemory, memoryStatus } from './memoryIndex.ts';
+import { buildTidyPrompt } from './prompt.ts';
 
 /** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated. */
 export function parseMentions(text: string, members: Agent[]): Agent[] {
@@ -102,6 +104,28 @@ export class Orchestrator {
     if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false)));
     else if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
     // No mentions and no orchestrator: nobody replies (the UI hints at this).
+  }
+
+  /** Asks an agent to tidy its memory, as a turn in its DM (queued behind anything running there). The reply says what
+   *  it changed. Throws when the agent has no DM or can't write its notes. */
+  tidyMemory(agentId: string): void {
+    const { db } = this.deps;
+    const agent = db.getAgent(agentId);
+    const dm = db.listConversations().find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
+    if (!agent || !dm) throw new Error('this agent has no direct chat');
+    if (agent.engine === 'codex' && agent.sandbox === 'read-only') throw new Error('this agent runs read-only and cannot change its notes');
+    this.note(dm.id, `Asked ${agent.name} to tidy its memory.`);
+    const status = memoryStatus(agentMemory(this.deps.turns.agentMemoryDir(agentId)));
+    const prompt = buildTidyPrompt(status);
+    this.enqueueWave(dm.id, [{
+      agentId,
+      run: async () => {
+        await this.deps.turns.startTurn(dm.id, agentId, prompt, { usageKind: 'tidy' }).done;
+        const last = db.listMessages(dm.id).at(-1);
+        db.upsertSession({ conversationId: dm.id, agentId, workspaceId: this.deps.turns.workspaces.scopeFor(dm), lastSeenMessageId: last?.id ?? null });
+        return [];
+      },
+    }]);
   }
 
   /** True while the conversation has queued or running work. */

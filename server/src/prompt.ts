@@ -1,5 +1,7 @@
 import { dirname, join } from 'node:path';
 import { TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
+import type { MemoryStatus } from 'shared';
+import { INDEX_MAX_CHARS, INDEX_MAX_LINES } from './memoryIndex.ts';
 
 const LENGTH: Record<ReplyLength, string> = {
   concise: 'Keep replies short: a few sentences or a short list, only what the user needs. Skip preambles and recaps.',
@@ -26,11 +28,15 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
   const agentFile = join(dirname(memoryPath), 'AGENT.md');
   const codex = agent.engine === 'codex';
   // Codex runs sandboxed with no approval step: a read-only sandbox can't write notes, and no edit is ever "approved".
+  const topics = join(dirname(memoryPath), 'memory');
   const memoryLines = codex && agent.sandbox === 'read-only'
-    ? [`Your permanent notes live at ${memoryPath}. Read it when you need context. You run read-only, so you cannot update it.`]
-    : [`Your permanent notes live at ${memoryPath}. Read it when you need context.`,
-      `When you learn something worth keeping across conversations (a lesson, a preference, a project fact),`,
-      `update that file with a short note. Keep it concise; it is a summary, not a log.`];
+    ? [`Your permanent notes are an index, ${memoryPath} (shown at the start of a session), and topic files in ${topics}/.`,
+      `Read a topic file when you need it. You run read-only, so you cannot update them.`]
+    : [`Your permanent notes are an index, ${memoryPath} (shown at the start of a session), and topic files in ${topics}/.`,
+      `Read a topic file when you need what it holds; don't read them all up front.`,
+      `When you learn something worth keeping across conversations (a lesson, a preference), put it in the topic file it`,
+      `belongs to, or a new one (one topic per file, short notes, no logs), and keep one line per topic in the index:`,
+      `"- [Title](memory/file.md) — what it holds". The index is a table of contents: at most ${INDEX_MAX_LINES} lines, no notes in it.`];
   const definitionLines = codex
     ? [`Your persona and settings are the file ${agentFile}. Do not edit it: if the user wants you to behave differently`,
       `permanently, tell them to change it in the app's agent settings.`]
@@ -67,10 +73,27 @@ export function buildFirstTurnPrompt(memoryText: string | null, userPrompt: stri
   const memory = memoryText?.trim();
   if (!memory) return userPrompt;
   return [
-    `<memory source="MEMORY.md">`,
+    `<memory source="MEMORY.md (index; topic files are in memory/)">`,
     memory,
     `</memory>`,
     ``,
     userPrompt,
+  ].join('\n');
+}
+
+/** The "Tidy memory" request. It comes from the app, not the user, and the reply is a short report. */
+export function buildTidyPrompt(status: MemoryStatus): string {
+  const size = `${status.indexLines} index lines, ${status.topics.length} topic file${status.topics.length === 1 ? '' : 's'}, ${Math.round(status.totalChars / 1000)}k characters in all`;
+  return [
+    `(From the app, not the user: please tidy your memory now.)`,
+    `Right now: ${size}.${status.problems.length ? ` Over the caps: ${status.problems.join('; ')}.` : ''}`,
+    `Read your index and topic files, then:`,
+    `- merge notes that say the same thing, and topics that overlap;`,
+    `- drop notes that are stale, no longer true, or only mattered for one conversation;`,
+    `- fold tiny topics together and split a topic that covers unrelated things;`,
+    `- rewrite the index as one line per topic ("- [Title](memory/file.md) — what it holds"), at most ${INDEX_MAX_LINES} lines and under ${INDEX_MAX_CHARS} characters, with no notes in it;`,
+    `- delete topic files you emptied.`,
+    `Keep everything that is still useful. Don't touch anything outside your memory folder.`,
+    `When you are done, reply in one or two sentences with what you changed.`,
   ].join('\n');
 }

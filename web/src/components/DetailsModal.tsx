@@ -109,7 +109,7 @@ export default function DetailsModal() {
               )}
             </div>
             {agent && (
-              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} agentId={agent.id} /></div>
+              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={agent.engine === 'codex' && agent.sandbox === 'read-only' ? undefined : () => api.tidyMemory(agent.id)} /></div>
             )}
             {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>

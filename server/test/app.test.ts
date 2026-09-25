@@ -273,12 +273,12 @@ describe('REST', () => {
 
   it('reads and writes MEMORY.md, including empty content', async () => {
     const { call, agent, turns } = setup();
-    expect(await (await call('GET', `/api/agents/${agent.id}/memory`)).json()).toEqual({ text: '' });
+    expect(await (await call('GET', `/api/agents/${agent.id}/memory`)).json()).toMatchObject({ text: '' });
     const put = await call('PUT', `/api/agents/${agent.id}/memory`, { text: '- likes tabs' });
-    expect(await put.json()).toEqual({ text: '- likes tabs' });
+    expect(await put.json()).toMatchObject({ text: '- likes tabs' });
     expect(readMemory(turns.agentMemoryDir(agent.id))).toBe('- likes tabs');
     await call('PUT', `/api/agents/${agent.id}/memory`, { text: '' });
-    expect(await (await call('GET', `/api/agents/${agent.id}/memory`)).json()).toEqual({ text: '' });
+    expect(await (await call('GET', `/api/agents/${agent.id}/memory`)).json()).toMatchObject({ text: '' });
     expect((await call('PUT', `/api/agents/${agent.id}/memory`, { text: 5 })).status).toBe(400);
   });
 

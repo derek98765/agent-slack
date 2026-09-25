@@ -40,6 +40,8 @@ export default function AgentPage() {
   const dm = conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentPage);
   const [data, setData] = useState<AgentOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [memProblems, setMemProblems] = useState<string[]>([]);
+  const [tidyNote, setTidyNote] = useState('');
   // Reload when the agent changes or anything it says lands (its cost and recent replies move).
   const lastReply = useStore((s) => Object.values(s.messages).flat().filter((m) => m.agentId === agentPage).length);
 
@@ -47,6 +49,7 @@ export default function AgentPage() {
     if (!agentPage) return;
     let live = true;
     api.agentOverview(agentPage).then((d) => { if (live) { setData(d); setError(null); } }).catch((e) => live && setError(String(e)));
+    api.getMemory(agentPage).then((m) => { if (live) setMemProblems(m.status.problems); }).catch(() => { /* no warning */ });
     return () => { live = false; };
   }, [agentPage, lastReply]);
 
@@ -91,6 +94,14 @@ export default function AgentPage() {
             </div>
           </div>
 
+          {memProblems.length > 0 && (
+            <div className="mem-warn" role="alert">
+              <span className="min-w-0">{tidyNote || `${agent.name}'s memory is over its cap: ${memProblems.join('; ')}.`}</span>
+              {!tidyNote && !(agent.engine === 'codex' && agent.sandbox === 'read-only') && (
+                <button className="btn small shrink-0" onClick={() => api.tidyMemory(agent.id).then(() => setTidyNote('Asked to tidy. The reply shows in the direct chat.')).catch((e) => setTidyNote(String(e)))}>Tidy memory</button>
+              )}
+            </div>
+          )}
           {error && <div className="text-[14px]" style={{ color: '#E01E5A' }}>{error}</div>}
           {!data && !error && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
 

@@ -8,7 +8,7 @@ import { agentOverview } from './agentStats.ts';
 import { enginesInfo } from './engines.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder, revealFolder } from './fs.ts';
-import { readMemory, writeMemory } from './memory.ts';
+import { agentMemory, deleteTopic, isTopicName, memoryStatus, readIndex, readTopic, teamMemory, writeIndex, writeTopic, type MemoryPlace } from './memoryIndex.ts';
 import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
 import type { Orchestrator } from './orchestrator.ts';
@@ -303,18 +303,51 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return c.json(agentOverview(db.sql, tasks, db.usage, id));
   });
 
-  app.get('/api/agents/:id/memory', (c) => {
+  // ---- memory: an index plus topic files, for an agent (MEMORY.md + memory/) and for a workspace team (TEAM.md + topics/)
+  const memoryRoutes = (base: string, placeFor: (id: string) => MemoryPlace | null) => {
+    app.get(base, (c) => {
+      const p = placeFor(c.req.param('id')!);
+      if (!p) return c.json({ error: 'not found' }, 404);
+      return c.json({ text: readIndex(p), status: memoryStatus(p) });
+    });
+    app.put(base, async (c) => {
+      const p = placeFor(c.req.param('id')!);
+      if (!p) return c.json({ error: 'not found' }, 404);
+      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+      if (typeof body.text !== 'string') return c.json({ error: 'text must be a string' }, 400);
+      writeIndex(p, body.text);
+      return c.json({ text: body.text, status: memoryStatus(p) });
+    });
+    app.get(`${base}/topics/:name`, (c) => {
+      const p = placeFor(c.req.param('id')!);
+      if (!p) return c.json({ error: 'not found' }, 404);
+      const text = readTopic(p, c.req.param('name'));
+      return text === null ? c.json({ error: 'no such topic' }, 404) : c.json({ text });
+    });
+    app.put(`${base}/topics/:name`, async (c) => {
+      const p = placeFor(c.req.param('id')!);
+      if (!p) return c.json({ error: 'not found' }, 404);
+      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+      if (typeof body.text !== 'string') return c.json({ error: 'text must be a string' }, 400);
+      if (!isTopicName(c.req.param('name'))) return c.json({ error: 'topic names are letters, digits, - _ . and end in .md' }, 400);
+      writeTopic(p, c.req.param('name'), body.text);
+      return c.json({ text: body.text, status: memoryStatus(p) });
+    });
+    app.delete(`${base}/topics/:name`, (c) => {
+      const p = placeFor(c.req.param('id')!);
+      if (!p) return c.json({ error: 'not found' }, 404);
+      if (!deleteTopic(p, c.req.param('name'))) return c.json({ error: 'no such topic' }, 404);
+      return c.json({ status: memoryStatus(p) });
+    });
+  };
+  /** "Tidy memory": the agent reworks its notes in a turn in its DM. */
+  app.post('/api/agents/:id/memory/tidy', (c) => {
     if (!db.getAgent(c.req.param('id'))) return c.json({ error: 'not found' }, 404);
-    return c.json({ text: readMemory(turns.agentMemoryDir(c.req.param('id'))) });
+    try { orchestrator.tidyMemory(c.req.param('id')); } catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 400); }
+    return c.body(null, 202);
   });
-
-  app.put('/api/agents/:id/memory', async (c) => {
-    if (!db.getAgent(c.req.param('id'))) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
-    if (typeof body.text !== 'string') return c.json({ error: 'text must be a string' }, 400);
-    writeMemory(turns.agentMemoryDir(c.req.param('id')), body.text);
-    return c.json({ text: body.text });
-  });
+  memoryRoutes('/api/agents/:id/memory', (id) => (db.getAgent(id) ? agentMemory(turns.agentMemoryDir(id)) : null));
+  memoryRoutes('/api/workspaces/:id/team', (id) => (db.getWorkspace(id) ? teamMemory(dataDir, id) : null));
   app.get('/api/conversations', (c) => c.json(db.listConversations()));
 
   app.post('/api/conversations', async (c) => {

@@ -10,6 +10,7 @@ import { defaultDisplayName } from './profile.ts';
 import { runCodexTurn } from './codexRunner.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
+import type { UsageKind } from './usage.ts';
 
 /** Codex thread ids are stored with a prefix so a session is never resumed by the wrong engine. */
 export const isCodexSession = (id: string) => id.startsWith('codex:');
@@ -25,6 +26,8 @@ export type RunFn = (input: RunTurnInput) => Promise<RunTurnResult>;
 export interface StartTurnOptions {
   /** Reshape a successful reply before it is stored: change its kind/text, or 'drop' it (nothing shown, session still saved). */
   finalize?: (result: RunTurnResult) => { kind: MessageKind; text: string } | 'drop';
+  /** What the turn's tokens are recorded as (default: an ordinary turn). */
+  usageKind?: UsageKind;
 }
 
 export interface TurnCoordinatorDeps {
@@ -175,7 +178,7 @@ export class TurnCoordinator {
           messageId = message.id;
           bus.emit({ type: 'turn.done', turnId, message });
         }
-        if (result.usage) db.usage.record({ conversationId, agentId, messageId, usage: result.usage, costUsd: turnCost });
+        if (result.usage) db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
         if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
         else if (result.error) this.fail(conversationId, agentId, turnId, result.error);
         else if (!result.blocks.length && !result.text) this.fail(conversationId, agentId, turnId, 'Agent returned no output');
