@@ -96,20 +96,24 @@ Assumptions (say if any is wrong):
 
 Goal: agents show their work, not just describe it; then clear the small fixes the reviews left behind.
 
-### Stage 20: agents see and show their UI work (next up)
+### Stage 20: agents see and show their work (next up)
 
-Like Claude Code Desktop: after changing a UI, the agent opens it, takes a screenshot to check its work, and the screenshot shows inline in the chat. Claude agents first.
+Like Claude Code Desktop: after changing a UI, the agent opens it, takes a screenshot to check its work, and the screenshot shows inline in the chat. Files the agent produces (a markdown report, an HTML page) show as cards you can click to open. Claude agents first.
 
 - [ ] **Browser tool for agents.** An in-process tool (Agent SDK `createSdkMcpServer` + `tool`) backed by headless Playwright: open a URL, take a screenshot (full page or a viewport size), click, type. The screenshot comes back to the agent as an image so it can check its own work.
 - [ ] **Keep images from tool results.** Today `flattenContent` in `server/src/runner.ts` keeps only the text of a tool result and drops images. Save each image to disk and store it on the message as an image block.
 - [ ] **Show them in the chat.** Inline under the agent's message, like attached images: click for full size, arrows between several.
 - [ ] **Tell agents to do it.** Instructions in the stable part of the agent prompt: after changing UI, open it in the browser tool, check it, and include a screenshot in the reply.
+- [ ] **File cards.** Files an agent produced show as cards under its message (icon, name, size, Open, Download). They come from its Write/Edit tool calls, plus file paths it mentions in the reply. Today only image paths are recognized; any other path is plain text.
+- [ ] **File viewer.** Open shows the file in a panel, by type: markdown rendered (with a toggle to see the source), HTML rendered in a sandboxed frame (its scripts can't reach the app) with Open in new tab, code / JSON syntax-highlighted, CSV as a table, PDF in the browser's viewer, anything else download only.
+- [ ] **Serve any file the agent made.** A route like `/api/local-image` (which only serves images today) for any file type, limited to the conversation's folder and the app's data folder, with a size cap.
 - [ ] **The app runs the dev server** (last step): starts the workspace's dev server (from `.claude/launch.json` or `package.json`) in the agent's worktree on a free port, so the browser tool knows the URL and agents don't have to start servers with Bash.
 - [ ] **Codex agents** (later): the same tools through a small MCP server.
 
 Assumptions (say if any is wrong):
 - Playwright's browser engine is a one-time download of about 150 MB.
 - Each screenshot the agent looks at costs roughly 1–1.5k input tokens; screenshots are saved under `data/`.
+- A file card shows the file as it is now, not as it was when the message was sent (no copies are kept). If the file was moved or deleted, the card says so.
 
 ### Stage 21: deferred fixes from reviews
 
