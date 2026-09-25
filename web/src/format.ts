@@ -58,14 +58,17 @@ export function imagePaths(blocks: MessageBlock[], cwd: string | null): string[]
   return outside.length ? outside : all;
 }
 
-export interface LivePhase { phase: 'thinking' | 'typing'; tool: string | null }
+export interface LivePhase { phase: 'thinking' | 'typing' | 'settling'; tool: string | null }
 
-/** thinking: before any text arrives, and while a tool runs (named). typing: reply text is streaming in. */
+/** thinking: before any text arrives, and while a tool runs (named). typing: reply text is streaming in.
+ *  settling: a text block just finished and nothing new has started; usually the turn is about to end, so no row shows
+ *  (the queue strip still says the agent is running) instead of a "thinking…" flash under a finished reply. */
 export function livePhase(turn: LiveTurn): LivePhase {
   const done = new Set(turn.blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => b.toolUseId));
   const running = turn.blocks.filter((b): b is ToolUse => b.type === 'tool_use' && !done.has(b.id)).at(-1);
   if (running) return { phase: 'thinking', tool: running.name };
-  return { phase: turn.liveText.trim() ? 'typing' : 'thinking', tool: null };
+  if (turn.liveText.trim()) return { phase: 'typing', tool: null };
+  return { phase: turn.blocks.at(-1)?.type === 'text' ? 'settling' : 'thinking', tool: null };
 }
 
 export type RoutingLine = { to: string; task: string } | { then: true } | { text: string };

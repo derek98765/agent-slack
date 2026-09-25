@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tempRepo } from './helpers.ts';
+import { WorkspaceService } from '../src/workspaces.ts';
+import { checkedOutAt } from '../src/worktrees.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentStore, parseAgentFile } from '../src/agents.ts';
@@ -112,5 +116,31 @@ describe('stage 21: agent files', () => {
     await new Promise((r) => setTimeout(r, 300));
     stop();
     expect(calls).toBe(1);
+  });
+});
+
+describe('stage 21: worktrees', () => {
+  it('finds where a branch is checked out', () => {
+    const repo = tempRepo();
+    execFileSync('git', ['-C', repo, 'checkout', '-q', '-b', 'mine']);
+    expect(checkedOutAt(repo, 'mine')).toBe(execFileSync('git', ['-C', repo, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
+    expect(checkedOutAt(repo, 'other')).toBeNull();
+  });
+
+  it('removes an old per-agent worktree folder and nothing else', () => {
+    const repo = tempRepo();
+    const dataDir = mkdtempSync(join(tmpdir(), 'd-'));
+    const db = openDb(':memory:');
+    db.createWorkspace({ name: 'R', path: repo });
+    const old = join(dataDir, 'worktrees', 'agent-1');
+    mkdirSync(join(dataDir, 'worktrees'), { recursive: true });
+    execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '-b', 'agent/old', old]);
+    const svc = new WorkspaceService(db, dataDir);
+    expect(svc.legacyWorktrees()).toEqual([old]);
+    expect(() => svc.removeLegacyWorktree(repo)).toThrow();
+    svc.removeLegacyWorktree(old);
+    expect(existsSync(old)).toBe(false);
+    expect(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' })).not.toContain('agent-1');
+    expect(execFileSync('git', ['-C', repo, 'branch'], { encoding: 'utf8' })).toContain('agent/old');
   });
 });

@@ -5,9 +5,12 @@ import type { Db } from './db.ts';
 /** The one agent that always exists: the project manager channels can pick as their orchestrator. Editable, never deletable. */
 export const PM_ID = 'pm';
 
-/** First boot: one general-purpose agent with its direct chat, so the app isn't empty. */
+/** First boot: one general-purpose agent with its direct chat, so the app isn't empty. Only ever once: a folder that
+ *  looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring the Assistant back. */
 export function ensureSeed(db: Db): void {
-  if (db.listAgents().some((a) => a.id !== PM_ID)) return;
+  if (db.getSetting('seeded')) return;
+  db.setSetting('seeded', '1');
+  if (db.listAgents().some((a) => a.id !== PM_ID) || db.listConversations().length) return;
   const agent = db.createAgent({
     name: 'Assistant',
     avatar: '✨',

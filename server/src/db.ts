@@ -36,7 +36,7 @@ const COLUMNS: { table: string; column: string; ddl: string }[] = [
 ];
 
 /** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. */
-export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar';
+export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded';
 
 // Agents are not here: they are files (see agents.ts). Everything that is history or wiring stays in SQLite.
 const SCHEMA = `

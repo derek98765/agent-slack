@@ -86,6 +86,8 @@ describe('livePhase', () => {
     const use = { type: 'tool_use', id: 'u1', name: 'Bash', input: {} };
     expect(livePhase(turn([use]))).toEqual({ phase: 'thinking', tool: 'Bash' });
     expect(livePhase(turn([use, { type: 'tool_result', toolUseId: 'u1', content: '', isError: false }]))).toEqual({ phase: 'thinking', tool: null });
+    // Right after a finished text block: no "thinking…" flash under the reply.
+    expect(livePhase(turn([{ type: 'text', text: 'Done.' }]))).toEqual({ phase: 'settling', tool: null });
   });
 });
 

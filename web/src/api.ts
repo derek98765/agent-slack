@@ -75,6 +75,7 @@ export const api = {
   conversationUsage: (id: string) => fetch(`/api/conversations/${id}/usage`).then((r) => json<ConversationUsage>(r)),
   target: (id: string) => fetch(`/api/conversations/${id}/target`).then((r) => json<RunTarget>(r)),
   workspaces: () => fetch('/api/workspaces').then((r) => json<WorkspaceList>(r)),
+  removeLegacyWorktree: (path: string) => post(`/api/legacy-worktrees?path=${encodeURIComponent(path)}`, 'DELETE').then(noBody),
   createWorkspace: (b: { path: string; name?: string; color?: string }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
   updateWorkspace: (id: string, b: { name?: string; color?: string }) => post(`/api/workspaces/${id}`, 'PUT', b).then((r) => json<WorkspaceInfo>(r)),
   setWorkspaceLogo: (id: string, dataUrl: string) => post(`/api/workspaces/${id}/logo`, 'PUT', { dataUrl }).then((r) => json<WorkspaceInfo>(r)),

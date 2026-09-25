@@ -37,6 +37,18 @@ export function isProtectedBranch(repoPath: string, branch: string): boolean {
   return branch === 'main' || branch === 'master' || branch === defaultBranch(repoPath);
 }
 
+/** The folder where the branch is checked out (the repo's own checkout or a linked worktree), or null. */
+export function checkedOutAt(repoPath: string, branch: string): string | null {
+  let out: string;
+  try { out = git(repoPath, ['worktree', 'list', '--porcelain']); } catch { return null; }
+  let path: string | null = null;
+  for (const line of out.split('\n')) {
+    if (line.startsWith('worktree ')) path = line.slice('worktree '.length);
+    else if (line === `branch refs/heads/${branch}`) return path;
+  }
+  return null;
+}
+
 /** Valid for `git worktree add -b`: no spaces, no `..`, no leading dash. */
 export const isValidBranchName = (b: string) => /^[\w][\w./-]*$/.test(b) && !b.includes('..') && !b.endsWith('/') && !b.endsWith('.lock');
 
@@ -53,6 +65,12 @@ export function addWorktree(a: { repoPath: string; dir: string; branch: string }
 /** Removes the worktree directory even if it has uncommitted changes. The branch is kept. */
 export function removeWorktree(a: { repoPath: string; dir: string }): void {
   git(a.repoPath, ['worktree', 'remove', '--force', a.dir]);
+}
+
+/** Removes a linked worktree given only its folder (the repo is found from it). Best effort: a folder git no longer
+ *  knows is left for the caller to delete. */
+export function removeOwnWorktree(dir: string): void {
+  try { git(dir, ['worktree', 'remove', '--force', dir]); } catch { /* not a worktree any more */ }
 }
 
 /** Forgets worktrees whose folders were deleted by hand, so their branches can be checked out again. */

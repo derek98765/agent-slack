@@ -198,7 +198,11 @@ export class Orchestrator {
         const results = await Promise.all(jobs.map((job) => job.run().catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
         if (st.gen !== gen) return;
         const seen = new Set<string>();
-        const follow = results.flat().filter((a) => !seen.has(a.id) && seen.add(a.id));
+        // A reply that @mentions the orchestrator while its follow-up turn is already queued doesn't get an extra
+        // PM turn: the follow-up reads that reply anyway.
+        const orchestratorId = this.deps.db.getConversation(conversationId)?.orchestratorId;
+        const pmQueued = !!orchestratorId && (this.waiting.get(conversationId) ?? []).some((w) => w.agentIds.includes(orchestratorId));
+        const follow = results.flat().filter((a) => !(pmQueued && a.id === orchestratorId) && !seen.has(a.id) && seen.add(a.id));
         this.enqueueWave(conversationId, follow.map((a) => this.jobFor(conversationId, a.id, true)));
       })
       .catch((err: unknown) => console.error(`wave in ${conversationId} failed:`, err))

@@ -162,8 +162,10 @@ describe('moving a task card', () => {
   it('a busy or protected branch sets startError and starts nothing; Retry works once fixed', async () => {
     const s = setup({ PM: 'DONE' });
     const busyDir = join(mkdtempSync(join(tmpdir(), 'wt-')), 'busy');
-    git(s.repo, 'worktree', 'add', '-q', '-b', 'task/busy', busyDir);
+    // The branch field refuses a branch checked out elsewhere; one checked out after the task was saved fails at start.
     const t = await s.add('Busy', { branch: 'task/busy' });
+    git(s.repo, 'worktree', 'add', '-q', '-b', 'task/busy', busyDir);
+    expect((await s.call('POST', `/api/workspaces/${s.ws.id}/tasks`, { title: 'Again', branch: 'task/busy' })).status).toBe(400);
     const moved = await s.move(t.id, 'in_progress');
     expect(moved.startError).toMatch(/already (checked out|used by worktree)/);
     await s.idle(moved.conversationId);

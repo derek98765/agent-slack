@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type ConversationUsage, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
@@ -20,7 +20,7 @@ import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
-import { defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
+import { checkedOutAt, defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
@@ -122,16 +122,28 @@ function ensureDir(dir: string): string | null {
   catch (e) { return `could not create the folder: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-/** A channel's branch: blank = auto (chat/<slug>); otherwise a valid name that is not the repo's main branch. */
-function parseBranch(v: unknown, repoPath: string | null): { error: string } | { value: string | null } {
+/** A channel's branch: blank = auto (chat/<slug>); otherwise a valid name that is not the repo's main branch and is not
+ *  checked out somewhere other than the app's own worktrees (`appWorktrees`), since git allows one checkout per branch. */
+function parseBranch(v: unknown, repoPath: string | null, appWorktrees: string): { error: string } | { value: string | null } {
   if (v === undefined || v === null || v === '') return { value: null };
   if (typeof v !== 'string') return { error: 'branch must be a string' };
   const b = v.trim();
   if (!b) return { value: null };
   if (!isValidBranchName(b)) return { error: 'branch must be a valid git branch name' };
-  if (repoPath && isGitRepo(repoPath) && isProtectedBranch(repoPath, b)) return { error: `agents never work on ${b}; pick another branch` };
+  if (repoPath && isGitRepo(repoPath)) {
+    if (isProtectedBranch(repoPath, b)) return { error: `agents never work on ${b}; pick another branch` };
+    const at = checkedOutAt(repoPath, b);
+    if (at && !isInside(at, appWorktrees)) {
+      return { error: `${b} is checked out in ${at}, and git allows only one checkout per branch. Switch that folder to another branch first, or pick another name.` };
+    }
+  }
   return { value: b };
 }
+const isInside = (path: string, dir: string) => {
+  const real = (p: string) => { try { return realpathSync(p); } catch { return resolve(p); } };
+  const rel = relative(real(dir), real(path));
+  return !!rel && !rel.startsWith('..') && !isAbsolute(rel);
+};
 
 type TaskBody = {
   title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
@@ -139,7 +151,7 @@ type TaskBody = {
 };
 
 /** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
-function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
+function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string, appWorktrees: string):
   { error: string } | { patch: Partial<TaskFields>; index?: number } {
   const patch: Partial<TaskFields> = {};
   if (b.title !== undefined || !partial) {
@@ -164,7 +176,7 @@ function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
     patch.assignee = a;
   }
   if (b.branch !== undefined) {
-    const branch = parseBranch(b.branch, repoPath);
+    const branch = parseBranch(b.branch, repoPath, appWorktrees);
     if ('error' in branch) return { error: branch.error };
     patch.branch = branch.value;
   }
@@ -377,7 +389,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (!title) return c.json({ error: 'title is required' }, 400);
     const ws = typeof body.workspaceId === 'string' ? db.getWorkspace(body.workspaceId) : null;
     if (!ws) return c.json({ error: 'workspaceId must be an existing workspace' }, 400);
-    const branch = parseBranch(body.branch, ws.path);
+    const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
     if ('error' in branch) return c.json({ error: branch.error }, 400);
     const ids = Array.isArray(body.memberIds) ? [...new Set(body.memberIds.filter((x): x is string => typeof x === 'string'))] : [];
     if (ids.length < 2) return c.json({ error: 'a channel needs at least 2 agents' }, 400);
@@ -439,10 +451,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown;
     };
     const patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null } = {};
+    if (typeof body.branch === 'string' && body.branch.trim() === conv.branch) delete body.branch; // unchanged: not re-checked
     if (body.branch !== undefined) {
       if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM follows the selected workspace' }, 400);
       const ws = conv.workspaceId ? db.getWorkspace(conv.workspaceId) : null;
-      const branch = parseBranch(body.branch, ws?.path ?? null);
+      const branch = parseBranch(body.branch, ws?.path ?? null, join(dataDir, 'worktrees'));
       if ('error' in branch) return c.json({ error: branch.error }, 400);
       if (branch.value !== conv.branch && (turns.isBusy(conv.id) || orchestrator.isActive(conv.id))) return c.json({ error: 'agents are still replying' }, 409);
       patch.branch = branch.value;
@@ -774,7 +787,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.post('/api/workspaces/:id/tasks', async (c) => {
     const ws = db.getWorkspace(c.req.param('id'));
     if (!ws) return c.json({ error: 'not found' }, 404);
-    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, false, db, ws.path);
+    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, false, db, ws.path, join(dataDir, 'worktrees'));
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     const task = tasks.create(ws.id, {
       title: parsed.patch.title!, description: parsed.patch.description ?? '', status: parsed.patch.status ?? 'backlog',
@@ -791,7 +804,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const cur = tasks.get(c.req.param('id'));
     const ws = cur && db.getWorkspace(cur.workspaceId);
     if (!cur || !ws) return c.json({ error: 'not found' }, 404);
-    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, true, db, ws.path);
+    const body = (await c.req.json().catch(() => ({}))) as TaskBody;
+    // An unchanged branch is not re-checked: editing the title must not fail because the branch is checked out now.
+    if (typeof body.branch === 'string' && body.branch.trim() === cur.branch) delete body.branch;
+    const parsed = parseTaskBody(body, true, db, ws.path, join(dataDir, 'worktrees'));
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     let task = tasks.update(cur.id, parsed.patch, parsed.index)!;
     bus.emit({ type: 'task.changed', task });
@@ -900,6 +916,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (inUse) return c.json({ error: 'an agent is working in that worktree' }, 409);
     try { turns.workspaces.removeWorktree(ws, branch); }
     catch (e) { return c.json({ error: `could not remove the worktree: ${e instanceof Error ? e.message : String(e)}` }, 400); }
+    return c.body(null, 204);
+  });
+
+  /** An old per-agent worktree from before workspaces (listed as legacyWorktrees). */
+  app.delete('/api/legacy-worktrees', (c) => {
+    try { turns.workspaces.removeLegacyWorktree(c.req.query('path') ?? ''); }
+    catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 400); }
+    bus.emit({ type: 'workspaces.changed' });
     return c.body(null, 204);
   });
 
