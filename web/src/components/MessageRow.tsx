@@ -8,21 +8,30 @@ import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import FileCards from './FileCards.tsx';
+import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
 import { MoreButton, openMenuAt, type MenuSpec } from '../menu.tsx';
 import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
 
-/** Images an agent made or mentioned: a file that cannot be served (deleted, out of reach) simply does not show. */
+/** Images an agent made or mentioned (screenshots included): a file that cannot be served (deleted, out of reach) simply
+ *  does not show. Clicking one opens the lightbox, with arrows between them. */
 function AgentImages({ paths, conversationId }: { paths: string[]; conversationId: string }) {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const shown = paths.filter((p) => !hidden.has(p));
+  const show = useViewer((s) => s.show);
+  const shown = paths.filter((p) => !hidden.has(p)).map((p) => ({ path: p, src: `/api/local-image?conv=${encodeURIComponent(conversationId)}&path=${encodeURIComponent(p)}`, name: p.split('/').pop() ?? p }));
   if (!shown.length) return null;
+  return <ImageStrip images={shown} onOpen={(i) => show({ kind: 'images', images: shown, index: i })} onError={(p) => setHidden((h) => new Set(h).add(p))} />;
+}
+
+function ImageStrip({ images, onOpen, onError }: { images: { path: string; src: string; name: string }[]; onOpen: (i: number) => void; onError?: (path: string) => void }) {
   return (
     <div className="msg-images">
-      {shown.map((p) => {
-        const src = `/api/local-image?conv=${encodeURIComponent(conversationId)}&path=${encodeURIComponent(p)}`;
-        return <a key={p} href={src} target="_blank" rel="noreferrer" title={p}><img src={src} alt={p.split('/').pop()} onError={() => setHidden((h) => new Set(h).add(p))} /></a>;
-      })}
+      {images.map((img, i) => (
+        <button key={img.path} className="msg-image" onClick={() => onOpen(i)} title={img.path} aria-label={`Open ${img.name}`}>
+          <img src={img.src} alt={img.name} onError={() => onError?.(img.path)} />
+        </button>
+      ))}
     </div>
   );
 }
@@ -181,16 +190,15 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   : item.kind === 'task'
                     ? <TaskBrief text={item.text} memberNames={memberNames} />
                     : <PartView part={part} memberNames={memberNames} />}
-              {last && attached && attached.images.length > 0 && (
-                <div className="msg-images">
-                  {attached.images.map((p) => {
-                    const src = `/api/uploads/${p.split('/').pop()}`;
-                    return <a key={p} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Attached image" /></a>;
-                  })}
-                </div>
-              )}
+              {last && attached && attached.images.length > 0 && (() => {
+                const imgs = attached.images.map((p) => ({ path: p, src: `/api/uploads/${p.split('/').pop()}`, name: 'Attached image' }));
+                return <ImageStrip images={imgs} onOpen={(i) => useViewer.getState().show({ kind: 'images', images: imgs, index: i })} />;
+              })()}
               {last && !mine && activeId && item.liveText === undefined && (
-                <AgentImages paths={imagePaths(item.blocks, cwd)} conversationId={activeId} />
+                <>
+                  <AgentImages paths={imagePaths(item.blocks, cwd)} conversationId={activeId} />
+                  <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} />
+                </>
               )}
               {!head && last && cost}
             </div>

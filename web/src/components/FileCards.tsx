@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react';
+import type { AgentFileInfo, MessageBlock } from 'shared';
+import { api } from '../api.ts';
+import { agentFiles, baseName, fileKind, formatBytes, localFileUrl, useViewer, type FileKind } from '../files.ts';
+import { openMenuAt } from '../menu.tsx';
+import { fileMenu } from '../menus.ts';
+import Icon from './Icon.tsx';
+
+const SHOWN = 4;
+
+export const KIND_ICON: Record<FileKind, string> = {
+  markdown: 'file-text', text: 'file-text', html: 'globe', pdf: 'file', csv: 'table', json: 'code-block', code: 'code', image: 'file', other: 'file',
+};
+const KIND_LABEL: Record<FileKind, string> = {
+  markdown: 'Markdown', text: 'Text', html: 'HTML', pdf: 'PDF', csv: 'Table', json: 'JSON', code: 'Code', image: 'Image', other: 'File',
+};
+
+/** Cards for the files an agent wrote or named in a message. Written files that are gone say so; a named path that
+ *  doesn't exist (or is outside the conversation's folder) shows nothing. */
+export default function FileCards({ blocks, cwd, conversationId }: { blocks: MessageBlock[]; cwd: string | null; conversationId: string }) {
+  const files = agentFiles(blocks, cwd);
+  const key = files.map((f) => f.path).join('\n');
+  const [infos, setInfos] = useState<AgentFileInfo[] | null>(null);
+  const [all, setAll] = useState(false);
+  const show = useViewer((s) => s.show);
+
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    api.fileInfos(conversationId, key.split('\n')).then((r) => { if (live) setInfos(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [conversationId, key]);
+
+  if (!infos) return null;
+  const written = new Set(files.filter((f) => f.written).map((f) => f.path));
+  const cards = infos.filter((i) => i.exists || written.has(i.path));
+  if (!cards.length) return null;
+  const visible = all ? cards : cards.slice(0, SHOWN);
+
+  return (
+    <div className="file-cards">
+      {visible.map((f) => {
+        const kind = fileKind(f.path);
+        const open = () => show({ kind: 'file', conversationId, path: f.path });
+        return (
+          <div key={f.path} className={`file-card ${f.exists ? '' : 'gone'}`} title={f.path} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e, fileMenu(conversationId, f.path, f.exists)); }}>
+            <button className="file-card-main" onClick={open} disabled={!f.exists} aria-label={`Open ${baseName(f.path)}`}>
+              <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
+              <span className="min-w-0 text-left">
+                <span className="file-card-name">{baseName(f.path)}</span>
+                <span className="file-card-meta">{f.exists ? `${KIND_LABEL[kind]} · ${formatBytes(f.size ?? 0)}` : 'Moved or deleted'}</span>
+              </span>
+            </button>
+            {f.exists && (
+              <a className="icon-btn" href={localFileUrl(conversationId, f.path, true)} download title="Download" aria-label={`Download ${baseName(f.path)}`}><Icon name="download" size={15} /></a>
+            )}
+          </div>
+        );
+      })}
+      {cards.length > SHOWN && (
+        <button className="file-cards-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${cards.length - SHOWN} more`}</button>
+      )}
+    </div>
+  );
+}

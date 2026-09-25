@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type ConversationUsage, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
@@ -578,10 +578,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const real = conv ? resolveInside(c.req.query('path') ?? '', fileRoots(conv)) : null;
     if (!real || !statSync(real).isFile()) return c.json({ error: 'not found' }, 404);
     if (statSync(real).size > MAX_FILE_BYTES) return c.json({ error: `the file is over ${MAX_FILE_BYTES / 1024 / 1024} MB` }, 413);
-    const headers: Record<string, string> = {
-      'content-type': contentTypeOf(real), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
-      'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups allow-modals',
-    };
+    const type = contentTypeOf(real);
+    const headers: Record<string, string> = { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+    // Chrome's PDF viewer does not run in a sandboxed document; a PDF's own scripts stay inside the viewer anyway.
+    if (type !== 'application/pdf') headers['content-security-policy'] = 'sandbox allow-scripts allow-forms allow-popups allow-modals';
     if (c.req.query('download')) headers['content-disposition'] = `attachment; filename="${basename(real).replace(/["\\\r\n]/g, '_')}"`;
     return c.body(new Uint8Array(readFileSync(real)), 200, headers);
   });

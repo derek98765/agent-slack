@@ -46,7 +46,10 @@ export function imagePaths(blocks: MessageBlock[], cwd: string | null): string[]
   for (const b of blocks) {
     if (b.type === 'text') scan(b.text);
     else if (b.type === 'tool_use') scan(typeof b.input === 'string' ? b.input : JSON.stringify(b.input ?? ''));
-    else scan(b.content);
+    else {
+      scan(b.content);
+      for (const p of b.images ?? []) found.add(p); // a browser screenshot, saved by the server
+    }
   }
   // Codex writes a generated image under ~/.codex/generated_images and the agent then copies it into the project: the
   // same picture twice. When a copy exists, the project one is the deliverable.
@@ -116,6 +119,8 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
 const VERBS: Record<string, [string, string]> = {
   Bash: ['Ran', 'command'], Read: ['Read', 'file'], Edit: ['Edited', 'file'], MultiEdit: ['Edited', 'file'], Write: ['Wrote', 'file'],
   Grep: ['Searched', 'pattern'], Glob: ['Searched', 'pattern'], WebFetch: ['Fetched', 'page'], WebSearch: ['Searched the web', 'time'],
+  mcp__browser__open: ['Opened', 'page'], mcp__browser__screenshot: ['Took', 'screenshot'], mcp__browser__click: ['Clicked', 'element'],
+  mcp__browser__type: ['Typed in', 'field'], mcp__browser__dev_server: ['Started', 'dev server'],
 };
 
 /** "Ran 3 commands, read 2 files" for a collapsed run of tool calls, in the order the tools were first used. */
