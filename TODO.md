@@ -258,6 +258,22 @@ From stage 19
 - [ ] The measure script is a fixed synthetic scenario on Haiku; real conversations were not re-measured (usage is recorded from now on, so the Usage section will show it).
 - [ ] Details' Memory tab refreshes when shown again, not while it is open.
 
+### Stage 22: stop one agent (next up)
+
+Today Stop in the header stops everything in the conversation: it aborts every running turn, denies every pending approval, drops the queued waves, and stops replies from chaining (the PM's wrap-up included). This stage adds stopping just the agents you pick, while the others keep working. The header's Stop stays as "stop everything".
+
+- [ ] **Where you click.** A small × next to each name in the queue strip above the composer ("Running: Builder ×, Designer × · Next: Reviewer ×"), and "Stop" in the agent's right-click menu (on its avatar or name in the conversation, and on its sidebar DM row).
+- [ ] **Stop a running agent.** Only its turn is aborted and only its pending approvals are denied (the approval broker denies per agent, not only per conversation). Its "Builder was stopped." note and partial text work as today.
+- [ ] **Stop a queued agent.** It is taken out of the waiting waves. A wave left empty is dropped, so the next step moves up.
+- [ ] **After a stop.** The stopped agent's partial reply is kept but does not chain: its @mentions start no one. Everyone else carries on as planned, including the PM's follow-up, which sees that the agent was stopped.
+- [ ] **Later steps still run.** When the stopped agent was in a step that a later step waits on ("Builder THEN Tester"), the later step still runs; the PM sorts it out in its wrap-up.
+- [ ] **Stopping the PM stops the round.** Stopping the orchestrator acts like the header's Stop: the work it assigned is cancelled too, since nobody would wrap up the round.
+- [ ] **Server.** A per-agent stop route (e.g. `POST /api/conversations/:id/stop` with `{ agentId }`), `queue.changed` after removing a queued agent, and tests for: running agent stopped while another continues, queued agent removed, empty wave dropped, no chaining from a stopped reply, PM stop = stop all.
+
+Assumptions (say if any is wrong):
+- In a DM there is only one agent, so its Stop stays as it is.
+- A stopped agent can be asked again at once with an @mention; nothing blocks it.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
