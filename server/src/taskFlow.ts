@@ -24,6 +24,9 @@ export function taskSlug(task: Pick<Task, 'id' | 'title'>): string {
   return s || task.id.slice(0, 8);
 }
 
+/** The task card shows the PM's latest SAY: line, so every brief asks for one when the round is over. */
+const WRAP_UP = 'When the work is done, reply with one "SAY: ..." line summing up the result for the task card.';
+
 const statusLabel = (s: TaskStatus) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
 const priorityLabel = (t: Task) => TASK_PRIORITIES.find((p) => p.id === t.priority)?.label ?? t.priority;
 
@@ -149,6 +152,8 @@ export class TaskFlow {
         git
           ? `Pick the agents for this and assign the work. Agents: you work on the branch \`${branch}\`; commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`
           : `Pick the agents for this and assign the work.`,
+        ``,
+        WRAP_UP,
       ].join('\n');
     }
     const stat = git ? diffStat(ws.path, base!, branch) : '';
@@ -158,6 +163,8 @@ export class TaskFlow {
       git
         ? `This task is ready for review. Have a reviewer check the changes on this branch against \`${base}\` (\`git diff ${base}...HEAD\`) and report findings.`
         : `This task is ready for review. Have a reviewer check the work in this folder and report findings.`,
+      ``,
+      WRAP_UP,
       ...(stat ? [``, `Changes so far:`, '```', stat, '```'] : git ? [``, `(No committed changes on \`${branch}\` yet.)`] : []),
     ].join('\n');
   }

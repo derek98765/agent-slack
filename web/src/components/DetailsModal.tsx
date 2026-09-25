@@ -123,7 +123,7 @@ export default function DetailsModal() {
             {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>
         </Provider>
-        <div className="flex items-center gap-2 px-5 py-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>
+        <div className="flex items-center gap-2 px-5 py-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }} hidden={tab === 'changes'}>
           <span className="text-[14px] mr-auto min-w-0" role="alert" style={{ color: '#E01E5A' }}>{error}</span>
           <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>

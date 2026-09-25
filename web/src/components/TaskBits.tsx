@@ -34,7 +34,8 @@ export function AssigneeFace({ assignee, agents, size = 22 }: { assignee: string
 
 /** Who is on the task: the agents running in its channel (with "working…"), else the channel's members, faded. */
 export function TaskWork({ task, agents, size = 20 }: { task: Task; agents: Agent[]; size?: number }) {
-  const working = useStore((s) => (task.conversationId ? workingAgentIds(s.liveTurns, task.conversationId) : []));
+  const liveTurns = useStore((s) => s.liveTurns);
+  const working = task.conversationId ? workingAgentIds(liveTurns, task.conversationId) : [];
   if (!task.channel) return null;
   const live = working.length > 0;
   const ids = live ? working : task.channel.memberIds;

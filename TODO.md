@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–15 are done; stages 16–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–16 are done; stages 17–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -19,27 +19,27 @@ Goal: close the loop "task → agents build → you review → merge", keep you 
 
 - [x] The members button at the top right of a conversation (the person icon with a count) opens a **Members** modal: every agent in the conversation with their avatar, name and role. The role is the agent's description (the persona's first line when it's empty), with an "Orchestrator" tag on the channel's orchestrator. The modal has a close button and Esc closes it; clicking outside does not. Nothing else: no add/remove (that's stage 17).
 
-### Stage 16: the PM runs the task board, review and merge in the app (next up)
+### Stage 16: the PM runs the task board, review and merge in the app (done)
 
 Moving a card is how you hand work over. The PM picks the agents, they work in a channel made for the task, and you review and merge the branch without leaving the app.
 
 - Plan: `docs/superpowers/plans/2026-09-25-stage-16-task-board-pm.md`
-- [ ] **One channel per task.** The first time a card moves Backlog → In progress, the app creates `#task-<slug>` in the task's workspace, on the task's branch (its Branch field, or `task/<slug>` when blank), with the PM as orchestrator. The task stores the channel id; the card and the task detail link to it, and the channel header links back to the task.
-- [ ] **Backlog → In progress: the PM staffs the task.** The PM gets the task's title, description and priority, picks agents from **all** agents by their descriptions, adds them to the channel, and assigns the work with the usual `@Name: task` / `THEN` lines.
-- [ ] **In progress → Review: the PM starts a review.** The PM gives a reviewer-type agent (picked by description, added to the channel if needed) the branch's diff against the base branch. The reviewer's findings are posted in the task channel.
-- [ ] **Card shows who is working.** Stacked avatars of the agents with a running or queued turn in the task channel, a "working…" state while they run, and the channel's cost so far. The Assignee field stays as the person who owns the task.
-- [ ] **The channel reports back.** The PM's wrap-up (`SAY:`) and questions (`ASK:`) land in the task channel as today. The task detail shows the latest wrap-up line, and an activity item "<task> is ready for review" appears when the In progress round finishes.
-- [ ] **Other moves only post a note.** Review → Done, moving backwards, or any other move posts a system note in the task channel ("Derek moved this to Done") and does not start agents. The PM never moves cards itself; you do.
-- [ ] **Changes view.** A "Changes" tab in channel Details (any channel with a branch) and a "View changes" button on the task: commits on the branch, a list of changed files, and a unified diff against the merge base with the base branch.
-- [ ] **Merge into base (local).** Button in the Changes view: merges the branch into the base branch in your own checkout after a confirm. Refuses with a clear message if your checkout has uncommitted changes or is not on the base branch; on a conflict it aborts the merge and says so. Afterwards it offers to remove the branch's worktree. Only you can merge, from the UI; agents never merge or push to the base branch.
-- [ ] **Open PR (optional).** Shown when the repo has a GitHub remote and `gh` is signed in: pushes the branch and runs `gh pr create` after a confirm, then links the PR on the task.
+- [x] **One channel per task.** The first time a card moves Backlog → In progress, the app creates `#task-<slug>` in the task's workspace, on the task's branch (its Branch field, or `task/<slug>` when blank), with the PM as orchestrator. The task stores the channel id; the card and the task detail link to it, and the channel header links back to the task.
+- [x] **Backlog → In progress: the PM staffs the task.** The PM gets the task's title, description and priority, picks agents from **all** agents by their descriptions, adds them to the channel, and assigns the work with the usual `@Name: task` / `THEN` lines.
+- [x] **In progress → Review: the PM starts a review.** The PM gives a reviewer-type agent (picked by description, added to the channel if needed) the branch's diff against the base branch. The reviewer's findings are posted in the task channel.
+- [x] **Card shows who is working.** Stacked avatars of the agents with a running or queued turn in the task channel, a "working…" state while they run, and the channel's cost so far. The Assignee field stays as the person who owns the task.
+- [x] **The channel reports back.** The PM's wrap-up (`SAY:`) and questions (`ASK:`) land in the task channel as today. The task detail shows the latest wrap-up line, and an activity item "<task> is ready for review" appears when the In progress round finishes.
+- [x] **Other moves only post a note.** Review → Done, moving backwards, or any other move posts a system note in the task channel ("Derek moved this to Done") and does not start agents. The PM never moves cards itself; you do.
+- [x] **Changes view.** A "Changes" tab in channel Details (any channel with a branch) and a "View changes" button on the task: commits on the branch, a list of changed files, and a unified diff against the merge base with the base branch.
+- [x] **Merge into base (local).** Button in the Changes view: merges the branch into the base branch in your own checkout after a confirm. Refuses with a clear message if your checkout has uncommitted changes or is not on the base branch; on a conflict it aborts the merge and says so. Afterwards it offers to remove the branch's worktree. Only you can merge, from the UI; agents never merge or push to the base branch.
+- [x] **Open PR (optional).** Shown when the repo has a GitHub remote and `gh` is signed in: pushes the branch and runs `gh pr create` after a confirm, then links the PR on the task.
 
 Assumptions (say if any is wrong):
 - If a task's branch is already checked out somewhere else, moving the card to In progress shows git's error on the card and posts nothing.
 - Moving a card back to Backlog while agents are running does not stop them; use Stop in the task channel.
 - Tasks already on the board get a channel only when they next move to In progress.
 
-### Stage 17: stay informed while agents work
+### Stage 17: stay informed while agents work (next up)
 
 - [ ] **Browser notifications** (asked once; on/off in your profile) for approval requests, PM questions, @mentions and "ready for review". Sent only when the tab is hidden; clicking one opens the item.
 - [ ] **ASK card.** A PM `ASK:` shows as a card with a reply box and a "waiting for you" state until you answer.
@@ -195,3 +195,11 @@ Stage 13
 - [ ] The rail's Chat count includes channels of every workspace while the sidebar lists only the selected one, so a count can show with no bold row in sight.
 - [ ] An item's snippet is captured when it is made; a later edit to the message or task title is not reflected.
 - [ ] In dev, saving a file under `server/src` restarts `tsx watch` and kills any running turn (a "server restarted" note is posted).
+
+Stage 16
+- [ ] In a task channel the PM may assign any agent on every turn (not only for the brief), so a plain message there can also pull new agents in.
+- [ ] Changing a task's Branch after its channel exists doesn't move the channel to the new branch.
+- [ ] The app's API has no auth, so an agent with Bash could call the merge or PR route; the same is true of every route today.
+- [ ] The Branch field on a task stays blank when the channel made `task/<slug>`; the branch shows in the channel header and the Changes tab.
+- [ ] "Ready for review" only fires when an agent other than the PM replied without an error in the In progress round; a round stopped halfway makes none.
+- [ ] Open PR was only tested up to "is it offered" (no GitHub remote in the live check); the push and `gh pr create` path is untested.

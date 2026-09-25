@@ -85,7 +85,7 @@ export class WorkspaceService {
     // A folder deleted by hand leaves git thinking the branch is still checked out; prune first.
     pruneWorktrees(ws.path);
     try { addWorktree({ repoPath: ws.path, dir, branch }); }
-    catch (e) { throw new Error(`could not create a worktree for ${branch}: ${e instanceof Error ? e.message : String(e)}`); }
+    catch (e) { throw new Error(`could not create a worktree for ${branch}: ${gitError(e)}`); }
     this.db.registerWorktree({ workspaceId: ws.id, branch, path: dir });
   }
 
@@ -118,6 +118,13 @@ export class WorkspaceService {
     const ids = new Set(this.db.listWorkspaces().map((w) => w.id));
     return readdirSafe(root).filter((name) => !ids.has(name)).map((name) => join(root, name));
   }
+}
+
+/** git's own error lines ("fatal: …"), without progress chatter such as "Preparing worktree". */
+function gitError(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  const errors = text.split('\n').filter((l) => /^(fatal|error): /.test(l)).map((l) => l.replace(/^(fatal|error): /, ''));
+  return errors.length ? errors.join('; ') : text;
 }
 
 function readdirSafe(dir: string): string[] {
