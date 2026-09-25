@@ -13,7 +13,7 @@ export default function WorkspaceBar() {
       {workspaces.map((w) => (
         <button key={w.id} className={`ws-bar-item ${w.id === selectedWorkspaceId ? 'active' : ''}`} onClick={() => void pick(w.id)}
           title={`${w.name}\n${w.path}`} aria-label={w.name} aria-current={w.id === selectedWorkspaceId ? 'true' : undefined}>
-          <WorkspaceAvatar ws={w} size={36} />
+          <WorkspaceAvatar ws={w} size={42} />
         </button>
       ))}
       <button className="ws-bar-item ws-bar-add" onClick={() => openPanel({ kind: 'addWorkspace' })} title="Add workspace" aria-label="Add workspace">+</button>

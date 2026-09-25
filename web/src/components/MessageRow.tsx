@@ -1,12 +1,28 @@
+import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import { splitAttachments, type Agent } from 'shared';
-import { formatTime, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
+import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import ToolCallGroup from './ToolCallRow.tsx';
+
+/** Images an agent made or mentioned: a file that cannot be served (deleted, out of reach) simply does not show. */
+function AgentImages({ paths, conversationId }: { paths: string[]; conversationId: string }) {
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const shown = paths.filter((p) => !hidden.has(p));
+  if (!shown.length) return null;
+  return (
+    <div className="msg-images">
+      {shown.map((p) => {
+        const src = `/api/local-image?conv=${encodeURIComponent(conversationId)}&path=${encodeURIComponent(p)}`;
+        return <a key={p} href={src} target="_blank" rel="noreferrer" title={p}><img src={src} alt={p.split('/').pop()} onError={() => setHidden((h) => new Set(h).add(p))} /></a>;
+      })}
+    </div>
+  );
+}
 
 /** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
 export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
@@ -30,18 +46,20 @@ function Markdown({ text, memberNames }: { text: string; memberNames: string[] }
   return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(text, [...memberNames, me])}</ReactMarkdown>;
 }
 
-function PartView({ part, memberNames, bubble }: { part: Part; memberNames: string[]; bubble: boolean }) {
+function PartView({ part, memberNames }: { part: Part; memberNames: string[] }) {
   if (part.kind === 'tools') return <ToolCallGroup calls={part.calls} />;
-  return bubble ? <div className="bubble"><Markdown text={part.text} memberNames={memberNames} /></div> : <Markdown text={part.text} memberNames={memberNames} />;
+  return <Markdown text={part.text} memberNames={memberNames} />;
 }
 
 interface Props { group: MessageGroup; item: GroupItem; first: boolean; agent?: Agent; highlighted: boolean; memberNames?: string[] }
 
-/** One message as rows: agent replies get one bubble per paragraph (tool calls between them); the user's message stays
- *  one block. Name and time go on the first row of the group, the cost on the last row of the message. */
+/** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
+ *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost on the last row of the message. */
 export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [] }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
+  const activeId = useStore((s) => s.activeId);
+  const cwd = useStore((s) => (s.activeId ? s.targets[s.activeId]?.cwd ?? null : null));
   const mine = group.sender === 'user';
   const name = mine ? profile.displayName : agent?.name ?? 'Agent';
   const cost = item.costUsd != null ? <span className="msg-time">${item.costUsd.toFixed(3)}</span> : null;
@@ -76,7 +94,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {i === 0 && item.kind === 'ask' && <div><span className="ask-tag">Question for you</span></div>}
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
-                : <PartView part={part} memberNames={memberNames} bubble={!mine} />}
+                : <PartView part={part} memberNames={memberNames} />}
               {last && attached && attached.images.length > 0 && (
                 <div className="msg-images">
                   {attached.images.map((p) => {
@@ -84,6 +102,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                     return <a key={p} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Attached image" /></a>;
                   })}
                 </div>
+              )}
+              {last && !mine && activeId && item.liveText === undefined && (
+                <AgentImages paths={imagePaths(item.blocks, cwd)} conversationId={activeId} />
               )}
               {!head && last && cost}
             </div>

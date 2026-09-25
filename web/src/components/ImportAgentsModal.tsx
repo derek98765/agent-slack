@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type ImportCandidate } from '../api.ts';
 import { useStore } from '../store.ts';
+import Icon from './Icon.tsx';
 
 /** Picks Claude Code subagent files from ~/.claude/agents and turns them into contacts. */
 export default function ImportAgentsModal() {
@@ -34,8 +35,8 @@ export default function ImportAgentsModal() {
   const available = candidates?.filter((c) => !c.imported) ?? [];
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-20" onClick={closePanel}>
-      <div className="bg-white rounded-lg shadow-xl w-[560px] max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/40 grid place-items-center z-20">
+      <div className="relative bg-white rounded-lg shadow-xl w-[560px] max-h-[85vh] flex flex-col">
         <div className="px-5 pt-5">
           <h2 className="font-black text-[22px]">Import from ~/.claude/agents</h2>
           <p className="text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>
@@ -66,6 +67,7 @@ export default function ImportAgentsModal() {
             </button>
           </div>
         </div>
+        <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
       </div>
     </div>
   );

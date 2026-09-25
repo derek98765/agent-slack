@@ -129,13 +129,15 @@ export class ActivityStore {
   }
 
   // ---- producers
-  /** A PM question is an item wherever it is; a mention of the user only counts in a channel (a DM is all for them). */
+  /** A PM question is an item wherever it is; a mention of the user only counts in a channel. A reply in a DM is an
+   *  item too (an agent finished and has something to say); it is read as soon as the user opens that DM. */
   private onAgentMessage(message: Message): void {
     if (message.sender !== 'agent') return;
     const conv = this.db.getConversation(message.conversationId);
     if (!conv) return;
     const kind: ActivityKind | null = message.kind === 'ask' ? 'ask'
-      : conv.kind === 'group' && mentionsUser(message.text, this.userName()) ? 'mention' : null;
+      : conv.kind === 'group' ? (mentionsUser(message.text, this.userName()) ? 'mention' : null)
+      : 'reply';
     if (!kind) return;
     this.add({
       kind, conversationId: conv.id, messageId: message.id, approvalId: null, taskId: null, workspaceId: conv.workspaceId,

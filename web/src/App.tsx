@@ -15,6 +15,7 @@ import TaskPage from './components/TaskPage.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
 import { connectWebSocket, useStore } from './store.ts';
+import { trackNav } from './nav.ts';
 
 export default function App() {
   const load = useStore((s) => s.load);
@@ -24,7 +25,9 @@ export default function App() {
   const view = useStore((s) => s.view);
   useEffect(() => {
     void load();
-    return connectWebSocket();
+    const stopWs = connectWebSocket();
+    const stopNav = trackNav();
+    return () => { stopWs(); stopNav(); };
   }, [load]);
   // Coming back to the tab reads what arrived in the open conversation meanwhile.
   useEffect(() => {
@@ -33,16 +36,18 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
   const chat = view === 'chat';
-  const columns = chat ? '60px 56px 260px minmax(0,1fr)' : '60px 56px minmax(0,1fr)';
+  const columns = chat ? '70px 260px minmax(0,1fr)' : '70px minmax(0,1fr)';
   return (
-    <div className="h-screen grid overflow-hidden" style={{ gridTemplateRows: '40px 1fr', gridTemplateColumns: columns }}>
+    <div className="h-screen grid overflow-hidden" style={{ gridTemplateRows: '40px 1fr', gridTemplateColumns: '68px minmax(0,1fr)', background: 'var(--app-grad)' }}>
       <TopBar />
       <WorkspaceBar />
-      <Rail />
-      {chat && <Sidebar />}
-      {chat && (agentPage ? <AgentPage /> : <MessagePane />)}
-      {view === 'task' && <TaskPage />}
-      {view === 'activity' && <ActivityPage />}
+      <div className="app-body" style={{ gridTemplateColumns: columns }}>
+        <Rail />
+        {chat && <Sidebar />}
+        {chat && (agentPage ? <AgentPage /> : <MessagePane />)}
+        {view === 'task' && <TaskPage />}
+        {view === 'activity' && <ActivityPage />}
+      </div>
       {panel?.kind === 'new' && <NewAgentModal />}
       {panel?.kind === 'newChannel' && <NewChannelModal />}
       {panel?.kind === 'import' && <ImportAgentsModal />}

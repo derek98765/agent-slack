@@ -3,6 +3,7 @@ import { AVATAR_TEMPLATES } from 'shared';
 import { useStore } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { AvatarFace } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 
 const MAX_NAME = 40;
 
@@ -46,53 +47,62 @@ export default function ProfileModal() {
   const preview = avatar === 'upload' && upload ? upload : null;
   const hasImage = profile.avatar.startsWith('img:') || upload;
 
+  const big = 240;
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30" onClick={closePanel}>
-      <div role="dialog" aria-modal aria-labelledby="profile-title" className="bg-white rounded-xl shadow-2xl w-[520px] max-w-[calc(100vw-32px)] max-h-[90vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
-        <h2 id="profile-title" className="font-black text-[22px]">Your profile</h2>
-
-        <div className="flex items-center gap-4">
-          {preview
-            ? <img src={preview} alt="" className="msg-avatar object-cover" style={{ width: 72, height: 72 }} />
-            : <AvatarFace avatar={avatar} name={trimmed || profile.displayName} size={72} />}
-          <label className="block text-[13px] font-black flex-1">Display name
-            <input className="field mt-1" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} autoFocus
-              onKeyDown={(e) => { if (e.key === 'Enter' && changed && !nameError && !saving) void save(); }} />
-            <span className="block font-normal mt-1" style={{ color: nameError ? '#E01E5A' : 'var(--ink-muted)' }}>
-              {nameError ?? 'Shown on your messages and used when agents talk about you. Leave blank to use your Mac username.'}
-            </span>
-          </label>
+    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
+      <div role="dialog" aria-modal aria-labelledby="profile-title" className="bg-white rounded-xl shadow-2xl w-[680px] max-w-[calc(100vw-32px)] max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="flex items-center px-6 pt-5 pb-2 shrink-0">
+          <h2 id="profile-title" className="font-black text-[22px] flex-1">Edit your profile</h2>
+          <button className="icon-btn" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
         </div>
 
-        <div>
-          <div className="text-[13px] font-black mb-2">Avatar</div>
-          <div className="grid grid-cols-8 gap-2" role="radiogroup" aria-label="Avatar">
-            {AVATAR_TEMPLATES.map((t) => {
-              const value = `tpl:${t.id}`;
-              return (
-                <button key={t.id} type="button" role="radio" aria-checked={avatar === value} title={t.id === 'initials' ? 'Your initial' : t.id}
-                  className={`avatar-choice ${avatar === value ? 'picked' : ''}`} onClick={() => setAvatar(value)}>
-                  <AvatarFace avatar={value} name={trimmed || profile.displayName} size={40} />
-                </button>
-              );
-            })}
-            {hasImage && (
-              <button type="button" role="radio" aria-checked={avatar === 'upload' || avatar.startsWith('img:')} title="Your image"
-                className={`avatar-choice ${avatar === 'upload' || avatar.startsWith('img:') ? 'picked' : ''}`}
-                onClick={() => setAvatar(upload ? 'upload' : profile.avatar)}>
-                {upload ? <img src={upload} alt="" className="msg-avatar object-cover" style={{ width: 40, height: 40 }} /> : <AvatarFace avatar={profile.avatar} name="" size={40} />}
-              </button>
-            )}
+        <div className="overflow-y-auto px-6 pb-4 flex-1 min-h-0">
+          <div className="flex gap-6 items-start">
+            <div className="flex-1 min-w-0">
+              <label className="block text-[15px] font-black">Display name
+                <input className="field mt-1 font-normal" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} autoFocus
+                  onKeyDown={(e) => { if (e.key === 'Enter' && changed && !nameError && !saving) void save(); }} />
+                <span className="block text-[13px] font-normal mt-1" style={{ color: nameError ? '#E01E5A' : 'var(--ink-muted)' }}>
+                  {nameError ?? 'Shown on your messages and used when agents talk about you. Leave blank to use your Mac username.'}
+                </span>
+              </label>
+
+              <div className="mt-5">
+                <div className="text-[15px] font-black mb-2">Or pick an avatar</div>
+                <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Avatar">
+                  {AVATAR_TEMPLATES.map((t) => {
+                    const value = `tpl:${t.id}`;
+                    return (
+                      <button key={t.id} type="button" role="radio" aria-checked={avatar === value} title={t.id === 'initials' ? 'Your initial' : t.id}
+                        className={`avatar-choice ${avatar === value ? 'picked' : ''}`} onClick={() => setAvatar(value)}>
+                        <AvatarFace avatar={value} name={trimmed || profile.displayName} size={40} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="shrink-0" style={{ width: big }}>
+              <div className="text-[15px] font-black mb-1">Profile photo</div>
+              {preview
+                ? <img src={preview} alt="" className="object-cover rounded-lg" style={{ width: big, height: big }} />
+                : <AvatarFace avatar={avatar} name={trimmed || profile.displayName} size={big} />}
+              <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <button type="button" className="btn w-full mt-3" onClick={() => file.current?.click()}>Upload Photo</button>
+              {hasImage && (
+                <button type="button" className="block mx-auto mt-3 text-[14px]" style={{ color: 'var(--accent)' }}
+                  onClick={() => { setUpload(null); setAvatar('tpl:initials'); }}>Remove Photo</button>
+              )}
+              <div className="text-[12px] mt-2 text-center" style={{ color: 'var(--ink-muted)' }}>Cropped to a square.</div>
+            </div>
           </div>
-          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className="btn mt-3" onClick={() => file.current?.click()}>Upload image…</button>
-          <span className="text-[12px] ml-2" style={{ color: 'var(--ink-muted)' }}>Cropped to a square.</span>
+          {error && <div className="text-[13px] mt-3" style={{ color: '#E01E5A' }}>{error}</div>}
         </div>
 
-        {error && <div className="text-[13px]" style={{ color: '#E01E5A' }}>{error}</div>}
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 px-6 py-4 border-t shrink-0" style={{ borderColor: 'var(--line)' }}>
           <button className="btn" onClick={closePanel}>Cancel</button>
-          <button className="btn primary" disabled={!changed || !!nameError || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button>
+          <button className="btn primary" disabled={!changed || !!nameError || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save Changes'}</button>
         </div>
       </div>
     </div>

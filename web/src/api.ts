@@ -44,6 +44,8 @@ export const api = {
   workspaces: () => fetch('/api/workspaces').then((r) => json<WorkspaceList>(r)),
   createWorkspace: (b: { path: string; name?: string; color?: string }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
   updateWorkspace: (id: string, b: { name?: string; color?: string }) => post(`/api/workspaces/${id}`, 'PUT', b).then((r) => json<WorkspaceInfo>(r)),
+  setWorkspaceLogo: (id: string, dataUrl: string) => post(`/api/workspaces/${id}/logo`, 'PUT', { dataUrl }).then((r) => json<WorkspaceInfo>(r)),
+  removeWorkspaceLogo: (id: string) => post(`/api/workspaces/${id}/logo`, 'DELETE').then((r) => json<WorkspaceInfo>(r)),
   deleteWorkspace: (id: string) => post(`/api/workspaces/${id}`, 'DELETE').then(noBody),
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),

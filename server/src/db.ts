@@ -29,6 +29,7 @@ const COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: 'conversations', column: 'workspace_id', ddl: 'TEXT' },
   { table: 'conversations', column: 'branch', ddl: 'TEXT' },
   { table: 'conversations', column: 'cwd_override', ddl: 'TEXT' },
+  { table: 'workspaces', column: 'logo', ddl: "TEXT NOT NULL DEFAULT ''" },
 ];
 
 /** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. */
@@ -100,7 +101,7 @@ type SessionRow = {
   conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
   last_seen_message_id: string | null; cost_usd: number; updated_at: string;
 };
-type WorkspaceRow = { id: string; name: string; path: string; color: string; created_at: string };
+type WorkspaceRow = { id: string; name: string; path: string; color: string; logo: string; created_at: string };
 type WorktreeRow = { workspace_id: string; branch: string; path: string; created_at: string };
 type ApprovalRow = {
   id: string; conversation_id: string; agent_id: string; tool_name: string; input: string;
@@ -112,7 +113,7 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
   maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, workspaceId: r.workspace_id, branch: r.branch,
   cwdOverride: r.cwd_override, createdAt: r.created_at,
 });
-const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, createdAt: r.created_at });
+const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
   text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at,
@@ -347,10 +348,10 @@ export class Db {
   listWorkspaces(): Workspace[] {
     return (this.sql.prepare('SELECT * FROM workspaces ORDER BY created_at').all() as WorkspaceRow[]).map(workspaceFromRow);
   }
-  updateWorkspace(id: string, patch: { name?: string; color?: string }): Workspace | null {
+  updateWorkspace(id: string, patch: { name?: string; color?: string; logo?: string }): Workspace | null {
     const cur = this.getWorkspace(id);
     if (!cur) return null;
-    this.sql.prepare('UPDATE workspaces SET name = ?, color = ? WHERE id = ?').run(patch.name ?? cur.name, patch.color ?? cur.color, id);
+    this.sql.prepare('UPDATE workspaces SET name = ?, color = ?, logo = ? WHERE id = ?').run(patch.name ?? cur.name, patch.color ?? cur.color, patch.logo ?? cur.logo, id);
     return this.getWorkspace(id);
   }
   /** Removes the workspace, its worktree rows, and its channels (with their history). Sessions of DMs in it are dropped too. */

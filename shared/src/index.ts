@@ -6,6 +6,8 @@ export interface Workspace {
   name: string;
   path: string; // absolute
   color: string; // hex, for the avatar placeholder
+  /** '' for the colored initial, else a version (changes on every upload) of the image served at /api/workspaces/:id/logo. */
+  logo: string;
   createdAt: string;
 }
 
@@ -217,7 +219,7 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
   return positionBetween(column[i - 1]?.position, column[i]?.position);
 }
 
-export type ActivityKind = 'mention' | 'ask' | 'approval' | 'task_assigned' | 'task_review';
+export type ActivityKind = 'mention' | 'ask' | 'reply' | 'approval' | 'task_assigned' | 'task_review';
 
 /** Something that needs the user's attention. The ids say where it points; `text` is a snippet captured when the item
  *  was made (the message, the tool call, or the task title), so the feed needs no joins. */

@@ -1,7 +1,10 @@
 import type { Workspace } from 'shared';
 
-/** A colored square with the workspace's initial: the placeholder until image avatars arrive. */
-export default function WorkspaceAvatar({ ws, size = 22 }: { ws: Pick<Workspace, 'name' | 'color'>; size?: number }) {
+/** The workspace's logo image, or a colored square with its initial. */
+export default function WorkspaceAvatar({ ws, size = 22 }: { ws: Pick<Workspace, 'name' | 'color'> & Partial<Pick<Workspace, 'id' | 'logo'>>; size?: number }) {
+  if (ws.logo && ws.id) {
+    return <img src={`/api/workspaces/${ws.id}/logo?v=${encodeURIComponent(ws.logo)}`} alt="" className="rounded object-cover shrink-0" style={{ width: size, height: size }} aria-hidden />;
+  }
   return (
     <span className="rounded grid place-items-center font-black text-white shrink-0" style={{ width: size, height: size, background: ws.color, fontSize: size * 0.55 }} aria-hidden>
       {ws.name.trim().charAt(0).toUpperCase() || '?'}

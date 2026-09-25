@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import Icon from './Icon.tsx';
 
 /** The dropdown at the top of the channel sidebar: the current workspace's name, the others, add, settings. Logos live
  *  in the far-left WorkspaceBar. */
@@ -28,7 +29,7 @@ export default function WorkspaceSwitcher() {
     <div ref={root} className="relative min-w-0">
       <button className="flex items-center gap-2 min-w-0 text-white font-black text-[17px]" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={current?.path ?? 'No workspace'}>
         <span className="truncate">{current?.name ?? 'No workspace'}</span>
-        <span className="text-xs">▾</span>
+        <Icon name="chevron-down" size={14} />
       </button>
       {open && (
         <div className="ws-menu" role="menu">
@@ -49,7 +50,7 @@ export default function WorkspaceSwitcher() {
           </button>
           {current && (
             <button role="menuitem" className="ws-menu-item" onClick={() => { setOpen(false); openPanel({ kind: 'workspaceSettings' }); }}>
-              <span className="w-7 h-7 rounded grid place-items-center text-[16px]" style={{ background: 'var(--hover-row)' }}>⚙</span>
+              <span className="w-7 h-7 rounded grid place-items-center " style={{ background: 'var(--hover-row)' }}><Icon name="sliders" size={16} /></span>
               <span className="font-bold text-[14px]">Workspace settings</span>
             </button>
           )}

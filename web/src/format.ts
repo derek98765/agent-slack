@@ -30,6 +30,31 @@ export function messageParts(blocks: MessageBlock[], liveText?: string): Part[] 
   return parts;
 }
 
+const IMAGE_PATH = /(?:\/|\.{0,2}\/)?[\w@%+=:,.~-]+(?:\/[\w@%+=:,.~-]+)*\.(?:png|jpe?g|gif|webp)(?![\w/])/gi;
+
+/** Image files an agent's message points at: any path ending in an image extension in its text, tool inputs and tool
+ *  results. Relative paths are resolved against the agent's working folder. Order of appearance, no repeats. */
+export function imagePaths(blocks: MessageBlock[], cwd: string | null): string[] {
+  const found = new Set<string>();
+  const scan = (s: string) => {
+    for (const m of s.matchAll(IMAGE_PATH)) {
+      const p = m[0];
+      if (p.startsWith('/')) found.add(p);
+      else if (cwd) found.add(`${cwd.replace(/\/$/, '')}/${p.replace(/^\.\//, '')}`);
+    }
+  };
+  for (const b of blocks) {
+    if (b.type === 'text') scan(b.text);
+    else if (b.type === 'tool_use') scan(typeof b.input === 'string' ? b.input : JSON.stringify(b.input ?? ''));
+    else scan(b.content);
+  }
+  // Codex writes a generated image under ~/.codex/generated_images and the agent then copies it into the project: the
+  // same picture twice. When a copy exists, the project one is the deliverable.
+  const all = [...found];
+  const outside = all.filter((p) => !p.includes('/.codex/generated_images/'));
+  return outside.length ? outside : all;
+}
+
 export interface LivePhase { phase: 'thinking' | 'typing'; tool: string | null }
 
 /** thinking: before any text arrives, and while a tool runs (named). typing: reply text is streaming in. */

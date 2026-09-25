@@ -68,16 +68,17 @@ describe('read positions', () => {
 });
 
 describe('producers', () => {
-  it('a reply mentioning the user in a channel is an item; the same in a DM is not', async () => {
+  it('a reply mentioning the user in a channel is a mention; a channel reply without one is not an item; a DM reply is a reply item', async () => {
     const { activity, events, reply, group, dm, agent, ws } = setup();
     const m = reply(group.id, 'Done. @Derek can you check the PR?');
     reply(dm.id, '@Derek here you go');
     reply(group.id, 'talking to @Bot only');
     await tick();
     const items = activity.list();
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ kind: 'mention', conversationId: group.id, messageId: m.id, agentId: agent.id, workspaceId: ws.id, text: 'Done. @Derek can you check the PR?', read: false });
-    expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(1);
+    expect(items.map((i) => i.kind)).toEqual(['reply', 'mention']);
+    expect(items[1]).toMatchObject({ kind: 'mention', conversationId: group.id, messageId: m.id, agentId: agent.id, workspaceId: ws.id, text: 'Done. @Derek can you check the PR?', read: false });
+    expect(items[0]).toMatchObject({ kind: 'reply', conversationId: dm.id, text: '@Derek here you go', read: false });
+    expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(2);
   });
 
   it('an ask message is an ask item even without a mention', async () => {
@@ -225,10 +226,11 @@ describe('REST', () => {
     await call('POST', `/api/conversations/${dm.id}/messages`, { text: 'go' });
     await settle();
     const items = (await call('GET', '/api/activity')).body as { kind: string; conversationId: string; read: boolean }[];
-    expect(items.map((i) => [i.kind, i.conversationId, i.read])).toEqual([['mention', group.id, false]]);
-    expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(1);
+    expect(items.map((i) => [i.kind, i.conversationId, i.read])).toEqual(expect.arrayContaining([['mention', group.id, false], ['reply', dm.id, false]]));
+    expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(2);
     await call('POST', `/api/conversations/${group.id}/read`);
-    expect(((await call('GET', '/api/activity')).body as { read: boolean }[]).map((i) => i.read)).toEqual([true]);
+    await call('POST', `/api/conversations/${dm.id}/read`);
+    expect(((await call('GET', '/api/activity')).body as { read: boolean }[]).map((i) => i.read)).toEqual([true, true]);
   });
 
   it('task items come and go with the task; mark-read takes ids or everything', async () => {

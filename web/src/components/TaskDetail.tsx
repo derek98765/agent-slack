@@ -6,6 +6,7 @@ import type { TaskBody } from '../api.ts';
 import { useStore, visibleConversations } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { avatarText } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -92,7 +93,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
       <div className="flex items-center gap-2 px-4 h-[49px] shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
         <span className="font-black text-[16px]">{isNew ? 'New task' : 'Task'}</span>
-        <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" title="Close">✕</button>
+        <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         <input className="task-title-input" value={title} placeholder="Task title" aria-label="Title" autoFocus={isNew}

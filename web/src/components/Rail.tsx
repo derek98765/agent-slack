@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, useStore, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
-  { view: 'chat', icon: '💬', label: 'Chat' },
-  { view: 'task', icon: '☑', label: 'Task' },
-  { view: 'activity', icon: '🔔', label: 'Activity' },
+  { view: 'chat', icon: 'chat', label: 'Chat' },
+  { view: 'task', icon: 'task', label: 'Task' },
+  { view: 'activity', icon: 'bell', label: 'Activity' },
 ];
 
 /** The rail beside the workspace bar, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread
@@ -24,14 +25,14 @@ export default function Rail() {
     activity: unreadItems(items).length,
   };
   return (
-    <nav className="flex flex-col items-center gap-1 pt-3 relative" style={{ background: 'var(--rail-bg)' }} aria-label="Sections">
+    <nav className="flex flex-col items-center gap-1 pt-3 relative" style={{ background: 'var(--rail-grad)' }} aria-label="Sections">
       {ITEMS.map((it) => {
         const n = counts[it.view];
         return (
           <button key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => setView(it.view)}
             aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
-            <span className="rail-icon">{it.icon}{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
-            <span className="text-[10px] font-bold">{it.label}</span>
+            <span className="rail-icon"><Icon name={it.icon} size={26} filled={view === it.view} />{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
+            <span className="text-[11px] font-bold">{it.label}</span>
           </button>
         );
       })}
@@ -62,7 +63,7 @@ function MeMenu() {
   return (
     <div ref={root} className="mt-auto">
       <button className="rail-me" onClick={() => setOpen(!open)} title={profile.displayName} aria-label="Profile and settings" aria-haspopup="menu" aria-expanded={open}>
-        <UserAvatar profile={profile} size={32} />
+        <UserAvatar profile={profile} size={46} />
       </button>
       {open && (
         <div className="me-menu" role="menu">

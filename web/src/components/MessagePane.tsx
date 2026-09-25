@@ -6,6 +6,7 @@ import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MessageRow from './MessageRow.tsx';
 import { AgentAvatar } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 
 /** Replaces the home folder with ~ so paths fit the header. */
 function shorten(p: string): string {
@@ -44,10 +45,11 @@ export default function MessagePane() {
   const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
   const wsName = target?.workspaceId ? workspaces.find((w) => w.id === target.workspaceId)?.name : undefined;
   const where = !target ? null
-    : target.mode === 'override' ? `📁 ${shorten(target.cwd)}${target.branch ? ` · ${target.branch}` : ''}`
-    : target.mode === 'worktree' ? `${wsName ? `⎇ ${wsName}` : '⎇'} · ${target.branch}`
-    : target.mode === 'dir' ? `📁 ${wsName ?? shorten(target.cwd)}`
-    : `📁 ${shorten(target.cwd)}`;
+    : target.mode === 'override' ? `${shorten(target.cwd)}${target.branch ? ` · ${target.branch}` : ''}`
+    : target.mode === 'worktree' ? `${wsName ? `${wsName} · ` : ''}${target.branch}`
+    : target.mode === 'dir' ? (wsName ?? shorten(target.cwd))
+    : shorten(target.cwd);
+  const whereIcon = target?.warning ? 'warning' : target?.mode === 'worktree' ? 'branch' : 'folder';
   const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, lives);
 
@@ -67,7 +69,7 @@ export default function MessagePane() {
           <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>
             {where && (
               <button className="mr-2 hover:underline" title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')} style={{ color: target?.warning ? '#E01E5A' : undefined }}>
-                {target?.warning ? '⚠ ' : ''}{where}
+                <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
               </button>
             )}
             {subtitle}
@@ -75,10 +77,10 @@ export default function MessagePane() {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {(live || pending.length > 0) && (
-            <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turn, drop queued replies, and deny pending approvals">■ Stop</button>
+            <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turn, drop queued replies, and deny pending approvals"><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />Stop</button>
           )}
-          <span className="text-[13px] px-2 py-1 rounded border" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}>👤 {conv.members.length}</span>
-          <button onClick={() => openDetails('about')} title="Details" className="icon-btn text-base">ⓘ</button>
+          <span className="text-[13px] px-2 py-1 rounded border inline-flex items-center gap-1" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}><Icon name="user" size={13} />{conv.members.length}</span>
+          <button onClick={() => openDetails('about')} title="Details" className="icon-btn"><Icon name="info" size={18} /></button>
         </div>
       </header>
 

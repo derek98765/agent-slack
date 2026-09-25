@@ -4,6 +4,7 @@ import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { AgentAvatar, avatarText } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
@@ -33,8 +34,8 @@ export default function NewChannelModal() {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30" onClick={closePanel}>
-      <div className="bg-white rounded-xl shadow-2xl w-[520px] max-h-[90vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
+      <div className="relative bg-white rounded-xl shadow-2xl w-[520px] max-h-[90vh] overflow-y-auto p-5 space-y-4">
         <h2 className="font-black text-[22px]">Create a channel</h2>
         {ws && (
           <div className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>
@@ -83,6 +84,7 @@ export default function NewChannelModal() {
           <button className="btn" onClick={closePanel}>Cancel</button>
           <button className="btn primary" disabled={!ok || saving} onClick={() => void submit()}>Create</button>
         </div>
+        <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
       </div>
     </div>
   );

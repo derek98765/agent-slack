@@ -47,6 +47,7 @@ export function headline(item: ActivityItem, who: string, where: string | null):
   const at = where ? ` in ${where}` : '';
   switch (item.kind) {
     case 'mention': return `${who} mentioned you${at}`;
+    case 'reply': return `${who} replied to you`;
     case 'ask': return `${who} asked you a question${at}`;
     case 'approval': return `${who} is waiting for an approval${at}`;
     case 'task_assigned': return 'A task was assigned to you';

@@ -68,6 +68,8 @@ interface State {
   selectWorkspace: (id: string) => Promise<void>;
   addWorkspace: (b: { path: string; name?: string }) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
+  /** Sets the workspace's logo from a data: URL, or removes it when null. */
+  setWorkspaceLogo: (id: string, dataUrl: string | null) => Promise<void>;
   deleteWorkspace: (id: string) => Promise<void>;
   /** Where the agent of each conversation runs right now, keyed by conversation id (fetched on select). */
   targets: Record<string, RunTarget>;
@@ -157,6 +159,10 @@ export const useStore = create<State>((set, get) => ({
   },
   renameWorkspace: async (id, name) => {
     await api.updateWorkspace(id, { name });
+    await get().loadWorkspaces();
+  },
+  setWorkspaceLogo: async (id, dataUrl) => {
+    if (dataUrl) await api.setWorkspaceLogo(id, dataUrl); else await api.removeWorkspaceLogo(id);
     await get().loadWorkspaces();
   },
   deleteWorkspace: async (id) => {

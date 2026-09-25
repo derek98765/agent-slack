@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { summarizeCalls, type ToolCall } from '../format.ts';
+import Icon from './Icon.tsx';
 
 function summarize({ use }: ToolCall): string {
   const i = (use.input ?? {}) as Record<string, unknown>;
@@ -7,7 +8,7 @@ function summarize({ use }: ToolCall): string {
   return `${use.name}${first ? `  ${String(first).slice(0, 90)}` : ''}`;
 }
 
-const status = (c: ToolCall) => (c.result ? (c.result.isError ? '❌' : '✓') : '…');
+const status = (c: ToolCall) => (c.result ? (c.result.isError ? <Icon name="x-circle" size={13} /> : <Icon name="check" size={13} />) : '…');
 
 /** One tool call: its name and main argument, expandable to the full input and output. */
 function ToolCallRow({ call }: { call: ToolCall }) {
@@ -15,7 +16,7 @@ function ToolCallRow({ call }: { call: ToolCall }) {
   return (
     <div className="tool-row">
       <button onClick={() => setOpen(!open)}>
-        <span style={{ color: 'var(--ink-muted)' }}>{open ? '▾' : '▸'}</span>
+        <span style={{ color: 'var(--ink-muted)' }}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarize(call)}</span>
         <span className="ml-auto text-xs">{status(call)}</span>
       </button>
@@ -37,7 +38,7 @@ export default function ToolCallGroup({ calls }: { calls: ToolCall[] }) {
   return (
     <div className="tool-group">
       <button className="tool-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span>{open ? '▾' : '▸'}</span>
+        <span><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarizeCalls(calls)}{running ? '…' : ''}</span>
         {failed > 0 && <span className="text-xs" style={{ color: '#E01E5A' }}>{failed} failed</span>}
       </button>

@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Worktree } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
+import { toSquareDataUrl } from '../image.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import Icon from './Icon.tsx';
 
 /** Rename, see and remove the workspace's worktrees, delete the workspace. */
 export default function WorkspaceSettingsModal() {
-  const { closePanel, workspaces, selectedWorkspaceId, renameWorkspace, deleteWorkspace, legacyWorktrees, conversations } = useStore();
+  const { closePanel, workspaces, selectedWorkspaceId, renameWorkspace, setWorkspaceLogo, deleteWorkspace, legacyWorktrees, conversations } = useStore();
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
   const [name, setName] = useState(ws?.name ?? '');
   const [worktrees, setWorktrees] = useState<Worktree[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
+  const file = useRef<HTMLInputElement>(null);
   const channels = conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws?.id);
 
   const loadWorktrees = () => { if (ws) api.worktrees(ws.id).then(setWorktrees).catch((e) => setError(String(e))); };
@@ -21,6 +24,15 @@ export default function WorkspaceSettingsModal() {
   const save = async () => {
     setError(null); setStatus('');
     try { await renameWorkspace(ws.id, name.trim()); setStatus('Saved'); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const changeLogo = async (dataUrl: string | null) => {
+    setError(null);
+    try { await setWorkspaceLogo(ws.id, dataUrl); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const pickLogo = async (f: File | undefined) => {
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { setError('Pick an image file (PNG, JPEG, WebP or GIF).'); return; }
+    try { await changeLogo(await toSquareDataUrl(f)); } catch { setError('That image could not be read. Try a PNG or JPEG.'); }
   };
   const removeWt = async (branch: string) => {
     if (!confirm(`Remove the worktree for ${branch}? Uncommitted changes in it are lost; the branch itself is kept.`)) return;
@@ -33,10 +45,10 @@ export default function WorkspaceSettingsModal() {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30" onClick={closePanel}>
-      <div className="bg-white rounded-xl shadow-2xl w-[600px] max-h-[90vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
+      <div className="relative bg-white rounded-xl shadow-2xl w-[600px] max-h-[90vh] overflow-y-auto p-5 space-y-4">
         <div className="flex items-center gap-3">
-          <WorkspaceAvatar ws={ws} size={40} />
+          <WorkspaceAvatar ws={ws} size={56} />
           <div className="min-w-0">
             <h2 className="font-black text-[22px] leading-tight">{ws.name}</h2>
             <div className="text-[13px] truncate font-mono" style={{ color: 'var(--ink-muted)' }}>{ws.path}</div>
@@ -44,6 +56,12 @@ export default function WorkspaceSettingsModal() {
         </div>
         <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
           {ws.isGit ? <>Git repo, your checkout is on <b>{ws.branch ?? 'a detached HEAD'}</b>. Agents work in worktrees below and never on the default branch.</> : <>Not a git repo: agents work directly in the folder.</>}
+        </div>
+        <div className="flex items-center gap-2">
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
+          <button className="btn" onClick={() => file.current?.click()}>Upload logo</button>
+          {ws.logo && <button className="btn" onClick={() => void changeLogo(null)}>Remove logo</button>}
+          <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>Cropped to a square.</span>
         </div>
         <label className="block text-[13px] font-black">Name
           <div className="flex gap-2 mt-1">
@@ -77,6 +95,7 @@ export default function WorkspaceSettingsModal() {
           <button className="btn danger" onClick={() => void remove()}>Delete workspace</button>
           <button className="btn" onClick={closePanel}>Close</button>
         </div>
+        <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
       </div>
     </div>
   );

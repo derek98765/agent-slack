@@ -69,7 +69,7 @@ describe('REST', () => {
     const msgs = db.listMessages(conv.id);
     expect(msgs.map((m) => [m.sender, m.text])).toEqual([['user', 'hello'], ['agent', 'hi']]);
     expect(db.getSession(conv.id, agent.id, ws.id)?.claudeSessionId).toBe('sess-1');
-    expect(events.map((e) => e.type)).toEqual(['message.created', 'turn.started', 'turn.delta', 'turn.block', 'turn.done']);
+    expect(events.map((e) => e.type)).toEqual(['message.created', 'turn.started', 'turn.delta', 'turn.block', 'turn.done', 'activity.created']);
     const list = await (await app.request(`/api/conversations/${conv.id}/messages`)).json();
     expect(list).toHaveLength(2);
   });
@@ -293,7 +293,7 @@ describe('REST', () => {
     expect((await call('DELETE', `/api/conversations/${conv.id}/messages`)).status).toBe(204);
     expect(db.listMessages(conv.id)).toEqual([]);
     expect(db.getSession(conv.id, agent.id, ws.id)).toMatchObject({ claudeSessionId: null, costUsd: 0 });
-    expect(events.at(-1)).toEqual({ type: 'conversation.cleared', conversationId: conv.id });
+    expect(events.find((e) => e.type === 'conversation.cleared')).toEqual({ type: 'conversation.cleared', conversationId: conv.id });
     expect((await call('DELETE', '/api/conversations/nope/messages')).status).toBe(404);
   });
 

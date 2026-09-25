@@ -3,6 +3,7 @@ import type { Agent } from 'shared';
 import { activeMention, insertMention } from '../mentions.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import MentionPopover from './MentionPopover.tsx';
+import Icon from './Icon.tsx';
 
 interface Props { name: string; members: Agent[]; isGroup: boolean }
 
@@ -13,6 +14,7 @@ export default function Composer({ name, members, isGroup }: Props) {
   const [dismissed, setDismissed] = useState<string | null>(null); // the query the user escaped from
   const [images, setImages] = useState<string[]>([]); // pasted images as data: URLs
   const ta = useRef<HTMLTextAreaElement>(null);
+  const file = useRef<HTMLInputElement>(null);
   const { send, activeId, liveTurns, error, hint } = useStore();
   const live = activeId ? liveTurnsFor(liveTurns, activeId).length > 0 : false;
   const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
@@ -72,6 +74,25 @@ export default function Composer({ name, members, isGroup }: Props) {
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + left.length, b + left.length); setCaret(a + left.length); });
   };
 
+  /** Puts `prefix` at the start of every line the selection touches (lists, quotes). */
+  const prefixLines = (prefix: string) => {
+    const el = ta.current;
+    if (!el) return;
+    const { selectionStart: a, selectionEnd: b } = el;
+    const start = text.lastIndexOf('\n', a - 1) + 1;
+    const block = text.slice(start, b).split('\n').map((l, n) => (prefix === '1. ' ? `${n + 1}. ` : prefix) + l).join('\n');
+    setText(text.slice(0, start) + block + text.slice(b));
+    requestAnimationFrame(() => { el.focus(); const end = start + block.length; el.setSelectionRange(end, end); setCaret(end); });
+  };
+
+  const attach = (files: FileList | null) => {
+    for (const f of [...(files ?? [])].filter((f) => f.type.startsWith('image/'))) {
+      const r = new FileReader();
+      r.onload = () => { if (typeof r.result === 'string') setImages((prev) => [...prev, r.result as string]); };
+      r.readAsDataURL(f);
+    }
+  };
+
   const placeholder = busy ? `Wait for ${name} to finish…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
 
   return (
@@ -80,6 +101,19 @@ export default function Composer({ name, members, isGroup }: Props) {
       {!error && hint && isGroup && <div className="text-xs px-5 pb-1" style={{ color: 'var(--ink-muted)' }}>{hint}</div>}
       <MentionPopover candidates={candidates} selected={selected} onPick={pick} />
       <div className="composer">
+        <div className="composer-tools">
+          <button className="icon-btn" title="Bold" aria-label="Bold" onClick={() => wrap('**')}><Icon name="bold" size={16} /></button>
+          <button className="icon-btn" title="Italic" aria-label="Italic" onClick={() => wrap('_')}><Icon name="italic" size={16} /></button>
+          <button className="icon-btn" title="Strikethrough" aria-label="Strikethrough" onClick={() => wrap('~~')}><Icon name="strike" size={16} /></button>
+          <span className="composer-sep" />
+          <button className="icon-btn" title="Link" aria-label="Link" onClick={() => wrap('[', '](url)')}><Icon name="link" size={16} /></button>
+          <button className="icon-btn" title="Numbered list" aria-label="Numbered list" onClick={() => prefixLines('1. ')}><Icon name="list-ol" size={16} /></button>
+          <button className="icon-btn" title="Bulleted list" aria-label="Bulleted list" onClick={() => prefixLines('- ')}><Icon name="list-ul" size={16} /></button>
+          <span className="composer-sep" />
+          <button className="icon-btn" title="Quote" aria-label="Quote" onClick={() => prefixLines('> ')}><Icon name="quote" size={16} /></button>
+          <button className="icon-btn" title="Code" aria-label="Inline code" onClick={() => wrap('`')}><Icon name="code" size={16} /></button>
+          <button className="icon-btn" title="Code block" aria-label="Code block" onClick={() => wrap('\n```\n', '\n```\n')}><Icon name="code-block" size={16} /></button>
+        </div>
         <textarea
           ref={ta}
           rows={2}
@@ -104,15 +138,11 @@ export default function Composer({ name, members, isGroup }: Props) {
           </div>
         )}
         <div className="composer-bar">
-          <button className="icon-btn font-black" title="Bold" aria-label="Bold" onClick={() => wrap('**')}>B</button>
-          <button className="icon-btn italic font-serif" title="Italic" aria-label="Italic" onClick={() => wrap('_')}>I</button>
-          <button className="icon-btn line-through" title="Strikethrough" aria-label="Strikethrough" onClick={() => wrap('~~')}>S</button>
-          <button className="icon-btn font-mono" title="Code" aria-label="Inline code" onClick={() => wrap('`')}>{'</>'}</button>
-          <button className="icon-btn font-mono" title="Code block" aria-label="Code block" onClick={() => wrap('\n```\n', '\n```\n')}>▤</button>
-          <span className="w-px h-5 mx-1" style={{ background: 'var(--line)' }} />
-          <button className="icon-btn" title="Mention" aria-label="Mention an agent" onClick={() => wrap('@', '')}>@</button>
-          <button className="icon-btn" title="Emoji" aria-label="Emoji" onClick={() => wrap('🙂', '')}>☺</button>
-          <button className="send-btn" aria-label="Send" onClick={() => void submit()} disabled={busy || (!text.trim() && !images.length)}>➤</button>
+          <input ref={file} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { attach(e.target.files); e.target.value = ''; }} />
+          <button className="icon-btn composer-plus" title="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></button>
+          <button className="icon-btn" title="Emoji" aria-label="Emoji" onClick={() => wrap('🙂', '')}><Icon name="smile" size={18} /></button>
+          <button className="icon-btn" title="Mention" aria-label="Mention an agent" onClick={() => wrap('@', '')}><Icon name="at" size={18} /></button>
+          <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={busy || (!text.trim() && !images.length)}><Icon name="send" size={16} filled /></button>
         </div>
       </div>
     </div>

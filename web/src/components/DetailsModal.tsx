@@ -7,6 +7,7 @@ import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 import { AgentAvatar } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 
 /** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
  *  members and limits. Every section's edits are saved together by the one "Save changes" button. */
@@ -54,14 +55,14 @@ export default function DetailsModal() {
   const title = conv.kind === 'group' ? `#${conv.title}` : agent ? agent.name : conv.title;
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30" onMouseDown={close}>
-      <div className="bg-white rounded-xl shadow-2xl w-[620px] h-[min(90vh,820px)] flex flex-col overflow-hidden" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${title} settings`}>
+    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
+      <div className="bg-white rounded-xl shadow-2xl w-[620px] h-[min(90vh,820px)] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label={`${title} settings`}>
         <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
           {agent && <AgentAvatar agent={agent} size={36} />}
           <h2 className="font-black text-[22px] truncate flex-1 min-w-0">{agent ? `Edit ${agent.name}` : `${title} settings`}
             {agent?.engine === 'codex' && <span className="chip ml-2 align-middle">OpenAI Codex</span>}</h2>
           {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
-          <button onClick={close} className="icon-btn" title="Close" aria-label="Close">✕</button>
+          <button onClick={close} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
         {agent && (
           <div className="px-5 flex shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>

@@ -10,6 +10,12 @@ export const UPLOAD_FILE = /^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/;
 /** The only file names an avatar image may have, so a hand-edited value can never point outside its folder. */
 export const AVATAR_FILE = /^avatar\.(png|jpg|webp|gif)$/;
 
+/** The content type for an image file name, or null when it is not a PNG, JPEG, WebP or GIF. */
+export function imageTypeOf(file: string): string | null {
+  const ext = file.slice(file.lastIndexOf('.') + 1).toLowerCase().replace('jpeg', 'jpg');
+  return Object.entries(IMAGE_TYPES).find(([, e]) => e === ext)?.[0] ?? null;
+}
+
 /** Decodes a `data:image/...;base64,` URL (PNG, JPEG, WebP or GIF, up to 2 MB, or `maxBytes`). */
 export function decodeImage(dataUrl: unknown, maxBytes = MAX_IMAGE_BYTES): { error: string } | { bytes: Buffer; ext: string } {
   const m = typeof dataUrl === 'string' ? /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl) : null;

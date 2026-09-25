@@ -1,4 +1,5 @@
 import { AVATAR_TEMPLATES, type Agent, type UserProfile } from 'shared';
+import Icon from './Icon.tsx';
 
 /** Where an `img:<version>` avatar is served; the version changes on every upload so the browser refetches. */
 export function avatarImageUrl(avatar: string): string | null {
@@ -33,7 +34,7 @@ export function placeholderColor(id: string): string {
   return PLACEHOLDER_COLORS[(h >>> 0) % PLACEHOLDER_COLORS.length];
 }
 
-type AgentFace = Pick<Agent, 'id' | 'name' | 'avatar' | 'updatedAt'>;
+type AgentFace = Pick<Agent, 'id' | 'name' | 'avatar' | 'updatedAt'> & Partial<Pick<Agent, 'engine'>>;
 
 /** Where an agent's uploaded image is served; `updatedAt` changes on upload so the browser refetches. */
 export function agentImageUrl(agent: AgentFace): string | null {
@@ -45,12 +46,34 @@ export function avatarText(agent: Pick<Agent, 'avatar'>): string {
   return agent.avatar.startsWith('file:') ? '' : agent.avatar;
 }
 
-/** Every agent avatar: the uploaded image, the emoji, or the initial on the agent's color. Missing agent = 🤖. */
+/** The model provider's mark, as a small badge on the avatar's bottom right (like Slack's external-organization badge). */
+function ProviderBadge({ engine, size }: { engine: string; size: number }) {
+  const box = Math.max(12, Math.round(size * 0.4));
+  const codex = engine === 'codex';
+  return (
+    <span className="provider-badge" title={codex ? 'OpenAI Codex' : 'Claude Code (Anthropic)'} style={{ width: box, height: box, background: codex ? '#000' : '#D97757' }} aria-hidden>
+      <svg width={box * 0.68} height={box * 0.68} viewBox="0 0 24 24" fill="#fff">
+        {codex
+          ? <g fill="none" stroke="#fff" strokeWidth="2.2">{[0, 60, 120, 180, 240, 300].map((r) => <rect key={r} x="-3.6" y="-11" width="7.2" height="13" rx="3.6" transform={`translate(12 12) rotate(${r})`} />)}</g>
+          : <path d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z" />}
+      </svg>
+    </span>
+  );
+}
+
+/** Every agent avatar: the uploaded image, the emoji, or the initial on the agent's color, with its provider's badge.
+ *  Missing agent = a bot icon. */
 export function AgentAvatar({ agent, size = 36, className = 'msg-avatar', preview }: {
   agent: AgentFace | undefined; size?: number; className?: string; preview?: string | null;
 }) {
+  const face = <AgentFaceOnly agent={agent} size={size} className={className} preview={preview} />;
+  if (!agent?.engine || size < 20) return face;
+  return <span className="avatar-wrap" style={{ width: size, height: size }}>{face}<ProviderBadge engine={agent.engine} size={size} /></span>;
+}
+
+function AgentFaceOnly({ agent, size, className, preview }: { agent: AgentFace | undefined; size: number; className: string; preview?: string | null }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.6) };
-  if (!agent) return <div className={className} style={style} aria-hidden>🤖</div>;
+  if (!agent) return <div className={className} style={style} aria-hidden><Icon name="bot" size={Math.round(size * 0.6)} /></div>;
   const url = preview ?? agentImageUrl(agent);
   if (url) return <img className={`${className} object-cover`} style={style} src={url} alt="" />;
   if (agent.avatar) return <div className={className} style={style} aria-hidden>{agent.avatar}</div>;

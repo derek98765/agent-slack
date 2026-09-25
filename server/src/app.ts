@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
-import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
@@ -17,7 +18,7 @@ import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
-import { decodeImage, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
+import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
 import { isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 
 export interface AppDeps {
@@ -412,6 +413,21 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000, immutable' });
   });
 
+  /** An image an agent made or mentioned, shown in the chat. Only image files inside the conversation's working folder,
+   *  the app's data folder, Codex's generated images, or the temp folder are served. */
+  app.get('/api/local-image', (c) => {
+    const conv = db.getConversation(c.req.query('conv') ?? '');
+    const path = c.req.query('path') ?? '';
+    const type = imageTypeOf(path);
+    if (!conv || !isAbsolute(path) || !type) return c.json({ error: 'not found' }, 404);
+    let real: string;
+    try { real = realpathSync(path); } catch { return c.json({ error: 'not found' }, 404); }
+    const roots = [turns.workspaces.targetFor(conv, conv.members?.[0]?.slug).cwd, dataDir, join(homedir(), '.codex', 'generated_images'), tmpdir(), '/tmp', '/private/tmp'];
+    const inside = roots.some((r) => { try { const rel = relative(realpathSync(r), real); return !!rel && !rel.startsWith('..') && !isAbsolute(rel); } catch { return false; } });
+    if (!inside || !statSync(real).isFile() || statSync(real).size > 20 * 1024 * 1024) return c.json({ error: 'not found' }, 404);
+    return c.body(new Uint8Array(readFileSync(real)), 200, { 'content-type': type, 'cache-control': 'private, max-age=3600' });
+  });
+
   app.post('/api/conversations/:id/stop', (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
@@ -498,6 +514,30 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return c.json(turns.workspaces.info(db.updateWorkspace(ws.id, patch)!));
   });
 
+  // A workspace's logo lives in <data>/workspace-logos/<id>/.
+  const logoDir = (id: string) => join(dataDir, 'workspace-logos', id);
+  app.put('/api/workspaces/:id/logo', async (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    const img = decodeImage(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
+    if ('error' in img) return c.json({ error: img.error }, 400);
+    mkdirSync(logoDir(ws.id), { recursive: true });
+    writeAvatarFile(logoDir(ws.id), img);
+    return c.json(turns.workspaces.info(db.updateWorkspace(ws.id, { logo: String(Date.now()) })!));
+  });
+  app.delete('/api/workspaces/:id/logo', (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    removeAvatarFiles(logoDir(ws.id));
+    return c.json(turns.workspaces.info(db.updateWorkspace(ws.id, { logo: '' })!));
+  });
+  app.get('/api/workspaces/:id/logo', (c) => {
+    const file = avatarFiles(logoDir(c.req.param('id')))[0];
+    const img = file ? readAvatarFile(logoDir(c.req.param('id')), file) : null;
+    if (!img) return c.json({ error: 'no logo' }, 404);
+    return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000' });
+  });
+
   /** Deletes the workspace with its channels and worktrees (the folder itself and its branches are untouched). */
   app.delete('/api/workspaces/:id', (c) => {
     const ws = db.getWorkspace(c.req.param('id'));
@@ -507,6 +547,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (busy) return c.json({ error: 'agents are still replying in this workspace' }, 409);
     turns.workspaces.removeAllWorktrees(ws);
     db.deleteWorkspace(ws.id);
+    removeAvatarFiles(logoDir(ws.id));
     tasks.deleteForWorkspace(ws.id);
     activity.prune();
     return c.body(null, 204);

@@ -5,6 +5,7 @@ import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge } from './TaskBits.tsx';
+import Icon from './Icon.tsx';
 
 const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
 const statusLabel = (s: Task['status']) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
@@ -64,7 +65,7 @@ export default function AgentPage() {
   return (
     <main className="flex flex-col min-w-0 min-h-0 bg-white">
       <header className="flex items-center gap-2 px-5 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
-        {dm && <button className="icon-btn" title={`Back to ${agent.name}`} aria-label="Back to the chat" onClick={() => void trySelect(dm.id)}>←</button>}
+        {dm && <button className="icon-btn" title={`Back to ${agent.name}`} aria-label="Back to the chat" onClick={() => void trySelect(dm.id)}><Icon name="arrow-left" size={16} /></button>}
         <div className="font-black text-[18px] truncate">{agent.name}</div>
         <div className="ml-auto flex gap-2 shrink-0">
           {dm && <button className="btn" onClick={() => void trySelect(dm.id)}>Message</button>}

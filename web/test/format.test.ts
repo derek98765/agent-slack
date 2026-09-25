@@ -104,3 +104,25 @@ describe('splitAttachments', () => {
     expect(splitAttachments('no images')).toEqual({ text: 'no images', images: [] });
   });
 });
+
+describe('imagePaths', () => {
+  it('finds absolute and relative image paths in text, tool inputs and results, once each', async () => {
+    const { imagePaths } = await import('../src/format.ts');
+    const paths = imagePaths([
+      { type: 'text', text: 'Saved to assets/generated/hero.png and /tmp/a.jpg.' },
+      { type: 'tool_use', id: '1', name: 'Bash', input: { command: 'cp /Users/me/.codex/generated_images/x/ig_1.png assets/generated/' } },
+      { type: 'tool_result', toolUseId: '1', content: 'ok /tmp/a.jpg', isError: false },
+    ], '/work');
+    expect(paths).toEqual(['/work/assets/generated/hero.png', '/tmp/a.jpg']);
+  });
+});
+
+describe('imagePaths with a Codex copy', () => {
+  it('drops the generated_images original when the agent copied it into the project', async () => {
+    const { imagePaths } = await import('../src/format.ts');
+    const paths = imagePaths([
+      { type: 'tool_use', id: '1', name: 'Bash', input: { command: 'cp /Users/me/.codex/generated_images/x/exec-1.png assets/generated/hero.png' } },
+    ], '/work');
+    expect(paths).toEqual(['/work/assets/generated/hero.png']);
+  });
+});
