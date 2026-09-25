@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–17 are done; stages 18–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–18 are done; stage 19 is planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -49,29 +49,31 @@ Assumptions (say if any is wrong):
 - [x] **Channel members after creation.** Add or remove agents in Details. An agent with a running turn can't be removed until it finishes; removing the orchestrator asks for a new one or turns orchestration off.
 - [x] **Multi-tab freshness.** `agents.changed` / `workspaces.changed` WebSocket events, plus `conversation.created` / `conversation.changed` / `conversation.deleted` for single conversations (instead of one `conversations.changed`), so member changes, limits, avatars and the selected workspace show in every open tab.
 
-### Stage 18: right-click menus (next up)
+### Stage 18: right-click menus (done)
+
+- Plan: `docs/superpowers/plans/2026-09-25-stage-18-right-click-menus.md`
 
 Right-click (or a `⋯` button that shows on hover) opens a small menu next to the pointer, like Slack. Menus offer what the app can already do plus a few small new actions (copy, save, mark unread, reply with quote). Mute, pin and star are not part of this stage.
 
-- [ ] **One shared menu component.** Opens at the pointer (or under the `⋯` button), stays on screen near the edges, supports submenus ("Move to →"), separators, and red destructive items. Esc, a click outside, or scrolling closes it. Arrow keys and Enter work once it's open. Destructive items still ask to confirm.
-- [ ] **`⋯` on hover** for messages, sidebar rows, task cards and activity items, opening the same menu.
-- [ ] **Agents and DMs** (sidebar DM rows; an agent's avatar or name on a message; an `@Name` mention): Open DM · View profile · Edit settings · Mention in this channel (in channels) · Mark as read / unread · Copy name · Delete agent (not the PM).
-- [ ] **Channels** (sidebar rows): Open · Mark as read / unread · Details · Copy name · Copy link · Clear history · Delete channel. A task channel adds Open task.
-- [ ] **Messages:** Copy text · Copy link · Reply with quote (puts `> text` in the composer) · Mention the sender (channels) · Mark unread from here. With text selected, Copy selection comes first.
-- [ ] **Images** (in messages and in the composer's attachments): Open full size · Copy image · Save image · Remove (composer only).
-- [ ] **Code blocks and tool calls:** Copy code; for a tool call, Copy command / input and Copy output.
-- [ ] **Links in messages:** Open link · Copy link.
-- [ ] **Task cards:** Open · Move to → (status) · Assign to → (you or an agent) · Set priority → · Open task channel (once it has one) · View changes · Delete.
-- [ ] **Workspaces** (the workspace bar icons): Workspace settings · Open in Finder · Copy path · Remove workspace.
-- [ ] **Activity items:** Open · Mark as read / unread.
-- [ ] **Links to conversations and messages.** URLs like `#/c/<conversation>/m/<message>` open the conversation with the message highlighted (as the activity feed already does). Copy link uses them, and back/forward keep working.
-- [ ] **Mark unread** for conversations and "from this message": moves the read position back, so the bold row and badge come back.
+- [x] **One shared menu component.** Opens at the pointer (or under the `⋯` button), stays on screen near the edges, supports submenus ("Move to →"), separators, and red destructive items. Esc, a click outside, or scrolling closes it. Arrow keys and Enter work once it's open. Destructive items still ask to confirm.
+- [x] **`⋯` on hover** for messages, sidebar rows, task cards and activity items, opening the same menu.
+- [x] **Agents and DMs** (sidebar DM rows; an agent's avatar or name on a message; an `@Name` mention): Open DM · View profile · Edit settings · Mention in this channel (in channels) · Mark as read / unread · Copy name · Delete agent (not the PM).
+- [x] **Channels** (sidebar rows): Open · Mark as read / unread · Details · Copy name · Copy link · Clear history · Delete channel. A task channel adds Open task.
+- [x] **Messages:** Copy text · Copy link · Reply with quote (puts `> text` in the composer) · Mention the sender (channels) · Mark unread from here. With text selected, Copy selection comes first.
+- [x] **Images** (in messages and in the composer's attachments): Open full size · Copy image · Save image · Remove (composer only).
+- [x] **Code blocks and tool calls:** Copy code; for a tool call, Copy command / input and Copy output.
+- [x] **Links in messages:** Open link · Copy link.
+- [x] **Task cards:** Open · Move to → (status) · Assign to → (you or an agent) · Set priority → · Open task channel (once it has one) · View changes · Delete.
+- [x] **Workspaces** (the workspace bar icons): Workspace settings · Open in Finder · Copy path · Remove workspace.
+- [x] **Activity items:** Open · Mark as read / unread.
+- [x] **Links to conversations and messages.** URLs like `#/c/<conversation>/m/<message>` open the conversation with the message highlighted (as the activity feed already does). Copy link uses them, and back/forward keep working.
+- [x] **Mark unread** for conversations and "from this message": moves the read position back, so the bold row and badge come back.
 
 Assumptions (say if any is wrong):
 - The browser's own menu stays in text boxes (the composer, forms), so spell-check and paste keep working.
 - Save image downloads the file through the browser. Open in Finder asks the server to run `open <path>`.
 
-### Stage 19: context and cost
+### Stage 19: context and cost (next up)
 
 Focus: long conversations and growing memory. Lean agents (skipping your global skills, MCP servers and CLAUDE.md to cut the ~$0.15–0.30 new-session cost) is **on hold**. Cheaper models for chores were not chosen: every agent keeps its own model.
 
@@ -212,3 +214,11 @@ Stage 17
 - [ ] Removing an agent keeps its Claude session; if it is added back, it resumes and catches up on what it missed.
 - [ ] A change from another tab reloads the limits form, dropping edits you hadn't saved there.
 - [ ] A hand edit to AGENT.md still sends no `agents.changed` (no file watcher).
+
+Stage 18
+- [ ] Submenus switch as soon as the pointer crosses another row (no hover delay or "safe triangle"), so a diagonal move toward a submenu can close it.
+- [ ] The ⋯ on activity rows and list rows is hidden until hover; keyboard users reach it by Tab (it shows while focused).
+- [ ] Copy image needs the async clipboard with `ClipboardItem` (fine in Chrome and Safari); elsewhere it shows an error.
+- [ ] "Mark unread from here" on your own last message does nothing when no reply follows it (only replies count as unread).
+- [ ] Links (`#/c/<conversation>/m/<message>`) only work in this app on this machine; a link to a deleted conversation shows a toast.
+- [ ] Tool calls offer Copy command / output only on their expanded rows, not on the collapsed "Ran 3 commands" line.

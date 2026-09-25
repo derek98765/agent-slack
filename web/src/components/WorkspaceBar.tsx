@@ -1,5 +1,7 @@
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import { openMenuAt } from '../menu.tsx';
+import { workspaceMenu } from '../menus.ts';
 
 /** The far-left strip, like Slack's old workspace switcher: every workspace's logo stacked, one click to switch. */
 export default function WorkspaceBar() {
@@ -11,7 +13,7 @@ export default function WorkspaceBar() {
   return (
     <nav className="ws-bar" aria-label="Workspaces">
       {workspaces.map((w) => (
-        <button key={w.id} className={`ws-bar-item ${w.id === selectedWorkspaceId ? 'active' : ''}`} onClick={() => void pick(w.id)}
+        <button key={w.id} className={`ws-bar-item ${w.id === selectedWorkspaceId ? 'active' : ''}`} onClick={() => void pick(w.id)} onContextMenu={(e) => openMenuAt(e, workspaceMenu(w))}
           title={`${w.name}\n${w.path}`} aria-label={w.name} aria-current={w.id === selectedWorkspaceId ? 'true' : undefined}>
           <WorkspaceAvatar ws={w} size={42} />
         </button>

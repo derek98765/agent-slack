@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { useStore, type View } from './store.ts';
+import { useMenu } from './menu.tsx';
 
 interface Place { view: View; activeId: string | null; agentPage: string | null }
 
@@ -60,4 +61,31 @@ export function trackNav(): () => void {
   };
   record();
   return useStore.subscribe(record);
+}
+
+/** A link to a conversation, or to one message in it: `#/c/<conversation>/m/<message>`. */
+export function linkTo(conversationId: string, messageId?: string | null): string {
+  const hash = `#/c/${encodeURIComponent(conversationId)}${messageId ? `/m/${encodeURIComponent(messageId)}` : ''}`;
+  return typeof location === 'undefined' ? hash : `${location.origin}${location.pathname}${hash}`;
+}
+
+/** The conversation and message a hash points at, or null when it isn't one of our links. */
+export function parseLink(hash: string): { conversationId: string; messageId: string | null } | null {
+  const m = /^#\/c\/([^/]+)(?:\/m\/([^/]+))?\/?$/.exec(hash);
+  if (!m) return null;
+  try { return { conversationId: decodeURIComponent(m[1]), messageId: m[2] ? decodeURIComponent(m[2]) : null }; } catch { return null; }
+}
+
+/** Opens what the URL's hash points at, then drops the hash so the same link works again. The jump is a normal place
+ *  in the back / forward history. */
+export async function followHash(): Promise<void> {
+  const link = parseLink(location.hash);
+  if (!link) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const s = useStore.getState();
+  if (!s.conversations.some((c) => c.id === link.conversationId)) { useMenu.getState().showToast('That conversation no longer exists'); return; }
+  // Conversation first, then the view, so Back goes straight to where the user was.
+  await s.jumpToMessage(link.conversationId, link.messageId);
+  useStore.setState({ agentPage: null });
+  useStore.getState().setView('chat');
 }

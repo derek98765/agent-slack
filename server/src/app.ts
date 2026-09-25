@@ -7,7 +7,7 @@ import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
 import { enginesInfo } from './engines.ts';
 import type { Db } from './db.ts';
-import { listDirs, pickFolder } from './fs.ts';
+import { listDirs, pickFolder, revealFolder } from './fs.ts';
 import { readMemory, writeMemory } from './memory.ts';
 import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
@@ -453,6 +453,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (!conv) return c.json({ error: 'not found' }, 404);
     return c.json({ lastReadSeq: activity.markConversationRead(conv.id) });
   });
+  /** Mark unread: from a message (`messageId`), or from the latest reply. */
+  app.post('/api/conversations/:id/unread', async (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { messageId?: unknown };
+    if (body.messageId !== undefined && typeof body.messageId !== 'string') return c.json({ error: 'messageId must be a string' }, 400);
+    return c.json({ unread: activity.markConversationUnread(conv.id, body.messageId as string | undefined) });
+  });
 
   app.get('/api/conversations/:id/messages', (c) => {
     const conv = db.getConversation(c.req.param('id'));
@@ -534,6 +542,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const body = (await c.req.json().catch(() => ({}))) as { ids?: unknown };
     if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.every((x) => typeof x === 'string'))) return c.json({ error: 'ids must be a string array' }, 400);
     return c.json({ ids: activity.markRead(body.ids as string[] | undefined) });
+  });
+  app.post('/api/activity/unread', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { ids?: unknown };
+    if (!(Array.isArray(body.ids) && body.ids.every((x) => typeof x === 'string'))) return c.json({ error: 'ids must be a string array' }, 400);
+    return c.json({ ids: activity.markUnread(body.ids as string[]) });
   });
 
   app.get('/api/conversations/:id/approvals', (c) => {
@@ -623,6 +636,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const img = file ? readAvatarFile(logoDir(c.req.param('id')), file) : null;
     if (!img) return c.json({ error: 'no logo' }, 404);
     return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000' });
+  });
+
+  /** Opens the workspace folder in Finder (or the system file manager). */
+  app.post('/api/workspaces/:id/reveal', async (c) => {
+    const ws = db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    try { await revealFolder(ws.path); } catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 500); }
+    return c.body(null, 204);
   });
 
   /** Deletes the workspace with its channels and worktrees (the folder itself and its branches are untouched). */

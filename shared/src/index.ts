@@ -282,7 +282,9 @@ export type ServerEvent =
   | { type: 'activity.created'; item: ActivityItem }
   | { type: 'activity.read'; ids: string[] }
   | { type: 'activity.deleted'; ids: string[] }
+  | { type: 'activity.unread'; ids: string[] }
   | { type: 'conversation.read'; conversationId: string; lastReadSeq: number }
+  | { type: 'conversation.unread'; conversationId: string; lastReadSeq: number; unread: number }
   | { type: 'conversation.created'; conversation: ConversationWithMembers }
   | { type: 'conversation.changed'; conversation: ConversationWithMembers }
   | { type: 'conversation.deleted'; conversationId: string }

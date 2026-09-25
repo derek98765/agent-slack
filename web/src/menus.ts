@@ -1,0 +1,243 @@
+import { TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
+import { useActivity } from './activity.ts';
+import { api } from './api.ts';
+import { composer } from './composer.ts';
+import { openActivityItem } from './notify.ts';
+import { copyText, useMenu, type MenuSpec } from './menu.tsx';
+import { linkTo } from './nav.ts';
+import { useStore } from './store.ts';
+import { columnOf, useTasks } from './tasks.ts';
+
+const st = () => useStore.getState();
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Every item in these menus is built from what the app can already do; destructive ones still ask to confirm. */
+
+function readItems(conversationId: string): MenuSpec {
+  const unread = (st().unread[conversationId] ?? 0) > 0;
+  return [unread
+    ? { label: 'Mark as read', onSelect: () => st().markRead(conversationId) }
+    : { label: 'Mark as unread', onSelect: () => st().markUnread(conversationId) }];
+}
+
+export const dmOf = (agentId: string) => st().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
+
+async function deleteAgent(agent: Agent): Promise<void> {
+  if (!confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
+  await api.deleteAgent(agent.id);
+  await st().refresh();
+}
+
+/** An agent: a sidebar DM row, an avatar or name on a message, or an @mention. */
+export function agentMenu(agent: Agent): MenuSpec {
+  const dm = dmOf(agent.id);
+  const active = st().conversations.find((c) => c.id === st().activeId);
+  const canMention = active?.kind === 'group' && active.members.some((m) => m.id === agent.id) && !!composer.mention && st().view === 'chat' && !st().agentPage;
+  return [
+    dm && { label: 'Open DM', onSelect: () => st().openConversation(dm.id) },
+    { label: 'View profile', onSelect: () => st().openAgent(agent.id) },
+    dm && { label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
+    canMention && { label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
+    'sep',
+    ...(dm ? readItems(dm.id) : []),
+    { label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
+    agent.id !== 'pm' && 'sep',
+    agent.id !== 'pm' && { label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
+  ];
+}
+
+/** A channel row in the sidebar. */
+export function channelMenu(conv: ConversationWithMembers): MenuSpec {
+  return [
+    { label: 'Open', onSelect: () => st().openConversation(conv.id) },
+    conv.taskId && conv.workspaceId && { label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
+    'sep',
+    ...readItems(conv.id),
+    { label: 'Details', onSelect: () => st().openDetails('about', conv.id) },
+    'sep',
+    { label: 'Copy name', onSelect: () => copyText(`#${conv.title}`, 'Name copied') },
+    { label: 'Copy link', onSelect: () => copyText(linkTo(conv.id), 'Link copied') },
+    'sep',
+    {
+      label: 'Clear history', danger: true, onSelect: async () => {
+        if (!confirm(`Clear all messages in #${conv.title}? The agents start fresh sessions next time. Their MEMORY.md is kept.`)) return;
+        await st().clearHistory(conv.id);
+      },
+    },
+    {
+      label: 'Delete channel', danger: true, onSelect: async () => {
+        if (!confirm(`Delete #${conv.title} and its history? The agents themselves are kept.`)) return;
+        await st().deleteChannel(conv.id);
+      },
+    },
+  ];
+}
+
+/** The text a message shows (its text blocks), without the attachment footer. */
+export function messageText(m: Pick<Message, 'text' | 'blocks'>): string {
+  return m.text || m.blocks.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n\n');
+}
+
+/** The text selected inside `el`, if any. */
+export function selectionIn(el: HTMLElement | null): string {
+  const sel = window.getSelection();
+  if (!el || !sel || sel.isCollapsed || !sel.rangeCount) return '';
+  return el.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.toString() : '';
+}
+
+/** A message. `selection` is the text selected in it (Copy selection comes first). */
+export function messageMenu(m: { id: string; conversationId: string; text: string; sender: Message['sender'] }, sender: Agent | undefined, selection: string): MenuSpec {
+  const conv = st().conversations.find((c) => c.id === m.conversationId);
+  const inChannel = conv?.kind === 'group';
+  return [
+    selection && { label: 'Copy selection', onSelect: () => copyText(selection) },
+    selection && 'sep',
+    m.text && { label: 'Copy text', onSelect: () => copyText(m.text, 'Text copied') },
+    { label: 'Copy link', onSelect: () => copyText(linkTo(m.conversationId, m.id), 'Link copied') },
+    'sep',
+    composer.quote && m.text && { label: 'Reply with quote', onSelect: () => composer.quote?.(selection || m.text) },
+    inChannel && sender && composer.mention && { label: `Mention ${sender.name}`, onSelect: () => composer.mention?.(sender.name) },
+    'sep',
+    { label: 'Mark unread from here', onSelect: () => st().markUnread(m.conversationId, m.id) },
+  ];
+}
+
+/** Copies an image as PNG (the clipboard only takes PNG everywhere). */
+async function copyImage(src: string): Promise<void> {
+  const blob = await (await fetch(src)).blob();
+  let png = blob;
+  if (blob.type !== 'image/png') {
+    const bmp = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bmp.width; canvas.height = bmp.height;
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0);
+    png = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('could not convert the image'))), 'image/png'));
+  }
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  useMenu.getState().showToast('Image copied');
+}
+
+/** A file name for Save image: the served file's own name, or the local path's. */
+export function imageName(src: string): string {
+  try {
+    const u = new URL(src, 'http://x');
+    const name = (u.searchParams.get('path') ?? u.pathname).split('/').pop();
+    if (name && /\.\w+$/.test(name)) return name;
+  } catch { /* a data: URL */ }
+  return 'image.png';
+}
+
+function saveImage(src: string, name: string): void {
+  const a = document.createElement('a');
+  a.href = src;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/** An image in a message, or in the composer's attachments (`onRemove`). */
+export function imageMenu(src: string, name: string, onRemove?: () => void): MenuSpec {
+  return [
+    { label: 'Open full size', onSelect: () => window.open(src, '_blank', 'noopener') },
+    { label: 'Copy image', onSelect: () => copyImage(src).catch((e) => alert(`Couldn't copy the image: ${errText(e)}`)) },
+    { label: 'Save image', onSelect: () => saveImage(src, name) },
+    onRemove && 'sep',
+    onRemove && { label: 'Remove', danger: true, onSelect: onRemove },
+  ];
+}
+
+export function linkMenu(href: string): MenuSpec {
+  return [
+    { label: 'Open link', onSelect: () => (href.startsWith('#/') ? (location.hash = href) : window.open(href, '_blank', 'noopener')) },
+    { label: 'Copy link', onSelect: () => copyText(href.startsWith('#/') ? `${location.origin}${location.pathname}${href}` : href, 'Link copied') },
+  ];
+}
+
+export function codeMenu(code: string): MenuSpec {
+  return [{ label: 'Copy code', onSelect: () => copyText(code.replace(/\n$/, ''), 'Code copied') }];
+}
+
+/** A tool call: its command or input, and its output. */
+export function toolMenu(input: unknown, output: string | undefined): MenuSpec {
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const command = typeof i.command === 'string' ? i.command : null;
+  return [
+    command
+      ? { label: 'Copy command', onSelect: () => copyText(command, 'Command copied') }
+      : { label: 'Copy input', onSelect: () => copyText(JSON.stringify(input, null, 2), 'Input copied') },
+    output !== undefined && { label: 'Copy output', onSelect: () => copyText(output, 'Output copied') },
+  ];
+}
+
+/** A task card or list row. */
+export function taskMenu(task: Task): MenuSpec {
+  const t = useTasks.getState();
+  const userName = st().profile.displayName;
+  const ws = st().workspaces.find((w) => w.id === task.workspaceId);
+  const update = (b: Parameters<typeof t.update>[1]) => t.update(task.id, b);
+  return [
+    { label: 'Open', onSelect: () => st().openTask(task.id, task.workspaceId) },
+    'sep',
+    {
+      label: 'Move to', submenu: TASK_STATUSES.map((s) => ({
+        label: s.label, checked: s.id === task.status, disabled: s.id === task.status,
+        onSelect: () => useTasks.getState().move(task.id, s.id, columnOf(useTasks.getState().tasks, s.id, task.id).length),
+      })),
+    },
+    {
+      label: 'Assign to', submenu: [
+        { label: `${userName} (you)`, checked: task.assignee === 'user', onSelect: () => update({ assignee: 'user' }) },
+        ...t.agents.map((a) => ({ label: a.name, checked: task.assignee === a.id, onSelect: () => update({ assignee: a.id }) })),
+        'sep',
+        { label: 'Unassigned', checked: !task.assignee, onSelect: () => update({ assignee: null }) },
+      ],
+    },
+    {
+      label: 'Set priority', submenu: TASK_PRIORITIES.map((p) => ({
+        label: p.label, checked: p.id === task.priority, onSelect: () => update({ priority: p.id }),
+      })),
+    },
+    'sep',
+    task.conversationId && { label: 'Open task channel', onSelect: () => st().openConversation(task.conversationId!) },
+    task.conversationId && ws?.isGit && {
+      label: 'View changes', onSelect: async () => { await st().openConversation(task.conversationId!); st().openDetails('changes', task.conversationId!); },
+    },
+    'sep',
+    {
+      label: 'Delete task', danger: true, onSelect: async () => {
+        if (!confirm(`Delete the task "${task.title}"?`)) return;
+        await useTasks.getState().remove(task.id);
+      },
+    },
+  ];
+}
+
+/** A workspace icon in the workspace bar. */
+export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
+  return [
+    { label: 'Workspace settings', onSelect: async () => { await st().selectWorkspace(ws.id); st().openPanel({ kind: 'workspaceSettings' }); } },
+    { label: 'Open in Finder', onSelect: () => api.revealWorkspace(ws.id) },
+    { label: 'Copy path', onSelect: () => copyText(ws.path, 'Path copied') },
+    'sep',
+    {
+      label: 'Remove workspace', danger: true, onSelect: async () => {
+        const channels = st().conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws.id).length;
+        const what = channels ? ` and its ${channels} channel${channels === 1 ? '' : 's'} (with history)` : '';
+        if (!confirm(`Delete workspace "${ws.name}"${what}? The folder ${ws.path} and its branches stay on disk; the app's worktrees are removed.`)) return;
+        await st().deleteWorkspace(ws.id);
+      },
+    },
+  ];
+}
+
+/** An item in the Activity feed. */
+export function activityMenu(item: ActivityItem): MenuSpec {
+  const a = useActivity.getState();
+  return [
+    { label: 'Open', onSelect: () => openActivityItem(item) },
+    item.read
+      ? { label: 'Mark as unread', onSelect: () => a.markUnread([item.id]) }
+      : { label: 'Mark as read', onSelect: () => a.markRead([item.id]) },
+  ];
+}

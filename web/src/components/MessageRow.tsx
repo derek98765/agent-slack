@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
@@ -9,6 +9,8 @@ import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import ToolCallGroup from './ToolCallRow.tsx';
+import { MoreButton, openMenuAt, type MenuSpec } from '../menu.tsx';
+import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
 
 /** Images an agent made or mentioned: a file that cannot be served (deleted, out of reach) simply does not show. */
 function AgentImages({ paths, conversationId }: { paths: string[]; conversationId: string }) {
@@ -116,6 +118,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
   const cwd = useStore((s) => (s.activeId ? s.targets[s.activeId]?.cwd ?? null : null));
+  const conversations = useStore((s) => s.conversations);
+  const wrap = useRef<HTMLDivElement>(null);
   const mine = group.sender === 'user';
   const name = mine ? profile.displayName : agent?.name ?? 'Agent';
   const cost = item.costUsd != null ? <span className="msg-time">${item.costUsd.toFixed(3)}</span> : null;
@@ -126,9 +130,32 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
       : messageParts(item.blocks, item.liveText);
   if (!parts.length) return null;
+  const isLive = item.liveText !== undefined;
+  const shownText = attached ? attached.text : item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n\n');
+  const msgItems = (selection: string): MenuSpec =>
+    isLive || !activeId ? [] : messageMenu({ id: item.id, conversationId: activeId, text: shownText, sender: group.sender }, mine ? undefined : agent, selection);
+  const members = conversations.find((c) => c.id === activeId)?.members ?? [];
+
+  /** Right-click: a link, an image, a code block or an @mention gets its own menu; anything else the message's. */
+  const onContextMenu = (e: React.MouseEvent) => {
+    const t = e.target as HTMLElement;
+    const selection = selectionIn(wrap.current);
+    const link = t.closest('a[href]') as HTMLAnchorElement | null;
+    const img = t.closest('img') as HTMLImageElement | null;
+    const pre = t.closest('pre');
+    const strong = t.closest('strong');
+    const mentioned = strong?.textContent?.startsWith('@') ? members.find((m) => `@${m.name}` === strong.textContent) : undefined;
+    if (img) return openMenuAt(e, imageMenu(img.currentSrc || img.src, imageName(img.currentSrc || img.src)));
+    if (selection) return openMenuAt(e, msgItems(selection));
+    if (link) return openMenuAt(e, [...linkMenu(link.getAttribute('href') ?? link.href), 'sep', ...msgItems('')]);
+    if (pre) return openMenuAt(e, [...codeMenu(pre.innerText), 'sep', ...msgItems('')]);
+    if (mentioned) return openMenuAt(e, agentMenu(mentioned));
+    openMenuAt(e, msgItems(''));
+  };
 
   return (
-    <div id={`msg-${item.id}`} className={highlighted ? 'highlight' : ''}>
+    <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap ${highlighted ? 'highlight' : ''}`} onContextMenu={onContextMenu}>
+      {!isLive && <MoreButton items={() => msgItems(selectionIn(wrap.current))} label="Message actions" />}
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
@@ -136,13 +163,13 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
-                ? <button className="self-start" onClick={() => openAgent(agent.id)} title={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
+                ? <button className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} title={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
                 : <AgentAvatar agent={agent} />)
               : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
             <div className="msg-body">
               {head && (
                 <div className="font-black leading-tight mb-0.5">
-                  {!mine && agent ? <button className="agent-link font-black" onClick={() => openAgent(agent.id)}>{name}</button> : name}
+                  {!mine && agent ? <button className="agent-link font-black" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))}>{name}</button> : name}
                   <span className="msg-time">{formatTime(item.createdAt)}</span>
                   {last && cost}
                 </div>
