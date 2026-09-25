@@ -28,14 +28,24 @@ const post = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const noBody = async (r: Response) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); };
 
+/** A save refused because the file changed since it was loaded (an agent wrote to it); `text` is what is there now. */
+export class ChangedError extends Error {
+  constructor(readonly text: string) { super('changed since you opened it'); }
+}
+const saved = async (r: Response) => {
+  if (r.status === 409) { const b = await r.json().catch(() => ({})); if (b.error === 'changed') throw new ChangedError(b.text ?? ''); }
+  return json<{ text: string; status: MemoryStatus }>(r);
+};
+
 /** An index plus topic files: an agent's memory (`/api/agents/<id>/memory`) or a workspace's team memory (`/api/workspaces/<id>/team`). */
 export function memoryApi(base: string) {
   const topic = (name: string) => `${base}/topics/${encodeURIComponent(name)}`;
   return {
     get: () => fetch(base).then((r) => json<{ text: string; status: MemoryStatus }>(r)),
-    put: (text: string) => post(base, 'PUT', { text }).then((r) => json<{ text: string; status: MemoryStatus }>(r)),
+    /** With `loaded` (the text as it was loaded) the save is refused with ChangedError when the file changed since. */
+    put: (text: string, loaded?: string) => post(base, 'PUT', { text, base: loaded }).then(saved),
     topic: (name: string) => fetch(topic(name)).then((r) => json<{ text: string }>(r)),
-    putTopic: (name: string, text: string) => post(topic(name), 'PUT', { text }).then((r) => json<{ text: string; status: MemoryStatus }>(r)),
+    putTopic: (name: string, text: string, loaded?: string) => post(topic(name), 'PUT', { text, base: loaded }).then(saved),
     deleteTopic: (name: string) => post(topic(name), 'DELETE').then((r) => json<{ status: MemoryStatus }>(r)),
   };
 }

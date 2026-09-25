@@ -76,7 +76,7 @@ export default function ProfileModal() {
                     const value = `tpl:${t.id}`;
                     return (
                       <button key={t.id} type="button" role="radio" aria-checked={avatar === value} title={t.id === 'initials' ? 'Your initial' : t.id}
-                        className={`avatar-choice ${avatar === value ? 'picked' : ''}`} onClick={() => setAvatar(value)}>
+                        aria-label={t.id === 'initials' ? 'Your initial' : t.id} className={`avatar-choice ${avatar === value ? 'picked' : ''}`} onClick={() => setAvatar(value)}>
                         <AvatarFace avatar={value} name={trimmed || profile.displayName} size={40} />
                       </button>
                     );

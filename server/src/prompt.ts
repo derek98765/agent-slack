@@ -17,7 +17,7 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
     `# Style`,
     agent.language?.trim() ? `- Language: reply in ${agent.language.trim()}.` : `- Language: reply in the language the user writes in.`,
     `- Length: ${LENGTH[agent.replyLength]}`,
-    ...(tone ? [`- Tone: ${preset ? preset.prompt : tone}.`] : []),
+    ...(tone ? [`- Tone: ${preset ? preset.prompt : tone.replace(/\n/g, '\n  ')}.`] : []),
     `This style applies to your conversational replies. When you are asked to answer in a fixed format (for example`,
     `"@Name: task" assignment lines), keep that format exactly. The keywords SAY:, ASK:, THEN and DONE stay in English;`,
     `the text after SAY: or ASK: follows this style. Code, commands, file contents and commit messages follow the project's conventions.`,

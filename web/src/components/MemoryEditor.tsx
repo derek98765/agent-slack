@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MemoryStatus } from 'shared';
-import { memoryApi } from '../api.ts';
+import { ChangedError, memoryApi } from '../api.ts';
 import { useSaver } from '../saveGroup.tsx';
 
 interface Props {
@@ -40,12 +40,24 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
     if (!active || text === null) return;
     mem.get().then((m) => {
       setStatus(m.status);
-      setText((cur) => (cur === saved ? m.text : cur));
-      setSaved(m.text);
+      // Unsaved edits stay, and so does the text they were based on: saving them then asks before overwriting.
+      if (text === saved) { setText(m.text); setSaved(m.text); }
     }).catch(() => { /* keep what is shown */ });
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const persist = async () => { if (text === null) return; const r = await mem.put(text); setSaved(text); setStatus(r.status); };
+  /** Saves unless the file changed since it was loaded (the agent wrote to it); then asks before overwriting,
+   *  or shows what is there now. */
+  const persist = async () => {
+    if (text === null) return;
+    try {
+      const r = await mem.put(text, saved); setSaved(text); setStatus(r.status);
+    } catch (e) {
+      if (!(e instanceof ChangedError)) throw e;
+      if (confirm(`${indexName} changed since you opened it (the agent may have written to it). Overwrite it with your version?`)) {
+        const r = await mem.put(text); setSaved(text); setStatus(r.status);
+      } else { setText(e.text); setSaved(e.text); }
+    }
+  };
   const grouped = useSaver(`memory:${base}`, { dirty: text !== null && text !== saved, save: persist });
   const topicDirty = open !== null && topicText !== topicSaved;
 
@@ -60,7 +72,14 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
   };
   const saveTopic = async () => {
     if (open === null) return;
-    try { const r = await mem.putTopic(open, topicText); setTopicSaved(topicText); setStatus(r.status); flash('Saved'); } catch (e) { fail(e); }
+    try {
+      const r = await mem.putTopic(open, topicText, topicSaved); setTopicSaved(topicText); setStatus(r.status); flash('Saved');
+    } catch (e) {
+      if (!(e instanceof ChangedError)) { fail(e); return; }
+      if (confirm(`${open} changed since you opened it (the agent may have written to it). Overwrite it with your version?`)) {
+        try { const r = await mem.putTopic(open, topicText); setTopicSaved(topicText); setStatus(r.status); flash('Saved'); } catch (e2) { fail(e2); }
+      } else { setTopicText(e.text); setTopicSaved(e.text); }
+    }
   };
   const removeTopic = async () => {
     if (open === null || !confirm(`Delete ${open}? Remove its line from ${indexName} too.`)) return;
@@ -85,7 +104,13 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
     try { await onTidy(); flash('Asked. The reply shows in the direct chat.'); } catch (e) { fail(e); } finally { setTidying(false); }
   };
 
-  if (text === null || !status) return <div className="text-sm" style={{ color: 'var(--ink-muted)' }}>{error ?? 'Loading memory…'}</div>;
+  if (text === null || !status) {
+    return (
+      <div className="text-sm flex items-center gap-2" style={{ color: 'var(--ink-muted)' }}>
+        {error ? <>Couldn't load memory: {error} <button className="btn small" onClick={() => { setError(null); void reload(); }}>Retry</button></> : 'Loading memory…'}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2">

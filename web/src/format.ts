@@ -90,7 +90,8 @@ export interface MessageGroup { key: string; sender: Sender; agentId: string | n
 const FIVE_MIN = 5 * 60 * 1000;
 
 export function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 /** Slack-style grouping: consecutive messages from one sender within 5 minutes share one avatar/name header.
@@ -108,9 +109,10 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
   }
   for (const live of Array.isArray(lives) ? lives : [lives]) {
     if (!messageParts(live.blocks, live.liveText).length) continue;
-    const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: new Date().toISOString(), costUsd: null, liveText: live.liveText };
+    const now = new Date();
+    const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: now.toISOString(), costUsd: null, liveText: live.liveText };
     const last = groups.at(-1);
-    if (last && last.sender === 'agent' && last.agentId === live.agentId) last.items.push(item);
+    if (last && last.sender === 'agent' && last.agentId === live.agentId && now.getTime() - Date.parse(last.items.at(-1)!.createdAt) < FIVE_MIN) last.items.push(item);
     else groups.push({ key: `live:${live.turnId}`, sender: 'agent', agentId: live.agentId, items: [item] });
   }
   return groups;

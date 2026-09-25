@@ -11,7 +11,7 @@ import { agentMenu, channelMenu } from '../menus.ts';
 function Section({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
     <>
-      <button className="sb-section" onClick={onToggle}>
+      <button className="sb-section" onClick={onToggle} aria-expanded={open}>
         <span className="w-3 inline-flex"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span>{title}</span>
       </button>
@@ -57,7 +57,7 @@ export default function Sidebar() {
     <aside className="flex flex-col min-h-0 min-w-0" style={{ background: "var(--sb-grad)", color: "var(--sb-text)" }}>
       <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
         <WorkspaceSwitcher />
-        <button onClick={() => openPanel({ kind: 'new' })} title="New agent" className="w-8 h-8 rounded-full bg-white text-[var(--sb-bg)] grid place-items-center font-bold shrink-0"><Icon name="edit" size={15} /></button>
+        <button onClick={() => openPanel({ kind: 'new' })} title="New agent" aria-label="New agent" className="w-8 h-8 rounded-full bg-white text-[var(--sb-bg)] grid place-items-center font-bold shrink-0"><Icon name="edit" size={15} /></button>
       </div>
       <nav className="flex-1 overflow-y-auto py-2">
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}>

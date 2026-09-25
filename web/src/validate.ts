@@ -3,6 +3,6 @@ export function parseBudget(raw: string): { value: number | null } | { error: st
   const s = raw.trim();
   if (s === '') return { value: null };
   const n = Number(s);
-  if (!Number.isFinite(n) || n < 0) return { error: 'Max budget must be a number of dollars, e.g. 2.5 (leave blank for no limit)' };
+  if (!Number.isFinite(n) || n <= 0) return { error: 'Max budget must be a number of dollars above 0, e.g. 2.5 (leave blank for no limit)' };
   return { value: n };
 }

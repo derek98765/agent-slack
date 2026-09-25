@@ -5,6 +5,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path';
 import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type ConversationUsage, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
+import { MAX_LANGUAGE, MAX_TONE, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder, revealFolder } from './fs.ts';
@@ -48,14 +49,12 @@ type AgentBody = {
   engine?: unknown; sandbox?: unknown; networkAccess?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
-const MAX_LANGUAGE = 60;
-const MAX_TONE = 300;
 
-/** Blank = null; otherwise trimmed text up to `max` characters. */
-function optText(v: unknown, key: string, max: number): { error: string } | { value: string | null } {
+/** Blank = null; otherwise trimmed text up to `max` characters. `multiline` keeps line breaks (a custom tone). */
+function optText(v: unknown, key: string, max: number, multiline = false): { error: string } | { value: string | null } {
   if (v === null) return { value: null };
   if (typeof v !== 'string') return { error: `${key} must be a string or null` };
-  const t = v.replace(/\s+/g, ' ').trim();
+  const t = multiline ? tidyLines(v) : v.replace(/\s+/g, ' ').trim();
   if (t.length > max) return { error: `${key} must be at most ${max} characters` };
   return { value: t || null };
 }
@@ -79,18 +78,27 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     patch.avatar = v; // '' = the colored placeholder
   }
   if (b.language !== undefined) { const r = optText(b.language, 'language', MAX_LANGUAGE); if ('error' in r) return r; patch.language = r.value; }
-  if (b.tone !== undefined) { const r = optText(b.tone, 'tone', MAX_TONE); if ('error' in r) return r; patch.tone = r.value; }
+  if (b.tone !== undefined) { const r = optText(b.tone, 'tone', MAX_TONE, true); if ('error' in r) return r; patch.tone = r.value; }
   if (b.replyLength !== undefined) {
     if (!REPLY_LENGTHS.includes(b.replyLength as ReplyLength)) return { error: `replyLength must be one of ${REPLY_LENGTHS.join(', ')}` };
     patch.replyLength = b.replyLength;
   }
-  if (b.description !== undefined) patch.description = String(b.description).replace(/\s+/g, ' ').trim();
-  if (b.persona !== undefined) patch.persona = String(b.persona);
-  if (b.model !== undefined) patch.model = b.model ? String(b.model) : null;
+  if (b.description !== undefined) {
+    if (typeof b.description !== 'string') return { error: 'description must be a string' };
+    patch.description = b.description.replace(/\s+/g, ' ').trim();
+  }
+  if (b.persona !== undefined) {
+    if (typeof b.persona !== 'string') return { error: 'persona must be a string' };
+    patch.persona = b.persona;
+  }
+  if (b.model !== undefined) {
+    if (b.model !== null && typeof b.model !== 'string') return { error: 'model must be a string or null' };
+    patch.model = b.model || null;
+  }
   if (b.askPatterns !== undefined) { const l = strList(b.askPatterns); if (!l) return { error: 'askPatterns must be a string array' }; patch.askPatterns = l; }
   if (b.disallowedTools !== undefined) { const l = strList(b.disallowedTools); if (!l) return { error: 'disallowedTools must be a string array' }; patch.disallowedTools = l; }
   if (b.maxBudgetUsd !== undefined) {
-    if (b.maxBudgetUsd !== null && (typeof b.maxBudgetUsd !== 'number' || b.maxBudgetUsd < 0)) return { error: 'maxBudgetUsd must be a non-negative number or null' };
+    if (b.maxBudgetUsd !== null && (typeof b.maxBudgetUsd !== 'number' || !(b.maxBudgetUsd > 0))) return { error: 'maxBudgetUsd must be a positive number or null' };
     patch.maxBudgetUsd = b.maxBudgetUsd;
   }
   if (b.engine !== undefined) {
@@ -314,8 +322,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     app.put(base, async (c) => {
       const p = placeFor(c.req.param('id')!);
       if (!p) return c.json({ error: 'not found' }, 404);
-      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; base?: unknown };
       if (typeof body.text !== 'string') return c.json({ error: 'text must be a string' }, 400);
+      // `base` is the text the editor loaded: if the file changed since (the agent wrote to it), refuse instead of overwriting.
+      const current = readIndex(p);
+      if (typeof body.base === 'string' && body.base !== current) return c.json({ error: 'changed', text: current }, 409);
       writeIndex(p, body.text);
       return c.json({ text: body.text, status: memoryStatus(p) });
     });
@@ -328,9 +339,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     app.put(`${base}/topics/:name`, async (c) => {
       const p = placeFor(c.req.param('id')!);
       if (!p) return c.json({ error: 'not found' }, 404);
-      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; base?: unknown };
       if (typeof body.text !== 'string') return c.json({ error: 'text must be a string' }, 400);
       if (!isTopicName(c.req.param('name'))) return c.json({ error: 'topic names are letters, digits, - _ . and end in .md' }, 400);
+      const current = readTopic(p, c.req.param('name')) ?? '';
+      if (typeof body.base === 'string' && body.base !== current) return c.json({ error: 'changed', text: current }, 409);
       writeTopic(p, c.req.param('name'), body.text);
       return c.json({ text: body.text, status: memoryStatus(p) });
     });

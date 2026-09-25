@@ -18,14 +18,20 @@ describe('groupMessages', () => {
   });
   it('appends the live turn to a trailing group from the same agent, else as its own group', () => {
     const live = { turnId: 't', conversationId: 'c', agentId: 'A', blocks: [], liveText: 'Done.\n\nNext\n' };
-    expect(groupMessages([m('a1', 'agent', 'A', 0)], live).at(-1)?.items.map((i) => i.id)).toEqual(['a1', 'live:t']);
+    const recent = { ...m('a1', 'agent', 'A', 0), createdAt: new Date(Date.now() - 60_000).toISOString() };
+    expect(groupMessages([recent], live).at(-1)?.items.map((i) => i.id)).toEqual(['a1', 'live:t']);
     expect(groupMessages([m('u1', 'user', null, 0)], live).map((g) => g.items.length)).toEqual([1, 1]);
+    // More than 5 minutes after the agent's last message: a new group, as for stored messages.
+    expect(groupMessages([m('a1', 'agent', 'A', 0)], live).map((g) => g.items.length)).toEqual([1, 1]);
   });
 });
 
 describe('formatTime', () => {
   it('formats as h:mm AM/PM in local time', () => {
     expect(formatTime(new Date(2026, 0, 1, 13, 5).toISOString())).toBe('1:05 PM');
+  });
+  it('is blank for an invalid date', () => {
+    expect(formatTime('not a date')).toBe('');
   });
 });
 

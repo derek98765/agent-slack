@@ -282,6 +282,26 @@ describe('REST', () => {
     expect((await call('PUT', `/api/agents/${agent.id}/memory`, { text: 5 })).status).toBe(400);
   });
 
+  it('refuses a memory save whose loaded text is out of date (the agent wrote meanwhile)', async () => {
+    const { call, agent } = setup();
+    await call('PUT', `/api/agents/${agent.id}/memory`, { text: 'agent note' });
+    const stale = await call('PUT', `/api/agents/${agent.id}/memory`, { text: 'mine', base: '' });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ error: 'changed', text: 'agent note' });
+    expect((await call('PUT', `/api/agents/${agent.id}/memory`, { text: 'mine', base: 'agent note' })).status).toBe(200);
+    await call('PUT', `/api/agents/${agent.id}/memory/topics/a.md`, { text: 'x' });
+    expect((await call('PUT', `/api/agents/${agent.id}/memory/topics/a.md`, { text: 'y', base: 'old' })).status).toBe(409);
+    expect((await call('PUT', `/api/agents/${agent.id}/memory/topics/a.md`, { text: 'y', base: 'x' })).status).toBe(200);
+  });
+
+  it('validates agent fields: a positive budget, strings only, a multi-line tone kept', async () => {
+    const { call } = setup();
+    expect((await call('POST', '/api/agents', { name: 'Z', maxBudgetUsd: 0 })).status).toBe(400);
+    expect((await call('POST', '/api/agents', { name: 'Z', description: { a: 1 } })).status).toBe(400);
+    const r = await call('POST', '/api/agents', { name: 'Z', tone: '  Dry.\n\n\n\nNo   exclamation marks. ' });
+    expect((await r.json()).agent.tone).toBe('Dry.\n\nNo exclamation marks.');
+  });
+
   it('clears history: deletes messages, resets sessions, emits conversation.cleared, refuses while busy', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
