@@ -41,7 +41,7 @@ Assumptions (say if any is wrong):
 - [ ] **Queued work strip** above the composer: "Running: Builder · Next: Reviewer, then Tester". Stop also shows while work is only queued.
 - [ ] **Running cost** in the channel/DM header (total so far, next to the cost cap when one is set).
 - [ ] **Channel members after creation.** Add or remove agents in Details. An agent with a running turn can't be removed until it finishes; removing the orchestrator asks for a new one or turns orchestration off.
-- [ ] **Multi-tab freshness.** `conversations.changed` / `agents.changed` WebSocket events, so member changes, limits and avatars show in every open tab.
+- [ ] **Multi-tab freshness.** `conversations.changed` / `agents.changed` / `workspaces.changed` WebSocket events, so member changes, limits, avatars and the selected workspace show in every open tab.
 
 ### Stage 17: context and cost
 
