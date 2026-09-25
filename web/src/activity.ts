@@ -52,5 +52,6 @@ export function headline(item: ActivityItem, who: string, where: string | null):
     case 'approval': return `${who} is waiting for an approval${at}`;
     case 'task_assigned': return 'A task was assigned to you';
     case 'task_review': return 'A task moved to Review';
+    case 'task_ready': return 'A task is ready for review';
   }
 }

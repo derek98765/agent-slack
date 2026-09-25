@@ -24,6 +24,26 @@ function AgentImages({ paths, conversationId }: { paths: string[]; conversationI
   );
 }
 
+/** A brief the app posted when a task card moved: its first line as a card, the rest (what the PM read) behind a toggle. */
+function TaskBrief({ text, memberNames }: { text: string; memberNames: string[] }) {
+  const [open, setOpen] = useState(false);
+  const conv = useStore((s) => s.conversations.find((c) => c.id === s.activeId));
+  const openTask = useStore((s) => s.openTask);
+  const [first, ...rest] = text.split('\n');
+  const m = /^Moved to ([^:]+): (.*)$/.exec(first);
+  return (
+    <div className="task-brief">
+      <div className="flex items-center gap-2 flex-wrap text-[15px]">
+        <span className="chip">{m ? `Moved to ${m[1]}` : 'Task'}</span>
+        <span className="font-black min-w-0">{m ? m[2] : first}</span>
+        {conv?.taskId && conv.workspaceId && <button className="task-link text-[14px]" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)}>Open task</button>}
+        {rest.join('').trim() && <button className="text-[13px] ml-auto hover:underline" style={{ color: 'var(--ink-muted)' }} onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</button>}
+      </div>
+      {open && <div className="mt-2 text-[14px]"><Markdown text={rest.join('\n').trim()} memberNames={memberNames} /></div>}
+    </div>
+  );
+}
+
 /** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
 export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
   return (
@@ -94,7 +114,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {i === 0 && item.kind === 'ask' && <div><span className="ask-tag">Question for you</span></div>}
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
-                : <PartView part={part} memberNames={memberNames} />}
+                : item.kind === 'task'
+                  ? <TaskBrief text={item.text} memberNames={memberNames} />
+                  : <PartView part={part} memberNames={memberNames} />}
               {last && attached && attached.images.length > 0 && (
                 <div className="msg-images">
                   {attached.images.map((p) => {

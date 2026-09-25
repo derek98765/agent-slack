@@ -3,6 +3,7 @@ import { api } from '../api.ts';
 import { useSaveGroup } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
+import ChangesPanel from './ChangesPanel.tsx';
 import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
@@ -12,9 +13,12 @@ import Icon from './Icon.tsx';
 /** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
  *  members and limits. Every section's edits are saved together by the one "Save changes" button. */
 export default function DetailsModal() {
-  const { details, closeDetails, openDetails, conversations, refresh, clearHistory, deleteChannel, select, activeId, openAgent } = useStore();
+  const { details, closeDetails, openDetails, conversations, refresh, clearHistory, deleteChannel, select, activeId, openAgent, workspaces } = useStore();
   const conv = conversations.find((c) => c.id === details.conversationId);
   const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
+  // A channel in a git workspace works on a branch: its changes can be reviewed and merged here.
+  const onBranch = conv?.kind === 'group' && !!workspaces.find((w) => w.id === conv.workspaceId)?.isGit;
+  const tab = details.tab === 'memory' && !agent ? 'about' : details.tab === 'changes' && !onBranch ? 'about' : details.tab;
   const { Provider, dirty, saveAll } = useSaveGroup();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -64,16 +68,17 @@ export default function DetailsModal() {
           {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
           <button onClick={close} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
-        {agent && (
+        {(agent || onBranch) && (
           <div className="px-5 flex shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
-            <button className={`tab ${details.tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
-            <button className={`tab ${details.tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory</button>
+            <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
+            {agent && <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory</button>}
+            {onBranch && <button className={`tab ${tab === 'changes' ? 'active' : ''}`} onClick={() => openDetails('changes', conv.id)}>Changes</button>}
           </div>
         )}
         <Provider>
-          <div className="flex-1 overflow-y-auto min-h-0" style={agent ? undefined : { borderTop: '1px solid var(--line)' }}>
-            {/* Both tabs stay mounted so switching tabs never drops unsaved edits. */}
-            <div hidden={details.tab !== 'about' && !!agent}>
+          <div className="flex-1 overflow-y-auto min-h-0" style={agent || onBranch ? undefined : { borderTop: '1px solid var(--line)' }}>
+            {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}
+            <div hidden={tab !== 'about'}>
               {agent ? (
                 <div className="p-5"><AgentForm key={agent.id} agent={agent} /></div>
               ) : conv.kind === 'direct' ? (
@@ -113,8 +118,9 @@ export default function DetailsModal() {
               )}
             </div>
             {agent && (
-              <div className="p-5" hidden={details.tab !== 'memory'}><MemoryEditor key={agent.id} agentId={agent.id} /></div>
+              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} agentId={agent.id} /></div>
             )}
+            {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>
         </Provider>
         <div className="flex items-center gap-2 px-5 py-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>

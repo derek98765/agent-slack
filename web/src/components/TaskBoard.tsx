@@ -2,7 +2,7 @@ import { useState, type DragEvent } from 'react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
 import { useStore } from '../store.ts';
 import { columnOf, useTasks } from '../tasks.ts';
-import { AssigneeFace, assigneeName, PriorityBadge } from './TaskBits.tsx';
+import { AssigneeFace, assigneeName, ChannelLink, formatCost, PriorityBadge, StartError, TaskWork } from './TaskBits.tsx';
 
 type Drop = { status: TaskStatus; index: number };
 
@@ -83,6 +83,15 @@ function Card({ task, active, dragging, assigneeLabel, onOpen, onDragStart, onDr
         {task.branch && <span className="branch-chip" title={task.branch}>{task.branch}</span>}
         <span className="ml-auto shrink-0" title={assigneeLabel}><AssigneeFace assignee={task.assignee} agents={agents} /></span>
       </div>
+      {(task.channel || task.prUrl) && (
+        <div className="flex items-center gap-1.5 mt-2 min-w-0 text-[13px]">
+          {task.conversationId && <ChannelLink conversationId={task.conversationId} className="truncate min-w-0" />}
+          {task.prUrl && <a className="task-link shrink-0" href={task.prUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PR</a>}
+          {task.channel && task.channel.costUsd > 0 && <span className="shrink-0" style={{ color: 'var(--ink-muted)' }} title="Spent in the task channel">{formatCost(task.channel.costUsd)}</span>}
+          <span className="ml-auto shrink-0"><TaskWork task={task} agents={agents} size={18} /></span>
+        </div>
+      )}
+      <StartError task={task} compact />
     </article>
   );
 }
