@@ -13,6 +13,8 @@ interface Props {
   intro: string;
   /** Offered when the memory is over its caps (agents only). */
   onTidy?: () => Promise<void>;
+  /** False while the editor sits in a hidden tab; showing it again picks up changes made meanwhile (unsaved edits stay). */
+  active?: boolean;
 }
 
 const kb = (n: number) => (n < 1000 ? `${n} chars` : `${(n / 1000).toFixed(1)}k`);
@@ -20,7 +22,7 @@ const NEW_TOPIC = /^[\w][\w.-]{0,77}$/;
 
 /** An index plus topic files. The index saves with the surrounding save group (or its own button); a topic file saves
  *  on its own. Over the caps it says so and offers Tidy memory. */
-export default function MemoryEditor({ base, indexName, folder, intro, onTidy }: Props) {
+export default function MemoryEditor({ base, indexName, folder, intro, onTidy, active = true }: Props) {
   const mem = useMemo(() => memoryApi(base), [base]);
   const [status, setStatus] = useState<MemoryStatus | null>(null);
   const [text, setText] = useState<string | null>(null);
@@ -34,6 +36,14 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy }:
 
   const reload = () => mem.get().then((m) => { setText(m.text); setSaved(m.text); setStatus(m.status); }).catch((e) => setError(String(e)));
   useEffect(() => { void reload(); }, [mem]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!active || text === null) return;
+    mem.get().then((m) => {
+      setStatus(m.status);
+      setText((cur) => (cur === saved ? m.text : cur));
+      setSaved(m.text);
+    }).catch(() => { /* keep what is shown */ });
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const persist = async () => { if (text === null) return; const r = await mem.put(text); setSaved(text); setStatus(r.status); };
   const grouped = useSaver(`memory:${base}`, { dirty: text !== null && text !== saved, save: persist });
