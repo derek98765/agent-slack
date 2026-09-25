@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -12,7 +12,10 @@ export interface AgentBody {
   engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean;
 }
 export type Decision = 'allow' | 'always' | 'deny';
-export interface LimitsBody { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null }
+export interface LimitsBody {
+  maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
+  mode?: ConversationMode; discussRounds?: number;
+}
 export interface WorkspaceList { workspaces: WorkspaceInfo[]; selectedId: string | null; legacyWorktrees: string[] }
 export interface DirListing {
   path: string; parent: string | null; exists: boolean; isGit: boolean; branch: string | null; defaultBranch: string | null;
@@ -55,7 +58,7 @@ export const api = {
   agents: () => fetch('/api/agents').then((r) => json<Agent[]>(r)),
   /** Size and existence of files agents made, for the file cards. */
   fileInfos: (conversationId: string, paths: string[]) => post(`/api/conversations/${conversationId}/files`, 'POST', { paths }).then((r) => json<AgentFileInfo[]>(r)),
-  createConversation: (b: { title: string; memberIds: string[]; orchestratorId: string | null; workspaceId: string; branch: string | null }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
+  createConversation: (b: { title: string; memberIds: string[]; orchestratorId: string | null; workspaceId: string; branch: string | null; mode: ConversationMode }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
   updateConversation: (id: string, b: LimitsBody) => post(`/api/conversations/${id}`, 'PUT', b).then((r) => json<ConversationWithMembers>(r)),
   deleteConversation: (id: string) => post(`/api/conversations/${id}`, 'DELETE').then(noBody),
   stop: (id: string) => post(`/api/conversations/${id}/stop`, 'POST').then(noBody),

@@ -184,7 +184,7 @@ From stage 7
 - [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.
 
 From stage 8
-- [ ] Agents in the same wave don't see each other's replies until their next turn; only a THEN step (or a later mention) gives an agent another agent's result.
+- [ ] Agents in the same wave don't see each other's replies until their next turn; only a THEN step (or a later mention) gives an agent another agent's result. (Discuss mode, stage 23, runs speakers one at a time.)
 - [ ] Two agents writing to the same working directory at once can clash on files; worktree isolation avoids it but is not enforced.
 - [ ] Message order in the transcript is completion order, so the reply of the agent listed second can land first.
 - [ ] `whenIdle` polls the queue head; fine for tests, not a real event.
@@ -281,20 +281,20 @@ From stage 22
 - [ ] The × buttons are only in the strip and the agent menu; the thinking/typing rows under the last message have none.
 - [ ] A PM that assigns a stopped agent anyway gets no feedback: the assignment is silently skipped for the round.
 
-### Stage 23: Work and Discuss modes for channels
+### Stage 23: Work and Discuss modes for channels (done)
 
 Today a channel only hands out work. Agents answer at the same time, none sees the others' replies first, and nothing tells them to respond to each other. So an open question gets a panel of separate answers, not a discussion. This stage gives each channel one of two modes that the user can switch between.
 
-- [ ] **Two named modes.** **Work** is how channels behave today and stays the default: the PM assigns tasks, agents run together or in THEN steps, and @mentions in replies chain. **Discuss** is new: agents take turns talking about the topic.
-- [ ] **Switching.** A Work / Discuss toggle in the channel header, the same setting in Details, and a choice in the new-channel form. The switch applies from the next message; anything already running finishes in the old mode. A system note says "Switched to Discuss mode."
-- [ ] **Who speaks in Discuss.** A message with @mentions: only those agents take part, in the order they were mentioned. A message without: every member except the PM, in member order. No PM and no mentions: all members still take part, since the user clearly wants a discussion.
-- [ ] **One at a time.** Speakers go strictly one after another, so each one reads everything said before its turn, including the replies just before it. The queue strip shows the order ("Speaking: Designer · Next: Builder, Reviewer").
-- [ ] **Rounds.** Everyone speaks once per round. The default is 2 rounds, set per channel in Details (1–5). This replaces the agent-to-agent turn cap in Discuss mode. The cost cap still applies.
-- [ ] **How agents talk.** In Discuss mode each turn's prompt says: this is a discussion; respond to what the others said, agree or push back with reasons, add something new, don't repeat points already made, keep it short. An agent with nothing to add replies `PASS`, which is not shown in the chat. If a whole round passes, the discussion ends early.
-- [ ] **@mentions don't reorder.** In Discuss mode a reply that @mentions another agent addresses it but starts no extra turn; the speaking order stays as planned.
-- [ ] **PM wrap-up.** If the channel has a PM, it gets one turn after the last round to sum up: where the agents agree, where they differ, and a recommendation or a question for the user (`SAY:` / `ASK:`). The PM doesn't speak during the rounds.
-- [ ] **You can join in.** A message from you mid-discussion doesn't stop it: agents who haven't spoken yet read it on their turn. Stop and per-agent stop work as today; a stopped speaker is skipped for the rest of the discussion.
-- [ ] **Server.** A `mode` column on conversations (`work` | `discuss`, default `work`) and a `discuss_rounds` column; the route to change them; the orchestrator plans one wave per speaker for a Discuss message; `PASS` dropped like a quiet `DONE`. Tests for: speaker order, each speaker sees the previous reply, mentions pick the speakers, a round of all PASS ends early, no chaining from mentions, PM wrap-up runs once, the mode switch applies to the next message only.
+- [x] **Two named modes.** **Work** is how channels behave today and stays the default: the PM assigns tasks, agents run together or in THEN steps, and @mentions in replies chain. **Discuss** is new: agents take turns talking about the topic.
+- [x] **Switching.** A Work / Discuss toggle in the channel header, the same setting in Details, and a choice in the new-channel form. The switch applies from the next message; anything already running finishes in the old mode. A system note says "Switched to Discuss mode."
+- [x] **Who speaks in Discuss.** A message with @mentions: only those agents take part, in the order they were mentioned. A message without: every member except the PM, in member order. No PM and no mentions: all members still take part, since the user clearly wants a discussion.
+- [x] **One at a time.** Speakers go strictly one after another, so each one reads everything said before its turn, including the replies just before it. The queue strip shows the order ("Speaking: Designer · Next: Builder, Reviewer").
+- [x] **Rounds.** Everyone speaks once per round. The default is 2 rounds, set per channel in Details (1–5). This replaces the agent-to-agent turn cap in Discuss mode. The cost cap still applies.
+- [x] **How agents talk.** In Discuss mode each turn's prompt says: this is a discussion; respond to what the others said, agree or push back with reasons, add something new, don't repeat points already made, keep it short. An agent with nothing to add replies `PASS`, which is not shown in the chat. If a whole round passes, the discussion ends early.
+- [x] **@mentions don't reorder.** In Discuss mode a reply that @mentions another agent addresses it but starts no extra turn; the speaking order stays as planned.
+- [x] **PM wrap-up.** If the channel has a PM, it gets one turn after the last round to sum up: where the agents agree, where they differ, and a recommendation or a question for the user (`SAY:` / `ASK:`). The PM doesn't speak during the rounds.
+- [x] **You can join in.** A message from you mid-discussion doesn't stop it: agents who haven't spoken yet read it on their turn. Stop and per-agent stop work as today; a stopped speaker is skipped for the rest of the discussion.
+- [x] **Server.** A `mode` column on conversations (`work` | `discuss`, default `work`) and a `discuss_rounds` column; the route to change them; the orchestrator plans one wave per speaker for a Discuss message; `PASS` dropped like a quiet `DONE`. Tests for: speaker order, each speaker sees the previous reply, mentions pick the speakers, a round of all PASS ends early, no chaining from mentions, PM wrap-up runs once, the mode switch applies to the next message only.
 
 Assumptions (say if any is wrong):
 - Task channels have both modes too, Work by default. The task brief is always handled in Work mode (it is the work itself); Discuss applies to your messages. If only the PM is in the task channel so far, the PM first picks who joins, then they discuss. A Discuss round doesn't move the task to Ready for review.
@@ -303,11 +303,19 @@ Assumptions (say if any is wrong):
 - The mode belongs to the channel, not to a single message. There is no one-off "discuss this" command.
 - In Work mode nothing changes, including the default turn cap of 4.
 
+From stage 23
+- [ ] A message sent mid-discussion that @mentions an agent not taking part doesn't add it; it is only read by the speakers still to come.
+- [ ] A speaker with nothing new to read since its last turn (everyone after it passed) gets no turn; it counts as a pass.
+- [ ] The queue strip shows one round at a time ("Next:" lists the rest of this round, not later rounds).
+- [ ] The strip says "Speaking" for anyone running while the channel is in Discuss mode, including a Work round still finishing after a switch.
+- [ ] In a task channel the PM's wrap-up SAY: also becomes the task card's latest report, like a Work round's.
+- [ ] Checked live with Haiku agents on a copy of the data (two rounds, real push-back, PM summary, about $0.13); not yet with the default models.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
 - [ ] Agent-to-agent messaging tools (an agent asking another a question mid-turn instead of via the transcript).
-- [ ] The PM running a discussion when agents disagree (today it can only report a disagreement with SAY:).
+- [ ] The PM running a discussion when agents disagree in a Work round (stage 23 added Discuss mode, which the user switches on; the PM can't start one itself).
 
 
 - [ ] Electron or Tauri wrapper.

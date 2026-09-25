@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Approval, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
+import type { Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -71,7 +71,7 @@ interface State {
   clearHistory: (id?: string) => Promise<void>;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
-  createChannel: (title: string, memberIds: string[], orchestratorId: string | null, branch: string | null) => Promise<void>;
+  createChannel: (title: string, memberIds: string[], orchestratorId: string | null, branch: string | null, mode: ConversationMode) => Promise<void>;
   // ---- workspaces
   workspaces: WorkspaceInfo[];
   selectedWorkspaceId: string | null;
@@ -370,10 +370,10 @@ export const useStore = create<State>((set, get) => ({
     return true;
   },
 
-  createChannel: async (title, memberIds, orchestratorId, branch) => {
+  createChannel: async (title, memberIds, orchestratorId, branch, mode) => {
     const workspaceId = get().selectedWorkspaceId;
     if (!workspaceId) throw new Error('Add a workspace first: channels belong to one.');
-    const conv = await api.createConversation({ title, memberIds, orchestratorId, workspaceId, branch });
+    const conv = await api.createConversation({ title, memberIds, orchestratorId, workspaceId, branch, mode });
     await get().refresh();
     await get().select(conv.id);
   },
@@ -498,9 +498,9 @@ export function visibleConversations(conversations: ConversationWithMembers[], w
   return conversations.filter((c) => c.kind === 'direct' || c.workspaceId === workspaceId);
 }
 
-/** In a channel with no orchestrator, a message that mentions nobody gets no reply; say so once. */
+/** In a Work-mode channel with no orchestrator, a message that mentions nobody gets no reply; say so once. */
 export function unansweredHint(conv: ConversationWithMembers | undefined, text: string): string | null {
-  if (!conv || conv.kind !== 'group' || conv.orchestratorId) return null;
+  if (!conv || conv.kind !== 'group' || conv.orchestratorId || conv.mode === 'discuss') return null;
   if (mentionsAnyone(text, conv.members.map((m) => [m.name, m.slug]).flat())) return null;
   return 'Nobody was mentioned and this channel has no orchestrator, so no one will reply. Mention an agent with @, or pick an orchestrator in Details.';
 }

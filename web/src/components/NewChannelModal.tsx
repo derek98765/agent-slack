@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { Agent } from 'shared';
+import type { Agent, ConversationMode } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { AgentAvatar, avatarText } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
@@ -16,6 +17,7 @@ export default function NewChannelModal() {
   const [branch, setBranch] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [orchestrator, setOrchestrator] = useState<string>('pm');
+  const [mode, setMode] = useState<ConversationMode>('work');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // The PM is ticked by default so it can be the orchestrator; untick it for a channel without one.
@@ -28,7 +30,7 @@ export default function NewChannelModal() {
   const ok = title.trim().length > 0 && picked.size >= 2;
   const submit = async () => {
     setSaving(true); setError(null);
-    try { await createChannel(title.trim(), [...picked], orchestratorId, branch.trim() || null); closePanel(); }
+    try { await createChannel(title.trim(), [...picked], orchestratorId, branch.trim() || null, mode); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
@@ -79,6 +81,11 @@ export default function NewChannelModal() {
             Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
           </span>
         </label>
+        <div>
+          <div className="text-[14px] font-black mb-1">Mode</div>
+          <ModeSwitch value={mode} onChange={setMode} />
+          <span className="block text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>{MODE_HINTS[mode]} You can switch at any time from the channel header.</span>
+        </div>
         {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
         <div className="flex gap-2 justify-end">
           <button className="btn" onClick={closePanel}>Cancel</button>

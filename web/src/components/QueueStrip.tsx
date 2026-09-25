@@ -2,7 +2,8 @@ import type { ConversationWithMembers } from 'shared';
 import { queueSummary } from '../format.ts';
 import { useStore, workingAgentIds } from '../store.ts';
 
-/** Above the composer: who is running and what waits after them, e.g. "Running: Builder · Next: Reviewer, then Tester".
+/** Above the composer: who is running and what waits after them, e.g. "Running: Builder · Next: Reviewer, then Tester"
+ *  ("Speaking: ..." in Discuss mode).
  *  In a DM it only shows when something is queued (the typing indicator already says who is running). */
 export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) {
   const liveTurns = useStore((s) => s.liveTurns);
@@ -14,7 +15,8 @@ export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) 
   const runningIds = workingAgentIds(liveTurns, conv.id);
   const summary = queueSummary(runningIds.map(nameOf), waves.map((w) => w.map(nameOf)));
   if (!summary || (conv.kind === 'direct' && !waves.length)) return null;
-  const label = [summary.running && `Running: ${summary.running}`, summary.next && `Next: ${summary.next}`].filter(Boolean).join(' · ');
+  const doing = conv.mode === 'discuss' ? 'Speaking' : 'Running';
+  const label = [summary.running && `${doing}: ${summary.running}`, summary.next && `Next: ${summary.next}`].filter(Boolean).join(' · ');
   // In a channel each name gets a × that stops just that agent (the header's Stop stops everything). A DM has one agent.
   const canStop = conv.kind === 'group';
   const Name = ({ id }: { id: string }) => (
@@ -32,7 +34,7 @@ export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) 
   return (
     <div className="queue-strip" role="status" aria-label={label} title={label}>
       <span className="queue-names">
-        {runningIds.length > 0 && <>Running: {list(runningIds, ', ')}</>}
+        {runningIds.length > 0 && <>{doing}: {list(runningIds, ', ')}</>}
         {runningIds.length > 0 && waves.length > 0 && ' · '}
         {waves.length > 0 && <>Next: {waves.map((w, i) => <span key={i}>{i > 0 && ', then '}{list(w, ' & ')}</span>)}</>}
       </span>

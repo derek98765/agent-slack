@@ -10,6 +10,7 @@ import MessageRow from './MessageRow.tsx';
 import QueueStrip from './QueueStrip.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import ModeSwitch from './ModeSwitch.tsx';
 
 /** Replaces the home folder with ~ so paths fit the header. */
 function shorten(p: string): string {
@@ -18,7 +19,7 @@ function shorten(p: string): string {
 }
 
 export default function MessagePane() {
-  const { activeId, conversations, messages, liveTurns, openDetails, openAgent, approvals, stopAll } = useStore();
+  const { activeId, conversations, messages, liveTurns, openDetails, openAgent, approvals, stopAll, updateLimits } = useStore();
   const highlightId = useStore((s) => s.highlightId);
   const target = useStore((s) => (activeId ? s.targets[activeId] : undefined));
   const workspaces = useStore((s) => s.workspaces);
@@ -94,6 +95,10 @@ export default function MessagePane() {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {conv.kind === 'group' && (
+            <ModeSwitch small value={conv.mode}
+              onChange={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
+          )}
           {(spent > 0 || conv.maxCostUsd != null) && (
             <button className={`chip cost-chip ${level === 'ok' ? '' : level}`} onClick={() => openDetails('about')}
               title={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
@@ -116,6 +121,8 @@ export default function MessagePane() {
             <p style={{ color: 'var(--ink-muted)' }}>
               {conv.kind === 'direct' ? (
                 <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
+              ) : conv.mode === 'discuss' ? (
+                <>This is the very beginning of <b>#{conv.title}</b>. It is in Discuss mode: say what's on your mind and every agent takes a turn on it, reading what the others said. Mention agents with @ to hear from just them.</>
               ) : (
                 conv.orchestratorId ? (
                   <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{conv.members.find((m) => m.id === conv.orchestratorId)?.name ?? 'the orchestrator'}</b> will assign it, or mention an agent with @ to talk to it directly.</>

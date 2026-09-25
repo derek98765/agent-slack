@@ -27,8 +27,9 @@ export class TurnBusyError extends Error {
 export type RunFn = (input: RunTurnInput) => Promise<RunTurnResult>;
 
 export interface StartTurnOptions {
-  /** Reshape a successful reply before it is stored: change its kind/text, or 'drop' it (nothing shown, session still saved). */
-  finalize?: (result: RunTurnResult) => { kind: MessageKind; text: string } | 'drop';
+  /** Reshape a successful reply before it is stored: change its kind/text, 'drop' it (nothing shown, session still saved),
+   *  or null to keep it as it is. */
+  finalize?: (result: RunTurnResult) => { kind: MessageKind; text: string } | 'drop' | null;
   /** What the turn's tokens are recorded as (default: an ordinary turn). */
   usageKind?: UsageKind;
   /** Every tool call is refused (writing a summary). */

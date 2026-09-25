@@ -92,12 +92,19 @@ export interface Agent {
 
 export type ConversationKind = 'direct' | 'group';
 
+/** How a channel answers a message. 'work': the PM assigns tasks, agents run together or in steps, @mentions in
+ *  replies chain. 'discuss': agents take turns on the topic, one at a time, for a few rounds; the PM sums up. */
+export type ConversationMode = 'work' | 'discuss';
+export const DISCUSS_ROUNDS_MAX = 5;
+
 export interface Conversation {
   id: string;
   kind: ConversationKind;
   title: string;
   maxAgentTurns: number;
   maxCostUsd: number | null;
+  mode: ConversationMode; // channels only; DMs are always 'work'
+  discussRounds: number; // how many times each agent speaks in Discuss mode (1 to DISCUSS_ROUNDS_MAX)
   orchestratorId: string | null; // a member that routes mention-less messages (groups only)
   workspaceId: string | null; // channels only; DMs follow the selected workspace
   branch: string | null; // channels only; null = chat/<channel-slug>, created on the first agent turn
