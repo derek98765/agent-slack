@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–14 are done; stages 15–18 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–14 are done; stages 15–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -15,11 +15,15 @@ Build progress for Agent Chat. Stages 1–14 are done; stages 15–18 are planne
 
 Goal: close the loop "task → agents build → you review → merge", keep you informed while agents work, add Slack-style right-click menus, then make agents cheaper to run.
 
-### Stage 15: the PM runs the task board, review and merge in the app
+### Stage 15: channel members list (next up)
+
+- [ ] The members button at the top right of a conversation (the person icon with a count) opens a **Members** modal: every agent in the conversation with their avatar, name and role. The role is the agent's description (the persona's first line when it's empty), with an "Orchestrator" tag on the channel's orchestrator. The modal has a close button and Esc closes it; clicking outside does not. Nothing else: no add/remove (that's stage 17).
+
+### Stage 16: the PM runs the task board, review and merge in the app
 
 Moving a card is how you hand work over. The PM picks the agents, they work in a channel made for the task, and you review and merge the branch without leaving the app.
 
-- Plan: `docs/superpowers/plans/2026-09-25-stage-15-task-board-pm.md`
+- Plan: `docs/superpowers/plans/2026-09-25-stage-16-task-board-pm.md`
 - [ ] **One channel per task.** The first time a card moves Backlog → In progress, the app creates `#task-<slug>` in the task's workspace, on the task's branch (its Branch field, or `task/<slug>` when blank), with the PM as orchestrator. The task stores the channel id; the card and the task detail link to it, and the channel header links back to the task.
 - [ ] **Backlog → In progress: the PM staffs the task.** The PM gets the task's title, description and priority, picks agents from **all** agents by their descriptions, adds them to the channel, and assigns the work with the usual `@Name: task` / `THEN` lines.
 - [ ] **In progress → Review: the PM starts a review.** The PM gives a reviewer-type agent (picked by description, added to the channel if needed) the branch's diff against the base branch. The reviewer's findings are posted in the task channel.
@@ -35,7 +39,7 @@ Assumptions (say if any is wrong):
 - Moving a card back to Backlog while agents are running does not stop them; use Stop in the task channel.
 - Tasks already on the board get a channel only when they next move to In progress.
 
-### Stage 16: stay informed while agents work
+### Stage 17: stay informed while agents work
 
 - [ ] **Browser notifications** (asked once; on/off in your profile) for approval requests, PM questions, @mentions and "ready for review". Sent only when the tab is hidden; clicking one opens the item.
 - [ ] **ASK card.** A PM `ASK:` shows as a card with a reply box and a "waiting for you" state until you answer.
@@ -44,7 +48,7 @@ Assumptions (say if any is wrong):
 - [ ] **Channel members after creation.** Add or remove agents in Details. An agent with a running turn can't be removed until it finishes; removing the orchestrator asks for a new one or turns orchestration off.
 - [ ] **Multi-tab freshness.** `conversations.changed` / `agents.changed` / `workspaces.changed` WebSocket events, so member changes, limits, avatars and the selected workspace show in every open tab.
 
-### Stage 17: right-click menus
+### Stage 18: right-click menus
 
 Right-click (or a `⋯` button that shows on hover) opens a small menu next to the pointer, like Slack. Menus offer what the app can already do plus a few small new actions (copy, save, mark unread, reply with quote). Mute, pin and star are not part of this stage.
 
@@ -66,7 +70,7 @@ Assumptions (say if any is wrong):
 - The browser's own menu stays in text boxes (the composer, forms), so spell-check and paste keep working.
 - Save image downloads the file through the browser. Open in Finder asks the server to run `open <path>`.
 
-### Stage 18: context and cost
+### Stage 19: context and cost
 
 Focus: long conversations and growing memory. Lean agents (skipping your global skills, MCP servers and CLAUDE.md to cut the ~$0.15–0.30 new-session cost) is **on hold**. Cheaper models for chores were not chosen: every agent keeps its own model.
 
@@ -86,7 +90,7 @@ Planned next (from the orchestrator design):
 
 
 - [ ] Electron or Tauri wrapper.
-- [ ] On hold (from stage 18): per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
+- [ ] On hold (from stage 19): per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
 - [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
 - [ ] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload.
 - [ ] Import from a project's `.claude/agents/` too, and carry `tools` allowlists over as disallow rules for everything else.

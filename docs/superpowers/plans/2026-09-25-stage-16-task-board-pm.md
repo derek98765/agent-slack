@@ -1,4 +1,4 @@
-# Stage 15: the PM runs the task board, review and merge in the app
+# Stage 16: the PM runs the task board, review and merge in the app
 
 ## Context
 Today the task board (stage 12) and chat are separate. You write tasks, but nobody works on them unless you copy them into a channel yourself, and when agents finish a branch, merging it is up to you in a terminal.
@@ -55,13 +55,13 @@ What exists already and gets reused:
 ### The PM picks from all agents (`server/src/orchestrator.ts`, `server/src/routing.ts`)
 - `runPm` takes an optional `pool: Agent[]`. For a task brief, the pool is every agent except the PM itself (Claude and Codex agents alike); otherwise it stays `conv.members`.
 - `buildOrchestratorPrompt` lists the pool as "Agents you can assign". `parseRoutingReply` matches names against the pool.
-- Before the wave runs, any assigned agent that isn't a member yet is added (`db.addMember`), and a system note says so ("PM added Builder and Tester"). Then `conversation.changed` is emitted, which is a reduced form of the stage 16 event, enough to refresh members.
+- Before the wave runs, any assigned agent that isn't a member yet is added (`db.addMember`), and a system note says so ("PM added Builder and Tester"). Then `conversation.changed` is emitted, which is a reduced form of the stage 17 event, enough to refresh members.
 - The follow-up wrap-up turn, caps, cost cap and Stop work as today.
 
 ### Reporting back
 - **Latest report:** when the PM's reply in a task channel has a `SAY:` line, the first line of it is saved as `task.lastReport` and `task.changed` is emitted.
 - **Ready for review:** the orchestrator gets an `onIdle(conversationId)` callback that fires when a conversation's queue drains. TaskFlow listens. If the conversation is a task channel, the task is still In progress, and the round that just ended ran at least one agent other than the PM, it adds a `task_ready` activity item. There's at most one unread item per task.
-- **Who is working:** the web client already knows the live turns for each conversation (`turn.started` / `turn.done`). The card shows those agents' avatars with a "working…" label. When nothing is running, it shows the channel members faded. Queued agents come in stage 16.
+- **Who is working:** the web client already knows the live turns for each conversation (`turn.started` / `turn.done`). The card shows those agents' avatars with a "working…" label. When nothing is running, it shows the channel members faded. Queued agents come in stage 17.
 - **Cost:** `channel.costUsd` from `db.conversationCost`. A `turn.done` in a task channel sends `task.changed` again so the card's cost stays current.
 
 ### Changes, merge, PR: new `server/src/branchChanges.ts`
@@ -140,10 +140,10 @@ All of it runs git in the workspace repo, like `worktrees.ts` does. `base` = `de
    - open Changes and merge
    - check the throwaway repo's main got the merge commit and the worktree was removed
    - afterwards, remove any `chat/*` / `task/*` branches made in the real repo
-9. **Docs.** Add a README section ("Tasks and the PM"), tick the stage 15 items in TODO.md, and add deferred minors from review.
+9. **Docs.** Add a README section ("Tasks and the PM"), tick the stage 16 items in TODO.md, and add deferred minors from review.
 
 ## Not in this stage
 - Agents moving cards themselves, and the PM creating tasks.
-- Queued-agent indicators, notifications, and full multi-tab freshness (stage 16).
+- Queued-agent indicators, notifications, and full multi-tab freshness (stage 17).
 - Resolving merge conflicts in the app (it aborts and lists the files; you resolve them in your editor).
 - Protecting the local API from agents: the app's API has no auth, so an agent with Bash could call the merge route. The same holds for every route today; this is noted as a deferred item, not solved here.
