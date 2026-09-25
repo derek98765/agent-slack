@@ -76,6 +76,7 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     `Put a line with just "THEN" between blocks that must run one after another, e.g. when an agent needs another's result.`,
     `Run agents together when their tasks are independent or when ${a.userName} asks for it; use THEN only for real dependencies.`,
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
+    `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
     `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message everyone should read, or "DONE" if nothing needs doing. No other text.)`,
     ``,
     a.bundle,

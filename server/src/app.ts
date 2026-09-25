@@ -631,10 +631,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   /** What waits behind the running work in each conversation (the "Next: …" strip). */
   app.get('/api/queues', (c) => c.json(orchestrator.allQueued()));
 
-  app.post('/api/conversations/:id/stop', (c) => {
+  /** Stop: everything in the conversation, or with `{ agentId }` just that agent (see Orchestrator.stopAgent). */
+  app.post('/api/conversations/:id/stop', async (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    orchestrator.stop(conv.id);
+    const body = (await c.req.json().catch(() => ({}))) as { agentId?: unknown };
+    if (body.agentId === undefined) orchestrator.stop(conv.id);
+    else if (typeof body.agentId !== 'string' || !db.getAgent(body.agentId)) return c.json({ error: 'agentId must be an agent id' }, 400);
+    else orchestrator.stopAgent(conv.id, body.agentId);
     return c.body(null, 204);
   });
 

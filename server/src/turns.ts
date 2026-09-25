@@ -100,6 +100,15 @@ export class TurnCoordinator {
     }
   }
 
+  /** Stops one agent's turn in the conversation (and denies only its approvals); other agents keep running. */
+  stopAgent(conversationId: string, agentId: string): void {
+    this.deps.approvals?.denyAll(conversationId, agentId);
+    const r = this.running.get(conversationId)?.get(agentId);
+    if (!r) return;
+    r.stopped = true;
+    r.abort.abort();
+  }
+
   /** On boot: a conversation whose last message is from the user and still owed a reply was cut off by a restart. Say so.
    *  Direct chats always owe a reply; channels only when a mentioned member never caught up to that message. */
   recoverOrphanedTurns(): void {
@@ -207,7 +216,7 @@ export class TurnCoordinator {
         }
         if (result.usage) db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
         if (team && teamBefore) this.noteTeamEdits(conversationId, agent.name, team, teamBefore, result.blocks);
-        if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
+        if (this.wasStopped(conversationId, turnId)) { result.stopped = true; this.stopped(conversationId, agentId, turnId); }
         else if (result.error) this.fail(conversationId, agentId, turnId, result.error);
         else if (!result.blocks.length && !result.text) this.fail(conversationId, agentId, turnId, 'Agent returned no output');
         return result;

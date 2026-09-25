@@ -46,6 +46,8 @@ export interface RunTurnResult {
   usage?: TokenUsage;
   /** Set by the coordinator: what this turn alone cost (a resumed Claude session reports a running total). */
   turnCostUsd?: number | null;
+  /** Set by the coordinator: the user stopped this turn (its partial reply is still stored). */
+  stopped?: boolean;
   /** The stored session could not be resumed: the coordinator starts a fresh one and re-sends history. */
   sessionNotFound?: boolean;
   error: string | null;

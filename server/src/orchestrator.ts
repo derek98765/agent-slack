@@ -26,6 +26,9 @@ export function parseMentions(text: string, members: Agent[]): Agent[] {
   return out;
 }
 
+/** The note the app posts when a turn is stopped (turns.ts). */
+const STOP_NOTE = /^.+ was stopped\.$/;
+
 /** The messages an agent hasn't seen yet, as "[Name]: text" lines. Its own replies and system notes are skipped. */
 export function buildCatchUp(
   messages: Message[], agent: Agent, members: Agent[], lastSeenId: string | null,
@@ -34,9 +37,10 @@ export function buildCatchUp(
   const start = lastSeenId ? messages.findIndex((m) => m.id === lastSeenId) + 1 : 0;
   const fresh = messages.slice(start);
   const names = new Map(members.map((a) => [a.id, a.name]));
+  // System notes are skipped, except "X was stopped.": the PM's wrap-up should know an agent didn't finish.
   const lines = fresh
-    .filter((m) => m.sender !== 'system' && !(m.sender === 'agent' && m.agentId === agent.id))
-    .map((m) => `[${m.sender === 'user' ? userName : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
+    .filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text)) && !(m.sender === 'agent' && m.agentId === agent.id))
+    .map((m) => `[${m.sender === 'user' ? userName : m.sender === 'system' ? 'System' : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
   if (!lines.length) return { bundle: '', upTo: fresh.at(-1)?.id ?? lastSeenId };
   const header = includeHeader
     ? `(You are in the group chat #${title} with ${[userName, ...members.map((a) => a.name).sort()].join(', ')}. New messages since you last looked:)\n`
@@ -46,13 +50,17 @@ export function buildCatchUp(
 
 /** Per-conversation bookkeeping. `chained` counts agent-triggered turns since the last user message;
  *  the "noted" flags make sure each cap posts one system note per user message; `gen` bumps on stop so queued waves skip;
- *  `ran` holds the agents (other than the orchestrator) that replied since the last user message. */
-interface ConvState { chained: number; capNoted: boolean; costNoted: boolean; gen: number; ran: Set<string> }
+ *  `ran` holds the agents (other than the orchestrator) that replied since the last user message; `stopped` the agents
+ *  the user stopped in this round, which nothing but a new user message starts again. */
+interface ConvState { chained: number; capNoted: boolean; costNoted: boolean; gen: number; ran: Set<string>; stopped: Set<string> }
 
 /** Called when a conversation's queue drains, with the agents (not the orchestrator) that replied in that round. */
 export type IdleListener = (conversationId: string, ran: string[]) => void;
 /** Called after each orchestrator reply, with what it parsed to. */
 export type PmReplyListener = (conversationId: string, parsed: ParsedReply) => void;
+
+/** A queued wave as the UI sees it. `skip` holds agents the user stopped before the wave ran: their jobs are dropped. */
+interface Wave { id: number; agentIds: string[]; skip: Set<string> }
 
 /** One agent turn inside a wave. `run` resolves to the agents its reply @mentioned, which form the next wave. */
 interface Job { agentId: string; run: () => Promise<Agent[]> }
@@ -66,7 +74,7 @@ export class Orchestrator {
   private pending = new Map<string, number>();
   private states = new Map<string, ConvState>();
   /** Waves queued behind the running one, per conversation, so the UI can show "Next: …". */
-  private waiting = new Map<string, { id: number; agentIds: string[] }[]>();
+  private waiting = new Map<string, Wave[]>();
   private waveIds = 0;
   private idleListeners: IdleListener[] = [];
   private pmReplyListeners: PmReplyListener[] = [];
@@ -83,7 +91,7 @@ export class Orchestrator {
   /** A fresh round: caps and the "who replied" set start over. */
   private resetRound(conversationId: string): ConvState {
     const st = this.state(conversationId);
-    st.chained = 0; st.capNoted = false; st.costNoted = false; st.ran = new Set();
+    st.chained = 0; st.capNoted = false; st.costNoted = false; st.ran = new Set(); st.stopped = new Set();
     return st;
   }
 
@@ -143,6 +151,30 @@ export class Orchestrator {
     this.deps.turns.stop(conversationId);
   }
 
+  /** Stops one agent in a channel: its running turn is aborted (only its approvals denied) and it is taken out of every
+   *  queued wave; a wave left empty is dropped. Everyone else carries on, including later steps and the PM's
+   *  follow-up. Stopping the orchestrator, or the agent of a DM, stops everything, since nobody would wrap up. */
+  stopAgent(conversationId: string, agentId: string): void {
+    const conv = this.deps.db.getConversation(conversationId);
+    if (!conv || conv.kind === 'direct' || conv.orchestratorId === agentId) { this.stop(conversationId); return; }
+    // For the rest of this round no @mention or PM assignment starts it again; the user's next message can.
+    this.state(conversationId).stopped.add(agentId);
+    const list = this.waiting.get(conversationId) ?? [];
+    if (list.some((w) => w.agentIds.includes(agentId))) {
+      for (const w of list) {
+        if (!w.agentIds.includes(agentId)) continue;
+        w.skip.add(agentId);
+        w.agentIds = w.agentIds.filter((id) => id !== agentId);
+      }
+      this.setWaiting(conversationId, list.filter((w) => w.agentIds.length));
+      // Same note as a stopped turn, so the PM's follow-up knows the step was dropped on purpose (buildCatchUp).
+      if (!this.deps.turns.isAgentBusyIn(conversationId, agentId)) {
+        this.note(conversationId, `${this.deps.db.getAgent(agentId)?.name ?? 'Agent'} was stopped.`);
+      }
+    }
+    this.deps.turns.stopAgent(conversationId, agentId);
+  }
+
   /** The agent ids of each wave waiting behind the running one, in order. */
   queued(conversationId: string): string[][] {
     return (this.waiting.get(conversationId) ?? []).map((w) => w.agentIds);
@@ -153,7 +185,7 @@ export class Orchestrator {
     return Object.fromEntries([...this.waiting.keys()].filter((id) => this.waiting.get(id)!.length).map((id) => [id, this.queued(id)]));
   }
 
-  private setWaiting(conversationId: string, list: { id: number; agentIds: string[] }[]): void {
+  private setWaiting(conversationId: string, list: Wave[]): void {
     if (list.length) this.waiting.set(conversationId, list); else this.waiting.delete(conversationId);
     this.deps.bus.emit({ type: 'queue.changed', conversationId, waves: this.queued(conversationId) });
   }
@@ -166,7 +198,7 @@ export class Orchestrator {
 
   private state(conversationId: string): ConvState {
     let st = this.states.get(conversationId);
-    if (!st) { st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set() }; this.states.set(conversationId, st); }
+    if (!st) { st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set(), stopped: new Set() }; this.states.set(conversationId, st); }
     return st;
   }
 
@@ -182,12 +214,13 @@ export class Orchestrator {
   }
 
   /** Runs the jobs together after the previous wave, then queues the mentions they produced as the next (chained) wave. */
-  private enqueueWave(conversationId: string, jobs: Job[]): void {
-    if (!jobs.length) return;
+  private enqueueWave(conversationId: string, all: Job[]): void {
     const st = this.state(conversationId);
+    const jobs = all.filter((j) => !st.stopped.has(j.agentId));
+    if (!jobs.length) return;
     const gen = st.gen;
     this.pending.set(conversationId, (this.pending.get(conversationId) ?? 0) + 1);
-    const wave = { id: ++this.waveIds, agentIds: [...new Set(jobs.map((j) => j.agentId))] };
+    const wave: Wave = { id: ++this.waveIds, agentIds: [...new Set(jobs.map((j) => j.agentId))], skip: new Set() };
     this.setWaiting(conversationId, [...(this.waiting.get(conversationId) ?? []), wave]);
     const prev = this.queues.get(conversationId) ?? Promise.resolve();
     const next = prev
@@ -195,7 +228,8 @@ export class Orchestrator {
         const list = this.waiting.get(conversationId) ?? [];
         if (list.some((w) => w.id === wave.id)) this.setWaiting(conversationId, list.filter((w) => w.id !== wave.id));
         if (st.gen !== gen) return;
-        const results = await Promise.all(jobs.map((job) => job.run().catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
+        const live = jobs.filter((job) => !wave.skip.has(job.agentId));
+        const results = await Promise.all(live.map((job) => job.run().catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
         if (st.gen !== gen) return;
         const seen = new Set<string>();
         // A reply that @mentions the orchestrator while its follow-up turn is already queued doesn't get an extra
@@ -405,8 +439,9 @@ export class Orchestrator {
     const result = await turns.startTurn(conversationId, agentId, bundle, { freshPrompt: () => build(false, null).bundle }).done;
     db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
     await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
-    if (result && !result.error) st.ran.add(agentId);
-    if (st.gen !== gen || !result?.text) return [];
+    if (result && !result.error && !result.stopped) st.ran.add(agentId);
+    // A stopped reply is kept but starts no one: its @mentions don't chain.
+    if (st.gen !== gen || !result?.text || result.stopped) return [];
     return parseMentions(result.text, conv.members).filter((other) => other.id !== agentId);
   }
 }
