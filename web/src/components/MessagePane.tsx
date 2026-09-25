@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { groupMessages, livePhase, messageParts } from '../format.ts';
+import { costLevel, groupMessages, livePhase, messageParts, waitingAskIds } from '../format.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
@@ -7,6 +7,7 @@ import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MembersModal from './MembersModal.tsx';
 import MessageRow from './MessageRow.tsx';
+import QueueStrip from './QueueStrip.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 
@@ -30,6 +31,7 @@ export default function MessagePane() {
   // Changes only when something visible changes: a bubble finished, a tool started or ended, or the state flipped.
   const liveKey = lives.map((t) => { const p = livePhase(t); return `${t.turnId}:${t.blocks.length}:${messageParts(t.blocks, t.liveText).length}:${p.phase}:${p.tool}`; }).join('|');
   const pending = activeId ? approvals[activeId] ?? [] : [];
+  const queued = useStore((s) => (activeId ? (s.queues[activeId]?.length ?? 0) > 0 : false));
   // Keyed by conversation so switching conversations closes the modal.
   const [membersFor, setMembersFor] = useState<string | null>(null);
   const closeMembers = useCallback(() => setMembersFor(null), []);
@@ -59,6 +61,10 @@ export default function MessagePane() {
   const whereIcon = target?.warning ? 'warning' : target?.mode === 'worktree' ? 'branch' : 'folder';
   const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, lives);
+  const waitingAsks = waitingAskIds(list);
+  // Codex turns bill a ChatGPT plan and carry no cost, so this is the Claude spend (the same sum the cost cap uses).
+  const spent = list.reduce((sum, m) => sum + (m.costUsd ?? 0), 0);
+  const level = costLevel(spent, conv.maxCostUsd);
 
   return (
     <main className="flex flex-col min-w-0 min-h-0 bg-white">
@@ -88,8 +94,14 @@ export default function MessagePane() {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {(live || pending.length > 0) && (
-            <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turn, drop queued replies, and deny pending approvals"><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />Stop</button>
+          {(spent > 0 || conv.maxCostUsd != null) && (
+            <button className={`chip cost-chip ${level === 'ok' ? '' : level}`} onClick={() => openDetails('about')}
+              title={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
+              ${spent.toFixed(2)}{conv.maxCostUsd != null && <span style={{ opacity: 0.75 }}>&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
+            </button>
+          )}
+          {(live || queued || pending.length > 0) && (
+            <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turns, drop queued work, and deny pending approvals"><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />Stop</button>
           )}
           <button className="text-[14px] px-2 py-1 rounded border inline-flex items-center gap-1 hover:bg-[var(--hover-row)]" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }} onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>
           <button onClick={() => openDetails('about')} title="Details" className="icon-btn"><Icon name="info" size={18} /></button>
@@ -121,7 +133,7 @@ export default function MessagePane() {
             </div>
           ) : (
             g.items.map((item, idx) => (
-              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} />
+              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} />
             ))
           ),
         )}
@@ -131,6 +143,7 @@ export default function MessagePane() {
       </div>
 
       {membersFor === conv.id && <MembersModal conv={conv} onClose={closeMembers} />}
+      <QueueStrip conv={conv} />
       <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'} />
     </main>
   );

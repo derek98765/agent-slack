@@ -6,6 +6,7 @@ import AgentForm from './AgentForm.tsx';
 import ChangesPanel from './ChangesPanel.tsx';
 import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
+import MembersEditor from './MembersEditor.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
@@ -86,23 +87,11 @@ export default function DetailsModal() {
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
                 </div>
               ) : (
-                <div className="p-5">
-                  <div className="text-[14px] font-black mb-2">Members · {conv.members.length}</div>
-                  <ul className="space-y-2">
-                    {conv.members.map((m) => (
-                      <li key={m.id} className="flex items-center gap-2">
-                        <AgentAvatar agent={m} size={28} />
-                        <div className="min-w-0">
-                          <div className="font-black text-[15px] leading-tight"><button className="agent-link font-black" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(m.id); }}>{m.name}</button>{m.id === conv.orchestratorId && <span className="ml-2 text-[12px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
-                          <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <MembersEditor conv={conv} onOpenAgent={(id) => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(id); }} />
               )}
               {agent && <FolderField key={`folder-${conv.id}`} conv={conv} />}
-              <LimitsForm key={conv.id} conv={conv} />
+              {/* Keyed by what it edits, so a change from another tab (or from Members above) shows instead of stale values. */}
+              <LimitsForm key={[conv.id, conv.orchestratorId, conv.maxAgentTurns, conv.maxCostUsd, conv.branch, conv.members.map((m) => m.id).join(',')].join(':')} conv={conv} />
               <button className="details-row" onClick={() => void clear()}>
                 <span>Clear history</span><span>›</span>
               </button>

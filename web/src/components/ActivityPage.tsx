@@ -1,7 +1,8 @@
 import type { ActivityItem } from 'shared';
 import { headline, unreadItems, useActivity } from '../activity.ts';
+import { openActivityItem } from '../notify.ts';
 import { useStore } from '../store.ts';
-import { formatWhen, useTasks } from '../tasks.ts';
+import { formatWhen } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { PiClipboardText } from 'react-icons/pi';
 
@@ -9,22 +10,9 @@ import { PiClipboardText } from 'react-icons/pi';
 export default function ActivityPage() {
   const items = useActivity((s) => s.items);
   const markRead = useActivity((s) => s.markRead);
-  const { conversations, setView, jumpToMessage, selectWorkspace, selectedWorkspaceId } = useStore();
+  const conversations = useStore((s) => s.conversations);
   const unread = unreadItems(items).length;
-
-  const open = async (item: ActivityItem) => {
-    if (!item.read) void markRead([item.id]);
-    if (item.taskId && item.workspaceId) {
-      if (item.workspaceId !== selectedWorkspaceId) await selectWorkspace(item.workspaceId);
-      setView('task');
-      await useTasks.getState().load(item.workspaceId);
-      useTasks.getState().setOpen({ mode: 'edit', id: item.taskId });
-      return;
-    }
-    if (!item.conversationId) return;
-    setView('chat');
-    await jumpToMessage(item.conversationId, item.messageId);
-  };
+  const open = (item: ActivityItem) => openActivityItem(item);
 
   return (
     <main className="flex flex-col min-h-0 min-w-0 bg-white" style={{ gridColumn: '2 / -1' }}>

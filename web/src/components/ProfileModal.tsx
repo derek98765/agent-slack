@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TEMPLATES } from 'shared';
+import { notificationState, setNotifications } from '../notify.ts';
 import { useStore } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { AvatarFace } from './Avatar.tsx';
@@ -15,6 +16,7 @@ export default function ProfileModal() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const [notify, setNotify] = useState(notificationState);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
@@ -96,6 +98,20 @@ export default function ProfileModal() {
               )}
               <div className="text-[13px] mt-2 text-center" style={{ color: 'var(--ink-muted)' }}>Cropped to a square.</div>
             </div>
+          </div>
+          <div className="mt-6 pt-4" style={{ borderTop: '1px solid var(--line)' }}>
+            <div className="text-[16px] font-black mb-1">Notifications</div>
+            <label className="flex items-start gap-2 text-[15px]">
+              <input type="checkbox" className="mt-1" checked={notify === 'on'} disabled={notify === 'unsupported' || notify === 'blocked'}
+                onChange={(e) => { void setNotifications(e.target.checked).then(setNotify); }} />
+              <span>Notify me when an agent needs me: approval requests, PM questions, @mentions and tasks ready for review.
+                <span className="block text-[14px]" style={{ color: 'var(--ink-muted)' }}>
+                  {notify === 'blocked' ? 'This browser blocks notifications for this site. Allow them in the browser’s site settings, then come back here.'
+                    : notify === 'unsupported' ? 'This browser can’t show notifications.'
+                    : 'Only while the tab is in the background. Saved in this browser right away; clicking a notification opens the item.'}
+                </span>
+              </span>
+            </label>
           </div>
           {error && <div className="text-[14px] mt-3" style={{ color: '#E01E5A' }}>{error}</div>}
         </div>

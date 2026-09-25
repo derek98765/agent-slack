@@ -131,3 +131,23 @@ export function summarizeCalls(calls: ToolCall[]): string {
     return `${v} ${n} ${noun}${n === 1 ? '' : 's'}`;
   }).join(', ');
 }
+
+/** PM questions the user hasn't answered: every `ask` after the user's last message in the conversation. */
+export function waitingAskIds(messages: ReadonlyArray<Pick<Message, 'id' | 'sender' | 'kind'>>): Set<string> {
+  let lastUser = -1;
+  messages.forEach((m, i) => { if (m.sender === 'user') lastUser = i; });
+  return new Set(messages.slice(lastUser + 1).filter((m) => m.kind === 'ask').map((m) => m.id));
+}
+
+/** The queue strip's two halves: who runs now, and the waves after it ("Reviewer & Tester, then PM"). Null when idle. */
+export function queueSummary(running: string[], waves: string[][]): { running: string; next: string } | null {
+  if (!running.length && !waves.length) return null;
+  return { running: running.join(', '), next: waves.map((w) => w.join(' & ')).join(', then ') };
+}
+
+/** How close a conversation's spend is to its cap: 'near' from 80%, 'over' at or past it. */
+export function costLevel(spent: number, cap: number | null): 'ok' | 'near' | 'over' {
+  if (cap == null) return 'ok';
+  if (spent >= cap) return 'over';
+  return spent >= cap * 0.8 ? 'near' : 'ok';
+}

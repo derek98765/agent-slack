@@ -264,3 +264,25 @@ button { cursor: pointer; }
 .chg-note { font-size:14px; background:#FFF6DD; border:1px solid #F2DB99; color:#6B4D00; border-radius:6px; padding:8px 10px; }
 .task-chip { margin-left:6px; font-weight:700; font-size:13px; color: var(--ink); max-width:320px; cursor:pointer; }
 .task-chip:hover { border-color:#BBBABB; }
+
+/* Stage 17: the one-time notifications question, the ASK card, the queue strip, the cost chip. */
+.notify-banner { position:fixed; top:54px; left:50%; transform:translateX(-50%); z-index:28; display:flex; align-items:center; gap:10px; width:min(720px, calc(100vw - 32px)); padding:10px 14px; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); font-size:14px; }
+.notify-banner .btn { flex-shrink:0; }
+.ask-card { border:1px solid #F2D675; border-left:4px solid #E8A800; border-radius:8px; padding:8px 12px; background:#FFFCF0; max-width:680px; margin:2px 0; }
+.ask-card.answered { border-color: var(--line); border-left-color:#BBBABB; background:#FAFAFB; }
+.ask-state { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700; padding:1px 8px; border-radius:999px; }
+.ask-state.waiting { background:#FFF4CC; color:#8A4B00; }
+.ask-state.answered { background: var(--hover-row); color: var(--ink-muted); border:1px solid var(--line); }
+.ask-reply { display:flex; gap:8px; align-items:flex-end; margin-top:8px; }
+.ask-reply textarea { flex:1; min-width:0; border:1px solid #BBBABB; border-radius:6px; padding:6px 8px; font: inherit; font-size:15px; resize:vertical; background:#fff; }
+.ask-reply textarea:focus { outline:none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.queue-strip { display:flex; align-items:center; gap:8px; margin:0 20px 6px; padding:5px 10px; border-radius:6px; background:#F4F2F4; font-size:14px; color: var(--ink-muted); min-width:0; }
+.queue-strip b { color: var(--ink); font-weight:700; }
+.queue-strip .btn { margin-left:auto; flex-shrink:0; }
+.cost-chip { font-variant-numeric: tabular-nums; }
+.cost-chip.near { background:#FFF4CC; border-color:#F2D675; color:#8A4B00; }
+.cost-chip.over { background:#FDE8EE; border-color:#F4B6C7; color:#B0103F; }
+.member-row { display:flex; align-items:center; gap:8px; padding:4px 6px; margin:0 -6px; border-radius:6px; }
+.member-row:hover { background: var(--hover-row); }
+.member-row .member-remove { flex-shrink:0; color: var(--ink-muted); }
+.member-row .member-remove:hover:not(:disabled) { color:#E01E5A; border-color:#E01E5A; }

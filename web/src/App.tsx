@@ -10,12 +10,14 @@ import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
 import WorkspaceBar from './components/WorkspaceBar.tsx';
 import ProfileModal from './components/ProfileModal.tsx';
+import NotificationBanner from './components/NotificationBanner.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TaskPage from './components/TaskPage.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
 import { connectWebSocket, useStore } from './store.ts';
 import { trackNav } from './nav.ts';
+import { startNotifications } from './notify.ts';
 
 const SB_KEY = 'sidebarWidth';
 const SB_MIN = 200;
@@ -51,7 +53,8 @@ export default function App() {
     void load();
     const stopWs = connectWebSocket();
     const stopNav = trackNav();
-    return () => { stopWs(); stopNav(); };
+    const stopNotify = startNotifications();
+    return () => { stopWs(); stopNav(); stopNotify(); };
   }, [load]);
   // Coming back to the tab reads what arrived in the open conversation meanwhile.
   useEffect(() => {
@@ -80,6 +83,7 @@ export default function App() {
       {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal />}
       {panel?.kind === 'profile' && <ProfileModal />}
       {detailsOpen && <DetailsModal />}
+      <NotificationBanner />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–16 are done; stages 17–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–17 are done; stages 18–19 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -39,16 +39,17 @@ Assumptions (say if any is wrong):
 - Moving a card back to Backlog while agents are running does not stop them; use Stop in the task channel.
 - Tasks already on the board get a channel only when they next move to In progress.
 
-### Stage 17: stay informed while agents work (next up)
+### Stage 17: stay informed while agents work (done)
 
-- [ ] **Browser notifications** (asked once; on/off in your profile) for approval requests, PM questions, @mentions and "ready for review". Sent only when the tab is hidden; clicking one opens the item.
-- [ ] **ASK card.** A PM `ASK:` shows as a card with a reply box and a "waiting for you" state until you answer.
-- [ ] **Queued work strip** above the composer: "Running: Builder · Next: Reviewer, then Tester". Stop also shows while work is only queued.
-- [ ] **Running cost** in the channel/DM header (total so far, next to the cost cap when one is set).
-- [ ] **Channel members after creation.** Add or remove agents in Details. An agent with a running turn can't be removed until it finishes; removing the orchestrator asks for a new one or turns orchestration off.
-- [ ] **Multi-tab freshness.** `conversations.changed` / `agents.changed` / `workspaces.changed` WebSocket events, so member changes, limits, avatars and the selected workspace show in every open tab.
+- Plan: `docs/superpowers/plans/2026-09-25-stage-17-stay-informed.md`
+- [x] **Browser notifications** (asked once; on/off in your profile) for approval requests, PM questions, @mentions and "ready for review". Sent only when the tab is hidden; clicking one opens the item.
+- [x] **ASK card.** A PM `ASK:` shows as a card with a reply box and a "waiting for you" state until you answer.
+- [x] **Queued work strip** above the composer: "Running: Builder · Next: Reviewer, then Tester". Stop also shows while work is only queued.
+- [x] **Running cost** in the channel/DM header (total so far, next to the cost cap when one is set).
+- [x] **Channel members after creation.** Add or remove agents in Details. An agent with a running turn can't be removed until it finishes; removing the orchestrator asks for a new one or turns orchestration off.
+- [x] **Multi-tab freshness.** `agents.changed` / `workspaces.changed` WebSocket events, plus `conversation.created` / `conversation.changed` / `conversation.deleted` for single conversations (instead of one `conversations.changed`), so member changes, limits, avatars and the selected workspace show in every open tab.
 
-### Stage 18: right-click menus
+### Stage 18: right-click menus (next up)
 
 Right-click (or a `⋯` button that shows on hover) opens a small menu next to the pointer, like Slack. Menus offer what the app can already do plus a few small new actions (copy, save, mark unread, reply with quote). Mute, pin and star are not part of this stage.
 
@@ -137,8 +138,8 @@ Stage 5
 - [ ] "Always allow" without SDK suggestions remembers the exact command (`Bash(rm /x)`), not a prefix; the user can widen it in the agent form.
 - [ ] Approval card shows only the primary input up front (path for Write/Edit); the full input is behind "Full input".
 - [ ] Cost cap counts only persisted message costs; a turn stopped before its result message is free in the total.
-- [ ] Limits form has no indication when another tab changed the limits (no `conversations.changed` event).
-- [ ] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator.
+- [x] Limits form has no indication when another tab changed the limits (stage 17: it reloads when they change).
+- [x] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator (stage 17: queue strip, Stop while queued).
 
 Stage 6
 - [x] Bash can rewrite an AGENT.md without the approval card (any Bash command naming an AGENT.md now asks, except a plain read like `cat`).
@@ -150,7 +151,7 @@ Stage 6
 Stage 7
 - [ ] The PM's routing prompt is re-sent every orchestrating turn (members + format); fine for small teams, wasteful with many members.
 - [ ] A dispatched agent that @mentions the orchestrator in its reply triggers an extra PM turn before the scheduled follow-up (two PM turns in a row; the second sees nothing new and is skipped, but the first counts against the cap).
-- [ ] An `ASK:` from the PM is a plain message; there is no card or "waiting for you" state.
+- [x] An `ASK:` from the PM is a plain message; there is no card or "waiting for you" state (stage 17: ASK card).
 - [ ] Routing chips render from the raw text; a task containing markdown shows it unrendered.
 - [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.
 
@@ -177,7 +178,7 @@ Stage 10
 Stage 11
 - [ ] The new-agent form previews the placeholder in a color picked from a temporary id; the saved agent gets its own color.
 - [ ] Agent images are flattened to PNG like the profile image (no animated GIFs).
-- [ ] No `agents.changed` event: another open tab shows a new avatar or style only after it refreshes.
+- [x] No `agents.changed` event: another open tab shows a new avatar or style only after it refreshes (stage 17).
 - [ ] Custom tone text has its whitespace collapsed to one line.
 - [ ] A hand-edited `language` / `tone` isn't length-checked (only the API limits them).
 
@@ -203,3 +204,11 @@ Stage 16
 - [ ] The Branch field on a task stays blank when the channel made `task/<slug>`; the branch shows in the channel header and the Changes tab.
 - [ ] "Ready for review" only fires when an agent other than the PM replied without an error in the In progress round; a round stopped halfway makes none.
 - [ ] Open PR was only tested up to "is it offered" (no GitHub remote in the live check); the push and `gh pr create` path is untested.
+
+Stage 17
+- [ ] Notifications need an open tab of the app (no service worker or push). The in-app browser pane denies them, so the live check covered the settings UI and the rules are unit-tested; a real notification in Chrome was not seen.
+- [ ] An ASK counts as answered after any message from you in that conversation, even one about something else.
+- [ ] The queue strip lists every queued agent, including one that turns out to have nothing new to read and skips its turn.
+- [ ] Removing an agent keeps its Claude session; if it is added back, it resumes and catches up on what it missed.
+- [ ] A change from another tab reloads the limits form, dropping edits you hadn't saved there.
+- [ ] A hand edit to AGENT.md still sends no `agents.changed` (no file watcher).
