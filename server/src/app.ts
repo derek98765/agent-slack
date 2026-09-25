@@ -462,6 +462,21 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   });
 
   /** Where an agent would run right now (nothing is created). For a DM the first member's slug names the auto branch. */
+  /** The rolling summary (null until the conversation first gets long). Editing it changes what the next fresh session starts from. */
+  app.get('/api/conversations/:id/summary', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    return c.json({ summary: db.summaries.get(conv.id) });
+  });
+  app.put('/api/conversations/:id/summary', async (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+    if (typeof body.text !== 'string' || !body.text.trim()) return c.json({ error: 'text must be a non-empty string' }, 400);
+    if (!db.summaries.get(conv.id)) return c.json({ error: 'this conversation has no summary yet' }, 404);
+    return c.json({ summary: db.summaries.edit(conv.id, body.text) });
+  });
+
   /** Tokens and cost so far: totals and per agent (with each agent's latest context size). */
   app.get('/api/conversations/:id/usage', (c) => {
     const conv = db.getConversation(c.req.param('id'));

@@ -325,3 +325,7 @@ button { cursor: pointer; }
 .mem-file.active { background:#E8F0F8; }
 .mem-text { height:20rem; font-size:13px; }
 @media (max-width: 640px) { .mem-grid { grid-template-columns: 1fr; } .mem-files { max-height:8rem; } }
+.summary-divider { display:flex; align-items:center; gap:10px; padding:10px 20px; }
+.summary-line { flex:1; height:1px; background: var(--line); }
+.summary-label { font-size:13px; font-weight:700; color: var(--ink-muted); padding:2px 10px; border:1px solid var(--line); border-radius:999px; background:#fff; }
+.summary-label:hover { color: var(--accent); border-color: var(--accent); }

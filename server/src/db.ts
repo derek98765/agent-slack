@@ -10,6 +10,7 @@ import type {
 import { AgentStore, migrateAgentsTable, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 import { ensureTaskSchema } from './tasks.ts';
 import { UsageStore } from './usage.ts';
+import { SummaryStore } from './summaries.ts';
 
 export { slugify };
 export type { NewAgent };
@@ -133,12 +134,15 @@ const approvalFromRow = (r: ApprovalRow): Approval => ({
 export class Db {
   /** Tokens per turn (stage 19). */
   readonly usage: UsageStore;
+  /** Rolling summaries of long conversations (stage 19). */
+  readonly summaries: SummaryStore;
   constructor(readonly sql: Database.Database, readonly agents: AgentStore) {
     sql.pragma('journal_mode = WAL');
     this.rebuildSessionsIfUnscoped();
     sql.exec(SCHEMA);
     ensureTaskSchema(sql);
     this.usage = new UsageStore(sql);
+    this.summaries = new SummaryStore(sql);
     for (const c of COLUMNS) {
       if (!this.hasColumn(c.table, c.column)) sql.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.ddl}`);
     }
@@ -252,6 +256,7 @@ export class Db {
   }
   deleteConversation(id: string): void {
     this.usage.deleteConversation(id);
+    this.summaries.delete(id);
     this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id);
     this.sql.prepare('DELETE FROM approvals WHERE conversation_id = ?').run(id);
     this.sql.prepare('DELETE FROM agent_sessions WHERE conversation_id = ?').run(id);
@@ -301,6 +306,7 @@ export class Db {
       .map(messageFromRow);
   }
   deleteMessages(conversationId: string): void {
+    this.summaries.delete(conversationId);
     this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId);
     this.sql.prepare('DELETE FROM approvals WHERE conversation_id = ?').run(conversationId);
   }

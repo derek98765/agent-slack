@@ -6,6 +6,9 @@ import { buildOrchestratorPrompt, parseRoutingReply, shapeReply, type ParsedRepl
 import type { TurnCoordinator } from './turns.ts';
 import { agentMemory, memoryStatus } from './memoryIndex.ts';
 import { buildTidyPrompt } from './prompt.ts';
+import type { RunTurnResult } from './runner.ts';
+import { buildSummaryPrompt, summaryContext, tailBefore } from './summaries.ts';
+import { SUMMARY_THRESHOLD } from './usage.ts';
 
 /** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated. */
 export function parseMentions(text: string, members: Agent[]): Agent[] {
@@ -252,14 +255,17 @@ export class Orchestrator {
     const last = messages.at(-1) ?? null;
     let prompt = text;
     if (!session?.claudeSessionId) {
-      const earlier = messages.slice(0, -1).filter((m) => m.sender !== 'system');
-      if (earlier.length) {
-        const lines = earlier.map((m) => `[${m.sender === 'user' ? this.userName : agent.name}]: ${m.text}`);
-        prompt = `(Earlier in this conversation, before this session started:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
-      }
+      const nameOf = (m: Message) => (m.sender === 'user' ? this.userName : agent.name);
+      // With a summary, a fresh session gets it plus the last few messages instead of the whole transcript.
+      const { from, context } = this.freshStart(conversationId, messages, session?.lastSeenMessageId ?? null, nameOf);
+      const earlier = messages.slice(context ? from : 0, -1).filter((m) => m.sender !== 'system');
+      const lines = earlier.map((m) => `[${nameOf(m)}]: ${m.text}`);
+      if (context) prompt = `${context}\n\n${lines.length ? `(Since then:)\n${lines.join('\n')}\n\n` : ''}(Now:)\n${text}`;
+      else if (lines.length) prompt = `(Earlier in this conversation, before this session started:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
     }
-    await turns.startTurn(conversationId, agentId, prompt).done;
+    const result = await turns.startTurn(conversationId, agentId, prompt).done;
     db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
+    await this.maybeSummarize(conversationId, agentId, result);
     return [];
   }
 
@@ -276,17 +282,23 @@ export class Orchestrator {
     if (this.costCapped(conv, st)) return [];
     const scope = turns.workspaces.scopeFor(conv);
     const session = db.getSession(conversationId, pmId, scope);
-    const { bundle, upTo } = buildCatchUp(db.listMessages(conversationId), pm, conv.members, session?.lastSeenMessageId ?? null, this.userName, false, conv.title);
-    if (!bundle) return [];
+    const messages = db.listMessages(conversationId);
+    const fresh = session?.claudeSessionId ? null : this.freshStart(conversationId, messages, session?.lastSeenMessageId ?? null, this.namer(conv.members));
+    const since = fresh?.context ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
+    const caught = buildCatchUp(messages, pm, conv.members, since, this.userName, false, conv.title);
+    if (!caught.bundle) return [];
+    const { upTo } = caught;
+    const bundle = fresh?.context ? `${fresh.context}\n\n(New since then:)\n${caught.bundle}` : caught.bundle;
     // In a task channel the PM staffs the task: it may assign any agent, and whoever it picks joins the channel.
     const pool = conv.taskId ? db.listAgents() : conv.members;
     const prompt = buildOrchestratorPrompt({ title: conv.title, members: pool, self: pm, userName: this.userName, bundle, anyAgent: !!conv.taskId });
     if (chained) st.chained += 1;
     const box: { parsed: ParsedReply | null } = { parsed: null };
-    await turns.startTurn(conversationId, pmId, prompt, {
+    const pmResult = await turns.startTurn(conversationId, pmId, prompt, {
       finalize: (r) => { box.parsed = parseRoutingReply(r.text, pool, pm); return shapeReply(box.parsed, r.text); },
     }).done;
     db.upsertSession({ conversationId, agentId: pmId, workspaceId: scope, lastSeenMessageId: upTo });
+    await this.maybeSummarize(conversationId, pmId, pmResult);
     if (box.parsed) for (const fn of this.pmReplyListeners) {
       try { fn(conversationId, box.parsed); } catch (err) { console.error(`PM reply listener for ${conversationId} failed:`, err); }
     }
@@ -311,6 +323,50 @@ export class Orchestrator {
     bus.emit({ type: 'conversation.changed', conversation: db.getConversation(conversationId)! });
   }
 
+  /** "[Name]" for a channel message. */
+  private namer(members: Agent[]): (m: Message) => string {
+    const names = new Map(members.map((a) => [a.id, a.name]));
+    return (m) => (m.sender === 'user' ? this.userName : names.get(m.agentId ?? '') ?? 'Agent');
+  }
+
+  /** Where a fresh session starts reading when the conversation has a summary: after what the summary covers (or after
+   *  what the agent already saw, if later), with the summary and the last few messages before that point as context.
+   *  Without a summary: from the agent's last seen message, no context. */
+  private freshStart(conversationId: string, messages: Message[], lastSeenId: string | null, nameOf: (m: Message) => string): { from: number; context: string } {
+    const seenAt = lastSeenId ? messages.findIndex((m) => m.id === lastSeenId) + 1 : 0;
+    const summary = this.deps.db.summaries.get(conversationId);
+    if (!summary) return { from: seenAt, context: '' };
+    const coveredAt = summary.upToMessageId ? messages.findIndex((m) => m.id === summary.upToMessageId) + 1 : 0;
+    const from = Math.max(seenAt, coveredAt);
+    return { from, context: summaryContext(summary, tailBefore(messages, from), nameOf) };
+  }
+
+  /** After a turn whose context passed the threshold: the agent writes a summary from its own session (cheap, it is all
+   *  cached), the app posts a "summarized up to here" divider carrying that cost, and the agent's next turn starts a
+   *  fresh session from the summary. Other agents keep their sessions until theirs pass the threshold too. */
+  private async maybeSummarize(conversationId: string, agentId: string, result: RunTurnResult | null): Promise<void> {
+    if (!result || result.error || !result.sessionId || (result.usage?.contextTokens ?? 0) < SUMMARY_THRESHOLD) return;
+    const { db, bus, turns } = this.deps;
+    const conv = db.getConversation(conversationId);
+    const agent = conv?.members.find((a) => a.id === agentId);
+    if (!conv || !agent) return;
+    const st = this.state(conversationId);
+    const gen = st.gen;
+    const written = await turns.startTurn(conversationId, agentId, buildSummaryPrompt(conv.title, conv.kind === 'group'), {
+      finalize: () => 'drop', usageKind: 'summary', noTools: true,
+    }).done;
+    if (!written || written.error || st.gen !== gen || !written.text.trim()) return;
+    const upTo = db.listMessages(conversationId).filter((m) => m.sender !== 'system').at(-1);
+    db.summaries.set(conversationId, written.text.trim(), upTo?.id ?? null, agentId);
+    const k = Math.round((result.usage?.contextTokens ?? 0) / 1000);
+    const divider = db.insertMessage({
+      conversationId, sender: 'system', kind: 'summary', costUsd: written.turnCostUsd ?? null,
+      text: `Summarized up to here: ${agent.name}'s context reached ${k}k tokens, so it continues in a fresh session that starts from the summary.`,
+    });
+    bus.emit({ type: 'message.created', message: divider });
+    db.upsertSession({ conversationId, agentId, workspaceId: turns.workspaces.scopeFor(conv), claudeSessionId: null, costUsd: 0, lastSeenMessageId: divider.id });
+  }
+
   private async runCatchUp(conversationId: string, agentId: string, chained: boolean): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = db.getConversation(conversationId);
@@ -322,14 +378,17 @@ export class Orchestrator {
     if (this.costCapped(conv, st)) return [];
     const scope = turns.workspaces.scopeFor(conv);
     const session = db.getSession(conversationId, agentId, scope);
-    const { bundle, upTo } = buildCatchUp(
-      db.listMessages(conversationId), agent, conv.members, session?.lastSeenMessageId ?? null,
-      this.userName, !session?.claudeSessionId, conv.title,
-    );
-    if (!bundle) return [];
+    const messages = db.listMessages(conversationId);
+    const fresh = session?.claudeSessionId ? null : this.freshStart(conversationId, messages, session?.lastSeenMessageId ?? null, this.namer(conv.members));
+    const since = fresh?.context ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
+    const caught = buildCatchUp(messages, agent, conv.members, since, this.userName, !session?.claudeSessionId, conv.title);
+    if (!caught.bundle) return [];
+    const { upTo } = caught;
+    const bundle = fresh?.context ? `${fresh.context}\n\n${caught.bundle}` : caught.bundle;
     if (chained) st.chained += 1;
     const result = await turns.startTurn(conversationId, agentId, bundle).done;
     db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
+    await this.maybeSummarize(conversationId, agentId, result);
     if (result && !result.error) st.ran.add(agentId);
     if (st.gen !== gen || !result?.text) return [];
     return parseMentions(result.text, conv.members).filter((other) => other.id !== agentId);

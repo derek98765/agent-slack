@@ -121,7 +121,8 @@ export type MessageBlock =
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
 // 'ask' = an orchestrator's question for the user ("ASK: ..."), a normal message with a label; it lands in Activity.
 // 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the PM like any user message.
-export type MessageKind = 'chat' | 'routing' | 'ask' | 'task';
+/** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. */
+export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary';
 
 export interface Message {
   id: string;
@@ -164,6 +165,18 @@ export interface MemoryStatus {
   totalChars: number;
   problems: string[];
   limits: { indexLines: number; indexChars: number; totalChars: number };
+}
+
+/** The rolling summary of a long conversation: fresh sessions start from it instead of the whole transcript. */
+export interface ConversationSummary {
+  conversationId: string;
+  text: string;
+  /** The last message the summary covers. */
+  upToMessageId: string | null;
+  /** The agent that wrote it (from its own session). */
+  agentId: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** One Claude session per (conversation, agent, workspace): resuming from another cwd is not guaranteed, so a DM keeps

@@ -128,8 +128,16 @@ export default function MessagePane() {
         )}
         {groups.map((g) =>
           g.sender === 'system' ? (
-            <div key={g.key} className="text-center text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>
-              {g.items.map((i) => i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')).join(' ')}
+            <div key={g.key}>
+              {g.items.map((i) => i.kind === 'summary' ? (
+                <div key={i.id} id={`msg-${i.id}`} className="summary-divider" role="separator">
+                  <span className="summary-line" />
+                  <button className="summary-label" onClick={() => openDetails('about')} title={i.text}>Summarized up to here · View summary</button>
+                  <span className="summary-line" />
+                </div>
+              ) : (
+                <div key={i.id} className="text-center text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>{i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')}</div>
+              ))}
             </div>
           ) : (
             g.items.map((item, idx) => (

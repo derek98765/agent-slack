@@ -30,6 +30,8 @@ export interface StartTurnOptions {
   finalize?: (result: RunTurnResult) => { kind: MessageKind; text: string } | 'drop';
   /** What the turn's tokens are recorded as (default: an ordinary turn). */
   usageKind?: UsageKind;
+  /** Every tool call is refused (writing a summary). */
+  noTools?: boolean;
 }
 
 export interface TurnCoordinatorDeps {
@@ -132,7 +134,9 @@ export class TurnCoordinator {
     const team = this.teamFor(conv);
     const teamBefore = team ? snapshotDir(team.dir) : null;
     // Codex never asks: its sandbox is the guardrail, so the approval broker is Claude-only.
-    const canUseTool = this.deps.approvals && agent.engine !== 'codex' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
+    const canUseTool = opts.noTools
+      ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
+      : this.deps.approvals && agent.engine !== 'codex' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
     const runOnce = (sessionId: string | null) =>
       this.run({
         agent,
@@ -169,6 +173,7 @@ export class TurnCoordinator {
         // The Claude SDK reports a running total for a resumed session, so the turn's own cost is the delta.
         // Codex reports no dollar cost (it bills a ChatGPT plan): the message stores none.
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
+        result.turnCostUsd = turnCost;
         if (result.sessionId) db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd ?? 0 });
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
         let messageId: string | null = null;
