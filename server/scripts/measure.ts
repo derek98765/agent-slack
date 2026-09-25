@@ -1,5 +1,5 @@
 // Measures tokens and cost for a fixed DM scenario with real turns (your login), in a scratch data folder.
-// Usage: npx tsx scripts/measure.ts [model]   (default model: haiku)
+// Usage: npx tsx scripts/measure.ts [model]   (default model: haiku). Set SUMMARY_THRESHOLD_TOKENS=40000 to see a summary.
 // The agent starts with a ~12 KB MEMORY.md, then gets three messages; the last one needs a fact from its notes.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +45,11 @@ const say = async (text: string) => {
 await say('Reply with just: OK');
 await say('Reply with just: OK again');
 await say('On which weekday do deploys go out? One sentence.');
+// With a low SUMMARY_THRESHOLD_TOKENS the last turn crosses it: the agent writes a summary and the next turn starts fresh.
+if (process.env.SUMMARY_THRESHOLD_TOKENS) {
+  await say('And what has to pass before a deploy? One sentence.');
+  console.log('summary:\n' + (db.summaries.get(dm.id)?.text ?? '(none)'));
+}
 
 const rows = db.sql.prepare('SELECT kind, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, context_tokens, cost_usd FROM turn_usage WHERE conversation_id = ? ORDER BY created_at').all(dm.id);
 console.table(rows);

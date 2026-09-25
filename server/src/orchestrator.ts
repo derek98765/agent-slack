@@ -265,7 +265,7 @@ export class Orchestrator {
     }
     const result = await turns.startTurn(conversationId, agentId, prompt).done;
     db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
-    await this.maybeSummarize(conversationId, agentId, result);
+    await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
     return [];
   }
 
@@ -298,7 +298,7 @@ export class Orchestrator {
       finalize: (r) => { box.parsed = parseRoutingReply(r.text, pool, pm); return shapeReply(box.parsed, r.text); },
     }).done;
     db.upsertSession({ conversationId, agentId: pmId, workspaceId: scope, lastSeenMessageId: upTo });
-    await this.maybeSummarize(conversationId, pmId, pmResult);
+    await this.maybeSummarize(conversationId, pmId, pmResult, !session?.claudeSessionId);
     if (box.parsed) for (const fn of this.pmReplyListeners) {
       try { fn(conversationId, box.parsed); } catch (err) { console.error(`PM reply listener for ${conversationId} failed:`, err); }
     }
@@ -343,9 +343,10 @@ export class Orchestrator {
 
   /** After a turn whose context passed the threshold: the agent writes a summary from its own session (cheap, it is all
    *  cached), the app posts a "summarized up to here" divider carrying that cost, and the agent's next turn starts a
-   *  fresh session from the summary. Other agents keep their sessions until theirs pass the threshold too. */
-  private async maybeSummarize(conversationId: string, agentId: string, result: RunTurnResult | null): Promise<void> {
-    if (!result || result.error || !result.sessionId || (result.usage?.contextTokens ?? 0) < SUMMARY_THRESHOLD) return;
+   *  fresh session from the summary. Other agents keep their sessions until theirs pass the threshold too. A turn that
+   *  itself started a fresh session is never summarized: its context is only the base prompt plus the summary. */
+  private async maybeSummarize(conversationId: string, agentId: string, result: RunTurnResult | null, freshSession: boolean): Promise<void> {
+    if (freshSession || !result || result.error || !result.sessionId || (result.usage?.contextTokens ?? 0) < SUMMARY_THRESHOLD) return;
     const { db, bus, turns } = this.deps;
     const conv = db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
@@ -388,7 +389,7 @@ export class Orchestrator {
     if (chained) st.chained += 1;
     const result = await turns.startTurn(conversationId, agentId, bundle).done;
     db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
-    await this.maybeSummarize(conversationId, agentId, result);
+    await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
     if (result && !result.error) st.ran.add(agentId);
     if (st.gen !== gen || !result?.text) return [];
     return parseMentions(result.text, conv.members).filter((other) => other.id !== agentId);

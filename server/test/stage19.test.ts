@@ -150,7 +150,7 @@ describe('rolling summary', () => {
     expect(db.summaries.get(dm.id)).toMatchObject({ text: '## Goal\n- ship the launch page', agentId: bot.id });
     expect(db.usage.conversationByAgent(dm.id)[0].turns).toBe(3);
 
-    state.context = 1000;
+    // Still over the threshold, but this turn started a fresh session: no second summary right away.
     await say(dm.id, 'third');
     const fresh = calls.at(-1)!;
     expect(fresh.sessionId).toBeNull();
