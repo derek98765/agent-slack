@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–14 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–14 are done; stages 15–17 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -11,6 +11,50 @@ Build progress for Agent Chat. Stages 1–14 are done (see `docs/superpowers/pla
 - [x] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges, agents told to address the user as `@Name`.
 - [x] Stage 14: Codex agents (engine = OpenAI Codex CLI via @openai/codex-sdk; per-agent model, sandbox and network; persistent threads; orchestrators stay on Claude).
 
+## Phase 3 (decided 2026-09-25)
+
+Goal: close the loop "task → agents build → you review → merge", keep you informed while agents work, then make agents cheaper to run.
+
+### Stage 15: the PM runs the task board, review and merge in the app
+
+Moving a card is how you hand work over. The PM picks the agents, they work in a channel made for the task, and you review and merge the branch without leaving the app.
+
+- [ ] **One channel per task.** The first time a card moves Backlog → In progress, the app creates `#task-<slug>` in the task's workspace, on the task's branch (its Branch field, or `task/<slug>` when blank), with the PM as orchestrator. The task stores the channel id; the card and the task detail link to it, and the channel header links back to the task.
+- [ ] **Backlog → In progress: the PM staffs the task.** The PM gets the task's title, description and priority, picks agents from **all** agents by their descriptions, adds them to the channel, and assigns the work with the usual `@Name: task` / `THEN` lines.
+- [ ] **In progress → Review: the PM starts a review.** The PM gives a reviewer-type agent (picked by description, added to the channel if needed) the branch's diff against the base branch. The reviewer's findings are posted in the task channel.
+- [ ] **Card shows who is working.** Stacked avatars of the agents with a running or queued turn in the task channel, a "working…" state while they run, and the channel's cost so far. The Assignee field stays as the person who owns the task.
+- [ ] **The channel reports back.** The PM's wrap-up (`SAY:`) and questions (`ASK:`) land in the task channel as today. The task detail shows the latest wrap-up line, and an activity item "<task> is ready for review" appears when the In progress round finishes.
+- [ ] **Other moves only post a note.** Review → Done, moving backwards, or any other move posts a system note in the task channel ("Derek moved this to Done") and does not start agents. The PM never moves cards itself; you do.
+- [ ] **Changes view.** A "Changes" tab in channel Details (any channel with a branch) and a "View changes" button on the task: commits on the branch, a list of changed files, and a unified diff against the merge base with the base branch.
+- [ ] **Merge into base (local).** Button in the Changes view: merges the branch into the base branch in your own checkout after a confirm. Refuses with a clear message if your checkout has uncommitted changes or is not on the base branch; on a conflict it aborts the merge and says so. Afterwards it offers to remove the branch's worktree. Only you can merge, from the UI; agents never merge or push to the base branch.
+- [ ] **Open PR (optional).** Shown when the repo has a GitHub remote and `gh` is signed in: pushes the branch and runs `gh pr create` after a confirm, then links the PR on the task.
+
+Assumptions (say if any is wrong):
+- If a task's branch is already checked out somewhere else, moving the card to In progress shows git's error on the card and posts nothing.
+- Moving a card back to Backlog while agents are running does not stop them; use Stop in the task channel.
+- Tasks already on the board get a channel only when they next move to In progress.
+
+### Stage 16: stay informed while agents work
+
+- [ ] **Browser notifications** (asked once; on/off in your profile) for approval requests, PM questions, @mentions and "ready for review". Sent only when the tab is hidden; clicking one opens the item.
+- [ ] **ASK card.** A PM `ASK:` shows as a card with a reply box and a "waiting for you" state until you answer.
+- [ ] **Queued work strip** above the composer: "Running: Builder · Next: Reviewer, then Tester". Stop also shows while work is only queued.
+- [ ] **Running cost** in the channel/DM header (total so far, next to the cost cap when one is set).
+- [ ] **Channel members after creation.** Add or remove agents in Details. An agent with a running turn can't be removed until it finishes; removing the orchestrator asks for a new one or turns orchestration off.
+- [ ] **Multi-tab freshness.** `conversations.changed` / `agents.changed` WebSocket events, so member changes, limits and avatars show in every open tab.
+
+### Stage 17: context and cost
+
+Focus: long conversations and growing memory. Lean agents (skipping your global skills, MCP servers and CLAUDE.md to cut the ~$0.15–0.30 new-session cost) is **on hold**. Cheaper models for chores were not chosen: every agent keeps its own model.
+
+- [ ] **Measure first.** Store input, cache-read, cache-write and output tokens per turn (not just cost), and show per-agent and per-conversation totals. Take a baseline on a few real conversations before changing anything, and compare after each step.
+- [ ] **Memory as an index plus topic files.** `MEMORY.md` becomes a short index (one line per topic, with a size cap) that points to files in the agent's `memory/` folder. Only the index goes into the first turn; the agent reads a topic file when it needs it. Existing `MEMORY.md` files are split once on upgrade (the original is kept as a backup).
+- [ ] **Tidy memory.** A warning when an agent's memory passes the cap, and a "Tidy memory" button that has the agent merge duplicates, drop stale notes and shorten the index. The Memory tab shows the index and the topic files.
+- [ ] **Shared team memory per workspace.** A `TEAM.md` index plus topic files for each workspace, for project facts and decisions every agent should know. Every agent in that workspace gets the index. Agents are told: project facts go to team memory, personal lessons and preferences go to their own memory. You can edit it in Workspace settings; an agent's edit to team memory posts a short note in the conversation.
+- [ ] **Rolling summary for long conversations.** When a session's context passes a threshold (from the token counts above), the app writes a summary of the older turns (decisions, open questions, file and branch names), starts a fresh session with the summary plus the last few messages, and shows a "summarized up to here" divider. The summary is viewable and editable in Details.
+- [ ] **Use the summary for catch-ups too.** Channel catch-up bundles and a DM's first turn in a new workspace send the summary plus recent messages instead of the whole transcript.
+- [ ] **Keep the prompt cache warm.** Order the system prompt so the parts that change (memory index, summary) come after the stable ones, and check the cache-read share from the measurements.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
@@ -19,10 +63,7 @@ Planned next (from the orchestrator design):
 
 
 - [ ] Electron or Tauri wrapper.
-- [ ] Per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
-- [ ] Rolling summary when a channel catch-up bundle grows past N messages.
-- [ ] Multi-tab freshness: `agents.changed` / `conversations.changed` / `workspaces.changed` WebSocket events (the selected workspace is server-side, so two tabs share it).
-- [ ] Channel membership editing (add/remove agents after creation).
+- [ ] On hold (from stage 17): per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
 - [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
 - [ ] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload.
 - [ ] Import from a project's `.claude/agents/` too, and carry `tools` allowlists over as disallow rules for everything else.
