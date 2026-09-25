@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–20 are done; stage 21 collects the deferred fixes (first pass done) (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–20 and 22 are done; stage 21 collects the deferred fixes (first pass done) (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -258,21 +258,28 @@ From stage 19
 - [ ] The measure script is a fixed synthetic scenario on Haiku; real conversations were not re-measured (usage is recorded from now on, so the Usage section will show it).
 - [ ] Details' Memory tab refreshes when shown again, not while it is open.
 
-### Stage 22: stop one agent (next up)
+### Stage 22: stop one agent (done)
 
 Today Stop in the header stops everything in the conversation: it aborts every running turn, denies every pending approval, drops the queued waves, and stops replies from chaining (the PM's wrap-up included). This stage adds stopping just the agents you pick, while the others keep working. The header's Stop stays as "stop everything".
 
-- [ ] **Where you click.** A small × next to each name in the queue strip above the composer ("Running: Builder ×, Designer × · Next: Reviewer ×"), and "Stop" in the agent's right-click menu (on its avatar or name in the conversation, and on its sidebar DM row).
-- [ ] **Stop a running agent.** Only its turn is aborted and only its pending approvals are denied (the approval broker denies per agent, not only per conversation). Its "Builder was stopped." note and partial text work as today.
-- [ ] **Stop a queued agent.** It is taken out of the waiting waves. A wave left empty is dropped, so the next step moves up.
-- [ ] **After a stop.** The stopped agent's partial reply is kept but does not chain: its @mentions start no one. Everyone else carries on as planned, including the PM's follow-up, which sees that the agent was stopped.
-- [ ] **Later steps still run.** When the stopped agent was in a step that a later step waits on ("Builder THEN Tester"), the later step still runs; the PM sorts it out in its wrap-up.
-- [ ] **Stopping the PM stops the round.** Stopping the orchestrator acts like the header's Stop: the work it assigned is cancelled too, since nobody would wrap up the round.
-- [ ] **Server.** A per-agent stop route (e.g. `POST /api/conversations/:id/stop` with `{ agentId }`), `queue.changed` after removing a queued agent, and tests for: running agent stopped while another continues, queued agent removed, empty wave dropped, no chaining from a stopped reply, PM stop = stop all.
+- [x] **Where you click.** A small × next to each name in the queue strip above the composer ("Running: Builder ×, Designer × · Next: Reviewer ×"), and "Stop" in the agent's right-click menu (on its avatar or name in the conversation, and on its sidebar DM row).
+- [x] **Stop a running agent.** Only its turn is aborted and only its pending approvals are denied (the approval broker denies per agent, not only per conversation). Its "Builder was stopped." note and partial text work as today.
+- [x] **Stop a queued agent.** It is taken out of the waiting waves. A wave left empty is dropped, so the next step moves up.
+- [x] **After a stop.** The stopped agent's partial reply is kept but does not chain: its @mentions start no one. Everyone else carries on as planned, including the PM's follow-up, which sees that the agent was stopped and is told not to assign it again.
+- [x] **Later steps still run.** When the stopped agent was in a step that a later step waits on ("Builder THEN Tester"), the later step still runs; the PM sorts it out in its wrap-up.
+- [x] **Stopping the PM stops the round.** Stopping the orchestrator acts like the header's Stop: the work it assigned is cancelled too, since nobody would wrap up the round.
+- [x] **Server.** A per-agent stop route (e.g. `POST /api/conversations/:id/stop` with `{ agentId }`), `queue.changed` after removing a queued agent, and tests for: running agent stopped while another continues, queued agent removed, empty wave dropped, no chaining from a stopped reply, PM stop = stop all.
 
 Assumptions (say if any is wrong):
 - In a DM there is only one agent, so its Stop stays as it is.
-- A stopped agent can be asked again at once with an @mention; nothing blocks it.
+- One Stop covers the agent's running turn and all its queued steps (there is no "just this step").
+- A stopped agent stays stopped for the rest of the round: another agent's @mention or a PM assignment doesn't start it (found live: the builder copied the PM's `@Reviewer:` line into its reply). Your next message, with an @mention or through the PM, can ask it again.
+- Taking a queued agent out also posts "Name was stopped.", and the PM sees these notes (other system notes stay out of catch-ups).
+- The header button reads **Stop all** in channels.
+
+From stage 22
+- [ ] The × buttons are only in the strip and the agent menu; the thinking/typing rows under the last message have none.
+- [ ] A PM that assigns a stopped agent anyway gets no feedback: the assignment is silently skipped for the round.
 
 ## Later / ideas
 

@@ -59,6 +59,8 @@ export const api = {
   updateConversation: (id: string, b: LimitsBody) => post(`/api/conversations/${id}`, 'PUT', b).then((r) => json<ConversationWithMembers>(r)),
   deleteConversation: (id: string) => post(`/api/conversations/${id}`, 'DELETE').then(noBody),
   stop: (id: string) => post(`/api/conversations/${id}/stop`, 'POST').then(noBody),
+  /** Stops one agent in a channel: its running turn and its queued work (the orchestrator: everything). */
+  stopAgent: (id: string, agentId: string) => post(`/api/conversations/${id}/stop`, 'POST', { agentId }).then(noBody),
   queues: () => fetch('/api/queues').then((r) => json<Record<string, string[][]>>(r)),
   addMember: (id: string, agentId: string) => post(`/api/conversations/${id}/members`, 'POST', { agentId }).then((r) => json<ConversationWithMembers>(r)),
   /** `orchestratorId` only when removing the orchestrator: who takes over, or null to turn orchestration off. */

@@ -6,7 +6,7 @@ import { openActivityItem } from './notify.ts';
 import { copyText, useMenu, type MenuSpec } from './menu.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
-import { isWorking, useStore } from './store.ts';
+import { isAgentWorking, isWorking, useStore } from './store.ts';
 import { columnOf, useTasks } from './tasks.ts';
 
 const st = () => useStore.getState();
@@ -34,7 +34,14 @@ export function agentMenu(agent: Agent): MenuSpec {
   const dm = dmOf(agent.id);
   const active = st().conversations.find((c) => c.id === st().activeId);
   const canMention = active?.kind === 'group' && active.members.some((m) => m.id === agent.id) && !!composer.mention && st().view === 'chat' && !st().agentPage;
+  // In the open channel, an agent that is running or queued can be stopped on its own (the orchestrator stops the round).
+  const canStop = active?.kind === 'group' && st().view === 'chat' && !st().agentPage && isAgentWorking(st(), active.id, agent.id);
   return [
+    canStop && {
+      label: active!.orchestratorId === agent.id ? `Stop ${agent.name} (stops everything here)` : `Stop ${agent.name}`,
+      danger: true, onSelect: () => st().stopAgent(agent.id, active!.id),
+    },
+    canStop && 'sep',
     dm && { label: 'Open DM', onSelect: () => st().openConversation(dm.id) },
     { label: 'View profile', onSelect: () => st().openAgent(agent.id) },
     dm && { label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },

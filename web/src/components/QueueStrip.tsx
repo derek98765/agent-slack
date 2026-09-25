@@ -10,16 +10,31 @@ export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) 
   const conversations = useStore((s) => s.conversations);
   // A queued agent is normally a member; look wider for one added a moment ago.
   const nameOf = (id: string) => (conv.members.find((a) => a.id === id) ?? conversations.flatMap((c) => c.members).find((a) => a.id === id))?.name ?? 'Agent';
-  const running = workingAgentIds(liveTurns, conv.id).map(nameOf);
-  const summary = queueSummary(running, waves.map((w) => w.map(nameOf)));
+  const stopAgent = useStore((s) => s.stopAgent);
+  const runningIds = workingAgentIds(liveTurns, conv.id);
+  const summary = queueSummary(runningIds.map(nameOf), waves.map((w) => w.map(nameOf)));
   if (!summary || (conv.kind === 'direct' && !waves.length)) return null;
   const label = [summary.running && `Running: ${summary.running}`, summary.next && `Next: ${summary.next}`].filter(Boolean).join(' · ');
+  // In a channel each name gets a × that stops just that agent (the header's Stop stops everything). A DM has one agent.
+  const canStop = conv.kind === 'group';
+  const Name = ({ id }: { id: string }) => (
+    <span className="queue-name">
+      <b>{nameOf(id)}</b>
+      {canStop && (
+        <button type="button" className="queue-stop" onClick={() => void stopAgent(id, conv.id)}
+          aria-label={`Stop ${nameOf(id)}`} title={id === conv.orchestratorId ? `Stop ${nameOf(id)}: it runs this round, so everything here stops` : `Stop ${nameOf(id)} only; the others keep working`}>
+          ×
+        </button>
+      )}
+    </span>
+  );
+  const list = (ids: string[], sep: string) => ids.map((id, i) => <span key={id}>{i > 0 && sep}<Name id={id} /></span>);
   return (
     <div className="queue-strip" role="status" aria-label={label} title={label}>
-      <span className="truncate" aria-hidden>
-        {summary.running && <>Running: <b>{summary.running}</b></>}
-        {summary.running && summary.next && ' · '}
-        {summary.next && <>Next: <b>{summary.next}</b></>}
+      <span className="queue-names">
+        {runningIds.length > 0 && <>Running: {list(runningIds, ', ')}</>}
+        {runningIds.length > 0 && waves.length > 0 && ' · '}
+        {waves.length > 0 && <>Next: {waves.map((w, i) => <span key={i}>{i > 0 && ', then '}{list(w, ' & ')}</span>)}</>}
       </span>
     </div>
   );

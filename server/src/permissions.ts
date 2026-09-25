@@ -126,8 +126,11 @@ export class ApprovalBroker {
     return this.settle(id, decision === 'allow' ? 'allowed' : decision === 'always' ? 'always' : 'denied');
   }
 
-  denyAll(conversationId: string): void {
-    for (const a of this.deps.db.listApprovals('pending', conversationId)) this.settle(a.id, 'denied');
+  /** Denies the conversation's pending approvals, or only one agent's. */
+  denyAll(conversationId: string, agentId?: string): void {
+    for (const a of this.deps.db.listApprovals('pending', conversationId)) {
+      if (!agentId || a.agentId === agentId) this.settle(a.id, 'denied');
+    }
   }
 
   pending(conversationId: string): Approval[] {

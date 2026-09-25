@@ -103,6 +103,8 @@ interface State {
   removeMember: (conversationId: string, agentId: string, orchestratorId?: string | null) => Promise<void>;
   decide: (approvalId: string, decision: Decision) => Promise<void>;
   stopAll: () => Promise<void>;
+  /** Stops one agent in a conversation (default: the open one); the others keep working. */
+  stopAgent: (agentId: string, conversationId?: string) => Promise<void>;
   updateLimits: (id: string, patch: LimitsBody) => Promise<void>;
   /** The user's display name and avatar; a placeholder until load() fetches it. */
   profile: UserProfile;
@@ -410,6 +412,12 @@ export const useStore = create<State>((set, get) => ({
     try { await api.stop(id); set({ error: null }); }
     catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
   },
+  stopAgent: async (agentId, conversationId) => {
+    const id = conversationId ?? get().activeId;
+    if (!id) return;
+    try { await api.stopAgent(id, agentId); set({ error: null }); }
+    catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
+  },
   updateLimits: async (id, patch) => {
     const conv = await api.updateConversation(id, patch);
     set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
@@ -476,6 +484,11 @@ export function splitChannels(channels: ConversationWithMembers[]): { own: Conve
 }
 
 /** The agents with a turn running in a conversation, first started first, each once. */
+/** True while the agent runs or waits in the queue in the conversation: it can be stopped on its own. */
+export function isAgentWorking(s: { liveTurns: Record<string, LiveTurn>; queues: Record<string, string[][]> }, conversationId: string, agentId: string): boolean {
+  return workingAgentIds(s.liveTurns, conversationId).includes(agentId) || (s.queues[conversationId] ?? []).some((w) => w.includes(agentId));
+}
+
 export function workingAgentIds(turns: Record<string, LiveTurn>, conversationId: string): string[] {
   return [...new Set(liveTurnsFor(turns, conversationId).map((t) => t.agentId))];
 }
