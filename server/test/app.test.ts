@@ -69,7 +69,8 @@ describe('REST', () => {
     const msgs = db.listMessages(conv.id);
     expect(msgs.map((m) => [m.sender, m.text])).toEqual([['user', 'hello'], ['agent', 'hi']]);
     expect(db.getSession(conv.id, agent.id, ws.id)?.claudeSessionId).toBe('sess-1');
-    expect(events.map((e) => e.type)).toEqual(['message.created', 'turn.started', 'turn.delta', 'turn.block', 'turn.done', 'activity.created']);
+    // The wave waits in the queue (queue.changed), then leaves it as it starts.
+    expect(events.map((e) => e.type)).toEqual(['message.created', 'queue.changed', 'queue.changed', 'turn.started', 'turn.delta', 'turn.block', 'turn.done', 'activity.created']);
     const list = await (await app.request(`/api/conversations/${conv.id}/messages`)).json();
     expect(list).toHaveLength(2);
   });

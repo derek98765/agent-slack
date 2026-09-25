@@ -284,7 +284,14 @@ export type ServerEvent =
   | { type: 'activity.deleted'; ids: string[] }
   | { type: 'conversation.read'; conversationId: string; lastReadSeq: number }
   | { type: 'conversation.created'; conversation: ConversationWithMembers }
-  | { type: 'conversation.changed'; conversation: ConversationWithMembers };
+  | { type: 'conversation.changed'; conversation: ConversationWithMembers }
+  | { type: 'conversation.deleted'; conversationId: string }
+  /** The waves waiting behind the running one, each as the agent ids that will run together, in order. */
+  | { type: 'queue.changed'; conversationId: string; waves: string[][] }
+  /** An agent was created, edited, deleted or imported: other tabs reload the conversation list (members carry the agents). */
+  | { type: 'agents.changed' }
+  /** A workspace was added, edited or removed, or another one was selected: other tabs reload the workspace list. */
+  | { type: 'workspaces.changed' };
 
 /** Images the user pastes are saved under data/uploads and referenced in the message text by one line each, so every
  *  agent (direct or catching up in a group) sees the path and can open it with Read. The UI shows them as thumbnails. */

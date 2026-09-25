@@ -226,6 +226,9 @@ export class Db {
   addMember(conversationId: string, agentId: string): void {
     this.sql.prepare('INSERT OR IGNORE INTO conversation_members VALUES (?, ?)').run(conversationId, agentId);
   }
+  removeMember(conversationId: string, agentId: string): void {
+    this.sql.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND agent_id = ?').run(conversationId, agentId);
+  }
   /** Members whose AGENT.md still exists, in creation order. A membership pointing at a missing file is simply skipped. */
   private members(conversationId: string): Agent[] {
     const ids = (this.sql.prepare('SELECT agent_id AS id FROM conversation_members WHERE conversation_id = ?').all(conversationId) as { id: string }[]);
