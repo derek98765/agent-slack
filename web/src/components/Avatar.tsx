@@ -7,7 +7,7 @@ export function avatarImageUrl(avatar: string): string | null {
 }
 
 /** Draws an avatar value: an uploaded image, a template (emoji on a color), or the initial of the name. */
-export function AvatarFace({ avatar, name, size = 36, className = 'msg-avatar' }: { avatar: string; name: string; size?: number; className?: string }) {
+export function AvatarFace({ avatar, name, size = 44, className = 'msg-avatar' }: { avatar: string; name: string; size?: number; className?: string }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.6) };
   const url = avatarImageUrl(avatar);
   if (url) return <img className={`${className} object-cover`} style={style} src={url} alt="" />;
@@ -63,7 +63,7 @@ function ProviderBadge({ engine, size }: { engine: string; size: number }) {
 
 /** Every agent avatar: the uploaded image, the emoji, or the initial on the agent's color, with its provider's badge.
  *  Missing agent = a bot icon. */
-export function AgentAvatar({ agent, size = 36, className = 'msg-avatar', preview }: {
+export function AgentAvatar({ agent, size = 44, className = 'msg-avatar', preview }: {
   agent: AgentFace | undefined; size?: number; className?: string; preview?: string | null;
 }) {
   const face = <AgentFaceOnly agent={agent} size={size} className={className} preview={preview} />;

@@ -32,9 +32,9 @@ export function RoutingLines({ text, memberNames }: { text: string; memberNames:
         'to' in l ? (
           <div key={i} className="route-chip"><span style={{ color: 'var(--ink-muted)' }}>→</span> <b>{l.to}</b>: {l.task}</div>
         ) : 'then' in l ? (
-          <div key={i} className="text-[11px] uppercase tracking-wide pl-1" style={{ color: 'var(--ink-muted)' }}>then</div>
+          <div key={i} className="text-[12px] uppercase tracking-wide pl-1" style={{ color: 'var(--ink-muted)' }}>then</div>
         ) : (
-          <div key={i} className="text-[14px]">{l.text}</div>
+          <div key={i} className="text-[15px]">{l.text}</div>
         ),
       )}
     </div>

@@ -27,7 +27,7 @@ export default function WorkspaceSwitcher() {
 
   return (
     <div ref={root} className="relative min-w-0">
-      <button className="flex items-center gap-2 min-w-0 text-white font-black text-[17px]" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={current?.path ?? 'No workspace'}>
+      <button className="flex items-center gap-2 min-w-0 text-white font-black text-[18px]" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={current?.path ?? 'No workspace'}>
         <span className="truncate">{current?.name ?? 'No workspace'}</span>
         <Icon name="chevron-down" size={14} />
       </button>
@@ -37,21 +37,21 @@ export default function WorkspaceSwitcher() {
             <button key={w.id} role="menuitemradio" aria-checked={w.id === selectedWorkspaceId} className="ws-menu-item" onClick={() => void pick(w.id)}>
               <WorkspaceAvatar ws={w} size={28} />
               <span className="min-w-0">
-                <span className="block font-black text-[14px] truncate">{w.name}{w.id === selectedWorkspaceId && <span className="ml-2 text-[11px] font-normal" style={{ color: 'var(--ink-muted)' }}>current</span>}</span>
-                <span className="block text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{w.path}{w.isGit ? ` · ${w.branch ?? 'detached'}` : ' · not a git repo'}</span>
+                <span className="block font-black text-[15px] truncate">{w.name}{w.id === selectedWorkspaceId && <span className="ml-2 text-[12px] font-normal" style={{ color: 'var(--ink-muted)' }}>current</span>}</span>
+                <span className="block text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{w.path}{w.isGit ? ` · ${w.branch ?? 'detached'}` : ' · not a git repo'}</span>
               </span>
             </button>
           ))}
-          {workspaces.length === 0 && <div className="px-3 py-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>No workspaces yet. Add a project folder to get channels.</div>}
+          {workspaces.length === 0 && <div className="px-3 py-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>No workspaces yet. Add a project folder to get channels.</div>}
           <div style={{ borderTop: '1px solid var(--line)' }} />
           <button role="menuitem" className="ws-menu-item" onClick={() => { setOpen(false); openPanel({ kind: 'addWorkspace' }); }}>
-            <span className="w-7 h-7 rounded grid place-items-center text-[16px]" style={{ background: 'var(--hover-row)' }}>+</span>
-            <span className="font-bold text-[14px]">Add workspace</span>
+            <span className="w-7 h-7 rounded grid place-items-center text-[17px]" style={{ background: 'var(--hover-row)' }}>+</span>
+            <span className="font-bold text-[15px]">Add workspace</span>
           </button>
           {current && (
             <button role="menuitem" className="ws-menu-item" onClick={() => { setOpen(false); openPanel({ kind: 'workspaceSettings' }); }}>
               <span className="w-7 h-7 rounded grid place-items-center " style={{ background: 'var(--hover-row)' }}><Icon name="sliders" size={16} /></span>
-              <span className="font-bold text-[14px]">Workspace settings</span>
+              <span className="font-bold text-[15px]">Workspace settings</span>
             </button>
           )}
         </div>

@@ -54,12 +54,12 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
 
   return (
     <div className="p-5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
-      <div className="text-[13px] font-black">{conv.kind === 'group' ? 'Branch, orchestrator and limits' : 'Limits'}</div>
+      <div className="text-[14px] font-black">{conv.kind === 'group' ? 'Branch, orchestrator and limits' : 'Limits'}</div>
       {conv.kind === 'group' && ws && (
         <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>
           {ws.isGit ? <>Branch in <b>{ws.name}</b> (blank = <code>chat/{slugOf(conv.title)}</code>; never {ws.branch === 'master' ? 'master' : 'main'})</> : <>Workspace <b>{ws.name}</b> is not a git repo: agents work in <code>{ws.path}</code></>}
-          {ws.isGit && <input className="field font-mono text-[13px]" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />}
-          {ws.isGit && target?.mode === 'worktree' && <span className="block mt-1 font-mono text-[11px] truncate" title={target.cwd}>{target.warning ? <span style={{ color: '#E01E5A' }}>{target.warning}</span> : `worktree: ${target.cwd}`}</span>}
+          {ws.isGit && <input className="field font-mono text-[14px]" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />}
+          {ws.isGit && target?.mode === 'worktree' && <span className="block mt-1 font-mono text-[12px] truncate" title={target.cwd}>{target.warning ? <span style={{ color: '#E01E5A' }}>{target.warning}</span> : `worktree: ${target.cwd}`}</span>}
         </label>
       )}
       {conv.kind === 'group' && !ws && (

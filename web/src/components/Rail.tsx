@@ -2,12 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, useStore, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
-import Icon from './Icon.tsx';
+import ChatBubblesIcon from './ChatBubblesIcon.tsx';
+import type { IconType } from 'react-icons';
+import { IoNotifications, IoNotificationsOutline } from 'react-icons/io5';
+import { PiClipboardText, PiClipboardTextFill } from 'react-icons/pi';
 
-const ITEMS: { view: View; icon: string; label: string }[] = [
-  { view: 'chat', icon: 'chat', label: 'Chat' },
-  { view: 'task', icon: 'task', label: 'Task' },
-  { view: 'activity', icon: 'bell', label: 'Activity' },
+const ChatOutline: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled={false} />;
+const ChatFilled: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled />;
+
+const ITEMS: { view: View; icon: IconType; iconActive: IconType; label: string }[] = [
+  { view: 'chat', icon: ChatOutline, iconActive: ChatFilled, label: 'Chat' },
+  { view: 'task', icon: PiClipboardText, iconActive: PiClipboardTextFill, label: 'Task' },
+  { view: 'activity', icon: IoNotificationsOutline, iconActive: IoNotifications, label: 'Activity' },
 ];
 
 /** The rail beside the workspace bar, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread
@@ -31,8 +37,8 @@ export default function Rail() {
         return (
           <button key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => setView(it.view)}
             aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
-            <span className="rail-icon"><Icon name={it.icon} size={26} filled={view === it.view} />{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
-            <span className="text-[11px] font-bold">{it.label}</span>
+            <span className="rail-icon">{view === it.view ? <it.iconActive size={26} aria-hidden /> : <it.icon size={26} aria-hidden />}{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
+            <span className="text-[12px] font-bold">{it.label}</span>
           </button>
         );
       })}
@@ -69,11 +75,11 @@ function MeMenu() {
         <div className="me-menu" role="menu">
           <div className="flex items-center gap-2.5 px-2 py-1.5">
             <UserAvatar profile={profile} size={36} />
-            <span className="font-black text-[15px] truncate">{profile.displayName}</span>
+            <span className="font-black text-[16px] truncate">{profile.displayName}</span>
           </div>
           <div className="my-1" style={{ borderTop: '1px solid var(--line)' }} />
-          <button role="menuitem" className="ws-menu-item text-[14px]" onClick={() => go('profile')}>Profile</button>
-          {hasWorkspace && <button role="menuitem" className="ws-menu-item text-[14px]" onClick={() => go('workspaceSettings')}>Workspace settings</button>}
+          <button role="menuitem" className="ws-menu-item text-[15px]" onClick={() => go('profile')}>Profile</button>
+          {hasWorkspace && <button role="menuitem" className="ws-menu-item text-[15px]" onClick={() => go('workspaceSettings')}>Workspace settings</button>}
         </div>
       )}
     </div>

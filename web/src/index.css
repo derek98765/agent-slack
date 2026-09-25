@@ -1,3 +1,10 @@
 @import "tailwindcss";
 @import "highlight.js/styles/github.css";
 @import "./theme.css";
+
+@theme {
+  --text-xs: 13px;
+  --text-xs--line-height: calc(1 / 0.8125);
+  --text-sm: 15px;
+  --text-sm--line-height: calc(1.25 / 0.9375);
+}

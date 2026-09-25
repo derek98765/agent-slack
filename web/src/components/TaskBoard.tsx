@@ -39,8 +39,8 @@ export default function TaskBoard() {
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
               <span className={`status-dot s-${col.id}`} aria-hidden />
-              <span className="font-black text-[14px]">{col.label}</span>
-              <span className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{cards.length}</span>
+              <span className="font-black text-[15px]">{col.label}</span>
+              <span className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{cards.length}</span>
               <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task">+</button>
             </header>
             <div className="task-col-body">

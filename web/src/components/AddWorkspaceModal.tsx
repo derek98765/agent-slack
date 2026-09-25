@@ -30,11 +30,11 @@ export default function AddWorkspaceModal() {
     <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
       <div className="relative bg-white rounded-xl shadow-2xl w-[600px] max-h-[90vh] overflow-y-auto p-5 space-y-4">
         <div>
-          <h2 className="font-black text-[22px]">Add workspace</h2>
-          <p className="text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
+          <h2 className="font-black text-[23px]">Add workspace</h2>
+          <p className="text-[14px] mt-1" style={{ color: 'var(--ink-muted)' }}>A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
         </div>
         <FolderPicker value={path} info={info} onChange={onFolder} prompt="Choose the workspace folder" />
-        <label className="block text-[13px] font-black">Name
+        <label className="block text-[14px] font-black">Name
           <input className="field mt-1" value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} placeholder={basename(path) || 'Workspace name'} aria-label="Workspace name" />
         </label>
         {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}

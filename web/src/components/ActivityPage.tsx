@@ -3,7 +3,7 @@ import { headline, unreadItems, useActivity } from '../activity.ts';
 import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
-import Icon from './Icon.tsx';
+import { PiClipboardText } from 'react-icons/pi';
 
 /** The Activity rail item: what needs the user, newest first. A click opens the message, the approval, or the task. */
 export default function ActivityPage() {
@@ -29,8 +29,8 @@ export default function ActivityPage() {
   return (
     <main className="flex flex-col min-h-0 min-w-0 bg-white" style={{ gridColumn: '2 / -1' }}>
       <header className="task-head">
-        <h1 className="font-black text-[18px]">Activity</h1>
-        <span className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{unread ? `${unread} unread` : 'All caught up'}</span>
+        <h1 className="font-black text-[19px]">Activity</h1>
+        <span className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{unread ? `${unread} unread` : 'All caught up'}</span>
         <button className="btn ml-auto" disabled={!unread} onClick={() => void markRead()}>Mark all as read</button>
       </header>
       <div className="flex-1 overflow-y-auto" role="list" aria-label="Activity">
@@ -45,12 +45,12 @@ export default function ActivityPage() {
           const isTask = item.kind === 'task_assigned' || item.kind === 'task_review';
           return (
             <button key={item.id} role="listitem" className={`act-row ${item.read ? '' : 'unread'}`} onClick={() => void open(item)}>
-              {isTask ? <span className="msg-avatar grid place-items-center" style={{ background: '#F2EFF2' }} aria-hidden><Icon name="task" size={20} /></span> : <AgentAvatar agent={agent} />}
+              {isTask ? <span className="msg-avatar grid place-items-center" style={{ background: '#F2EFF2' }} aria-hidden><PiClipboardText size={20} /></span> : <AgentAvatar agent={agent} />}
               <span className="min-w-0">
                 <span className="act-head block">{headline(item, agent?.name ?? 'An agent', conv?.kind === 'group' ? `#${conv.title}` : null)}</span>
                 <span className="act-text block">{item.text}</span>
               </span>
-              <span className="flex items-center gap-2 text-[12px] pt-0.5" style={{ color: 'var(--ink-muted)' }}>
+              <span className="flex items-center gap-2 text-[13px] pt-0.5" style={{ color: 'var(--ink-muted)' }}>
                 {formatWhen(item.createdAt)}
                 {!item.read && <span className="act-dot" role="img" aria-label="unread" />}
               </span>

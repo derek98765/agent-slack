@@ -26,19 +26,19 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
   const shown = pending === undefined ? conv.cwdOverride : pending;
   return (
     <div className="p-5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
-      <div className="text-[13px] font-black">Folder</div>
+      <div className="text-[14px] font-black">Folder</div>
       {pending !== undefined ? (
-        <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+        <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>
           {pending ? <>After saving, works directly in the folder below.</> : <>After saving, follows the selected workspace{ws ? <> <b>{ws.name}</b></> : null}.</>}
         </div>
       ) : conv.cwdOverride ? (
-        <div className="text-[13px]">
+        <div className="text-[14px]">
           Works directly in <code className="break-all">{conv.cwdOverride}</code>
           {target?.mode === 'override' && target.branch && <> (git, on <b>{target.branch}</b>)</>}.
           {target?.warning && <div className="text-xs mt-1" style={{ color: '#E8912D' }}>{target.warning}</div>}
         </div>
       ) : (
-        <div className="text-[13px]">
+        <div className="text-[14px]">
           {ws ? (
             <>Follows the selected workspace <b>{ws.name}</b>{target?.mode === 'worktree' && <>, on branch <code>{target.branch}</code> in its own worktree</>}{target?.mode === 'dir' && <> (not a git repo, so directly in <code className="break-all">{ws.path}</code>)</>}.</>
           ) : (

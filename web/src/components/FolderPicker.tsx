@@ -25,10 +25,10 @@ export default function FolderPicker({ value, info, onChange, prompt, placeholde
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <input className="field font-mono text-[13px]" value={value} readOnly placeholder={placeholder} aria-label="Selected folder" title={value} />
+        <input className="field font-mono text-[14px]" value={value} readOnly placeholder={placeholder} aria-label="Selected folder" title={value} />
         <button type="button" className="btn shrink-0" disabled={waiting} onClick={() => void choose()}>{waiting ? 'Choosing…' : 'Browse…'}</button>
       </div>
-      {value && <div className="text-[13px]"><GitNote info={info} /></div>}
+      {value && <div className="text-[14px]"><GitNote info={info} /></div>}
       {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
     </div>
   );

@@ -32,7 +32,7 @@ export default function LiveIndicators({ lives, agentById }: { lives: LiveTurn[]
                 ? <span className="dots"><i /><i /><i /></span>
                 : <><span className="thinking-text">thinking…</span>{tools.length > 0 && <span>· <span className="tool">{tools.join(', ')}</span></span>}</>}
             </div>
-            <span className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }} aria-hidden>
+            <span className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }} aria-hidden>
               {names.slice(0, 3).join(', ')}{names.length > 3 ? ` +${names.length - 3}` : ''}
             </span>
           </div>

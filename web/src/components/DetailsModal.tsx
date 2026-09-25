@@ -59,7 +59,7 @@ export default function DetailsModal() {
       <div className="bg-white rounded-xl shadow-2xl w-[620px] h-[min(90vh,820px)] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label={`${title} settings`}>
         <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
           {agent && <AgentAvatar agent={agent} size={36} />}
-          <h2 className="font-black text-[22px] truncate flex-1 min-w-0">{agent ? `Edit ${agent.name}` : `${title} settings`}
+          <h2 className="font-black text-[23px] truncate flex-1 min-w-0">{agent ? `Edit ${agent.name}` : `${title} settings`}
             {agent?.engine === 'codex' && <span className="chip ml-2 align-middle">OpenAI Codex</span>}</h2>
           {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
           <button onClick={close} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
@@ -77,19 +77,19 @@ export default function DetailsModal() {
               {agent ? (
                 <div className="p-5"><AgentForm key={agent.id} agent={agent} /></div>
               ) : conv.kind === 'direct' ? (
-                <div className="p-5 text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+                <div className="p-5 text-[14px]" style={{ color: 'var(--ink-muted)' }}>
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
                 </div>
               ) : (
                 <div className="p-5">
-                  <div className="text-[13px] font-black mb-2">Members · {conv.members.length}</div>
+                  <div className="text-[14px] font-black mb-2">Members · {conv.members.length}</div>
                   <ul className="space-y-2">
                     {conv.members.map((m) => (
                       <li key={m.id} className="flex items-center gap-2">
                         <AgentAvatar agent={m} size={28} />
                         <div className="min-w-0">
-                          <div className="font-black text-[14px] leading-tight"><button className="agent-link font-black" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(m.id); }}>{m.name}</button>{m.id === conv.orchestratorId && <span className="ml-2 text-[11px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
-                          <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
+                          <div className="font-black text-[15px] leading-tight"><button className="agent-link font-black" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(m.id); }}>{m.name}</button>{m.id === conv.orchestratorId && <span className="ml-2 text-[12px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
+                          <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
                         </div>
                       </li>
                     ))}
@@ -118,7 +118,7 @@ export default function DetailsModal() {
           </div>
         </Provider>
         <div className="flex items-center gap-2 px-5 py-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>
-          <span className="text-[13px] mr-auto min-w-0" role="alert" style={{ color: '#E01E5A' }}>{error}</span>
+          <span className="text-[14px] mr-auto min-w-0" role="alert" style={{ color: '#E01E5A' }}>{error}</span>
           <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>
       </div>

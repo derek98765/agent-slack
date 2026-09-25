@@ -50,42 +50,42 @@ export default function WorkspaceSettingsModal() {
         <div className="flex items-center gap-3">
           <WorkspaceAvatar ws={ws} size={56} />
           <div className="min-w-0">
-            <h2 className="font-black text-[22px] leading-tight">{ws.name}</h2>
-            <div className="text-[13px] truncate font-mono" style={{ color: 'var(--ink-muted)' }}>{ws.path}</div>
+            <h2 className="font-black text-[23px] leading-tight">{ws.name}</h2>
+            <div className="text-[14px] truncate font-mono" style={{ color: 'var(--ink-muted)' }}>{ws.path}</div>
           </div>
         </div>
-        <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+        <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>
           {ws.isGit ? <>Git repo, your checkout is on <b>{ws.branch ?? 'a detached HEAD'}</b>. Agents work in worktrees below and never on the default branch.</> : <>Not a git repo: agents work directly in the folder.</>}
         </div>
         <div className="flex items-center gap-2">
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
           <button className="btn" onClick={() => file.current?.click()}>Upload logo</button>
           {ws.logo && <button className="btn" onClick={() => void changeLogo(null)}>Remove logo</button>}
-          <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>Cropped to a square.</span>
+          <span className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>Cropped to a square.</span>
         </div>
-        <label className="block text-[13px] font-black">Name
+        <label className="block text-[14px] font-black">Name
           <div className="flex gap-2 mt-1">
             <input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Workspace name" />
             <button className="btn" onClick={() => void save()} disabled={!name.trim() || name.trim() === ws.name}>Save</button>
           </div>
         </label>
         <div>
-          <div className="text-[13px] font-black mb-1">Worktrees</div>
-          {worktrees === null && <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
-          {worktrees?.length === 0 && <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>None yet. One is created per branch the first time an agent replies there.</div>}
+          <div className="text-[14px] font-black mb-1">Worktrees</div>
+          {worktrees === null && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
+          {worktrees?.length === 0 && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>None yet. One is created per branch the first time an agent replies there.</div>}
           <ul className="space-y-1">
             {worktrees?.map((w) => (
-              <li key={w.branch} className="flex items-center gap-2 text-[13px]">
+              <li key={w.branch} className="flex items-center gap-2 text-[14px]">
                 <span className="font-mono">{w.branch}</span>
-                {!w.exists && <span className="text-[11px] px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>folder missing, recreated on next turn</span>}
-                <span className="truncate ml-auto font-mono text-[12px]" style={{ color: 'var(--ink-muted)' }} title={w.path}>{w.path}</span>
+                {!w.exists && <span className="text-[12px] px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>folder missing, recreated on next turn</span>}
+                <span className="truncate ml-auto font-mono text-[13px]" style={{ color: 'var(--ink-muted)' }} title={w.path}>{w.path}</span>
                 <button className="btn" style={{ height: 26, padding: '0 8px' }} onClick={() => void removeWt(w.branch)}>Remove</button>
               </li>
             ))}
           </ul>
         </div>
         {legacyWorktrees.length > 0 && (
-          <div className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
             Old per-agent worktrees from before workspaces are still on disk and no longer used: {legacyWorktrees.map((p) => <code key={p} className="mr-1">{p}</code>)} Remove them with <code>git worktree remove</code> when you are done with their branches.
           </div>
         )}

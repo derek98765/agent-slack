@@ -45,15 +45,15 @@ export default function TopBar() {
       </div>
       {searchQuery.trim() && (
         <div className="search-pop">
-          {searchHits.length === 0 && <div className="px-4 py-3 text-[13px]" style={{ color: 'var(--ink-muted)' }}>No messages match “{searchQuery}”</div>}
+          {searchHits.length === 0 && <div className="px-4 py-3 text-[14px]" style={{ color: 'var(--ink-muted)' }}>No messages match “{searchQuery}”</div>}
           {searchHits.map((h) => (
             <button key={h.message.id} className="search-hit" onClick={() => void jumpTo(h)}>
-              <div className="flex items-baseline gap-2 text-[13px]">
+              <div className="flex items-baseline gap-2 text-[14px]">
                 <span className="font-black">{h.conversationTitle}</span>
                 <span style={{ color: 'var(--ink-muted)' }}>{h.message.sender === 'user' ? profile.displayName : h.message.sender}</span>
                 <span className="ml-auto" style={{ color: 'var(--ink-muted)' }}>{formatTime(h.message.createdAt)}</span>
               </div>
-              <div className="text-[14px] truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>
+              <div className="text-[15px] truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>
             </button>
           ))}
         </div>

@@ -13,9 +13,9 @@ const statusLabel = (s: Task['status']) => TASK_STATUSES.find((x) => x.id === s)
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="stat-tile">
-      <div className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--ink-muted)' }}>{label}</div>
-      <div className="font-black text-[26px] leading-tight mt-1">{value}</div>
-      {sub && <div className="text-[12px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>{sub}</div>}
+      <div className="text-[13px] font-bold uppercase tracking-wide" style={{ color: 'var(--ink-muted)' }}>{label}</div>
+      <div className="font-black text-[27px] leading-tight mt-1">{value}</div>
+      {sub && <div className="text-[13px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>{sub}</div>}
     </div>
   );
 }
@@ -24,8 +24,8 @@ function Card({ title, aside, children }: { title: string; aside?: string; child
   return (
     <section className="agent-card">
       <div className="flex items-baseline gap-2 mb-3">
-        <h2 className="font-black text-[15px]">{title}</h2>
-        {aside && <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>{aside}</span>}
+        <h2 className="font-black text-[16px]">{title}</h2>
+        {aside && <span className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{aside}</span>}
       </div>
       {children}
     </section>
@@ -66,7 +66,7 @@ export default function AgentPage() {
     <main className="flex flex-col min-w-0 min-h-0 bg-white">
       <header className="flex items-center gap-2 px-5 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
         {dm && <button className="icon-btn" title={`Back to ${agent.name}`} aria-label="Back to the chat" onClick={() => void trySelect(dm.id)}><Icon name="arrow-left" size={16} /></button>}
-        <div className="font-black text-[18px] truncate">{agent.name}</div>
+        <div className="font-black text-[19px] truncate">{agent.name}</div>
         <div className="ml-auto flex gap-2 shrink-0">
           {dm && <button className="btn" onClick={() => void trySelect(dm.id)}>Message</button>}
           {dm && <button className="btn primary" onClick={() => openDetails('about', dm.id)}>Edit</button>}
@@ -78,8 +78,8 @@ export default function AgentPage() {
           <div className="flex items-center gap-4">
             <AgentAvatar agent={agent} size={72} />
             <div className="min-w-0">
-              <h1 className="font-black text-[24px] leading-tight">{agent.name}</h1>
-              <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{agent.description || agent.persona.split('\n')[0]}</p>
+              <h1 className="font-black text-[25px] leading-tight">{agent.name}</h1>
+              <p className="text-[15px]" style={{ color: 'var(--ink-muted)' }}>{agent.description || agent.persona.split('\n')[0]}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 <span className="chip">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>
                 {agent.engine === 'codex' && <span className="chip">{agent.sandbox.replace(/-/g, ' ')}{agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
@@ -90,8 +90,8 @@ export default function AgentPage() {
             </div>
           </div>
 
-          {error && <div className="text-[13px]" style={{ color: '#E01E5A' }}>{error}</div>}
-          {!data && !error && <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
+          {error && <div className="text-[14px]" style={{ color: '#E01E5A' }}>{error}</div>}
+          {!data && !error && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
 
           {data && (
             <>
@@ -115,15 +115,15 @@ export default function AgentPage() {
 
               <Card title={byReplies ? 'Replies by conversation' : 'Cost by conversation'}>
                 {data.cost.byConversation.length === 0 ? (
-                  <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>No replies yet, so nothing spent.</p>
+                  <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>No replies yet, so nothing spent.</p>
                 ) : (
                   <ul className="space-y-2">
                     {data.cost.byConversation.map((c) => (
                       <li key={c.conversationId} className="cost-row" title={`${c.kind === 'group' ? '#' : ''}${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
-                        <button className="truncate text-left hover:underline text-[13px]" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</button>
+                        <button className="truncate text-left hover:underline text-[14px]" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</button>
                         <div className="cost-track"><div className="cost-bar" style={{ width: `${maxConv ? Math.max(2, (measure(c) / maxConv) * 100) : 0}%` }} /></div>
-                        <span className="text-[13px] tabular-nums text-right">{byReplies ? (c.usd > 0 ? usd(c.usd) : '') : usd(c.usd)}</span>
-                        <span className="text-[12px] tabular-nums text-right" style={{ color: 'var(--ink-muted)' }}>{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
+                        <span className="text-[14px] tabular-nums text-right">{byReplies ? (c.usd > 0 ? usd(c.usd) : '') : usd(c.usd)}</span>
+                        <span className="text-[13px] tabular-nums text-right" style={{ color: 'var(--ink-muted)' }}>{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
                       </li>
                     ))}
                   </ul>
@@ -133,17 +133,17 @@ export default function AgentPage() {
               <div className="grid gap-5 md:grid-cols-2">
                 <Card title="Recent activity" aside={data.recent.length ? `last ${data.recent.length} replies` : undefined}>
                   {data.recent.length === 0 ? (
-                    <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{agent.name} hasn't replied anywhere yet.</p>
+                    <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{agent.name} hasn't replied anywhere yet.</p>
                   ) : (
                     <ul className="-mx-2">
                       {data.recent.map((r) => (
                         <li key={r.messageId}>
                           <button className="agent-activity" onClick={() => void jumpToMessage(r.conversationId, r.messageId)}>
-                            <div className="flex items-baseline gap-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+                            <div className="flex items-baseline gap-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>
                               <span className="font-bold truncate" style={{ color: 'var(--ink)' }}>{r.kind === 'group' ? '#' : ''}{r.title}</span>
                               <span className="ml-auto shrink-0">{formatWhen(r.createdAt)}{r.costUsd != null ? ` · ${usd(r.costUsd)}` : ''}</span>
                             </div>
-                            <div className="text-[13px] line-clamp-2">{r.text || <i style={{ color: 'var(--ink-muted)' }}>(tool calls only)</i>}</div>
+                            <div className="text-[14px] line-clamp-2">{r.text || <i style={{ color: 'var(--ink-muted)' }}>(tool calls only)</i>}</div>
                           </button>
                         </li>
                       ))}
@@ -153,20 +153,20 @@ export default function AgentPage() {
 
                 <Card title="Tasks" aside={`${data.tasks.done.length} done · ${data.tasks.open.length} open`}>
                   {data.tasks.open.length + data.tasks.done.length === 0 ? (
-                    <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>No tasks assigned to {agent.name}.</p>
+                    <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>No tasks assigned to {agent.name}.</p>
                   ) : (
                     <div className="space-y-3">
                       {([['Open', data.tasks.open], ['Completed', data.tasks.done]] as const).map(([label, list]) => list.length > 0 && (
                         <div key={label}>
-                          <div className="text-[12px] font-bold uppercase tracking-wide mb-1" style={{ color: 'var(--ink-muted)' }}>{label}</div>
+                          <div className="text-[13px] font-bold uppercase tracking-wide mb-1" style={{ color: 'var(--ink-muted)' }}>{label}</div>
                           <ul className="-mx-2">
                             {list.map((t) => (
                               <li key={t.id}>
                                 <button className="agent-activity flex items-center gap-2" onClick={() => void openTask(t)}>
-                                  <span className={`text-[13px] truncate flex-1 ${t.status === 'done' ? 'line-through' : ''}`} style={t.status === 'done' ? { color: 'var(--ink-muted)' } : undefined}>{t.title}</span>
+                                  <span className={`text-[14px] truncate flex-1 ${t.status === 'done' ? 'line-through' : ''}`} style={t.status === 'done' ? { color: 'var(--ink-muted)' } : undefined}>{t.title}</span>
                                   {t.status !== 'done' && <span className="chip">{statusLabel(t.status)}</span>}
                                   <PriorityBadge priority={t.priority} />
-                                  <span className="text-[12px] shrink-0" style={{ color: 'var(--ink-muted)' }}>{formatWhen(t.updatedAt)}</span>
+                                  <span className="text-[13px] shrink-0" style={{ color: 'var(--ink-muted)' }}>{formatWhen(t.updatedAt)}</span>
                                 </button>
                               </li>
                             ))}

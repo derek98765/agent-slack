@@ -57,7 +57,7 @@ export default function Sidebar() {
             </button>
           ))}
           <button className="sb-item" onClick={() => openPanel(selectedWorkspaceId ? { kind: 'newChannel' } : { kind: 'addWorkspace' })}>
-            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[13px] shrink-0">+</span>
+            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
             <span>{selectedWorkspaceId ? 'Add channel' : 'Add workspace'}</span>
           </button>
         </Section>
@@ -73,7 +73,7 @@ export default function Sidebar() {
             </div>
           ))}
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
-            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[13px] shrink-0">+</span>
+            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
             <span>Add agent</span>
           </button>
           <button className="sb-item" onClick={() => openPanel({ kind: 'import' })}>

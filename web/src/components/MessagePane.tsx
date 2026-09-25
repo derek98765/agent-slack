@@ -55,18 +55,18 @@ export default function MessagePane() {
 
   return (
     <main className="flex flex-col min-w-0 min-h-0 bg-white">
-      <header className="flex items-center justify-between px-5 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
+      <header className="flex items-center justify-between px-5 shrink-0" style={{ height: 80, borderBottom: '1px solid var(--line)' }}>
         <div className="min-w-0">
-          <div className="font-black text-[18px] leading-tight flex items-center gap-1.5">
+          <div className="font-black text-[19px] leading-tight flex items-center gap-2">
             {conv.kind === 'group' ? (
               <><span style={{ color: 'var(--ink-muted)' }}>#</span><span className="truncate">{conv.title}</span></>
             ) : (
-              <button className="flex items-center gap-1.5 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} title={primary ? `View ${primary.name}'s page` : undefined}>
-                <AgentAvatar agent={primary} size={22} /><span className="truncate">{conv.title}</span>
+              <button className="flex items-center gap-3 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} title={primary ? `View ${primary.name}'s page` : undefined}>
+                <AgentAvatar agent={primary} size={32} /><span className="truncate agent-link-name">{conv.title}</span>
               </button>
             )}
           </div>
-          <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>
+          <div className="text-[14px] truncate" style={{ color: 'var(--ink-muted)', marginTop: 4 }}>
             {where && (
               <button className="mr-2 hover:underline" title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')} style={{ color: target?.warning ? '#E01E5A' : undefined }}>
                 <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
@@ -79,16 +79,16 @@ export default function MessagePane() {
           {(live || pending.length > 0) && (
             <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turn, drop queued replies, and deny pending approvals"><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />Stop</button>
           )}
-          <span className="text-[13px] px-2 py-1 rounded border inline-flex items-center gap-1" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}><Icon name="user" size={13} />{conv.members.length}</span>
+          <span className="text-[14px] px-2 py-1 rounded border inline-flex items-center gap-1" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}><Icon name="user" size={13} />{conv.members.length}</span>
           <button onClick={() => openDetails('about')} title="Details" className="icon-btn"><Icon name="info" size={18} /></button>
         </div>
       </header>
 
-      <div ref={scroller} className="flex-1 overflow-y-auto py-3">
+      <div ref={scroller} className="flex-1 overflow-y-auto pt-5 pb-7">
         {groups.length === 0 && (
           <div className="px-5 py-6">
             {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>#</div>}
-            <h2 className="font-black text-[24px] mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
+            <h2 className="font-black text-[25px] mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p style={{ color: 'var(--ink-muted)' }}>
               {conv.kind === 'direct' ? (
                 <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
@@ -104,7 +104,7 @@ export default function MessagePane() {
         )}
         {groups.map((g) =>
           g.sender === 'system' ? (
-            <div key={g.key} className="text-center text-[13px] py-2" style={{ color: 'var(--ink-muted)' }}>
+            <div key={g.key} className="text-center text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>
               {g.items.map((i) => i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')).join(' ')}
             </div>
           ) : (

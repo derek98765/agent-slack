@@ -92,7 +92,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   return (
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
       <div className="flex items-center gap-2 px-4 h-[49px] shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
-        <span className="font-black text-[16px]">{isNew ? 'New task' : 'Task'}</span>
+        <span className="font-black text-[17px]">{isNew ? 'New task' : 'Task'}</span>
         <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -118,10 +118,10 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           {(ws?.isGit || branch) && <>
             <label>Branch</label>
             <div>
-              <input className="field font-mono text-[13px]" value={branch} placeholder="blank = from main" aria-label="Branch" spellCheck={false}
+              <input className="field font-mono text-[14px]" value={branch} placeholder="blank = from main" aria-label="Branch" spellCheck={false}
                 onChange={(e) => setBranch(e.target.value)} onBlur={saveBranch}
                 onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-              <span className="block text-[12px] mt-1" style={{ color: 'var(--ink-muted)' }}>
+              <span className="block text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>
                 The branch the issue came from. Blank means it comes from main; a fresh branch is made when work starts.
               </span>
             </div>
@@ -138,12 +138,12 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
         <div>
           <div className="flex items-center mb-1">
-            <span className="text-[13px] font-black">Description</span>
+            <span className="text-[14px] font-black">Description</span>
             {!isNew && !editingDesc && description.trim() && <button className="btn ml-auto" onClick={() => setEditingDesc(true)}>Edit</button>}
           </div>
           {editingDesc ? (
             <>
-              <textarea className="field font-mono text-[13px]" rows={10} value={description} placeholder="Markdown: steps to reproduce, what done looks like…" aria-label="Description"
+              <textarea className="field font-mono text-[14px]" rows={10} value={description} placeholder="Markdown: steps to reproduce, what done looks like…" aria-label="Description"
                 onChange={(e) => setDescription(e.target.value)} />
               {!isNew && (
                 <div className="flex gap-2 justify-end mt-2">
@@ -159,7 +159,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           )}
         </div>
 
-        {error && <div className="text-[13px]" style={{ color: '#E01E5A' }} role="alert">{error}</div>}
+        {error && <div className="text-[14px]" style={{ color: '#E01E5A' }} role="alert">{error}</div>}
 
         {isNew ? (
           <div className="flex gap-2 justify-end">
@@ -167,7 +167,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
             <button className="btn primary" disabled={!title.trim() || saving} onClick={() => void submit()}>Create task</button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 pt-2 text-[12px]" style={{ color: 'var(--ink-muted)', borderTop: '1px solid var(--line)' }}>
+          <div className="flex items-center gap-2 pt-2 text-[13px]" style={{ color: 'var(--ink-muted)', borderTop: '1px solid var(--line)' }}>
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
             <button className="btn danger ml-auto" onClick={() => void del()}>Delete</button>
           </div>
