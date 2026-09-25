@@ -114,7 +114,8 @@ describe('stage 21: agent files', () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(calls).toBe(0);
     writeFileSync(store.path(a.id), readFileSync(store.path(a.id), 'utf8').replace('name: Bot', 'name: Hand'));
-    await new Promise((r) => setTimeout(r, 300));
+    // File events can lag under load: wait up to 3s for the one call.
+    for (let n = 0; n < 60 && calls === 0; n++) await new Promise((r) => setTimeout(r, 50));
     stop();
     expect(calls).toBe(1);
   });
