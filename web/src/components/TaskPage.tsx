@@ -28,7 +28,7 @@ export default function TaskPage() {
 
   return (
     <main className="flex min-h-0 min-w-0" style={{ gridColumn: '2 / -1' }}>
-      <div className="flex flex-col flex-1 min-w-0 min-h-0">
+      <div className="task-main flex flex-col flex-1 min-w-0 min-h-0">
         <header className="task-head">
           <WorkspaceAvatar ws={ws} />
           <h1 className="font-black text-[19px] truncate">{ws.name}</h1>

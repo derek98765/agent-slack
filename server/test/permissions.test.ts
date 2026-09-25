@@ -51,6 +51,17 @@ describe('rules', () => {
     expect(decide(agent({ disallowedTools: ['Edit'] }), 'Edit', { file_path: '/x/AGENT.md' })).toBe('deny');
   });
 
+  it('asks before a Bash command that could rewrite an AGENT.md; plain reads run', () => {
+    const a = agent({ askPatterns: [], alwaysAllow: ['Bash'] });
+    expect(decide(a, 'Bash', { command: "sed -i '' 's/a/b/' /x/AGENT.md" })).toBe('ask');
+    expect(decide(a, 'Bash', { command: 'echo hi > AGENT.md' })).toBe('ask');
+    expect(decide(a, 'Bash', { command: 'cat AGENT.md | tee /x/AGENT.md' })).toBe('ask');
+    expect(decide(a, 'Bash', { command: 'python3 -c "open(\'AGENT.md\',\'w\')"' })).toBe('ask');
+    expect(decide(a, 'Bash', { command: 'cat /x/data/agents/abc/AGENT.md' })).toBe('allow');
+    expect(decide(a, 'Bash', { command: 'grep -n tone AGENT.md' })).toBe('allow');
+    expect(decide(a, 'Bash', { command: 'git status' })).toBe('allow');
+  });
+
   it('ruleFor names exactly this call', () => {
     expect(ruleFor('Bash', { command: 'rm -rf x' })).toBe('Bash(rm -rf x)');
     expect(ruleFor('Edit', { file_path: '/a.ts', old_string: 'x' })).toBe('Edit(/a.ts)');

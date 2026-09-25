@@ -55,6 +55,9 @@ button { cursor: pointer; }
 .msg-images img { max-width:360px; max-height:240px; border-radius:8px; border:1px solid var(--line); object-fit:contain; background:#fff; }
 /* Slack's layout: formatting on top, the message, then attach / emoji / mention with Send on the right. */
 .composer-tools { display:flex; align-items:center; gap:2px; padding:4px 8px; color: var(--ink-muted); }
+.emoji-picker { position:absolute; bottom:calc(100% + 6px); left:0; z-index:25; display:grid; grid-template-columns: repeat(8, 32px); gap:2px; padding:8px; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); }
+.emoji-picker button { width:32px; height:32px; border-radius:6px; font-size:20px; line-height:1; display:grid; place-items:center; }
+.emoji-picker button:hover, .emoji-picker button:focus-visible { background:#F0F0F0; outline:none; }
 .composer-sep { width:1px; height:18px; margin:0 6px; background: var(--line); }
 .composer-bar { display:flex; align-items:center; gap:2px; padding:4px 8px 8px; color: var(--ink-muted); font-size:14px; }
 .composer-plus { border-radius:50%; background:#F1EFF1; width:28px; height:28px; margin-right:4px; }
@@ -129,7 +132,15 @@ button { cursor: pointer; }
 
 /* Task board (stage 12). */
 .task-head { display:flex; align-items:center; gap:10px; padding:0 20px; height:49px; border-bottom:1px solid var(--line); flex-shrink:0; }
-.task-board { flex:1; min-height:0; display:grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap:12px; padding:16px 20px; overflow:auto; background:#F8F8F8; }
+.task-main { container-type: inline-size; }
+.task-board { flex:1; min-height:0; display:grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap:12px; padding:16px 20px; overflow:auto; background:#F8F8F8; }
+/* Too narrow for four columns side by side: two by two, each row tall enough to use. */
+@container (max-width: 900px) {
+  .task-board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(280px, 1fr); }
+}
+@container (max-width: 480px) {
+  .task-board { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(220px, auto); padding:12px; }
+}
 .task-col { display:flex; flex-direction:column; min-height:0; background:#F1EFF1; border-radius:10px; border:2px solid transparent; }
 .task-col.drop-over { border-color: #C9D8FF; background:#EEF3FF; }
 .task-col-head { display:flex; align-items:center; gap:8px; padding:10px 10px 6px 12px; }

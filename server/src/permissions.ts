@@ -40,9 +40,16 @@ export function ruleMatches(rule: string, toolName: string, input: Record<string
 
 const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-/** An agent rewriting any AGENT.md (its own definition, permissions included) always goes through the user. */
+/** One plain read (cat, grep, …) with no pipe, chain, redirect or substitution: safe to run on an AGENT.md. */
+const READ_ONLY_BASH = /^\s*(cat|head|tail|less|more|grep|rg|wc|ls|stat|file|diff)\s[^|;&<>`$\n]*$/;
+
+/** An agent rewriting any AGENT.md (its own definition, permissions included) always goes through the user.
+ *  In Bash that is any command naming an AGENT.md other than a plain read. */
 export function editsAgentFile(toolName: string, input: Record<string, unknown>): boolean {
-  return FILE_EDIT_TOOLS.has(toolName) && /(^|[\\/])AGENT\.md$/.test(primaryInput(toolName, input));
+  if (FILE_EDIT_TOOLS.has(toolName)) return /(^|[\\/])AGENT\.md$/.test(primaryInput(toolName, input));
+  if (toolName !== 'Bash') return false;
+  const command = primaryInput(toolName, input);
+  return /AGENT\.md/.test(command) && !READ_ONLY_BASH.test(command);
 }
 
 /** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit) → ask; anything else is hands-off. */

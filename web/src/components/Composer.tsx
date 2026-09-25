@@ -4,6 +4,7 @@ import { activeMention, insertMention } from '../mentions.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import MentionPopover from './MentionPopover.tsx';
 import Icon from './Icon.tsx';
+import EmojiPicker from './EmojiPicker.tsx';
 
 interface Props { name: string; members: Agent[]; isGroup: boolean }
 
@@ -13,8 +14,10 @@ export default function Composer({ name, members, isGroup }: Props) {
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null); // the query the user escaped from
   const [images, setImages] = useState<string[]>([]); // pasted images as data: URLs
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const emojiBtn = useRef<HTMLButtonElement>(null);
   const { send, activeId, liveTurns, error, hint } = useStore();
   const live = activeId ? liveTurnsFor(liveTurns, activeId).length > 0 : false;
   const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
@@ -85,6 +88,20 @@ export default function Composer({ name, members, isGroup }: Props) {
     requestAnimationFrame(() => { el.focus(); const end = start + block.length; el.setSelectionRange(end, end); setCaret(end); });
   };
 
+  /** Types `@` at the caret (with a space before it when needed) so the mention list opens straight away. */
+  const startMention = () => {
+    const el = ta.current;
+    if (!el) return;
+    const { selectionStart: a, selectionEnd: b } = el;
+    const marker = a > 0 && !/\s/.test(text.charAt(a - 1)) ? ' @' : '@';
+    setText(text.slice(0, a) + marker + text.slice(b));
+    setDismissed(null); setSelected(0);
+    const end = a + marker.length;
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(end, end); setCaret(end); });
+  };
+
+  const insertEmoji = (emoji: string) => { setEmojiOpen(false); wrap(emoji, ''); };
+
   const attach = (files: FileList | null) => {
     for (const f of [...(files ?? [])].filter((f) => f.type.startsWith('image/'))) {
       const r = new FileReader();
@@ -140,8 +157,11 @@ export default function Composer({ name, members, isGroup }: Props) {
         <div className="composer-bar">
           <input ref={file} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { attach(e.target.files); e.target.value = ''; }} />
           <button className="icon-btn composer-plus" title="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></button>
-          <button className="icon-btn" title="Emoji" aria-label="Emoji" onClick={() => wrap('🙂', '')}><Icon name="smile" size={18} /></button>
-          <button className="icon-btn" title="Mention" aria-label="Mention an agent" onClick={() => wrap('@', '')}><Icon name="at" size={18} /></button>
+          <span className="relative inline-flex">
+            <button ref={emojiBtn} className="icon-btn" title="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={18} /></button>
+            {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
+          </span>
+          {isGroup && <button className="icon-btn" title="Mention" aria-label="Mention an agent" onClick={startMention}><Icon name="at" size={18} /></button>}
           <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={busy || (!text.trim() && !images.length)}><Icon name="send" size={16} filled /></button>
         </div>
       </div>

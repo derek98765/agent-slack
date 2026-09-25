@@ -38,7 +38,7 @@ Codex follow-ups (from stage 14):
 Stage 1
 - [ ] `turns.ts`: `running.set` before setup could leave a conversation busy forever if the memory dir can't be created.
 - [ ] `fail()` throwing inside `.catch` would be an unhandled rejection.
-- [ ] Composer clears the textbox before the send is confirmed.
+- [x] Composer clears the textbox before the send is confirmed (it puts the text back if the send fails).
 - [ ] `messages.seq` lacks its own index; FTS join and `MAX(seq)` scan.
 - [ ] Multi-word search matches as an exact phrase, not AND of words.
 
@@ -53,7 +53,7 @@ Stage 3
 - [ ] Search hits label agent messages "agent" instead of the agent's name.
 - [ ] Search `catch` clears hits without the staleness guard.
 - [ ] `formatTime` on invalid dates; live item joins a trailing group without the 5-minute check.
-- [ ] Fixed 260/340px columns squeeze the pane under ~900px.
+- [ ] Fixed 260/340px columns squeeze the pane under ~900px. (The task board now goes 2×2 under 900px and one column under 480px.)
 - [ ] Clear history row enabled while a turn is running (gets a clean 409).
 
 Stage 4
@@ -73,7 +73,7 @@ Stage 5
 - [ ] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator.
 
 Stage 6
-- [ ] Bash can rewrite an AGENT.md without the approval card (only Edit/Write/MultiEdit/NotebookEdit are gated).
+- [x] Bash can rewrite an AGENT.md without the approval card (any Bash command naming an AGENT.md now asks, except a plain read like `cat`).
 - [ ] The UI shows stale name/avatar after a hand edit until something calls refresh (no file watcher).
 - [ ] `listAgents()` reads every file on every call; fine for tens of agents, wasteful for hundreds.
 - [ ] Two agents can share a name (slug collision) whether created by hand or imported twice under different files.
