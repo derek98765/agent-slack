@@ -15,7 +15,7 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 
 ## Features
 
-- Direct chats with each agent, tool calls as collapsible rows, persisted history that resumes across restarts.
+- Direct chats with each agent, tool calls as collapsible rows, persisted history that resumes across restarts. Search (top bar) matches messages containing every word you type, in any order; arrow keys and Enter pick a hit.
 - Agents feel like people typing: a **thinking…** bubble (with the tool name while a tool runs) and a **…** typing bubble sit under the last message, with the avatars of the agents in each state stacked. Replies appear one bubble per paragraph as each paragraph finishes; code blocks, lists and tables stay whole and a heading stays with what follows (`web/src/segments.ts`, same split for live and history).
 - **Your profile** (avatar at the top right): display name (defaults to your Mac username; agents see it in group chats) and an avatar picked from templates or uploaded (cropped to 256px, stored in `data/profile/`).
 - Channels: `@mention` agents to have them reply. Agents mentioned in one message (or assigned in one PM round) run **at the same time**; the mentions in their replies form the next round, which starts once they have all finished. Agents can `@mention` each other; the per-channel "max agent-to-agent turns" cap (default 4) and an optional per-conversation cost cap (both in Details → Limits) keep that bounded.
@@ -38,7 +38,7 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 
 A **workspace is a local folder**, usually a git repo. Pick one from the dropdown at the top of the sidebar; **Add workspace** opens an in-app folder browser (or type a path). Channels belong to a workspace and the sidebar shows the selected workspace's channels; direct messages are global.
 
-Agents inside the app **never work on a repo's `main`/`master`** (or its default branch). In a git workspace every agent turn runs in a worktree under `data/worktrees/<workspace-id>/<branch-slug>`, **one worktree per branch, shared by every agent on that branch**; your own checkout is never touched. A channel picks its branch at creation or in Details (blank = `chat/<channel-slug>`, created when the first agent replies). A DM runs on `chat/<agent-slug>` in the **selected workspace**, or you can point it at **any folder** in Details (then the agent works directly in that folder; the UI warns if it is a repo on main). A workspace that is not a git repo just runs agents in the folder. Worktrees are listed and removable in **Workspace settings**; merging their branches back is up to you.
+Agents inside the app **never work on a repo's `main`/`master`** (or its default branch). In a git workspace every agent turn runs in a worktree under `data/worktrees/<workspace-id>/<branch-slug>`, **one worktree per branch, shared by every agent on that branch**; your own checkout is never touched. A channel picks its branch at creation or in Details (blank = `chat/<channel-slug>`, created when the first agent replies). A DM runs on `chat/<agent-slug>` in the **selected workspace**, or you can point it at **any folder** in Details (then the agent works directly in that folder; the UI warns if it is a repo on main). A workspace that is not a git repo just runs agents in the folder. Worktrees are listed and removable in **Workspace settings** (so are old per-agent worktrees from before workspaces); merging their branches back is up to you. A branch that is already checked out somewhere else (your own checkout, say) is refused when you set it on a channel or task, since git allows one checkout per branch.
 
 A Claude session cannot be resumed from another folder, so a DM keeps one transcript but one Claude session per workspace; the first turn in a new workspace gets the earlier transcript as a catch-up. Existing data lands in a "Default" workspace on first boot.
 
@@ -79,7 +79,7 @@ Each agent is `data/agents/<id>/AGENT.md`: YAML frontmatter for the settings, th
     ---
     You review plans critically but briefly.
 
-Edit the file with any editor; the next reply uses it. Where an agent works is not in the file: it follows the conversation's workspace and branch (pre-stage-9 `workingDir` / `isolation` keys are ignored and dropped on the next save). An agent can also edit its own file when you ask it to (an approval card appears first). **Import from ~/.claude** in the sidebar turns your Claude Code subagents (`~/.claude/agents/*.md`) into contacts: name, model, and the system prompt come across; tool allowlists and skills do not.
+Edit the file with any editor; the next reply uses it, and the server watches the folder so every open tab shows the change. Names must be unique (ignoring case, and as slugs: "Code Reviewer" and "code-reviewer" clash), since @mentions go by name. Where an agent works is not in the file: it follows the conversation's workspace and branch (pre-stage-9 `workingDir` / `isolation` keys are ignored and dropped on the next save). An agent can also edit its own file when you ask it to (an approval card appears first). **Import from ~/.claude** in the sidebar turns your Claude Code subagents (`~/.claude/agents/*.md`) into contacts: name, model, and the system prompt come across; tool allowlists and skills do not.
 
 ## Layout
 

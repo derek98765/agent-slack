@@ -93,8 +93,8 @@ export default function DetailsModal() {
                 <MembersEditor conv={conv} onOpenAgent={(id) => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(id); }} />
               )}
               {agent && <FolderField key={`folder-${conv.id}`} conv={conv} />}
-              {/* Keyed by what it edits, so a change from another tab (or from Members above) shows instead of stale values. */}
-              <LimitsForm key={[conv.id, conv.orchestratorId, conv.maxAgentTurns, conv.maxCostUsd, conv.branch, conv.members.map((m) => m.id).join(',')].join(':')} conv={conv} />
+              {/* A change from another tab (or from Members above) updates the untouched fields; unsaved edits stay. */}
+              <LimitsForm key={conv.id} conv={conv} />
               <SummaryPanel key={`summary-${conv.id}`} conv={conv} />
               <UsagePanel conv={conv} />
               <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
