@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -75,6 +75,10 @@ export const api = {
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: () => fetch('/api/import/agents').then((r) => json<ImportCandidate[]>(r)),
   importAgents: (files: string[]) => post('/api/import/agents', 'POST', { files }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
+  templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
+  saveTemplate: (agentId: string) => post('/api/templates', 'POST', { agentId }).then((r) => json<AgentTemplate>(r)),
+  createPack: (id: string, b: { title: string; workspaceId: string; branch: string | null; mode: ConversationMode }) =>
+    post(`/api/packs/${encodeURIComponent(id)}`, 'POST', b).then((r) => json<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>(r)),
   summary: (id: string) => fetch(`/api/conversations/${id}/summary`).then((r) => json<{ summary: ConversationSummary | null }>(r)),
   putSummary: (id: string, text: string) => post(`/api/conversations/${id}/summary`, 'PUT', { text }).then((r) => json<{ summary: ConversationSummary | null }>(r)),
   conversationUsage: (id: string) => fetch(`/api/conversations/${id}/usage`).then((r) => json<ConversationUsage>(r)),

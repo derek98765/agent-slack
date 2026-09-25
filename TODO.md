@@ -311,34 +311,41 @@ From stage 23
 - [ ] In a task channel the PM's wrap-up SAY: also becomes the task card's latest report, like a Work round's.
 - [ ] Checked live with Haiku agents on a copy of the data (two rounds, real push-back, PM summary, about $0.13); not yet with the default models.
 
-### Stage 24: agent templates and team packs
+### Stage 24: agent templates and team packs (done)
 
 Today "New agent" opens an empty form, so every agent is written from scratch. This stage adds ready-made templates for common web/app roles, plus team packs that set up a whole channel in one click.
 
-- [ ] **Picker first.** "New agent" opens a grid of template cards (avatar, name, one-line description) with a **Blank** card first. Picking one opens today's form filled in; everything stays editable before Create.
-- [ ] **Starter templates (16).** Each sets name, avatar, description, persona, reply length, tone, permissions and model:
+- [x] **Picker first.** "New agent" opens a grid of template cards (avatar, name, one-line description) with a **Blank** card first. Picking one opens today's form filled in; everything stays editable before Create.
+- [x] **Starter templates (15).** Each sets name, avatar, description, persona, reply length, tone, permissions and model:
   - Builders: 🎨 Frontend Engineer, ⚙️ Backend Engineer, 🛠️ Full-stack Builder, 📱 Mobile Engineer, ✏️ UI/UX Designer (mockups, not production code).
   - Quality: 🦉 Code Reviewer (never edits), 🐞 QA Tester, 🔒 Security Reviewer (read-only).
   - Ship & ops: 🚀 DevOps / Release (asks before push and deploy), 📚 Docs Writer.
   - Content & research: ✍️ UX Writer, 🔎 Researcher (web search, no edits), 📈 SEO / Growth, 📊 Data / Analytics.
   - Media: 🖼️ Image artist (on Codex).
-- [ ] **Model per role.** Opus for Code Reviewer and Security Reviewer, Sonnet for builders, Haiku for UX Writer and Docs Writer (final picks when writing the personas).
-- [ ] **Engine.** All on Claude except Image artist on Codex. When Codex isn't available, its card says so and picking it opens the form on Claude.
-- [ ] **Your own templates.** Besides the built-in ones, `data/templates/<name>/AGENT.md` files show up in the grid under "Yours" (same format as an agent's AGENT.md). "Save as template" in an agent's menu/Details writes one from that agent (without its id, dates and working dir).
-- [ ] **Name clash.** If an agent with the template's name exists, the form pre-fills "Frontend Engineer 2"; you can rename it.
-- [ ] **Team packs.** A "Teams" row above the templates. Picking one shows its members and a channel name, then Create makes the missing agents and a new channel with the PM:
+- [x] **Model per role.** Opus for Code Reviewer and Security Reviewer, Sonnet for builders, Haiku for UX Writer and Docs Writer (final picks when writing the personas).
+- [x] **Engine.** All on Claude except Image artist on Codex. When Codex isn't available, its card says so and picking it opens the form on Claude.
+- [x] **Your own templates.** Besides the built-in ones, `data/templates/<name>/AGENT.md` files show up in the grid under "Yours" (same format as an agent's AGENT.md). "Save as template" in an agent's menu/Details writes one from that agent (without its id, dates and working dir).
+- [x] **Name clash.** If an agent with the template's name exists, the form pre-fills "Frontend Engineer 2"; you can rename it.
+- [x] **Team packs.** A "Teams" row above the templates. Picking one shows its members and a channel name, then Create makes the missing agents and a new channel with the PM:
   - **Web app team:** Designer, Frontend, Backend, Code Reviewer, QA.
   - **Solo builder:** Full-stack Builder, Code Reviewer.
   - **Landing page team:** Designer, Frontend, UX Writer, Image artist.
   - **Launch / ship team:** QA, Security Reviewer, DevOps, Docs Writer.
-- [ ] **Reuse in packs.** A pack member whose name matches an existing agent reuses that agent instead of making a copy; the pack screen marks it "already have".
-- [ ] **Server.** `GET /api/templates` (built-in + files), `POST /api/templates` (save from an agent), and a pack create route that makes agents + channel in one go. Tests for: templates list merges both sources, name auto-numbering, pack reuses existing agents by name, a Codex template falls back to Claude when Codex is missing.
+- [x] **Reuse in packs.** A pack member whose name matches an existing agent reuses that agent instead of making a copy; the pack screen marks it "already have".
+- [x] **Server.** `GET /api/templates` (built-in + files), `POST /api/templates` (save from an agent), and a pack create route that makes agents + channel in one go. Tests for: templates list merges both sources, name auto-numbering, pack reuses existing agents by name, a Codex template falls back to Claude when Codex is missing.
 
 Assumptions (say if any is wrong):
-- Built-in templates live in `shared/` and can't be deleted or edited in the app; copy one to "Yours" to change it.
+- Built-in templates live in `shared/src/templates.ts` and can't be deleted or edited in the app. To change one: create an agent from it, edit it, then "Save as template".
 - A template has no working dir or repo; where it works is decided per conversation as today.
 - Name matching for pack reuse ignores case.
 - Packs are fixed in the code for now; no user-made packs.
+
+From stage 24
+- [ ] "Yours" templates can't be deleted or renamed in the app; remove or edit the folder in `data/templates/`.
+- [ ] "Save as template" is in the agent's right-click menu only, not in Details. An uploaded image avatar isn't copied (the template uses the initial).
+- [ ] The pack screen has no branch field: the channel gets the default branch named after it (change it later in Details).
+- [ ] The plan said 16 templates; the list has 15 (Image artist was counted twice).
+- [ ] Checked live on a copy of the data: picker, a filled-in form, "Code Reviewer 2" numbering, a pack reusing an agent, Save as template. No agent turns were run with the new personas.
 
 ## Later / ideas
 

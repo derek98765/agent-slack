@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import {
-  AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
+  AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type ReplyLength,
 } from 'shared';
 import { ActivityStore } from './activity.ts';
@@ -20,6 +20,7 @@ import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
+import { TemplateStore } from './templates.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
@@ -327,6 +328,60 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       if (e instanceof ImportError) return c.json({ error: e.message }, 400);
       throw e;
     }
+  });
+
+  const templates = new TemplateStore(join(dataDir, 'templates'));
+  app.get('/api/templates', (c) => c.json({ templates: templates.list(), packs: TEAM_PACKS }));
+
+  /** "Save as template": copies an agent's settings and persona into data/templates/. */
+  app.post('/api/templates', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { agentId?: unknown };
+    const agent = typeof body.agentId === 'string' ? db.getAgent(body.agentId) : null;
+    if (!agent) return c.json({ error: 'agentId must be an existing agent' }, 400);
+    return c.json(templates.saveFrom(agent), 201);
+  });
+
+  /** A team pack: makes the pack's agents that don't exist yet (an agent with the same name is reused), each with its
+   *  DM, then a channel with them and the PM as orchestrator. Everything is checked before anything is created. */
+  app.post('/api/packs/:id', async (c) => {
+    const pack = TEAM_PACKS.find((p) => p.id === c.req.param('id'));
+    if (!pack) return c.json({ error: 'no such team pack' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown };
+    if (body.mode !== undefined && !isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    if (!title) return c.json({ error: 'title is required' }, 400);
+    const ws = typeof body.workspaceId === 'string' ? db.getWorkspace(body.workspaceId) : null;
+    if (!ws) return c.json({ error: 'workspaceId must be an existing workspace' }, 400);
+    const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
+    if ('error' in branch) return c.json({ error: branch.error }, 400);
+
+    const codex = engines().codex.available;
+    const created: Agent[] = [];
+    const reused: Agent[] = [];
+    for (const templateId of pack.templateIds) {
+      const t = BUILT_IN_TEMPLATES.find((x) => x.id === templateId)!;
+      const have = db.listAgents().find((a) => sameAgentName(a.name, t.name));
+      if (have) { reused.push(have); continue; }
+      // Without Codex on this Mac a Codex template runs on Claude, with Claude's default model.
+      const onClaude = t.engine === 'codex' && !codex;
+      const agent = db.createAgent({
+        name: t.name, avatar: t.avatar, description: t.description, persona: t.persona, language: t.language, replyLength: t.replyLength,
+        tone: t.tone, engine: onClaude ? 'claude' : t.engine, model: onClaude ? null : t.model, sandbox: t.sandbox, networkAccess: t.networkAccess,
+        askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
+      });
+      const dm = db.createConversation({ kind: 'direct', title: agent.name });
+      db.addMember(dm.id, agent.id);
+      created.push(agent);
+    }
+    const pm = db.getAgent(PM_ID);
+    const members = [...(pm ? [pm] : []), ...pack.templateIds.map((id) => [...created, ...reused].find((a) => sameAgentName(a.name, BUILT_IN_TEMPLATES.find((x) => x.id === id)!.name))!)];
+    const conv = db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value, mode: body.mode });
+    for (const a of members) db.addMember(conv.id, a.id);
+    if (pm && pm.engine !== 'codex') db.updateConversation(conv.id, { orchestratorId: pm.id });
+    if (created.length) bus.emit({ type: 'agents.changed' });
+    const conversation = db.getConversation(conv.id)!;
+    bus.emit({ type: 'conversation.created', conversation });
+    return c.json({ conversation, created, reused }, 201);
   });
 
   app.get('/api/agents/:id/overview', (c) => {
