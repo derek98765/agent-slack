@@ -14,7 +14,7 @@ function shorten(p: string): string {
 }
 
 export default function MessagePane() {
-  const { activeId, conversations, messages, liveTurns, openDetails, approvals, stopAll } = useStore();
+  const { activeId, conversations, messages, liveTurns, openDetails, openAgent, approvals, stopAll } = useStore();
   const highlightId = useStore((s) => s.highlightId);
   const target = useStore((s) => (activeId ? s.targets[activeId] : undefined));
   const workspaces = useStore((s) => s.workspaces);
@@ -56,8 +56,13 @@ export default function MessagePane() {
       <header className="flex items-center justify-between px-5 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
         <div className="min-w-0">
           <div className="font-black text-[18px] leading-tight flex items-center gap-1.5">
-            {conv.kind === 'group' ? <span style={{ color: 'var(--ink-muted)' }}>#</span> : <AgentAvatar agent={primary} size={22} />}
-            <span className="truncate">{conv.title}</span>
+            {conv.kind === 'group' ? (
+              <><span style={{ color: 'var(--ink-muted)' }}>#</span><span className="truncate">{conv.title}</span></>
+            ) : (
+              <button className="flex items-center gap-1.5 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} title={primary ? `View ${primary.name}'s page` : undefined}>
+                <AgentAvatar agent={primary} size={22} /><span className="truncate">{conv.title}</span>
+              </button>
+            )}
           </div>
           <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>
             {where && (

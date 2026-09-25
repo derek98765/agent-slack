@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { attachmentLine, REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
+import { agentOverview } from './agentStats.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder } from './fs.ts';
 import { readMemory, writeMemory } from './memory.ts';
@@ -232,6 +233,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       if (e instanceof ImportError) return c.json({ error: e.message }, 400);
       throw e;
     }
+  });
+
+  app.get('/api/agents/:id/overview', (c) => {
+    const id = c.req.param('id');
+    if (!db.getAgent(id)) return c.json({ error: 'not found' }, 404);
+    return c.json(agentOverview(db.sql, tasks, id));
   });
 
   app.get('/api/agents/:id/memory', (c) => {

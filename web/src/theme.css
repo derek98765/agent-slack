@@ -190,3 +190,17 @@ button { cursor: pointer; }
 .sb-edit:hover { background: rgba(255,255,255,.2); }
 .sb-dm:hover .sb-edit, .sb-edit:focus-visible { display:grid; }
 .sb-dm:hover .sb-item { padding-right:40px; }
+
+.stat-grid { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:12px; }
+@media (max-width: 900px) { .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+.stat-tile { border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+.agent-card { border:1px solid var(--line); border-radius:10px; padding:16px; }
+.chip { display:inline-flex; align-items:center; font-size:12px; padding:1px 8px; border-radius:999px; background: var(--hover-row); border:1px solid var(--line); color: var(--ink-muted); white-space:nowrap; }
+.cost-row { display:grid; grid-template-columns: minmax(0,180px) minmax(0,1fr) 64px 72px; align-items:center; gap:12px; }
+.cost-track { height:10px; }
+.cost-bar { height:100%; background: var(--accent); border-radius:0 4px 4px 0; }
+.cost-row:hover .cost-bar { background: var(--accent-hover); }
+.agent-activity { display:block; width:100%; text-align:left; padding:6px 8px; border-radius:6px; }
+.agent-activity.flex { display:flex; }
+.agent-activity:hover { background: var(--hover-row); }
+.agent-link { cursor:pointer; } .agent-link:hover { text-decoration: underline; }

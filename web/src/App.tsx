@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import ActivityPage from './components/ActivityPage.tsx';
 import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
+import AgentPage from './components/AgentPage.tsx';
 import DetailsModal from './components/DetailsModal.tsx';
 import ImportAgentsModal from './components/ImportAgentsModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
@@ -18,6 +19,7 @@ import { connectWebSocket, useStore } from './store.ts';
 export default function App() {
   const load = useStore((s) => s.load);
   const detailsOpen = useStore((s) => s.details.open);
+  const agentPage = useStore((s) => s.agentPage);
   const panel = useStore((s) => s.panel);
   const view = useStore((s) => s.view);
   useEffect(() => {
@@ -38,7 +40,7 @@ export default function App() {
       <WorkspaceBar />
       <Rail />
       {chat && <Sidebar />}
-      {chat && <MessagePane />}
+      {chat && (agentPage ? <AgentPage /> : <MessagePane />)}
       {view === 'task' && <TaskPage />}
       {view === 'activity' && <ActivityPage />}
       {panel?.kind === 'new' && <NewAgentModal />}

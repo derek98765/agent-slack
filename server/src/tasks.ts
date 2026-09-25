@@ -44,6 +44,11 @@ export class TaskStore {
     return (this.sql.prepare('SELECT * FROM tasks WHERE workspace_id = ? ORDER BY status, position').all(workspaceId) as TaskRow[]).map(fromRow);
   }
 
+  /** Every task assigned to an agent, in any workspace, most recently changed first. */
+  listAssignedTo(agentId: string): Task[] {
+    return (this.sql.prepare('SELECT * FROM tasks WHERE assignee = ? ORDER BY updated_at DESC').all(agentId) as TaskRow[]).map(fromRow);
+  }
+
   private column(workspaceId: string, status: TaskStatus, without?: string): Task[] {
     return this.list(workspaceId).filter((t) => t.status === status && t.id !== without);
   }

@@ -27,6 +27,9 @@ interface State {
   error: string | null;
   load: () => Promise<void>;
   select: (id: string) => Promise<void>;
+  /** The agent whose detail page fills the main area (chat view), instead of a conversation. */
+  agentPage: string | null;
+  openAgent: (agentId: string) => void;
   /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
   send: (text: string, images?: string[]) => Promise<boolean>;
   handle: (e: ServerEvent) => void;
@@ -102,8 +105,10 @@ export const useStore = create<State>((set, get) => ({
     if (!get().activeId && first) await get().select(first.id);
   },
 
+  agentPage: null,
+  openAgent: (agentId) => set({ agentPage: agentId, view: 'chat', details: { ...get().details, open: false } }),
   select: async (id) => {
-    set({ activeId: id });
+    set({ activeId: id, agentPage: null });
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
     set((s) => ({ messages: { ...s.messages, [id]: messages }, approvals: { ...s.approvals, [id]: approvals } }));
     void get().loadTarget(id);
@@ -275,7 +280,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   trySelect: async (id) => {
-    if (id === get().activeId) return true;
+    if (id === get().activeId) { set({ agentPage: null }); return true; }
     await get().select(id);
     return true;
   },

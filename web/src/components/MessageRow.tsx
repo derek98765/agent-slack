@@ -41,6 +41,7 @@ interface Props { group: MessageGroup; item: GroupItem; first: boolean; agent?: 
  *  one block. Name and time go on the first row of the group, the cost on the last row of the message. */
 export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [] }: Props) {
   const profile = useStore((s) => s.profile);
+  const openAgent = useStore((s) => s.openAgent);
   const mine = group.sender === 'user';
   const name = mine ? profile.displayName : agent?.name ?? 'Agent';
   const cost = item.costUsd != null ? <span className="msg-time">${item.costUsd.toFixed(3)}</span> : null;
@@ -60,12 +61,14 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
         return (
           <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
             {head
-              ? (mine ? <UserAvatar profile={profile} /> : <AgentAvatar agent={agent} />)
+              ? (mine ? <UserAvatar profile={profile} /> : agent
+                ? <button className="self-start" onClick={() => openAgent(agent.id)} title={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
+                : <AgentAvatar agent={agent} />)
               : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
             <div className="msg-body">
               {head && (
                 <div className="font-black leading-tight mb-0.5">
-                  {name}
+                  {!mine && agent ? <button className="agent-link font-black" onClick={() => openAgent(agent.id)}>{name}</button> : name}
                   <span className="msg-time">{formatTime(item.createdAt)}</span>
                   {last && cost}
                 </div>

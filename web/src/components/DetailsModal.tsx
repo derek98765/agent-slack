@@ -11,7 +11,7 @@ import { AgentAvatar } from './Avatar.tsx';
 /** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
  *  members and limits. Every section's edits are saved together by the one "Save changes" button. */
 export default function DetailsModal() {
-  const { details, closeDetails, openDetails, conversations, refresh, clearHistory, deleteChannel, select, activeId } = useStore();
+  const { details, closeDetails, openDetails, conversations, refresh, clearHistory, deleteChannel, select, activeId, openAgent } = useStore();
   const conv = conversations.find((c) => c.id === details.conversationId);
   const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
   const { Provider, dirty, saveAll } = useSaveGroup();
@@ -59,6 +59,7 @@ export default function DetailsModal() {
         <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
           {agent && <AgentAvatar agent={agent} size={36} />}
           <h2 className="font-black text-[22px] truncate flex-1">{agent ? `Edit ${agent.name}` : `${title} settings`}</h2>
+          {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
           <button onClick={close} className="icon-btn" title="Close" aria-label="Close">✕</button>
         </div>
         {agent && (
@@ -85,7 +86,7 @@ export default function DetailsModal() {
                       <li key={m.id} className="flex items-center gap-2">
                         <AgentAvatar agent={m} size={28} />
                         <div className="min-w-0">
-                          <div className="font-black text-[14px] leading-tight">{m.name}{m.id === conv.orchestratorId && <span className="ml-2 text-[11px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
+                          <div className="font-black text-[14px] leading-tight"><button className="agent-link font-black" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(m.id); }}>{m.name}</button>{m.id === conv.orchestratorId && <span className="ml-2 text-[11px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
                           <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
                         </div>
                       </li>

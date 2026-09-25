@@ -275,3 +275,15 @@ export function splitAttachments(text: string): { text: string; images: string[]
   });
   return { text: kept.join('\n').trim(), images };
 }
+
+/** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */
+export interface AgentOverview {
+  cost: {
+    totalUsd: number;
+    last7dUsd: number;
+    replies: number; // messages the agent posted (each reply is one turn)
+    byConversation: { conversationId: string; title: string; kind: ConversationKind; usd: number; replies: number }[];
+  };
+  recent: { messageId: string; conversationId: string; title: string; kind: ConversationKind; text: string; costUsd: number | null; createdAt: string }[];
+  tasks: { open: Task[]; done: Task[] };
+}
