@@ -147,7 +147,7 @@ describe('workspaces', () => {
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), method: init?.method ?? 'GET' });
       const u = String(url);
-      const body = u.endsWith('/api/settings') ? '{"selectedWorkspaceId":"w2"}'
+      const body = u.endsWith('/api/settings') ? JSON.stringify({ selectedWorkspaceId: JSON.parse(String(init?.body)).selectedWorkspaceId })
         : u.endsWith('/target') ? '{"cwd":"/x","mode":"worktree","workspaceId":"w2","branch":"chat/bot","warning":null}'
         : '[]';
       return new Response(body, { headers: { 'content-type': 'application/json' } });
@@ -159,7 +159,7 @@ describe('workspaces', () => {
     expect(useStore.getState().activeId).toBe('g2'); // g1 is hidden now; the first visible conversation is g2
     calls.length = 0;
     useStore.setState({ activeId: 'd1', targets: { d1: { cwd: '/old', mode: 'worktree', workspaceId: 'w2', branch: 'chat/bot', warning: null } } });
-    await useStore.getState().selectWorkspace('w1'); // the mock always answers w2, so the DM stays visible and its target is refetched
+    await useStore.getState().selectWorkspace('w1'); // a DM stays visible in every workspace; its target is refetched
     await new Promise((r) => setTimeout(r, 0));
     expect(calls.some((c) => c.url.endsWith('/api/conversations/d1/target'))).toBe(true);
     expect(useStore.getState().targets.d1?.cwd).toBe('/x');

@@ -65,6 +65,11 @@ export class TurnCoordinator {
     return (this.running.get(conversationId)?.size ?? 0) > 0;
   }
 
+  /** True while this agent has a turn running in this conversation. */
+  isAgentBusyIn(conversationId: string, agentId: string): boolean {
+    return this.running.get(conversationId)?.has(agentId) ?? false;
+  }
+
   isAgentBusy(agentId: string): boolean {
     return [...this.running.values()].some((byAgent) => byAgent.has(agentId));
   }

@@ -7,6 +7,7 @@ import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 import ToolCallGroup from './ToolCallRow.tsx';
 
 /** Images an agent made or mentioned: a file that cannot be served (deleted, out of reach) simply does not show. */
@@ -44,6 +45,37 @@ function TaskBrief({ text, memberNames }: { text: string; memberNames: string[] 
   );
 }
 
+/** A PM question for the user: a card that says "Waiting for you" with a reply box until the user posts anything in the
+ *  conversation after it. The reply is an ordinary message, so it goes to the PM (or whoever it @mentions). */
+function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolean; memberNames: string[] }) {
+  const send = useStore((s) => s.send);
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
+  const submit = async () => {
+    const t = reply.trim();
+    if (!t || sending) return;
+    setSending(true);
+    if (await send(t)) setReply('');
+    setSending(false);
+  };
+  return (
+    <div className={`ask-card ${waiting ? '' : 'answered'}`}>
+      <div className="flex items-center gap-2 mb-1">
+        <span className="ask-tag" style={{ marginBottom: 0 }}>Question for you</span>
+        <span className={`ask-state ${waiting ? 'waiting' : 'answered'}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={11} />Answered</>}</span>
+      </div>
+      <Markdown text={text} memberNames={memberNames} />
+      {waiting && (
+        <div className="ask-reply">
+          <textarea rows={1} value={reply} placeholder="Reply…" aria-label="Reply to the question" onChange={(e) => setReply(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} />
+          <button className="btn primary small" disabled={!reply.trim() || sending} onClick={() => void submit()}>Reply</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
 export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
   return (
@@ -71,11 +103,15 @@ function PartView({ part, memberNames }: { part: Part; memberNames: string[] }) 
   return <Markdown text={part.text} memberNames={memberNames} />;
 }
 
-interface Props { group: MessageGroup; item: GroupItem; first: boolean; agent?: Agent; highlighted: boolean; memberNames?: string[] }
+interface Props {
+  group: MessageGroup; item: GroupItem; first: boolean; agent?: Agent; highlighted: boolean; memberNames?: string[];
+  /** For a PM question: nothing from the user has come after it yet. */
+  waiting?: boolean;
+}
 
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
  *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [] }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -86,7 +122,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const attached = mine ? splitAttachments(item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n')) : null;
   const parts: Part[] = attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
-    : item.kind === 'routing'
+    : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
       : messageParts(item.blocks, item.liveText);
   if (!parts.length) return null;
@@ -111,12 +147,13 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   {last && cost}
                 </div>
               )}
-              {i === 0 && item.kind === 'ask' && <div><span className="ask-tag">Question for you</span></div>}
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
-                : item.kind === 'task'
-                  ? <TaskBrief text={item.text} memberNames={memberNames} />
-                  : <PartView part={part} memberNames={memberNames} />}
+                : item.kind === 'ask'
+                  ? <AskCard text={item.text} waiting={waiting} memberNames={memberNames} />
+                  : item.kind === 'task'
+                    ? <TaskBrief text={item.text} memberNames={memberNames} />
+                    : <PartView part={part} memberNames={memberNames} />}
               {last && attached && attached.images.length > 0 && (
                 <div className="msg-images">
                   {attached.images.map((p) => {

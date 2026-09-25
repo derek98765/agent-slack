@@ -192,6 +192,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return { conv, ws, branch, base: defaultBranch(ws.path), worktree };
   };
   const agentDir = (id: string) => join(db.agents.dir, id);
+  /** After a member change: a note in the channel and the new member list for every tab. */
+  const memberChange = (conversationId: string, text: string) => {
+    const message = db.insertMessage({ conversationId, sender: 'system', text });
+    bus.emit({ type: 'message.created', message });
+    const conversation = db.getConversation(conversationId)!;
+    bus.emit({ type: 'conversation.changed', conversation });
+    return conversation;
+  };
   const uploadsDir = join(dataDir, 'uploads');
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
@@ -213,6 +221,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const agent = db.createAgent(parsed.patch as { name: string });
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conversation.id, agent.id);
+    bus.emit({ type: 'agents.changed' });
     return c.json({ agent, conversation: db.getConversation(conversation.id) }, 201);
   });
 
@@ -235,6 +244,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (agent.engine !== cur.engine) db.resetAgentSessions(agent.id);
     if (cur.avatar.startsWith('file:') && !agent.avatar.startsWith('file:')) removeAvatarFiles(agentDir(cur.id));
     if (parsed.patch.name) db.renameDirectConversations(agent.id, agent.name);
+    bus.emit({ type: 'agents.changed' });
     return c.json(agent);
   });
 
@@ -245,7 +255,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const img = decodeImage(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
     if ('error' in img) return c.json({ error: img.error }, 400);
     const file = writeAvatarFile(agentDir(cur.id), img);
-    return c.json(db.updateAgent(cur.id, { avatar: `file:${file}` })!);
+    const agent = db.updateAgent(cur.id, { avatar: `file:${file}` })!;
+    bus.emit({ type: 'agents.changed' });
+    return c.json(agent);
   });
   app.get('/api/agents/:id/avatar', (c) => {
     const agent = db.getAgent(c.req.param('id'));
@@ -264,6 +276,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     db.deleteAgent(id);
     for (const task of tasks.unassign(id)) bus.emit({ type: 'task.changed', task });
     activity.prune();
+    bus.emit({ type: 'agents.changed' });
     return c.body(null, 204);
   });
 
@@ -274,7 +287,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const files = Array.isArray(body.files) ? body.files.filter((f): f is string => typeof f === 'string') : [];
     if (!files.length) return c.json({ error: 'pick at least one agent file' }, 400);
     try {
-      return c.json(importAgents(db, importDir, files), 201);
+      const result = importAgents(db, importDir, files);
+      bus.emit({ type: 'agents.changed' });
+      return c.json(result, 201);
     } catch (e) {
       if (e instanceof ImportError) return c.json({ error: e.message }, 400);
       throw e;
@@ -318,7 +333,48 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const conv = db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value });
     for (const id of ids) db.addMember(conv.id, id);
     if (orchestratorId) db.updateConversation(conv.id, { orchestratorId });
-    return c.json(db.getConversation(conv.id), 201);
+    const created = db.getConversation(conv.id)!;
+    bus.emit({ type: 'conversation.created', conversation: created });
+    return c.json(created, 201);
+  });
+
+  /** Adds an agent to a channel. It catches up on the history the next time it is mentioned or assigned. */
+  app.post('/api/conversations/:id/members', async (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    if (conv.kind !== 'group') return c.json({ error: 'only channels have members you can change' }, 400);
+    const { agentId } = (await c.req.json().catch(() => ({}))) as { agentId?: unknown };
+    const agent = typeof agentId === 'string' ? db.getAgent(agentId) : null;
+    if (!agent) return c.json({ error: 'agentId must be an existing agent' }, 400);
+    if (conv.members.some((m) => m.id === agent.id)) return c.json({ error: `${agent.name} is already in the channel` }, 400);
+    db.addMember(conv.id, agent.id);
+    return c.json(memberChange(conv.id, `${profile.get().displayName} added ${agent.name} to the channel.`), 201);
+  });
+
+  /** Removes an agent from a channel. Not while it has a turn running here. Removing the orchestrator needs
+   *  `orchestratorId`: another Claude member to take over, or null to turn orchestration off. */
+  app.delete('/api/conversations/:id/members/:agentId', async (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    if (conv.kind !== 'group') return c.json({ error: 'only channels have members you can change' }, 400);
+    const agent = conv.members.find((m) => m.id === c.req.param('agentId'));
+    if (!agent) return c.json({ error: 'not a member of this channel' }, 404);
+    if (conv.members.length === 1) return c.json({ error: 'a channel needs at least one agent; delete the channel instead' }, 400);
+    if (turns.isAgentBusyIn(conv.id, agent.id)) return c.json({ error: `${agent.name} is still working here; wait for it to finish or press Stop` }, 409);
+    const patch: { orchestratorId?: string | null } = {};
+    let note = `${profile.get().displayName} removed ${agent.name} from the channel.`;
+    if (conv.orchestratorId === agent.id) {
+      const { orchestratorId: next } = (await c.req.json().catch(() => ({}))) as { orchestratorId?: unknown };
+      if (next === undefined) return c.json({ error: `${agent.name} is the orchestrator: pick a new one or turn orchestration off` }, 400);
+      const heir = typeof next === 'string' ? conv.members.find((m) => m.id === next && m.id !== agent.id) : null;
+      if (next !== null && !heir) return c.json({ error: 'orchestratorId must be another member or null' }, 400);
+      if (heir?.engine === 'codex') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
+      patch.orchestratorId = heir?.id ?? null;
+      note += heir ? ` ${heir.name} is the orchestrator now.` : ' Orchestration is off: mention an agent with @ to get a reply.';
+    }
+    db.removeMember(conv.id, agent.id);
+    if (patch.orchestratorId !== undefined) db.updateConversation(conv.id, patch);
+    return c.json(memberChange(conv.id, note));
   });
 
   app.put('/api/conversations/:id', async (c) => {
@@ -366,7 +422,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
     if (patch.branch !== undefined && patch.branch !== conv.branch) db.resetSessions(conv.id);
     db.updateConversation(conv.id, patch);
-    return c.json(db.getConversation(conv.id));
+    const updated = db.getConversation(conv.id)!;
+    bus.emit({ type: 'conversation.changed', conversation: updated });
+    return c.json(updated);
   });
 
   /** Where an agent would run right now (nothing is created). For a DM the first member's slug names the auto branch. */
@@ -385,6 +443,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     db.deleteConversation(conv.id);
     for (const task of tasks.unlinkConversation(conv.id)) bus.emit({ type: 'task.changed', task });
     activity.prune();
+    bus.emit({ type: 'conversation.deleted', conversationId: conv.id });
     return c.body(null, 204);
   });
 
@@ -445,6 +504,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (!inside || !statSync(real).isFile() || statSync(real).size > 20 * 1024 * 1024) return c.json({ error: 'not found' }, 404);
     return c.body(new Uint8Array(readFileSync(real)), 200, { 'content-type': type, 'cache-control': 'private, max-age=3600' });
   });
+
+  /** What waits behind the running work in each conversation (the "Next: …" strip). */
+  app.get('/api/queues', (c) => c.json(orchestrator.allQueued()));
 
   app.post('/api/conversations/:id/stop', (c) => {
     const conv = db.getConversation(c.req.param('id'));
@@ -513,6 +575,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (body.color !== undefined && !isHexColor(body.color)) return c.json({ error: 'color must be a hex color like #1264A3' }, 400);
     const ws = db.createWorkspace({ name, path, color: body.color as string | undefined });
     if (!db.getSetting('selected_workspace_id')) db.setSetting('selected_workspace_id', ws.id);
+    bus.emit({ type: 'workspaces.changed' });
     return c.json(turns.workspaces.info(ws), 201);
   });
 
@@ -529,7 +592,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       if (!isHexColor(body.color)) return c.json({ error: 'color must be a hex color like #1264A3' }, 400);
       patch.color = body.color;
     }
-    return c.json(turns.workspaces.info(db.updateWorkspace(ws.id, patch)!));
+    const updated = db.updateWorkspace(ws.id, patch)!;
+    bus.emit({ type: 'workspaces.changed' });
+    return c.json(turns.workspaces.info(updated));
   });
 
   // A workspace's logo lives in <data>/workspace-logos/<id>/.
@@ -541,13 +606,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if ('error' in img) return c.json({ error: img.error }, 400);
     mkdirSync(logoDir(ws.id), { recursive: true });
     writeAvatarFile(logoDir(ws.id), img);
-    return c.json(turns.workspaces.info(db.updateWorkspace(ws.id, { logo: String(Date.now()) })!));
+    const updated = db.updateWorkspace(ws.id, { logo: String(Date.now()) })!;
+    bus.emit({ type: 'workspaces.changed' });
+    return c.json(turns.workspaces.info(updated));
   });
   app.delete('/api/workspaces/:id/logo', (c) => {
     const ws = db.getWorkspace(c.req.param('id'));
     if (!ws) return c.json({ error: 'not found' }, 404);
     removeAvatarFiles(logoDir(ws.id));
-    return c.json(turns.workspaces.info(db.updateWorkspace(ws.id, { logo: '' })!));
+    const updated = db.updateWorkspace(ws.id, { logo: '' })!;
+    bus.emit({ type: 'workspaces.changed' });
+    return c.json(turns.workspaces.info(updated));
   });
   app.get('/api/workspaces/:id/logo', (c) => {
     const file = avatarFiles(logoDir(c.req.param('id')))[0];
@@ -568,6 +637,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     removeAvatarFiles(logoDir(ws.id));
     tasks.deleteForWorkspace(ws.id);
     activity.prune();
+    bus.emit({ type: 'workspaces.changed' });
     return c.body(null, 204);
   });
 
@@ -717,7 +787,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (body.selectedWorkspaceId !== undefined) {
       const id = body.selectedWorkspaceId;
       if (id !== null && (typeof id !== 'string' || !db.getWorkspace(id))) return c.json({ error: 'selectedWorkspaceId must be an existing workspace or null' }, 400);
-      db.setSetting('selected_workspace_id', id as string | null);
+      if (id !== db.getSetting('selected_workspace_id')) {
+        db.setSetting('selected_workspace_id', id as string | null);
+        bus.emit({ type: 'workspaces.changed' });
+      }
     }
     return c.json({ selectedWorkspaceId: turns.workspaces.selected()?.id ?? null });
   });

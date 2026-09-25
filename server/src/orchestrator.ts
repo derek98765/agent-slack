@@ -49,8 +49,9 @@ export type IdleListener = (conversationId: string, ran: string[]) => void;
 /** Called after each orchestrator reply, with what it parsed to. */
 export type PmReplyListener = (conversationId: string, parsed: ParsedReply) => void;
 
-/** One agent turn inside a wave. Resolves to the agents its reply @mentioned, which form the next wave. */
-type Job = () => Promise<Agent[]>;
+/** One agent turn inside a wave. `run` resolves to the agents its reply @mentioned, which form the next wave. */
+interface Job { agentId: string; run: () => Promise<Agent[]> }
+
 
 /** Routes messages. Direct chats get one turn per user message. Group chats run work in *waves*: every agent a message
  *  (or a PM round) dispatches runs at the same time; the mentions found in their replies become the next wave, which
@@ -59,6 +60,9 @@ export class Orchestrator {
   private queues = new Map<string, Promise<void>>();
   private pending = new Map<string, number>();
   private states = new Map<string, ConvState>();
+  /** Waves queued behind the running one, per conversation, so the UI can show "Next: …". */
+  private waiting = new Map<string, { id: number; agentIds: string[] }[]>();
+  private waveIds = 0;
   private idleListeners: IdleListener[] = [];
   private pmReplyListeners: PmReplyListener[] = [];
   constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string }) {}
@@ -82,21 +86,21 @@ export class Orchestrator {
   handleTaskBrief(conv: ConversationWithMembers): void {
     this.resetRound(conv.id);
     const pm = conv.members.find((a) => a.id === conv.orchestratorId);
-    if (pm) this.enqueueWave(conv.id, [() => this.runPm(conv.id, pm.id, false)]);
+    if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
   }
 
   handleUserMessage(conv: ConversationWithMembers, message: Message): void {
     this.resetRound(conv.id);
     if (conv.kind === 'direct') {
       const agent = conv.members[0];
-      if (agent) this.enqueueWave(conv.id, [() => this.runDirect(conv.id, agent.id, message.text)]);
+      if (agent) this.enqueueWave(conv.id, [{ agentId: agent.id, run: () => this.runDirect(conv.id, agent.id, message.text) }]);
       return;
     }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId) ?? null;
     const mentioned = parseMentions(message.text, conv.members);
     // Mentions win; the PM stays out of it unless it was mentioned itself, in which case it orchestrates.
     if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false)));
-    else if (pm) this.enqueueWave(conv.id, [() => this.runPm(conv.id, pm.id, false)]);
+    else if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
     // No mentions and no orchestrator: nobody replies (the UI hints at this).
   }
 
@@ -108,7 +112,23 @@ export class Orchestrator {
   /** Stop: queued waves are abandoned, every running turn is aborted (pending approvals denied), replies stop chaining. */
   stop(conversationId: string): void {
     this.state(conversationId).gen += 1;
+    if (this.waiting.get(conversationId)?.length) this.setWaiting(conversationId, []);
     this.deps.turns.stop(conversationId);
+  }
+
+  /** The agent ids of each wave waiting behind the running one, in order. */
+  queued(conversationId: string): string[][] {
+    return (this.waiting.get(conversationId) ?? []).map((w) => w.agentIds);
+  }
+
+  /** Every conversation with waiting waves. */
+  allQueued(): Record<string, string[][]> {
+    return Object.fromEntries([...this.waiting.keys()].filter((id) => this.waiting.get(id)!.length).map((id) => [id, this.queued(id)]));
+  }
+
+  private setWaiting(conversationId: string, list: { id: number; agentIds: string[] }[]): void {
+    if (list.length) this.waiting.set(conversationId, list); else this.waiting.delete(conversationId);
+    this.deps.bus.emit({ type: 'queue.changed', conversationId, waves: this.queued(conversationId) });
   }
 
   /** Resolves once everything queued for the conversation, including waves chained from replies, has finished. */
@@ -126,8 +146,12 @@ export class Orchestrator {
   /** The orchestrator is asked to route; anyone else just catches up. */
   private jobFor(conversationId: string, agentId: string, chained: boolean): Job {
     const conv = this.deps.db.getConversation(conversationId);
-    if (conv?.orchestratorId === agentId) return () => this.runPm(conversationId, agentId, chained);
-    return () => this.runCatchUp(conversationId, agentId, chained);
+    if (conv?.orchestratorId === agentId) return this.pmJob(conversationId, agentId, chained);
+    return { agentId, run: () => this.runCatchUp(conversationId, agentId, chained) };
+  }
+
+  private pmJob(conversationId: string, pmId: string, chained: boolean): Job {
+    return { agentId: pmId, run: () => this.runPm(conversationId, pmId, chained) };
   }
 
   /** Runs the jobs together after the previous wave, then queues the mentions they produced as the next (chained) wave. */
@@ -136,11 +160,15 @@ export class Orchestrator {
     const st = this.state(conversationId);
     const gen = st.gen;
     this.pending.set(conversationId, (this.pending.get(conversationId) ?? 0) + 1);
+    const wave = { id: ++this.waveIds, agentIds: [...new Set(jobs.map((j) => j.agentId))] };
+    this.setWaiting(conversationId, [...(this.waiting.get(conversationId) ?? []), wave]);
     const prev = this.queues.get(conversationId) ?? Promise.resolve();
     const next = prev
       .then(async () => {
+        const list = this.waiting.get(conversationId) ?? [];
+        if (list.some((w) => w.id === wave.id)) this.setWaiting(conversationId, list.filter((w) => w.id !== wave.id));
         if (st.gen !== gen) return;
-        const results = await Promise.all(jobs.map((job) => job().catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
+        const results = await Promise.all(jobs.map((job) => job.run().catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
         if (st.gen !== gen) return;
         const seen = new Set<string>();
         const follow = results.flat().filter((a) => !seen.has(a.id) && seen.add(a.id));
@@ -242,7 +270,7 @@ export class Orchestrator {
     this.addAssignees(conversationId, pm, box.parsed.assignments.map((a) => a.agent));
     // Each THEN-separated step is its own wave: agents within a step run together, steps run in order.
     for (const step of box.parsed.steps) this.enqueueWave(conversationId, step.map(({ agent }) => this.jobFor(conversationId, agent.id, chained)));
-    this.enqueueWave(conversationId, [() => this.runPm(conversationId, pmId, true)]);
+    this.enqueueWave(conversationId, [this.pmJob(conversationId, pmId, true)]);
     return [];
   }
 

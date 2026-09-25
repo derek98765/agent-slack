@@ -24,6 +24,9 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
 - **Agent style**: each agent has a language (default: the user's), a reply length (concise / medium / long) and a tone (Friendly, Professional, Blunt, Playful, Mentor, or your own words). They become a `# Style` section in the agent's instructions and apply to conversation only; the PM's `@Name: task` lines and the `SAY:` / `ASK:` / `THEN` / `DONE` keywords keep their format.
 - **Agent avatars**: upload an image (cropped to 256px, stored as `data/agents/<id>/avatar.<ext>`), type an emoji, or keep the default: the agent's initial on a color picked from its id.
 - Left rail: **Chat**, **Task** (the workspace's board) and **Activity** (what needs you), with red unread counts.
+- **While agents work:** a strip above the composer says who is running and what waits ("Running: Builder · Next: Reviewer, then Tester"), and **Stop** also shows while work is only queued. The header shows the conversation's spend so far, next to its cost cap when one is set (amber from 80%, red at the cap). A PM question shows as a card with a reply box that says "Waiting for you" until you post in the conversation.
+- **Browser notifications** (asked once; the switch is in your profile, saved per browser) for approval requests, PM questions, @mentions and tasks ready for review, only while the tab is in the background. Clicking one opens the item.
+- **Every open tab stays current:** member, limit, agent and workspace changes (including which workspace is selected) show in all tabs at once.
 
 ## Workspaces
 
@@ -40,6 +43,8 @@ A channel can name one member as its **orchestrator**. Messages with no `@mentio
 ## Tasks and the PM
 
 Moving a task card is how you hand work over. The first time a card moves **Backlog → In progress**, the app makes a channel for it, `#task-<slug>`, in the task's workspace on the task's branch (its Branch field, or `task/<slug>`), with the PM as orchestrator. The task channels have their own **Task channels** section in the sidebar, and their header links back to the task. The PM gets the task as a brief and **picks agents from all agents** by their descriptions; whoever it assigns joins the channel. **In progress → Review** has the PM put a reviewer on the branch's diff against the base branch. Any other move only posts a note ("Derek moved this to Done"); the PM never moves cards.
+
+Channel members can change after creation: in Details, add an agent or remove one (not while it has a turn running there). Removing the orchestrator asks who takes over, or turns orchestration off.
 
 The card shows the channel, its cost, who is working (stacked avatars with "working…"), a PR link, and a start error with **Retry** (for example when the branch is checked out somewhere else). The task panel also shows the PM's latest `SAY:` report. When an In progress round with real agent work ends, Activity gets "A task is ready for review".
 
@@ -77,4 +82,4 @@ Edit the file with any editor; the next reply uses it. Where an agent works is n
 - `web/` React + Vite UI
 - `data/` (gitignored) `app.db`, `agents/<id>/AGENT.md` + `MEMORY.md`, `workspace/` (the fallback folder), `worktrees/<workspace-id>/<branch-slug>/`
 
-Design: `docs/superpowers/specs/2026-09-24-agent-chat-app-design.md` (stages 1–8) and `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md` (stages 9–13)
+Design: `docs/superpowers/specs/2026-09-24-agent-chat-app-design.md` (stages 1–8) and `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md` (stages 9–13); later stages have their plans in `docs/superpowers/plans/`.

@@ -1,0 +1,17 @@
+import { useState } from 'react';
+import { dismissNotificationAsk, setNotifications, shouldAskForNotifications } from '../notify.ts';
+import Icon from './Icon.tsx';
+
+/** Asks once whether to turn on browser notifications. Either answer hides it for good; the switch lives in the profile. */
+export default function NotificationBanner() {
+  const [show, setShow] = useState(shouldAskForNotifications);
+  if (!show) return null;
+  return (
+    <div className="notify-banner" role="region" aria-label="Notifications">
+      <Icon name="bell" size={18} />
+      <span className="min-w-0">Get a notification when an agent needs you: approvals, PM questions, @mentions and tasks ready for review. Only while this tab is in the background.</span>
+      <button className="btn primary small" onClick={() => { void setNotifications(true).finally(() => setShow(false)); }}>Turn on</button>
+      <button className="btn small" onClick={() => { dismissNotificationAsk(); setShow(false); }}>Not now</button>
+    </div>
+  );
+}

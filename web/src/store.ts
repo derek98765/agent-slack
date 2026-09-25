@@ -70,9 +70,12 @@ interface State {
   workspaces: WorkspaceInfo[];
   selectedWorkspaceId: string | null;
   legacyWorktrees: string[];
+  /** Reloads the workspace list; a selection changed in another tab is applied here too. */
   loadWorkspaces: () => Promise<void>;
   /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
   selectWorkspace: (id: string) => Promise<void>;
+  /** Applies a selection the server already has: the board, the open conversation and the DM target follow it. */
+  applyWorkspace: (id: string | null) => Promise<void>;
   addWorkspace: (b: { path: string; name?: string }) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
   /** Sets the workspace's logo from a data: URL, or removes it when null. */
@@ -87,6 +90,11 @@ interface State {
   hint: string | null;
   deleteChannel: (id: string) => Promise<void>;
   approvals: Record<string, Approval[]>; // pending only, keyed by conversationId
+  /** Per conversation: the waves waiting behind the running work, each as agent ids (the "Next: …" strip). */
+  queues: Record<string, string[][]>;
+  loadQueues: () => Promise<void>;
+  addMember: (conversationId: string, agentId: string) => Promise<void>;
+  removeMember: (conversationId: string, agentId: string, orchestratorId?: string | null) => Promise<void>;
   decide: (approvalId: string, decision: Decision) => Promise<void>;
   stopAll: () => Promise<void>;
   updateLimits: (id: string, patch: LimitsBody) => Promise<void>;
@@ -96,6 +104,11 @@ interface State {
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+/** The first workspace load takes the server's selection as is; later loads apply a change made in another tab. */
+let workspacesLoaded = false;
+
+/** Code outside the store that reacts to server events (notifications). */
+export const serverEventListeners = new Set<(e: ServerEvent) => void>();
 let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useStore = create<State>((set, get) => ({
@@ -109,6 +122,7 @@ export const useStore = create<State>((set, get) => ({
     await get().loadWorkspaces();
     const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
     set({ conversations, profile, unread });
+    void get().loadQueues();
     void useActivity.getState().load();
     // The selected workspace's tasks are always at hand: task channels show their task in the header.
     void useTasks.getState().load(get().selectedWorkspaceId);
@@ -143,11 +157,19 @@ export const useStore = create<State>((set, get) => ({
   legacyWorktrees: [],
   loadWorkspaces: async () => {
     const { workspaces, selectedId, legacyWorktrees } = await api.workspaces();
-    set({ workspaces, selectedWorkspaceId: selectedId, legacyWorktrees });
+    const first = !workspacesLoaded;
+    workspacesLoaded = true;
+    set({ workspaces, legacyWorktrees });
+    if (first) set({ selectedWorkspaceId: selectedId });
+    else await get().applyWorkspace(selectedId);
   },
   selectWorkspace: async (id) => {
     if (id === get().selectedWorkspaceId) return;
     const { selectedWorkspaceId } = await api.selectWorkspace(id);
+    await get().applyWorkspace(selectedWorkspaceId);
+  },
+  applyWorkspace: async (selectedWorkspaceId) => {
+    if (selectedWorkspaceId === get().selectedWorkspaceId) return;
     set({ selectedWorkspaceId });
     void useTasks.getState().load(selectedWorkspaceId);
     const { conversations, activeId } = get();
@@ -265,6 +287,12 @@ export const useStore = create<State>((set, get) => ({
           const cid = e.approval.conversationId;
           return { approvals: { ...s.approvals, [cid]: (s.approvals[cid] ?? []).filter((a) => a.id !== e.approval.id) } };
         }
+        case 'conversation.deleted':
+          return { conversations: s.conversations.filter((c) => c.id !== e.conversationId) };
+        case 'queue.changed': {
+          const { [e.conversationId]: _drop, ...rest } = s.queues;
+          return { queues: e.waves.length ? { ...rest, [e.conversationId]: e.waves } : rest };
+        }
         default:
           return s;
       }
@@ -273,6 +301,14 @@ export const useStore = create<State>((set, get) => ({
     if ((e.type === 'message.created' || e.type === 'turn.done') && e.message.sender !== 'user') {
       const s = get();
       if (e.message.conversationId === s.activeId && canMarkRead(s)) s.markRead(s.activeId);
+    }
+    // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
+    if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
+    if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
+    if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
+      const first = visibleConversations(get().conversations, get().selectedWorkspaceId)[0];
+      if (first) void get().select(first.id); else set({ activeId: null });
+      if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
 
@@ -339,6 +375,16 @@ export const useStore = create<State>((set, get) => ({
   },
 
   approvals: {},
+  queues: {},
+  loadQueues: async () => { try { set({ queues: await api.queues() }); } catch { /* the strip shows nothing */ } },
+  addMember: async (conversationId, agentId) => {
+    const conv = await api.addMember(conversationId, agentId);
+    set((s) => ({ conversations: s.conversations.map((c) => (c.id === conv.id ? conv : c)) }));
+  },
+  removeMember: async (conversationId, agentId, orchestratorId) => {
+    const conv = await api.removeMember(conversationId, agentId, orchestratorId);
+    set((s) => ({ conversations: s.conversations.map((c) => (c.id === conv.id ? conv : c)) }));
+  },
   // The card disappears on the server's approval.resolved event, so a failed decision leaves it in place to retry.
   decide: async (approvalId, decision) => {
     try { await api.decide(approvalId, decision); set({ error: null }); }
@@ -445,10 +491,15 @@ export function liveTurnsFor(turns: Record<string, LiveTurn>, conversationId: st
 export function connectWebSocket(): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
+  let opened = false;
   const open = () => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     ws.onopen = () => {
       const s = useStore.getState();
+      // After a reconnect, anything may have changed while we were away (the first open races load(), which covers it).
+      if (opened) { void s.refresh().catch(() => {}); void s.loadWorkspaces().catch(() => {}); }
+      opened = true;
+      void s.loadQueues();
       s.resetLive();
       if (s.activeId) void s.select(s.activeId);
       void s.loadUnread();
@@ -461,6 +512,9 @@ export function connectWebSocket(): () => void {
       useStore.getState().handle(e);
       useTasks.getState().handle(e);
       useActivity.getState().handle(e);
+      for (const fn of serverEventListeners) {
+        try { fn(e); } catch (err) { console.error('server event listener failed:', err); }
+      }
     };
     ws.onclose = () => { if (!closed) setTimeout(open, 1000); };
   };

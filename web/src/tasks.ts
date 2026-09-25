@@ -114,6 +114,9 @@ export const useTasks = create<TaskState>((set, get) => ({
         tasks: s.tasks.filter((t) => t.id !== e.taskId),
         open: s.open?.mode === 'edit' && s.open.id === e.taskId ? null : s.open,
       }));
+    } else if (e.type === 'agents.changed') {
+      // Assignee pickers and avatars on cards use this list.
+      api.agents().then((agents) => set({ agents })).catch(() => { /* kept until the next load */ });
     }
   },
 }));
