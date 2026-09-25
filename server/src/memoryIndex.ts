@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { join } from 'node:path';
 import type { MemoryStatus } from 'shared';
 import type { Db } from './db.ts';
+import type { TeamMemoryRef } from './prompt.ts';
 
 /** The index goes into every new session, so it has a cap; topic files are read only when needed. */
 export const INDEX_MAX_LINES = 60;
@@ -132,4 +133,38 @@ export function prepareMemories(db: Db, dataDir: string): number {
     try { if (upgradeMemory(agentMemory(dir))) split++; } catch (e) { console.error(`could not split the memory of ${a.name}:`, e instanceof Error ? e.message : e); }
   }
   return split;
+}
+
+/** The team's TEAM.md for a turn's first message, or null. */
+export function readTeamIndex(team: TeamMemoryRef | null | undefined): string | null {
+  return team && existsSync(team.indexPath) ? readFileSync(team.indexPath, 'utf8') : null;
+}
+
+/** The team notes of a workspace as the prompt names them; creates the folder so the agent can write there. */
+export function teamRef(dataDir: string, workspace: { id: string; name: string }): TeamMemoryRef {
+  const p = teamMemory(dataDir, workspace.id);
+  mkdirSync(topicsPath(p), { recursive: true });
+  return { workspaceName: workspace.name, dir: p.dir, indexPath: indexPath(p), topicsDir: topicsPath(p) };
+}
+
+/** Name → "mtime:size" of every file in the team folder, to see what a turn changed. */
+export function snapshotDir(dir: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (d: string, rel: string) => {
+    if (!existsSync(d)) return;
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, e.name);
+      const name = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(full, name);
+      else if (e.isFile()) { const st = statSync(full); out.set(name, `${st.mtimeMs}:${st.size}`); }
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+
+/** The files added, changed or removed between two snapshots. */
+export function changedFiles(before: Map<string, string>, after: Map<string, string>): string[] {
+  const names = new Set([...before.keys(), ...after.keys()]);
+  return [...names].filter((n) => before.get(n) !== after.get(n)).sort();
 }

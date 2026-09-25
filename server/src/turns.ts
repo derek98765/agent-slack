@@ -11,6 +11,8 @@ import { runCodexTurn } from './codexRunner.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
+import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
+import type { TeamMemoryRef } from './prompt.ts';
 
 /** Codex thread ids are stored with a prefix so a session is never resumed by the wrong engine. */
 export const isCodexSession = (id: string) => id.startsWith('codex:');
@@ -127,6 +129,8 @@ export class TurnCoordinator {
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
     const scope = this.workspaces.scopeFor(conv);
+    const team = this.teamFor(conv);
+    const teamBefore = team ? snapshotDir(team.dir) : null;
     // Codex never asks: its sandbox is the guardrail, so the approval broker is Claude-only.
     const canUseTool = this.deps.approvals && agent.engine !== 'codex' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
     const runOnce = (sessionId: string | null) =>
@@ -137,6 +141,7 @@ export class TurnCoordinator {
         sessionId,
         userName: this.userName(),
         memoryDir,
+        team,
         uploadsDir: join(this.deps.dataDir, 'uploads'),
         signal: abort.signal,
         canUseTool,
@@ -179,6 +184,7 @@ export class TurnCoordinator {
           bus.emit({ type: 'turn.done', turnId, message });
         }
         if (result.usage) db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
+        if (team && teamBefore) this.noteTeamEdits(conversationId, agent.name, team, teamBefore, result.blocks);
         if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
         else if (result.error) this.fail(conversationId, agentId, turnId, result.error);
         else if (!result.blocks.length && !result.text) this.fail(conversationId, agentId, turnId, 'Agent returned no output');
@@ -196,6 +202,26 @@ export class TurnCoordinator {
       });
 
     return { turnId, done };
+  }
+
+  /** The team notes of the workspace a conversation's turns run in (none for a DM pointed at another folder). */
+  teamFor(conv: Parameters<WorkspaceService['targetFor']>[0]): TeamMemoryRef | null {
+    const id = this.workspaces.targetFor(conv).workspaceId;
+    const ws = id ? this.deps.db.getWorkspace(id) : null;
+    return ws ? teamRef(this.deps.dataDir, ws) : null;
+  }
+
+  /** "Builder updated team memory: TEAM.md, topics/deploy.md." when the turn changed the team folder. Another agent in
+   *  the same workspace may have written at the same time, so the change only counts when this turn's tool calls name
+   *  the team folder. */
+  private noteTeamEdits(conversationId: string, agentName: string, team: TeamMemoryRef, before: Map<string, string>, blocks: RunTurnResult['blocks']): void {
+    const changed = changedFiles(before, snapshotDir(team.dir));
+    if (!changed.length) return;
+    const touched = blocks.some((b) => b.type === 'tool_use' && JSON.stringify(b.input ?? '').includes(team.dir));
+    if (!touched) return;
+    const list = changed.length > 4 ? `${changed.slice(0, 4).join(', ')} and ${changed.length - 4} more` : changed.join(', ');
+    const message = this.deps.db.insertMessage({ conversationId, sender: 'system', text: `${agentName} updated team memory: ${list}.` });
+    this.deps.bus.emit({ type: 'message.created', message });
   }
 
   private wasStopped(conversationId: string, turnId: string): boolean {

@@ -24,7 +24,10 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
   ].join('\n');
 }
 
-export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: string): string {
+/** Where a workspace's shared team notes are, for a turn that runs in that workspace. */
+export interface TeamMemoryRef { workspaceName: string; dir: string; indexPath: string; topicsDir: string }
+
+export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: string, team?: TeamMemoryRef | null): string {
   const agentFile = join(dirname(memoryPath), 'AGENT.md');
   const codex = agent.engine === 'codex';
   // Codex runs sandboxed with no approval step: a read-only sandbox can't write notes, and no edit is ever "approved".
@@ -60,6 +63,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     `# Memory`,
     ...memoryLines,
     ``,
+    ...(team ? teamLines(team, codex && agent.sandbox === 'read-only') : []),
     `# Your definition`,
     ...definitionLines,
     ``,
@@ -69,14 +73,29 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
   ].join('\n');
 }
 
-export function buildFirstTurnPrompt(memoryText: string | null, userPrompt: string): string {
-  const memory = memoryText?.trim();
-  if (!memory) return userPrompt;
+/** The team notes section of the instructions. */
+function teamLines(team: TeamMemoryRef, readOnly: boolean): string[] {
   return [
-    `<memory source="MEMORY.md (index; topic files are in memory/)">`,
-    memory,
-    `</memory>`,
+    `# Team memory`,
+    `Everyone working in the workspace "${team.workspaceName}" shares notes: an index, ${team.indexPath} (shown at the start`,
+    `of a session), and topic files in ${team.topicsDir}/. Read a topic file when you need it.`,
+    ...(readOnly ? [`You run read-only, so you cannot change them.`] : [
+      `Project facts and decisions every agent should know (how to build and test, conventions, decisions and why) go`,
+      `there: in a topic file, plus one line per topic in the index ("- [Title](topics/file.md) — what it holds").`,
+      `Your personal lessons and preferences go to your own memory instead. Keep team notes short and current: edit,`,
+      `don't append logs. The user sees a note in the chat whenever you change them.`,
+    ]),
     ``,
+  ];
+}
+
+/** The first message of a session: the team's index and the agent's own index (both may be empty), then the prompt. */
+export function buildFirstTurnPrompt(memoryText: string | null, userPrompt: string, teamText?: string | null): string {
+  const memory = memoryText?.trim();
+  const team = teamText?.trim();
+  return [
+    ...(team ? [`<team-memory source="TEAM.md (index; topic files are in topics/)">`, team, `</team-memory>`, ``] : []),
+    ...(memory ? [`<memory source="MEMORY.md (index; topic files are in memory/)">`, memory, `</memory>`, ``] : []),
     userPrompt,
   ].join('\n');
 }

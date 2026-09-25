@@ -2,7 +2,8 @@ import { query as sdkQuery, type CanUseTool, type Options, type SDKMessage } fro
 import type { Agent, MessageBlock, TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { createPolicyHook } from './permissions.ts';
-import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
+import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
+import { readTeamIndex } from './memoryIndex.ts';
 
 export { memoryPath };
 
@@ -19,6 +20,8 @@ export interface RunTurnInput {
   /** The user's display name: agents are told it and asked to address them as @Name. */
   userName: string;
   memoryDir: string;
+  /** The workspace's shared team notes, when the turn runs in a workspace. */
+  team?: TeamMemoryRef | null;
   /** Where pasted images are saved; the agent may read them. */
   uploadsDir?: string;
   signal?: AbortSignal;
@@ -57,8 +60,8 @@ export function buildOptions(input: RunTurnInput): Options {
   input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   const options: Options = {
     cwd: input.cwd,
-    additionalDirectories: input.uploadsDir ? [input.memoryDir, input.uploadsDir] : [input.memoryDir],
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName) },
+    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team) },
     includePartialMessages: true,
     permissionMode: 'default',
     disallowedTools: agent.disallowedTools,
@@ -75,7 +78,7 @@ export function buildOptions(input: RunTurnInput): Options {
 }
 
 export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { query: sdkQuery }): Promise<RunTurnResult> {
-  const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt);
+  const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt, readTeamIndex(input.team));
   const options = buildOptions(input);
 
   const blocks: MessageBlock[] = [];
