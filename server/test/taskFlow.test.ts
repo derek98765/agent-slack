@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ActivityItem, ConversationWithMembers, Message, ServerEvent, Task } from 'shared';
+import { createApp } from '../src/app.ts';
+import { openDb } from '../src/db.ts';
+import { EventBus } from '../src/events.ts';
+import { Orchestrator } from '../src/orchestrator.ts';
+import { ApprovalBroker } from '../src/permissions.ts';
+import { ProfileStore } from '../src/profile.ts';
+import type { RunTurnInput } from '../src/runner.ts';
+import { ensurePm } from '../src/seed.ts';
+import { TaskStore } from '../src/tasks.ts';
+import { startKindFor, taskSlug } from '../src/taskFlow.ts';
+import { TurnCoordinator } from '../src/turns.ts';
+import { tempRepo } from './helpers.ts';
+
+const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+
+type Reply = string | ((i: RunTurnInput, n: number) => string | Promise<string>);
+
+/** An app on a git workspace with the PM, a Builder that commits a file, and a Reviewer. `replies` maps agent name → reply. */
+function setup(replies: Record<string, Reply>) {
+  const db = openDb(':memory:');
+  const bus = new EventBus();
+  const events: ServerEvent[] = [];
+  bus.subscribe((e) => events.push(e));
+  const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
+  const repo = tempRepo();
+  git(repo, 'config', 'user.email', 't@t'); git(repo, 'config', 'user.name', 't');
+  const base = git(repo, 'branch', '--show-current');
+  const ws = db.createWorkspace({ name: 'Repo', path: repo });
+  ensurePm(db);
+  const builder = db.createAgent({ name: 'Builder', description: 'Writes code' });
+  const reviewer = db.createAgent({ name: 'Reviewer', description: 'Reviews changes' });
+  const calls: { agent: string; prompt: string; cwd: string }[] = [];
+  const counts: Record<string, number> = {};
+  const run = async (i: RunTurnInput) => {
+    calls.push({ agent: i.agent.name, prompt: i.prompt, cwd: i.cwd });
+    counts[i.agent.name] = (counts[i.agent.name] ?? 0) + 1;
+    const r = replies[i.agent.name];
+    const text = typeof r === 'function' ? await r(i, counts[i.agent.name]) : (r ?? 'DONE');
+    return { text, blocks: [{ type: 'text' as const, text }], sessionId: `s-${i.agent.id}`, costUsd: 0.01, error: null };
+  };
+  const approvals = new ApprovalBroker({ db, bus });
+  const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
+  const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
+  const importDir = join(dataDir, 'claude-agents');
+  mkdirSync(importDir);
+  const profile = new ProfileStore(db, dataDir, () => 'derek');
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, ghSignedIn: () => false });
+  const call = async (method: string, url: string, body?: unknown) => {
+    const res = await app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, body: res.status === 204 ? null : await res.json() };
+  };
+  const add = async (title: string, extra: Record<string, unknown> = {}) => (await call('POST', `/api/workspaces/${ws.id}/tasks`, { title, ...extra })).body as Task;
+  const move = async (id: string, status: string) => (await call('PUT', `/api/tasks/${id}`, { status })).body as Task;
+  const idle = async (id: string | null) => { await new Promise((r) => setTimeout(r, 5)); if (id) await orchestrator.whenIdle(id); await new Promise((r) => setTimeout(r, 5)); };
+  const items = (kind: string) => events.filter((e): e is { type: 'activity.created'; item: ActivityItem } => e.type === 'activity.created' && e.item.kind === kind);
+  const tasks = new TaskStore(db.sql);
+  return { db, events, ws, repo, base, builder, reviewer, calls, call, add, move, idle, items, tasks, orchestrator, dataDir };
+}
+
+/** Builder's reply: commit a file in its worktree. */
+const commitFile = (name: string) => (i: RunTurnInput) => {
+  writeFileSync(join(i.cwd, name), 'hello\n');
+  git(i.cwd, 'add', '.'); git(i.cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', `add ${name}`);
+  return `Added ${name}.`;
+};
+
+describe('task flow helpers', () => {
+  it('only Backlog → In progress and In progress → Review start agents', () => {
+    expect(startKindFor('backlog', 'in_progress')).toBe('staff');
+    expect(startKindFor('in_progress', 'review')).toBe('review');
+    expect(startKindFor('review', 'done')).toBeNull();
+    expect(startKindFor('backlog', 'review')).toBeNull();
+    expect(startKindFor('review', 'in_progress')).toBeNull();
+  });
+  it('slugs titles, falling back to the id for non-Latin text', () => {
+    expect(taskSlug({ id: 'abcdef1234', title: 'Fix the Login page!' })).toBe('fix-the-login-page');
+    expect(taskSlug({ id: 'abcdef1234', title: '修正登入' })).toBe('abcdef12');
+  });
+});
+
+describe('moving a task card', () => {
+  it('Backlog → In progress: makes the channel, the PM staffs it from all agents, the report and "ready" item arrive', async () => {
+    const s = setup({
+      PM: (_i, n) => (n === 1 ? '@Builder: build the login fix' : 'SAY: Builder added a.txt; ready for review.\nMore detail here.'),
+      Builder: commitFile('a.txt'),
+    });
+    const t = await s.add('Fix login', { description: 'The login button does nothing.', priority: 'high' });
+    const moved = await s.move(t.id, 'in_progress');
+    expect(moved.startError).toBeNull();
+    const conv = s.db.getConversation(moved.conversationId!)!;
+    expect(conv).toMatchObject({ title: 'task-fix-login', branch: 'task/fix-login', workspaceId: s.ws.id, orchestratorId: 'pm', taskId: t.id });
+    expect(s.events.some((e) => e.type === 'conversation.created' && e.conversation.id === conv.id)).toBe(true);
+    await s.idle(conv.id);
+
+    expect(s.calls.map((c) => c.agent)).toEqual(['PM', 'Builder', 'PM']);
+    expect(s.calls[0].prompt).toContain('Agents you can assign');
+    expect(s.calls[0].prompt).toContain('Moved to In progress: Fix login');
+    expect(s.calls[0].prompt).toContain('Priority: High');
+    expect(s.calls[0].prompt).toContain('The login button does nothing.');
+    expect(s.calls[0].prompt).toContain(`never merge or push to \`${s.base}\``);
+    expect(s.calls[1].cwd).toContain('task-fix-login');
+    const msgs = s.db.listMessages(conv.id);
+    expect(msgs[0]).toMatchObject({ sender: 'user', kind: 'task' });
+    expect(msgs.map((m: Message) => m.text)).toContain('PM added Builder to the channel.');
+    const after = s.tasks.get(t.id)!;
+    expect(after.lastReport).toBe('Builder added a.txt; ready for review.');
+    expect(after.channel?.memberIds.sort()).toEqual([s.builder.id, 'pm'].sort());
+    expect(after.channel?.costUsd).toBeCloseTo(0.02); // PM 0.01 + Builder 0.01; the PM's resumed session adds 0
+    expect(s.items('task_ready')).toHaveLength(1);
+
+    // Back to Backlog only posts a note; moving it again reuses the channel, and an unread "ready" item isn't repeated.
+    await s.move(t.id, 'backlog');
+    expect(s.db.listMessages(conv.id).at(-1)?.text).toBe('derek moved this to Backlog.');
+    const again = await s.move(t.id, 'in_progress');
+    expect(again.conversationId).toBe(conv.id);
+    await s.idle(conv.id);
+    expect(s.items('task_ready')).toHaveLength(1);
+  });
+
+  it('In progress → Review: the PM gets the diff stat and puts a reviewer on it; other moves only post a note', async () => {
+    const s = setup({
+      PM: (i) => (i.prompt.includes('Moved to Review') && !i.prompt.includes('[Reviewer]') ? '@Reviewer: review the branch' : i.prompt.includes('Moved to In progress') && !i.prompt.includes('[Builder]') ? '@Builder: do it' : 'DONE'),
+      Builder: commitFile('b.txt'),
+      Reviewer: 'Found one issue: b.txt has no newline check.',
+    });
+    const t = await s.add('Add b');
+    const conv = (await s.move(t.id, 'in_progress')).conversationId!;
+    await s.idle(conv);
+    s.calls.length = 0;
+    await s.move(t.id, 'review');
+    await s.idle(conv);
+    expect(s.calls.map((c) => c.agent)).toEqual(['PM', 'Reviewer', 'PM']);
+    expect(s.calls[0].prompt).toContain('Moved to Review: Add b');
+    expect(s.calls[0].prompt).toContain(`git diff ${s.base}...HEAD`);
+    expect(s.calls[0].prompt).toContain('b.txt');
+    expect(s.db.listMessages(conv).map((m) => m.text)).toContain('Found one issue: b.txt has no newline check.');
+    expect(s.items('task_ready')).toHaveLength(1); // only after the In progress round, not the review
+
+    s.calls.length = 0;
+    await s.move(t.id, 'done');
+    await s.idle(conv);
+    expect(s.calls).toEqual([]);
+    expect(s.db.listMessages(conv).at(-1)).toMatchObject({ sender: 'system', text: 'derek moved this to Done.' });
+  });
+
+  it('a round where the PM only says DONE makes no "ready" item; same titles get -2', async () => {
+    const s = setup({ PM: 'DONE' });
+    const a = await s.move((await s.add('Same')).id, 'in_progress');
+    const b = await s.move((await s.add('Same')).id, 'in_progress');
+    await s.idle(a.conversationId); await s.idle(b.conversationId);
+    expect(s.db.getConversation(a.conversationId!)).toMatchObject({ title: 'task-same', branch: 'task/same' });
+    expect(s.db.getConversation(b.conversationId!)).toMatchObject({ title: 'task-same-2', branch: 'task/same-2' });
+    expect(s.items('task_ready')).toHaveLength(0);
+  });
+
+  it('a busy or protected branch sets startError and starts nothing; Retry works once fixed', async () => {
+    const s = setup({ PM: 'DONE' });
+    const busyDir = join(mkdtempSync(join(tmpdir(), 'wt-')), 'busy');
+    git(s.repo, 'worktree', 'add', '-q', '-b', 'task/busy', busyDir);
+    const t = await s.add('Busy', { branch: 'task/busy' });
+    const moved = await s.move(t.id, 'in_progress');
+    expect(moved.startError).toMatch(/already (checked out|used by worktree)/);
+    await s.idle(moved.conversationId);
+    expect(s.calls).toEqual([]);
+    expect(s.db.listMessages(moved.conversationId!)).toEqual([]);
+
+    git(s.repo, 'worktree', 'remove', busyDir);
+    const retried = (await s.call('POST', `/api/tasks/${t.id}/start`)).body as Task;
+    expect(retried.startError).toBeNull();
+    await s.idle(retried.conversationId);
+    expect(s.calls.map((c) => c.agent)).toEqual(['PM']);
+    expect((await s.call('POST', `/api/tasks/${(await s.add('Idle')).id}/start`)).status).toBe(400);
+
+    // main can't be set through the API, but a hand-edited task on main is refused at start too.
+    const onMain = s.tasks.create(s.ws.id, { title: 'Main', description: '', status: 'in_progress', assignee: null, priority: 'low', branch: s.base, conversationId: null });
+    const r = (await s.call('POST', `/api/tasks/${onMain.id}/start`)).body as Task;
+    expect(r.startError).toMatch(/never work on/);
+    expect(r.conversationId).toBeNull();
+  });
+});
+
+describe('changes, merge and PR routes', () => {
+  async function built() {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let gated = false;
+    const s = setup({
+      PM: (i, n) => (n === 1 ? '@Builder: build' : 'DONE'),
+      Builder: async (i) => { const out = commitFile('c.txt')(i); if (gated) await gate; return out; },
+    });
+    const t = await s.add('Add c');
+    return { ...s, t, gate: () => { gated = true; }, release: () => release() };
+  }
+
+  it('shows the branch changes; 404 for a missing channel, 400 for a DM', async () => {
+    const s = await built();
+    const conv = (await s.move(s.t.id, 'in_progress')).conversationId!;
+    await s.idle(conv);
+    const ch = await s.call('GET', `/api/conversations/${conv}/changes`);
+    expect(ch.status).toBe(200);
+    expect(ch.body).toMatchObject({ base: s.base, branch: 'task/add-c', ahead: 1, merged: false, canPr: false, uncommitted: [] });
+    expect(ch.body.files).toEqual([{ path: 'c.txt', added: 1, removed: 0 }]);
+    expect((await s.call('GET', '/api/conversations/nope/changes')).status).toBe(404);
+    const dm = s.db.listConversations().find((c: ConversationWithMembers) => c.kind === 'direct')!;
+    expect((await s.call('GET', `/api/conversations/${dm.id}/changes`)).status).toBe(400);
+    expect((await s.call('POST', `/api/conversations/${conv}/pr`)).status).toBe(400);
+  });
+
+  it('409 while agents run; refuses a dirty checkout; merges, moves the task to Done and removes the worktree', async () => {
+    const s = await built();
+    s.gate();
+    const conv = (await s.move(s.t.id, 'in_progress')).conversationId!;
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await s.call('POST', `/api/conversations/${conv}/merge`, {})).status).toBe(409);
+    s.release();
+    await s.idle(conv);
+
+    writeFileSync(join(s.repo, 'README'), 'x'); git(s.repo, 'add', '.'); git(s.repo, 'commit', '-q', '-m', 'readme');
+    writeFileSync(join(s.repo, 'README'), 'dirty');
+    const refused = await s.call('POST', `/api/conversations/${conv}/merge`, { moveToDone: true, removeWorktree: true });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toMatch(/uncommitted changes/);
+    git(s.repo, 'checkout', '--', 'README');
+
+    const worktree = s.db.getWorktree(s.ws.id, 'task/add-c')!.path;
+    const ok = await s.call('POST', `/api/conversations/${conv}/merge`, { moveToDone: true, removeWorktree: true });
+    expect(ok.status).toBe(200);
+    expect(ok.body.task.status).toBe('done');
+    expect(ok.body.worktreeError).toBeNull();
+    expect(existsSync(join(s.repo, 'c.txt'))).toBe(true);
+    expect(git(s.repo, 'log', '-1', '--format=%s')).toBe('Merge task/add-c: Add c');
+    expect(existsSync(worktree)).toBe(false);
+    expect(s.db.getWorktree(s.ws.id, 'task/add-c')).toBeNull();
+    const texts = s.db.listMessages(conv).map((m) => m.text);
+    expect(texts.some((x) => /^derek merged task\/add-c into /.test(x))).toBe(true);
+    expect(texts.at(-1)).toBe('derek moved this to Done.');
+  });
+});

@@ -236,3 +236,31 @@ button { cursor: pointer; }
 
 .sb-resizer { position:absolute; top:0; bottom:0; width:6px; cursor:col-resize; z-index:20; }
 .sb-resizer:hover, .sb-resizer:active { background: rgba(255,255,255,.25); }
+
+/* Stage 16: who is working on a task, its channel link, and start errors */
+.task-work { display:inline-flex; align-items:center; gap:6px; opacity:.55; }
+.task-work.live { opacity:1; }
+.task-stack { display:inline-flex; }
+.task-stack > * + * { margin-left:-6px; }
+.task-stack .task-face { box-shadow:0 0 0 2px #fff; border-radius:6px; }
+.task-working { font-size:12px; color: var(--green); font-weight:700; }
+.task-link { color: var(--accent); font-weight:700; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.task-link:hover { text-decoration:underline; }
+.task-start-error { margin-top:8px; display:flex; align-items:flex-start; gap:8px; font-size:13px; line-height:1.35; color:#A3123F; background:#FDEEF3; border:1px solid #F5C3D2; border-radius:6px; padding:6px 8px; overflow-wrap:anywhere; cursor:default; }
+.task-start-error > span { flex:1; min-width:0; }
+.task-err-dot { width:8px; height:8px; border-radius:50%; background:#E01E5A; flex-shrink:0; }
+.task-brief { border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:8px 12px; background:#FAFAFB; max-width:680px; }
+.task-report { font-size:14px; background:#F4F9F6; border:1px solid #CFE8DA; border-radius:6px; padding:8px 10px; }
+.chg-file { border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+.chg-file > button { display:flex; align-items:center; gap:8px; width:100%; padding:6px 10px; font-size:13px; text-align:left; background:#FAFAFB; }
+.chg-file > button:hover { background: var(--hover-row); }
+.chg-diff { font-family: ui-monospace, Menlo, monospace; font-size:12px; line-height:1.45; overflow-x:auto; margin:0; padding:6px 0; background:#fff; }
+.chg-diff > div { padding:0 10px; white-space:pre; min-width:max-content; }
+.chg-diff .add { background:#E6F6EC; color:#135E33; }
+.chg-diff .del { background:#FDECEF; color:#9B1C3A; }
+.chg-diff .hunk { color: var(--ink-muted); background:#F3F4F8; }
+.chg-add { color:#1B7F46; font-weight:700; }
+.chg-del { color:#C0254A; font-weight:700; }
+.chg-note { font-size:14px; background:#FFF6DD; border:1px solid #F2DB99; color:#6B4D00; border-radius:6px; padding:8px 10px; }
+.task-chip { margin-left:6px; font-weight:700; font-size:13px; color: var(--ink); max-width:320px; cursor:pointer; }
+.task-chip:hover { border-color:#BBBABB; }

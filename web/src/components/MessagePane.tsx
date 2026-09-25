@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { groupMessages, livePhase, messageParts } from '../format.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
+import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
@@ -20,6 +21,8 @@ export default function MessagePane() {
   const highlightId = useStore((s) => s.highlightId);
   const target = useStore((s) => (activeId ? s.targets[activeId] : undefined));
   const workspaces = useStore((s) => s.workspaces);
+  const openTask = useStore((s) => s.openTask);
+  const task = useTasks((s) => s.tasks.find((t) => t.conversationId === activeId));
   const conv = conversations.find((c) => c.id === activeId);
   const list = activeId ? messages[activeId] ?? [] : [];
   const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
@@ -63,7 +66,12 @@ export default function MessagePane() {
         <div className="min-w-0">
           <div className="font-black text-[19px] leading-tight flex items-center gap-2">
             {conv.kind === 'group' ? (
-              <><span style={{ color: 'var(--ink-muted)' }}>#</span><span className="truncate">{conv.title}</span></>
+              <><span style={{ color: 'var(--ink-muted)' }}>#</span><span className="truncate">{conv.title}</span>
+                {conv.taskId && conv.workspaceId && (
+                  <button className="chip task-chip min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} title="Open the task">
+                    <Icon name="task" size={12} className="mr-1" /><span className="truncate">Task{task ? `: ${task.title}` : ''}</span>
+                  </button>
+                )}</>
             ) : (
               <button className="flex items-center gap-3 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} title={primary ? `View ${primary.name}'s page` : undefined}>
                 <AgentAvatar agent={primary} size={32} /><span className="truncate agent-link-name">{conv.title}</span>

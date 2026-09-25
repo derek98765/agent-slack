@@ -1,0 +1,171 @@
+import { execFileSync } from 'node:child_process';
+import { TASK_PRIORITIES, TASK_STATUSES, type ConversationWithMembers, type Task, type TaskStatus } from 'shared';
+import type { ActivityStore } from './activity.ts';
+import type { Db } from './db.ts';
+import type { EventBus } from './events.ts';
+import type { Orchestrator } from './orchestrator.ts';
+import { PM_ID } from './seed.ts';
+import type { TaskStore } from './tasks.ts';
+import type { WorkspaceService } from './workspaces.ts';
+import { defaultBranch, isGitRepo, isProtectedBranch } from './worktrees.ts';
+
+export type StartKind = 'staff' | 'review';
+
+/** Which moves start agents: Backlog → In progress staffs the task, In progress → Review starts a review. */
+export function startKindFor(prev: TaskStatus, next: TaskStatus): StartKind | null {
+  if (prev === 'backlog' && next === 'in_progress') return 'staff';
+  if (prev === 'in_progress' && next === 'review') return 'review';
+  return null;
+}
+
+/** A readable slug for channel and branch names; non-Latin titles fall back to the task id. */
+export function taskSlug(task: Pick<Task, 'id' | 'title'>): string {
+  const s = task.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return s || task.id.slice(0, 8);
+}
+
+/** The task card shows the PM's latest SAY: line, so every brief asks for one when the round is over. */
+const WRAP_UP = 'When the work is done, reply with one "SAY: ..." line summing up the result for the task card.';
+
+const statusLabel = (s: TaskStatus) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
+const priorityLabel = (t: Task) => TASK_PRIORITIES.find((p) => p.id === t.priority)?.label ?? t.priority;
+
+/** `git diff --stat` of the branch against base, for sizing a review. Empty when there is nothing or git fails. */
+function diffStat(repo: string, base: string, branch: string): string {
+  try { return execFileSync('git', ['-C', repo, 'diff', '--stat', `${base}...${branch}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+  catch { return ''; }
+}
+
+export interface TaskFlowDeps {
+  db: Db;
+  bus: EventBus;
+  tasks: TaskStore;
+  activity: ActivityStore;
+  orchestrator: Orchestrator;
+  workspaces: WorkspaceService;
+  userName: () => string;
+}
+
+/** Turns task card moves into agent work in the task's own channel, and carries the channel's news back to the card. */
+export class TaskFlow {
+  constructor(private readonly d: TaskFlowDeps) {
+    d.orchestrator.onPmReply((conversationId, parsed) => {
+      if (!parsed.say) return;
+      const task = d.tasks.forConversation(conversationId);
+      if (task) this.changed(d.tasks.setMeta(task.id, { lastReport: parsed.say.split('\n')[0].trim() }));
+    });
+    d.orchestrator.onIdle((conversationId, ran) => {
+      const task = d.tasks.forConversation(conversationId);
+      if (task?.status === 'in_progress' && ran.length) d.activity.taskReady(task);
+    });
+    // The card shows the channel's members and cost: refresh it when either changes.
+    d.bus.subscribe((e) => {
+      const id = e.type === 'turn.done' ? e.message.conversationId : e.type === 'conversation.changed' ? e.conversation.id : null;
+      if (!id) return;
+      const task = d.tasks.forConversation(id);
+      if (task) queueMicrotask(() => this.changed(d.tasks.get(task.id)));
+    });
+  }
+
+  private changed(task: Task | null): void {
+    if (task) this.d.bus.emit({ type: 'task.changed', task });
+  }
+
+  /** Called after a task's status changed. Returns the task as it is afterwards (its channel or start error may be new). */
+  onMove(prev: Task, next: Task): Task {
+    const kind = startKindFor(prev.status, next.status);
+    if (kind) return this.start(next, kind);
+    const conv = next.conversationId ? this.d.db.getConversation(next.conversationId) : null;
+    if (conv) this.post(conv.id, 'system', `${this.d.userName()} moved this to ${statusLabel(next.status)}.`);
+    return next;
+  }
+
+  /** Makes sure the task has a channel and a worktree, then hands the PM a brief. A failure is saved on the task. */
+  start(task: Task, kind: StartKind): Task {
+    let conv: ConversationWithMembers;
+    try {
+      conv = this.ensureChannel(task);
+      this.d.workspaces.ensureCwd(conv);
+    } catch (e) {
+      const t = this.d.tasks.setMeta(task.id, { startError: e instanceof Error ? e.message : String(e) })!;
+      this.changed(t);
+      return t;
+    }
+    let t = this.d.tasks.get(task.id)!;
+    if (t.startError) { t = this.d.tasks.setMeta(t.id, { startError: null })!; this.changed(t); }
+    this.post(conv.id, 'user', this.brief(t, conv, kind), 'task');
+    this.d.orchestrator.handleTaskBrief(this.d.db.getConversation(conv.id)!);
+    return t;
+  }
+
+  /** The task's channel: the linked one when it still exists in the task's workspace, else a new #task-<slug> with the PM
+   *  as orchestrator on the task's branch (or task/<slug>). Throws a readable reason. */
+  ensureChannel(task: Task): ConversationWithMembers {
+    const { db, tasks, bus } = this.d;
+    const linked = task.conversationId ? db.getConversation(task.conversationId) : null;
+    if (linked && linked.workspaceId === task.workspaceId) {
+      if (!linked.orchestratorId && db.getAgent(PM_ID)) {
+        db.addMember(linked.id, PM_ID);
+        db.updateConversation(linked.id, { orchestratorId: PM_ID });
+      }
+      return db.getConversation(linked.id)!;
+    }
+    const ws = db.getWorkspace(task.workspaceId);
+    if (!ws) throw new Error('the task\'s workspace no longer exists');
+    if (!db.getAgent(PM_ID)) throw new Error('the PM agent is missing; restart the app to recreate it');
+    const others = db.conversationsInWorkspace(ws.id);
+    const titles = new Set(others.map((c) => c.title));
+    const branches = new Set(others.map((c) => c.branch).filter(Boolean));
+    const slug = taskSlug(task);
+    let name = slug;
+    for (let n = 2; titles.has(`task-${name}`) || (!task.branch && branches.has(`task/${name}`)); n++) name = `${slug}-${n}`;
+    const branch = task.branch ?? `task/${name}`;
+    if (isGitRepo(ws.path) && isProtectedBranch(ws.path, branch)) throw new Error(`agents never work on ${branch}; set another branch on the task`);
+    const created = db.createConversation({ kind: 'group', title: `task-${name}`, workspaceId: ws.id, branch });
+    db.addMember(created.id, PM_ID);
+    db.updateConversation(created.id, { orchestratorId: PM_ID });
+    this.changed(tasks.update(task.id, { conversationId: created.id }));
+    const conv = db.getConversation(created.id)!;
+    bus.emit({ type: 'conversation.created', conversation: conv });
+    return conv;
+  }
+
+  private post(conversationId: string, sender: 'user' | 'system', text: string, kind: 'task' | 'chat' = 'chat'): void {
+    const message = this.d.db.insertMessage({ conversationId, sender, kind, text });
+    this.d.bus.emit({ type: 'message.created', message });
+  }
+
+  /** What the PM reads. The first line is what the channel shows on the task card. */
+  private brief(task: Task, conv: ConversationWithMembers, kind: StartKind): string {
+    const ws = this.d.db.getWorkspace(task.workspaceId);
+    const git = ws && isGitRepo(ws.path);
+    const base = git ? defaultBranch(ws.path) : null;
+    const branch = this.d.workspaces.branchFor(conv);
+    if (kind === 'staff') {
+      return [
+        `Moved to In progress: ${task.title}`,
+        ``,
+        `Priority: ${priorityLabel(task)}`,
+        ``,
+        task.description.trim() || '(no description)',
+        ``,
+        git
+          ? `Pick the agents for this and assign the work. Agents: you work on the branch \`${branch}\`; commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`
+          : `Pick the agents for this and assign the work.`,
+        ``,
+        WRAP_UP,
+      ].join('\n');
+    }
+    const stat = git ? diffStat(ws.path, base!, branch) : '';
+    return [
+      `Moved to Review: ${task.title}`,
+      ``,
+      git
+        ? `This task is ready for review. Have a reviewer check the changes on this branch against \`${base}\` (\`git diff ${base}...HEAD\`) and report findings.`
+        : `This task is ready for review. Have a reviewer check the work in this folder and report findings.`,
+      ``,
+      WRAP_UP,
+      ...(stat ? [``, `Changes so far:`, '```', stat, '```'] : git ? [``, `(No committed changes on \`${branch}\` yet.)`] : []),
+    ].join('\n');
+  }
+}

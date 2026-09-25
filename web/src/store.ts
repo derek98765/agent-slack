@@ -19,6 +19,9 @@ export type Panel =
 /** The left rail: Chat is the messaging UI, Task the workspace's board, Activity what needs the user. */
 export type View = 'chat' | 'task' | 'activity';
 
+/** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
+export type DetailsTab = 'about' | 'memory' | 'changes';
+
 interface State {
   conversations: ConversationWithMembers[];
   activeId: string | null;
@@ -39,8 +42,12 @@ interface State {
   closePanel: () => void;
   refresh: () => Promise<void>;
   /** The settings modal for one conversation (its agent, for a DM). Defaults to the open conversation. */
-  details: { open: boolean; tab: 'about' | 'memory'; conversationId: string | null };
-  openDetails: (tab?: 'about' | 'memory', conversationId?: string) => void;
+  details: { open: boolean; tab: DetailsTab; conversationId: string | null };
+  openDetails: (tab?: DetailsTab, conversationId?: string) => void;
+  /** Opens a task on its workspace's board, with its detail panel. */
+  openTask: (taskId: string, workspaceId: string) => Promise<void>;
+  /** Opens a conversation in the chat view (switching workspace for a channel of another one). */
+  openConversation: (conversationId: string) => Promise<void>;
   closeDetails: () => void;
   searchQuery: string;
   searchHits: SearchHit[];
@@ -103,6 +110,8 @@ export const useStore = create<State>((set, get) => ({
     const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
     set({ conversations, profile, unread });
     void useActivity.getState().load();
+    // The selected workspace's tasks are always at hand: task channels show their task in the header.
+    void useTasks.getState().load(get().selectedWorkspaceId);
     const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
     if (!get().activeId && first) await get().select(first.id);
   },
@@ -140,6 +149,7 @@ export const useStore = create<State>((set, get) => ({
     if (id === get().selectedWorkspaceId) return;
     const { selectedWorkspaceId } = await api.selectWorkspace(id);
     set({ selectedWorkspaceId });
+    void useTasks.getState().load(selectedWorkspaceId);
     const { conversations, activeId } = get();
     const active = conversations.find((c) => c.id === activeId);
     // A channel of another workspace is hidden now: move to the first visible conversation.
@@ -246,6 +256,11 @@ export const useStore = create<State>((set, get) => ({
         }
         case 'profile.changed':
           return { profile: e.profile };
+        case 'conversation.created':
+        case 'conversation.changed': {
+          const has = s.conversations.some((c) => c.id === e.conversation.id);
+          return { conversations: has ? s.conversations.map((c) => (c.id === e.conversation.id ? e.conversation : c)) : [...s.conversations, e.conversation] };
+        }
         case 'approval.resolved': {
           const cid = e.approval.conversationId;
           return { approvals: { ...s.approvals, [cid]: (s.approvals[cid] ?? []).filter((a) => a.id !== e.approval.id) } };
@@ -267,6 +282,18 @@ export const useStore = create<State>((set, get) => ({
   details: { open: false, tab: 'about', conversationId: null },
   openDetails: (tab = 'about', conversationId) => set({ details: { open: true, tab, conversationId: conversationId ?? get().activeId } }),
   closeDetails: () => set((s) => ({ details: { ...s.details, open: false } })),
+  openTask: async (taskId, workspaceId) => {
+    if (workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(workspaceId);
+    set({ details: { ...get().details, open: false } });
+    get().setView('task');
+    await useTasks.getState().load(workspaceId);
+    useTasks.getState().setOpen({ mode: 'edit', id: taskId });
+  },
+  openConversation: async (conversationId) => {
+    set({ details: { ...get().details, open: false } });
+    get().setView('chat');
+    await get().jumpToMessage(conversationId, null);
+  },
 
   searchQuery: '',
   searchHits: [],
@@ -381,6 +408,16 @@ function canMarkRead(s: Pick<State, 'view'>): boolean {
  *  approvals) from the activity feed. Channels only get the latter, like Slack. */
 export function badgeFor(conv: Pick<ConversationWithMembers, 'id' | 'kind'>, unread: UnreadCounts, waiting: Record<string, number>): number {
   return (conv.kind === 'direct' ? unread[conv.id] ?? 0 : 0) + (waiting[conv.id] ?? 0);
+}
+
+/** The sidebar's channel sections: your own channels, and the ones made for tasks (each in creation order). */
+export function splitChannels(channels: ConversationWithMembers[]): { own: ConversationWithMembers[]; tasks: ConversationWithMembers[] } {
+  return { own: channels.filter((c) => !c.taskId), tasks: channels.filter((c) => c.taskId) };
+}
+
+/** The agents with a turn running in a conversation, first started first, each once. */
+export function workingAgentIds(turns: Record<string, LiveTurn>, conversationId: string): string[] {
+  return [...new Set(liveTurnsFor(turns, conversationId).map((t) => t.agentId))];
 }
 
 /** What the sidebar shows: the selected workspace's channels, and every DM. */

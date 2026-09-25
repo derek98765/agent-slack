@@ -40,8 +40,14 @@ export function buildCatchUp(
 }
 
 /** Per-conversation bookkeeping. `chained` counts agent-triggered turns since the last user message;
- *  the "noted" flags make sure each cap posts one system note per user message; `gen` bumps on stop so queued waves skip. */
-interface ConvState { chained: number; capNoted: boolean; costNoted: boolean; gen: number }
+ *  the "noted" flags make sure each cap posts one system note per user message; `gen` bumps on stop so queued waves skip;
+ *  `ran` holds the agents (other than the orchestrator) that replied since the last user message. */
+interface ConvState { chained: number; capNoted: boolean; costNoted: boolean; gen: number; ran: Set<string> }
+
+/** Called when a conversation's queue drains, with the agents (not the orchestrator) that replied in that round. */
+export type IdleListener = (conversationId: string, ran: string[]) => void;
+/** Called after each orchestrator reply, with what it parsed to. */
+export type PmReplyListener = (conversationId: string, parsed: ParsedReply) => void;
 
 /** One agent turn inside a wave. Resolves to the agents its reply @mentioned, which form the next wave. */
 type Job = () => Promise<Agent[]>;
@@ -53,6 +59,8 @@ export class Orchestrator {
   private queues = new Map<string, Promise<void>>();
   private pending = new Map<string, number>();
   private states = new Map<string, ConvState>();
+  private idleListeners: IdleListener[] = [];
+  private pmReplyListeners: PmReplyListener[] = [];
   constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string }) {}
 
   /** The user's display name from settings, read per turn so a rename applies to the next bundle. */
@@ -60,9 +68,25 @@ export class Orchestrator {
     return this.deps.db.getSetting('display_name') || this.deps.userName || defaultDisplayName();
   }
 
+  onIdle(fn: IdleListener): void { this.idleListeners.push(fn); }
+  onPmReply(fn: PmReplyListener): void { this.pmReplyListeners.push(fn); }
+
+  /** A fresh round: caps and the "who replied" set start over. */
+  private resetRound(conversationId: string): ConvState {
+    const st = this.state(conversationId);
+    st.chained = 0; st.capNoted = false; st.costNoted = false; st.ran = new Set();
+    return st;
+  }
+
+  /** A task brief the app posted for the user: the orchestrator always handles it, even if the text has an @Name. */
+  handleTaskBrief(conv: ConversationWithMembers): void {
+    this.resetRound(conv.id);
+    const pm = conv.members.find((a) => a.id === conv.orchestratorId);
+    if (pm) this.enqueueWave(conv.id, [() => this.runPm(conv.id, pm.id, false)]);
+  }
+
   handleUserMessage(conv: ConversationWithMembers, message: Message): void {
-    const st = this.state(conv.id);
-    st.chained = 0; st.capNoted = false; st.costNoted = false;
+    this.resetRound(conv.id);
     if (conv.kind === 'direct') {
       const agent = conv.members[0];
       if (agent) this.enqueueWave(conv.id, [() => this.runDirect(conv.id, agent.id, message.text)]);
@@ -95,7 +119,7 @@ export class Orchestrator {
 
   private state(conversationId: string): ConvState {
     let st = this.states.get(conversationId);
-    if (!st) { st = { chained: 0, capNoted: false, costNoted: false, gen: 0 }; this.states.set(conversationId, st); }
+    if (!st) { st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set() }; this.states.set(conversationId, st); }
     return st;
   }
 
@@ -123,7 +147,16 @@ export class Orchestrator {
         this.enqueueWave(conversationId, follow.map((a) => this.jobFor(conversationId, a.id, true)));
       })
       .catch((err: unknown) => console.error(`wave in ${conversationId} failed:`, err))
-      .finally(() => { this.pending.set(conversationId, (this.pending.get(conversationId) ?? 1) - 1); });
+      .finally(() => {
+        const left = (this.pending.get(conversationId) ?? 1) - 1;
+        this.pending.set(conversationId, left);
+        if (left === 0) {
+          const ran = [...st.ran];
+          for (const fn of this.idleListeners) {
+            try { fn(conversationId, ran); } catch (err) { console.error(`idle listener for ${conversationId} failed:`, err); }
+          }
+        }
+      });
     this.queues.set(conversationId, next);
   }
 
@@ -193,18 +226,37 @@ export class Orchestrator {
     const session = db.getSession(conversationId, pmId, scope);
     const { bundle, upTo } = buildCatchUp(db.listMessages(conversationId), pm, conv.members, session?.lastSeenMessageId ?? null, this.userName, false, conv.title);
     if (!bundle) return [];
-    const prompt = buildOrchestratorPrompt({ title: conv.title, members: conv.members, self: pm, userName: this.userName, bundle });
+    // In a task channel the PM staffs the task: it may assign any agent, and whoever it picks joins the channel.
+    const pool = conv.taskId ? db.listAgents() : conv.members;
+    const prompt = buildOrchestratorPrompt({ title: conv.title, members: pool, self: pm, userName: this.userName, bundle, anyAgent: !!conv.taskId });
     if (chained) st.chained += 1;
     const box: { parsed: ParsedReply | null } = { parsed: null };
     await turns.startTurn(conversationId, pmId, prompt, {
-      finalize: (r) => { box.parsed = parseRoutingReply(r.text, conv.members, pm); return shapeReply(box.parsed, r.text); },
+      finalize: (r) => { box.parsed = parseRoutingReply(r.text, pool, pm); return shapeReply(box.parsed, r.text); },
     }).done;
     db.upsertSession({ conversationId, agentId: pmId, workspaceId: scope, lastSeenMessageId: upTo });
+    if (box.parsed) for (const fn of this.pmReplyListeners) {
+      try { fn(conversationId, box.parsed); } catch (err) { console.error(`PM reply listener for ${conversationId} failed:`, err); }
+    }
     if (st.gen !== gen || !box.parsed?.assignments.length) return [];
+    this.addAssignees(conversationId, pm, box.parsed.assignments.map((a) => a.agent));
     // Each THEN-separated step is its own wave: agents within a step run together, steps run in order.
     for (const step of box.parsed.steps) this.enqueueWave(conversationId, step.map(({ agent }) => this.jobFor(conversationId, agent.id, chained)));
     this.enqueueWave(conversationId, [() => this.runPm(conversationId, pmId, true)]);
     return [];
+  }
+
+  /** Adds assigned agents that aren't members yet, with one note naming them. */
+  private addAssignees(conversationId: string, pm: Agent, agents: Agent[]): void {
+    const { db, bus } = this.deps;
+    const conv = db.getConversation(conversationId);
+    if (!conv) return;
+    const fresh = agents.filter((a, i) => agents.findIndex((b) => b.id === a.id) === i && !conv.members.some((m) => m.id === a.id));
+    if (!fresh.length) return;
+    for (const a of fresh) db.addMember(conversationId, a.id);
+    const names = fresh.map((a) => a.name);
+    this.note(conversationId, `${pm.name} added ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`} to the channel.`);
+    bus.emit({ type: 'conversation.changed', conversation: db.getConversation(conversationId)! });
   }
 
   private async runCatchUp(conversationId: string, agentId: string, chained: boolean): Promise<Agent[]> {
@@ -226,6 +278,7 @@ export class Orchestrator {
     if (chained) st.chained += 1;
     const result = await turns.startTurn(conversationId, agentId, bundle).done;
     db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
+    if (result && !result.error) st.ran.add(agentId);
     if (st.gen !== gen || !result?.text) return [];
     return parseMentions(result.text, conv.members).filter((other) => other.id !== agentId);
   }

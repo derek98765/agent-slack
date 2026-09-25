@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
-import { badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
+import { badgeFor, liveTurnsFor, splitChannels, useStore, visibleConversations } from '../store.ts';
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
@@ -33,9 +33,10 @@ export default function Sidebar() {
   const { conversations, activeId, trySelect, liveTurns, openPanel, openDetails, selectedWorkspaceId, unread } = useStore();
   const items = useActivity((s) => s.items);
   const [showChannels, setShowChannels] = useState(true);
+  const [showTasks, setShowTasks] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
   const visible = visibleConversations(conversations, selectedWorkspaceId);
-  const channels = visible.filter((c) => c.kind === 'group');
+  const { own: channels, tasks: taskChannels } = splitChannels(visible.filter((c) => c.kind === 'group'));
   const dms = visible.filter((c) => c.kind === 'direct');
   const waiting = waitingByConversation(items);
   // Slack-style: any unread reply makes the row bold; the badge counts what is for the user.
@@ -61,6 +62,16 @@ export default function Sidebar() {
             <span>{selectedWorkspaceId ? 'Add channel' : 'Add workspace'}</span>
           </button>
         </Section>
+        {taskChannels.length > 0 && (
+          <Section title="Task channels" open={showTasks} onToggle={() => setShowTasks(!showTasks)}>
+            {taskChannels.map((c) => (
+              <button key={c.id} className={rowClass(c)} onClick={() => void trySelect(c.id)}>
+                <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
+                <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
+              </button>
+            ))}
+          </Section>
+        )}
         <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
           {dms.map((c) => (
             <div key={c.id} className="sb-dm">

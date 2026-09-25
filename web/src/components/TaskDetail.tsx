@@ -3,10 +3,11 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskPriority, type TaskStatus } from 'shared';
 import type { TaskBody } from '../api.ts';
-import { useStore, visibleConversations } from '../store.ts';
+import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { avatarText } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import { ChannelLink, formatCost, StartError, TaskWork } from './TaskBits.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -21,7 +22,7 @@ export default function TaskDetail() {
 
 function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatus }) {
   const { agents, setOpen, create, update, remove } = useTasks();
-  const { profile, workspaces, selectedWorkspaceId, conversations, setView, trySelect } = useStore();
+  const { profile, workspaces, selectedWorkspaceId, openConversation, openDetails } = useStore();
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
   const isNew = !task;
 
@@ -32,7 +33,6 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? initialStatus ?? 'backlog');
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'medium');
   const [assignee, setAssignee] = useState<string | null>(task?.assignee ?? null);
-  const [conversationId, setConversationId] = useState<string | null>(task?.conversationId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -40,7 +40,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   useEffect(() => {
     if (!task) return;
     setTitle(task.title); setBranch(task.branch ?? ''); setStatus(task.status); setPriority(task.priority);
-    setAssignee(task.assignee); setConversationId(task.conversationId);
+    setAssignee(task.assignee);
     if (!editingDesc) setDescription(task.description);
   }, [task?.updatedAt]);
 
@@ -71,7 +71,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   const submit = async () => {
     setSaving(true); setError(null);
     try {
-      const t = await create({ title, description, status, priority, assignee, branch: branch.trim() || null, conversationId });
+      const t = await create({ title, description, status, priority, assignee, branch: branch.trim() || null });
       setOpen({ mode: 'edit', id: t.id });
     } catch (e) { setError(errText(e)); }
     finally { setSaving(false); }
@@ -80,14 +80,13 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
     if (!task || !confirm(`Delete the task "${task.title}"?`)) return;
     try { await remove(task.id); } catch (e) { setError(errText(e)); }
   };
-  const openConversation = async () => {
-    if (!conversationId) return;
-    setView('chat');
-    await trySelect(conversationId);
+  const viewChanges = async () => {
+    if (!task?.conversationId) return;
+    await openConversation(task.conversationId);
+    openDetails('changes', task.conversationId);
   };
 
   const pick = <T,>(setter: (v: T) => void, key: keyof TaskBody) => (v: T) => { setter(v); if (task) void save({ [key]: v } as TaskBody); };
-  const convOptions = visibleConversations(conversations, selectedWorkspaceId);
 
   return (
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
@@ -122,19 +121,36 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
                 onChange={(e) => setBranch(e.target.value)} onBlur={saveBranch}
                 onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
               <span className="block text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>
-                The branch the issue came from. Blank means it comes from main; a fresh branch is made when work starts.
+                The branch agents work on. Blank means a fresh task/… branch is made from main when the card moves to In progress.
               </span>
             </div>
           </>}
-          <label>Conversation</label>
-          <div className="flex gap-2">
-            <select className="field" value={conversationId ?? ''} onChange={(e) => pick(setConversationId, 'conversationId')(e.target.value || null)} aria-label="Conversation">
-              <option value="">None</option>
-              {convOptions.map((c) => <option key={c.id} value={c.id}>{c.kind === 'group' ? `# ${c.title}` : c.title}</option>)}
-            </select>
-            {conversationId && !isNew && <button className="btn shrink-0" onClick={() => void openConversation()}>Open</button>}
-          </div>
+          {!isNew && <>
+            <label>Channel</label>
+            <div className="pt-[9px] text-[14px] min-w-0">
+              {task!.conversationId && task!.channel ? (
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                  <ChannelLink conversationId={task!.conversationId} className="min-w-0" />
+                  {task!.channel.costUsd > 0 && <span style={{ color: 'var(--ink-muted)' }}>{formatCost(task!.channel.costUsd)} so far</span>}
+                  <span className="ml-auto"><TaskWork task={task!} agents={agents} /></span>
+                </div>
+              ) : (
+                <span style={{ color: 'var(--ink-muted)' }}>Made when the card moves to In progress; the PM picks the agents.</span>
+              )}
+            </div>
+          </>}
         </div>
+
+        {task && <StartError task={task} />}
+        {task?.lastReport && (
+          <div className="task-report"><span className="font-black">Latest report: </span>{task.lastReport}</div>
+        )}
+        {task?.conversationId && task.channel && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {ws?.isGit && <button className="btn" onClick={() => void viewChanges()}>View changes</button>}
+            {task.prUrl && <a className="btn" href={task.prUrl} target="_blank" rel="noreferrer">Open pull request ↗</a>}
+          </div>
+        )}
 
         <div>
           <div className="flex items-center mb-1">

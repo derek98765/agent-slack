@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -67,6 +67,11 @@ export const api = {
   createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),
   updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => json<Task>(r)),
   deleteTask: (id: string) => post(`/api/tasks/${id}`, 'DELETE').then(noBody),
+  startTask: (id: string) => post(`/api/tasks/${id}/start`, 'POST').then((r) => json<Task>(r)),
+  changes: (conversationId: string) => fetch(`/api/conversations/${conversationId}/changes`).then((r) => json<BranchChanges>(r)),
+  merge: (conversationId: string, b: { moveToDone: boolean; removeWorktree: boolean }) =>
+    post(`/api/conversations/${conversationId}/merge`, 'POST', b).then((r) => json<{ commit: string; task: Task | null; worktreeError: string | null }>(r)),
+  openPr: (conversationId: string) => post(`/api/conversations/${conversationId}/pr`, 'POST').then((r) => json<{ url: string; task: Task | null }>(r)),
   unread: () => fetch('/api/unread').then((r) => json<UnreadCounts>(r)),
   markRead: (id: string) => post(`/api/conversations/${id}/read`, 'POST').then((r) => json<{ lastReadSeq: number }>(r)),
   activity: () => fetch('/api/activity').then((r) => json<ActivityItem[]>(r)),

@@ -65,10 +65,12 @@ export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKi
 export const describeMember = (a: Agent): string => a.description.trim() || a.persona.split('\n').find((l) => l.trim())?.trim() || '(no description)';
 
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
-export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string }): string {
+export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean }): string {
   const others = a.members.filter((m) => m.id !== a.self.id);
   return [
-    `(You are the orchestrator of #${a.title}. Members you can assign:`,
+    a.anyAgent
+      ? `(You are the orchestrator of #${a.title}. Agents you can assign (anyone you assign joins this channel; pick only the ones the work needs):`
+      : `(You are the orchestrator of #${a.title}. Members you can assign:`,
     ...others.map((m) => `- ${m.name}: ${describeMember(m)}`),
     `Reply with one line per assignment, "@Name: what to do". Assignments in one block run AT THE SAME TIME.`,
     `Put a line with just "THEN" between blocks that must run one after another, e.g. when an agent needs another's result.`,

@@ -202,3 +202,30 @@ describe('stage 9 migration', () => {
     expect(db.getSetting('selected_workspace_id')).toBeNull();
   });
 });
+
+describe('stage 16 task columns', () => {
+  it('adds the new task columns to an old board and links a channel to its task', async () => {
+    const { default: Database } = await import('better-sqlite3');
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { TaskStore } = await import('../src/tasks.ts');
+    const path = join(mkdtempSync(join(tmpdir(), 'old-')), 'app.db');
+    const old = new Database(path);
+    old.exec(`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL, assignee TEXT, priority TEXT NOT NULL, branch TEXT, conversation_id TEXT,
+      position REAL NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      INSERT INTO tasks VALUES ('t1', 'ws', 'Old', '', 'backlog', NULL, 'medium', NULL, NULL, 1, 'x', 'x');`);
+    old.close();
+    const reopened = openDb(path);
+    const tasks = new TaskStore(reopened.sql);
+    expect(tasks.get('t1')).toMatchObject({ title: 'Old', prUrl: null, lastReport: null, startError: null, channel: null });
+    const conv = reopened.createConversation({ kind: 'group', title: 'task-old' });
+    expect(reopened.getConversation(conv.id)!.taskId).toBeNull();
+    tasks.update('t1', { conversationId: conv.id });
+    expect(reopened.getConversation(conv.id)!.taskId).toBe('t1');
+    reopened.insertMessage({ conversationId: conv.id, sender: 'agent', text: 'x', costUsd: 0.5 });
+    expect(tasks.get('t1')!.channel).toEqual({ memberIds: [], costUsd: 0.5 });
+    expect(tasks.setMeta('t1', { prUrl: 'https://github.com/x/y/pull/1' })!.prUrl).toBe('https://github.com/x/y/pull/1');
+  });
+});
