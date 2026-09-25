@@ -18,6 +18,7 @@ import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
 import { connectWebSocket, useStore } from './store.ts';
 import { followHash, trackNav } from './nav.ts';
 import { ContextMenu } from './menu.tsx';
+import Viewer from './components/Viewer.tsx';
 import { startNotifications } from './notify.ts';
 
 const SB_KEY = 'sidebarWidth';
@@ -87,6 +88,7 @@ export default function App() {
       {panel?.kind === 'profile' && <ProfileModal />}
       {detailsOpen && <DetailsModal />}
       <NotificationBanner />
+      <Viewer />
       <ContextMenu />
     </div>
   );

@@ -63,6 +63,16 @@ export function saveUpload(dir: string, dataUrl: unknown): { error: string } | {
   return { path };
 }
 
+/** Saves an image a tool returned (base64, e.g. a browser screenshot) under `dir`. Null for a type we don't keep. */
+export function saveToolImage(dir: string, base64: string, mediaType: string): string | null {
+  const ext = IMAGE_TYPES[mediaType];
+  if (!ext || !base64) return null;
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `${randomUUID()}.${ext}`);
+  writeFileSync(path, Buffer.from(base64, 'base64'));
+  return path;
+}
+
 export function readUpload(dir: string, name: string): { bytes: Buffer; type: string } | null {
   if (!UPLOAD_FILE.test(name)) return null;
   try {

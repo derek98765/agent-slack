@@ -5,6 +5,7 @@ import { composer } from './composer.ts';
 import { openActivityItem } from './notify.ts';
 import { copyText, useMenu, type MenuSpec } from './menu.tsx';
 import { linkTo } from './nav.ts';
+import { localFileUrl, useViewer } from './files.ts';
 import { useStore } from './store.ts';
 import { columnOf, useTasks } from './tasks.ts';
 
@@ -151,6 +152,15 @@ export function linkMenu(href: string): MenuSpec {
   return [
     { label: 'Open link', onSelect: () => (href.startsWith('#/') ? (location.hash = href) : window.open(href, '_blank', 'noopener')) },
     { label: 'Copy link', onSelect: () => copyText(href.startsWith('#/') ? `${location.origin}${location.pathname}${href}` : href, 'Link copied') },
+  ];
+}
+
+/** A file an agent made: open it in the viewer, download it, or copy its path. */
+export function fileMenu(conversationId: string, path: string, exists: boolean): MenuSpec {
+  return [
+    exists && { label: 'Open', onSelect: () => useViewer.getState().show({ kind: 'file', conversationId, path }) },
+    exists && { label: 'Download', onSelect: () => { location.href = localFileUrl(conversationId, path, true); } },
+    { label: 'Copy path', onSelect: () => copyText(path, 'Path copied') },
   ];
 }
 

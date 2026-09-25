@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -43,6 +43,8 @@ export type MemoryApi = ReturnType<typeof memoryApi>;
 
 export const api = {
   agents: () => fetch('/api/agents').then((r) => json<Agent[]>(r)),
+  /** Size and existence of files agents made, for the file cards. */
+  fileInfos: (conversationId: string, paths: string[]) => post(`/api/conversations/${conversationId}/files`, 'POST', { paths }).then((r) => json<AgentFileInfo[]>(r)),
   createConversation: (b: { title: string; memberIds: string[]; orchestratorId: string | null; workspaceId: string; branch: string | null }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
   updateConversation: (id: string, b: LimitsBody) => post(`/api/conversations/${id}`, 'PUT', b).then((r) => json<ConversationWithMembers>(r)),
   deleteConversation: (id: string) => post(`/api/conversations/${id}`, 'DELETE').then(noBody),
