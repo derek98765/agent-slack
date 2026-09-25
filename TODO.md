@@ -19,6 +19,7 @@ Goal: close the loop "task → agents build → you review → merge", keep you 
 
 Moving a card is how you hand work over. The PM picks the agents, they work in a channel made for the task, and you review and merge the branch without leaving the app.
 
+- Plan: `docs/superpowers/plans/2026-09-25-stage-15-task-board-pm.md`
 - [ ] **One channel per task.** The first time a card moves Backlog → In progress, the app creates `#task-<slug>` in the task's workspace, on the task's branch (its Branch field, or `task/<slug>` when blank), with the PM as orchestrator. The task stores the channel id; the card and the task detail link to it, and the channel header links back to the task.
 - [ ] **Backlog → In progress: the PM staffs the task.** The PM gets the task's title, description and priority, picks agents from **all** agents by their descriptions, adds them to the channel, and assigns the work with the usual `@Name: task` / `THEN` lines.
 - [ ] **In progress → Review: the PM starts a review.** The PM gives a reviewer-type agent (picked by description, added to the channel if needed) the branch's diff against the base branch. The reviewer's findings are posted in the task channel.
