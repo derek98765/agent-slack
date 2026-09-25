@@ -294,6 +294,15 @@ describe('REST', () => {
     expect((await call('PUT', `/api/agents/${agent.id}/memory/topics/a.md`, { text: 'y', base: 'x' })).status).toBe(200);
   });
 
+  it('refuses a second agent with the same name or slug', async () => {
+    const { call, agent } = setup();
+    expect((await call('POST', '/api/agents', { name: 'bot' })).status).toBe(409);
+    await call('POST', '/api/agents', { name: 'Code Reviewer' });
+    expect((await call('POST', '/api/agents', { name: 'code-reviewer' })).status).toBe(409);
+    expect((await call('PUT', `/api/agents/${agent.id}`, { name: 'Code  Reviewer' })).status).toBe(409);
+    expect((await call('PUT', `/api/agents/${agent.id}`, { name: 'BOT' })).status).toBe(200); // renaming itself is fine
+  });
+
   it('validates agent fields: a positive budget, strings only, a multi-line tone kept', async () => {
     const { call } = setup();
     expect((await call('POST', '/api/agents', { name: 'Z', maxBudgetUsd: 0 })).status).toBe(400);

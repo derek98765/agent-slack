@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import type { Agent } from 'shared';
-import { DEFAULT_ASK_PATTERNS, splitFrontmatter, type NewAgent } from './agents.ts';
+import { DEFAULT_ASK_PATTERNS, slugify, splitFrontmatter, type NewAgent } from './agents.ts';
 import type { Db } from './db.ts';
 
 /** A Claude Code subagent file (~/.claude/agents/*.md) as the import dialog shows it. */
@@ -36,7 +36,8 @@ export function mapSubagent(text: string, fallbackName: string): SubagentMapping
   return { name, description, persona: body.trim() || description, model, disallowedTools: strList(front.disallowedTools), askPatterns: DEFAULT_ASK_PATTERNS };
 }
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Same agent for @mentions: equal names ignoring case, or equal slugs ("Code Reviewer" and "code-reviewer"). */
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || slugify(a) === slugify(b);
 
 export function listCandidates(dir: string, existing: Agent[]): ImportCandidate[] {
   if (!existsSync(dir)) return [];

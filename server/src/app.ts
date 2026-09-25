@@ -5,7 +5,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path';
 import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type ConversationUsage, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
-import { MAX_LANGUAGE, MAX_TONE, tidyLines } from './agents.ts';
+import { MAX_LANGUAGE, MAX_TONE, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder, revealFolder } from './fs.ts';
@@ -223,11 +223,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
 
   app.get('/api/health', (c) => c.json({ ok: true }));
   app.get('/api/agents', (c) => c.json(db.listAgents()));
+  /** Another agent whose name or slug is the same (so @mentions could not tell them apart). */
+  const nameTaken = (name: string, exceptId?: string) =>
+    db.listAgents().find((a) => a.id !== exceptId && (a.name.toLowerCase() === name.trim().toLowerCase() || a.slug === slugify(name))) ?? null;
 
   app.post('/api/agents', async (c) => {
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     if (parsed.patch.engine === 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
+    const taken = nameTaken(parsed.patch.name as string);
+    if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
     const agent = db.createAgent(parsed.patch as { name: string });
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conversation.id, agent.id);
@@ -241,6 +246,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const body = (await c.req.json().catch(() => ({}))) as AgentBody;
     const parsed = parseAgentBody(body, cur);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    const taken = typeof parsed.patch.name === 'string' ? nameTaken(parsed.patch.name, cur.id) : null;
+    if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
     const toCodex = parsed.patch.engine === 'codex' && cur.engine !== 'codex';
     if (toCodex) {
       // Orchestrators route by Claude's text format and are "the main layer": they stay on Claude.

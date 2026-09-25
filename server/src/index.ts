@@ -47,7 +47,9 @@ const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (i
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);
 }) as unknown as Server;
 attachWebSocket(server, bus);
+// A hand edit to an AGENT.md (or an agent editing its own) shows in every open tab without a reload.
+const stopWatchingAgents = db.agents.watch(() => bus.emit({ type: 'agents.changed' }));
 
-const shutdown = () => { turns.stopAll(); devServers.stopAll(); void closeBrowser(); db.close(); process.exit(0); };
+const shutdown = () => { stopWatchingAgents(); turns.stopAll(); devServers.stopAll(); void closeBrowser(); db.close(); process.exit(0); };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

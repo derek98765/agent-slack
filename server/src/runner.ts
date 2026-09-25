@@ -113,6 +113,8 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   let usage: TokenUsage | undefined;
   // The context size: the last model call's input (fresh + cached) plus what it wrote back.
   let lastCall = { input: 0, output: 0 };
+  // Text streamed since the last complete assistant message: if the user stops mid-reply, it is kept as a block.
+  let streamed = '';
   try {
     for await (const msg of deps.query({ prompt, options }) as AsyncIterable<SDKMessage>) {
     if ('parent_tool_use_id' in msg && msg.parent_tool_use_id) continue; // subagent frames
@@ -128,11 +130,13 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
           lastCall.output = ev.usage.output_tokens;
         }
         if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
+          streamed += ev.delta.text;
           input.onEvent({ type: 'delta', text: ev.delta.text });
         }
         break;
       }
       case 'assistant': {
+        streamed = '';
         for (const c of msg.message.content as unknown as Array<Record<string, unknown>>) {
           if (c.type === 'text' && typeof c.text === 'string' && c.text.length) push({ type: 'text', text: c.text });
           else if (c.type === 'tool_use') push({ type: 'tool_use', id: String(c.id), name: String(c.name), input: c.input });
@@ -179,6 +183,7 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
     if (!sawResult) error = err instanceof Error ? err.message : String(err);
   }
 
+  if (input.signal?.aborted && streamed.trim()) push({ type: 'text', text: streamed.trimEnd() });
   const text = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
   // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over".
   const sessionNotFound = !!input.sessionId && !blocks.length && /no conversation found/i.test(error ?? '');
