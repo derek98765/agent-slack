@@ -61,10 +61,12 @@ describe('images from tool results', () => {
 });
 
 describe('the prompt', () => {
-  it('tells Claude agents to check UI work with the browser, not Codex agents', () => {
+  it('tells Claude agents to screenshot only to review UI, and Codex agents nothing', () => {
     const claude = buildPersonaAppend(agent, '/m/MEMORY.md', 'Derek');
     expect(claude).toContain('mcp__browser__screenshot');
     expect(claude).toContain('mcp__browser__dev_server');
+    expect(claude).toMatch(/take one only to review or verify UI/);
+    expect(claude).toMatch(/Otherwise don't take screenshots/);
     expect(buildPersonaAppend({ ...agent, engine: 'codex' }, '/m/MEMORY.md', 'Derek')).not.toContain('mcp__browser__');
   });
 });

@@ -12,11 +12,11 @@ Goal: after changing a UI, a Claude agent opens it, looks at a screenshot, and t
 
 - `readToolContent` in `runner.ts` keeps a tool result's images (API or MCP shape), saves them under `data/screenshots/`, and stores the paths on the `tool_result` block (`images`).
 - The web adds those paths to the images under the message (`imagePaths`), served by `/api/local-image` (the data folder is one of its roots).
-- Images open in a lightbox: arrows and ←/→ between several, Esc or a click outside closes, Open in new tab, right-click menu as before. Pasted images use it too.
+- Thumbnails have a fixed size: 240×160 for a wide image, 160×160 for a tall or square one, cropped from the top. Images open in a lightbox: arrows and ←/→ between several, Esc or a click outside closes, Open in new tab, right-click menu as before. Pasted images use it too.
 
 ## 3. Instructions
 
-- A "Checking and showing your work" section in the stable part of the Claude prompt: look at visible changes before saying they're done, use `dev_server` instead of Bash, give the path of files written for the user.
+- A "Checking UI in the browser" section in the stable part of the Claude prompt: every screenshot shows in the chat, so take one only to review or verify UI (agents whose role is designing, building or reviewing UI, or when the user asks), not for research; use `dev_server` instead of Bash; give the path of files written for the user.
 
 ## 4. File cards and viewer
 

@@ -24,12 +24,15 @@ function AgentImages({ paths, conversationId }: { paths: string[]; conversationI
   return <ImageStrip images={shown} onOpen={(i) => show({ kind: 'images', images: shown, index: i })} onError={(p) => setHidden((h) => new Set(h).add(p))} />;
 }
 
+/** Thumbnails of a fixed size: a landscape rectangle for a wide image, a square for a tall or square one. */
 function ImageStrip({ images, onOpen, onError }: { images: { path: string; src: string; name: string }[]; onOpen: (i: number) => void; onError?: (path: string) => void }) {
+  const [wide, setWide] = useState<Set<string>>(new Set());
   return (
     <div className="msg-images">
       {images.map((img, i) => (
         <button key={img.path} className="msg-image" onClick={() => onOpen(i)} title={img.path} aria-label={`Open ${img.name}`}>
-          <img src={img.src} alt={img.name} onError={() => onError?.(img.path)} />
+          <img src={img.src} alt={img.name} className={wide.has(img.path) ? 'wide' : ''} onError={() => onError?.(img.path)}
+            onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w > h) setWide((s) => new Set(s).add(img.path)); }} />
         </button>
       ))}
     </div>

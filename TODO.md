@@ -124,6 +124,7 @@ From stage 20
 - [ ] File cards come from Write/Edit calls and paths in the reply text; a file made by a Bash command shows only if the reply names it.
 - [ ] The in-app browser pane's screenshots leave out the sandboxed HTML frame (it renders in Chrome); checked with Playwright instead.
 - [ ] Screenshots under `data/screenshots/` are never cleaned up (about 50–300 KB each).
+- [ ] Whether an agent screenshots is its own judgment from its role (the prompt says: only to review or verify UI); there is no per-agent switch.
 
 ### Stage 21: deferred fixes from reviews
 

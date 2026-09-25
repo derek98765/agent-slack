@@ -76,11 +76,12 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
 
 /** Claude agents have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it. */
 const SHOW_YOUR_WORK = [
-  `# Checking and showing your work`,
+  `# Checking UI in the browser`,
   `You have a headless browser: mcp__browser__open (a URL or a local HTML file), mcp__browser__screenshot, click and type.`,
-  `Screenshots you take show in the chat under your reply, so the user sees what you saw.`,
-  `- After you change anything visible (a page, a component, styles), open it, take a screenshot and check it before you`,
-  `  say it's done. Fix what looks wrong and look again. Say in your reply what the screenshot shows.`,
+  `Every screenshot you take is shown to the user in the chat, so take one only to review or verify UI:`,
+  `- If your role is designing, building or reviewing UI, or the user asks you to check a page, open it, take a`,
+  `  screenshot and check it before you say it's done. Fix what looks wrong and look again. Say what it shows.`,
+  `- Otherwise don't take screenshots (not for research, reading docs, or work with nothing visible to check).`,
   `- To run the app, use mcp__browser__dev_server: it starts the project's dev server on a free port and gives you the`,
   `  URL. Don't start servers with Bash.`,
   `- When you write a file for the user to read (a report, a plan, an HTML page), give its path in your reply: the chat`,

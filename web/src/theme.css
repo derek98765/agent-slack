@@ -52,7 +52,10 @@ button { cursor: pointer; }
 .composer-thumb img { width:100%; height:100%; object-fit:cover; }
 .composer-thumb button { position:absolute; top:2px; right:2px; width:18px; height:18px; border-radius:50%; background:rgba(0,0,0,.65); color:#fff; font-size:14px; line-height:18px; text-align:center; }
 .msg-images { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
-.msg-images img { max-width:360px; max-height:240px; border-radius:8px; border:1px solid var(--line); object-fit:contain; background:#fff; }
+/* Fixed-size thumbnails: a square for tall or square images (cropped from the top, where a page starts), a 3:2
+   rectangle for wide ones. The lightbox shows the whole image. */
+.msg-images img { width:160px; height:160px; border-radius:8px; border:1px solid var(--line); object-fit:cover; object-position:top; background:#fff; }
+.msg-images img.wide { width:240px; }
 /* Slack's layout: formatting on top, the message, then attach / emoji / mention with Send on the right. */
 .composer-tools { display:flex; align-items:center; gap:2px; padding:4px 8px; color: var(--ink-muted); }
 .emoji-picker { position:absolute; bottom:calc(100% + 6px); left:0; z-index:25; display:grid; grid-template-columns: repeat(8, 32px); gap:2px; padding:8px; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); }
