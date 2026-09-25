@@ -809,8 +809,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (typeof body.branch === 'string' && body.branch.trim() === cur.branch) delete body.branch;
     const parsed = parseTaskBody(body, true, db, ws.path, join(dataDir, 'worktrees'));
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    // A new branch on a task with a channel moves the channel too, so its agents work where the task says.
+    const channel = parsed.patch.branch && cur.conversationId ? db.getConversation(cur.conversationId) : null;
+    const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
+    if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
     let task = tasks.update(cur.id, parsed.patch, parsed.index)!;
     bus.emit({ type: 'task.changed', task });
+    if (moveChannel && task.branch) {
+      db.updateConversation(moveChannel.id, { branch: task.branch });
+      const note = db.insertMessage({ conversationId: moveChannel.id, sender: 'system', text: `The task's branch changed: agents here now work on ${task.branch}.` });
+      bus.emit({ type: 'message.created', message: note });
+      bus.emit({ type: 'conversation.changed', conversation: db.getConversation(moveChannel.id)! });
+    }
     activity.taskChanged(cur, task);
     // Moving the card is how work is handed over: the flow may make the channel and start the PM.
     if (task.status !== cur.status) task = flow.onMove(cur, task);

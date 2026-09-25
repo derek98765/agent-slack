@@ -159,6 +159,18 @@ describe('moving a task card', () => {
     expect(s.items('task_ready')).toHaveLength(0);
   });
 
+  it('fills the Branch field with the channel\'s branch, and a new branch moves the channel', async () => {
+    const s = setup({ PM: 'DONE' });
+    const t = await s.add('Login page');
+    const moved = await s.move(t.id, 'in_progress');
+    await s.idle(moved.conversationId);
+    expect(moved.branch).toBe('task/login-page');
+    const renamed = (await s.call('PUT', `/api/tasks/${t.id}`, { branch: 'feature/login' })).body as Task;
+    expect(renamed.branch).toBe('feature/login');
+    expect(s.db.getConversation(moved.conversationId!)!.branch).toBe('feature/login');
+    expect(s.db.listMessages(moved.conversationId!).at(-1)!.text).toContain('now work on feature/login');
+  });
+
   it('a busy or protected branch sets startError and starts nothing; Retry works once fixed', async () => {
     const s = setup({ PM: 'DONE' });
     const busyDir = join(mkdtempSync(join(tmpdir(), 'wt-')), 'busy');

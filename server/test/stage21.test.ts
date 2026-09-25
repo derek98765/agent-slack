@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { tempRepo } from './helpers.ts';
 import { WorkspaceService } from '../src/workspaces.ts';
 import { checkedOutAt } from '../src/worktrees.ts';
+import { TaskStore } from '../src/tasks.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentStore, parseAgentFile } from '../src/agents.ts';
@@ -142,5 +143,21 @@ describe('stage 21: worktrees', () => {
     expect(existsSync(old)).toBe(false);
     expect(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' })).not.toContain('agent-1');
     expect(execFileSync('git', ['-C', repo, 'branch'], { encoding: 'utf8' })).toContain('agent/old');
+  });
+});
+
+describe('stage 21: task order', () => {
+  it('keeps order when cards are dropped between the same two neighbours many times', () => {
+    const db = openDb(':memory:');
+    const tasks = new TaskStore(db.sql);
+    const f = (title: string) => ({ title, description: '', status: 'backlog' as const, assignee: null, priority: 'low' as const, branch: null, conversationId: null });
+    tasks.create('w', f('first'));
+    tasks.create('w', f('last'));
+    for (let n = 0; n < 80; n++) tasks.create('w', f(`mid${n}`), 1);
+    const titles = tasks.list('w').map((t) => t.title);
+    expect(titles[0]).toBe('first');
+    expect(titles.at(-1)).toBe('last');
+    expect(titles.slice(1, 4)).toEqual(['mid79', 'mid78', 'mid77']);
+    expect(new Set(tasks.list('w').map((t) => t.position)).size).toBe(82);
   });
 });

@@ -124,7 +124,8 @@ export class TaskFlow {
     const created = db.createConversation({ kind: 'group', title: `task-${name}`, workspaceId: ws.id, branch });
     db.addMember(created.id, PM_ID);
     db.updateConversation(created.id, { orchestratorId: PM_ID });
-    this.changed(tasks.update(task.id, { conversationId: created.id }));
+    // The Branch field shows the branch the channel got (task/<slug> when it was blank).
+    this.changed(tasks.update(task.id, { conversationId: created.id, branch }));
     const conv = db.getConversation(created.id)!;
     bus.emit({ type: 'conversation.created', conversation: conv });
     return conv;
