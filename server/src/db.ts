@@ -8,6 +8,7 @@ import type {
   Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
 } from 'shared';
 import { AgentStore, migrateAgentsTable, slugify, type AgentPatch, type NewAgent } from './agents.ts';
+import { ensureTaskSchema } from './tasks.ts';
 
 export { slugify };
 export type { NewAgent };
@@ -133,6 +134,7 @@ export class Db {
     sql.pragma('journal_mode = WAL');
     this.rebuildSessionsIfUnscoped();
     sql.exec(SCHEMA);
+    ensureTaskSchema(sql);
     for (const c of COLUMNS) {
       if (!this.hasColumn(c.table, c.column)) sql.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.ddl}`);
     }
@@ -230,9 +232,16 @@ export class Db {
     return ids.map((r) => this.agents.get(r.id)).filter((a): a is Agent => a !== null)
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.name.localeCompare(y.name));
   }
+  /** The task a channel was made for (the tasks table points at the conversation). */
+  private taskIdFor(conversationId: string): string | null {
+    return (this.sql.prepare('SELECT id FROM tasks WHERE conversation_id = ? LIMIT 1').get(conversationId) as { id: string } | undefined)?.id ?? null;
+  }
+  private withMembers(r: ConversationRow): ConversationWithMembers {
+    return { ...conversationFromRow(r), members: this.members(r.id), taskId: this.taskIdFor(r.id) };
+  }
   getConversation(id: string): ConversationWithMembers | null {
     const r = this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow | undefined;
-    return r ? { ...conversationFromRow(r), members: this.members(id) } : null;
+    return r ? this.withMembers(r) : null;
   }
   deleteConversation(id: string): void {
     this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id);
@@ -242,8 +251,7 @@ export class Db {
     this.sql.prepare('DELETE FROM conversations WHERE id = ?').run(id);
   }
   listConversations(): ConversationWithMembers[] {
-    return (this.sql.prepare('SELECT * FROM conversations ORDER BY created_at').all() as ConversationRow[])
-      .map((r) => ({ ...conversationFromRow(r), members: this.members(r.id) }));
+    return (this.sql.prepare('SELECT * FROM conversations ORDER BY created_at').all() as ConversationRow[]).map((r) => this.withMembers(r));
   }
   updateConversation(id: string, patch: {
     maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
@@ -259,8 +267,7 @@ export class Db {
   }
   /** Channels of one workspace (DMs have none). */
   conversationsInWorkspace(workspaceId: string): ConversationWithMembers[] {
-    return (this.sql.prepare('SELECT * FROM conversations WHERE workspace_id = ? ORDER BY created_at').all(workspaceId) as ConversationRow[])
-      .map((r) => ({ ...conversationFromRow(r), members: this.members(r.id) }));
+    return (this.sql.prepare('SELECT * FROM conversations WHERE workspace_id = ? ORDER BY created_at').all(workspaceId) as ConversationRow[]).map((r) => this.withMembers(r));
   }
   /** Total spend so far: the sum of every message's cost in the conversation. */
   conversationCost(id: string): number {

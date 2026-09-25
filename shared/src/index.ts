@@ -107,6 +107,8 @@ export interface Conversation {
 
 export interface ConversationWithMembers extends Conversation {
   members: Agent[];
+  /** The task this channel was made for (stage 16), worked out from the tasks table; null for other conversations. */
+  taskId: string | null;
 }
 
 export type Sender = 'user' | 'agent' | 'system';
@@ -118,7 +120,8 @@ export type MessageBlock =
 
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
 // 'ask' = an orchestrator's question for the user ("ASK: ..."), a normal message with a label; it lands in Activity.
-export type MessageKind = 'chat' | 'routing' | 'ask';
+// 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the PM like any user message.
+export type MessageKind = 'chat' | 'routing' | 'ask' | 'task';
 
 export interface Message {
   id: string;
@@ -199,11 +202,18 @@ export interface Task {
   assignee: string | null; // 'user' or an agent id
   priority: TaskPriority;
   branch: string | null;
-  conversationId: string | null;
+  conversationId: string | null; // the task channel, made the first time the card moves to In progress
   position: number; // order within its column, ascending
+  prUrl: string | null; // set after "Open PR"
+  lastReport: string | null; // the first line of the PM's latest SAY: in the task channel
+  startError: string | null; // why the last start failed (e.g. the branch is checked out elsewhere); cleared on the next start
+  /** Worked out when read, not stored: the linked channel's members and spend so far. */
+  channel: TaskChannelInfo | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface TaskChannelInfo { memberIds: string[]; costUsd: number }
 
 /** A position that sorts between two neighbours (either may be missing at the ends of a column). */
 export function positionBetween(before: number | undefined, after: number | undefined): number {
@@ -219,7 +229,7 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
   return positionBetween(column[i - 1]?.position, column[i]?.position);
 }
 
-export type ActivityKind = 'mention' | 'ask' | 'reply' | 'approval' | 'task_assigned' | 'task_review';
+export type ActivityKind = 'mention' | 'ask' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready';
 
 /** Something that needs the user's attention. The ids say where it points; `text` is a snippet captured when the item
  *  was made (the message, the tool call, or the task title), so the feed needs no joins. */
@@ -272,7 +282,9 @@ export type ServerEvent =
   | { type: 'activity.created'; item: ActivityItem }
   | { type: 'activity.read'; ids: string[] }
   | { type: 'activity.deleted'; ids: string[] }
-  | { type: 'conversation.read'; conversationId: string; lastReadSeq: number };
+  | { type: 'conversation.read'; conversationId: string; lastReadSeq: number }
+  | { type: 'conversation.created'; conversation: ConversationWithMembers }
+  | { type: 'conversation.changed'; conversation: ConversationWithMembers };
 
 /** Images the user pastes are saved under data/uploads and referenced in the message text by one line each, so every
  *  agent (direct or catching up in a group) sees the path and can open it with Read. The UI shows them as thumbnails. */
@@ -308,4 +320,21 @@ export interface AgentOverview {
 /** What the app knows about the engines installed on this machine (GET /api/engines). */
 export interface EnginesInfo {
   codex: { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null };
+}
+
+/** A branch's work compared with the base branch (GET /api/conversations/:id/changes). */
+export interface BranchChanges {
+  base: string;
+  branch: string;
+  repoPath: string;
+  worktreePath: string | null; // null when the branch has no worktree right now
+  commits: { hash: string; subject: string; author: string; date: string }[];
+  files: { path: string; added: number; removed: number }[]; // added/removed are -1 for binary files
+  patch: string;
+  truncated: boolean; // the patch was cut at the size limit
+  uncommitted: string[]; // `git status --porcelain` lines in the worktree
+  ahead: number; // commits on the branch not on base
+  behind: number; // commits on base not on the branch
+  merged: boolean; // the branch has nothing base doesn't have
+  canPr: boolean; // origin is GitHub and `gh` is signed in
 }

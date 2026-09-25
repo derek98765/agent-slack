@@ -153,4 +153,13 @@ export class ActivityStore {
     if (next.status === 'review' && prev?.status !== 'review') out.push(this.add({ ...base, kind: 'task_review' }));
     return out;
   }
+
+  /** The agents in a task channel finished a round of work: "<task> is ready for review". At most one unread per task. */
+  taskReady(task: Task): ActivityItem | null {
+    if (this.ids("task_id = ? AND kind = 'task_ready' AND read = 0", task.id).length) return null;
+    return this.add({
+      kind: 'task_ready', conversationId: task.conversationId, messageId: null, approvalId: null, taskId: task.id,
+      workspaceId: task.workspaceId, agentId: null, text: snippet(task.title),
+    });
+  }
 }

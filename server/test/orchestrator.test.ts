@@ -7,6 +7,7 @@ import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator, buildCatchUp, parseMentions } from '../src/orchestrator.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
+import { TaskStore } from '../src/tasks.ts';
 import type { Agent, Message } from 'shared';
 
 const mk = (name: string, id = name): Agent => ({
@@ -429,5 +430,52 @@ describe('Orchestrator', () => {
     await orch.whenIdle(direct.id);
     expect(seen).toHaveLength(2);
     expect(db.listMessages(direct.id).at(-1)?.text).toMatch(/cost cap/i);
+  });
+});
+
+describe('Orchestrator in a task channel (PM picks from all agents)', () => {
+  /** A channel with only the PM, linked to a task; Planner and Reviewer exist but aren't members. */
+  function setupTask(replies: Record<string, string | ((prompt: string, n: number) => string)>) {
+    const base = setupPm(replies);
+    const { db, conv, pm } = base;
+    const task = db.createConversation({ kind: 'group', title: 'task-fix' });
+    db.addMember(task.id, pm.id);
+    db.updateConversation(task.id, { orchestratorId: pm.id });
+    new TaskStore(db.sql).create('ws', { title: 'Fix', description: '', status: 'in_progress', assignee: null, priority: 'medium', branch: null, conversationId: task.id });
+    void conv;
+    const idle: { id: string; ran: string[] }[] = [];
+    base.orch.onIdle((id, ran) => idle.push({ id, ran }));
+    const brief = (text: string) => {
+      db.insertMessage({ conversationId: task.id, sender: 'user', kind: 'task', text });
+      base.orch.handleTaskBrief(db.getConversation(task.id)!);
+    };
+    return { ...base, task, idle, brief };
+  }
+
+  it('lists every agent, adds the ones it assigns, runs them, and reports who ran when idle', async () => {
+    const { db, task, orch, calls, idle, brief, b } = setupTask({ PM: (_p, n) => (n === 1 ? '@Reviewer: review it\n@Nobody: x' : 'SAY: done'), Reviewer: 'fine' });
+    brief('Task: Fix. @Planner is mentioned but the PM still handles this.');
+    await orch.whenIdle(task.id);
+    expect(calls.map((c) => c.agent)).toEqual(['PM', 'Reviewer', 'PM']);
+    expect(calls[0].prompt).toContain('Agents you can assign');
+    expect(calls[0].prompt).toContain('- Planner:');
+    expect(calls[0].prompt).toContain('- Reviewer:');
+    expect(db.getConversation(task.id)!.members.map((m) => m.name).sort()).toEqual(['PM', 'Reviewer']);
+    expect(db.getConversation(task.id)!.taskId).not.toBeNull();
+    const texts = db.listMessages(task.id).map((m) => m.text);
+    expect(texts).toContain('PM added Reviewer to the channel.');
+    expect(texts.at(-1)).toBe('done');
+    expect(idle).toEqual([{ id: task.id, ran: [b.id] }]);
+  });
+
+  it('a normal channel keeps its members-only prompt; a PM that only says DONE ran nobody', async () => {
+    const { conv, orch, post, calls } = setupPm({ PM: 'DONE' });
+    const idle: string[][] = [];
+    orch.onIdle((_id, ran) => idle.push(ran));
+    post('anything?');
+    await orch.whenIdle(conv.id);
+    expect(calls[0].prompt).toContain('Members you can assign');
+    expect(calls[0].prompt).not.toContain('Agents you can assign');
+    expect(idle).toEqual([[]]);
   });
 });

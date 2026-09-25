@@ -19,7 +19,9 @@ import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
-import { isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
+import { defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
+import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
+import { TaskFlow } from './taskFlow.ts';
 
 export interface AppDeps {
   db: Db;
@@ -33,6 +35,8 @@ export interface AppDeps {
   profile: ProfileStore;
   /** Which engines this machine has (tests pass a fixed answer). Default: probe the codex CLI. */
   engines?: () => EnginesInfo;
+  /** Whether the gh CLI is signed in (tests pass a fixed answer). Default: `gh auth status`. */
+  ghSignedIn?: () => boolean;
 }
 
 type AgentBody = {
@@ -169,10 +173,24 @@ function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines = () => enginesInfo() }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines = () => enginesInfo(), ghSignedIn }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
+  const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, userName: () => profile.get().displayName });
+  const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
+
+  /** A channel's branch in its git workspace: where Changes, Merge and Open PR act. */
+  const branchOf = (id: string): { error: string; status: 400 | 404 } | { conv: NonNullable<ReturnType<Db['getConversation']>>; ws: NonNullable<ReturnType<Db['getWorkspace']>>; branch: string; base: string; worktree: string | null } => {
+    const conv = db.getConversation(id);
+    if (!conv) return { error: 'not found', status: 404 };
+    const ws = conv.kind === 'group' && conv.workspaceId ? db.getWorkspace(conv.workspaceId) : null;
+    if (!ws || !isGitRepo(ws.path)) return { error: 'this channel does not work on a git branch', status: 400 };
+    const branch = turns.workspaces.branchFor(conv);
+    const known = db.getWorktree(ws.id, branch);
+    const worktree = known && existsSync(join(known.path, '.git')) ? known.path : null;
+    return { conv, ws, branch, base: defaultBranch(ws.path), worktree };
+  };
   const agentDir = (id: string) => join(db.agents.dir, id);
   const uploadsDir = join(dataDir, 'uploads');
 
@@ -582,10 +600,86 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (!cur || !ws) return c.json({ error: 'not found' }, 404);
     const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, true, db, ws.path);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    const task = tasks.update(cur.id, parsed.patch, parsed.index)!;
+    let task = tasks.update(cur.id, parsed.patch, parsed.index)!;
     bus.emit({ type: 'task.changed', task });
     activity.taskChanged(cur, task);
+    // Moving the card is how work is handed over: the flow may make the channel and start the PM.
+    if (task.status !== cur.status) task = flow.onMove(cur, task);
     return c.json(task);
+  });
+
+  /** Runs the start step again (after a start error): staffing for In progress, a review for Review. */
+  app.post('/api/tasks/:id/start', (c) => {
+    const task = tasks.get(c.req.param('id'));
+    if (!task) return c.json({ error: 'not found' }, 404);
+    const kind = task.status === 'in_progress' ? 'staff' : task.status === 'review' ? 'review' : null;
+    if (!kind) return c.json({ error: 'only a task in In progress or Review can be started' }, 400);
+    return c.json(flow.start(task, kind));
+  });
+
+  // ---- a channel's branch: changes, merge, pull request
+  app.get('/api/conversations/:id/changes', (c) => {
+    const b = branchOf(c.req.param('id'));
+    if ('error' in b) return c.json({ error: b.error }, b.status);
+    try {
+      const changes = branchChanges({ repo: b.ws.path, worktree: b.worktree, base: b.base, branch: b.branch });
+      return c.json({ ...changes, canPr: canOpenPr(b.ws.path, ghSignedIn) });
+    } catch (e) {
+      // Usually the branch doesn't exist yet: it is made on the first agent turn.
+      return c.json({ error: `No changes to show for ${b.branch} yet (${e instanceof Error ? e.message : String(e)})` }, 400);
+    }
+  });
+
+  app.post('/api/conversations/:id/merge', async (c) => {
+    const b = branchOf(c.req.param('id'));
+    if ('error' in b) return c.json({ error: b.error }, b.status);
+    if (busy(b.conv.id)) return c.json({ error: 'agents are still working in this channel; wait or press Stop' }, 409);
+    const body = (await c.req.json().catch(() => ({}))) as { moveToDone?: unknown; removeWorktree?: unknown };
+    const task = tasks.forConversation(b.conv.id);
+    let commit: string;
+    try {
+      ({ commit } = mergeBranch({ repo: b.ws.path, worktree: b.worktree, base: b.base, branch: b.branch, message: `Merge ${b.branch}${task ? `: ${task.title}` : ''}` }));
+    } catch (e) {
+      if (e instanceof MergeRefused) return c.json({ error: e.message, conflicts: e.conflicts }, 400);
+      throw e;
+    }
+    const note = db.insertMessage({ conversationId: b.conv.id, sender: 'system', text: `${profile.get().displayName} merged ${b.branch} into ${b.base} (${commit.slice(0, 7)}).` });
+    bus.emit({ type: 'message.created', message: note });
+    let worktreeError: string | null = null;
+    if (body.removeWorktree === true && b.worktree) {
+      try { turns.workspaces.removeWorktree(b.ws, b.branch); }
+      catch (e) { worktreeError = `Merged, but the worktree could not be removed: ${e instanceof Error ? e.message : String(e)}`; }
+    }
+    let after = task;
+    if (task && body.moveToDone === true && task.status !== 'done') {
+      after = tasks.update(task.id, { status: 'done' })!;
+      bus.emit({ type: 'task.changed', task: after });
+      activity.taskChanged(task, after);
+      after = flow.onMove(task, after);
+    }
+    return c.json({ commit, task: after, worktreeError });
+  });
+
+  app.post('/api/conversations/:id/pr', (c) => {
+    const b = branchOf(c.req.param('id'));
+    if ('error' in b) return c.json({ error: b.error }, b.status);
+    if (busy(b.conv.id)) return c.json({ error: 'agents are still working in this channel; wait or press Stop' }, 409);
+    if (!canOpenPr(b.ws.path, ghSignedIn)) return c.json({ error: 'Open PR needs a GitHub remote named origin and a signed-in gh CLI' }, 400);
+    const task = tasks.forConversation(b.conv.id);
+    let url: string;
+    try {
+      url = openPr({
+        repo: b.ws.path, base: b.base, branch: b.branch, title: task?.title ?? b.conv.title,
+        body: [task?.description.trim(), `Made by agents in #${b.conv.title} (Agent Chat).`].filter(Boolean).join('\n\n'),
+      });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+    const note = db.insertMessage({ conversationId: b.conv.id, sender: 'system', text: `${profile.get().displayName} opened a pull request: ${url}` });
+    bus.emit({ type: 'message.created', message: note });
+    const after = task ? tasks.setMeta(task.id, { prUrl: url }) : null;
+    if (after) bus.emit({ type: 'task.changed', task: after });
+    return c.json({ url, task: after });
   });
 
   app.delete('/api/tasks/:id', (c) => {
