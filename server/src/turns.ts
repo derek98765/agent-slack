@@ -13,6 +13,7 @@ import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
 import type { TeamMemoryRef } from './prompt.ts';
+import type { AgentTools } from './browserTool.ts';
 
 /** Codex thread ids are stored with a prefix so a session is never resumed by the wrong engine. */
 export const isCodexSession = (id: string) => id.startsWith('codex:');
@@ -45,6 +46,8 @@ export interface TurnCoordinatorDeps {
   workspaces?: WorkspaceService;
   /** The user's display name, read per turn so a rename applies to the next one. Default: the settings table, else the OS user. */
   userName?: () => string;
+  /** Builds a Claude turn's browser and dev server tools for its working folder. Omitted = no tools (tests). */
+  tools?: (cwd: string) => AgentTools;
 }
 
 export class TurnCoordinator {
@@ -137,23 +140,33 @@ export class TurnCoordinator {
     const canUseTool = opts.noTools
       ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
       : this.deps.approvals && agent.engine !== 'codex' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
-    const runOnce = (sessionId: string | null) =>
-      this.run({
-        agent,
-        cwd: this.workspaces.ensureCwd(conv, agent.slug),
-        prompt,
-        sessionId,
-        userName: this.userName(),
-        memoryDir,
-        team,
-        uploadsDir: join(this.deps.dataDir, 'uploads'),
-        signal: abort.signal,
-        canUseTool,
-        onEvent: (e) => {
-          if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
-          else bus.emit({ type: 'turn.block', turnId, block: e.block });
-        },
-      });
+    const runOnce = async (sessionId: string | null) => {
+      const cwd = this.workspaces.ensureCwd(conv, agent.slug);
+      // The browser tool is Claude-only for now; a summary turn has no tools at all.
+      const tools = this.deps.tools && agent.engine !== 'codex' && !opts.noTools ? this.deps.tools(cwd) : undefined;
+      try {
+        return await this.run({
+          agent,
+          cwd,
+          prompt,
+          sessionId,
+          userName: this.userName(),
+          memoryDir,
+          team,
+          uploadsDir: join(this.deps.dataDir, 'uploads'),
+          toolImagesDir: join(this.deps.dataDir, 'screenshots'),
+          tools,
+          signal: abort.signal,
+          canUseTool,
+          onEvent: (e) => {
+            if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
+            else bus.emit({ type: 'turn.block', turnId, block: e.block });
+          },
+        });
+      } finally {
+        await tools?.close();
+      }
+    };
 
     const session = db.getSession(conversationId, agentId, scope);
     // A session id from the other engine (the agent switched engines by a hand edit) can't be resumed.

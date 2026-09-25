@@ -23,6 +23,7 @@ import { defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from '
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
+import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 
 export interface AppDeps {
   db: Db;
@@ -555,19 +556,43 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000, immutable' });
   });
 
+  /** The folders a conversation's files may be served from: where its agents work, and the app's data folder. */
+  const fileRoots = (conv: NonNullable<ReturnType<Db['getConversation']>>) => [turns.workspaces.targetFor(conv, conv.members?.[0]?.slug).cwd, dataDir];
+
   /** An image an agent made or mentioned, shown in the chat. Only image files inside the conversation's working folder,
    *  the app's data folder, Codex's generated images, or the temp folder are served. */
   app.get('/api/local-image', (c) => {
     const conv = db.getConversation(c.req.query('conv') ?? '');
     const path = c.req.query('path') ?? '';
     const type = imageTypeOf(path);
-    if (!conv || !isAbsolute(path) || !type) return c.json({ error: 'not found' }, 404);
-    let real: string;
-    try { real = realpathSync(path); } catch { return c.json({ error: 'not found' }, 404); }
-    const roots = [turns.workspaces.targetFor(conv, conv.members?.[0]?.slug).cwd, dataDir, join(homedir(), '.codex', 'generated_images'), tmpdir(), '/tmp', '/private/tmp'];
-    const inside = roots.some((r) => { try { const rel = relative(realpathSync(r), real); return !!rel && !rel.startsWith('..') && !isAbsolute(rel); } catch { return false; } });
-    if (!inside || !statSync(real).isFile() || statSync(real).size > 20 * 1024 * 1024) return c.json({ error: 'not found' }, 404);
+    if (!conv || !type) return c.json({ error: 'not found' }, 404);
+    const real = resolveInside(path, [...fileRoots(conv), join(homedir(), '.codex', 'generated_images'), tmpdir(), '/tmp', '/private/tmp']);
+    if (!real || !statSync(real).isFile() || statSync(real).size > MAX_FILE_BYTES) return c.json({ error: 'not found' }, 404);
     return c.body(new Uint8Array(readFileSync(real)), 200, { 'content-type': type, 'cache-control': 'private, max-age=3600' });
+  });
+
+  /** Any file an agent made, for the file viewer and Download: only inside the conversation's folder or the data folder.
+   *  Everything is served with a sandbox CSP, so an HTML page opened in its own tab can't reach the app's API. */
+  app.get('/api/local-file', (c) => {
+    const conv = db.getConversation(c.req.query('conv') ?? '');
+    const real = conv ? resolveInside(c.req.query('path') ?? '', fileRoots(conv)) : null;
+    if (!real || !statSync(real).isFile()) return c.json({ error: 'not found' }, 404);
+    if (statSync(real).size > MAX_FILE_BYTES) return c.json({ error: `the file is over ${MAX_FILE_BYTES / 1024 / 1024} MB` }, 413);
+    const headers: Record<string, string> = {
+      'content-type': contentTypeOf(real), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+      'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups allow-modals',
+    };
+    if (c.req.query('download')) headers['content-disposition'] = `attachment; filename="${basename(real).replace(/["\\\r\n]/g, '_')}"`;
+    return c.body(new Uint8Array(readFileSync(real)), 200, headers);
+  });
+
+  /** Size and whether each file still exists, for the file cards under agent messages. */
+  app.post('/api/conversations/:id/files', async (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { paths?: unknown };
+    if (!Array.isArray(body.paths) || !body.paths.every((p) => typeof p === 'string') || body.paths.length > 50) return c.json({ error: 'paths must be up to 50 strings' }, 400);
+    return c.json(fileInfos(body.paths as string[], fileRoots(conv), dataDir));
   });
 
   /** What waits behind the running work in each conversation (the "Next: …" strip). */

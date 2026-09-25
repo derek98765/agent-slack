@@ -64,6 +64,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ...memoryLines,
     ``,
     ...(team ? teamLines(team, codex && agent.sandbox === 'read-only') : []),
+    ...(codex ? [] : SHOW_YOUR_WORK),
     `# Your definition`,
     ...definitionLines,
     ``,
@@ -72,6 +73,20 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     `Reply as yourself without a prefix. To address another agent, mention them as @Name.`,
   ].join('\n');
 }
+
+/** Claude agents have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it. */
+const SHOW_YOUR_WORK = [
+  `# Checking and showing your work`,
+  `You have a headless browser: mcp__browser__open (a URL or a local HTML file), mcp__browser__screenshot, click and type.`,
+  `Screenshots you take show in the chat under your reply, so the user sees what you saw.`,
+  `- After you change anything visible (a page, a component, styles), open it, take a screenshot and check it before you`,
+  `  say it's done. Fix what looks wrong and look again. Say in your reply what the screenshot shows.`,
+  `- To run the app, use mcp__browser__dev_server: it starts the project's dev server on a free port and gives you the`,
+  `  URL. Don't start servers with Bash.`,
+  `- When you write a file for the user to read (a report, a plan, an HTML page), give its path in your reply: the chat`,
+  `  shows it as a card they can open.`,
+  ``,
+];
 
 /** The team notes section of the instructions. */
 function teamLines(team: TeamMemoryRef, readOnly: boolean): string[] {

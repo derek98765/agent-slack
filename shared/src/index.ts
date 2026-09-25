@@ -116,7 +116,8 @@ export type Sender = 'user' | 'agent' | 'system';
 export type MessageBlock =
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean };
+  /** `images`: absolute paths of images the tool returned (a browser screenshot), saved under the data folder. */
+  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; images?: string[] };
 
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
 // 'ask' = an orchestrator's question for the user ("ASK: ..."), a normal message with a label; it lands in Activity.
@@ -392,4 +393,12 @@ export interface BranchChanges {
   behind: number; // commits on base not on the branch
   merged: boolean; // the branch has nothing base doesn't have
   canPr: boolean; // origin is GitHub and `gh` is signed in
+}
+
+/** A file an agent made or mentioned, as the chat's file card sees it (POST /api/conversations/:id/files). */
+export interface AgentFileInfo {
+  path: string;
+  exists: boolean; // false: moved or deleted since
+  size: number | null;
+  modifiedAt: string | null;
 }

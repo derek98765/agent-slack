@@ -13,6 +13,8 @@ import { ensurePm, ensureSeed } from './seed.ts';
 import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
+import { closeBrowser, createAgentTools } from './browserTool.ts';
+import { DevServers } from './devServers.ts';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const DATA_DIR = resolve(process.env.DATA_DIR ?? join(import.meta.dirname, '..', '..', 'data'));
@@ -31,7 +33,11 @@ const bus = new EventBus();
 const approvals = new ApprovalBroker({ db, bus });
 approvals.denyStale();
 const profile = new ProfileStore(db, DATA_DIR);
-const turns = new TurnCoordinator({ db, bus, dataDir: DATA_DIR, approvals, userName: () => profile.get().displayName });
+const devServers = new DevServers();
+const turns = new TurnCoordinator({
+  db, bus, dataDir: DATA_DIR, approvals, userName: () => profile.get().displayName,
+  tools: (cwd) => createAgentTools({ cwd, devServers }),
+});
 turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
@@ -42,6 +48,6 @@ const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (i
 }) as unknown as Server;
 attachWebSocket(server, bus);
 
-const shutdown = () => { turns.stopAll(); db.close(); process.exit(0); };
+const shutdown = () => { turns.stopAll(); devServers.stopAll(); void closeBrowser(); db.close(); process.exit(0); };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

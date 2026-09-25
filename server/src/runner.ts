@@ -4,6 +4,8 @@ import { memoryPath, readMemory } from './memory.ts';
 import { createPolicyHook } from './permissions.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
 import { readTeamIndex } from './memoryIndex.ts';
+import { saveToolImage } from './images.ts';
+import { BROWSER_SERVER, type AgentTools } from './browserTool.ts';
 
 export { memoryPath };
 
@@ -24,6 +26,10 @@ export interface RunTurnInput {
   team?: TeamMemoryRef | null;
   /** Where pasted images are saved; the agent may read them. */
   uploadsDir?: string;
+  /** Where images from tool results (browser screenshots) are saved so the chat can show them. */
+  toolImagesDir?: string;
+  /** The in-app browser and dev server tools (Claude only). Omitted in tests and the smoke script. */
+  tools?: AgentTools;
   signal?: AbortSignal;
   /** The permission policy for this turn. Omitted = allow everything (tests, smoke). */
   canUseTool?: CanUseTool;
@@ -45,15 +51,24 @@ export interface RunTurnResult {
   error: string | null;
 }
 
-function flattenContent(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((c) => (c && typeof c === 'object' && 'text' in c ? String((c as { text: unknown }).text) : ''))
-      .filter(Boolean)
-      .join('\n');
+/** A tool result's text, plus any images in it (a browser screenshot) saved under `imagesDir`. Without a folder the
+ *  images are dropped, as before. */
+export function readToolContent(content: unknown, imagesDir?: string): { text: string; images: string[] } {
+  if (typeof content === 'string') return { text: content, images: [] };
+  if (!Array.isArray(content)) return { text: content == null ? '' : JSON.stringify(content), images: [] };
+  const texts: string[] = [];
+  const images: string[] = [];
+  for (const c of content as Array<Record<string, unknown>>) {
+    if (!c || typeof c !== 'object') continue;
+    if ('text' in c) { const t = String(c.text); if (t) texts.push(t); continue; }
+    if (c.type !== 'image' || !imagesDir) continue;
+    // The API's shape ({ source: { media_type, data } }) or MCP's ({ mimeType, data }).
+    const src = (c.source ?? c) as Record<string, unknown>;
+    const type = String(src.media_type ?? src.mimeType ?? '');
+    const path = typeof src.data === 'string' ? saveToolImage(imagesDir, src.data, type) : null;
+    if (path) images.push(path);
   }
-  return content == null ? '' : JSON.stringify(content);
+  return { text: texts.join('\n'), images };
 }
 
 export function buildOptions(input: RunTurnInput): Options {
@@ -76,6 +91,7 @@ export function buildOptions(input: RunTurnInput): Options {
   if (agent.model) options.model = agent.model;
   if (agent.maxBudgetUsd != null) options.maxBudgetUsd = agent.maxBudgetUsd;
   if (input.sessionId) options.resume = input.sessionId;
+  if (input.tools) options.mcpServers = { [BROWSER_SERVER]: input.tools.server };
   return options;
 }
 
@@ -128,7 +144,8 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
         if (Array.isArray(content)) {
           for (const c of content as unknown as Array<Record<string, unknown>>) {
             if (c.type === 'tool_result') {
-              push({ type: 'tool_result', toolUseId: String(c.tool_use_id), content: flattenContent(c.content), isError: Boolean(c.is_error) });
+              const { text, images } = readToolContent(c.content, input.toolImagesDir);
+              push({ type: 'tool_result', toolUseId: String(c.tool_use_id), content: text, isError: Boolean(c.is_error), ...(images.length ? { images } : {}) });
             }
           }
         }
