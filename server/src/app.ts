@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { attachmentLine, REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
+import { enginesInfo } from './engines.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder } from './fs.ts';
 import { readMemory, writeMemory } from './memory.ts';
@@ -29,12 +30,15 @@ export interface AppDeps {
   /** Where Claude Code subagent files are read from for import (normally ~/.claude/agents). */
   importDir: string;
   profile: ProfileStore;
+  /** Which engines this machine has (tests pass a fixed answer). Default: probe the codex CLI. */
+  engines?: () => EnginesInfo;
 }
 
 type AgentBody = {
   name?: unknown; avatar?: unknown; description?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
+  engine?: unknown; sandbox?: unknown; networkAccess?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 const MAX_LANGUAGE = 60;
@@ -81,6 +85,18 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
   if (b.maxBudgetUsd !== undefined) {
     if (b.maxBudgetUsd !== null && (typeof b.maxBudgetUsd !== 'number' || b.maxBudgetUsd < 0)) return { error: 'maxBudgetUsd must be a non-negative number or null' };
     patch.maxBudgetUsd = b.maxBudgetUsd;
+  }
+  if (b.engine !== undefined) {
+    if (!AGENT_ENGINES.includes(b.engine as AgentEngine)) return { error: `engine must be one of ${AGENT_ENGINES.join(', ')}` };
+    patch.engine = b.engine;
+  }
+  if (b.sandbox !== undefined) {
+    if (!CODEX_SANDBOXES.some((x) => x.id === b.sandbox)) return { error: `sandbox must be one of ${CODEX_SANDBOXES.map((x) => x.id).join(', ')}` };
+    patch.sandbox = b.sandbox;
+  }
+  if (b.networkAccess !== undefined) {
+    if (typeof b.networkAccess !== 'boolean') return { error: 'networkAccess must be true or false' };
+    patch.networkAccess = b.networkAccess;
   }
   return { patch };
 }
@@ -152,7 +168,7 @@ function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines = () => enginesInfo() }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -174,6 +190,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.post('/api/agents', async (c) => {
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    if (parsed.patch.engine === 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
     const agent = db.createAgent(parsed.patch as { name: string });
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conversation.id, agent.id);
@@ -186,7 +203,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const body = (await c.req.json().catch(() => ({}))) as AgentBody;
     const parsed = parseAgentBody(body, cur);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    const toCodex = parsed.patch.engine === 'codex' && cur.engine !== 'codex';
+    if (toCodex) {
+      // Orchestrators route by Claude's text format and are "the main layer": they stay on Claude.
+      if (cur.id === PM_ID || db.listConversations().some((cv) => cv.orchestratorId === cur.id)) {
+        return c.json({ error: `${cur.name} orchestrates a channel, and orchestrators run on Claude. Pick another orchestrator first.` }, 400);
+      }
+      if (!engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
+    }
     const agent = db.updateAgent(cur.id, parsed.patch)!;
+    // A session belongs to one engine: after a switch the agent starts fresh and re-reads each conversation's history.
+    if (agent.engine !== cur.engine) db.resetAgentSessions(agent.id);
     if (cur.avatar.startsWith('file:') && !agent.avatar.startsWith('file:')) removeAvatarFiles(agentDir(cur.id));
     if (parsed.patch.name) db.renameDirectConversations(agent.id, agent.name);
     return c.json(agent);
@@ -268,6 +295,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (ids.some((id) => !db.getAgent(id))) return c.json({ error: 'unknown agent id' }, 400);
     const orchestratorId = body.orchestratorId == null ? null : body.orchestratorId;
     if (orchestratorId !== null && (typeof orchestratorId !== 'string' || !ids.includes(orchestratorId))) return c.json({ error: 'orchestratorId must be one of the members' }, 400);
+    if (orchestratorId && db.getAgent(orchestratorId)?.engine === 'codex') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
     const conv = db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value });
     for (const id of ids) db.addMember(conv.id, id);
     if (orchestratorId) db.updateConversation(conv.id, { orchestratorId });
@@ -302,6 +330,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (body.orchestratorId !== undefined) {
       const o = body.orchestratorId;
       if (o !== null && (typeof o !== 'string' || !conv.members.some((m) => m.id === o))) return c.json({ error: 'orchestratorId must be a member or null' }, 400);
+      if (o && conv.members.find((m) => m.id === o)?.engine === 'codex') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
       if (o !== null && conv.kind !== 'group') return c.json({ error: 'only channels have an orchestrator' }, 400);
       patch.orchestratorId = o;
     }
@@ -577,6 +606,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (!img) return c.json({ error: 'no avatar image' }, 404);
     return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000' });
   });
+
+  app.get('/api/engines', (c) => c.json(engines()));
 
   // ---- folder browser (local app: the user's own disk)
   app.get('/api/fs/dirs', (c) => c.json(listDirs(c.req.query('path') || undefined)));

@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentOverview, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -9,6 +9,7 @@ export interface AgentBody {
   name?: string; avatar?: string; description?: string; persona?: string; model?: string | null;
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
+  engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean;
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null }
@@ -53,6 +54,7 @@ export const api = {
   updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
   clearHistory: (id: string) => post(`/api/conversations/${id}/messages`, 'DELETE').then(noBody),
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
+  engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
   getMemory: (id: string) => fetch(`/api/agents/${id}/memory`).then((r) => json<{ text: string }>(r)),
   putMemory: (id: string, text: string) => post(`/api/agents/${id}/memory`, 'PUT', { text }).then((r) => json<{ text: string }>(r)),

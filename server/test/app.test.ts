@@ -40,7 +40,8 @@ function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const importDir = join(dataDir, 'claude-agents');
   mkdirSync(importDir);
   const profile = new ProfileStore(db, dataDir, () => 'derek');
-  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile });
+  const codexOk = { codex: { available: true, version: '0.144.1', authMode: 'chatgpt', models: [{ id: 'gpt-5.5', label: 'GPT-5.5' }], reason: null } };
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines: () => codexOk });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { db, bus, events, agent, conv, ws, app, turns, orchestrator, approvals, dataDir, importDir, call };
@@ -180,7 +181,7 @@ describe('REST', () => {
     const seen: (string | null)[] = [];
     const { ws, app, conv, db, agent } = setup(async (i) => {
       seen.push(i.sessionId);
-      if (i.sessionId === 'stale') return { text: '', blocks: [], sessionId: 'stale', costUsd: 0, error: 'No conversation found with session ID: stale' };
+      if (i.sessionId === 'stale') return { text: '', blocks: [], sessionId: 'stale', costUsd: 0, error: 'No conversation found with session ID: stale', sessionNotFound: true };
       return { text: 'fresh', blocks: [{ type: 'text', text: 'fresh' }], sessionId: 'sess-new', costUsd: 0.1, error: null };
     });
     db.upsertSession({ conversationId: conv.id, agentId: agent.id, workspaceId: ws.id, claudeSessionId: 'stale', costUsd: 9 });
@@ -686,4 +687,51 @@ describe('agent style and avatar', () => {
     db.agents.put({ ...db.getAgent(agent.id)!, avatar: 'file:../secret.png' });
     expect((await app.request(`/api/agents/${agent.id}/avatar`)).status).toBe(404);
   });
+
+  it('switches an agent to Codex, forgetting its sessions, and keeps orchestrators on Claude', async () => {
+    const { call, db, agent, conv, ws } = setup();
+    db.upsertSession({ conversationId: conv.id, agentId: agent.id, workspaceId: ws.id, claudeSessionId: 'claude-1', costUsd: 0.2 });
+    const res = await call('PUT', `/api/agents/${agent.id}`, { engine: 'codex', sandbox: 'read-only', networkAccess: true, model: 'gpt-5.5' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ engine: 'codex', sandbox: 'read-only', networkAccess: true, model: 'gpt-5.5' });
+    expect(db.getSession(conv.id, agent.id, ws.id)?.claudeSessionId).toBeNull();
+    expect(db.agents.get(agent.id)).toMatchObject({ engine: 'codex', sandbox: 'read-only' }); // it's in AGENT.md
+    expect((await call('PUT', `/api/agents/${agent.id}`, { sandbox: 'root' })).status).toBe(400);
+
+    // A Codex agent can't be made an orchestrator, and an orchestrator can't move to Codex.
+    const pm = db.createAgent({ name: 'Lead' });
+    const bad = await call('POST', '/api/conversations', { title: 'ch', memberIds: [agent.id, pm.id], orchestratorId: agent.id, workspaceId: ws.id });
+    expect(bad.status).toBe(400);
+    const ok = await call('POST', '/api/conversations', { title: 'ch', memberIds: [agent.id, pm.id], orchestratorId: pm.id, workspaceId: ws.id });
+    expect(ok.status).toBe(201);
+    const moved = await call('PUT', `/api/agents/${pm.id}`, { engine: 'codex' });
+    expect(moved.status).toBe(400);
+    expect((await moved.json()).error).toMatch(/orchestrat/);
+  });
+
+  it('refuses Codex when this machine has none, and reports the engines', async () => {
+    const { db, agent, bus, turns, orchestrator, approvals, dataDir, importDir } = setup();
+    const none = { codex: { available: false, version: null, authMode: null, models: [], reason: 'not installed' } };
+    const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile: new ProfileStore(db, dataDir, () => 'derek'), engines: () => none });
+    const put = await app.request(`/api/agents/${agent.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ engine: 'codex' }) });
+    expect(put.status).toBe(400);
+    expect(await (await app.request('/api/engines')).json()).toEqual(none);
+  });
+
+  it('stores no dollar cost for a Codex turn and never resumes a session from the other engine', async () => {
+    const seen: (string | null)[] = [];
+    const { call, db, agent, conv, ws } = setup(async (i) => {
+      seen.push(i.sessionId);
+      return { text: 'done', blocks: [{ type: 'text', text: 'done' }], sessionId: 'codex:t1', costUsd: null, error: null };
+    });
+    await call('PUT', `/api/agents/${agent.id}`, { engine: 'codex' });
+    db.upsertSession({ conversationId: conv.id, agentId: agent.id, workspaceId: ws.id, claudeSessionId: 'claude-old', costUsd: 1 });
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'go' });
+    await flush();
+    expect(seen).toEqual([null]); // the Claude id was not handed to Codex
+    const reply = db.listMessages(conv.id).find((m) => m.sender === 'agent');
+    expect(reply?.costUsd).toBeNull();
+    expect(db.getSession(conv.id, agent.id, ws.id)?.claudeSessionId).toBe('codex:t1');
+  });
 });
+

@@ -7,8 +7,12 @@ import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
 import { createCanUseTool, type ApprovalBroker } from './permissions.ts';
 import { defaultDisplayName } from './profile.ts';
+import { runCodexTurn } from './codexRunner.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
+
+/** Codex thread ids are stored with a prefix so a session is never resumed by the wrong engine. */
+export const isCodexSession = (id: string) => id.startsWith('codex:');
 
 export class TurnBusyError extends Error {
   constructor(conversationId: string) {
@@ -44,7 +48,8 @@ export class TurnCoordinator {
   readonly userName: () => string;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
-    this.run = deps.run ?? ((i) => runTurn(i));
+    // Each agent's engine picks the runner; tests inject their own `run` and bypass both.
+    this.run = deps.run ?? ((i) => (i.agent.engine === 'codex' ? runCodexTurn(i) : runTurn(i)));
     this.workspaces = deps.workspaces ?? new WorkspaceService(deps.db, deps.dataDir);
     this.userName = deps.userName ?? (() => deps.db.getSetting('display_name') || defaultDisplayName());
   }
@@ -114,7 +119,8 @@ export class TurnCoordinator {
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
 
     const scope = this.workspaces.scopeFor(conv);
-    const canUseTool = this.deps.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
+    // Codex never asks: its sandbox is the guardrail, so the approval broker is Claude-only.
+    const canUseTool = this.deps.approvals && agent.engine !== 'codex' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
     const runOnce = (sessionId: string | null) =>
       this.run({
         agent,
@@ -133,12 +139,13 @@ export class TurnCoordinator {
       });
 
     const session = db.getSession(conversationId, agentId, scope);
-    const storedSessionId = session?.claudeSessionId ?? null;
+    // A session id from the other engine (the agent switched engines by a hand edit) can't be resumed.
+    const storedSessionId = session?.claudeSessionId && isCodexSession(session.claudeSessionId) === (agent.engine === 'codex') ? session.claudeSessionId : null;
     // ensureCwd may throw (branch is main, git failed): route that through the same error path as a failed turn.
     const done = Promise.resolve().then(() => runOnce(storedSessionId))
       .then(async (first) => {
-        // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
-        if (storedSessionId && !first.blocks.length && /no conversation found/i.test(first.error ?? '')) {
+        // A stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
+        if (storedSessionId && first.sessionNotFound) {
           db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0 });
           return { result: await runOnce(null), priorTotal: 0 };
         }
@@ -146,9 +153,10 @@ export class TurnCoordinator {
         return { result: first, priorTotal };
       })
       .then(({ result, priorTotal }) => {
-        // The SDK reports a running total for a resumed session, so the turn's own cost is the delta.
-        const turnCost = Math.max(0, result.costUsd - priorTotal);
-        if (result.sessionId) db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd });
+        // The Claude SDK reports a running total for a resumed session, so the turn's own cost is the delta.
+        // Codex reports no dollar cost (it bills a ChatGPT plan): the message stores none.
+        const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
+        if (result.sessionId) db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd ?? 0 });
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
         if (shaped === 'drop') {
           bus.emit({ type: 'turn.silent', turnId, conversationId });

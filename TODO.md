@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–13 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–14 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -9,6 +9,7 @@ Build progress for Agent Chat. Stages 1–13 are done (see `docs/superpowers/pla
 - [x] Stage 11: agent settings (language, reply length, tone), image avatars with colored placeholders, agent form redesign.
 - [x] Stage 12: task board per workspace (Backlog / In progress / Review / Done; kanban + list toggle; title, description, assignee, priority, optional branch).
 - [x] Stage 13: activity feed (mentions, PM ASK, approvals, task changes), unread + red badges, agents told to address the user as `@Name`.
+- [x] Stage 14: Codex agents (engine = OpenAI Codex CLI via @openai/codex-sdk; per-agent model, sandbox and network; persistent threads; orchestrators stay on Claude).
 
 ## Later / ideas
 
@@ -25,6 +26,12 @@ Planned next (from the orchestrator design):
 - [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
 - [ ] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload.
 - [ ] Import from a project's `.claude/agents/` too, and carry `tools` allowlists over as disallow rules for everything else.
+
+Codex follow-ups (from stage 14):
+- [ ] Per-agent reasoning effort for Codex agents.
+- [ ] Keep a warm `codex app-server` to skip the ~1s process start per turn.
+- [ ] Route Codex's own approval requests into the app (today the sandbox is the only guardrail).
+- [ ] Live-verify the PM routing a channel task to a Codex agent, and `git push` failing cleanly with network off.
 
 ## Deferred minors from reviews
 

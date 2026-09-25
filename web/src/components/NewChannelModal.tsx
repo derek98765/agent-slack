@@ -71,7 +71,8 @@ export default function NewChannelModal() {
         <label className="block text-[13px] font-black">Orchestrator
           <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
             <option value="">None (only @mentioned agents reply)</option>
-            {agents.filter((a) => picked.has(a.id)).map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
+            {/* Orchestrators run on Claude: Codex agents can be members, not the router. */}
+            {agents.filter((a) => picked.has(a.id) && a.engine !== 'codex').map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
           </select>
           <span className="block text-[12px] font-normal mt-1" style={{ color: 'var(--ink-muted)' }}>
             Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
