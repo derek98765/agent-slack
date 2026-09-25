@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import ActivityPage from './components/ActivityPage.tsx';
 import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
-import DetailsPanel from './components/DetailsPanel.tsx';
+import DetailsModal from './components/DetailsModal.tsx';
 import ImportAgentsModal from './components/ImportAgentsModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentModal from './components/NewAgentModal.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
+import WorkspaceBar from './components/WorkspaceBar.tsx';
 import ProfileModal from './components/ProfileModal.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TaskPage from './components/TaskPage.tsx';
@@ -30,14 +31,14 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
   const chat = view === 'chat';
-  const columns = chat ? (detailsOpen ? '56px 260px minmax(0,1fr) 340px' : '56px 260px minmax(0,1fr)') : '56px minmax(0,1fr)';
+  const columns = chat ? '60px 56px 260px minmax(0,1fr)' : '60px 56px minmax(0,1fr)';
   return (
     <div className="h-screen grid overflow-hidden" style={{ gridTemplateRows: '40px 1fr', gridTemplateColumns: columns }}>
       <TopBar />
+      <WorkspaceBar />
       <Rail />
       {chat && <Sidebar />}
       {chat && <MessagePane />}
-      {chat && detailsOpen && <DetailsPanel />}
       {view === 'task' && <TaskPage />}
       {view === 'activity' && <ActivityPage />}
       {panel?.kind === 'new' && <NewAgentModal />}
@@ -46,6 +47,7 @@ export default function App() {
       {panel?.kind === 'addWorkspace' && <AddWorkspaceModal />}
       {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal />}
       {panel?.kind === 'profile' && <ProfileModal />}
+      {detailsOpen && <DetailsModal />}
     </div>
   );
 }

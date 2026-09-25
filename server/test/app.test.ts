@@ -73,6 +73,26 @@ describe('REST', () => {
     expect(list).toHaveLength(2);
   });
 
+  it('saves pasted images, references them in the text the agent gets, and serves them back', async () => {
+    const prompts: RunTurnInput[] = [];
+    const { app, conv, db, dataDir } = setup(async (i) => { prompts.push(i); return { text: 'ok', blocks: [], sessionId: 's', costUsd: 0, error: null }; });
+    const png = `data:image/png;base64,${Buffer.from('fake-png').toString('base64')}`;
+    const res = await app.request(`/api/conversations/${conv.id}/messages`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '', images: [png] }),
+    });
+    expect(res.status).toBe(201);
+    await flush();
+    const text = db.listMessages(conv.id)[0].text;
+    const m = /^\[Attached image: (.+\/uploads\/([0-9a-f-]+\.png))\]$/.exec(text);
+    expect(m?.[1].startsWith(dataDir)).toBe(true);
+    expect(prompts[0].prompt).toContain(m![1]);
+    expect(prompts[0].uploadsDir).toBe(join(dataDir, 'uploads'));
+    const img = await app.request(`/api/uploads/${m![2]}`);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(Buffer.from(await img.arrayBuffer()).toString()).toBe('fake-png');
+    expect((await app.request('/api/uploads/..%2Fapp.db')).status).toBe(404);
+  });
+
   it('rejects blank messages with 400', async () => {
     const { app, conv, db } = setup();
     const res = await app.request(`/api/conversations/${conv.id}/messages`, {

@@ -1,20 +1,24 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+/** The only file names an uploaded image may have (a random id and an image extension). */
+export const UPLOAD_FILE = /^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/;
 /** The only file names an avatar image may have, so a hand-edited value can never point outside its folder. */
 export const AVATAR_FILE = /^avatar\.(png|jpg|webp|gif)$/;
 
-/** Decodes a `data:image/...;base64,` URL (PNG, JPEG, WebP or GIF, up to 2 MB). */
-export function decodeImage(dataUrl: unknown): { error: string } | { bytes: Buffer; ext: string } {
+/** Decodes a `data:image/...;base64,` URL (PNG, JPEG, WebP or GIF, up to 2 MB, or `maxBytes`). */
+export function decodeImage(dataUrl: unknown, maxBytes = MAX_IMAGE_BYTES): { error: string } | { bytes: Buffer; ext: string } {
   const m = typeof dataUrl === 'string' ? /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl) : null;
   if (!m) return { error: 'dataUrl must be a base64 data: URL of an image' };
   const ext = IMAGE_TYPES[m[1]];
   if (!ext) return { error: 'the image must be PNG, JPEG, WebP or GIF' };
   const bytes = Buffer.from(m[2], 'base64');
   if (!bytes.length) return { error: 'the image is empty' };
-  if (bytes.length > MAX_IMAGE_BYTES) return { error: 'the image must be at most 2 MB' };
+  if (bytes.length > maxBytes) return { error: `the image must be at most ${maxBytes / 1024 / 1024} MB` };
   return { bytes, ext };
 }
 
@@ -38,6 +42,25 @@ export function readAvatarFile(dir: string, name: string): { bytes: Buffer; type
   if (!AVATAR_FILE.test(name)) return null;
   try {
     const ext = name.slice('avatar.'.length);
+    const type = Object.entries(IMAGE_TYPES).find(([, e]) => e === ext)?.[0] ?? 'application/octet-stream';
+    return { bytes: readFileSync(join(dir, name)), type };
+  } catch { return null; }
+}
+
+/** Saves an image pasted into a message (up to 10 MB) under `dir` and returns its absolute path. */
+export function saveUpload(dir: string, dataUrl: unknown): { error: string } | { path: string } {
+  const img = decodeImage(dataUrl, MAX_UPLOAD_BYTES);
+  if ('error' in img) return img;
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `${randomUUID()}.${img.ext}`);
+  writeFileSync(path, img.bytes);
+  return { path };
+}
+
+export function readUpload(dir: string, name: string): { bytes: Buffer; type: string } | null {
+  if (!UPLOAD_FILE.test(name)) return null;
+  try {
+    const ext = name.slice(name.lastIndexOf('.') + 1);
     const type = Object.entries(IMAGE_TYPES).find(([, e]) => e === ext)?.[0] ?? 'application/octet-stream';
     return { bytes: readFileSync(join(dir, name)), type };
   } catch { return null; }

@@ -256,3 +256,22 @@ export type ServerEvent =
   | { type: 'activity.read'; ids: string[] }
   | { type: 'activity.deleted'; ids: string[] }
   | { type: 'conversation.read'; conversationId: string; lastReadSeq: number };
+
+/** Images the user pastes are saved under data/uploads and referenced in the message text by one line each, so every
+ *  agent (direct or catching up in a group) sees the path and can open it with Read. The UI shows them as thumbnails. */
+export const ATTACHMENT_LINE = /^\[Attached image: (\/[^\]\n]+)\]$/;
+
+export function attachmentLine(path: string): string {
+  return `[Attached image: ${path}]`;
+}
+
+/** Splits a message's text into the words and the attached image paths. */
+export function splitAttachments(text: string): { text: string; images: string[] } {
+  const images: string[] = [];
+  const kept = text.split('\n').filter((l) => {
+    const m = ATTACHMENT_LINE.exec(l.trim());
+    if (m) images.push(m[1]);
+    return !m;
+  });
+  return { text: kept.join('\n').trim(), images };
+}

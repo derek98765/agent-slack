@@ -47,6 +47,7 @@ export const api = {
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
   selectWorkspace: (id: string | null) => post('/api/settings', 'PUT', { selectedWorkspaceId: id }).then((r) => json<{ selectedWorkspaceId: string | null }>(r)),
+  pickFolder: (prompt?: string) => post('/api/fs/pick', 'POST', { prompt }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
   dirs: (path?: string) => fetch(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`).then((r) => json<DirListing>(r)),
   uploadAgentAvatar: (id: string, dataUrl: string) => post(`/api/agents/${id}/avatar`, 'PUT', { dataUrl }).then((r) => json<Agent>(r)),
   updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
@@ -67,5 +68,5 @@ export const api = {
   markActivityRead: (ids?: string[]) => post('/api/activity/read', 'POST', ids ? { ids } : {}).then((r) => json<{ ids: string[] }>(r)),
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
-  send: (id: string, text: string) => post(`/api/conversations/${id}/messages`, 'POST', { text }).then((r) => json<{ message: Message }>(r)),
+  send: (id: string, text: string, images: string[] = []) => post(`/api/conversations/${id}/messages`, 'POST', { text, images }).then((r) => json<{ message: Message }>(r)),
 };

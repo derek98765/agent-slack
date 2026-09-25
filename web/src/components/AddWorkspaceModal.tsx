@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { DirListing } from '../api.ts';
 import { useStore } from '../store.ts';
-import FolderBrowser, { GitNote } from './FolderBrowser.tsx';
+import FolderPicker from './FolderPicker.tsx';
 
 const basename = (p: string) => p.replace(/\/+$/, '').split('/').pop() ?? '';
 
@@ -32,8 +32,7 @@ export default function AddWorkspaceModal() {
           <h2 className="font-black text-[22px]">Add workspace</h2>
           <p className="text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
         </div>
-        <FolderBrowser value="" onChange={onFolder} />
-        <div className="text-[13px]"><GitNote info={info} /></div>
+        <FolderPicker value={path} info={info} onChange={onFolder} prompt="Choose the workspace folder" />
         <label className="block text-[13px] font-black">Name
           <input className="field mt-1" value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} placeholder={basename(path) || 'Workspace name'} aria-label="Workspace name" />
         </label>

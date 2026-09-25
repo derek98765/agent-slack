@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
-/** The dropdown at the top of the channel sidebar: current workspace (avatar + name), the others, add, settings. */
+/** The dropdown at the top of the channel sidebar: the current workspace's name, the others, add, settings. Logos live
+ *  in the far-left WorkspaceBar. */
 export default function WorkspaceSwitcher() {
   const { workspaces, selectedWorkspaceId, selectWorkspace, openPanel } = useStore();
   const [open, setOpen] = useState(false);
@@ -26,7 +27,6 @@ export default function WorkspaceSwitcher() {
   return (
     <div ref={root} className="relative min-w-0">
       <button className="flex items-center gap-2 min-w-0 text-white font-black text-[17px]" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={current?.path ?? 'No workspace'}>
-        {current ? <WorkspaceAvatar ws={current} /> : <span className="w-[22px] h-[22px] rounded bg-white/30 shrink-0" aria-hidden />}
         <span className="truncate">{current?.name ?? 'No workspace'}</span>
         <span className="text-xs">▾</span>
       </button>

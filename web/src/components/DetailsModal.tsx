@@ -1,0 +1,124 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api.ts';
+import { useSaveGroup } from '../saveGroup.tsx';
+import { useStore } from '../store.ts';
+import AgentForm from './AgentForm.tsx';
+import FolderField from './FolderField.tsx';
+import LimitsForm from './LimitsForm.tsx';
+import MemoryEditor from './MemoryEditor.tsx';
+import { AgentAvatar } from './Avatar.tsx';
+
+/** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
+ *  members and limits. Every section's edits are saved together by the one "Save changes" button. */
+export default function DetailsModal() {
+  const { details, closeDetails, openDetails, conversations, refresh, clearHistory, deleteChannel, select, activeId } = useStore();
+  const conv = conversations.find((c) => c.id === details.conversationId);
+  const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
+  const { Provider, dirty, saveAll } = useSaveGroup();
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const close = () => { if (dirty && !confirm('Discard your unsaved changes?')) return; closeDetails(); };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
+  const save = async () => {
+    setSaving(true); setError(null);
+    const problem = await saveAll();
+    setSaving(false);
+    if (problem === null) closeDetails();
+    else if (problem) setError(problem);
+  };
+  const clear = async () => {
+    if (!conv) return;
+    const who = conv.kind === 'group' ? `#${conv.title}` : conv.title;
+    if (!confirm(`Clear all messages with ${who}? The agent starts a fresh session next time. MEMORY.md is kept.`)) return;
+    if (activeId !== conv.id) await select(conv.id);
+    await clearHistory();
+  };
+  const removeChannel = async () => {
+    if (!conv) return;
+    const ask = conv.kind === 'group' ? `Delete #${conv.title} and its history? The agents themselves are kept.` : `Delete this conversation and its history? Its agent's AGENT.md is already gone.`;
+    if (!confirm(ask)) return;
+    try { await deleteChannel(conv.id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+  };
+  const remove = async () => {
+    if (!agent || !confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
+    try { await api.deleteAgent(agent.id); closeDetails(); await refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+  };
+
+  if (!conv) return null;
+  const title = conv.kind === 'group' ? `#${conv.title}` : agent ? agent.name : conv.title;
+
+  return (
+    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30" onMouseDown={close}>
+      <div className="bg-white rounded-xl shadow-2xl w-[620px] h-[min(90vh,820px)] flex flex-col overflow-hidden" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${title} settings`}>
+        <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
+          {agent && <AgentAvatar agent={agent} size={36} />}
+          <h2 className="font-black text-[22px] truncate flex-1">{agent ? `Edit ${agent.name}` : `${title} settings`}</h2>
+          <button onClick={close} className="icon-btn" title="Close" aria-label="Close">✕</button>
+        </div>
+        {agent && (
+          <div className="px-5 flex shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
+            <button className={`tab ${details.tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
+            <button className={`tab ${details.tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory</button>
+          </div>
+        )}
+        <Provider>
+          <div className="flex-1 overflow-y-auto min-h-0" style={agent ? undefined : { borderTop: '1px solid var(--line)' }}>
+            {/* Both tabs stay mounted so switching tabs never drops unsaved edits. */}
+            <div hidden={details.tab !== 'about' && !!agent}>
+              {agent ? (
+                <div className="p-5"><AgentForm key={agent.id} agent={agent} /></div>
+              ) : conv.kind === 'direct' ? (
+                <div className="p-5 text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+                  This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
+                </div>
+              ) : (
+                <div className="p-5">
+                  <div className="text-[13px] font-black mb-2">Members · {conv.members.length}</div>
+                  <ul className="space-y-2">
+                    {conv.members.map((m) => (
+                      <li key={m.id} className="flex items-center gap-2">
+                        <AgentAvatar agent={m} size={28} />
+                        <div className="min-w-0">
+                          <div className="font-black text-[14px] leading-tight">{m.name}{m.id === conv.orchestratorId && <span className="ml-2 text-[11px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}</div>
+                          <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {agent && <FolderField key={`folder-${conv.id}`} conv={conv} />}
+              <LimitsForm key={conv.id} conv={conv} />
+              <button className="details-row" onClick={() => void clear()}>
+                <span>Clear history</span><span>›</span>
+              </button>
+              {agent && agent.id !== 'pm' && (
+                <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>
+                  <span>Delete agent</span><span>›</span>
+                </button>
+              )}
+              {(conv.kind === 'group' || conv.members.length === 0) && (
+                <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void removeChannel()}>
+                  <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><span>›</span>
+                </button>
+              )}
+            </div>
+            {agent && (
+              <div className="p-5" hidden={details.tab !== 'memory'}><MemoryEditor key={agent.id} agentId={agent.id} /></div>
+            )}
+          </div>
+        </Provider>
+        <div className="flex items-center gap-2 px-5 py-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>
+          <span className="text-[13px] mr-auto min-w-0" role="alert" style={{ color: '#E01E5A' }}>{error}</span>
+          <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

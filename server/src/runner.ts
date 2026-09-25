@@ -19,6 +19,8 @@ export interface RunTurnInput {
   /** The user's display name: agents are told it and asked to address them as @Name. */
   userName: string;
   memoryDir: string;
+  /** Where pasted images are saved; the agent may read them. */
+  uploadsDir?: string;
   signal?: AbortSignal;
   /** The permission policy for this turn. Omitted = allow everything (tests, smoke). */
   canUseTool?: CanUseTool;
@@ -50,7 +52,7 @@ export function buildOptions(input: RunTurnInput): Options {
   input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   const options: Options = {
     cwd: input.cwd,
-    additionalDirectories: [input.memoryDir],
+    additionalDirectories: input.uploadsDir ? [input.memoryDir, input.uploadsDir] : [input.memoryDir],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName) },
     includePartialMessages: true,
     permissionMode: 'default',

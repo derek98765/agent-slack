@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ConversationWithMembers } from 'shared';
+import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { avatarText } from './Avatar.tsx';
@@ -20,26 +21,39 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const branchChanged = conv.kind === 'group' && (branch.trim() || null) !== conv.branch;
+  const dirty = turns !== String(conv.maxAgentTurns) || cost !== (conv.maxCostUsd?.toString() ?? '')
+    || orchestrator !== (conv.orchestratorId ?? '') || branchChanged;
+
+  /** An error to show, '' if the user backed out of the branch change, or null to go ahead. */
+  const check = (): string | null => {
+    const budget = parseBudget(cost);
+    if ('error' in budget) return budget.error.replace('Max budget', 'Max cost');
+    const n = Number(turns.trim());
+    if (conv.kind === 'group' && (!Number.isInteger(n) || n < 0 || n > 100)) return 'Max agent-to-agent turns must be a whole number from 0 to 100';
+    if (branchChanged && !confirm('Changing the branch moves the agents to another worktree and starts fresh Claude sessions (they re-read the channel history). Continue?')) return '';
+    return null;
+  };
+  const persist = async () => {
+    const budget = parseBudget(cost) as { value: number | null };
+    await updateLimits(conv.id, conv.kind === 'group'
+      ? { maxAgentTurns: Number(turns.trim()), maxCostUsd: budget.value, orchestratorId: orchestrator || null, ...(branchChanged ? { branch: branch.trim() || null } : {}) }
+      : { maxCostUsd: budget.value });
+  };
+  const grouped = useSaver(`limits-${conv.id}`, { dirty, check, save: persist });
+
   const save = async () => {
     setError(null); setStatus('');
-    const budget = parseBudget(cost);
-    if ('error' in budget) { setError(budget.error.replace('Max budget', 'Max cost')); return; }
-    const n = Number(turns.trim());
-    if (conv.kind === 'group' && (!Number.isInteger(n) || n < 0 || n > 100)) { setError('Max agent-to-agent turns must be a whole number from 0 to 100'); return; }
-    const branchChanged = conv.kind === 'group' && (branch.trim() || null) !== conv.branch;
-    if (branchChanged && !confirm('Changing the branch moves the agents to another worktree and starts fresh Claude sessions (they re-read the channel history). Continue?')) return;
+    const problem = check();
+    if (problem !== null) { if (problem) setError(problem); return; }
     setSaving(true);
-    try {
-      await updateLimits(conv.id, conv.kind === 'group'
-        ? { maxAgentTurns: n, maxCostUsd: budget.value, orchestratorId: orchestrator || null, ...(branchChanged ? { branch: branch.trim() || null } : {}) }
-        : { maxCostUsd: budget.value });
-      setStatus('Saved');
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { await persist(); setStatus('Saved'); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
 
   return (
-    <div className="p-4 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
+    <div className="p-5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
       <div className="text-[13px] font-black">{conv.kind === 'group' ? 'Branch, orchestrator and limits' : 'Limits'}</div>
       {conv.kind === 'group' && ws && (
         <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>
@@ -66,10 +80,12 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
         <input className="field" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" /></label>
       <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>Spent so far: ${spent.toFixed(3)}</div>
       {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
-      <div className="flex gap-2 justify-end items-center">
-        <span className="text-xs mr-auto" style={{ color: 'var(--ink-muted)' }}>{status}</span>
-        <button onClick={() => void save()} disabled={saving} className="btn primary">Save</button>
-      </div>
+      {!grouped && (
+        <div className="flex gap-2 justify-end items-center">
+          <span className="text-xs mr-auto" style={{ color: 'var(--ink-muted)' }}>{status}</span>
+          <button onClick={() => void save()} disabled={saving} className="btn primary">Save</button>
+        </div>
+      )}
     </div>
   );
 }

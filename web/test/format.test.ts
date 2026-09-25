@@ -65,7 +65,7 @@ describe('messageParts', () => {
       { type: 'tool_result' as const, toolUseId: 'u1', content: 'ok', isError: false },
     ];
     const parts = messageParts(blocks, 'Three.\n\nFour is still com');
-    expect(parts.map((p) => (p.kind === 'text' ? p.text : `tool:${p.use.name}:${p.result?.content}`))).toEqual(['One.', 'Two.', 'tool:Read:ok']);
+    expect(parts.map((p) => (p.kind === 'text' ? p.text : p.calls.map((c) => `tool:${c.use.name}:${c.result?.content}`).join()))).toEqual(['One.', 'Two.', 'tool:Read:ok']);
     expect(messageParts(blocks, 'Three.\n\nFour\n').at(-1)).toMatchObject({ kind: 'text', text: 'Three.' });
     expect(new Set(messageParts(blocks, 'Three.\n\nFour\n').map((p) => p.key)).size).toBe(4);
   });
@@ -80,5 +80,27 @@ describe('livePhase', () => {
     const use = { type: 'tool_use', id: 'u1', name: 'Bash', input: {} };
     expect(livePhase(turn([use]))).toEqual({ phase: 'thinking', tool: 'Bash' });
     expect(livePhase(turn([use, { type: 'tool_result', toolUseId: 'u1', content: '', isError: false }]))).toEqual({ phase: 'thinking', tool: null });
+  });
+});
+
+describe('tool call grouping', () => {
+  it('merges back-to-back tool calls into one collapsed part and summarizes them', async () => {
+    const { messageParts, summarizeCalls } = await import('../src/format.ts');
+    const use = (id: string, name: string) => ({ type: 'tool_use' as const, id, name, input: {} });
+    const parts = messageParts([use('a', 'Bash'), use('b', 'Bash'), use('c', 'Read'), { type: 'text', text: 'Found it.' }, use('d', 'Edit'), use('e', 'MultiEdit')]);
+    expect(parts.map((p) => p.kind)).toEqual(['tools', 'text', 'tools']);
+    const [first, , last] = parts as Extract<(typeof parts)[number], { kind: 'tools' }>[];
+    expect(summarizeCalls(first.calls)).toBe('Ran 2 commands, read 1 file');
+    expect(summarizeCalls(last.calls)).toBe('Edited 2 files');
+    expect(summarizeCalls([{ use: use('f', 'TodoWrite') }])).toBe('Used TodoWrite 1 time');
+  });
+});
+
+describe('splitAttachments', () => {
+  it('pulls attached-image lines out of the text', async () => {
+    const { splitAttachments, attachmentLine } = await import('shared');
+    expect(splitAttachments(`Look at this\n\n${attachmentLine('/d/uploads/a.png')}\n\n${attachmentLine('/d/uploads/b.jpg')}`))
+      .toEqual({ text: 'Look at this', images: ['/d/uploads/a.png', '/d/uploads/b.jpg'] });
+    expect(splitAttachments('no images')).toEqual({ text: 'no images', images: [] });
   });
 });

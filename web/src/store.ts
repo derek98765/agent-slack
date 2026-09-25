@@ -27,15 +27,17 @@ interface State {
   error: string | null;
   load: () => Promise<void>;
   select: (id: string) => Promise<void>;
-  send: (text: string) => Promise<void>;
+  /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
+  send: (text: string, images?: string[]) => Promise<boolean>;
   handle: (e: ServerEvent) => void;
   resetLive: () => void;
   panel: Panel;
   openPanel: (p: Panel) => void;
   closePanel: () => void;
   refresh: () => Promise<void>;
-  details: { open: boolean; tab: 'about' | 'memory' };
-  openDetails: (tab?: 'about' | 'memory') => void;
+  /** The settings modal for one conversation (its agent, for a DM). Defaults to the open conversation. */
+  details: { open: boolean; tab: 'about' | 'memory'; conversationId: string | null };
+  openDetails: (tab?: 'about' | 'memory', conversationId?: string) => void;
   closeDetails: () => void;
   searchQuery: string;
   searchHits: SearchHit[];
@@ -51,8 +53,6 @@ interface State {
   /** The tab became visible again, or the view came back to chat: the active conversation counts as read. */
   onVisible: () => void;
   clearHistory: () => Promise<void>;
-  memoryDirty: boolean;
-  setMemoryDirty: (dirty: boolean) => void;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
   createChannel: (title: string, memberIds: string[], orchestratorId: string | null, branch: string | null) => Promise<void>;
@@ -174,14 +174,16 @@ export const useStore = create<State>((set, get) => ({
   view: 'chat',
   setView: (view) => { set({ view }); if (view === 'chat') get().onVisible(); },
 
-  send: async (text) => {
+  send: async (text, images = []) => {
     const id = get().activeId;
-    if (!id) return;
+    if (!id) return false;
     try {
-      await api.send(id, text);
+      await api.send(id, text, images);
       set({ error: null, hint: unansweredHint(get().conversations.find((c) => c.id === id), text) });
+      return true;
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e) });
+      return false;
     }
   },
   hint: null,
@@ -251,8 +253,8 @@ export const useStore = create<State>((set, get) => ({
   // After a reconnect, any turn we were watching may have finished or died while we were away.
   resetLive: () => set({ liveTurns: {} }),
 
-  details: { open: false, tab: 'about' },
-  openDetails: (tab = 'about') => set({ details: { open: true, tab } }),
+  details: { open: false, tab: 'about', conversationId: null },
+  openDetails: (tab = 'about', conversationId) => set({ details: { open: true, tab, conversationId: conversationId ?? get().activeId } }),
   closeDetails: () => set((s) => ({ details: { ...s.details, open: false } })),
 
   searchQuery: '',
@@ -272,12 +274,8 @@ export const useStore = create<State>((set, get) => ({
     }, 200);
   },
 
-  memoryDirty: false,
-  setMemoryDirty: (memoryDirty) => set({ memoryDirty }),
   trySelect: async (id) => {
     if (id === get().activeId) return true;
-    if (get().memoryDirty && !confirm('You have unsaved memory edits. Discard them?')) return false;
-    set({ memoryDirty: false });
     await get().select(id);
     return true;
   },

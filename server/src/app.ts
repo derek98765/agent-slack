@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
+import { attachmentLine, REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import type { Db } from './db.ts';
-import { listDirs } from './fs.ts';
+import { listDirs, pickFolder } from './fs.ts';
 import { readMemory, writeMemory } from './memory.ts';
 import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
@@ -15,7 +15,7 @@ import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
-import { decodeImage, readAvatarFile, removeAvatarFiles, writeAvatarFile } from './images.ts';
+import { decodeImage, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
 import { isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 
 export interface AppDeps {
@@ -151,11 +151,12 @@ function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, importDir, profile }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
   const agentDir = (id: string) => join(db.agents.dir, id);
+  const uploadsDir = join(dataDir, 'uploads');
 
   // Local-only app: refuse cross-site requests from other origins and non-JSON bodies (CSRF guard).
   app.use('*', async (c, next) => {
@@ -348,16 +349,31 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
   app.post('/api/conversations/:id/messages', async (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
-    const text = typeof body.text === 'string' ? body.text.trim() : '';
-    if (!text) return c.json({ error: 'text is required' }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown };
+    const words = typeof body.text === 'string' ? body.text.trim() : '';
+    const images = Array.isArray(body.images) ? body.images : [];
+    if (!words && !images.length) return c.json({ error: 'text is required' }, 400);
+    if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);
     // Direct chats are one turn at a time; group posts queue and agents catch up in order.
     if (conv.kind === 'direct' && turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
+    const paths: string[] = [];
+    for (const img of images) {
+      const saved = saveUpload(uploadsDir, img);
+      if ('error' in saved) return c.json({ error: saved.error }, 400);
+      paths.push(saved.path);
+    }
+    const text = [words, ...paths.map(attachmentLine)].filter(Boolean).join('\n\n');
 
     const message = db.insertMessage({ conversationId: conv.id, sender: 'user', text });
     bus.emit({ type: 'message.created', message });
     orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
+  });
+
+  app.get('/api/uploads/:file', (c) => {
+    const img = readUpload(uploadsDir, c.req.param('file'));
+    if (!img) return c.json({ error: 'not found' }, 404);
+    return c.body(new Uint8Array(img.bytes), 200, { 'content-type': img.type, 'cache-control': 'private, max-age=31536000, immutable' });
   });
 
   app.post('/api/conversations/:id/stop', (c) => {
@@ -557,6 +573,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals, importDir, 
 
   // ---- folder browser (local app: the user's own disk)
   app.get('/api/fs/dirs', (c) => c.json(listDirs(c.req.query('path') || undefined)));
+  app.post('/api/fs/pick', async (c) => {
+    const b = await c.req.json<{ prompt?: string }>().catch(() => ({} as { prompt?: string }));
+    try {
+      const path = await pickFolder(typeof b.prompt === 'string' && b.prompt ? b.prompt : undefined);
+      return c.json({ path, info: path ? listDirs(path) : null });
+    } catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 501); }
+  });
 
   app.get('/api/search', (c) => {
     const titles = new Map(db.listConversations().map((cv) => [cv.id, cv.title]));

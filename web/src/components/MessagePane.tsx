@@ -14,7 +14,7 @@ function shorten(p: string): string {
 }
 
 export default function MessagePane() {
-  const { activeId, conversations, messages, liveTurns, openDetails, details, approvals, stopAll } = useStore();
+  const { activeId, conversations, messages, liveTurns, openDetails, approvals, stopAll } = useStore();
   const highlightId = useStore((s) => s.highlightId);
   const target = useStore((s) => (activeId ? s.targets[activeId] : undefined));
   const workspaces = useStore((s) => s.workspaces);
@@ -23,7 +23,7 @@ export default function MessagePane() {
   const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
   const live = lives.length > 0;
   // Changes only when something visible changes: a bubble finished, a tool started or ended, or the state flipped.
-  const liveKey = lives.map((t) => { const p = livePhase(t); return `${t.turnId}:${messageParts(t.blocks, t.liveText).length}:${p.phase}:${p.tool}`; }).join('|');
+  const liveKey = lives.map((t) => { const p = livePhase(t); return `${t.turnId}:${t.blocks.length}:${messageParts(t.blocks, t.liveText).length}:${p.phase}:${p.tool}`; }).join('|');
   const pending = activeId ? approvals[activeId] ?? [] : [];
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -73,7 +73,7 @@ export default function MessagePane() {
             <button className="btn danger" onClick={() => void stopAll()} title="Abort the running turn, drop queued replies, and deny pending approvals">■ Stop</button>
           )}
           <span className="text-[13px] px-2 py-1 rounded border" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }}>👤 {conv.members.length}</span>
-          <button onClick={() => (details.open ? useStore.getState().closeDetails() : openDetails('about'))} title="Details" className="icon-btn text-base">ⓘ</button>
+          <button onClick={() => openDetails('about')} title="Details" className="icon-btn text-base">ⓘ</button>
         </div>
       </header>
 

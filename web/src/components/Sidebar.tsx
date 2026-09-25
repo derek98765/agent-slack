@@ -29,7 +29,7 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
 }
 
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, openDetails, selectedWorkspaceId, unread } = useStore();
   const items = useActivity((s) => s.items);
   const [showChannels, setShowChannels] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
@@ -62,11 +62,14 @@ export default function Sidebar() {
         </Section>
         <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
           {dms.map((c) => (
-            <button key={c.id} className={rowClass(c)} onClick={() => void trySelect(c.id)}>
-              <AgentAvatar agent={c.members[0]} size={20} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
-              <span className="truncate">{c.title}</span>
-              <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
-            </button>
+            <div key={c.id} className="sb-dm">
+              <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
+                <AgentAvatar agent={c.members[0]} size={20} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+                <span className="truncate">{c.title}</span>
+                <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
+              </button>
+              <button className="sb-edit" onClick={() => openDetails('about', c.id)} title={`Edit ${c.title}`} aria-label={`Edit ${c.title}`}>✎</button>
+            </div>
           ))}
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
             <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[13px] shrink-0">+</span>

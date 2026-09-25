@@ -123,6 +123,7 @@ export class TurnCoordinator {
         sessionId,
         userName: this.userName(),
         memoryDir,
+        uploadsDir: join(this.deps.dataDir, 'uploads'),
         signal: abort.signal,
         canUseTool,
         onEvent: (e) => {

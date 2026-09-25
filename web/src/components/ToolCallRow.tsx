@@ -1,30 +1,47 @@
 import { useState } from 'react';
-import type { MessageBlock } from 'shared';
+import { summarizeCalls, type ToolCall } from '../format.ts';
 
-type ToolUse = Extract<MessageBlock, { type: 'tool_use' }>;
-type ToolResult = Extract<MessageBlock, { type: 'tool_result' }>;
-
-function summarize(t: ToolUse): string {
-  const i = (t.input ?? {}) as Record<string, unknown>;
+function summarize({ use }: ToolCall): string {
+  const i = (use.input ?? {}) as Record<string, unknown>;
   const first = i.command ?? i.file_path ?? i.pattern ?? i.query ?? i.url ?? i.description ?? '';
-  return `${t.name}${first ? `  ${String(first).slice(0, 90)}` : ''}`;
+  return `${use.name}${first ? `  ${String(first).slice(0, 90)}` : ''}`;
 }
 
-export default function ToolCallRow({ use, result }: { use: ToolUse; result?: ToolResult }) {
+const status = (c: ToolCall) => (c.result ? (c.result.isError ? '❌' : '✓') : '…');
+
+/** One tool call: its name and main argument, expandable to the full input and output. */
+function ToolCallRow({ call }: { call: ToolCall }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="tool-row">
       <button onClick={() => setOpen(!open)}>
         <span style={{ color: 'var(--ink-muted)' }}>{open ? '▾' : '▸'}</span>
-        <span className="truncate">{summarize(use)}</span>
-        <span className="ml-auto text-xs">{result ? (result.isError ? '❌' : '✓') : '…'}</span>
+        <span className="truncate">{summarize(call)}</span>
+        <span className="ml-auto text-xs">{status(call)}</span>
       </button>
       {open && (
         <div className="px-2.5 pb-2.5 space-y-2">
-          <pre>{JSON.stringify(use.input, null, 2)}</pre>
-          {result && <pre>{result.content}</pre>}
+          <pre>{JSON.stringify(call.use.input, null, 2)}</pre>
+          {call.result && <pre>{call.result.content}</pre>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A run of back-to-back tool calls, collapsed to one line ("Ran 3 commands, read 2 files"); expand to see each call. */
+export default function ToolCallGroup({ calls }: { calls: ToolCall[] }) {
+  const [open, setOpen] = useState(false);
+  const running = calls.some((c) => !c.result);
+  const failed = calls.filter((c) => c.result?.isError).length;
+  return (
+    <div className="tool-group">
+      <button className="tool-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span>{open ? '▾' : '▸'}</span>
+        <span className="truncate">{summarizeCalls(calls)}{running ? '…' : ''}</span>
+        {failed > 0 && <span className="text-xs" style={{ color: '#E01E5A' }}>{failed} failed</span>}
+      </button>
+      {open && <div className="pl-4">{calls.map((c) => <ToolCallRow key={c.use.id} call={c} />)}</div>}
     </div>
   );
 }

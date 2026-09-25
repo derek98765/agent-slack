@@ -11,6 +11,7 @@ export default function Composer({ name, members, isGroup }: Props) {
   const [caret, setCaret] = useState(0);
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null); // the query the user escaped from
+  const [images, setImages] = useState<string[]>([]); // pasted images as data: URLs
   const ta = useRef<HTMLTextAreaElement>(null);
   const { send, activeId, liveTurns, error, hint } = useStore();
   const live = activeId ? liveTurnsFor(liveTurns, activeId).length > 0 : false;
@@ -33,9 +34,22 @@ export default function Composer({ name, members, isGroup }: Props) {
 
   const submit = async () => {
     const t = text.trim();
-    if (!t || busy) return;
-    setText('');
-    await send(t);
+    if ((!t && !images.length) || busy) return;
+    const imgs = images;
+    setText(''); setImages([]);
+    if (!(await send(t, imgs))) { setText(t); setImages(imgs); }
+  };
+
+  /** Cmd+V with an image on the clipboard (a screenshot, a copied image) attaches it; plain text pastes as usual. */
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = [...e.clipboardData.items].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => !!f);
+    if (!files.length) return;
+    e.preventDefault();
+    for (const f of files) {
+      const r = new FileReader();
+      r.onload = () => { if (typeof r.result === 'string') setImages((prev) => [...prev, r.result as string]); };
+      r.readAsDataURL(f);
+    }
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -72,12 +86,23 @@ export default function Composer({ name, members, isGroup }: Props) {
           value={text}
           onChange={onChange}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
           onKeyUp={syncCaret}
           onClick={syncCaret}
           onSelect={syncCaret}
           placeholder={placeholder}
           aria-label="Message"
         />
+        {images.length > 0 && (
+          <div className="flex flex-wrap gap-2 px-3 pb-2">
+            {images.map((src, i) => (
+              <div key={i} className="composer-thumb">
+                <img src={src} alt={`Pasted image ${i + 1}`} />
+                <button type="button" aria-label={`Remove image ${i + 1}`} title="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="composer-bar">
           <button className="icon-btn font-black" title="Bold" aria-label="Bold" onClick={() => wrap('**')}>B</button>
           <button className="icon-btn italic font-serif" title="Italic" aria-label="Italic" onClick={() => wrap('_')}>I</button>
@@ -87,7 +112,7 @@ export default function Composer({ name, members, isGroup }: Props) {
           <span className="w-px h-5 mx-1" style={{ background: 'var(--line)' }} />
           <button className="icon-btn" title="Mention" aria-label="Mention an agent" onClick={() => wrap('@', '')}>@</button>
           <button className="icon-btn" title="Emoji" aria-label="Emoji" onClick={() => wrap('🙂', '')}>☺</button>
-          <button className="send-btn" aria-label="Send" onClick={() => void submit()} disabled={busy || !text.trim()}>➤</button>
+          <button className="send-btn" aria-label="Send" onClick={() => void submit()} disabled={busy || (!text.trim() && !images.length)}>➤</button>
         </div>
       </div>
     </div>

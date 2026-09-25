@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
+import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -44,6 +45,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
     askPatterns: (agent?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (agent?.disallowedTools ?? []).join('\n'), maxBudgetUsd: agent?.maxBudgetUsd?.toString() ?? '',
   });
+  const [saved, setSaved] = useState(f); // what's on disk, to tell whether there's anything to save
   const [upload, setUpload] = useState<string | null>(null); // a picked image, sent after the agent is saved
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
@@ -59,29 +61,46 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
   };
   const setTextAvatar = (avatar: string) => { setUpload(null); setF({ ...f, avatar }); };
 
+  /** An error to show, or null when the form can be saved. */
+  const validate = (): string | null => {
+    if (!f.name.trim()) return 'The agent needs a name.';
+    const budget = parseBudget(f.maxBudgetUsd);
+    if ('error' in budget) return budget.error;
+    if (f.language === CUSTOM && !f.languageCustom.trim()) return 'Type a language, or pick one from the list.';
+    if (f.tone === CUSTOM && !f.toneCustom.trim()) return 'Describe the tone, or pick one from the list.';
+    return null;
+  };
+  const body = (): AgentBody => ({
+    name: f.name, description: f.description, persona: f.persona, model: f.model || null,
+    ...(upload ? {} : { avatar: f.avatar }),
+    language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
+    askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
+  });
+  /** Edit mode: writes the agent (and a picked image), then refreshes. Throws on failure. */
+  const saveEdit = async (a: Agent) => {
+    const b = body();
+    const out = upload ? await api.uploadAgentAvatar(a.id, upload).then(() => api.updateAgent(a.id, b)) : await api.updateAgent(a.id, b);
+    const next = { ...f, avatar: out.avatar };
+    setF(next); setSaved(next); setUpload(null);
+    await refresh();
+  };
+  const grouped = useSaver(`agent-${agent?.id ?? 'new'}`, {
+    dirty: !!agent && (!!upload || JSON.stringify(f) !== JSON.stringify(saved)),
+    check: validate,
+    save: () => (agent ? saveEdit(agent) : Promise.resolve()),
+  });
+
   const submit = async () => {
     setError(null); setStatus('');
-    const budget = parseBudget(f.maxBudgetUsd);
-    if ('error' in budget) { setError(budget.error); return; }
-    if (f.language === CUSTOM && !f.languageCustom.trim()) { setError('Type a language, or pick one from the list.'); return; }
-    if (f.tone === CUSTOM && !f.toneCustom.trim()) { setError('Describe the tone, or pick one from the list.'); return; }
+    const problem = validate();
+    if (problem) { setError(problem); return; }
     setSaving(true);
-    const body: AgentBody = {
-      name: f.name, description: f.description, persona: f.persona, model: f.model || null,
-      ...(upload ? {} : { avatar: f.avatar }),
-      language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
-      askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: budget.value,
-    };
     try {
       if (agent) {
-        // Edit mode keeps the panel open so unsaved memory edits below are never discarded by this button.
-        const saved = upload ? await api.uploadAgentAvatar(agent.id, upload).then(() => api.updateAgent(agent.id, body)) : await api.updateAgent(agent.id, body);
-        setF((cur) => ({ ...cur, avatar: saved.avatar }));
-        setUpload(null);
-        await refresh();
+        await saveEdit(agent);
         setStatus('Saved');
       } else {
-        const { agent: created, conversation } = await api.createAgent(body);
+        const { agent: created, conversation } = await api.createAgent(body());
         // The agent exists either way; a failed upload is reported but doesn't undo the create.
         if (upload) await api.uploadAgentAvatar(created.id, upload).catch((e) => alert(`The agent was created, but its image could not be saved: ${e instanceof Error ? e.message : String(e)}`));
         await refresh();
@@ -173,14 +192,14 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
       <p className="hint break-all">
         {agent
           ? <>Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.</>
-          : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in Details).</>}
+          : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in the agent's settings).</>}
       </p>
       {error && <div className="text-[13px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
-      <div className="flex gap-2 justify-end items-center">
+      {!grouped && <div className="flex gap-2 justify-end items-center">
         <span className="text-[13px] mr-auto" style={{ color: 'var(--ink-muted)' }} role="status">{status}</span>
         {onCancel && <button onClick={onCancel} className="btn">Cancel</button>}
         <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>
-      </div>
+      </div>}
     </div>
   );
 }

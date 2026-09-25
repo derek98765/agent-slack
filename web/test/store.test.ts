@@ -31,7 +31,9 @@ describe('store events', () => {
 
   it('details panel opens on a tab and closes', () => {
     useStore.getState().openDetails('memory');
-    expect(useStore.getState().details).toEqual({ open: true, tab: 'memory' });
+    expect(useStore.getState().details).toEqual({ open: true, tab: 'memory', conversationId: useStore.getState().activeId });
+    useStore.getState().openDetails('about', 'c7');
+    expect(useStore.getState().details).toEqual({ open: true, tab: 'about', conversationId: 'c7' });
     useStore.getState().closeDetails();
     expect(useStore.getState().details.open).toBe(false);
   });
@@ -55,18 +57,6 @@ describe('store events', () => {
     useStore.getState().handle({ type: 'conversation.cleared', conversationId: 'c1' });
     expect(useStore.getState().messages.c1).toEqual([]);
     expect(useStore.getState().liveTurns.c1).toBeUndefined();
-  });
-
-  it('trySelect refuses to switch while memory edits are unsaved and the user declines', async () => {
-    useStore.setState({ activeId: 'c1', memoryDirty: true });
-    globalThis.confirm = () => false;
-    await useStore.getState().trySelect('c2');
-    expect(useStore.getState().activeId).toBe('c1');
-    globalThis.confirm = () => true;
-    globalThis.fetch = (async () => new Response('[]', { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
-    await useStore.getState().trySelect('c2');
-    expect(useStore.getState().activeId).toBe('c2');
-    expect(useStore.getState().memoryDirty).toBe(false);
   });
 });
 

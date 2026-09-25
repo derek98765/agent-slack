@@ -1,31 +1,37 @@
 import { useState } from 'react';
 import type { ConversationWithMembers } from 'shared';
 import type { DirListing } from '../api.ts';
+import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
-import FolderBrowser, { GitNote } from './FolderBrowser.tsx';
+import FolderPicker from './FolderPicker.tsx';
 
-/** Where a DM's agent works: the selected workspace (a chat/<agent> branch in it) or any folder as an override. */
+/** Where a DM's agent works: the selected workspace (a chat/<agent> branch in it) or any folder as an override.
+ *  A change is staged here and written by the surrounding "Save changes". */
 export default function FolderField({ conv }: { conv: ConversationWithMembers }) {
   const { updateLimits, targets, workspaces, selectedWorkspaceId } = useStore();
   const target = targets[conv.id];
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
-  const [picking, setPicking] = useState(false);
-  const [path, setPath] = useState('');
+  // undefined = unchanged; null = follow the workspace; a path = work directly in that folder.
+  const [pending, setPending] = useState<string | null | undefined>(undefined);
   const [info, setInfo] = useState<DirListing | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
-  const apply = async (cwdOverride: string | null) => {
-    setSaving(true); setError(null);
-    try { await updateLimits(conv.id, { cwdOverride }); setPicking(false); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setSaving(false); }
+  const persist = async () => { await updateLimits(conv.id, { cwdOverride: pending ?? null }); setPending(undefined); setInfo(null); };
+  const grouped = useSaver(`folder-${conv.id}`, { dirty: pending !== undefined && pending !== conv.cwdOverride, save: persist });
+  const apply = async () => {
+    setError(null);
+    try { await persist(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
+  const shown = pending === undefined ? conv.cwdOverride : pending;
   return (
-    <div className="p-4 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
+    <div className="p-5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
       <div className="text-[13px] font-black">Folder</div>
-      {conv.cwdOverride ? (
+      {pending !== undefined ? (
+        <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+          {pending ? <>After saving, works directly in the folder below.</> : <>After saving, follows the selected workspace{ws ? <> <b>{ws.name}</b></> : null}.</>}
+        </div>
+      ) : conv.cwdOverride ? (
         <div className="text-[13px]">
           Works directly in <code className="break-all">{conv.cwdOverride}</code>
           {target?.mode === 'override' && target.branch && <> (git, on <b>{target.branch}</b>)</>}.
@@ -41,25 +47,12 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
           {target?.warning && <div className="text-xs mt-1" style={{ color: '#E01E5A' }}>{target.warning}</div>}
         </div>
       )}
-      {picking && (
-        <div className="space-y-2">
-          <FolderBrowser value={conv.cwdOverride ?? ''} onChange={(p, i) => { setPath(p); setInfo(i); }} />
-          <div className="text-[12px]"><GitNote info={info} /></div>
-        </div>
-      )}
+      <FolderPicker value={shown ?? ''} info={pending ? info : null} onChange={(p, i) => { setPending(p); setInfo(i); }} prompt="Choose the folder this agent works in" placeholder="Follows the workspace" />
       {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
       <div className="flex gap-2 justify-end">
-        {picking ? (
-          <>
-            <button className="btn" onClick={() => setPicking(false)}>Cancel</button>
-            <button className="btn primary" disabled={saving || !path.startsWith('/')} onClick={() => void apply(path)}>Use this folder</button>
-          </>
-        ) : (
-          <>
-            {conv.cwdOverride && <button className="btn" disabled={saving} onClick={() => void apply(null)}>Follow the workspace</button>}
-            <button className="btn" onClick={() => { setPath(conv.cwdOverride ?? ''); setInfo(null); setPicking(true); }}>{conv.cwdOverride ? 'Change folder…' : 'Use another folder…'}</button>
-          </>
-        )}
+        {pending !== undefined && <button className="btn" onClick={() => { setPending(undefined); setInfo(null); }}>Undo</button>}
+        {shown && <button className="btn" onClick={() => { setPending(null); setInfo(null); }}>Follow the workspace</button>}
+        {!grouped && pending !== undefined && <button className="btn primary" onClick={() => void apply()}>Use this folder</button>}
       </div>
     </div>
   );

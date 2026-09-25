@@ -7,17 +7,24 @@ export interface GroupItem { id: string; kind: MessageKind; text: string; blocks
 type ToolUse = Extract<MessageBlock, { type: 'tool_use' }>;
 type ToolResult = Extract<MessageBlock, { type: 'tool_result' }>;
 
-/** One rendered row of a message: a paragraph bubble or a tool call. */
-export type Part = { kind: 'text'; key: string; text: string } | { kind: 'tool'; key: string; use: ToolUse; result?: ToolResult };
+export interface ToolCall { use: ToolUse; result?: ToolResult }
 
-/** A message's rows in order: each text block split into paragraph bubbles, tool calls in between. While a turn is
- *  live, `liveText` (the text still streaming) contributes only the bubbles that are already finished. */
+/** One rendered row of a message: a paragraph bubble, or a run of back-to-back tool calls (shown collapsed as one row). */
+export type Part = { kind: 'text'; key: string; text: string } | { kind: 'tools'; key: string; calls: ToolCall[] };
+
+/** A message's rows in order: each text block split into paragraph bubbles, consecutive tool calls grouped between
+ *  them. While a turn is live, `liveText` (the text still streaming) contributes only the bubbles that are finished. */
 export function messageParts(blocks: MessageBlock[], liveText?: string): Part[] {
   const results = new Map(blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => [b.toolUseId, b]));
   const parts: Part[] = [];
   blocks.forEach((b, i) => {
     if (b.type === 'text') splitParagraphs(b.text).forEach((text, j) => parts.push({ kind: 'text', key: `${i}.${j}`, text }));
-    else if (b.type === 'tool_use') parts.push({ kind: 'tool', key: `${i}`, use: b, result: results.get(b.id) });
+    else if (b.type === 'tool_use') {
+      const call = { use: b, result: results.get(b.id) };
+      const prev = parts.at(-1);
+      if (prev?.kind === 'tools') prev.calls.push(call);
+      else parts.push({ kind: 'tools', key: `${i}`, calls: [call] });
+    }
   });
   if (liveText) liveSegments(liveText).forEach((text, j) => parts.push({ kind: 'text', key: `live.${j}`, text }));
   return parts;
@@ -79,4 +86,23 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
     else groups.push({ key: `live:${live.turnId}`, sender: 'agent', agentId: live.agentId, items: [item] });
   }
   return groups;
+}
+
+const VERBS: Record<string, [string, string]> = {
+  Bash: ['Ran', 'command'], Read: ['Read', 'file'], Edit: ['Edited', 'file'], MultiEdit: ['Edited', 'file'], Write: ['Wrote', 'file'],
+  Grep: ['Searched', 'pattern'], Glob: ['Searched', 'pattern'], WebFetch: ['Fetched', 'page'], WebSearch: ['Searched the web', 'time'],
+};
+
+/** "Ran 3 commands, read 2 files" for a collapsed run of tool calls, in the order the tools were first used. */
+export function summarizeCalls(calls: ToolCall[]): string {
+  const counts = new Map<string, { verb: string; noun: string; n: number }>();
+  for (const c of calls) {
+    const [verb, noun] = VERBS[c.use.name] ?? [`Used ${c.use.name}`, 'time'];
+    const k = `${verb}|${noun}`;
+    counts.set(k, { verb, noun, n: (counts.get(k)?.n ?? 0) + 1 });
+  }
+  return [...counts.values()].map(({ verb, noun, n }, i) => {
+    const v = i === 0 ? verb : verb.charAt(0).toLowerCase() + verb.slice(1);
+    return `${v} ${n} ${noun}${n === 1 ? '' : 's'}`;
+  }).join(', ');
 }

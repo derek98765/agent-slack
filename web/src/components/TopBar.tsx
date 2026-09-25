@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../store.ts';
 import { formatTime } from '../format.ts';
-import { UserAvatar } from './Avatar.tsx';
 
 /** Bold the query inside a short snippet around its first occurrence. */
 function Snippet({ text, q }: { text: string; q: string }) {
@@ -16,7 +15,7 @@ function Snippet({ text, q }: { text: string; q: string }) {
 }
 
 export default function TopBar() {
-  const { searchQuery, setSearchQuery, searchHits, jumpTo, profile, openPanel } = useStore();
+  const { searchQuery, setSearchQuery, searchHits, jumpTo, profile } = useStore();
   const root = useRef<HTMLElement>(null);
   // Click anywhere outside the search area dismisses the results.
   useEffect(() => {
@@ -49,9 +48,6 @@ export default function TopBar() {
           ))}
         </div>
       )}
-      <button className="me-btn" onClick={() => openPanel({ kind: 'profile' })} title={`${profile.displayName} · Edit profile`} aria-label="Edit your profile">
-        <UserAvatar profile={profile} size={28} />
-      </button>
     </header>
   );
 }

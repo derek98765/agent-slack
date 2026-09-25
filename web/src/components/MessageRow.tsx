@@ -1,12 +1,12 @@
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import type { Agent } from 'shared';
+import { splitAttachments, type Agent } from 'shared';
 import { formatTime, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
-import ToolCallRow from './ToolCallRow.tsx';
+import ToolCallGroup from './ToolCallRow.tsx';
 
 /** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
 export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
@@ -31,7 +31,7 @@ function Markdown({ text, memberNames }: { text: string; memberNames: string[] }
 }
 
 function PartView({ part, memberNames, bubble }: { part: Part; memberNames: string[]; bubble: boolean }) {
-  if (part.kind === 'tool') return <ToolCallRow use={part.use} result={part.result} />;
+  if (part.kind === 'tools') return <ToolCallGroup calls={part.calls} />;
   return bubble ? <div className="bubble"><Markdown text={part.text} memberNames={memberNames} /></div> : <Markdown text={part.text} memberNames={memberNames} />;
 }
 
@@ -44,9 +44,12 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const mine = group.sender === 'user';
   const name = mine ? profile.displayName : agent?.name ?? 'Agent';
   const cost = item.costUsd != null ? <span className="msg-time">${item.costUsd.toFixed(3)}</span> : null;
-  const parts: Part[] = item.kind === 'routing' || mine
-    ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
-    : messageParts(item.blocks, item.liveText);
+  const attached = mine ? splitAttachments(item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n')) : null;
+  const parts: Part[] = attached
+    ? [{ kind: 'text', key: 'all', text: attached.text }]
+    : item.kind === 'routing'
+      ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
+      : messageParts(item.blocks, item.liveText);
   if (!parts.length) return null;
 
   return (
@@ -71,6 +74,14 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
                 : <PartView part={part} memberNames={memberNames} bubble={!mine} />}
+              {last && attached && attached.images.length > 0 && (
+                <div className="msg-images">
+                  {attached.images.map((p) => {
+                    const src = `/api/uploads/${p.split('/').pop()}`;
+                    return <a key={p} href={src} target="_blank" rel="noreferrer"><img src={src} alt="Attached image" /></a>;
+                  })}
+                </div>
+              )}
               {!head && last && cost}
             </div>
           </div>

@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
 import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, useStore, type View } from '../store.ts';
+import { UserAvatar } from './Avatar.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
   { view: 'chat', icon: '💬', label: 'Chat' },
@@ -7,7 +9,8 @@ const ITEMS: { view: View; icon: string; label: string }[] = [
   { view: 'activity', icon: '🔔', label: 'Activity' },
 ];
 
-/** The far-left rail, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread items. */
+/** The rail beside the workspace bar, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread
+ *  items. Your avatar sits at the bottom and opens profile and settings. */
 export default function Rail() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
@@ -21,7 +24,7 @@ export default function Rail() {
     activity: unreadItems(items).length,
   };
   return (
-    <nav className="flex flex-col items-center gap-1 pt-3" style={{ background: 'var(--rail-bg)' }} aria-label="Sections">
+    <nav className="flex flex-col items-center gap-1 pt-3 relative" style={{ background: 'var(--rail-bg)' }} aria-label="Sections">
       {ITEMS.map((it) => {
         const n = counts[it.view];
         return (
@@ -32,6 +35,46 @@ export default function Rail() {
           </button>
         );
       })}
+      <MeMenu />
     </nav>
+  );
+}
+
+/** Your avatar at the bottom of the rail; opens a menu with your profile and the workspace settings. */
+function MeMenu() {
+  const profile = useStore((s) => s.profile);
+  const openPanel = useStore((s) => s.openPanel);
+  const hasWorkspace = useStore((s) => s.workspaces.some((w) => w.id === s.selectedWorkspaceId));
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  const go = (panel: 'profile' | 'workspaceSettings') => { setOpen(false); openPanel({ kind: panel }); };
+
+  return (
+    <div ref={root} className="mt-auto">
+      <button className="rail-me" onClick={() => setOpen(!open)} title={profile.displayName} aria-label="Profile and settings" aria-haspopup="menu" aria-expanded={open}>
+        <UserAvatar profile={profile} size={32} />
+      </button>
+      {open && (
+        <div className="me-menu" role="menu">
+          <div className="flex items-center gap-2.5 px-2 py-1.5">
+            <UserAvatar profile={profile} size={36} />
+            <span className="font-black text-[15px] truncate">{profile.displayName}</span>
+          </div>
+          <div className="my-1" style={{ borderTop: '1px solid var(--line)' }} />
+          <button role="menuitem" className="ws-menu-item text-[14px]" onClick={() => go('profile')}>Profile</button>
+          {hasWorkspace && <button role="menuitem" className="ws-menu-item text-[14px]" onClick={() => go('workspaceSettings')}>Workspace settings</button>}
+        </div>
+      )}
+    </div>
   );
 }

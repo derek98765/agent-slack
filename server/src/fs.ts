@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, resolve } from 'node:path';
@@ -28,4 +29,22 @@ export function listDirs(path?: string): DirListing {
     return { name, path: full, isGit: existsSync(resolve(full, '.git')) };
   });
   return { path: p, parent, exists: true, isGit, branch: isGit ? currentBranch(p) : null, defaultBranch: isGit ? defaultBranch(p) : null, dirs };
+}
+
+/** Opens the macOS "Choose a folder" dialog and resolves with the picked folder, or null if the user cancels.
+ *  The server runs on the user's own Mac, so this is the native Finder picker, brought to the front. */
+export function pickFolder(prompt = 'Choose a folder'): Promise<string | null> {
+  if (process.platform !== 'darwin') return Promise.reject(new Error('the native folder picker only works on macOS'));
+  const script = [
+    'tell application "System Events" to activate',
+    `set f to choose folder with prompt ${JSON.stringify(prompt)} default location (path to home folder)`,
+    'POSIX path of f',
+  ];
+  return new Promise((ok, fail) => {
+    execFile('osascript', script.flatMap((l) => ['-e', l]), { encoding: 'utf8' }, (err, stdout, stderr) => {
+      if (!err) return ok(stdout.trim().replace(/(.)\/+$/, '$1'));
+      if (/-128/.test(stderr)) return ok(null); // "User canceled."
+      fail(new Error(stderr.trim() || err.message));
+    });
+  });
 }
