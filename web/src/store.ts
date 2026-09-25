@@ -60,9 +60,15 @@ interface State {
   unread: UnreadCounts;
   loadUnread: () => Promise<void>;
   markRead: (id: string) => void;
+  /** Moves the read position back (from a message, or from the latest reply). On the open conversation the unread state
+   *  holds until the user leaves it and comes back, like Slack. */
+  markUnread: (id: string, messageId?: string) => Promise<void>;
+  /** The open conversation the user marked unread: replies arriving in it don't read it until they select another one. */
+  holdUnread: string | null;
   /** The tab became visible again, or the view came back to chat: the active conversation counts as read. */
   onVisible: () => void;
-  clearHistory: () => Promise<void>;
+  /** Clears a conversation's messages (default: the open one). */
+  clearHistory: (id?: string) => Promise<void>;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
   createChannel: (title: string, memberIds: string[], orchestratorId: string | null, branch: string | null) => Promise<void>;
@@ -133,22 +139,28 @@ export const useStore = create<State>((set, get) => ({
   agentPage: null,
   openAgent: (agentId) => set({ agentPage: agentId, view: 'chat', details: { ...get().details, open: false } }),
   select: async (id) => {
-    set({ activeId: id, agentPage: null });
+    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null }));
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
     set((s) => ({ messages: { ...s.messages, [id]: messages }, approvals: { ...s.approvals, [id]: approvals } }));
     void get().loadTarget(id);
-    if (canMarkRead(get())) get().markRead(id);
+    if (canMarkRead(get()) && get().holdUnread !== id) get().markRead(id);
   },
 
   unread: {},
   loadUnread: async () => set({ unread: await api.unread() }),
   markRead: (id) => {
+    if (get().holdUnread === id) set({ holdUnread: null });
     if ((get().unread[id] ?? 0) > 0) set((s) => ({ unread: { ...s.unread, [id]: 0 } }));
     api.markRead(id).catch(() => { /* the count comes back on the next load */ });
   },
+  holdUnread: null,
+  markUnread: async (id, messageId) => {
+    const { unread } = await api.markUnread(id, messageId);
+    set((s) => ({ unread: { ...s.unread, [id]: unread }, holdUnread: id === s.activeId ? id : s.holdUnread }));
+  },
   onVisible: () => {
     const s = get();
-    if (!s.activeId || !canMarkRead(s)) return;
+    if (!s.activeId || !canMarkRead(s) || s.holdUnread === s.activeId) return;
     if ((s.unread[s.activeId] ?? 0) > 0 || waitingByConversation(useActivity.getState().items)[s.activeId]) s.markRead(s.activeId);
   },
 
@@ -270,6 +282,8 @@ export const useStore = create<State>((set, get) => ({
         }
         case 'conversation.read':
           return { unread: { ...s.unread, [e.conversationId]: 0 } };
+        case 'conversation.unread':
+          return { unread: { ...s.unread, [e.conversationId]: e.unread } };
         case 'approval.requested': {
           const cid = e.approval.conversationId;
           const list = s.approvals[cid] ?? [];
@@ -300,7 +314,7 @@ export const useStore = create<State>((set, get) => ({
     // The conversation on screen is read as its replies arrive.
     if ((e.type === 'message.created' || e.type === 'turn.done') && e.message.sender !== 'user') {
       const s = get();
-      if (e.message.conversationId === s.activeId && canMarkRead(s)) s.markRead(s.activeId);
+      if (e.message.conversationId === s.activeId && canMarkRead(s) && s.holdUnread !== s.activeId) s.markRead(s.activeId);
     }
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
@@ -367,8 +381,8 @@ export const useStore = create<State>((set, get) => ({
     await get().refresh();
   },
 
-  clearHistory: async () => {
-    const id = get().activeId;
+  clearHistory: async (target) => {
+    const id = target ?? get().activeId;
     if (!id) return;
     try { await api.clearHistory(id); set({ error: null }); }
     catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }

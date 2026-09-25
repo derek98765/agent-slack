@@ -1,0 +1,260 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { create } from 'zustand';
+import Icon from './components/Icon.tsx';
+
+/** One row of a menu. `submenu` opens to the side ("Move to →"); `danger` is red; `checked` marks the current choice. */
+export interface MenuAction {
+  label: string;
+  onSelect?: () => unknown;
+  submenu?: MenuItem[];
+  danger?: boolean;
+  disabled?: boolean;
+  checked?: boolean;
+}
+export type MenuItem = MenuAction | 'sep';
+/** What menu builders return: `false` / `null` / `''` entries are dropped, so optional items can be written inline. */
+export type MenuSpec = (MenuItem | false | null | undefined | '')[];
+
+/** Drops the falsy entries and any separator that is first, last or next to another one. */
+export function cleanItems(spec: MenuSpec): MenuItem[] {
+  const out: MenuItem[] = [];
+  for (const it of spec) {
+    if (!it) continue;
+    if (it === 'sep' && (out.length === 0 || out[out.length - 1] === 'sep')) continue;
+    out.push(it);
+  }
+  while (out[out.length - 1] === 'sep') out.pop();
+  return out;
+}
+
+interface OpenMenu { x: number; y: number; items: MenuItem[]; /** Opened from a ⋯ button: x/y is its bottom-left. */ fromButton: boolean }
+interface MenuState {
+  menu: OpenMenu | null;
+  toast: string | null;
+  close: () => void;
+  showToast: (text: string) => void;
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export const useMenu = create<MenuState>((set) => ({
+  menu: null,
+  toast: null,
+  close: () => set({ menu: null }),
+  showToast: (toast) => {
+    set({ toast });
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => set({ toast: null }), 1600);
+  },
+}));
+
+/** The browser's own menu stays in text boxes, so spell-check and paste keep working. */
+function isTextField(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  return !!el?.closest?.('input, textarea, select, [contenteditable="true"]');
+}
+
+/** Opens a menu at the pointer for a right-click. Does nothing in a text box, or when the spec comes out empty. */
+export function openMenuAt(e: React.MouseEvent | MouseEvent, spec: MenuSpec): void {
+  if (isTextField(e.target)) return;
+  const items = cleanItems(spec);
+  if (!items.length) return;
+  e.preventDefault();
+  e.stopPropagation();
+  useMenu.setState({ menu: { x: e.clientX, y: e.clientY, items, fromButton: false } });
+}
+
+/** Opens a menu under a ⋯ button. */
+export function openMenuUnder(el: HTMLElement, spec: MenuSpec): void {
+  const items = cleanItems(spec);
+  if (!items.length) return;
+  const r = el.getBoundingClientRect();
+  useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, items, fromButton: true } });
+}
+
+/** The ⋯ that shows on hover. It never triggers the row it sits on. */
+export function MoreButton({ items, label = 'More actions', className = '' }: { items: () => MenuSpec; label?: string; className?: string }) {
+  return (
+    <button type="button" className={`more-btn ${className}`} aria-label={label} title={label} aria-haspopup="menu"
+      onClick={(e) => { e.stopPropagation(); e.preventDefault(); openMenuUnder(e.currentTarget, items()); }}
+      onMouseDown={(e) => e.stopPropagation()}>
+      <Icon name="more" size={16} />
+    </button>
+  );
+}
+
+/** Copies text and says so. */
+export async function copyText(text: string, what = 'Copied'): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  useMenu.getState().showToast(what);
+}
+
+const actionable = (it: MenuItem): it is MenuAction => it !== 'sep' && !it.disabled;
+
+/** Keeps a box inside the window, 8px from the edges. `flipX` is where to go instead when the box doesn't fit on the right. */
+function place(x: number, y: number, w: number, h: number, flipX: number): { left: number; top: number } {
+  const W = window.innerWidth, H = window.innerHeight;
+  let left = x + w > W - 8 ? flipX - w : x;
+  left = Math.max(8, Math.min(left, W - w - 8));
+  let top = y + h > H - 8 ? y - h : y;
+  top = Math.max(8, Math.min(top, H - h - 8));
+  return { left, top };
+}
+
+function List({ items, active, onHover, onPick, subOpen, listRef, style, label }: {
+  items: MenuItem[]; active: number; onHover: (i: number) => void; onPick: (i: number) => void; subOpen: number;
+  listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string;
+}) {
+  return (
+    <div ref={listRef} className="ctx-menu" role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()}>
+      {items.map((it, i) => it === 'sep'
+        ? <div key={i} className="ctx-sep" role="separator" />
+        : (
+          <button key={i} type="button" role="menuitem" data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
+            className={`ctx-item ${active === i ? 'active' : ''} ${it.danger ? 'danger' : ''}`}
+            onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
+            <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>
+            <span className="truncate">{it.label}</span>
+            {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={13} /></span>}
+          </button>
+        ))}
+    </div>
+  );
+}
+
+/** The one menu of the app, rendered once at the root. Esc, a click outside, scrolling or resizing closes it;
+ *  arrow keys move, → / ← open and close a submenu, Enter picks. */
+export function ContextMenu() {
+  const menu = useMenu((s) => s.menu);
+  const toast = useMenu((s) => s.toast);
+  return (
+    <>
+      {menu && <OpenContextMenu key={`${menu.x}:${menu.y}:${menu.items.length}`} menu={menu} />}
+      {toast && <div className="ctx-toast" role="status">{toast}</div>}
+    </>
+  );
+}
+
+function OpenContextMenu({ menu }: { menu: OpenMenu }) {
+  const close = useMenu((s) => s.close);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const subRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [subPos, setSubPos] = useState<{ left: number; top: number } | null>(null);
+  const [active, setActive] = useState(-1);
+  const [subOpen, setSubOpen] = useState(-1);
+  const [subActive, setSubActive] = useState(-1);
+  const { items } = menu;
+  const sub = subOpen >= 0 ? (items[subOpen] as MenuAction).submenu ?? [] : [];
+
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    // A ⋯ menu lines up its right edge with the button; a right-click menu opens to the right of the pointer.
+    setPos(menu.fromButton ? place(menu.x - width, menu.y, width, height, menu.x) : place(menu.x, menu.y, width, height, menu.x));
+    el.focus();
+  }, [menu]);
+
+  useLayoutEffect(() => {
+    if (subOpen < 0) { setSubPos(null); return; }
+    const row = rootRef.current?.querySelector<HTMLElement>(`[data-index="${subOpen}"]`);
+    const el = subRef.current;
+    if (!row || !el) return;
+    const r = row.getBoundingClientRect();
+    const { width, height } = el.getBoundingClientRect();
+    setSubPos(place(r.right + 2, r.top - 5, width, height, r.left - 2));
+  }, [subOpen]);
+
+  const pick = (list: MenuItem[], i: number, isRoot: boolean) => {
+    const it = list[i];
+    if (!it || !actionable(it)) return;
+    if (it.submenu) { if (isRoot) { setSubOpen(i); setSubActive(-1); } return; }
+    close();
+    // After the menu is gone, so a confirm() it opens doesn't sit on top of it.
+    setTimeout(() => {
+      try {
+        const r = it.onSelect?.();
+        if (r instanceof Promise) r.catch((e: unknown) => alert(e instanceof Error ? e.message : String(e)));
+      } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+    }, 0);
+  };
+
+  useEffect(() => {
+    const step = (list: MenuItem[], from: number, dir: 1 | -1) => {
+      for (let n = 1; n <= list.length; n++) {
+        const i = (from + dir * n + list.length * 2) % list.length;
+        if (actionable(list[i])) return i;
+      }
+      return from;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const inSub = subOpen >= 0 && subActive >= 0;
+      const handled = ['Escape', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Enter', ' ', 'Tab'].includes(e.key);
+      if (!handled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') { if (subOpen >= 0) { setSubOpen(-1); setSubActive(-1); } else close(); return; }
+      if (e.key === 'Tab') { close(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const dir = e.key === 'ArrowDown' ? 1 : -1;
+        if (inSub) setSubActive(step(sub, subActive, dir));
+        else { setActive(step(items, active < 0 && dir === 1 ? -1 : active, dir)); setSubOpen(-1); }
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        const it = items[active];
+        if (!inSub && it && it !== 'sep' && it.submenu) { setSubOpen(active); setSubActive(step(it.submenu, -1, 1)); }
+        return;
+      }
+      if (e.key === 'ArrowLeft') { if (subOpen >= 0) { setSubOpen(-1); setSubActive(-1); } return; }
+      // Enter / Space
+      if (inSub) pick(sub, subActive, false);
+      else if (active >= 0) {
+        const it = items[active];
+        if (it !== 'sep' && it.submenu) { setSubOpen(active); setSubActive(step(it.submenu, -1, 1)); }
+        else pick(items, active, true);
+      }
+    };
+    const inside = (t: EventTarget | null) => !!t && (rootRef.current?.contains(t as Node) || subRef.current?.contains(t as Node));
+    const onDown = (e: MouseEvent) => { if (!inside(e.target)) close(); };
+    const onScroll = (e: Event) => { if (!inside(e.target)) close(); };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('mousedown', onDown, true);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('wheel', onScroll, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('mousedown', onDown, true);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('wheel', onScroll, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', close);
+    };
+  });
+
+  const hidden: React.CSSProperties = { visibility: 'hidden', left: 0, top: 0 };
+  return (
+    <>
+      <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions"
+        style={pos ?? hidden}
+        onHover={(i) => { setActive(i); const it = items[i]; if (it !== 'sep' && it.submenu && !it.disabled) { setSubOpen(i); setSubActive(-1); } else setSubOpen(-1); }}
+        onPick={(i) => pick(items, i, true)} />
+      {subOpen >= 0 && (
+        <List items={sub} active={subActive} subOpen={-1} listRef={subRef} label={(items[subOpen] as MenuAction).label}
+          style={subPos ?? hidden} onHover={setSubActive} onPick={(i) => pick(sub, i, false)} />
+      )}
+    </>
+  );
+}

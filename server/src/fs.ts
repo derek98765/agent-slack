@@ -48,3 +48,12 @@ export function pickFolder(prompt = 'Choose a folder'): Promise<string | null> {
     });
   });
 }
+
+/** Shows a folder in Finder (`open`), or the system file manager elsewhere (`xdg-open`). */
+export function revealFolder(path: string): Promise<void> {
+  if (!existsSync(path)) return Promise.reject(new Error(`${path} does not exist`));
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+  return new Promise((ok, fail) => {
+    execFile(cmd, [path], (err, _out, stderr) => (err ? fail(new Error(String(stderr).trim() || err.message)) : ok()));
+  });
+}

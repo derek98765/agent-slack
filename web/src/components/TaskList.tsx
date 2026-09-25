@@ -1,6 +1,8 @@
 import { TASK_STATUSES } from 'shared';
 import { useStore } from '../store.ts';
 import { columnOf, formatWhen, useTasks } from '../tasks.ts';
+import { MoreButton, openMenuAt } from '../menu.tsx';
+import { taskMenu } from '../menus.ts';
 import { AssigneeFace, assigneeName, ChannelLink, PriorityBadge, TaskWork } from './TaskBits.tsx';
 
 /** The same tasks as the board, as rows grouped by status in board order. Branch and Updated drop out when narrow. */
@@ -24,13 +26,14 @@ export default function TaskList() {
             </div>
             {rows.map((t) => (
               <div key={t.id} role="row" className={`task-grid task-row ${open?.mode === 'edit' && open.id === t.id ? 'active' : ''}`} tabIndex={0}
-                onClick={() => setOpen({ mode: 'edit', id: t.id })}
+                onClick={() => setOpen({ mode: 'edit', id: t.id })} onContextMenu={(e) => openMenuAt(e, taskMenu(t))}
                 onKeyDown={(e) => { if (e.key === 'Enter') setOpen({ mode: 'edit', id: t.id }); }}>
                 <span role="cell" className="flex items-center gap-2 min-w-0">
                   <span className="font-bold truncate">{t.title}</span>
                   {t.startError && <span className="task-err-dot" title={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
                   {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-[13px] truncate shrink min-w-0" />}
                   <span className="ml-auto shrink-0"><TaskWork task={t} agents={agents} size={18} /></span>
+                  <MoreButton items={() => taskMenu(t)} label={`${t.title}: more actions`} className="shrink-0" />
                 </span>
                 <span role="cell"><PriorityBadge priority={t.priority} /></span>
                 <span role="cell" className="flex items-center gap-2 min-w-0">

@@ -2,6 +2,8 @@ import { useState, type DragEvent } from 'react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
 import { useStore } from '../store.ts';
 import { columnOf, useTasks } from '../tasks.ts';
+import { MoreButton, openMenuAt } from '../menu.tsx';
+import { taskMenu } from '../menus.ts';
 import { AssigneeFace, assigneeName, ChannelLink, formatCost, PriorityBadge, StartError, TaskWork } from './TaskBits.tsx';
 
 type Drop = { status: TaskStatus; index: number };
@@ -76,7 +78,8 @@ function Card({ task, active, dragging, assigneeLabel, onOpen, onDragStart, onDr
   return (
     <article data-task-id={task.id} className={`task-card ${active ? 'active' : ''} ${dragging ? 'dragging' : ''}`} draggable tabIndex={0}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
-      onDragStart={onDragStart} onDragEnd={onDragEnd} aria-label={task.title}>
+      onDragStart={onDragStart} onDragEnd={onDragEnd} aria-label={task.title} onContextMenu={(e) => openMenuAt(e, taskMenu(task))}>
+      <MoreButton items={() => taskMenu(task)} label={`${task.title}: more actions`} />
       <div className="task-card-title">{task.title}</div>
       <div className="flex items-center gap-1.5 mt-2 min-w-0">
         <PriorityBadge priority={task.priority} />

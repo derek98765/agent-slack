@@ -5,6 +5,8 @@ import { useStore } from '../store.ts';
 import { formatWhen } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { PiClipboardText } from 'react-icons/pi';
+import { MoreButton, openMenuAt } from '../menu.tsx';
+import { activityMenu } from '../menus.ts';
 
 /** The Activity rail item: what needs the user, newest first. A click opens the message, the approval, or the task. */
 export default function ActivityPage() {
@@ -32,7 +34,9 @@ export default function ActivityPage() {
           const agent = item.agentId ? conv?.members.find((m) => m.id === item.agentId) : undefined;
           const isTask = item.kind === 'task_assigned' || item.kind === 'task_review' || item.kind === 'task_ready';
           return (
-            <button key={item.id} role="listitem" className={`act-row ${item.read ? '' : 'unread'}`} onClick={() => void open(item)}>
+            <div key={item.id} role="listitem" tabIndex={0} className={`act-row ${item.read ? '' : 'unread'}`} onClick={() => void open(item)}
+              onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); void open(item); } }}
+              onContextMenu={(e) => openMenuAt(e, activityMenu(item))}>
               {isTask ? <span className="msg-avatar grid place-items-center" style={{ background: '#F2EFF2' }} aria-hidden><PiClipboardText size={20} /></span> : <AgentAvatar agent={agent} />}
               <span className="min-w-0">
                 <span className="act-head block">{headline(item, agent?.name ?? 'An agent', conv?.kind === 'group' ? `#${conv.title}` : null)}</span>
@@ -41,8 +45,9 @@ export default function ActivityPage() {
               <span className="flex items-center gap-2 text-[13px] pt-0.5" style={{ color: 'var(--ink-muted)' }}>
                 {formatWhen(item.createdAt)}
                 {!item.read && <span className="act-dot" role="img" aria-label="unread" />}
+                <MoreButton items={() => activityMenu(item)} label="Activity actions" />
               </span>
-            </button>
+            </div>
           );
         })}
       </div>

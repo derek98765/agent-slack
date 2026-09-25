@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { summarizeCalls, type ToolCall } from '../format.ts';
 import Icon from './Icon.tsx';
+import { openMenuAt } from '../menu.tsx';
+import { toolMenu } from '../menus.ts';
 
 function summarize({ use }: ToolCall): string {
   const i = (use.input ?? {}) as Record<string, unknown>;
@@ -14,7 +16,7 @@ const status = (c: ToolCall) => (c.result ? (c.result.isError ? <Icon name="x-ci
 function ToolCallRow({ call }: { call: ToolCall }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="tool-row">
+    <div className="tool-row" onContextMenu={(e) => openMenuAt(e, toolMenu(call.use.input, call.result?.content))}>
       <button onClick={() => setOpen(!open)}>
         <span style={{ color: 'var(--ink-muted)' }}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarize(call)}</span>

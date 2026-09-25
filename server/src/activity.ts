@@ -80,6 +80,21 @@ export class ActivityStore {
     return seq;
   }
 
+  /** Moves the read position back so the conversation shows unread again: to just before `messageId` ("mark unread
+   *  from here"), or to just before the latest reply. Returns the resulting unread count (0 when there is no reply to
+   *  mark, e.g. from the user's own last message). */
+  markConversationUnread(conversationId: string, messageId?: string): number {
+    const row = messageId
+      ? this.db.sql.prepare('SELECT seq FROM messages WHERE id = ? AND conversation_id = ?').get(messageId, conversationId) as { seq: number } | undefined
+      : this.db.sql.prepare("SELECT MAX(seq) AS seq FROM messages WHERE conversation_id = ? AND sender != 'user'").get(conversationId) as { seq: number | null };
+    if (!row || row.seq == null) return this.unreadCounts()[conversationId] ?? 0;
+    const lastReadSeq = row.seq - 1;
+    this.db.sql.prepare('INSERT OR REPLACE INTO conversation_reads (conversation_id, last_read_seq) VALUES (?, ?)').run(conversationId, lastReadSeq);
+    const unread = this.unreadCounts()[conversationId] ?? 0;
+    this.bus.emit({ type: 'conversation.unread', conversationId, lastReadSeq, unread });
+    return unread;
+  }
+
   // ---- items
   list(limit = 200): ActivityItem[] {
     return (this.db.sql.prepare('SELECT * FROM activity ORDER BY created_at DESC, rowid DESC LIMIT ?').all(limit) as Row[]).map(fromRow);
@@ -101,6 +116,16 @@ export class ActivityStore {
     const tx = this.db.sql.transaction(() => { for (const id of changed) this.db.sql.prepare('UPDATE activity SET read = 1 WHERE id = ?').run(id); });
     tx();
     this.bus.emit({ type: 'activity.read', ids: changed });
+    return changed;
+  }
+
+  /** Marks the given items unread again and broadcasts the ones that changed. */
+  markUnread(ids: string[]): string[] {
+    const changed = ids.filter((id) => this.get(id)?.read === true);
+    if (!changed.length) return [];
+    const tx = this.db.sql.transaction(() => { for (const id of changed) this.db.sql.prepare('UPDATE activity SET read = 0 WHERE id = ?').run(id); });
+    tx();
+    this.bus.emit({ type: 'activity.unread', ids: changed });
     return changed;
   }
 

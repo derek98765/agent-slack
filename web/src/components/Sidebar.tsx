@@ -5,6 +5,8 @@ import { badgeFor, liveTurnsFor, splitChannels, useStore, visibleConversations }
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import { MoreButton, openMenuAt } from '../menu.tsx';
+import { agentMenu, channelMenu } from '../menus.ts';
 
 function Section({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
@@ -30,7 +32,7 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
 }
 
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, openDetails, selectedWorkspaceId, unread } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread } = useStore();
   const items = useActivity((s) => s.items);
   const [showChannels, setShowChannels] = useState(true);
   const [showTasks, setShowTasks] = useState(true);
@@ -42,6 +44,15 @@ export default function Sidebar() {
   // Slack-style: any unread reply makes the row bold; the badge counts what is for the user.
   const rowClass = (c: ConversationWithMembers) =>
     `sb-item ${activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || badgeFor(c, unread, waiting) > 0 ? 'unread' : ''}`;
+  const channelRow = (c: ConversationWithMembers) => (
+    <div key={c.id} className="sb-row" onContextMenu={(e) => openMenuAt(e, channelMenu(c))}>
+      <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
+        <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
+        <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
+      </button>
+      <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
+    </div>
+  );
   return (
     <aside className="flex flex-col min-h-0 min-w-0" style={{ background: "var(--sb-grad)", color: "var(--sb-text)" }}>
       <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
@@ -51,12 +62,7 @@ export default function Sidebar() {
       <nav className="flex-1 overflow-y-auto py-2">
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}>
           {channels.length === 0 && <div className="sb-item opacity-60 cursor-default">{selectedWorkspaceId ? 'No channels yet' : 'Add a workspace first'}</div>}
-          {channels.map((c) => (
-            <button key={c.id} className={rowClass(c)} onClick={() => void trySelect(c.id)}>
-              <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
-              <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
-            </button>
-          ))}
+          {channels.map((c) => channelRow(c))}
           <button className="sb-item" onClick={() => openPanel(selectedWorkspaceId ? { kind: 'newChannel' } : { kind: 'addWorkspace' })}>
             <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
             <span>{selectedWorkspaceId ? 'Add channel' : 'Add workspace'}</span>
@@ -64,23 +70,18 @@ export default function Sidebar() {
         </Section>
         {taskChannels.length > 0 && (
           <Section title="Task channels" open={showTasks} onToggle={() => setShowTasks(!showTasks)}>
-            {taskChannels.map((c) => (
-              <button key={c.id} className={rowClass(c)} onClick={() => void trySelect(c.id)}>
-                <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
-                <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
-              </button>
-            ))}
+            {taskChannels.map((c) => channelRow(c))}
           </Section>
         )}
         <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
           {dms.map((c) => (
-            <div key={c.id} className="sb-dm">
+            <div key={c.id} className="sb-row" onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}>
               <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
                 <AgentAvatar agent={c.members[0]} size={20} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
                 <span className="truncate">{c.title}</span>
                 <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
               </button>
-              <button className="sb-edit" onClick={() => openDetails('about', c.id)} title={`Edit ${c.title}`} aria-label={`Edit ${c.title}`}><Icon name="edit" size={13} /></button>
+              {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
             </div>
           ))}
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>

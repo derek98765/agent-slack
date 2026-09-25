@@ -16,7 +16,8 @@ import TaskPage from './components/TaskPage.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
 import { connectWebSocket, useStore } from './store.ts';
-import { trackNav } from './nav.ts';
+import { followHash, trackNav } from './nav.ts';
+import { ContextMenu } from './menu.tsx';
 import { startNotifications } from './notify.ts';
 
 const SB_KEY = 'sidebarWidth';
@@ -50,11 +51,13 @@ export default function App() {
   const panel = useStore((s) => s.panel);
   const view = useStore((s) => s.view);
   useEffect(() => {
-    void load();
+    void load().then(followHash);
+    const onHash = () => void followHash();
+    window.addEventListener('hashchange', onHash);
     const stopWs = connectWebSocket();
     const stopNav = trackNav();
     const stopNotify = startNotifications();
-    return () => { stopWs(); stopNav(); stopNotify(); };
+    return () => { stopWs(); stopNav(); stopNotify(); window.removeEventListener('hashchange', onHash); };
   }, [load]);
   // Coming back to the tab reads what arrived in the open conversation meanwhile.
   useEffect(() => {
@@ -84,6 +87,7 @@ export default function App() {
       {panel?.kind === 'profile' && <ProfileModal />}
       {detailsOpen && <DetailsModal />}
       <NotificationBanner />
+      <ContextMenu />
     </div>
   );
 }

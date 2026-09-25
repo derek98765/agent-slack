@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Agent } from 'shared';
 import { activeMention, insertMention } from '../mentions.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import MentionPopover from './MentionPopover.tsx';
 import Icon from './Icon.tsx';
 import EmojiPicker from './EmojiPicker.tsx';
+import { composer, quoteText } from '../composer.ts';
+import { imageMenu } from '../menus.ts';
+import { openMenuAt } from '../menu.tsx';
 
 interface Props { name: string; members: Agent[]; isGroup: boolean }
 
@@ -110,6 +113,14 @@ export default function Composer({ name, members, isGroup }: Props) {
     }
   };
 
+  // Menus elsewhere (Reply with quote, Mention) put text here.
+  useEffect(() => {
+    const focusEnd = (next: string) => requestAnimationFrame(() => { const el = ta.current; if (!el) return; el.focus(); el.setSelectionRange(next.length, next.length); setCaret(next.length); });
+    composer.quote = (quoted) => setText((t) => { const next = `${quoteText(quoted)}\n${t}`; focusEnd(next); return next; });
+    composer.mention = (agentName) => setText((t) => { const next = `${t}${t && !/\s$/.test(t) ? ' ' : ''}@${agentName} `; focusEnd(next); return next; });
+    return () => { composer.quote = null; composer.mention = null; };
+  }, []);
+
   const placeholder = busy ? `Wait for ${name} to finish…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
 
   return (
@@ -147,7 +158,7 @@ export default function Composer({ name, members, isGroup }: Props) {
         {images.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3 pb-2">
             {images.map((src, i) => (
-              <div key={i} className="composer-thumb">
+              <div key={i} className="composer-thumb" onContextMenu={(e) => openMenuAt(e, imageMenu(src, `image-${i + 1}.png`, () => setImages((prev) => prev.filter((_, j) => j !== i))))}>
                 <img src={src} alt={`Pasted image ${i + 1}`} />
                 <button type="button" aria-label={`Remove image ${i + 1}`} title="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</button>
               </div>
