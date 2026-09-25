@@ -52,6 +52,18 @@ export const LANGUAGE_PRESETS: readonly string[] = [
   'English', 'Cantonese', 'Chinese (Traditional)', 'Chinese (Simplified)', 'Japanese', 'Korean', 'Spanish', 'French', 'German',
 ];
 
+/** What runs an agent's turns: a Claude Code session, or the OpenAI Codex CLI. */
+export type AgentEngine = 'claude' | 'codex';
+export const AGENT_ENGINES: readonly AgentEngine[] = ['claude', 'codex'];
+
+/** Codex's own sandbox; Codex agents never pause for approval, so this is their guardrail. */
+export type CodexSandbox = 'read-only' | 'workspace-write' | 'danger-full-access';
+export const CODEX_SANDBOXES: ReadonlyArray<{ id: CodexSandbox; label: string; hint: string }> = [
+  { id: 'read-only', label: 'Read-only', hint: 'Reads files and runs read-only commands; changes nothing.' },
+  { id: 'workspace-write', label: 'Workspace write', hint: 'Edits files and commits inside its working folder only.' },
+  { id: 'danger-full-access', label: 'Full access', hint: 'No sandbox: can change anything on this Mac.' },
+];
+
 export interface Agent {
   id: string;
   name: string;
@@ -64,7 +76,10 @@ export interface Agent {
   language: string | null; // null = reply in the user's language
   replyLength: ReplyLength;
   tone: string | null; // a TONE_PRESETS id, custom text, or null = no instruction
-  model: string | null; // null = SDK default
+  engine: AgentEngine;
+  model: string | null; // null = the engine's default (a Claude model, or an OpenAI model for Codex)
+  sandbox: CodexSandbox; // Codex only
+  networkAccess: boolean; // Codex only: network inside the workspace-write sandbox
   disallowedTools: string[];
   askPatterns: string[];
   alwaysAllow: string[];
@@ -286,4 +301,9 @@ export interface AgentOverview {
   };
   recent: { messageId: string; conversationId: string; title: string; kind: ConversationKind; text: string; costUsd: number | null; createdAt: string }[];
   tasks: { open: Task[]; done: Task[] };
+}
+
+/** What the app knows about the engines installed on this machine (GET /api/engines). */
+export interface EnginesInfo {
+  codex: { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null };
 }

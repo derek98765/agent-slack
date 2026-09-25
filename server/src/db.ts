@@ -302,6 +302,11 @@ export class Db {
       .get(conversationId, agentId, workspaceId) as SessionRow | undefined;
     return r ? sessionFromRow(r) : null;
   }
+  /** Forgets every session of one agent, in every conversation: after an engine switch it starts fresh and re-reads history. */
+  resetAgentSessions(agentId: string): void {
+    this.sql.prepare('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = ? WHERE agent_id = ?')
+      .run(now(), agentId);
+  }
   /** Forgets every Claude session of the conversation, in every workspace. */
   resetSessions(conversationId: string): void {
     this.sql.prepare('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = ? WHERE conversation_id = ?')

@@ -24,6 +24,19 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
 
 export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: string): string {
   const agentFile = join(dirname(memoryPath), 'AGENT.md');
+  const codex = agent.engine === 'codex';
+  // Codex runs sandboxed with no approval step: a read-only sandbox can't write notes, and no edit is ever "approved".
+  const memoryLines = codex && agent.sandbox === 'read-only'
+    ? [`Your permanent notes live at ${memoryPath}. Read it when you need context. You run read-only, so you cannot update it.`]
+    : [`Your permanent notes live at ${memoryPath}. Read it when you need context.`,
+      `When you learn something worth keeping across conversations (a lesson, a preference, a project fact),`,
+      `update that file with a short note. Keep it concise; it is a summary, not a log.`];
+  const definitionLines = codex
+    ? [`Your persona and settings are the file ${agentFile}. Do not edit it: if the user wants you to behave differently`,
+      `permanently, tell them to change it in the app's agent settings.`]
+    : [`Your persona and settings are the file ${agentFile} (YAML frontmatter, then the persona text).`,
+      `If the user asks you to change how you behave permanently, edit the persona text below the frontmatter; the change`,
+      `applies from your next reply. Any edit to that file is shown to the user for approval first. Leave the frontmatter alone.`];
   return [
     `# Identity`,
     `You are "${agent.name}", an agent inside a local messaging app. The user chats with you like a colleague.`,
@@ -39,14 +52,10 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     buildStyleSection(agent),
     ``,
     `# Memory`,
-    `Your permanent notes live at ${memoryPath}. Read it when you need context.`,
-    `When you learn something worth keeping across conversations (a lesson, a preference, a project fact),`,
-    `update that file with a short note. Keep it concise; it is a summary, not a log.`,
+    ...memoryLines,
     ``,
     `# Your definition`,
-    `Your persona and settings are the file ${agentFile} (YAML frontmatter, then the persona text).`,
-    `If the user asks you to change how you behave permanently, edit the persona text below the frontmatter; the change`,
-    `applies from your next reply. Any edit to that file is shown to the user for approval first. Leave the frontmatter alone.`,
+    ...definitionLines,
     ``,
     `# Group chats`,
     `In group chats, messages arrive prefixed with the sender's name in square brackets, like "[${userName}]: ...".`,

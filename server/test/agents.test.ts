@@ -13,7 +13,7 @@ describe('AGENT.md format', () => {
   it('round-trips every field, including a persona with --- lines and null model/budget', () => {
     const a: Agent = {
       id: 'abc', name: 'Code Reviewer', slug: 'code-reviewer', avatar: '🔍', description: '', persona: 'Be strict.\n\n---\n\nAlso be kind: "quotes" and #hashes.',
-      language: 'Cantonese', replyLength: 'long', tone: 'mentor', model: null,
+      language: 'Cantonese', replyLength: 'long', tone: 'mentor', engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false,
       disallowedTools: ['WebSearch'], askPatterns: ['Bash(rm *)'], alwaysAllow: ['Bash(git push:*)'], maxBudgetUsd: null,
       createdAt: '2026-09-25T00:00:00.000Z', updatedAt: '2026-09-25T01:00:00.000Z',
     };
@@ -110,7 +110,7 @@ describe('migrateAgentsTable', () => {
     const sql = new Database(':memory:');
     legacy(sql);
     const store = new AgentStore(dir());
-    store.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, model: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
+    store.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
     expect(migrateAgentsTable(sql, store)).toBe(1);
     expect(store.get('id1')).toMatchObject({ name: 'Old One', persona: 'was here', maxBudgetUsd: 1.5, askPatterns: ['Bash(rm *)'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' });
     expect(store.get('id2')?.name).toBe('Already');
@@ -126,5 +126,15 @@ describe('migrateAgentsTable', () => {
     expect(db.migrateLegacyAgents()).toBe(2);
     expect(db.getConversation('c1')?.members.map((m) => m.name)).toEqual(['Old One']);
     expect(db.listAgents().map((a) => a.name)).toEqual(['Old One', 'Two']);
+  });
+
+  it('reads engine settings with Claude defaults, and writes Codex settings only for Codex agents', () => {
+    const plain = parseAgentFile('x', '---\nname: Old\n---\nhi\n');
+    expect(plain).toMatchObject({ engine: 'claude', sandbox: 'workspace-write', networkAccess: false });
+    expect(serializeAgent(plain)).not.toContain('sandbox');
+    const codex = { ...plain, engine: 'codex' as const, sandbox: 'read-only' as const, networkAccess: true, model: 'gpt-5.5' };
+    expect(parseAgentFile('x', serializeAgent(codex))).toMatchObject({ engine: 'codex', sandbox: 'read-only', networkAccess: true, model: 'gpt-5.5' });
+    expect(() => parseAgentFile('x', '---\nname: A\nengine: gemini\n---\n')).toThrow(/engine/);
+    expect(() => parseAgentFile('x', '---\nname: A\nsandbox: yolo\n---\n')).toThrow(/sandbox/);
   });
 });

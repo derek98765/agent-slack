@@ -31,7 +31,12 @@ export interface RunTurnResult {
   text: string;
   blocks: MessageBlock[];
   sessionId: string | null;
-  costUsd: number;
+  /** Claude: the session's running total in USD. Codex (billed to a ChatGPT plan): null. */
+  costUsd: number | null;
+  /** Tokens used this turn, when the engine reports them (Codex). */
+  usage?: { inputTokens: number; outputTokens: number };
+  /** The stored session could not be resumed: the coordinator starts a fresh one and re-sends history. */
+  sessionNotFound?: boolean;
   error: string | null;
 }
 
@@ -135,5 +140,7 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   }
 
   const text = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
-  return { text, blocks, sessionId, costUsd, error };
+  // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over".
+  const sessionNotFound = !!input.sessionId && !blocks.length && /no conversation found/i.test(error ?? '');
+  return { text, blocks, sessionId, costUsd, error, sessionNotFound };
 }

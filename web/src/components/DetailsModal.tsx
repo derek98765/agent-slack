@@ -58,7 +58,8 @@ export default function DetailsModal() {
       <div className="bg-white rounded-xl shadow-2xl w-[620px] h-[min(90vh,820px)] flex flex-col overflow-hidden" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${title} settings`}>
         <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
           {agent && <AgentAvatar agent={agent} size={36} />}
-          <h2 className="font-black text-[22px] truncate flex-1">{agent ? `Edit ${agent.name}` : `${title} settings`}</h2>
+          <h2 className="font-black text-[22px] truncate flex-1 min-w-0">{agent ? `Edit ${agent.name}` : `${title} settings`}
+            {agent?.engine === 'codex' && <span className="chip ml-2 align-middle">OpenAI Codex</span>}</h2>
           {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
           <button onClick={close} className="icon-btn" title="Close" aria-label="Close">✕</button>
         </div>

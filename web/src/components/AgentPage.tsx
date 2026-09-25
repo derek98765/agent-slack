@@ -56,7 +56,10 @@ export default function AgentPage() {
     await useTasks.getState().load(t.workspaceId);
     useTasks.getState().setOpen({ mode: 'edit', id: t.id });
   };
-  const maxConv = Math.max(0, ...(data?.cost.byConversation.map((c) => c.usd) ?? []));
+  // Codex replies carry no $ figure, so a Codex agent's breakdown is by replies instead.
+  const byReplies = agent?.engine === 'codex';
+  const measure = (c: AgentOverview['cost']['byConversation'][number]) => (byReplies ? c.replies : c.usd);
+  const maxConv = Math.max(0, ...(data?.cost.byConversation.map(measure) ?? []));
 
   return (
     <main className="flex flex-col min-w-0 min-h-0 bg-white">
@@ -77,10 +80,11 @@ export default function AgentPage() {
               <h1 className="font-black text-[24px] leading-tight">{agent.name}</h1>
               <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{agent.description || agent.persona.split('\n')[0]}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                <span className="chip">{agent.model || 'Default model'}</span>
+                <span className="chip">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>
+                {agent.engine === 'codex' && <span className="chip">{agent.sandbox.replace(/-/g, ' ')}{agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
                 <span className="chip">{agent.replyLength} replies</span>
                 {agent.language && <span className="chip">{agent.language}</span>}
-                {agent.maxBudgetUsd != null && <span className="chip">max {usd(agent.maxBudgetUsd)} / turn</span>}
+                {agent.engine !== 'codex' && agent.maxBudgetUsd != null && <span className="chip">max {usd(agent.maxBudgetUsd)} / turn</span>}
               </div>
             </div>
           </div>
@@ -91,13 +95,24 @@ export default function AgentPage() {
           {data && (
             <>
               <div className="stat-grid">
-                <Stat label="Total cost" value={usd(data.cost.totalUsd)} sub={`${data.cost.replies} ${data.cost.replies === 1 ? 'reply' : 'replies'}`} />
-                <Stat label="Last 7 days" value={usd(data.cost.last7dUsd)} />
-                <Stat label="Per reply" value={data.cost.replies ? usd(data.cost.totalUsd / data.cost.replies) : '—'} sub="average" />
+                {agent.engine === 'codex' ? (
+                  <>
+                    {/* Codex replies carry no $ figure (ChatGPT plan); any cost shown is from Claude turns before a switch. */}
+                    <Stat label="Replies" value={String(data.cost.replies)} />
+                    <Stat label="Cost" value="Plan" sub="Codex bills your ChatGPT plan" />
+                    {data.cost.totalUsd > 0 && <Stat label="Earlier Claude cost" value={usd(data.cost.totalUsd)} sub="before switching to Codex" />}
+                  </>
+                ) : (
+                  <>
+                    <Stat label="Total cost" value={usd(data.cost.totalUsd)} sub={`${data.cost.replies} ${data.cost.replies === 1 ? 'reply' : 'replies'}`} />
+                    <Stat label="Last 7 days" value={usd(data.cost.last7dUsd)} />
+                    <Stat label="Per reply" value={data.cost.replies ? usd(data.cost.totalUsd / data.cost.replies) : '—'} sub="average" />
+                  </>
+                )}
                 <Stat label="Tasks done" value={String(data.tasks.done.length)} sub={`${data.tasks.open.length} open`} />
               </div>
 
-              <Card title="Cost by conversation">
+              <Card title={byReplies ? 'Replies by conversation' : 'Cost by conversation'}>
                 {data.cost.byConversation.length === 0 ? (
                   <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>No replies yet, so nothing spent.</p>
                 ) : (
@@ -105,8 +120,8 @@ export default function AgentPage() {
                     {data.cost.byConversation.map((c) => (
                       <li key={c.conversationId} className="cost-row" title={`${c.kind === 'group' ? '#' : ''}${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
                         <button className="truncate text-left hover:underline text-[13px]" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</button>
-                        <div className="cost-track"><div className="cost-bar" style={{ width: `${maxConv ? Math.max(2, (c.usd / maxConv) * 100) : 0}%` }} /></div>
-                        <span className="text-[13px] tabular-nums text-right">{usd(c.usd)}</span>
+                        <div className="cost-track"><div className="cost-bar" style={{ width: `${maxConv ? Math.max(2, (measure(c) / maxConv) * 100) : 0}%` }} /></div>
+                        <span className="text-[13px] tabular-nums text-right">{byReplies ? (c.usd > 0 ? usd(c.usd) : '') : usd(c.usd)}</span>
                         <span className="text-[12px] tabular-nums text-right" style={{ color: 'var(--ink-muted)' }}>{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
                       </li>
                     ))}

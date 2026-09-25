@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFile
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import YAML from 'yaml';
-import { REPLY_LENGTHS, type Agent, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
 
 /** An agent is a file: data/agents/<id>/AGENT.md with YAML frontmatter for the settings and the persona as the body. */
 export const AGENT_FILE = 'AGENT.md';
@@ -12,6 +12,7 @@ export type NewAgent = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 's
 export type AgentPatch = Partial<Omit<Agent, 'id' | 'createdAt' | 'updatedAt' | 'slug'>>;
 
 export const DEFAULT_ASK_PATTERNS = ['Bash(rm *)', 'Bash(git push *)'];
+export const DEFAULT_SANDBOX: CodexSandbox = 'workspace-write';
 const now = () => new Date().toISOString();
 
 export const slugify = (s: string) =>
@@ -42,6 +43,10 @@ export function parseAgentFile(id: string, text: string): Agent {
   if (budget !== undefined && budget !== null && typeof budget !== 'number') throw new Error('maxBudgetUsd must be a number');
   const replyLength = f.replyLength ?? 'medium';
   if (!REPLY_LENGTHS.includes(replyLength as ReplyLength)) throw new Error(`replyLength must be one of ${REPLY_LENGTHS.join(', ')}`);
+  const engine = f.engine ?? 'claude';
+  if (!AGENT_ENGINES.includes(engine as AgentEngine)) throw new Error(`engine must be one of ${AGENT_ENGINES.join(', ')}`);
+  const sandbox = f.sandbox ?? DEFAULT_SANDBOX;
+  if (!CODEX_SANDBOXES.some((x) => x.id === sandbox)) throw new Error(`sandbox must be one of ${CODEX_SANDBOXES.map((x) => x.id).join(', ')}`);
   const created = optStr(f.createdAt) ?? now();
   return {
     id,
@@ -53,7 +58,10 @@ export function parseAgentFile(id: string, text: string): Agent {
     language: optStr(f.language),
     replyLength: replyLength as ReplyLength,
     tone: optStr(f.tone),
+    engine: engine as AgentEngine,
     model: optStr(f.model),
+    sandbox: sandbox as CodexSandbox,
+    networkAccess: f.networkAccess === true,
     disallowedTools: strList(f.disallowedTools, []),
     askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
     alwaysAllow: strList(f.alwaysAllow, []),
@@ -66,12 +74,18 @@ export function parseAgentFile(id: string, text: string): Agent {
 export function serializeAgent(a: Agent): string {
   const front = {
     name: a.name, description: a.description, avatar: a.avatar,
-    language: a.language, replyLength: a.replyLength, tone: a.tone, model: a.model,
+    language: a.language, replyLength: a.replyLength, tone: a.tone, engine: a.engine, model: a.model,
+    // Codex-only settings are written only for Codex agents, so Claude agents' files stay as they were.
+    ...(a.engine === 'codex' ? { sandbox: a.sandbox, networkAccess: a.networkAccess } : {}),
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
   return `---\n${YAML.stringify(front)}---\n${a.persona}${a.persona ? '\n' : ''}`;
 }
+
+/** What this process last wrote to each AGENT.md, so a guard can tell the app's own edits from an agent's. */
+const appWrites = new Map<string, string>();
+export const writtenByApp = (path: string, text: string) => appWrites.get(path) === text;
 
 export class AgentStore {
   constructor(readonly dir: string) {
@@ -85,7 +99,8 @@ export class AgentStore {
     const agent: Agent = {
       id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '',
       description: input.description ?? '', persona: input.persona ?? '', language: input.language ?? null,
-      replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, model: input.model ?? null,
+      replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
+      sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false,
       disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
     };
@@ -96,7 +111,9 @@ export class AgentStore {
   /** Writes the file as given (id and timestamps included). Used by create/update and by the migration. */
   put(agent: Agent): void {
     mkdirSync(join(this.dir, agent.id), { recursive: true });
-    writeFileSync(this.path(agent.id), serializeAgent(agent));
+    const text = serializeAgent(agent);
+    writeFileSync(this.path(agent.id), text);
+    appWrites.set(this.path(agent.id), text);
   }
 
   /** Always reads the disk, so edits made outside the app count on the next call. A broken file reads as no agent. */
@@ -166,7 +183,7 @@ export function migrateAgentsTable(sql: Database.Database, store: AgentStore): n
     if (existsSync(store.path(r.id))) continue;
     store.put({
       id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, description: '', persona: r.persona,
-      language: null, replyLength: 'medium', tone: null, model: r.model,
+      language: null, replyLength: 'medium', tone: null, engine: 'claude', model: r.model, sandbox: DEFAULT_SANDBOX, networkAccess: false,
       disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
       alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd, createdAt: r.created_at, updatedAt: r.updated_at,
     });

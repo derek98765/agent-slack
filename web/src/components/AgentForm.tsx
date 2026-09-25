@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
+import { useEffect, useRef, useState } from 'react';
+import { CODEX_SANDBOXES, LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
@@ -35,6 +35,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel?: () => void }) {
   const { closePanel, refresh, select } = useStore();
+  const orchestrates = useStore((s) => !!agent && (agent.id === 'pm' || s.conversations.some((c) => c.orchestratorId === agent.id)));
+  const [engines, setEngines] = useState<EnginesInfo | null>(null);
+  useEffect(() => { api.engines().then(setEngines).catch(() => setEngines(null)); }, []);
   const toneIds = TONE_PRESETS.map((t) => t.id);
   const lang0 = splitPreset(agent?.language ?? null, [...LANGUAGE_PRESETS]);
   const tone0 = splitPreset(agent?.tone ?? null, toneIds);
@@ -44,6 +47,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
     replyLength: agent?.replyLength ?? ('medium' as ReplyLength),
     askPatterns: (agent?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (agent?.disallowedTools ?? []).join('\n'), maxBudgetUsd: agent?.maxBudgetUsd?.toString() ?? '',
+    engine: agent?.engine ?? ('claude' as AgentEngine), sandbox: agent?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: agent?.networkAccess ?? false,
   });
   const [saved, setSaved] = useState(f); // what's on disk, to tell whether there's anything to save
   const [upload, setUpload] = useState<string | null>(null); // a picked image, sent after the agent is saved
@@ -75,6 +79,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
     ...(upload ? {} : { avatar: f.avatar }),
     language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
+    engine: f.engine, sandbox: f.sandbox, networkAccess: f.networkAccess,
   });
   /** Edit mode: writes the agent (and a picked image), then refreshes. Throws on failure. */
   const saveEdit = async (a: Agent) => {
@@ -135,6 +140,27 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
         <label className="block text-[13px] font-bold">Description
           <input className="field mt-1" placeholder="One line, e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} />
           <span className="hint">The orchestrator assigns work by this line.</span></label>
+        <div>
+          <div className="text-[13px] font-bold" id="engine">Runs on</div>
+          <div className="seg mt-1" role="group" aria-labelledby="engine">
+            {(['claude', 'codex'] as const).map((e) => {
+              const blocked = e === 'codex' && f.engine !== 'codex' && (orchestrates || engines?.codex.available === false);
+              const why = orchestrates ? 'Orchestrators run on Claude.' : engines?.codex.reason ?? '';
+              return (
+                <button key={e} type="button" aria-pressed={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
+                  // The model names differ per engine, so a switch starts from that engine's default.
+                  onClick={() => { if (f.engine !== e) setF({ ...f, engine: e, model: e === agent?.engine ? agent.model ?? '' : '' }); }}>
+                  {e === 'claude' ? 'Claude Code' : 'OpenAI Codex'}
+                </button>
+              );
+            })}
+          </div>
+          <span className="hint">
+            {f.engine === 'codex'
+              ? <>Replies come straight from the Codex CLI{engines?.codex.version ? ` (${engines.codex.version})` : ''}. It also reads your <code>~/.codex/config.toml</code> and the repo's AGENTS.md.</>
+              : orchestrates ? 'This agent orchestrates a channel, so it stays on Claude.' : 'A Claude Code session with your ~/.claude settings.'}
+          </span>
+        </div>
         <label className="block text-[13px] font-bold">Persona
           <textarea className="field mt-1" rows={5} placeholder="Who this agent is and how it works" value={f.persona} onChange={set('persona')} /></label>
       </Section>
@@ -170,6 +196,23 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
         <p className="hint">Applies to conversation. Routing lines, code and commit messages keep their own format.</p>
       </Section>
 
+      {f.engine === 'codex' ? (
+      <Section title="Permissions">
+        <label className="block text-[13px] font-bold">Sandbox
+          <select className="field mt-1" value={f.sandbox} onChange={set('sandbox')}>
+            {CODEX_SANDBOXES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          </select>
+          <span className="hint" style={f.sandbox === 'danger-full-access' ? { color: '#E01E5A' } : undefined}>
+            {CODEX_SANDBOXES.find((x) => x.id === f.sandbox)?.hint} Codex never stops to ask; this is its guardrail.
+          </span></label>
+        {f.sandbox === 'workspace-write' && (
+          <label className="flex items-start gap-2 text-[13px] font-bold">
+            <input type="checkbox" className="mt-0.5" checked={f.networkAccess} onChange={(e) => setF({ ...f, networkAccess: e.target.checked })} />
+            <span>Network access<span className="hint">Needed for git push, package installs and web requests.</span></span>
+          </label>
+        )}
+      </Section>
+      ) : (
       <Section title="Permissions">
         <label className="block text-[13px] font-bold">Ask before running
           <textarea className="field mono mt-1" rows={2} value={f.askPatterns} onChange={set('askPatterns')} spellCheck={false} />
@@ -178,7 +221,16 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
           <textarea className="field mono mt-1" rows={2} value={f.disallowedTools} onChange={set('disallowedTools')} spellCheck={false} />
           <span className="hint">One per line, like <code>WebSearch</code>.</span></label>
       </Section>
+      )}
 
+      {f.engine === 'codex' ? (
+      <Section title="Model">
+        <label className="block text-[13px] font-bold">Model
+          <input className="field mt-1" placeholder="Default (from ~/.codex/config.toml)" value={f.model} onChange={set('model')} list="codex-models" spellCheck={false} />
+          <datalist id="codex-models">{engines?.codex.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
+          <span className="hint">Any OpenAI model Codex supports. Usage is billed to your {engines?.codex.authMode === 'api-key' ? 'OpenAI API key' : 'ChatGPT plan'}, so no $ limit applies.</span></label>
+      </Section>
+      ) : (
       <Section title="Model & budget">
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-[13px] font-bold">Model
@@ -188,6 +240,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
             <input className="field mt-1" placeholder="No limit" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} inputMode="decimal" /></label>
         </div>
       </Section>
+      )}
 
       <p className="hint break-all">
         {agent

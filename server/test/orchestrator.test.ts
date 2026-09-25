@@ -10,7 +10,7 @@ import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import type { Agent, Message } from 'shared';
 
 const mk = (name: string, id = name): Agent => ({
-  id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, model: null,
+  id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
 });
 
