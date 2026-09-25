@@ -135,6 +135,26 @@ export interface Message {
   createdAt: string;
 }
 
+/** Tokens one turn used. `contextTokens` is how big the session's context was at the end of the turn (the last model
+ *  call's input plus its reply): the rolling summary starts when it passes a threshold. */
+export interface TokenUsage {
+  inputTokens: number; // not from the cache
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  contextTokens: number;
+}
+
+/** Usage summed over turns, with the cost and the number of turns. */
+export interface UsageTotals extends Omit<TokenUsage, 'contextTokens'> { costUsd: number; turns: number }
+
+/** A conversation's usage: totals, per agent (with the context size of its latest turn), and the summary if any. */
+export interface ConversationUsage {
+  totals: UsageTotals;
+  byAgent: (UsageTotals & { agentId: string; lastContextTokens: number })[];
+  summaryThreshold: number;
+}
+
 /** One Claude session per (conversation, agent, workspace): resuming from another cwd is not guaranteed, so a DM keeps
  *  one transcript but a separate session per workspace (`workspaceId` is the workspace id, or a DM's override folder). */
 export interface AgentSession {
@@ -316,6 +336,8 @@ export function splitAttachments(text: string): { text: string; images: string[]
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */
 export interface AgentOverview {
+  /** Token totals over every turn the agent ran (recorded since stage 19). */
+  usage: UsageTotals;
   cost: {
     totalUsd: number;
     last7dUsd: number;

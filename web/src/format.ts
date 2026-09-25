@@ -151,3 +151,16 @@ export function costLevel(spent: number, cap: number | null): 'ok' | 'near' | 'o
   if (spent >= cap) return 'over';
   return spent >= cap * 0.8 ? 'near' : 'ok';
 }
+
+/** "950", "12.3k", "1.2M" for token counts. */
+export function formatTokens(n: number): string {
+  if (n < 1000) return String(Math.round(n));
+  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
+  return `${(n / 1_000_000).toFixed(1)}M`;
+}
+
+/** Share of the input read from the prompt cache, as "82%", or "—" before any input. */
+export function cacheShareLabel(t: { inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }): string {
+  const all = t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens;
+  return all ? `${Math.round((t.cacheReadTokens / all) * 100)}%` : '—';
+}

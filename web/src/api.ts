@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, ConversationUsage, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -45,6 +45,7 @@ export const api = {
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: () => fetch('/api/import/agents').then((r) => json<ImportCandidate[]>(r)),
   importAgents: (files: string[]) => post('/api/import/agents', 'POST', { files }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
+  conversationUsage: (id: string) => fetch(`/api/conversations/${id}/usage`).then((r) => json<ConversationUsage>(r)),
   target: (id: string) => fetch(`/api/conversations/${id}/target`).then((r) => json<RunTarget>(r)),
   workspaces: () => fetch('/api/workspaces').then((r) => json<WorkspaceList>(r)),
   createWorkspace: (b: { path: string; name?: string; color?: string }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),

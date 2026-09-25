@@ -23,7 +23,7 @@ describe('agentOverview', () => {
     tasks.create(ws.id, { ...base, title: 'Test it', status: 'in_progress', assignee: bot.id });
     tasks.create(ws.id, { ...base, title: 'Someone else', status: 'done', assignee: other.id });
 
-    const o = agentOverview(db.sql, tasks, bot.id);
+    const o = agentOverview(db.sql, tasks, db.usage, bot.id);
     expect(o.cost.totalUsd).toBeCloseTo(0.35);
     expect(o.cost.last7dUsd).toBeCloseTo(0.25);
     expect(o.cost.replies).toBe(2);

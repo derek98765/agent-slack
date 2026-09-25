@@ -311,3 +311,8 @@ button { cursor: pointer; }
 .act-row:hover .more-btn, .act-row .more-btn:focus-visible { visibility:visible; }
 .act-row { cursor:pointer; }
 .act-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+
+/* Stage 19: usage in Details. */
+.usage-row { display:grid; grid-template-columns: minmax(0,140px) 120px minmax(0,1fr); align-items:center; gap:10px; }
+.usage-bar { height:6px; border-radius:3px; background:#EDEDED; overflow:hidden; display:block; }
+.usage-bar > span { display:block; height:100%; border-radius:3px; }

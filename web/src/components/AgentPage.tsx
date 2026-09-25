@@ -3,6 +3,7 @@ import { TASK_STATUSES, type AgentOverview, type Task } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
+import { cacheShareLabel, formatTokens } from '../format.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge } from './TaskBits.tsx';
 import Icon from './Icon.tsx';
@@ -112,6 +113,14 @@ export default function AgentPage() {
                 )}
                 <Stat label="Tasks done" value={String(data.tasks.done.length)} sub={`${data.tasks.open.length} open`} />
               </div>
+              {data.usage.turns > 0 && (
+                <div className="stat-grid">
+                  <Stat label="Input tokens" value={formatTokens(data.usage.inputTokens + data.usage.cacheReadTokens + data.usage.cacheWriteTokens)} sub={`${data.usage.turns} measured ${data.usage.turns === 1 ? 'turn' : 'turns'}`} />
+                  <Stat label="From cache" value={cacheShareLabel(data.usage)} sub={`${formatTokens(data.usage.cacheReadTokens)} read`} />
+                  <Stat label="Cache writes" value={formatTokens(data.usage.cacheWriteTokens)} />
+                  <Stat label="Output tokens" value={formatTokens(data.usage.outputTokens)} />
+                </div>
+              )}
 
               <Card title={byReplies ? 'Replies by conversation' : 'Cost by conversation'}>
                 {data.cost.byConversation.length === 0 ? (

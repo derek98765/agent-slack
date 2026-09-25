@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
-import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type EnginesInfo, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type ConversationUsage, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
 import { enginesInfo } from './engines.ts';
@@ -22,6 +22,7 @@ import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, remo
 import { defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
+import { SUMMARY_THRESHOLD } from './usage.ts';
 
 export interface AppDeps {
   db: Db;
@@ -299,7 +300,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.get('/api/agents/:id/overview', (c) => {
     const id = c.req.param('id');
     if (!db.getAgent(id)) return c.json({ error: 'not found' }, 404);
-    return c.json(agentOverview(db.sql, tasks, id));
+    return c.json(agentOverview(db.sql, tasks, db.usage, id));
   });
 
   app.get('/api/agents/:id/memory', (c) => {
@@ -428,6 +429,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   });
 
   /** Where an agent would run right now (nothing is created). For a DM the first member's slug names the auto branch. */
+  /** Tokens and cost so far: totals and per agent (with each agent's latest context size). */
+  app.get('/api/conversations/:id/usage', (c) => {
+    const conv = db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    const body: ConversationUsage = { totals: db.usage.conversationTotals(conv.id), byAgent: db.usage.conversationByAgent(conv.id), summaryThreshold: SUMMARY_THRESHOLD };
+    return c.json(body);
+  });
+
   app.get('/api/conversations/:id/target', (c) => {
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);

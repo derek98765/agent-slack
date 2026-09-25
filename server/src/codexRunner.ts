@@ -144,7 +144,14 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
       if (e.type === 'thread.started') sessionId = `${CODEX_PREFIX}${e.thread_id}`;
       else if (e.type === 'item.started') onItem('started', e.item);
       else if (e.type === 'item.completed') onItem('completed', e.item);
-      else if (e.type === 'turn.completed') usage = { inputTokens: e.usage.input_tokens, outputTokens: e.usage.output_tokens };
+      // Codex counts cached tokens inside input_tokens; its per-turn total stands in for the context size (an upper bound).
+      else if (e.type === 'turn.completed') {
+        usage = {
+          inputTokens: Math.max(0, e.usage.input_tokens - e.usage.cached_input_tokens), cacheReadTokens: e.usage.cached_input_tokens,
+          cacheWriteTokens: e.usage.cache_write_input_tokens ?? 0, outputTokens: e.usage.output_tokens,
+          contextTokens: e.usage.input_tokens + e.usage.output_tokens,
+        };
+      }
       else if (e.type === 'turn.failed') error = e.error.message;
       else if (e.type === 'error') error = error ?? e.message;
     }

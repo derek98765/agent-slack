@@ -163,6 +163,7 @@ export class TurnCoordinator {
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
         if (result.sessionId) db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd ?? 0 });
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
+        let messageId: string | null = null;
         if (shaped === 'drop') {
           bus.emit({ type: 'turn.silent', turnId, conversationId });
         } else if (result.blocks.length || result.text) {
@@ -171,8 +172,10 @@ export class TurnCoordinator {
           const message = db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: shaped?.kind ?? 'chat', text, blocks, costUsd: turnCost,
           });
+          messageId = message.id;
           bus.emit({ type: 'turn.done', turnId, message });
         }
+        if (result.usage) db.usage.record({ conversationId, agentId, messageId, usage: result.usage, costUsd: turnCost });
         if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
         else if (result.error) this.fail(conversationId, agentId, turnId, result.error);
         else if (!result.blocks.length && !result.text) this.fail(conversationId, agentId, turnId, 'Agent returned no output');

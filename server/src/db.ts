@@ -9,6 +9,7 @@ import type {
 } from 'shared';
 import { AgentStore, migrateAgentsTable, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 import { ensureTaskSchema } from './tasks.ts';
+import { UsageStore } from './usage.ts';
 
 export { slugify };
 export type { NewAgent };
@@ -130,11 +131,14 @@ const approvalFromRow = (r: ApprovalRow): Approval => ({
 
 /** The data layer: SQLite for conversations, messages, sessions and approvals; AGENT.md files for agents. */
 export class Db {
+  /** Tokens per turn (stage 19). */
+  readonly usage: UsageStore;
   constructor(readonly sql: Database.Database, readonly agents: AgentStore) {
     sql.pragma('journal_mode = WAL');
     this.rebuildSessionsIfUnscoped();
     sql.exec(SCHEMA);
     ensureTaskSchema(sql);
+    this.usage = new UsageStore(sql);
     for (const c of COLUMNS) {
       if (!this.hasColumn(c.table, c.column)) sql.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.ddl}`);
     }
@@ -247,6 +251,7 @@ export class Db {
     return r ? this.withMembers(r) : null;
   }
   deleteConversation(id: string): void {
+    this.usage.deleteConversation(id);
     this.sql.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id);
     this.sql.prepare('DELETE FROM approvals WHERE conversation_id = ?').run(id);
     this.sql.prepare('DELETE FROM agent_sessions WHERE conversation_id = ?').run(id);
