@@ -1,30 +1,130 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api.ts';
+import { useEffect, useMemo, useState } from 'react';
+import type { MemoryStatus } from 'shared';
+import { memoryApi } from '../api.ts';
 import { useSaver } from '../saveGroup.tsx';
 
-/** MEMORY.md for one agent. Inside a save group it saves with the group's button; otherwise it has its own. */
-export default function MemoryEditor({ agentId }: { agentId: string }) {
+interface Props {
+  /** `/api/agents/<id>/memory` or `/api/workspaces/<id>/team`. */
+  base: string;
+  /** The index file's name, for labels (MEMORY.md or TEAM.md). */
+  indexName: string;
+  /** The topic folder, as the index links to it (memory or topics). */
+  folder: string;
+  intro: string;
+  /** Offered when the memory is over its caps (agents only). */
+  onTidy?: () => Promise<void>;
+  /** False while the editor sits in a hidden tab; showing it again picks up changes made meanwhile (unsaved edits stay). */
+  active?: boolean;
+}
+
+const kb = (n: number) => (n < 1000 ? `${n} chars` : `${(n / 1000).toFixed(1)}k`);
+const NEW_TOPIC = /^[\w][\w.-]{0,77}$/;
+
+/** An index plus topic files. The index saves with the surrounding save group (or its own button); a topic file saves
+ *  on its own. Over the caps it says so and offers Tidy memory. */
+export default function MemoryEditor({ base, indexName, folder, intro, onTidy, active = true }: Props) {
+  const mem = useMemo(() => memoryApi(base), [base]);
+  const [status, setStatus] = useState<MemoryStatus | null>(null);
   const [text, setText] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string>('');
-  const [status, setStatus] = useState<string>('');
-  useEffect(() => { api.getMemory(agentId).then((m) => { setText(m.text); setSaved(m.text); }).catch((e) => setStatus(String(e))); }, [agentId]);
-  const persist = async () => { if (text === null) return; await api.putMemory(agentId, text); setSaved(text); };
-  const grouped = useSaver(`memory-${agentId}`, { dirty: text !== null && text !== saved, save: persist });
-  if (text === null) return <div className="text-sm text-neutral-400">{status || 'Loading memory…'}</div>;
-  const save = async () => {
-    try { await persist(); setStatus('Saved'); setTimeout(() => setStatus(''), 1500); }
-    catch (e) { setStatus(e instanceof Error ? e.message : String(e)); }
+  const [saved, setSaved] = useState('');
+  const [open, setOpen] = useState<string | null>(null); // null = the index
+  const [topicText, setTopicText] = useState('');
+  const [topicSaved, setTopicSaved] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [tidying, setTidying] = useState(false);
+
+  const reload = () => mem.get().then((m) => { setText(m.text); setSaved(m.text); setStatus(m.status); }).catch((e) => setError(String(e)));
+  useEffect(() => { void reload(); }, [mem]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!active || text === null) return;
+    mem.get().then((m) => {
+      setStatus(m.status);
+      setText((cur) => (cur === saved ? m.text : cur));
+      setSaved(m.text);
+    }).catch(() => { /* keep what is shown */ });
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const persist = async () => { if (text === null) return; const r = await mem.put(text); setSaved(text); setStatus(r.status); };
+  const grouped = useSaver(`memory:${base}`, { dirty: text !== null && text !== saved, save: persist });
+  const topicDirty = open !== null && topicText !== topicSaved;
+
+  const flash = (s: string) => { setNote(s); setTimeout(() => setNote(''), 1500); };
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+
+  const openTopic = async (name: string | null) => {
+    if (topicDirty && !confirm(`Discard your changes to ${open}?`)) return;
+    setError(null);
+    if (name === null) { setOpen(null); return; }
+    try { const t = await mem.topic(name); setOpen(name); setTopicText(t.text); setTopicSaved(t.text); } catch (e) { fail(e); }
   };
+  const saveTopic = async () => {
+    if (open === null) return;
+    try { const r = await mem.putTopic(open, topicText); setTopicSaved(topicText); setStatus(r.status); flash('Saved'); } catch (e) { fail(e); }
+  };
+  const removeTopic = async () => {
+    if (open === null || !confirm(`Delete ${open}? Remove its line from ${indexName} too.`)) return;
+    try { const r = await mem.deleteTopic(open); setStatus(r.status); setOpen(null); } catch (e) { fail(e); }
+  };
+  const newTopic = async () => {
+    if (topicDirty && !confirm(`Discard your changes to ${open}?`)) return;
+    const raw = prompt('Name of the new topic file (for example "deploy" or "code-style")')?.trim().replace(/\.md$/, '');
+    if (!raw) return;
+    if (!NEW_TOPIC.test(raw)) { setError('Use letters, digits, - _ and . only.'); return; }
+    const name = `${raw}.md`;
+    if (status?.topics.some((t) => t.name === name)) { await openTopic(name); return; }
+    try {
+      const r = await mem.putTopic(name, `# ${raw}\n\n`);
+      setStatus(r.status); setOpen(name); setTopicText(`# ${raw}\n\n`); setTopicSaved(`# ${raw}\n\n`);
+      flash(`Created. Add a line for it in ${indexName}: - [${raw}](${folder}/${name}) — …`);
+    } catch (e) { fail(e); }
+  };
+  const tidy = async () => {
+    if (!onTidy) return;
+    setTidying(true); setError(null);
+    try { await onTidy(); flash('Asked. The reply shows in the direct chat.'); } catch (e) { fail(e); } finally { setTidying(false); }
+  };
+
+  if (text === null || !status) return <div className="text-sm" style={{ color: 'var(--ink-muted)' }}>{error ?? 'Loading memory…'}</div>;
+
   return (
     <div className="space-y-2">
-      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>MEMORY.md — permanent notes the agent reads on every new session and updates itself.</div>
-      <textarea className="field font-mono h-72" value={text} onChange={(e) => setText(e.target.value)} aria-label="Memory" />
-      {!grouped && (
-        <div className="flex items-center gap-3 justify-end">
-          <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>{status}</span>
-          <button onClick={() => void save()} className="btn primary">Save memory</button>
+      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>{intro}</div>
+      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+        {indexName}: {status.indexLines} {status.indexLines === 1 ? 'line' : 'lines'} (cap {status.limits.indexLines}) · {status.topics.length} topic {status.topics.length === 1 ? 'file' : 'files'} · {kb(status.totalChars)} in all
+      </div>
+      {status.problems.length > 0 && (
+        <div className="mem-warn" role="alert">
+          <span className="min-w-0">Memory is over its cap: {status.problems.join('; ')}.{onTidy ? ' Tidying has the agent merge duplicates, drop stale notes and shorten the index.' : ''}</span>
+          {onTidy && <button className="btn small shrink-0" disabled={tidying} onClick={() => void tidy()}>{tidying ? 'Asking…' : 'Tidy memory'}</button>}
         </div>
       )}
+      <div className="mem-grid">
+        <nav className="mem-files" aria-label="Memory files">
+          <button className={`mem-file ${open === null ? 'active' : ''}`} onClick={() => void openTopic(null)}>
+            <span className="truncate font-bold">{indexName}</span><span>{kb(status.indexChars)}</span>
+          </button>
+          {status.topics.map((t) => (
+            <button key={t.name} className={`mem-file ${open === t.name ? 'active' : ''}`} onClick={() => void openTopic(t.name)} title={`${folder}/${t.name}`}>
+              <span className="truncate">{t.name}</span><span>{kb(t.chars)}</span>
+            </button>
+          ))}
+          <button className="mem-file" style={{ color: 'var(--accent)' }} onClick={() => void newTopic()}>+ New topic</button>
+        </nav>
+        <div className="min-w-0 flex flex-col gap-2">
+          {open === null ? (
+            <textarea className="field font-mono mem-text" value={text} onChange={(e) => setText(e.target.value)} aria-label={indexName} />
+          ) : (
+            <textarea className="field font-mono mem-text" value={topicText} onChange={(e) => setTopicText(e.target.value)} aria-label={open} />
+          )}
+          <div className="flex items-center gap-2 justify-end">
+            <span className="text-xs mr-auto min-w-0" style={{ color: error ? '#E01E5A' : 'var(--ink-muted)' }}>{error ?? note}</span>
+            {open !== null && <button className="btn small danger" onClick={() => void removeTopic()}>Delete topic</button>}
+            {open !== null && <button className="btn small primary" disabled={!topicDirty} onClick={() => void saveTopic()}>Save topic</button>}
+            {open === null && !grouped && <button className="btn small primary" disabled={text === saved} onClick={() => void persist().then(() => flash('Saved')).catch(fail)}>Save {indexName}</button>}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

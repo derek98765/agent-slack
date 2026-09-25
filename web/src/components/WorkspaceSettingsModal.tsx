@@ -5,6 +5,7 @@ import { useStore } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Icon from './Icon.tsx';
+import MemoryEditor from './MemoryEditor.tsx';
 
 /** Rename, see and remove the workspace's worktrees, delete the workspace. */
 export default function WorkspaceSettingsModal() {
@@ -46,7 +47,7 @@ export default function WorkspaceSettingsModal() {
 
   return (
     <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="relative bg-white rounded-xl shadow-2xl w-[600px] max-h-[90vh] overflow-y-auto p-5 space-y-4">
+      <div className="relative bg-white rounded-xl shadow-2xl w-[680px] max-w-[calc(100vw-32px)] max-h-[90vh] overflow-y-auto p-5 space-y-4">
         <div className="flex items-center gap-3">
           <WorkspaceAvatar ws={ws} size={56} />
           <div className="min-w-0">
@@ -83,6 +84,11 @@ export default function WorkspaceSettingsModal() {
               </li>
             ))}
           </ul>
+        </div>
+        <div>
+          <div className="text-[14px] font-black mb-1">Team memory</div>
+          <MemoryEditor key={ws.id} base={`/api/workspaces/${ws.id}/team`} indexName="TEAM.md" folder="topics"
+            intro="Project facts and decisions every agent in this workspace should know. TEAM.md is the index every agent gets at the start of a session; agents read the topic files when needed and update them (a note shows in the chat when they do)." />
         </div>
         {legacyWorktrees.length > 0 && (
           <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>

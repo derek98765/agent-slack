@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–18 are done; stage 19 is planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–19 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -73,17 +73,24 @@ Assumptions (say if any is wrong):
 - The browser's own menu stays in text boxes (the composer, forms), so spell-check and paste keep working.
 - Save image downloads the file through the browser. Open in Finder asks the server to run `open <path>`.
 
-### Stage 19: context and cost (next up)
+### Stage 19: context and cost (done)
+
+- Plan and measurements: `docs/superpowers/plans/2026-09-25-stage-19-context-and-cost.md`
 
 Focus: long conversations and growing memory. Lean agents (skipping your global skills, MCP servers and CLAUDE.md to cut the ~$0.15–0.30 new-session cost) is **on hold**. Cheaper models for chores were not chosen: every agent keeps its own model.
 
-- [ ] **Measure first.** Store input, cache-read, cache-write and output tokens per turn (not just cost), and show per-agent and per-conversation totals. Take a baseline on a few real conversations before changing anything, and compare after each step.
-- [ ] **Memory as an index plus topic files.** `MEMORY.md` becomes a short index (one line per topic, with a size cap) that points to files in the agent's `memory/` folder. Only the index goes into the first turn; the agent reads a topic file when it needs it. Existing `MEMORY.md` files are split once on upgrade (the original is kept as a backup).
-- [ ] **Tidy memory.** A warning when an agent's memory passes the cap, and a "Tidy memory" button that has the agent merge duplicates, drop stale notes and shorten the index. The Memory tab shows the index and the topic files.
-- [ ] **Shared team memory per workspace.** A `TEAM.md` index plus topic files for each workspace, for project facts and decisions every agent should know. Every agent in that workspace gets the index. Agents are told: project facts go to team memory, personal lessons and preferences go to their own memory. You can edit it in Workspace settings; an agent's edit to team memory posts a short note in the conversation.
-- [ ] **Rolling summary for long conversations.** When a session's context passes a threshold (from the token counts above), the app writes a summary of the older turns (decisions, open questions, file and branch names), starts a fresh session with the summary plus the last few messages, and shows a "summarized up to here" divider. The summary is viewable and editable in Details.
-- [ ] **Use the summary for catch-ups too.** Channel catch-up bundles and a DM's first turn in a new workspace send the summary plus recent messages instead of the whole transcript.
-- [ ] **Keep the prompt cache warm.** Order the system prompt so the parts that change (memory index, summary) come after the stable ones, and check the cache-read share from the measurements.
+- [x] **Measure first.** Store input, cache-read, cache-write and output tokens per turn (not just cost), and show per-agent and per-conversation totals. Take a baseline on a few real conversations before changing anything, and compare after each step.
+- [x] **Memory as an index plus topic files.** `MEMORY.md` becomes a short index (one line per topic, with a size cap) that points to files in the agent's `memory/` folder. Only the index goes into the first turn; the agent reads a topic file when it needs it. Existing `MEMORY.md` files are split once on upgrade (the original is kept as a backup).
+- [x] **Tidy memory.** A warning when an agent's memory passes the cap, and a "Tidy memory" button that has the agent merge duplicates, drop stale notes and shorten the index. The Memory tab shows the index and the topic files.
+- [x] **Shared team memory per workspace.** A `TEAM.md` index plus topic files for each workspace, for project facts and decisions every agent should know. Every agent in that workspace gets the index. Agents are told: project facts go to team memory, personal lessons and preferences go to their own memory. You can edit it in Workspace settings; an agent's edit to team memory posts a short note in the conversation.
+- [x] **Rolling summary for long conversations.** When a session's context passes a threshold (from the token counts above), the app writes a summary of the older turns (decisions, open questions, file and branch names), starts a fresh session with the summary plus the last few messages, and shows a "summarized up to here" divider. The summary is viewable and editable in Details.
+- [x] **Use the summary for catch-ups too.** Channel catch-up bundles and a DM's first turn in a new workspace send the summary plus recent messages instead of the whole transcript.
+- [x] **Keep the prompt cache warm.** Order the system prompt so the parts that change (memory index, summary) come after the stable ones, and check the cache-read share from the measurements.
+
+Assumptions (say if any is wrong):
+- A MEMORY.md that already fits the index cap (60 lines, 4000 characters) is not split; only bigger ones are.
+- The summary starts at 100k tokens of context (`SUMMARY_THRESHOLD_TOKENS` to change it) and is written by the agent whose session got long, with its own model.
+- Deleting a workspace leaves its team notes in `data/team/<workspace-id>/`.
 
 ## Later / ideas
 
@@ -164,7 +171,7 @@ Stage 8
 - [ ] `whenIdle` polls the queue head; fine for tests, not a real event.
 
 Stage 9
-- [ ] A DM's first turn in a new workspace re-sends the whole DM transcript as one catch-up bundle (no rolling summary).
+- [x] A DM's first turn in a new workspace re-sends the whole DM transcript as one catch-up bundle (stage 19: summary plus recent messages once there is a summary).
 - [ ] A branch already checked out in the user's own checkout (or another worktree) only fails at turn start with git's message; the branch field doesn't warn ahead.
 - [ ] Changing a channel's branch leaves the old branch's worktree registered (removable from Workspace settings, not automatic).
 - [ ] Old per-agent worktrees (`data/worktrees/<agent-id>`) are listed in Workspace settings but not removable from the UI.
@@ -222,3 +229,12 @@ Stage 18
 - [ ] "Mark unread from here" on your own last message does nothing when no reply follows it (only replies count as unread).
 - [ ] Links (`#/c/<conversation>/m/<message>`) only work in this app on this machine; a link to a deleted conversation shows a toast.
 - [ ] Tool calls offer Copy command / output only on their expanded rows, not on the collapsed "Ran 3 commands" line.
+
+Stage 19
+- [ ] Each agent in a channel gets summarized on its own when its own context passes the threshold; the stored summary is the latest one, so an agent summarized earlier starts its next fresh session from a newer summary written by someone else.
+- [ ] Codex reports tokens per turn, not per model call, so its "context" is an upper bound and may start a summary early.
+- [ ] A summary's cost sits on the divider (a system message): it counts toward the cost cap and the header, but not toward the agent page's "Total cost" (the token tiles include it).
+- [ ] The team-memory note needs the turn's own tool calls to name the team folder; an edit made another way (a script, a `cd` then a relative path) changes the notes silently.
+- [ ] Tidy memory is for agents only; team memory has the cap warning but no tidy button.
+- [ ] The measure script is a fixed synthetic scenario on Haiku; real conversations were not re-measured (usage is recorded from now on, so the Usage section will show it).
+- [ ] Details' Memory tab refreshes when shown again, not while it is open.

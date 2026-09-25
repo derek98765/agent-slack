@@ -1,8 +1,9 @@
 import { query as sdkQuery, type CanUseTool, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, MessageBlock } from 'shared';
+import type { Agent, MessageBlock, TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { createPolicyHook } from './permissions.ts';
-import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
+import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
+import { readTeamIndex } from './memoryIndex.ts';
 
 export { memoryPath };
 
@@ -19,6 +20,8 @@ export interface RunTurnInput {
   /** The user's display name: agents are told it and asked to address them as @Name. */
   userName: string;
   memoryDir: string;
+  /** The workspace's shared team notes, when the turn runs in a workspace. */
+  team?: TeamMemoryRef | null;
   /** Where pasted images are saved; the agent may read them. */
   uploadsDir?: string;
   signal?: AbortSignal;
@@ -33,8 +36,10 @@ export interface RunTurnResult {
   sessionId: string | null;
   /** Claude: the session's running total in USD. Codex (billed to a ChatGPT plan): null. */
   costUsd: number | null;
-  /** Tokens used this turn, when the engine reports them (Codex). */
-  usage?: { inputTokens: number; outputTokens: number };
+  /** Tokens used this turn, when the engine reports them. */
+  usage?: TokenUsage;
+  /** Set by the coordinator: what this turn alone cost (a resumed Claude session reports a running total). */
+  turnCostUsd?: number | null;
   /** The stored session could not be resumed: the coordinator starts a fresh one and re-sends history. */
   sessionNotFound?: boolean;
   error: string | null;
@@ -57,8 +62,8 @@ export function buildOptions(input: RunTurnInput): Options {
   input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   const options: Options = {
     cwd: input.cwd,
-    additionalDirectories: input.uploadsDir ? [input.memoryDir, input.uploadsDir] : [input.memoryDir],
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName) },
+    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team) },
     includePartialMessages: true,
     permissionMode: 'default',
     disallowedTools: agent.disallowedTools,
@@ -75,7 +80,7 @@ export function buildOptions(input: RunTurnInput): Options {
 }
 
 export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { query: sdkQuery }): Promise<RunTurnResult> {
-  const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt);
+  const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt, readTeamIndex(input.team));
   const options = buildOptions(input);
 
   const blocks: MessageBlock[] = [];
@@ -89,6 +94,9 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   };
 
   let sawResult = false;
+  let usage: TokenUsage | undefined;
+  // The context size: the last model call's input (fresh + cached) plus what it wrote back.
+  let lastCall = { input: 0, output: 0 };
   try {
     for await (const msg of deps.query({ prompt, options }) as AsyncIterable<SDKMessage>) {
     if ('parent_tool_use_id' in msg && msg.parent_tool_use_id) continue; // subagent frames
@@ -96,7 +104,13 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
 
     switch (msg.type) {
       case 'stream_event': {
-        const ev = msg.event as { type: string; delta?: { type: string; text?: string } };
+        const ev = msg.event as { type: string; delta?: { type: string; text?: string }; message?: { usage?: Record<string, number | null> }; usage?: Record<string, number | null> };
+        if (ev.type === 'message_start' && ev.message?.usage) {
+          const u = ev.message.usage;
+          lastCall = { input: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0 };
+        } else if (ev.type === 'message_delta' && ev.usage?.output_tokens != null) {
+          lastCall.output = ev.usage.output_tokens;
+        }
         if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
           input.onEvent({ type: 'delta', text: ev.delta.text });
         }
@@ -124,6 +138,15 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
         sawResult = true;
         sessionId = msg.session_id;
         costUsd = msg.total_cost_usd;
+        // Main-loop usage for this query() call, i.e. this turn (modelUsage would be the session's running total).
+        if (msg.usage) {
+          const u = msg.usage;
+          usage = {
+            inputTokens: u.input_tokens ?? 0, cacheReadTokens: u.cache_read_input_tokens ?? 0,
+            cacheWriteTokens: u.cache_creation_input_tokens ?? 0, outputTokens: u.output_tokens ?? 0,
+            contextTokens: lastCall.input + lastCall.output,
+          };
+        }
         if (msg.subtype !== 'success') {
           const details = 'errors' in msg && Array.isArray(msg.errors) ? msg.errors.join('; ') : '';
           error = `${msg.subtype}${details ? `: ${details}` : ''}`;
@@ -142,5 +165,5 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   const text = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
   // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over".
   const sessionNotFound = !!input.sessionId && !blocks.length && /no conversation found/i.test(error ?? '');
-  return { text, blocks, sessionId, costUsd, error, sessionNotFound };
+  return { text, blocks, sessionId, costUsd, usage, error, sessionNotFound };
 }

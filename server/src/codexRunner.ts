@@ -5,6 +5,7 @@ import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem
 import { splitAttachments, type MessageBlock } from 'shared';
 import { AGENT_FILE, writtenByApp } from './agents.ts';
 import { memoryPath, readMemory } from './memory.ts';
+import { readTeamIndex } from './memoryIndex.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
 import type { RunTurnInput, RunTurnResult } from './runner.ts';
 
@@ -66,7 +67,7 @@ const MISSING_THREAD = /no (?:rollout|session|thread|conversation) found|(?:thre
 export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: CreateCodex } = { createCodex: (o) => new Codex(o) }): Promise<RunTurnResult> {
   const { agent } = input;
   const resumeId = input.sessionId?.startsWith(CODEX_PREFIX) ? input.sessionId.slice(CODEX_PREFIX.length) : null;
-  const text = resumeId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt);
+  const text = resumeId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt, readTeamIndex(input.team));
   // Attachment lines stay in the text (they say which message an image belongs to); the images also go in as images.
   const images = splitAttachments(text).images.filter((p) => existsSync(p));
   const inputs: Input = [{ type: 'text', text }, ...images.map((path) => ({ type: 'local_image' as const, path }))];
@@ -78,13 +79,13 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
     skipGitRepoCheck: true,
     sandboxMode: agent.sandbox,
     approvalPolicy: 'never',
-    additionalDirectories: [input.memoryDir, ...(git ? [git] : [])],
+    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(git ? [git] : [])],
     ...(writable ? { networkAccessEnabled: agent.networkAccess } : {}),
     ...(agent.model ? { model: agent.model } : {}),
   };
   const codex = deps.createCodex({
     codexPathOverride: codexBinary(),
-    config: { developer_instructions: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName) },
+    config: { developer_instructions: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team) },
   });
   const thread = resumeId ? codex.resumeThread(resumeId, threadOptions) : codex.startThread(threadOptions);
 
@@ -144,7 +145,14 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
       if (e.type === 'thread.started') sessionId = `${CODEX_PREFIX}${e.thread_id}`;
       else if (e.type === 'item.started') onItem('started', e.item);
       else if (e.type === 'item.completed') onItem('completed', e.item);
-      else if (e.type === 'turn.completed') usage = { inputTokens: e.usage.input_tokens, outputTokens: e.usage.output_tokens };
+      // Codex counts cached tokens inside input_tokens; its per-turn total stands in for the context size (an upper bound).
+      else if (e.type === 'turn.completed') {
+        usage = {
+          inputTokens: Math.max(0, e.usage.input_tokens - e.usage.cached_input_tokens), cacheReadTokens: e.usage.cached_input_tokens,
+          cacheWriteTokens: e.usage.cache_write_input_tokens ?? 0, outputTokens: e.usage.output_tokens,
+          contextTokens: e.usage.input_tokens + e.usage.output_tokens,
+        };
+      }
       else if (e.type === 'turn.failed') error = e.error.message;
       else if (e.type === 'error') error = error ?? e.message;
     }

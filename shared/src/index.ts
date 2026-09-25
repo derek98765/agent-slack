@@ -121,7 +121,8 @@ export type MessageBlock =
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
 // 'ask' = an orchestrator's question for the user ("ASK: ..."), a normal message with a label; it lands in Activity.
 // 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the PM like any user message.
-export type MessageKind = 'chat' | 'routing' | 'ask' | 'task';
+/** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. */
+export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary';
 
 export interface Message {
   id: string;
@@ -133,6 +134,49 @@ export interface Message {
   blocks: MessageBlock[]; // full ordered trace
   costUsd: number | null;
   createdAt: string;
+}
+
+/** Tokens one turn used. `contextTokens` is how big the session's context was at the end of the turn (the last model
+ *  call's input plus its reply): the rolling summary starts when it passes a threshold. */
+export interface TokenUsage {
+  inputTokens: number; // not from the cache
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  contextTokens: number;
+}
+
+/** Usage summed over turns, with the cost and the number of turns. */
+export interface UsageTotals extends Omit<TokenUsage, 'contextTokens'> { costUsd: number; turns: number }
+
+/** A conversation's usage: totals, per agent (with the context size of its latest turn), and the summary if any. */
+export interface ConversationUsage {
+  totals: UsageTotals;
+  byAgent: (UsageTotals & { agentId: string; lastContextTokens: number })[];
+  summaryThreshold: number;
+}
+
+/** An agent's (or a workspace team's) memory: the index that goes into every new session, the topic files next to it,
+ *  and what is over the caps (then the UI suggests tidying). */
+export interface MemoryStatus {
+  indexChars: number;
+  indexLines: number;
+  topics: { name: string; chars: number }[];
+  totalChars: number;
+  problems: string[];
+  limits: { indexLines: number; indexChars: number; totalChars: number };
+}
+
+/** The rolling summary of a long conversation: fresh sessions start from it instead of the whole transcript. */
+export interface ConversationSummary {
+  conversationId: string;
+  text: string;
+  /** The last message the summary covers. */
+  upToMessageId: string | null;
+  /** The agent that wrote it (from its own session). */
+  agentId: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** One Claude session per (conversation, agent, workspace): resuming from another cwd is not guaranteed, so a DM keeps
@@ -316,6 +360,8 @@ export function splitAttachments(text: string): { text: string; images: string[]
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */
 export interface AgentOverview {
+  /** Token totals over every turn the agent ran (recorded since stage 19). */
+  usage: UsageTotals;
   cost: {
     totalUsd: number;
     last7dUsd: number;

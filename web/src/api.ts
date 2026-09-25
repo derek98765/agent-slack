@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -28,6 +28,19 @@ const post = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const noBody = async (r: Response) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); };
 
+/** An index plus topic files: an agent's memory (`/api/agents/<id>/memory`) or a workspace's team memory (`/api/workspaces/<id>/team`). */
+export function memoryApi(base: string) {
+  const topic = (name: string) => `${base}/topics/${encodeURIComponent(name)}`;
+  return {
+    get: () => fetch(base).then((r) => json<{ text: string; status: MemoryStatus }>(r)),
+    put: (text: string) => post(base, 'PUT', { text }).then((r) => json<{ text: string; status: MemoryStatus }>(r)),
+    topic: (name: string) => fetch(topic(name)).then((r) => json<{ text: string }>(r)),
+    putTopic: (name: string, text: string) => post(topic(name), 'PUT', { text }).then((r) => json<{ text: string; status: MemoryStatus }>(r)),
+    deleteTopic: (name: string) => post(topic(name), 'DELETE').then((r) => json<{ status: MemoryStatus }>(r)),
+  };
+}
+export type MemoryApi = ReturnType<typeof memoryApi>;
+
 export const api = {
   agents: () => fetch('/api/agents').then((r) => json<Agent[]>(r)),
   createConversation: (b: { title: string; memberIds: string[]; orchestratorId: string | null; workspaceId: string; branch: string | null }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
@@ -45,6 +58,9 @@ export const api = {
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: () => fetch('/api/import/agents').then((r) => json<ImportCandidate[]>(r)),
   importAgents: (files: string[]) => post('/api/import/agents', 'POST', { files }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
+  summary: (id: string) => fetch(`/api/conversations/${id}/summary`).then((r) => json<{ summary: ConversationSummary | null }>(r)),
+  putSummary: (id: string, text: string) => post(`/api/conversations/${id}/summary`, 'PUT', { text }).then((r) => json<{ summary: ConversationSummary | null }>(r)),
+  conversationUsage: (id: string) => fetch(`/api/conversations/${id}/usage`).then((r) => json<ConversationUsage>(r)),
   target: (id: string) => fetch(`/api/conversations/${id}/target`).then((r) => json<RunTarget>(r)),
   workspaces: () => fetch('/api/workspaces').then((r) => json<WorkspaceList>(r)),
   createWorkspace: (b: { path: string; name?: string; color?: string }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
@@ -63,8 +79,9 @@ export const api = {
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
-  getMemory: (id: string) => fetch(`/api/agents/${id}/memory`).then((r) => json<{ text: string }>(r)),
-  putMemory: (id: string, text: string) => post(`/api/agents/${id}/memory`, 'PUT', { text }).then((r) => json<{ text: string }>(r)),
+  getMemory: (id: string) => memoryApi(`/api/agents/${id}/memory`).get(),
+  putMemory: (id: string, text: string) => memoryApi(`/api/agents/${id}/memory`).put(text),
+  tidyMemory: (id: string) => post(`/api/agents/${id}/memory/tidy`, 'POST').then(noBody),
   profile: () => fetch('/api/profile').then((r) => json<UserProfile>(r)),
   updateProfile: (b: { displayName?: string; avatar?: string }) => post('/api/profile', 'PUT', b).then((r) => json<UserProfile>(r)),
   uploadAvatar: (dataUrl: string) => post('/api/profile/avatar', 'PUT', { dataUrl }).then((r) => json<UserProfile>(r)),

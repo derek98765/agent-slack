@@ -1,12 +1,13 @@
 import type Database from 'better-sqlite3';
 import type { AgentOverview, ConversationKind } from 'shared';
 import type { TaskStore } from './tasks.ts';
+import type { UsageStore } from './usage.ts';
 
 const RECENT = 15;
 const DONE = 20;
 
 /** Cost, recent replies and tasks for one agent, across every conversation and workspace. */
-export function agentOverview(sql: Database.Database, tasks: TaskStore, agentId: string, now = new Date()): AgentOverview {
+export function agentOverview(sql: Database.Database, tasks: TaskStore, usage: UsageStore, agentId: string, now = new Date()): AgentOverview {
   const since7d = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString();
   const totals = sql.prepare(`SELECT COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n,
       COALESCE(SUM(CASE WHEN created_at >= ? THEN cost_usd END), 0) AS week
@@ -27,6 +28,7 @@ export function agentOverview(sql: Database.Database, tasks: TaskStore, agentId:
 
   const assigned = tasks.listAssignedTo(agentId);
   return {
+    usage: usage.agentTotals(agentId),
     cost: { totalUsd: totals.usd, last7dUsd: totals.week, replies: totals.n, byConversation },
     recent,
     tasks: {

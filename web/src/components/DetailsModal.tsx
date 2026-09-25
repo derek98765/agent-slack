@@ -8,6 +8,8 @@ import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import MembersEditor from './MembersEditor.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
+import UsagePanel from './UsagePanel.tsx';
+import SummaryPanel from './SummaryPanel.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 
@@ -92,6 +94,8 @@ export default function DetailsModal() {
               {agent && <FolderField key={`folder-${conv.id}`} conv={conv} />}
               {/* Keyed by what it edits, so a change from another tab (or from Members above) shows instead of stale values. */}
               <LimitsForm key={[conv.id, conv.orchestratorId, conv.maxAgentTurns, conv.maxCostUsd, conv.branch, conv.members.map((m) => m.id).join(',')].join(':')} conv={conv} />
+              <SummaryPanel key={`summary-${conv.id}`} conv={conv} />
+              <UsagePanel conv={conv} />
               <button className="details-row" onClick={() => void clear()}>
                 <span>Clear history</span><span>›</span>
               </button>
@@ -107,7 +111,7 @@ export default function DetailsModal() {
               )}
             </div>
             {agent && (
-              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} agentId={agent.id} /></div>
+              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={agent.engine === 'codex' && agent.sandbox === 'read-only' ? undefined : () => api.tidyMemory(agent.id)} /></div>
             )}
             {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>

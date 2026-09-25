@@ -70,7 +70,7 @@ describe('runCodexTurn', () => {
     ]);
     const r = await runCodexTurn(input, { createCodex });
 
-    expect(r).toMatchObject({ sessionId: 'codex:t-1', costUsd: null, usage: { inputTokens: 100, outputTokens: 20 }, error: null, text: 'Fixed it.' });
+    expect(r).toMatchObject({ sessionId: 'codex:t-1', costUsd: null, usage: { inputTokens: 100, cacheReadTokens: 0, outputTokens: 20, contextTokens: 120 }, error: null, text: 'Fixed it.' });
     expect(r.blocks).toEqual([
       { type: 'tool_use', id: 'i1', name: 'Bash', input: { command: 'npm test' } },
       { type: 'tool_result', toolUseId: 'i1', content: '1 failing', isError: true },
