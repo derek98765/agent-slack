@@ -409,3 +409,5 @@ export interface AgentFileInfo {
   size: number | null;
   modifiedAt: string | null;
 }
+
+export * from './templates.ts';

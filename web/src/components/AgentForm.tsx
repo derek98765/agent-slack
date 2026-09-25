@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CODEX_SANDBOXES, LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { CODEX_SANDBOXES, LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
@@ -33,22 +33,31 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel?: () => void }) {
+/** Edits `agent`, or makes a new one, starting from `template` when one was picked. */
+export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel' }: { agent?: Agent; template?: AgentTemplate; onCancel?: () => void; cancelLabel?: string }) {
   const { closePanel, refresh, select } = useStore();
   const orchestrates = useStore((s) => !!agent && (agent.id === 'pm' || s.conversations.some((c) => c.orchestratorId === agent.id)));
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   useEffect(() => { api.engines().then(setEngines).catch(() => setEngines(null)); }, []);
   const toneIds = TONE_PRESETS.map((t) => t.id);
-  const lang0 = splitPreset(agent?.language ?? null, [...LANGUAGE_PRESETS]);
-  const tone0 = splitPreset(agent?.tone ?? null, toneIds);
+  const src = agent ?? template;
+  const lang0 = splitPreset(src?.language ?? null, [...LANGUAGE_PRESETS]);
+  const tone0 = splitPreset(src?.tone ?? null, toneIds);
   const [f, setF] = useState({
-    name: agent?.name ?? '', avatar: agent?.avatar ?? '', description: agent?.description ?? '', persona: agent?.persona ?? '', model: agent?.model ?? '',
+    name: src?.name ?? '', avatar: src?.avatar ?? '', description: src?.description ?? '', persona: src?.persona ?? '', model: src?.model ?? '',
     language: lang0.choice, languageCustom: lang0.custom, tone: tone0.choice, toneCustom: tone0.custom,
-    replyLength: agent?.replyLength ?? ('medium' as ReplyLength),
-    askPatterns: (agent?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
-    disallowedTools: (agent?.disallowedTools ?? []).join('\n'), maxBudgetUsd: agent?.maxBudgetUsd?.toString() ?? '',
-    engine: agent?.engine ?? ('claude' as AgentEngine), sandbox: agent?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: agent?.networkAccess ?? false,
+    replyLength: src?.replyLength ?? ('medium' as ReplyLength),
+    askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
+    disallowedTools: (src?.disallowedTools ?? []).join('\n'), maxBudgetUsd: src?.maxBudgetUsd?.toString() ?? '',
+    engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
   });
+  // A Codex template on a Mac without Codex starts on Claude, with Claude's default model.
+  const [fellBack, setFellBack] = useState(false);
+  useEffect(() => {
+    if (agent || !engines || engines.codex.available || f.engine !== 'codex') return;
+    setF((cur) => ({ ...cur, engine: 'claude', model: '' }));
+    setFellBack(true);
+  }, [engines]); // eslint-disable-line react-hooks/exhaustive-deps
   const [saved, setSaved] = useState(f); // what's on disk, to tell whether there's anything to save
   const [upload, setUpload] = useState<string | null>(null); // a picked image, sent after the agent is saved
   const [error, setError] = useState<string | null>(null);
@@ -159,7 +168,9 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
           <span className="hint">
             {f.engine === 'codex'
               ? <>Replies come straight from the Codex CLI{engines?.codex.version ? ` (${engines.codex.version})` : ''}. It also reads your <code>~/.codex/config.toml</code> and the repo's AGENTS.md.</>
-              : orchestrates ? 'This agent orchestrates a channel, so it stays on Claude.' : 'A Claude Code session with your ~/.claude settings.'}
+              : orchestrates ? 'This agent orchestrates a channel, so it stays on Claude.'
+              : fellBack ? `This template runs on Codex, which isn't available here (${engines?.codex.reason ?? 'not installed'}), so it starts on Claude.`
+              : 'A Claude Code session with your ~/.claude settings.'}
           </span>
         </div>
         <label className="block text-[14px] font-bold">Persona
@@ -251,7 +262,7 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
       {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
       {!grouped && <div className="flex gap-2 justify-end items-center">
         <span className="text-[14px] mr-auto" style={{ color: 'var(--ink-muted)' }} role="status">{status}</span>
-        {onCancel && <button onClick={onCancel} className="btn">Cancel</button>}
+        {onCancel && <button onClick={onCancel} className="btn">{cancelLabel}</button>}
         <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>
       </div>}
     </div>
