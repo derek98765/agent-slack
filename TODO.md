@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–19 are done (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–19 are done; stage 20 is next and stage 21 collects the deferred fixes (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -92,6 +92,155 @@ Assumptions (say if any is wrong):
 - The summary starts at 100k tokens of context (`SUMMARY_THRESHOLD_TOKENS` to change it) and is written by the agent whose session got long, with its own model.
 - Deleting a workspace leaves its team notes in `data/team/<workspace-id>/`.
 
+## Phase 4 (decided 2026-09-25)
+
+Goal: agents show their work, not just describe it; then clear the small fixes the reviews left behind.
+
+### Stage 20: agents see and show their UI work (next up)
+
+Like Claude Code Desktop: after changing a UI, the agent opens it, takes a screenshot to check its work, and the screenshot shows inline in the chat. Claude agents first.
+
+- [ ] **Browser tool for agents.** An in-process tool (Agent SDK `createSdkMcpServer` + `tool`) backed by headless Playwright: open a URL, take a screenshot (full page or a viewport size), click, type. The screenshot comes back to the agent as an image so it can check its own work.
+- [ ] **Keep images from tool results.** Today `flattenContent` in `server/src/runner.ts` keeps only the text of a tool result and drops images. Save each image to disk and store it on the message as an image block.
+- [ ] **Show them in the chat.** Inline under the agent's message, like attached images: click for full size, arrows between several.
+- [ ] **Tell agents to do it.** Instructions in the stable part of the agent prompt: after changing UI, open it in the browser tool, check it, and include a screenshot in the reply.
+- [ ] **The app runs the dev server** (last step): starts the workspace's dev server (from `.claude/launch.json` or `package.json`) in the agent's worktree on a free port, so the browser tool knows the URL and agents don't have to start servers with Bash.
+- [ ] **Codex agents** (later): the same tools through a small MCP server.
+
+Assumptions (say if any is wrong):
+- Playwright's browser engine is a one-time download of about 150 MB.
+- Each screenshot the agent looks at costs roughly 1–1.5k input tokens; screenshots are saved under `data/`.
+
+### Stage 21: deferred fixes from reviews
+
+The small issues each stage's review left open, grouped by the stage they came from. Ticked items were fixed later.
+
+From stage 1
+- [ ] `turns.ts`: `running.set` before setup could leave a conversation busy forever if the memory dir can't be created.
+- [ ] `fail()` throwing inside `.catch` would be an unhandled rejection.
+- [x] Composer clears the textbox before the send is confirmed (it puts the text back if the send fails).
+- [ ] `messages.seq` lacks its own index; FTS join and `MAX(seq)` scan.
+- [ ] Multi-word search matches as an exact phrase, not AND of words.
+
+From stage 2
+- [ ] Saving memory can overwrite notes the agent wrote during a turn (no mtime check).
+- [ ] Failed memory load shows "Loading memory…" forever.
+- [ ] Create success followed by refresh failure invites a duplicate create.
+- [ ] `maxBudgetUsd: 0` accepted; avatar `String()` of objects.
+
+From stage 3
+- [ ] aria-labels on remaining icon buttons; `aria-expanded` on sidebar sections; arrow-key navigation in search hits.
+- [ ] Search hits label agent messages "agent" instead of the agent's name.
+- [ ] Search `catch` clears hits without the staleness guard.
+- [ ] `formatTime` on invalid dates; live item joins a trailing group without the 5-minute check.
+- [ ] Fixed 260/340px columns squeeze the pane under ~900px. (The task board now goes 2×2 under 900px and one column under 480px.)
+- [ ] Clear history row enabled while a turn is running (gets a clean 409).
+
+From stage 4
+- [ ] `boldMentions` rewrites inside code spans/URLs, is case-sensitive, ignores slugs, uses string replacement.
+- [ ] Composer `selected` index not clamped when candidates shrink.
+- [ ] Popover and server disagree on mentions after punctuation.
+- [ ] Session-reset fallback in a channel loses the bundle header/context.
+- [ ] Details panel blank when switching to a channel while on the Memory tab.
+
+From stage 5
+- [ ] Stop discards streamed text that was never finalized into a block (only completed blocks are persisted).
+- [ ] The policy hook is built from the agent as of turn start; a rule saved by "Always allow" mid-turn still routes through the callback (which re-reads the agent and allows) instead of skipping the hook.
+- [ ] "Always allow" without SDK suggestions remembers the exact command (`Bash(rm /x)`), not a prefix; the user can widen it in the agent form.
+- [ ] Approval card shows only the primary input up front (path for Write/Edit); the full input is behind "Full input".
+- [ ] Cost cap counts only persisted message costs; a turn stopped before its result message is free in the total.
+- [x] Limits form has no indication when another tab changed the limits (stage 17: it reloads when they change).
+- [x] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator (stage 17: queue strip, Stop while queued).
+
+From stage 6
+- [x] Bash can rewrite an AGENT.md without the approval card (any Bash command naming an AGENT.md now asks, except a plain read like `cat`).
+- [ ] The UI shows stale name/avatar after a hand edit until something calls refresh (no file watcher).
+- [ ] `listAgents()` reads every file on every call; fine for tens of agents, wasteful for hundreds.
+- [ ] Two agents can share a name (slug collision) whether created by hand or imported twice under different files.
+- [ ] A restart in the middle of a code change can seed a second "Assistant" if the agents folder looks empty; orphaned direct chats are now deletable from Details.
+
+From stage 7
+- [ ] The PM's routing prompt is re-sent every orchestrating turn (members + format); fine for small teams, wasteful with many members.
+- [ ] A dispatched agent that @mentions the orchestrator in its reply triggers an extra PM turn before the scheduled follow-up (two PM turns in a row; the second sees nothing new and is skipped, but the first counts against the cap).
+- [x] An `ASK:` from the PM is a plain message; there is no card or "waiting for you" state (stage 17: ASK card).
+- [ ] Routing chips render from the raw text; a task containing markdown shows it unrendered.
+- [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.
+
+From stage 8
+- [ ] Agents in the same wave don't see each other's replies until their next turn; only a THEN step (or a later mention) gives an agent another agent's result.
+- [ ] Two agents writing to the same working directory at once can clash on files; worktree isolation avoids it but is not enforced.
+- [ ] Message order in the transcript is completion order, so the reply of the agent listed second can land first.
+- [ ] `whenIdle` polls the queue head; fine for tests, not a real event.
+
+From stage 9
+- [x] A DM's first turn in a new workspace re-sends the whole DM transcript as one catch-up bundle (stage 19: summary plus recent messages once there is a summary).
+- [ ] A branch already checked out in the user's own checkout (or another worktree) only fails at turn start with git's message; the branch field doesn't warn ahead.
+- [ ] Changing a channel's branch leaves the old branch's worktree registered (removable from Workspace settings, not automatic).
+- [ ] Old per-agent worktrees (`data/worktrees/<agent-id>`) are listed in Workspace settings but not removable from the UI.
+- [ ] Folder browser hides dotfolders and `node_modules` with no way to show them; no native dialog until Electron.
+- [ ] `GET /api/workspaces` shells out to git per workspace on every call; fine for a handful.
+- [ ] Deleting a workspace deletes its channels and history after one confirm; no undo.
+
+From stage 10
+- [ ] After an agent's last text block and before `turn.done` the indicator briefly says "thinking…" under a reply that is already fully shown.
+- [ ] A reply's last paragraph appears only when the turn's text block is finalized (no newline after it), so it lands a moment after the rest.
+- [ ] Profile: an uploaded GIF is flattened to a still PNG (the client crops to 256px on a canvas).
+
+From stage 11
+- [ ] The new-agent form previews the placeholder in a color picked from a temporary id; the saved agent gets its own color.
+- [ ] Agent images are flattened to PNG like the profile image (no animated GIFs).
+- [x] No `agents.changed` event: another open tab shows a new avatar or style only after it refreshes (stage 17).
+- [ ] Custom tone text has its whitespace collapsed to one line.
+- [ ] A hand-edited `language` / `tone` isn't length-checked (only the API limits them).
+
+From stage 12
+- [ ] Drag and drop is mouse only (HTML5 drag events); keyboard users move a card with the Status field in the detail panel, which puts it at the bottom of the column.
+- [ ] Card positions are fractions halved on each insert between two neighbours; thousands of reorders in one spot would eventually need a renumber.
+- [ ] Task edits from two tabs at once: the last save wins, field by field (no conflict warning).
+- [ ] The branch field only checks the name; it does not create the branch or warn if it is checked out elsewhere (work starting from a task is out of scope).
+
+From stage 13
+- [ ] A mention needs the agent to write `@Name` exactly; a reply that says "Hi Derek" without the @ makes no item (the prompt asks for the exact form, but a model may still shorten it).
+- [ ] Reading a conversation marks every item in it read, including an approval not answered yet (the card stays until it is).
+- [ ] The feed shows the latest 200 items; nothing pages further back.
+- [ ] Task items are also made for changes the user makes themselves (agents don't pick tasks up yet), and carry no actor.
+- [ ] The rail's Chat count includes channels of every workspace while the sidebar lists only the selected one, so a count can show with no bold row in sight.
+- [ ] An item's snippet is captured when it is made; a later edit to the message or task title is not reflected.
+- [ ] In dev, saving a file under `server/src` restarts `tsx watch` and kills any running turn (a "server restarted" note is posted).
+
+From stage 16
+- [ ] In a task channel the PM may assign any agent on every turn (not only for the brief), so a plain message there can also pull new agents in.
+- [ ] Changing a task's Branch after its channel exists doesn't move the channel to the new branch.
+- [ ] The app's API has no auth, so an agent with Bash could call the merge or PR route; the same is true of every route today.
+- [ ] The Branch field on a task stays blank when the channel made `task/<slug>`; the branch shows in the channel header and the Changes tab.
+- [ ] "Ready for review" only fires when an agent other than the PM replied without an error in the In progress round; a round stopped halfway makes none.
+- [ ] Open PR was only tested up to "is it offered" (no GitHub remote in the live check); the push and `gh pr create` path is untested.
+
+From stage 17
+- [ ] Notifications need an open tab of the app (no service worker or push). The in-app browser pane denies them, so the live check covered the settings UI and the rules are unit-tested; a real notification in Chrome was not seen.
+- [ ] An ASK counts as answered after any message from you in that conversation, even one about something else.
+- [ ] The queue strip lists every queued agent, including one that turns out to have nothing new to read and skips its turn.
+- [ ] Removing an agent keeps its Claude session; if it is added back, it resumes and catches up on what it missed.
+- [ ] A change from another tab reloads the limits form, dropping edits you hadn't saved there.
+- [ ] A hand edit to AGENT.md still sends no `agents.changed` (no file watcher).
+
+From stage 18
+- [ ] Submenus switch as soon as the pointer crosses another row (no hover delay or "safe triangle"), so a diagonal move toward a submenu can close it.
+- [ ] The ⋯ on activity rows and list rows is hidden until hover; keyboard users reach it by Tab (it shows while focused).
+- [ ] Copy image needs the async clipboard with `ClipboardItem` (fine in Chrome and Safari); elsewhere it shows an error.
+- [ ] "Mark unread from here" on your own last message does nothing when no reply follows it (only replies count as unread).
+- [ ] Links (`#/c/<conversation>/m/<message>`) only work in this app on this machine; a link to a deleted conversation shows a toast.
+- [ ] Tool calls offer Copy command / output only on their expanded rows, not on the collapsed "Ran 3 commands" line.
+
+From stage 19
+- [ ] Each agent in a channel gets summarized on its own when its own context passes the threshold; the stored summary is the latest one, so an agent summarized earlier starts its next fresh session from a newer summary written by someone else.
+- [ ] Codex reports tokens per turn, not per model call, so its "context" is an upper bound and may start a summary early.
+- [ ] A summary's cost sits on the divider (a system message): it counts toward the cost cap and the header, but not toward the agent page's "Total cost" (the token tiles include it).
+- [ ] The team-memory note needs the turn's own tool calls to name the team folder; an edit made another way (a script, a `cd` then a relative path) changes the notes silently.
+- [ ] Tidy memory is for agents only; team memory has the cap warning but no tidy button.
+- [ ] The measure script is a fixed synthetic scenario on Haiku; real conversations were not re-measured (usage is recorded from now on, so the Usage section will show it).
+- [ ] Details' Memory tab refreshes when shown again, not while it is open.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
@@ -110,131 +259,3 @@ Codex follow-ups (from stage 14):
 - [ ] Keep a warm `codex app-server` to skip the ~1s process start per turn.
 - [ ] Route Codex's own approval requests into the app (today the sandbox is the only guardrail).
 - [ ] Live-verify the PM routing a channel task to a Codex agent, and `git push` failing cleanly with network off.
-
-## Deferred minors from reviews
-
-Stage 1
-- [ ] `turns.ts`: `running.set` before setup could leave a conversation busy forever if the memory dir can't be created.
-- [ ] `fail()` throwing inside `.catch` would be an unhandled rejection.
-- [x] Composer clears the textbox before the send is confirmed (it puts the text back if the send fails).
-- [ ] `messages.seq` lacks its own index; FTS join and `MAX(seq)` scan.
-- [ ] Multi-word search matches as an exact phrase, not AND of words.
-
-Stage 2
-- [ ] Saving memory can overwrite notes the agent wrote during a turn (no mtime check).
-- [ ] Failed memory load shows "Loading memory…" forever.
-- [ ] Create success followed by refresh failure invites a duplicate create.
-- [ ] `maxBudgetUsd: 0` accepted; avatar `String()` of objects.
-
-Stage 3
-- [ ] aria-labels on remaining icon buttons; `aria-expanded` on sidebar sections; arrow-key navigation in search hits.
-- [ ] Search hits label agent messages "agent" instead of the agent's name.
-- [ ] Search `catch` clears hits without the staleness guard.
-- [ ] `formatTime` on invalid dates; live item joins a trailing group without the 5-minute check.
-- [ ] Fixed 260/340px columns squeeze the pane under ~900px. (The task board now goes 2×2 under 900px and one column under 480px.)
-- [ ] Clear history row enabled while a turn is running (gets a clean 409).
-
-Stage 4
-- [ ] `boldMentions` rewrites inside code spans/URLs, is case-sensitive, ignores slugs, uses string replacement.
-- [ ] Composer `selected` index not clamped when candidates shrink.
-- [ ] Popover and server disagree on mentions after punctuation.
-- [ ] Session-reset fallback in a channel loses the bundle header/context.
-- [ ] Details panel blank when switching to a channel while on the Memory tab.
-
-Stage 5
-- [ ] Stop discards streamed text that was never finalized into a block (only completed blocks are persisted).
-- [ ] The policy hook is built from the agent as of turn start; a rule saved by "Always allow" mid-turn still routes through the callback (which re-reads the agent and allows) instead of skipping the hook.
-- [ ] "Always allow" without SDK suggestions remembers the exact command (`Bash(rm /x)`), not a prefix; the user can widen it in the agent form.
-- [ ] Approval card shows only the primary input up front (path for Write/Edit); the full input is behind "Full input".
-- [ ] Cost cap counts only persisted message costs; a turn stopped before its result message is free in the total.
-- [x] Limits form has no indication when another tab changed the limits (stage 17: it reloads when they change).
-- [x] The Stop button appears only while a turn is live or an approval is pending; work waiting in the queue between turns has no indicator (stage 17: queue strip, Stop while queued).
-
-Stage 6
-- [x] Bash can rewrite an AGENT.md without the approval card (any Bash command naming an AGENT.md now asks, except a plain read like `cat`).
-- [ ] The UI shows stale name/avatar after a hand edit until something calls refresh (no file watcher).
-- [ ] `listAgents()` reads every file on every call; fine for tens of agents, wasteful for hundreds.
-- [ ] Two agents can share a name (slug collision) whether created by hand or imported twice under different files.
-- [ ] A restart in the middle of a code change can seed a second "Assistant" if the agents folder looks empty; orphaned direct chats are now deletable from Details.
-
-Stage 7
-- [ ] The PM's routing prompt is re-sent every orchestrating turn (members + format); fine for small teams, wasteful with many members.
-- [ ] A dispatched agent that @mentions the orchestrator in its reply triggers an extra PM turn before the scheduled follow-up (two PM turns in a row; the second sees nothing new and is skipped, but the first counts against the cap).
-- [x] An `ASK:` from the PM is a plain message; there is no card or "waiting for you" state (stage 17: ASK card).
-- [ ] Routing chips render from the raw text; a task containing markdown shows it unrendered.
-- [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.
-
-Stage 8
-- [ ] Agents in the same wave don't see each other's replies until their next turn; only a THEN step (or a later mention) gives an agent another agent's result.
-- [ ] Two agents writing to the same working directory at once can clash on files; worktree isolation avoids it but is not enforced.
-- [ ] Message order in the transcript is completion order, so the reply of the agent listed second can land first.
-- [ ] `whenIdle` polls the queue head; fine for tests, not a real event.
-
-Stage 9
-- [x] A DM's first turn in a new workspace re-sends the whole DM transcript as one catch-up bundle (stage 19: summary plus recent messages once there is a summary).
-- [ ] A branch already checked out in the user's own checkout (or another worktree) only fails at turn start with git's message; the branch field doesn't warn ahead.
-- [ ] Changing a channel's branch leaves the old branch's worktree registered (removable from Workspace settings, not automatic).
-- [ ] Old per-agent worktrees (`data/worktrees/<agent-id>`) are listed in Workspace settings but not removable from the UI.
-- [ ] Folder browser hides dotfolders and `node_modules` with no way to show them; no native dialog until Electron.
-- [ ] `GET /api/workspaces` shells out to git per workspace on every call; fine for a handful.
-- [ ] Deleting a workspace deletes its channels and history after one confirm; no undo.
-
-Stage 10
-- [ ] After an agent's last text block and before `turn.done` the indicator briefly says "thinking…" under a reply that is already fully shown.
-- [ ] A reply's last paragraph appears only when the turn's text block is finalized (no newline after it), so it lands a moment after the rest.
-- [ ] Profile: an uploaded GIF is flattened to a still PNG (the client crops to 256px on a canvas).
-
-Stage 11
-- [ ] The new-agent form previews the placeholder in a color picked from a temporary id; the saved agent gets its own color.
-- [ ] Agent images are flattened to PNG like the profile image (no animated GIFs).
-- [x] No `agents.changed` event: another open tab shows a new avatar or style only after it refreshes (stage 17).
-- [ ] Custom tone text has its whitespace collapsed to one line.
-- [ ] A hand-edited `language` / `tone` isn't length-checked (only the API limits them).
-
-Stage 12
-- [ ] Drag and drop is mouse only (HTML5 drag events); keyboard users move a card with the Status field in the detail panel, which puts it at the bottom of the column.
-- [ ] Card positions are fractions halved on each insert between two neighbours; thousands of reorders in one spot would eventually need a renumber.
-- [ ] Task edits from two tabs at once: the last save wins, field by field (no conflict warning).
-- [ ] The branch field only checks the name; it does not create the branch or warn if it is checked out elsewhere (work starting from a task is out of scope).
-
-Stage 13
-- [ ] A mention needs the agent to write `@Name` exactly; a reply that says "Hi Derek" without the @ makes no item (the prompt asks for the exact form, but a model may still shorten it).
-- [ ] Reading a conversation marks every item in it read, including an approval not answered yet (the card stays until it is).
-- [ ] The feed shows the latest 200 items; nothing pages further back.
-- [ ] Task items are also made for changes the user makes themselves (agents don't pick tasks up yet), and carry no actor.
-- [ ] The rail's Chat count includes channels of every workspace while the sidebar lists only the selected one, so a count can show with no bold row in sight.
-- [ ] An item's snippet is captured when it is made; a later edit to the message or task title is not reflected.
-- [ ] In dev, saving a file under `server/src` restarts `tsx watch` and kills any running turn (a "server restarted" note is posted).
-
-Stage 16
-- [ ] In a task channel the PM may assign any agent on every turn (not only for the brief), so a plain message there can also pull new agents in.
-- [ ] Changing a task's Branch after its channel exists doesn't move the channel to the new branch.
-- [ ] The app's API has no auth, so an agent with Bash could call the merge or PR route; the same is true of every route today.
-- [ ] The Branch field on a task stays blank when the channel made `task/<slug>`; the branch shows in the channel header and the Changes tab.
-- [ ] "Ready for review" only fires when an agent other than the PM replied without an error in the In progress round; a round stopped halfway makes none.
-- [ ] Open PR was only tested up to "is it offered" (no GitHub remote in the live check); the push and `gh pr create` path is untested.
-
-Stage 17
-- [ ] Notifications need an open tab of the app (no service worker or push). The in-app browser pane denies them, so the live check covered the settings UI and the rules are unit-tested; a real notification in Chrome was not seen.
-- [ ] An ASK counts as answered after any message from you in that conversation, even one about something else.
-- [ ] The queue strip lists every queued agent, including one that turns out to have nothing new to read and skips its turn.
-- [ ] Removing an agent keeps its Claude session; if it is added back, it resumes and catches up on what it missed.
-- [ ] A change from another tab reloads the limits form, dropping edits you hadn't saved there.
-- [ ] A hand edit to AGENT.md still sends no `agents.changed` (no file watcher).
-
-Stage 18
-- [ ] Submenus switch as soon as the pointer crosses another row (no hover delay or "safe triangle"), so a diagonal move toward a submenu can close it.
-- [ ] The ⋯ on activity rows and list rows is hidden until hover; keyboard users reach it by Tab (it shows while focused).
-- [ ] Copy image needs the async clipboard with `ClipboardItem` (fine in Chrome and Safari); elsewhere it shows an error.
-- [ ] "Mark unread from here" on your own last message does nothing when no reply follows it (only replies count as unread).
-- [ ] Links (`#/c/<conversation>/m/<message>`) only work in this app on this machine; a link to a deleted conversation shows a toast.
-- [ ] Tool calls offer Copy command / output only on their expanded rows, not on the collapsed "Ran 3 commands" line.
-
-Stage 19
-- [ ] Each agent in a channel gets summarized on its own when its own context passes the threshold; the stored summary is the latest one, so an agent summarized earlier starts its next fresh session from a newer summary written by someone else.
-- [ ] Codex reports tokens per turn, not per model call, so its "context" is an upper bound and may start a summary early.
-- [ ] A summary's cost sits on the divider (a system message): it counts toward the cost cap and the header, but not toward the agent page's "Total cost" (the token tiles include it).
-- [ ] The team-memory note needs the turn's own tool calls to name the team folder; an edit made another way (a script, a `cd` then a relative path) changes the notes silently.
-- [ ] Tidy memory is for agents only; team memory has the cap warning but no tidy button.
-- [ ] The measure script is a fixed synthetic scenario on Haiku; real conversations were not re-measured (usage is recorded from now on, so the Usage section will show it).
-- [ ] Details' Memory tab refreshes when shown again, not while it is open.
