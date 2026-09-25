@@ -2,7 +2,10 @@ import { Hono } from 'hono';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
-import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type ConversationUsage, type EnginesInfo, type ReplyLength } from 'shared';
+import {
+  AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
+  type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type ReplyLength,
+} from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, slugify, tidyLines } from './agents.ts';
@@ -193,6 +196,7 @@ function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string, 
 }
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
 export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines = () => enginesInfo(), ghSignedIn }: AppDeps): Hono {
@@ -384,7 +388,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.get('/api/conversations', (c) => c.json(db.listConversations()));
 
   app.post('/api/conversations', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; orchestratorId?: unknown; workspaceId?: unknown; branch?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; orchestratorId?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown };
+    if (body.mode !== undefined && !isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title) return c.json({ error: 'title is required' }, 400);
     const ws = typeof body.workspaceId === 'string' ? db.getWorkspace(body.workspaceId) : null;
@@ -397,7 +402,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const orchestratorId = body.orchestratorId == null ? null : body.orchestratorId;
     if (orchestratorId !== null && (typeof orchestratorId !== 'string' || !ids.includes(orchestratorId))) return c.json({ error: 'orchestratorId must be one of the members' }, 400);
     if (orchestratorId && db.getAgent(orchestratorId)?.engine === 'codex') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
-    const conv = db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value });
+    const conv = db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value, mode: body.mode });
     for (const id of ids) db.addMember(conv.id, id);
     if (orchestratorId) db.updateConversation(conv.id, { orchestratorId });
     const created = db.getConversation(conv.id)!;
@@ -448,9 +453,23 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const conv = db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as {
-      maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown;
+      maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown; mode?: unknown; discussRounds?: unknown;
     };
-    const patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null } = {};
+    const patch: {
+      maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
+      mode?: ConversationMode; discussRounds?: number;
+    } = {};
+    // The mode applies from the next message: a discussion or work round already running finishes as it started.
+    if (body.mode !== undefined) {
+      if (!isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
+      if (conv.kind !== 'group') return c.json({ error: 'only channels have a mode' }, 400);
+      patch.mode = body.mode;
+    }
+    if (body.discussRounds !== undefined) {
+      const n = body.discussRounds;
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > DISCUSS_ROUNDS_MAX) return c.json({ error: `discussRounds must be a whole number from 1 to ${DISCUSS_ROUNDS_MAX}` }, 400);
+      patch.discussRounds = n;
+    }
     if (typeof body.branch === 'string' && body.branch.trim() === conv.branch) delete body.branch; // unchanged: not re-checked
     if (body.branch !== undefined) {
       if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM follows the selected workspace' }, 400);
@@ -490,6 +509,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
     if (patch.branch !== undefined && patch.branch !== conv.branch) db.resetSessions(conv.id);
     db.updateConversation(conv.id, patch);
+    if (patch.mode && patch.mode !== conv.mode) {
+      const note = db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${patch.mode === 'discuss' ? 'Discuss' : 'Work'} mode.` });
+      bus.emit({ type: 'message.created', message: note });
+    }
     const updated = db.getConversation(conv.id)!;
     bus.emit({ type: 'conversation.changed', conversation: updated });
     return c.json(updated);

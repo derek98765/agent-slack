@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
-  Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationWithMembers,
+  Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationMode, ConversationWithMembers,
   Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
 } from 'shared';
 import { AgentStore, migrateAgentsTable, slugify, type AgentPatch, type NewAgent } from './agents.ts';
@@ -32,6 +32,8 @@ const COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: 'conversations', column: 'workspace_id', ddl: 'TEXT' },
   { table: 'conversations', column: 'branch', ddl: 'TEXT' },
   { table: 'conversations', column: 'cwd_override', ddl: 'TEXT' },
+  { table: 'conversations', column: 'mode', ddl: "TEXT NOT NULL DEFAULT 'work'" },
+  { table: 'conversations', column: 'discuss_rounds', ddl: 'INTEGER NOT NULL DEFAULT 2' },
   { table: 'workspaces', column: 'logo', ddl: "TEXT NOT NULL DEFAULT ''" },
 ];
 
@@ -95,7 +97,7 @@ export function colorFor(id: string): string {
 type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
-  cwd_override: string | null; created_at: string;
+  cwd_override: string | null; mode: ConversationMode; discuss_rounds: number; created_at: string;
 };
 type MessageRow = {
   id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
@@ -115,7 +117,7 @@ type ApprovalRow = {
 const conversationFromRow = (r: ConversationRow): Conversation => ({
   id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
   maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, workspaceId: r.workspace_id, branch: r.branch,
-  cwdOverride: r.cwd_override, createdAt: r.created_at,
+  cwdOverride: r.cwd_override, mode: r.mode, discussRounds: r.discuss_rounds, createdAt: r.created_at,
 });
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
@@ -226,10 +228,10 @@ export class Db {
   }
 
   // ---- conversations
-  createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null }): Conversation {
+  createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode }): Conversation {
     const id = randomUUID();
-    this.sql.prepare('INSERT INTO conversations (id, kind, title, workspace_id, branch, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, input.kind, input.title, input.workspaceId ?? null, input.branch ?? null, now());
+    this.sql.prepare('INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(id, input.kind, input.title, input.workspaceId ?? null, input.branch ?? null, input.mode ?? 'work', now());
     return conversationFromRow(this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow);
   }
   addMember(conversationId: string, agentId: string): void {
@@ -269,13 +271,15 @@ export class Db {
   }
   updateConversation(id: string, patch: {
     maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
+    mode?: ConversationMode; discussRounds?: number;
   }): Conversation | null {
     const cur = this.getConversation(id);
     if (!cur) return null;
     const pick = <T,>(v: T | undefined, have: T): T => (v === undefined ? have : v);
-    this.sql.prepare('UPDATE conversations SET max_agent_turns = ?, max_cost_usd = ?, orchestrator_id = ?, branch = ?, cwd_override = ? WHERE id = ?').run(
+    this.sql.prepare(`UPDATE conversations SET max_agent_turns = ?, max_cost_usd = ?, orchestrator_id = ?, branch = ?, cwd_override = ?,
+      mode = ?, discuss_rounds = ? WHERE id = ?`).run(
       patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
-      pick(patch.branch, cur.branch), pick(patch.cwdOverride, cur.cwdOverride), id,
+      pick(patch.branch, cur.branch), pick(patch.cwdOverride, cur.cwdOverride), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, id,
     );
     return conversationFromRow(this.sql.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as ConversationRow);
   }

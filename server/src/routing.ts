@@ -82,3 +82,42 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     a.bundle,
   ].join('\n');
 }
+
+/** "PASS": a speaker in a discussion with nothing to add. The reply isn't shown. */
+const PASS = /^\s*\**PASS\**\.?\s*$/i;
+export const isPass = (text: string): boolean => PASS.test(text);
+
+/** Appended to a speaker's catch-up in Discuss mode: how to take part, and who speaks after it. */
+export function buildDiscussNote(a: { title: string; round: number; rounds: number; next: string[]; userName: string }): string {
+  return [
+    `(This is a discussion in #${a.title}, round ${a.round} of ${a.rounds}. It is your turn to speak${a.next.length ? `; after you: ${a.next.join(', ')}` : ''}.`,
+    `Respond to what the others said: agree or push back, with your reasons, and add something new. Don't repeat points`,
+    `already made, and keep it short. Everyone gets a turn, so you don't need to @mention an agent to get its reply.`,
+    `If you have nothing to add, reply with just PASS.)`,
+  ].join('\n');
+}
+
+/** The PM's turn before a discussion in a task channel where no agent has joined yet: it picks who takes part. */
+export function buildPickSpeakersPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string }): string {
+  const others = a.members.filter((m) => m.id !== a.self.id);
+  return [
+    `(You are the orchestrator of #${a.title}, which is in Discuss mode: ${a.userName} wants the agents to discuss the message below,`,
+    `taking turns. Pick the agents who should take part (anyone you pick joins this channel; pick only the ones the topic needs):`,
+    ...others.map((m) => `- ${m.name}: ${describeMember(m)}`),
+    `Reply with one line per agent, "@Name: what they bring", in the order they should speak.`,
+    `Or use "ASK: ..." if you need to ask ${a.userName} something first. No other text.)`,
+    ``,
+    a.bundle,
+  ].join('\n');
+}
+
+/** The PM's one turn after a discussion's last round. */
+export function buildWrapUpPrompt(a: { title: string; userName: string; bundle: string }): string {
+  return [
+    `(You are the orchestrator of #${a.title}. The agents have finished discussing. Sum it up for ${a.userName}: where they`,
+    `agree, where they differ, and your recommendation. Reply with "SAY: ..." for the summary, or "ASK: ..." if`,
+    `${a.userName} needs to decide something. Don't assign work. No other text.)`,
+    ``,
+    a.bundle,
+  ].join('\n');
+}
