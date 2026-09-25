@@ -9,7 +9,7 @@ import MemoryEditor from './MemoryEditor.tsx';
 
 /** Rename, see and remove the workspace's worktrees, delete the workspace. */
 export default function WorkspaceSettingsModal() {
-  const { closePanel, workspaces, selectedWorkspaceId, renameWorkspace, setWorkspaceLogo, deleteWorkspace, legacyWorktrees, conversations } = useStore();
+  const { closePanel, workspaces, selectedWorkspaceId, renameWorkspace, setWorkspaceLogo, deleteWorkspace, legacyWorktrees, conversations, loadWorkspaces } = useStore();
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
   const [name, setName] = useState(ws?.name ?? '');
   const [worktrees, setWorktrees] = useState<Worktree[] | null>(null);
@@ -38,6 +38,10 @@ export default function WorkspaceSettingsModal() {
   const removeWt = async (branch: string) => {
     if (!confirm(`Remove the worktree for ${branch}? Uncommitted changes in it are lost; the branch itself is kept.`)) return;
     try { await api.removeWorktree(ws.id, branch); loadWorktrees(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const removeLegacy = async (path: string) => {
+    if (!confirm(`Remove ${path}? Uncommitted changes in it are lost; its branch is kept.`)) return;
+    try { await api.removeLegacyWorktree(path); await loadWorkspaces(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   const remove = async () => {
     const what = channels.length ? ` and its ${channels.length} channel${channels.length === 1 ? '' : 's'} (with history)` : '';
@@ -91,8 +95,18 @@ export default function WorkspaceSettingsModal() {
             intro="Project facts and decisions every agent in this workspace should know. TEAM.md is the index every agent gets at the start of a session; agents read the topic files when needed and update them (a note shows in the chat when they do)." />
         </div>
         {legacyWorktrees.length > 0 && (
-          <div className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
-            Old per-agent worktrees from before workspaces are still on disk and no longer used: {legacyWorktrees.map((p) => <code key={p} className="mr-1">{p}</code>)} Remove them with <code>git worktree remove</code> when you are done with their branches.
+          <div>
+            <div className="text-[13px] mb-1" style={{ color: 'var(--ink-muted)' }}>
+              Old per-agent worktrees from before workspaces are still on disk and no longer used. Removing one deletes its folder, including uncommitted work; its branch is kept.
+            </div>
+            <ul className="space-y-1">
+              {legacyWorktrees.map((p) => (
+                <li key={p} className="flex items-center gap-2 text-[13px]">
+                  <span className="truncate font-mono" title={p} style={{ color: 'var(--ink-muted)' }}>{p}</span>
+                  <button className="btn ml-auto shrink-0" style={{ height: 26, padding: '0 8px' }} onClick={() => void removeLegacy(p)}>Remove</button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}

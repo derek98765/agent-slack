@@ -99,11 +99,25 @@ export class TaskStore {
     return this.list(workspaceId).filter((t) => t.status === status && t.id !== without);
   }
 
+  /** The position for a card placed at `index` in a column. Halving the gap on every insert between two neighbours
+   *  would eventually run out of precision, so a column whose gap got too small is renumbered 1, 2, 3… first. */
+  private placeAt(workspaceId: string, status: TaskStatus, index: number, without?: string): number {
+    let col = this.column(workspaceId, status, without);
+    const i = Math.max(0, Math.min(index, col.length));
+    const before = col[i - 1]?.position;
+    const after = col[i]?.position;
+    if (before !== undefined && after !== undefined && after - before < 1e-6) {
+      const renumber = this.sql.prepare('UPDATE tasks SET position = ? WHERE id = ?');
+      this.sql.transaction(() => col.forEach((t, n) => renumber.run(n + 1, t.id)))();
+      col = this.column(workspaceId, status, without);
+    }
+    return positionAt(col, index);
+  }
+
   /** New tasks go to the bottom of their column unless an index is given. */
   create(workspaceId: string, f: TaskFields, index?: number): Task {
     const id = randomUUID();
-    const col = this.column(workspaceId, f.status);
-    const position = positionAt(col, index ?? col.length);
+    const position = this.placeAt(workspaceId, f.status, index ?? Infinity);
     const ts = new Date().toISOString();
     this.sql.prepare(`INSERT INTO tasks (id, workspace_id, title, description, status, assignee, priority, branch, conversation_id, position, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -117,8 +131,8 @@ export class TaskStore {
     if (!cur) return null;
     const next = { ...cur, ...patch };
     let position = cur.position;
-    if (index !== undefined) position = positionAt(this.column(cur.workspaceId, next.status, id), index);
-    else if (next.status !== cur.status) position = positionAt(this.column(cur.workspaceId, next.status, id), Infinity);
+    if (index !== undefined) position = this.placeAt(cur.workspaceId, next.status, index, id);
+    else if (next.status !== cur.status) position = this.placeAt(cur.workspaceId, next.status, Infinity, id);
     this.sql.prepare(`UPDATE tasks SET title = ?, description = ?, status = ?, assignee = ?, priority = ?, branch = ?, conversation_id = ?,
       position = ?, updated_at = ? WHERE id = ?`)
       .run(next.title, next.description, next.status, next.assignee, next.priority, next.branch, next.conversationId, position, new Date().toISOString(), id);

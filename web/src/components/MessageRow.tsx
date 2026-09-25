@@ -96,15 +96,20 @@ export function RoutingLines({ text, memberNames }: { text: string; memberNames:
     <div className="space-y-1">
       {splitRoutingLines(text, memberNames).map((l, i) =>
         'to' in l ? (
-          <div key={i} className="route-chip"><span style={{ color: 'var(--ink-muted)' }}>→</span> <b>{l.to}</b>: {l.task}</div>
+          <div key={i} className="route-chip"><span style={{ color: 'var(--ink-muted)' }}>→</span> <b>{l.to}</b>: <InlineMarkdown text={l.task} /></div>
         ) : 'then' in l ? (
           <div key={i} className="text-[12px] uppercase tracking-wide pl-1" style={{ color: 'var(--ink-muted)' }}>then</div>
         ) : (
-          <div key={i} className="text-[15px]">{l.text}</div>
+          <div key={i} className="text-[15px]"><InlineMarkdown text={l.text} /></div>
         ),
       )}
     </div>
   );
+}
+
+/** One line of markdown (bold, code, links) without a wrapping paragraph, for routing chips and their notes. */
+function InlineMarkdown({ text }: { text: string }) {
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ p: ({ children }) => <>{children}</> }}>{text}</ReactMarkdown>;
 }
 
 function Markdown({ text, memberNames }: { text: string; memberNames: string[] }) {

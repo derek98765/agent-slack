@@ -9,6 +9,7 @@ export default function LiveIndicators({ lives, agentById }: { lives: LiveTurn[]
   const seen = new Set<string>();
   for (const t of lives) {
     const p = livePhase(t);
+    if (p.phase === 'settling') continue;
     const key = `${p.phase}:${t.agentId}`;
     if (seen.has(key)) continue; // the same agent twice in one state (queued turns) shows once
     seen.add(key);

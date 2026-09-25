@@ -30,6 +30,9 @@ export default function Composer({ name, members, isGroup }: Props) {
     ? members.filter((m) => m.name.toLowerCase().startsWith(mention.query.toLowerCase()))
     : [];
 
+  // Candidates can shrink under the highlight (a member removed meanwhile): keep it on a real row.
+  const sel = Math.min(selected, Math.max(0, candidates.length - 1));
+
   const syncCaret = () => setCaret(ta.current?.selectionStart ?? 0);
   const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => { setText(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelected(0); setDismissed(null); };
 
@@ -64,7 +67,7 @@ export default function Composer({ name, members, isGroup }: Props) {
     if (candidates.length) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => (s + 1) % candidates.length); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => (s - 1 + candidates.length) % candidates.length); return; }
-      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(candidates[selected]); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(candidates[sel]); return; }
       if (e.key === 'Escape') { e.preventDefault(); setDismissed(mention?.query ?? ''); return; }
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); }
@@ -127,7 +130,7 @@ export default function Composer({ name, members, isGroup }: Props) {
     <div className="shrink-0 relative">
       {error && <div className="text-xs px-5 pb-1" style={{ color: '#E01E5A' }}>{error}</div>}
       {!error && hint && isGroup && <div className="text-xs px-5 pb-1" style={{ color: 'var(--ink-muted)' }}>{hint}</div>}
-      <MentionPopover candidates={candidates} selected={selected} onPick={pick} />
+      <MentionPopover candidates={candidates} selected={sel} onPick={pick} />
       <div className="composer">
         <div className="composer-tools">
           <button className="icon-btn" title="Bold" aria-label="Bold" onClick={() => wrap('**')}><Icon name="bold" size={16} /></button>

@@ -110,12 +110,12 @@ function place(x: number, y: number, w: number, h: number, flipX: number): { lef
   return { left, top };
 }
 
-function List({ items, active, onHover, onPick, subOpen, listRef, style, label }: {
+function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter }: {
   items: MenuItem[]; active: number; onHover: (i: number) => void; onPick: (i: number) => void; subOpen: number;
-  listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string;
+  listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string; onEnter?: () => void;
 }) {
   return (
-    <div ref={listRef} className="ctx-menu" role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={listRef} className="ctx-menu" role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()} onMouseEnter={onEnter}>
       {items.map((it, i) => it === 'sep'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
@@ -154,6 +154,16 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   const [subOpen, setSubOpen] = useState(-1);
   const [subActive, setSubActive] = useState(-1);
   const { items } = menu;
+  // While a submenu is open, hovering another row switches only after a short pause, so a diagonal move toward the
+  // submenu that crosses a row doesn't close it. Reaching the submenu cancels the switch.
+  const switchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(switchTimer.current), []);
+  const hoverRoot = (i: number) => {
+    clearTimeout(switchTimer.current);
+    const apply = () => { setActive(i); const it = items[i]; if (it !== 'sep' && it.submenu && !it.disabled) { setSubOpen(i); setSubActive(-1); } else setSubOpen(-1); };
+    if (subOpen >= 0 && i !== subOpen) switchTimer.current = setTimeout(apply, 300);
+    else apply();
+  };
   const sub = subOpen >= 0 ? (items[subOpen] as MenuAction).submenu ?? [] : [];
 
   useLayoutEffect(() => {
@@ -249,11 +259,11 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     <>
       <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions"
         style={pos ?? hidden}
-        onHover={(i) => { setActive(i); const it = items[i]; if (it !== 'sep' && it.submenu && !it.disabled) { setSubOpen(i); setSubActive(-1); } else setSubOpen(-1); }}
+        onHover={hoverRoot}
         onPick={(i) => pick(items, i, true)} />
       {subOpen >= 0 && (
         <List items={sub} active={subActive} subOpen={-1} listRef={subRef} label={(items[subOpen] as MenuAction).label}
-          style={subPos ?? hidden} onHover={setSubActive} onPick={(i) => pick(sub, i, false)} />
+          style={subPos ?? hidden} onHover={setSubActive} onPick={(i) => pick(sub, i, false)} onEnter={() => clearTimeout(switchTimer.current)} />
       )}
     </>
   );

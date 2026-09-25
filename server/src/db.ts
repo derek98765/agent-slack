@@ -36,7 +36,7 @@ const COLUMNS: { table: string; column: string; ddl: string }[] = [
 ];
 
 /** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. */
-export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar';
+export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded';
 
 // Agents are not here: they are files (see agents.ts). Everything that is history or wiring stays in SQLite.
 const SCHEMA = `
@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS messages (
   cost_usd REAL, created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_conv_seq ON messages(conversation_id, seq);
+CREATE UNIQUE INDEX IF NOT EXISTS messages_seq ON messages(seq);
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(text, content='messages', content_rowid='seq');
 CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
   INSERT INTO messages_fts(rowid, text) VALUES (new.seq, new.text);
@@ -311,11 +312,12 @@ export class Db {
     this.sql.prepare('DELETE FROM approvals WHERE conversation_id = ?').run(conversationId);
   }
   searchMessages(q: string, limit = 50): Message[] {
-    const safe = q.replace(/["*]/g, ' ').trim();
-    if (!safe) return [];
+    // Every word must appear, in any order: each is quoted on its own (FTS5 joins them with AND).
+    const words = q.replace(/["*]/g, ' ').split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
     return (this.sql.prepare(
       `SELECT m.* FROM messages_fts f JOIN messages m ON m.seq = f.rowid WHERE messages_fts MATCH ? ORDER BY m.seq DESC LIMIT ?`,
-    ).all(`"${safe}"`, limit) as MessageRow[]).map(messageFromRow);
+    ).all(words.map((w) => `"${w}"`).join(' '), limit) as MessageRow[]).map(messageFromRow);
   }
 
   // ---- sessions (scoped: one per conversation, agent and workspace; '' when there is no workspace at all)

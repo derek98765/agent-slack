@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import YAML from 'yaml';
@@ -30,7 +30,16 @@ const strList = (v: unknown, fallback: string[]): string[] => {
   if (typeof v === 'string') return v.split(',').map((s) => s.trim()).filter(Boolean);
   throw new Error('expected a list of strings');
 };
-const optStr = (v: unknown): string | null => (v === undefined || v === null || v === '' ? null : String(v));
+/** A scalar as text; a list or map in a hand-edited file counts as blank rather than "[object Object]". */
+const optStr = (v: unknown): string | null =>
+  typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? (String(v) === '' ? null : String(v)) : null;
+
+export const MAX_LANGUAGE = 60;
+export const MAX_TONE = 300;
+/** Trims each line and drops runs of blank lines (a custom tone may be several lines). */
+export const tidyLines = (s: string) => s.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+/** A hand-edited value past its limit is cut, as the API would have refused it. */
+const clip = (v: string | null, max: number) => (v === null ? null : v.slice(0, max));
 
 /** Parses one AGENT.md. Throws with a readable message when the file can't be an agent.
  *  Pre-stage-9 keys (workingDir, isolation, repoPath, branch) are ignored: where an agent runs is now decided per
@@ -55,9 +64,9 @@ export function parseAgentFile(id: string, text: string): Agent {
     avatar: optStr(f.avatar) ?? '',
     description: optStr(f.description) ?? '',
     persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
-    language: optStr(f.language),
+    language: clip(optStr(f.language), MAX_LANGUAGE),
     replyLength: replyLength as ReplyLength,
-    tone: optStr(f.tone),
+    tone: clip(optStr(f.tone), MAX_TONE),
     engine: engine as AgentEngine,
     model: optStr(f.model),
     sandbox: sandbox as CodexSandbox,
@@ -88,8 +97,33 @@ const appWrites = new Map<string, string>();
 export const writtenByApp = (path: string, text: string) => appWrites.get(path) === text;
 
 export class AgentStore {
+  /** Parsed files keyed by id, reused while the file's mtime and size are unchanged (a stat instead of a YAML parse). */
+  private cache = new Map<string, { mtimeMs: number; size: number; agent: Agent }>();
+
   constructor(readonly dir: string) {
     mkdirSync(dir, { recursive: true });
+  }
+
+  /** Calls `onChange` (debounced) when an AGENT.md changes on disk other than by this app: a hand edit, or an agent
+   *  editing its own file. Returns a function that stops watching. */
+  watch(onChange: () => void, debounceMs = 300): () => void {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let watcher: ReturnType<typeof watch>;
+    try {
+      watcher = watch(this.dir, { recursive: true }, (_event, file) => {
+        if (!file || !String(file).endsWith(AGENT_FILE)) return;
+        const p = join(this.dir, String(file));
+        const text = existsSync(p) ? readFileSync(p, 'utf8') : null;
+        if (text !== null && writtenByApp(p, text)) return; // the app's own save already announced itself
+        clearTimeout(timer);
+        timer = setTimeout(onChange, debounceMs);
+      });
+    } catch (e) {
+      console.error(`not watching ${this.dir}: ${e instanceof Error ? e.message : String(e)}`);
+      return () => {};
+    }
+    watcher.on('error', () => { /* the folder went away; nothing more to watch */ });
+    return () => { clearTimeout(timer); watcher.close(); };
   }
 
   path(id: string): string { return join(this.dir, id, AGENT_FILE); }
@@ -114,14 +148,21 @@ export class AgentStore {
     const text = serializeAgent(agent);
     writeFileSync(this.path(agent.id), text);
     appWrites.set(this.path(agent.id), text);
+    this.cache.delete(agent.id);
   }
 
   /** Always reads the disk, so edits made outside the app count on the next call. A broken file reads as no agent. */
   get(id: string): Agent | null {
     const p = this.path(id);
-    if (!existsSync(p)) return null;
-    try { return parseAgentFile(id, readFileSync(p, 'utf8')); }
-    catch (e) { console.error(`skipping ${p}: ${e instanceof Error ? e.message : String(e)}`); return null; }
+    let st;
+    try { st = statSync(p); } catch { this.cache.delete(id); return null; }
+    const hit = this.cache.get(id);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return structuredClone(hit.agent);
+    try {
+      const agent = parseAgentFile(id, readFileSync(p, 'utf8'));
+      this.cache.set(id, { mtimeMs: st.mtimeMs, size: st.size, agent });
+      return structuredClone(agent);
+    } catch (e) { this.cache.delete(id); console.error(`skipping ${p}: ${e instanceof Error ? e.message : String(e)}`); return null; }
   }
 
   list(): Agent[] {
@@ -166,6 +207,7 @@ export class AgentStore {
   delete(id: string): void {
     const p = this.path(id);
     if (existsSync(p)) unlinkSync(p);
+    this.cache.delete(id);
   }
 }
 

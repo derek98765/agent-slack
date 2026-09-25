@@ -108,9 +108,10 @@ export default function AgentForm({ agent, onCancel }: { agent?: Agent; onCancel
         const { agent: created, conversation } = await api.createAgent(body());
         // The agent exists either way; a failed upload is reported but doesn't undo the create.
         if (upload) await api.uploadAgentAvatar(created.id, upload).catch((e) => alert(`The agent was created, but its image could not be saved: ${e instanceof Error ? e.message : String(e)}`));
-        await refresh();
-        await select(conversation.id);
+        // Once created, a failed refresh must not leave the form open inviting a second, duplicate create.
         closePanel();
+        await refresh().catch(() => { /* the agents.changed event refreshes other tabs; this one shows it on the next load */ });
+        await select(conversation.id).catch(() => {});
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }

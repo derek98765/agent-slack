@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–20 are done; stage 21 collects the deferred fixes (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–20 are done; stage 21 collects the deferred fixes (first pass done) (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -126,40 +126,42 @@ From stage 20
 - [ ] Screenshots under `data/screenshots/` are never cleaned up (about 50–300 KB each).
 - [ ] Whether an agent screenshots is its own judgment from its role (the prompt says: only to review or verify UI); there is no per-agent switch.
 
-### Stage 21: deferred fixes from reviews
+### Stage 21: deferred fixes from reviews (first pass done)
 
 The small issues each stage's review left open, grouped by the stage they came from. Ticked items were fixed later.
 
+First pass (2026-09-25): the real bugs and cheap wins are fixed, with tests in `server/test/stage21.test.ts` and next to the code they touch. What is still open is mostly a known limit or a product choice (for example whether Always allow should widen to a prefix, whether the PM may pull in agents after the brief, or auth on the API), or a bigger piece of work (feed paging, a dev server list with Stop, screenshot cleanup, Codex tools).
+
 From stage 1
-- [ ] `turns.ts`: `running.set` before setup could leave a conversation busy forever if the memory dir can't be created.
-- [ ] `fail()` throwing inside `.catch` would be an unhandled rejection.
+- [x] `turns.ts`: `running.set` before setup could leave a conversation busy forever if the memory dir can't be created. (stage 21: all setup runs before the turn is marked running)
+- [x] `fail()` throwing inside `.catch` would be an unhandled rejection. (stage 21: logged instead)
 - [x] Composer clears the textbox before the send is confirmed (it puts the text back if the send fails).
-- [ ] `messages.seq` lacks its own index; FTS join and `MAX(seq)` scan.
-- [ ] Multi-word search matches as an exact phrase, not AND of words.
+- [x] `messages.seq` lacks its own index; FTS join and `MAX(seq)` scan. (stage 21: unique index)
+- [x] Multi-word search matches as an exact phrase, not AND of words. (stage 21: every word, any order)
 
 From stage 2
-- [ ] Saving memory can overwrite notes the agent wrote during a turn (no mtime check).
-- [ ] Failed memory load shows "Loading memory…" forever.
-- [ ] Create success followed by refresh failure invites a duplicate create.
-- [ ] `maxBudgetUsd: 0` accepted; avatar `String()` of objects.
+- [x] Saving memory can overwrite notes the agent wrote during a turn (no mtime check). (stage 21: the save sends the text it loaded; if the file changed meanwhile it asks before overwriting)
+- [x] Failed memory load shows "Loading memory…" forever. (stage 21: shows the error with Retry)
+- [x] Create success followed by refresh failure invites a duplicate create. (stage 21: the form closes once the agent exists)
+- [x] `maxBudgetUsd: 0` accepted; avatar `String()` of objects. (stage 21: budget must be above 0; a list or map in AGENT.md reads as blank; the API takes strings only)
 
 From stage 3
-- [ ] aria-labels on remaining icon buttons; `aria-expanded` on sidebar sections; arrow-key navigation in search hits.
-- [ ] Search hits label agent messages "agent" instead of the agent's name.
-- [ ] Search `catch` clears hits without the staleness guard.
-- [ ] `formatTime` on invalid dates; live item joins a trailing group without the 5-minute check.
+- [x] aria-labels on remaining icon buttons; `aria-expanded` on sidebar sections; arrow-key navigation in search hits. (stage 21)
+- [x] Search hits label agent messages "agent" instead of the agent's name. (stage 21)
+- [x] Search `catch` clears hits without the staleness guard. (stage 21)
+- [x] `formatTime` on invalid dates; live item joins a trailing group without the 5-minute check. (stage 21)
 - [ ] Fixed 260/340px columns squeeze the pane under ~900px. (The task board now goes 2×2 under 900px and one column under 480px.)
-- [ ] Clear history row enabled while a turn is running (gets a clean 409).
+- [x] Clear history row enabled while a turn is running (gets a clean 409). (stage 21: disabled in Details and the channel menu while agents run or wait)
 
 From stage 4
-- [ ] `boldMentions` rewrites inside code spans/URLs, is case-sensitive, ignores slugs, uses string replacement.
-- [ ] Composer `selected` index not clamped when candidates shrink.
-- [ ] Popover and server disagree on mentions after punctuation.
-- [ ] Session-reset fallback in a channel loses the bundle header/context.
-- [ ] Details panel blank when switching to a channel while on the Memory tab.
+- [x] `boldMentions` rewrites inside code spans/URLs, is case-sensitive, ignores slugs, uses string replacement. (stage 21: matched like the server, not in code, links or emails)
+- [x] Composer `selected` index not clamped when candidates shrink. (stage 21)
+- [x] Popover and server disagree on mentions after punctuation. (stage 21: both allow `(@Name`, neither after a dot)
+- [x] Session-reset fallback in a channel loses the bundle header/context. (stage 21: the fresh session gets the header and the whole history, or the summary)
+- [x] Details panel blank when switching to a channel while on the Memory tab. (already fixed: it falls back to About)
 
 From stage 5
-- [ ] Stop discards streamed text that was never finalized into a block (only completed blocks are persisted).
+- [x] Stop discards streamed text that was never finalized into a block (only completed blocks are persisted). (stage 21: kept as a text block)
 - [ ] The policy hook is built from the agent as of turn start; a rule saved by "Always allow" mid-turn still routes through the callback (which re-reads the agent and allows) instead of skipping the hook.
 - [ ] "Always allow" without SDK suggestions remembers the exact command (`Bash(rm /x)`), not a prefix; the user can widen it in the agent form.
 - [ ] Approval card shows only the primary input up front (path for Write/Edit); the full input is behind "Full input".
@@ -169,16 +171,16 @@ From stage 5
 
 From stage 6
 - [x] Bash can rewrite an AGENT.md without the approval card (any Bash command naming an AGENT.md now asks, except a plain read like `cat`).
-- [ ] The UI shows stale name/avatar after a hand edit until something calls refresh (no file watcher).
-- [ ] `listAgents()` reads every file on every call; fine for tens of agents, wasteful for hundreds.
-- [ ] Two agents can share a name (slug collision) whether created by hand or imported twice under different files.
-- [ ] A restart in the middle of a code change can seed a second "Assistant" if the agents folder looks empty; orphaned direct chats are now deletable from Details.
+- [x] The UI shows stale name/avatar after a hand edit until something calls refresh (no file watcher). (stage 21: the server watches `data/agents/` and sends `agents.changed`)
+- [x] `listAgents()` reads every file on every call; fine for tens of agents, wasteful for hundreds. (stage 21: parsed files are reused until their mtime or size changes)
+- [x] Two agents can share a name (slug collision) whether created by hand or imported twice under different files. (stage 21: create, rename and import refuse a name or slug in use; files made by hand are not checked)
+- [x] A restart in the middle of a code change can seed a second "Assistant" if the agents folder looks empty; orphaned direct chats are now deletable from Details. (stage 21: the Assistant is seeded once, ever)
 
 From stage 7
 - [ ] The PM's routing prompt is re-sent every orchestrating turn (members + format); fine for small teams, wasteful with many members.
-- [ ] A dispatched agent that @mentions the orchestrator in its reply triggers an extra PM turn before the scheduled follow-up (two PM turns in a row; the second sees nothing new and is skipped, but the first counts against the cap).
+- [x] A dispatched agent that @mentions the orchestrator in its reply triggers an extra PM turn before the scheduled follow-up (two PM turns in a row; the second sees nothing new and is skipped, but the first counts against the cap). (stage 21: skipped while the follow-up is queued)
 - [x] An `ASK:` from the PM is a plain message; there is no card or "waiting for you" state (stage 17: ASK card).
-- [ ] Routing chips render from the raw text; a task containing markdown shows it unrendered.
+- [x] Routing chips render from the raw text; a task containing markdown shows it unrendered. (stage 21)
 - [ ] `description` is empty for agents created before stage 7 and for imports from before stage 6; the PM falls back to the persona's first line.
 
 From stage 8
@@ -189,30 +191,30 @@ From stage 8
 
 From stage 9
 - [x] A DM's first turn in a new workspace re-sends the whole DM transcript as one catch-up bundle (stage 19: summary plus recent messages once there is a summary).
-- [ ] A branch already checked out in the user's own checkout (or another worktree) only fails at turn start with git's message; the branch field doesn't warn ahead.
+- [x] A branch already checked out in the user's own checkout (or another worktree) only fails at turn start with git's message; the branch field doesn't warn ahead. (stage 21: channel and task branch fields refuse it with where it is checked out)
 - [ ] Changing a channel's branch leaves the old branch's worktree registered (removable from Workspace settings, not automatic).
-- [ ] Old per-agent worktrees (`data/worktrees/<agent-id>`) are listed in Workspace settings but not removable from the UI.
-- [ ] Folder browser hides dotfolders and `node_modules` with no way to show them; no native dialog until Electron.
+- [x] Old per-agent worktrees (`data/worktrees/<agent-id>`) are listed in Workspace settings but not removable from the UI. (stage 21: Remove button)
+- [x] Folder browser hides dotfolders and `node_modules` with no way to show them; no native dialog until Electron. (already fixed: Add workspace uses the native macOS folder picker)
 - [ ] `GET /api/workspaces` shells out to git per workspace on every call; fine for a handful.
 - [ ] Deleting a workspace deletes its channels and history after one confirm; no undo.
 
 From stage 10
-- [ ] After an agent's last text block and before `turn.done` the indicator briefly says "thinking…" under a reply that is already fully shown.
+- [x] After an agent's last text block and before `turn.done` the indicator briefly says "thinking…" under a reply that is already fully shown. (stage 21: no row until something new starts; the queue strip still shows the agent running)
 - [ ] A reply's last paragraph appears only when the turn's text block is finalized (no newline after it), so it lands a moment after the rest.
-- [ ] Profile: an uploaded GIF is flattened to a still PNG (the client crops to 256px on a canvas).
+- [x] Profile: an uploaded GIF is flattened to a still PNG (the client crops to 256px on a canvas). (stage 21: a GIF up to 1.5 MB is kept as is)
 
 From stage 11
 - [ ] The new-agent form previews the placeholder in a color picked from a temporary id; the saved agent gets its own color.
-- [ ] Agent images are flattened to PNG like the profile image (no animated GIFs).
+- [x] Agent images are flattened to PNG like the profile image (no animated GIFs). (stage 21: same)
 - [x] No `agents.changed` event: another open tab shows a new avatar or style only after it refreshes (stage 17).
-- [ ] Custom tone text has its whitespace collapsed to one line.
-- [ ] A hand-edited `language` / `tone` isn't length-checked (only the API limits them).
+- [x] Custom tone text has its whitespace collapsed to one line. (stage 21: line breaks kept)
+- [x] A hand-edited `language` / `tone` isn't length-checked (only the API limits them). (stage 21: cut to the API's limits when read)
 
 From stage 12
 - [ ] Drag and drop is mouse only (HTML5 drag events); keyboard users move a card with the Status field in the detail panel, which puts it at the bottom of the column.
-- [ ] Card positions are fractions halved on each insert between two neighbours; thousands of reorders in one spot would eventually need a renumber.
+- [x] Card positions are fractions halved on each insert between two neighbours; thousands of reorders in one spot would eventually need a renumber. (stage 21: a column renumbers itself when a gap gets too small)
 - [ ] Task edits from two tabs at once: the last save wins, field by field (no conflict warning).
-- [ ] The branch field only checks the name; it does not create the branch or warn if it is checked out elsewhere (work starting from a task is out of scope).
+- [x] The branch field only checks the name; it does not create the branch or warn if it is checked out elsewhere (work starting from a task is out of scope). (stage 21: warns now)
 
 From stage 13
 - [ ] A mention needs the agent to write `@Name` exactly; a reply that says "Hi Derek" without the @ makes no item (the prompt asks for the exact form, but a model may still shorten it).
@@ -225,9 +227,9 @@ From stage 13
 
 From stage 16
 - [ ] In a task channel the PM may assign any agent on every turn (not only for the brief), so a plain message there can also pull new agents in.
-- [ ] Changing a task's Branch after its channel exists doesn't move the channel to the new branch.
+- [x] Changing a task's Branch after its channel exists doesn't move the channel to the new branch. (stage 21: it moves the channel, refused while agents work there)
 - [ ] The app's API has no auth, so an agent with Bash could call the merge or PR route; the same is true of every route today.
-- [ ] The Branch field on a task stays blank when the channel made `task/<slug>`; the branch shows in the channel header and the Changes tab.
+- [x] The Branch field on a task stays blank when the channel made `task/<slug>`; the branch shows in the channel header and the Changes tab. (stage 21: filled in)
 - [ ] "Ready for review" only fires when an agent other than the PM replied without an error in the In progress round; a round stopped halfway makes none.
 - [ ] Open PR was only tested up to "is it offered" (no GitHub remote in the live check); the push and `gh pr create` path is untested.
 
@@ -236,11 +238,11 @@ From stage 17
 - [ ] An ASK counts as answered after any message from you in that conversation, even one about something else.
 - [ ] The queue strip lists every queued agent, including one that turns out to have nothing new to read and skips its turn.
 - [ ] Removing an agent keeps its Claude session; if it is added back, it resumes and catches up on what it missed.
-- [ ] A change from another tab reloads the limits form, dropping edits you hadn't saved there.
-- [ ] A hand edit to AGENT.md still sends no `agents.changed` (no file watcher).
+- [x] A change from another tab reloads the limits form, dropping edits you hadn't saved there. (stage 21: untouched fields update, edits stay)
+- [x] A hand edit to AGENT.md still sends no `agents.changed` (no file watcher). (stage 21)
 
 From stage 18
-- [ ] Submenus switch as soon as the pointer crosses another row (no hover delay or "safe triangle"), so a diagonal move toward a submenu can close it.
+- [x] Submenus switch as soon as the pointer crosses another row (no hover delay or "safe triangle"), so a diagonal move toward a submenu can close it. (stage 21: 300 ms delay, cancelled on reaching the submenu)
 - [ ] The ⋯ on activity rows and list rows is hidden until hover; keyboard users reach it by Tab (it shows while focused).
 - [ ] Copy image needs the async clipboard with `ClipboardItem` (fine in Chrome and Safari); elsewhere it shows an error.
 - [ ] "Mark unread from here" on your own last message does nothing when no reply follows it (only replies count as unread).
@@ -266,7 +268,7 @@ Planned next (from the orchestrator design):
 - [ ] Electron or Tauri wrapper.
 - [ ] On hold (from stage 19): per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
 - [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
-- [ ] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload.
+- [x] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload. (stage 21)
 - [ ] Import from a project's `.claude/agents/` too, and carry `tools` allowlists over as disallow rules for everything else.
 
 Codex follow-ups (from stage 14):

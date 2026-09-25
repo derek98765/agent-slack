@@ -358,7 +358,7 @@ export const useStore = create<State>((set, get) => ({
       try {
         const searchHits = await api.search(searchQuery);
         if (get().searchQuery === searchQuery) set({ searchHits });
-      } catch { set({ searchHits: [] }); }
+      } catch { if (get().searchQuery === searchQuery) set({ searchHits: [] }); }
     }, 200);
   },
 
@@ -495,6 +495,11 @@ export function unansweredHint(conv: ConversationWithMembers | undefined, text: 
 function mentionsAnyone(text: string, keys: string[]): boolean {
   const lower = text.toLowerCase();
   return keys.some((k) => new RegExp(`(^|[^\\w.])@${k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(lower));
+}
+
+/** True while agents run or wait in the queue in a conversation: clearing its history would be refused. */
+export function isWorking(s: { liveTurns: Record<string, LiveTurn>; queues: Record<string, string[][]> }, conversationId: string): boolean {
+  return liveTurnsFor(s.liveTurns, conversationId).length > 0 || (s.queues[conversationId]?.length ?? 0) > 0;
 }
 
 /** The turns currently running in a conversation, in start order. */

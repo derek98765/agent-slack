@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, rmdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
-import { addWorktree, currentBranch, isGitRepo, isProtectedBranch, pruneWorktrees, removeWorktree } from './worktrees.ts';
+import { addWorktree, currentBranch, isGitRepo, isProtectedBranch, pruneWorktrees, removeOwnWorktree, removeWorktree } from './worktrees.ts';
 
 /** Where agents run. A conversation resolves to a *target* (a cwd plus how it was chosen) and a *scope* (which Claude
  *  session to resume). Worktrees live under <data>/worktrees/<workspace-id>/<branch-slug>, one per branch, shared by
@@ -117,6 +117,16 @@ export class WorkspaceService {
     if (!existsSync(root)) return [];
     const ids = new Set(this.db.listWorkspaces().map((w) => w.id));
     return readdirSafe(root).filter((name) => !ids.has(name)).map((name) => join(root, name));
+  }
+
+  /** Removes one of the legacyWorktrees() folders: each git worktree in it is removed through git (its branch stays),
+   *  then the folder itself. Refuses any other path. */
+  removeLegacyWorktree(path: string): void {
+    if (!this.legacyWorktrees().includes(path)) throw new Error('not an old per-agent worktree');
+    for (const dir of [path, ...readdirSafe(path).map((n) => join(path, n))]) {
+      if (existsSync(join(dir, '.git'))) removeOwnWorktree(dir);
+    }
+    rmSync(path, { recursive: true, force: true });
   }
 }
 

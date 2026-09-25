@@ -33,6 +33,9 @@ export interface StartTurnOptions {
   usageKind?: UsageKind;
   /** Every tool call is refused (writing a summary). */
   noTools?: boolean;
+  /** The prompt to send instead when the stored session turns out to be gone and the turn starts a fresh one: a
+   *  catch-up that assumed the agent remembered earlier messages must now include them. Default: the same prompt. */
+  freshPrompt?: () => string;
 }
 
 export interface TurnCoordinatorDeps {
@@ -126,13 +129,9 @@ export class TurnCoordinator {
     if (!agent) throw new Error(`Unknown agent ${agentId}`);
     const conv = db.getConversation(conversationId);
     if (!conv) throw new Error(`Unknown conversation ${conversationId}`);
+    // Everything that can throw synchronously happens before the turn is marked running, so a failure here
+    // (a memory folder that can't be made, say) never leaves the conversation busy forever.
     const memoryDir = this.agentMemoryDir(agentId);
-    const turnId = randomUUID();
-    const abort = new AbortController();
-    if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
-    this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
-    bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
-
     const scope = this.workspaces.scopeFor(conv);
     const team = this.teamFor(conv);
     const teamBefore = team ? snapshotDir(team.dir) : null;
@@ -140,7 +139,13 @@ export class TurnCoordinator {
     const canUseTool = opts.noTools
       ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
       : this.deps.approvals && agent.engine !== 'codex' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
-    const runOnce = async (sessionId: string | null) => {
+    const session = db.getSession(conversationId, agentId, scope);
+    const turnId = randomUUID();
+    const abort = new AbortController();
+    if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
+    this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
+    bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
+    const runOnce = async (sessionId: string | null, text = prompt) => {
       const cwd = this.workspaces.ensureCwd(conv, agent.slug);
       // The browser tool is Claude-only for now; a summary turn has no tools at all.
       const tools = this.deps.tools && agent.engine !== 'codex' && !opts.noTools ? this.deps.tools(cwd) : undefined;
@@ -148,7 +153,7 @@ export class TurnCoordinator {
         return await this.run({
           agent,
           cwd,
-          prompt,
+          prompt: text,
           sessionId,
           userName: this.userName(),
           memoryDir,
@@ -168,7 +173,6 @@ export class TurnCoordinator {
       }
     };
 
-    const session = db.getSession(conversationId, agentId, scope);
     // A session id from the other engine (the agent switched engines by a hand edit) can't be resumed.
     const storedSessionId = session?.claudeSessionId && isCodexSession(session.claudeSessionId) === (agent.engine === 'codex') ? session.claudeSessionId : null;
     // ensureCwd may throw (branch is main, git failed): route that through the same error path as a failed turn.
@@ -177,7 +181,7 @@ export class TurnCoordinator {
         // A stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
         if (storedSessionId && first.sessionNotFound) {
           db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0 });
-          return { result: await runOnce(null), priorTotal: 0 };
+          return { result: await runOnce(null, opts.freshPrompt?.() ?? prompt), priorTotal: 0 };
         }
         const priorTotal = storedSessionId && storedSessionId === first.sessionId ? session!.costUsd : 0;
         return { result: first, priorTotal };
@@ -209,8 +213,13 @@ export class TurnCoordinator {
         return result;
       })
       .catch((err: unknown) => {
-        if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
-        else this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err));
+        // Reporting the error can itself fail (the db is closing); log it rather than leave an unhandled rejection.
+        try {
+          if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
+          else this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err));
+        } catch (reportErr) {
+          console.error('Could not report a failed turn:', reportErr, 'original error:', err);
+        }
         return null;
       })
       .finally(() => {

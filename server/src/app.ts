@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { AGENT_ENGINES, attachmentLine, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type ConversationUsage, type EnginesInfo, type ReplyLength } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
+import { MAX_LANGUAGE, MAX_TONE, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder, revealFolder } from './fs.ts';
@@ -19,7 +20,7 @@ import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
-import { defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
+import { checkedOutAt, defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
@@ -48,14 +49,12 @@ type AgentBody = {
   engine?: unknown; sandbox?: unknown; networkAccess?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
-const MAX_LANGUAGE = 60;
-const MAX_TONE = 300;
 
-/** Blank = null; otherwise trimmed text up to `max` characters. */
-function optText(v: unknown, key: string, max: number): { error: string } | { value: string | null } {
+/** Blank = null; otherwise trimmed text up to `max` characters. `multiline` keeps line breaks (a custom tone). */
+function optText(v: unknown, key: string, max: number, multiline = false): { error: string } | { value: string | null } {
   if (v === null) return { value: null };
   if (typeof v !== 'string') return { error: `${key} must be a string or null` };
-  const t = v.replace(/\s+/g, ' ').trim();
+  const t = multiline ? tidyLines(v) : v.replace(/\s+/g, ' ').trim();
   if (t.length > max) return { error: `${key} must be at most ${max} characters` };
   return { value: t || null };
 }
@@ -79,18 +78,27 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     patch.avatar = v; // '' = the colored placeholder
   }
   if (b.language !== undefined) { const r = optText(b.language, 'language', MAX_LANGUAGE); if ('error' in r) return r; patch.language = r.value; }
-  if (b.tone !== undefined) { const r = optText(b.tone, 'tone', MAX_TONE); if ('error' in r) return r; patch.tone = r.value; }
+  if (b.tone !== undefined) { const r = optText(b.tone, 'tone', MAX_TONE, true); if ('error' in r) return r; patch.tone = r.value; }
   if (b.replyLength !== undefined) {
     if (!REPLY_LENGTHS.includes(b.replyLength as ReplyLength)) return { error: `replyLength must be one of ${REPLY_LENGTHS.join(', ')}` };
     patch.replyLength = b.replyLength;
   }
-  if (b.description !== undefined) patch.description = String(b.description).replace(/\s+/g, ' ').trim();
-  if (b.persona !== undefined) patch.persona = String(b.persona);
-  if (b.model !== undefined) patch.model = b.model ? String(b.model) : null;
+  if (b.description !== undefined) {
+    if (typeof b.description !== 'string') return { error: 'description must be a string' };
+    patch.description = b.description.replace(/\s+/g, ' ').trim();
+  }
+  if (b.persona !== undefined) {
+    if (typeof b.persona !== 'string') return { error: 'persona must be a string' };
+    patch.persona = b.persona;
+  }
+  if (b.model !== undefined) {
+    if (b.model !== null && typeof b.model !== 'string') return { error: 'model must be a string or null' };
+    patch.model = b.model || null;
+  }
   if (b.askPatterns !== undefined) { const l = strList(b.askPatterns); if (!l) return { error: 'askPatterns must be a string array' }; patch.askPatterns = l; }
   if (b.disallowedTools !== undefined) { const l = strList(b.disallowedTools); if (!l) return { error: 'disallowedTools must be a string array' }; patch.disallowedTools = l; }
   if (b.maxBudgetUsd !== undefined) {
-    if (b.maxBudgetUsd !== null && (typeof b.maxBudgetUsd !== 'number' || b.maxBudgetUsd < 0)) return { error: 'maxBudgetUsd must be a non-negative number or null' };
+    if (b.maxBudgetUsd !== null && (typeof b.maxBudgetUsd !== 'number' || !(b.maxBudgetUsd > 0))) return { error: 'maxBudgetUsd must be a positive number or null' };
     patch.maxBudgetUsd = b.maxBudgetUsd;
   }
   if (b.engine !== undefined) {
@@ -114,16 +122,28 @@ function ensureDir(dir: string): string | null {
   catch (e) { return `could not create the folder: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-/** A channel's branch: blank = auto (chat/<slug>); otherwise a valid name that is not the repo's main branch. */
-function parseBranch(v: unknown, repoPath: string | null): { error: string } | { value: string | null } {
+/** A channel's branch: blank = auto (chat/<slug>); otherwise a valid name that is not the repo's main branch and is not
+ *  checked out somewhere other than the app's own worktrees (`appWorktrees`), since git allows one checkout per branch. */
+function parseBranch(v: unknown, repoPath: string | null, appWorktrees: string): { error: string } | { value: string | null } {
   if (v === undefined || v === null || v === '') return { value: null };
   if (typeof v !== 'string') return { error: 'branch must be a string' };
   const b = v.trim();
   if (!b) return { value: null };
   if (!isValidBranchName(b)) return { error: 'branch must be a valid git branch name' };
-  if (repoPath && isGitRepo(repoPath) && isProtectedBranch(repoPath, b)) return { error: `agents never work on ${b}; pick another branch` };
+  if (repoPath && isGitRepo(repoPath)) {
+    if (isProtectedBranch(repoPath, b)) return { error: `agents never work on ${b}; pick another branch` };
+    const at = checkedOutAt(repoPath, b);
+    if (at && !isInside(at, appWorktrees)) {
+      return { error: `${b} is checked out in ${at}, and git allows only one checkout per branch. Switch that folder to another branch first, or pick another name.` };
+    }
+  }
   return { value: b };
 }
+const isInside = (path: string, dir: string) => {
+  const real = (p: string) => { try { return realpathSync(p); } catch { return resolve(p); } };
+  const rel = relative(real(dir), real(path));
+  return !!rel && !rel.startsWith('..') && !isAbsolute(rel);
+};
 
 type TaskBody = {
   title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
@@ -131,7 +151,7 @@ type TaskBody = {
 };
 
 /** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
-function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
+function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string, appWorktrees: string):
   { error: string } | { patch: Partial<TaskFields>; index?: number } {
   const patch: Partial<TaskFields> = {};
   if (b.title !== undefined || !partial) {
@@ -156,7 +176,7 @@ function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string):
     patch.assignee = a;
   }
   if (b.branch !== undefined) {
-    const branch = parseBranch(b.branch, repoPath);
+    const branch = parseBranch(b.branch, repoPath, appWorktrees);
     if ('error' in branch) return { error: branch.error };
     patch.branch = branch.value;
   }
@@ -215,11 +235,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
 
   app.get('/api/health', (c) => c.json({ ok: true }));
   app.get('/api/agents', (c) => c.json(db.listAgents()));
+  /** Another agent whose name or slug is the same (so @mentions could not tell them apart). */
+  const nameTaken = (name: string, exceptId?: string) =>
+    db.listAgents().find((a) => a.id !== exceptId && (a.name.toLowerCase() === name.trim().toLowerCase() || a.slug === slugify(name))) ?? null;
 
   app.post('/api/agents', async (c) => {
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     if (parsed.patch.engine === 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
+    const taken = nameTaken(parsed.patch.name as string);
+    if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
     const agent = db.createAgent(parsed.patch as { name: string });
     const conversation = db.createConversation({ kind: 'direct', title: agent.name });
     db.addMember(conversation.id, agent.id);
@@ -233,6 +258,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const body = (await c.req.json().catch(() => ({}))) as AgentBody;
     const parsed = parseAgentBody(body, cur);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    const taken = typeof parsed.patch.name === 'string' ? nameTaken(parsed.patch.name, cur.id) : null;
+    if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
     const toCodex = parsed.patch.engine === 'codex' && cur.engine !== 'codex';
     if (toCodex) {
       // Orchestrators route by Claude's text format and are "the main layer": they stay on Claude.
@@ -314,8 +341,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     app.put(base, async (c) => {
       const p = placeFor(c.req.param('id')!);
       if (!p) return c.json({ error: 'not found' }, 404);
-      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; base?: unknown };
       if (typeof body.text !== 'string') return c.json({ error: 'text must be a string' }, 400);
+      // `base` is the text the editor loaded: if the file changed since (the agent wrote to it), refuse instead of overwriting.
+      const current = readIndex(p);
+      if (typeof body.base === 'string' && body.base !== current) return c.json({ error: 'changed', text: current }, 409);
       writeIndex(p, body.text);
       return c.json({ text: body.text, status: memoryStatus(p) });
     });
@@ -328,9 +358,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     app.put(`${base}/topics/:name`, async (c) => {
       const p = placeFor(c.req.param('id')!);
       if (!p) return c.json({ error: 'not found' }, 404);
-      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+      const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; base?: unknown };
       if (typeof body.text !== 'string') return c.json({ error: 'text must be a string' }, 400);
       if (!isTopicName(c.req.param('name'))) return c.json({ error: 'topic names are letters, digits, - _ . and end in .md' }, 400);
+      const current = readTopic(p, c.req.param('name')) ?? '';
+      if (typeof body.base === 'string' && body.base !== current) return c.json({ error: 'changed', text: current }, 409);
       writeTopic(p, c.req.param('name'), body.text);
       return c.json({ text: body.text, status: memoryStatus(p) });
     });
@@ -357,7 +389,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (!title) return c.json({ error: 'title is required' }, 400);
     const ws = typeof body.workspaceId === 'string' ? db.getWorkspace(body.workspaceId) : null;
     if (!ws) return c.json({ error: 'workspaceId must be an existing workspace' }, 400);
-    const branch = parseBranch(body.branch, ws.path);
+    const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
     if ('error' in branch) return c.json({ error: branch.error }, 400);
     const ids = Array.isArray(body.memberIds) ? [...new Set(body.memberIds.filter((x): x is string => typeof x === 'string'))] : [];
     if (ids.length < 2) return c.json({ error: 'a channel needs at least 2 agents' }, 400);
@@ -419,10 +451,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown;
     };
     const patch: { maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null } = {};
+    if (typeof body.branch === 'string' && body.branch.trim() === conv.branch) delete body.branch; // unchanged: not re-checked
     if (body.branch !== undefined) {
       if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM follows the selected workspace' }, 400);
       const ws = conv.workspaceId ? db.getWorkspace(conv.workspaceId) : null;
-      const branch = parseBranch(body.branch, ws?.path ?? null);
+      const branch = parseBranch(body.branch, ws?.path ?? null, join(dataDir, 'worktrees'));
       if ('error' in branch) return c.json({ error: branch.error }, 400);
       if (branch.value !== conv.branch && (turns.isBusy(conv.id) || orchestrator.isActive(conv.id))) return c.json({ error: 'agents are still replying' }, 409);
       patch.branch = branch.value;
@@ -754,7 +787,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.post('/api/workspaces/:id/tasks', async (c) => {
     const ws = db.getWorkspace(c.req.param('id'));
     if (!ws) return c.json({ error: 'not found' }, 404);
-    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, false, db, ws.path);
+    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, false, db, ws.path, join(dataDir, 'worktrees'));
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     const task = tasks.create(ws.id, {
       title: parsed.patch.title!, description: parsed.patch.description ?? '', status: parsed.patch.status ?? 'backlog',
@@ -771,10 +804,23 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const cur = tasks.get(c.req.param('id'));
     const ws = cur && db.getWorkspace(cur.workspaceId);
     if (!cur || !ws) return c.json({ error: 'not found' }, 404);
-    const parsed = parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, true, db, ws.path);
+    const body = (await c.req.json().catch(() => ({}))) as TaskBody;
+    // An unchanged branch is not re-checked: editing the title must not fail because the branch is checked out now.
+    if (typeof body.branch === 'string' && body.branch.trim() === cur.branch) delete body.branch;
+    const parsed = parseTaskBody(body, true, db, ws.path, join(dataDir, 'worktrees'));
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    // A new branch on a task with a channel moves the channel too, so its agents work where the task says.
+    const channel = parsed.patch.branch && cur.conversationId ? db.getConversation(cur.conversationId) : null;
+    const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
+    if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
     let task = tasks.update(cur.id, parsed.patch, parsed.index)!;
     bus.emit({ type: 'task.changed', task });
+    if (moveChannel && task.branch) {
+      db.updateConversation(moveChannel.id, { branch: task.branch });
+      const note = db.insertMessage({ conversationId: moveChannel.id, sender: 'system', text: `The task's branch changed: agents here now work on ${task.branch}.` });
+      bus.emit({ type: 'message.created', message: note });
+      bus.emit({ type: 'conversation.changed', conversation: db.getConversation(moveChannel.id)! });
+    }
     activity.taskChanged(cur, task);
     // Moving the card is how work is handed over: the flow may make the channel and start the PM.
     if (task.status !== cur.status) task = flow.onMove(cur, task);
@@ -880,6 +926,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     if (inUse) return c.json({ error: 'an agent is working in that worktree' }, 409);
     try { turns.workspaces.removeWorktree(ws, branch); }
     catch (e) { return c.json({ error: `could not remove the worktree: ${e instanceof Error ? e.message : String(e)}` }, 400); }
+    return c.body(null, 204);
+  });
+
+  /** An old per-agent worktree from before workspaces (listed as legacyWorktrees). */
+  app.delete('/api/legacy-worktrees', (c) => {
+    try { turns.workspaces.removeLegacyWorktree(c.req.query('path') ?? ''); }
+    catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 400); }
+    bus.emit({ type: 'workspaces.changed' });
     return c.body(null, 204);
   });
 

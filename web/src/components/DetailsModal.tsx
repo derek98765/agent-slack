@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
 import { useSaveGroup } from '../saveGroup.tsx';
-import { useStore } from '../store.ts';
+import { isWorking, useStore } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
 import ChangesPanel from './ChangesPanel.tsx';
 import FolderField from './FolderField.tsx';
@@ -19,6 +19,7 @@ export default function DetailsModal() {
   const { details, closeDetails, openDetails, conversations, refresh, clearHistory, deleteChannel, select, activeId, openAgent, workspaces } = useStore();
   const conv = conversations.find((c) => c.id === details.conversationId);
   const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
+  const working = useStore((s) => !!conv && isWorking(s, conv.id));
   // A channel in a git workspace works on a branch: its changes can be reviewed and merged here.
   const onBranch = conv?.kind === 'group' && !!workspaces.find((w) => w.id === conv.workspaceId)?.isGit;
   const tab = details.tab === 'memory' && !agent ? 'about' : details.tab === 'changes' && !onBranch ? 'about' : details.tab;
@@ -92,12 +93,12 @@ export default function DetailsModal() {
                 <MembersEditor conv={conv} onOpenAgent={(id) => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(id); }} />
               )}
               {agent && <FolderField key={`folder-${conv.id}`} conv={conv} />}
-              {/* Keyed by what it edits, so a change from another tab (or from Members above) shows instead of stale values. */}
-              <LimitsForm key={[conv.id, conv.orchestratorId, conv.maxAgentTurns, conv.maxCostUsd, conv.branch, conv.members.map((m) => m.id).join(',')].join(':')} conv={conv} />
+              {/* A change from another tab (or from Members above) updates the untouched fields; unsaved edits stay. */}
+              <LimitsForm key={conv.id} conv={conv} />
               <SummaryPanel key={`summary-${conv.id}`} conv={conv} />
               <UsagePanel conv={conv} />
-              <button className="details-row" onClick={() => void clear()}>
-                <span>Clear history</span><span>›</span>
+              <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
+                <span>Clear history{working ? ' (agents are working)' : ''}</span><span>›</span>
               </button>
               {agent && agent.id !== 'pm' && (
                 <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>

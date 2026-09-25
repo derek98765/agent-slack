@@ -1,12 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.ts';
 import { formatTime } from '../format.ts';
 import { useNav } from '../nav.ts';
 import Icon from './Icon.tsx';
 
-/** Bold the query inside a short snippet around its first occurrence. */
-function Snippet({ text, q }: { text: string; q: string }) {
-  const i = text.toLowerCase().indexOf(q.toLowerCase());
+/** Bold the query (or, for several words, the first one found) inside a short snippet around it. */
+function Snippet({ text, q: query }: { text: string; q: string }) {
+  const lower = text.toLowerCase();
+  const q = [query, ...query.split(/\s+/)].find((w) => w && lower.includes(w.toLowerCase())) ?? query;
+  const i = lower.indexOf(q.toLowerCase());
   if (i < 0) return <>{text.slice(0, 120)}</>;
   const start = Math.max(0, i - 40);
   return (
@@ -17,8 +19,20 @@ function Snippet({ text, q }: { text: string; q: string }) {
 }
 
 export default function TopBar() {
-  const { searchQuery, setSearchQuery, searchHits, jumpTo, profile } = useStore();
+  const { searchQuery, setSearchQuery, searchHits, jumpTo, profile, conversations } = useStore();
   const root = useRef<HTMLElement>(null);
+  // The highlighted hit for arrow keys; -1 = none. New results start from the top again.
+  const [active, setActive] = useState(-1);
+  useEffect(() => setActive(-1), [searchHits]);
+  const senderName = (m: (typeof searchHits)[number]['message']) =>
+    m.sender === 'user' ? profile.displayName : m.sender === 'agent'
+      ? conversations.flatMap((c) => c.members).find((a) => a.id === m.agentId)?.name ?? 'agent' : 'system';
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') setSearchQuery('');
+    else if (e.key === 'ArrowDown' && searchHits.length) { e.preventDefault(); setActive((i) => (i + 1) % searchHits.length); }
+    else if (e.key === 'ArrowUp' && searchHits.length) { e.preventDefault(); setActive((i) => (i <= 0 ? searchHits.length - 1 : i - 1)); }
+    else if (e.key === 'Enter' && searchHits[active]) { e.preventDefault(); void jumpTo(searchHits[active]); }
+  };
   const { index, places, back, forward } = useNav();
   // Click anywhere outside the search area dismisses the results.
   useEffect(() => {
@@ -39,18 +53,24 @@ export default function TopBar() {
         placeholder="Search Agent Chat"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Escape') setSearchQuery(''); }}
+        onKeyDown={onKey}
         aria-label="Search"
+        role="combobox"
+        aria-expanded={!!searchQuery.trim()}
+        aria-controls="search-results"
+        aria-activedescendant={active >= 0 && searchHits[active] ? `hit-${searchHits[active].message.id}` : undefined}
       />
       </div>
       {searchQuery.trim() && (
-        <div className="search-pop">
+        <div className="search-pop" id="search-results" role="listbox" aria-label="Search results">
           {searchHits.length === 0 && <div className="px-4 py-3 text-[14px]" style={{ color: 'var(--ink-muted)' }}>No messages match “{searchQuery}”</div>}
-          {searchHits.map((h) => (
-            <button key={h.message.id} className="search-hit" onClick={() => void jumpTo(h)}>
+          {searchHits.map((h, i) => (
+            <button key={h.message.id} id={`hit-${h.message.id}`} role="option" aria-selected={i === active}
+              className={`search-hit ${i === active ? 'active' : ''}`} onClick={() => void jumpTo(h)} onMouseEnter={() => setActive(i)}
+              ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
               <div className="flex items-baseline gap-2 text-[14px]">
                 <span className="font-black">{h.conversationTitle}</span>
-                <span style={{ color: 'var(--ink-muted)' }}>{h.message.sender === 'user' ? profile.displayName : h.message.sender}</span>
+                <span style={{ color: 'var(--ink-muted)' }}>{senderName(h.message)}</span>
                 <span className="ml-auto" style={{ color: 'var(--ink-muted)' }}>{formatTime(h.message.createdAt)}</span>
               </div>
               <div className="text-[15px] truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>

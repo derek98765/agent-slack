@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ConversationWithMembers } from 'shared';
 import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
@@ -17,6 +17,17 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   const [branch, setBranch] = useState(conv.branch ?? '');
   const ws = useStore((s) => s.workspaces.find((w) => w.id === conv.workspaceId));
   const target = useStore((s) => s.targets[conv.id]);
+  // A change from another tab (or from Members) updates the fields the user hasn't touched here; their own edits stay.
+  const shown = { turns: String(conv.maxAgentTurns), cost: conv.maxCostUsd?.toString() ?? '', orchestrator: conv.orchestratorId ?? '', branch: conv.branch ?? '' };
+  const seen = useRef(shown);
+  useEffect(() => {
+    const prev = seen.current;
+    setTurns((v) => (v === prev.turns ? shown.turns : v));
+    setCost((v) => (v === prev.cost ? shown.cost : v));
+    setOrchestrator((v) => (v === prev.orchestrator ? shown.orchestrator : v));
+    setBranch((v) => (v === prev.branch ? shown.branch : v));
+    seen.current = shown;
+  }, [shown.turns, shown.cost, shown.orchestrator, shown.branch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);

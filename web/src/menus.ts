@@ -6,7 +6,7 @@ import { openActivityItem } from './notify.ts';
 import { copyText, useMenu, type MenuSpec } from './menu.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
-import { useStore } from './store.ts';
+import { isWorking, useStore } from './store.ts';
 import { columnOf, useTasks } from './tasks.ts';
 
 const st = () => useStore.getState();
@@ -60,7 +60,7 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
     { label: 'Copy link', onSelect: () => copyText(linkTo(conv.id), 'Link copied') },
     'sep',
     {
-      label: 'Clear history', danger: true, onSelect: async () => {
+      label: isWorking(st(), conv.id) ? 'Clear history (agents are working)' : 'Clear history', danger: true, disabled: isWorking(st(), conv.id), onSelect: async () => {
         if (!confirm(`Clear all messages in #${conv.title}? The agents start fresh sessions next time. Their MEMORY.md is kept.`)) return;
         await st().clearHistory(conv.id);
       },

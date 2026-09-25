@@ -58,14 +58,17 @@ export function imagePaths(blocks: MessageBlock[], cwd: string | null): string[]
   return outside.length ? outside : all;
 }
 
-export interface LivePhase { phase: 'thinking' | 'typing'; tool: string | null }
+export interface LivePhase { phase: 'thinking' | 'typing' | 'settling'; tool: string | null }
 
-/** thinking: before any text arrives, and while a tool runs (named). typing: reply text is streaming in. */
+/** thinking: before any text arrives, and while a tool runs (named). typing: reply text is streaming in.
+ *  settling: a text block just finished and nothing new has started; usually the turn is about to end, so no row shows
+ *  (the queue strip still says the agent is running) instead of a "thinking…" flash under a finished reply. */
 export function livePhase(turn: LiveTurn): LivePhase {
   const done = new Set(turn.blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => b.toolUseId));
   const running = turn.blocks.filter((b): b is ToolUse => b.type === 'tool_use' && !done.has(b.id)).at(-1);
   if (running) return { phase: 'thinking', tool: running.name };
-  return { phase: turn.liveText.trim() ? 'typing' : 'thinking', tool: null };
+  if (turn.liveText.trim()) return { phase: 'typing', tool: null };
+  return { phase: turn.blocks.at(-1)?.type === 'text' ? 'settling' : 'thinking', tool: null };
 }
 
 export type RoutingLine = { to: string; task: string } | { then: true } | { text: string };
@@ -90,7 +93,8 @@ export interface MessageGroup { key: string; sender: Sender; agentId: string | n
 const FIVE_MIN = 5 * 60 * 1000;
 
 export function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 /** Slack-style grouping: consecutive messages from one sender within 5 minutes share one avatar/name header.
@@ -108,9 +112,10 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
   }
   for (const live of Array.isArray(lives) ? lives : [lives]) {
     if (!messageParts(live.blocks, live.liveText).length) continue;
-    const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: new Date().toISOString(), costUsd: null, liveText: live.liveText };
+    const now = new Date();
+    const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: now.toISOString(), costUsd: null, liveText: live.liveText };
     const last = groups.at(-1);
-    if (last && last.sender === 'agent' && last.agentId === live.agentId) last.items.push(item);
+    if (last && last.sender === 'agent' && last.agentId === live.agentId && now.getTime() - Date.parse(last.items.at(-1)!.createdAt) < FIVE_MIN) last.items.push(item);
     else groups.push({ key: `live:${live.turnId}`, sender: 'agent', agentId: live.agentId, items: [item] });
   }
   return groups;
