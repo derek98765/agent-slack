@@ -1,6 +1,6 @@
 # TODO
 
-Build progress for Agent Chat. Stages 1–14 are done; stages 15–17 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
+Build progress for Agent Chat. Stages 1–14 are done; stages 15–18 are planned below (see `docs/superpowers/plans/` for each stage's plan and `docs/superpowers/specs/` for the design).
 
 ## Phase 2 (decided 2026-09-25, spec: `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md`)
 
@@ -13,7 +13,7 @@ Build progress for Agent Chat. Stages 1–14 are done; stages 15–17 are planne
 
 ## Phase 3 (decided 2026-09-25)
 
-Goal: close the loop "task → agents build → you review → merge", keep you informed while agents work, then make agents cheaper to run.
+Goal: close the loop "task → agents build → you review → merge", keep you informed while agents work, add Slack-style right-click menus, then make agents cheaper to run.
 
 ### Stage 15: the PM runs the task board, review and merge in the app
 
@@ -43,7 +43,29 @@ Assumptions (say if any is wrong):
 - [ ] **Channel members after creation.** Add or remove agents in Details. An agent with a running turn can't be removed until it finishes; removing the orchestrator asks for a new one or turns orchestration off.
 - [ ] **Multi-tab freshness.** `conversations.changed` / `agents.changed` / `workspaces.changed` WebSocket events, so member changes, limits, avatars and the selected workspace show in every open tab.
 
-### Stage 17: context and cost
+### Stage 17: right-click menus
+
+Right-click (or a `⋯` button that shows on hover) opens a small menu next to the pointer, like Slack. Menus offer what the app can already do plus a few small new actions (copy, save, mark unread, reply with quote). Mute, pin and star are not part of this stage.
+
+- [ ] **One shared menu component.** Opens at the pointer (or under the `⋯` button), stays on screen near the edges, supports submenus ("Move to →"), separators, and red destructive items. Esc, a click outside, or scrolling closes it. Arrow keys and Enter work once it's open. Destructive items still ask to confirm.
+- [ ] **`⋯` on hover** for messages, sidebar rows, task cards and activity items, opening the same menu.
+- [ ] **Agents and DMs** (sidebar DM rows; an agent's avatar or name on a message; an `@Name` mention): Open DM · View profile · Edit settings · Mention in this channel (in channels) · Mark as read / unread · Copy name · Delete agent (not the PM).
+- [ ] **Channels** (sidebar rows): Open · Mark as read / unread · Details · Copy name · Copy link · Clear history · Delete channel. A task channel adds Open task.
+- [ ] **Messages:** Copy text · Copy link · Reply with quote (puts `> text` in the composer) · Mention the sender (channels) · Mark unread from here. With text selected, Copy selection comes first.
+- [ ] **Images** (in messages and in the composer's attachments): Open full size · Copy image · Save image · Remove (composer only).
+- [ ] **Code blocks and tool calls:** Copy code; for a tool call, Copy command / input and Copy output.
+- [ ] **Links in messages:** Open link · Copy link.
+- [ ] **Task cards:** Open · Move to → (status) · Assign to → (you or an agent) · Set priority → · Open task channel (once it has one) · View changes · Delete.
+- [ ] **Workspaces** (the workspace bar icons): Workspace settings · Open in Finder · Copy path · Remove workspace.
+- [ ] **Activity items:** Open · Mark as read / unread.
+- [ ] **Links to conversations and messages.** URLs like `#/c/<conversation>/m/<message>` open the conversation with the message highlighted (as the activity feed already does). Copy link uses them, and back/forward keep working.
+- [ ] **Mark unread** for conversations and "from this message": moves the read position back, so the bold row and badge come back.
+
+Assumptions (say if any is wrong):
+- The browser's own menu stays in text boxes (the composer, forms), so spell-check and paste keep working.
+- Save image downloads the file through the browser. Open in Finder asks the server to run `open <path>`.
+
+### Stage 18: context and cost
 
 Focus: long conversations and growing memory. Lean agents (skipping your global skills, MCP servers and CLAUDE.md to cut the ~$0.15–0.30 new-session cost) is **on hold**. Cheaper models for chores were not chosen: every agent keeps its own model.
 
@@ -63,7 +85,7 @@ Planned next (from the orchestrator design):
 
 
 - [ ] Electron or Tauri wrapper.
-- [ ] On hold (from stage 17): per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
+- [ ] On hold (from stage 18): per-agent "light setup" option (`settingSources: []`) that skips inheriting the user's skills/MCP servers/permission rules to cut the ~$0.15–0.30 new-session cost.
 - [ ] Global "stop everything" (the current Stop is per conversation; `TurnCoordinator.stopAll` only runs on shutdown).
 - [ ] Watch `data/agents/` and push `agents.changed` so a hand edit to AGENT.md shows in the sidebar without a reload.
 - [ ] Import from a project's `.claude/agents/` too, and carry `tools` allowlists over as disallow rules for everything else.
