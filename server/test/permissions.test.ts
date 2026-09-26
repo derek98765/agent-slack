@@ -5,7 +5,7 @@ import { ApprovalBroker, ApprovalResolvedError, createCanUseTool, createPolicyHo
 import type { Agent, ServerEvent } from 'shared';
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
-  id: 'a1', name: 'Bot', slug: 'bot', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false,
+  id: 'a1', name: 'Bot', slug: 'bot', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '', ...over,
 });
 

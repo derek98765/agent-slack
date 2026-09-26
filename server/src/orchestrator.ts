@@ -217,6 +217,7 @@ export class Orchestrator {
     const dm = db.listConversations().find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
     if (!agent || !dm) throw new Error('this agent has no direct chat');
     if (agent.engine === 'codex' && agent.sandbox === 'read-only') throw new Error('this agent runs read-only and cannot change its notes');
+    if (agent.engine === 'minds') throw new Error('a Mind keeps its own memory on HelloMinds');
     this.note(dm.id, `Asked ${agent.name} to tidy its memory.`);
     const status = memoryStatus(agentMemory(this.deps.turns.agentMemoryDir(agentId)));
     const prompt = buildTidyPrompt(status);

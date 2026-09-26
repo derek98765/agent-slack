@@ -6,7 +6,7 @@ import { runTurn, type QueryFn, type RunnerEvent } from '../src/runner.ts';
 import type { Agent } from 'shared';
 
 const agent: Agent = {
-  id: 'a1', name: 'Bot', slug: 'bot', avatar: '🤖', description: '', persona: 'Be brief.', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false,
+  id: 'a1', name: 'Bot', slug: 'bot', avatar: '🤖', description: '', persona: 'Be brief.', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
   disallowedTools: ['WebSearch'], askPatterns: [], alwaysAllow: [], maxBudgetUsd: 2,
   createdAt: '', updatedAt: '',
 };

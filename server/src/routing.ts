@@ -1,3 +1,4 @@
+import { knownEquipped } from './minds.ts';
 import type { Agent, MessageKind } from 'shared';
 
 /** One "@Name: task" line from the orchestrator. */
@@ -62,7 +63,13 @@ export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKi
   return { kind: parsed.ask ? 'ask' : 'chat', text: lines.join('\n').trim() };
 }
 
-export const describeMember = (a: Agent): string => a.description.trim() || a.persona.split('\n').find((l) => l.trim())?.trim() || '(no description)';
+export const describeMember = (a: Agent): string => {
+  const base = a.description.trim() || a.persona.split('\n').find((l) => l.trim())?.trim() || '(no description)';
+  if (a.engine !== 'minds') return base;
+  const tools = a.mindId ? knownEquipped(a.mindId).slice(0, 8) : [];
+  return `${base} [A Mind on HelloMinds: can discuss, advise, research and write text, but can't touch the code or files, so`
+    + ` don't give it coding tasks.${tools.length ? ` Its skills and apps: ${tools.join(', ')}.` : ''}]`;
+};
 
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
 export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean }): string {

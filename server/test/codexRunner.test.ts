@@ -10,7 +10,7 @@ import type { RunnerEvent, RunTurnInput } from '../src/runner.ts';
 
 const agent: Agent = {
   id: 'c1', name: 'Coder', slug: 'coder', avatar: '', description: '', persona: 'Write tidy code.', language: null, replyLength: 'medium', tone: null,
-  engine: 'codex', model: 'gpt-5.5', sandbox: 'workspace-write', networkAccess: false,
+  engine: 'codex', model: 'gpt-5.5', sandbox: 'workspace-write', networkAccess: false, mindId: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: '', updatedAt: '',
 };
 

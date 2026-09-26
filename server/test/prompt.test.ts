@@ -4,7 +4,7 @@ import type { Agent } from 'shared';
 
 const agent: Agent = {
   id: 'a1', name: 'Reviewer', slug: 'reviewer', avatar: '🧐', description: '', persona: 'You review code harshly.',
-  language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false,
+  language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null,
   createdAt: '', updatedAt: '',
 };

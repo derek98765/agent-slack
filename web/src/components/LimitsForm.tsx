@@ -94,7 +94,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
         <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Orchestrator (handles messages with no @mention)
           <select className="field" value={orchestrator} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
             <option value="">None</option>
-            {conv.members.filter((m) => m.engine !== 'codex').map((m) => <option key={m.id} value={m.id}>{`${avatarText(m)} ${m.name}`.trim()}</option>)}
+            {conv.members.filter((m) => m.engine === 'claude').map((m) => <option key={m.id} value={m.id}>{`${avatarText(m)} ${m.name}`.trim()}</option>)}
           </select></label>
       )}
       {conv.kind === 'group' && (
@@ -112,7 +112,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
         <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Max agent-to-agent turns per message (Work mode)
           <input className="field" value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" /></label>
       )}
-      <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Max cost USD for this conversation (blank = none{conv.members.some((m) => m.engine === 'codex') ? '; Codex agents bill your ChatGPT plan and are not counted' : ''})
+      <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Max cost USD for this conversation (blank = none{conv.members.some((m) => m.engine === 'codex') ? '; Codex agents bill your ChatGPT plan and are not counted' : ''}{conv.members.some((m) => m.engine === 'minds') ? '; Minds use their own cognition and are not counted' : ''})
         <input className="field" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" /></label>
       <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>Spent so far: ${spent.toFixed(3)}</div>
       {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}

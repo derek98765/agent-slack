@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { MessageKind } from 'shared';
+import type { Agent, MessageKind } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
 import { createCanUseTool, type ApprovalBroker } from './permissions.ts';
 import { defaultDisplayName } from './profile.ts';
 import { runCodexTurn } from './codexRunner.ts';
+import { lateMindReplies, runMindsTurn } from './mindsRunner.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
@@ -15,8 +16,9 @@ import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
 import type { TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
 
-/** Codex thread ids are stored with a prefix so a session is never resumed by the wrong engine. */
+/** Codex thread ids and Minds conversations are stored with a prefix so a session is never resumed by the wrong engine. */
 export const isCodexSession = (id: string) => id.startsWith('codex:');
+export const sessionEngine = (id: string): Agent['engine'] => (id.startsWith('codex:') ? 'codex' : id.startsWith('minds:') ? 'minds' : 'claude');
 
 export class TurnBusyError extends Error {
   constructor(conversationId: string) {
@@ -52,6 +54,10 @@ export interface TurnCoordinatorDeps {
   userName?: () => string;
   /** Builds a Claude turn's browser and dev server tools for its working folder. Omitted = no tools (tests). */
   tools?: (cwd: string) => AgentTools;
+  /** Reads Mind messages that arrived after the app last looked (tests pass a fake). Default: the minds CLI. */
+  lateMinds?: typeof lateMindReplies;
+  /** When to look again for a Mind's late reply after a turn, in ms (tests pass []). */
+  mindsRecheckMs?: number[];
 }
 
 export class TurnCoordinator {
@@ -63,7 +69,7 @@ export class TurnCoordinator {
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
     // Each agent's engine picks the runner; tests inject their own `run` and bypass both.
-    this.run = deps.run ?? ((i) => (i.agent.engine === 'codex' ? runCodexTurn(i) : runTurn(i)));
+    this.run = deps.run ?? ((i) => (i.agent.engine === 'codex' ? runCodexTurn(i) : i.agent.engine === 'minds' ? runMindsTurn(i) : runTurn(i)));
     this.workspaces = deps.workspaces ?? new WorkspaceService(deps.db, deps.dataDir);
     this.userName = deps.userName ?? (() => deps.db.getSetting('display_name') || defaultDisplayName());
   }
@@ -148,7 +154,7 @@ export class TurnCoordinator {
     // Codex never asks: its sandbox is the guardrail, so the approval broker is Claude-only.
     const canUseTool = opts.noTools
       ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
-      : this.deps.approvals && agent.engine !== 'codex' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
+      : this.deps.approvals && agent.engine === 'claude' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
     const session = db.getSession(conversationId, agentId, scope);
     const turnId = randomUUID();
     const abort = new AbortController();
@@ -156,12 +162,14 @@ export class TurnCoordinator {
     this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
     const runOnce = async (sessionId: string | null, text = prompt) => {
-      const cwd = this.workspaces.ensureCwd(conv, agent.slug);
+      // A Mind runs on HelloMinds, not here: it gets no worktree (its "folder" is its own agent folder, never touched).
+      const cwd = agent.engine === 'minds' ? memoryDir : this.workspaces.ensureCwd(conv, agent.slug);
       // The browser tool is Claude-only for now; a summary turn has no tools at all.
-      const tools = this.deps.tools && agent.engine !== 'codex' && !opts.noTools ? this.deps.tools(cwd) : undefined;
+      const tools = this.deps.tools && agent.engine === 'claude' && !opts.noTools ? this.deps.tools(cwd) : undefined;
       try {
         return await this.run({
           agent,
+          conversationId,
           cwd,
           prompt: text,
           sessionId,
@@ -184,9 +192,13 @@ export class TurnCoordinator {
     };
 
     // A session id from the other engine (the agent switched engines by a hand edit) can't be resumed.
-    const storedSessionId = session?.claudeSessionId && isCodexSession(session.claudeSessionId) === (agent.engine === 'codex') ? session.claudeSessionId : null;
+    const storedSessionId = session?.claudeSessionId && sessionEngine(session.claudeSessionId) === agent.engine ? session.claudeSessionId : null;
     // ensureCwd may throw (branch is main, git failed): route that through the same error path as a failed turn.
-    const done = Promise.resolve().then(() => runOnce(storedSessionId))
+    // A Mind's replies that came in since the last turn are posted first, so they sit before this turn's reply.
+    const done = Promise.resolve()
+      .then(() => (agent.engine === 'minds' && storedSessionId ? this.postLateMindReplies(conversationId, agentId) : 0))
+      // Posting late replies moves the stored Minds session on: read it again.
+      .then(() => runOnce(agent.engine === 'minds' && storedSessionId ? db.getSession(conversationId, agentId, scope)?.claudeSessionId ?? storedSessionId : storedSessionId))
       .then(async (first) => {
         // A stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
         if (storedSessionId && first.sessionNotFound) {
@@ -236,9 +248,56 @@ export class TurnCoordinator {
         const byAgent = this.running.get(conversationId);
         byAgent?.delete(agentId);
         if (byAgent && byAgent.size === 0) this.running.delete(conversationId);
+        // A Mind may answer after the wait, or send a second message: look again a few times.
+        if (agent.engine === 'minds') this.scheduleMindsRecheck(conversationId, agentId);
       });
 
     return { turnId, done };
+  }
+
+  /** Posts a Mind's messages that arrived after the app last looked (a reply after a timeout, a follow-up) as that
+   *  agent's messages. Skipped while the agent has a turn running there (that turn takes its own reply). Returns how many. */
+  async checkMindReplies(conversationId: string, agentId: string): Promise<number> {
+    if (this.isAgentBusyIn(conversationId, agentId)) return 0;
+    return this.postLateMindReplies(conversationId, agentId);
+  }
+
+  private mindsChecking = new Set<string>();
+  private async postLateMindReplies(conversationId: string, agentId: string): Promise<number> {
+    const { db, bus } = this.deps;
+    const agent = db.getAgent(agentId);
+    const conv = db.getConversation(conversationId);
+    if (agent?.engine !== 'minds' || !conv) return 0;
+    const key = `${conversationId}:${agentId}`;
+    if (this.mindsChecking.has(key)) return 0;
+    this.mindsChecking.add(key);
+    try {
+      const scope = this.workspaces.scopeFor(conv);
+      const session = db.getSession(conversationId, agentId, scope);
+      const id = session?.claudeSessionId ?? null;
+      if (!id || sessionEngine(id) !== 'minds') return 0;
+      const late = await (this.deps.lateMinds ?? lateMindReplies)(id, join(this.deps.dataDir, 'uploads', 'minds'));
+      if (!late) return 0;
+      // The session may have moved on while history was read (a turn started): only store ours if it's unchanged.
+      if (db.getSession(conversationId, agentId, scope)?.claudeSessionId !== id) return 0;
+      db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: late.sessionId, costUsd: session?.costUsd ?? 0 });
+      for (const text of late.texts) {
+        const message = db.insertMessage({ conversationId, sender: 'agent', agentId, kind: 'chat', text, blocks: [{ type: 'text', text }], costUsd: null });
+        bus.emit({ type: 'message.created', message });
+      }
+      return late.texts.length;
+    } catch (e) {
+      console.warn(`Could not check ${agent.name}'s Minds conversation: ${e instanceof Error ? e.message : String(e)}`);
+      return 0;
+    } finally {
+      this.mindsChecking.delete(key);
+    }
+  }
+
+  private scheduleMindsRecheck(conversationId: string, agentId: string): void {
+    for (const ms of this.deps.mindsRecheckMs ?? [30_000, 120_000, 600_000]) {
+      setTimeout(() => { void this.checkMindReplies(conversationId, agentId).catch(() => {}); }, ms).unref();
+    }
   }
 
   /** The team notes of the workspace a conversation's turns run in (none for a DM pointed at another folder). */

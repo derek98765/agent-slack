@@ -68,7 +68,7 @@ export default function DetailsModal() {
         <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
           {agent && <AgentAvatar agent={agent} size={36} />}
           <h2 className="font-black text-[23px] truncate flex-1 min-w-0">{agent ? `Edit ${agent.name}` : `${title} settings`}
-            {agent?.engine === 'codex' && <span className="chip ml-2 align-middle">OpenAI Codex</span>}</h2>
+            {agent?.engine === 'codex' && <span className="chip ml-2 align-middle">OpenAI Codex</span>}{agent?.engine === 'minds' && <span className="chip ml-2 align-middle">Minds</span>}</h2>
           {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
           <button onClick={close} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
@@ -92,7 +92,7 @@ export default function DetailsModal() {
               ) : (
                 <MembersEditor conv={conv} onOpenAgent={(id) => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(id); }} />
               )}
-              {agent && <FolderField key={`folder-${conv.id}`} conv={conv} />}
+              {agent && agent.engine !== 'minds' && <FolderField key={`folder-${conv.id}`} conv={conv} />}
               {/* A change from another tab (or from Members above) updates the untouched fields; unsaved edits stay. */}
               <LimitsForm key={conv.id} conv={conv} />
               <SummaryPanel key={`summary-${conv.id}`} conv={conv} />
@@ -112,7 +112,7 @@ export default function DetailsModal() {
               )}
             </div>
             {agent && (
-              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={agent.engine === 'codex' && agent.sandbox === 'read-only' ? undefined : () => api.tidyMemory(agent.id)} /></div>
+              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={agent.engine === 'minds' || (agent.engine === 'codex' && agent.sandbox === 'read-only') ? undefined : () => api.tidyMemory(agent.id)} /></div>
             )}
             {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>

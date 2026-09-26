@@ -71,6 +71,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     model: optStr(f.model),
     sandbox: sandbox as CodexSandbox,
     networkAccess: f.networkAccess === true,
+    mindId: optStr(f.mindId),
     disallowedTools: strList(f.disallowedTools, []),
     askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
     alwaysAllow: strList(f.alwaysAllow, []),
@@ -86,6 +87,7 @@ export function serializeAgent(a: Agent): string {
     language: a.language, replyLength: a.replyLength, tone: a.tone, engine: a.engine, model: a.model,
     // Codex-only settings are written only for Codex agents, so Claude agents' files stay as they were.
     ...(a.engine === 'codex' ? { sandbox: a.sandbox, networkAccess: a.networkAccess } : {}),
+    ...(a.engine === 'minds' ? { mindId: a.mindId } : {}),
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
@@ -134,7 +136,7 @@ export class AgentStore {
       id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '',
       description: input.description ?? '', persona: input.persona ?? '', language: input.language ?? null,
       replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
-      sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false,
+      sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false, mindId: input.mindId ?? null,
       disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
     };
@@ -225,7 +227,7 @@ export function migrateAgentsTable(sql: Database.Database, store: AgentStore): n
     if (existsSync(store.path(r.id))) continue;
     store.put({
       id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, description: '', persona: r.persona,
-      language: null, replyLength: 'medium', tone: null, engine: 'claude', model: r.model, sandbox: DEFAULT_SANDBOX, networkAccess: false,
+      language: null, replyLength: 'medium', tone: null, engine: 'claude', model: r.model, sandbox: DEFAULT_SANDBOX, networkAccess: false, mindId: null,
       disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
       alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd, createdAt: r.created_at, updatedAt: r.updated_at,
     });

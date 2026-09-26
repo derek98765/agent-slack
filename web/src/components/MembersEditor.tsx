@@ -18,7 +18,7 @@ export default function MembersEditor({ conv, onOpenAgent }: { conv: Conversatio
 
   useEffect(() => { api.agents().then(setAll).catch(() => setAll([])); }, [conv.members.length]);
   const outside = all.filter((a) => !conv.members.some((m) => m.id === a.id));
-  const heirs = conv.members.filter((m) => m.id !== removing && m.engine !== 'codex');
+  const heirs = conv.members.filter((m) => m.id !== removing && m.engine === 'claude');
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
