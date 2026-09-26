@@ -22,7 +22,6 @@ import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates } from './importer.ts';
 import { PM_ID } from './seed.ts';
-import { TemplateStore } from './templates.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
@@ -270,6 +269,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return m.minds.some((x) => x.mindId === mindId) ? null : 'That Mind is not on your HelloMinds account';
   };
   app.get('/api/agents', async (c) => c.json(db.listAgents()));
+  /** When each agent last replied, in any conversation: `{ [agentId]: ISO time }`. Agents that never replied are left out. */
+  app.get('/api/agents-last-used', async (c) => {
+    const rows = await db.sql.many<{ id: string; at: string }>(`SELECT agent_id AS id, MAX(created_at) AS at FROM messages
+      WHERE sender = 'agent' AND agent_id IS NOT NULL GROUP BY agent_id`);
+    return c.json(Object.fromEntries(rows.map((r) => [r.id, r.at])));
+  });
   /** Another agent whose name or slug is the same (so @mentions could not tell them apart). */
   const nameTaken = (name: string, exceptId?: string) =>
     db.listAgents().find((a) => a.id !== exceptId && (a.name.toLowerCase() === name.trim().toLowerCase() || a.slug === slugify(name))) ?? null;
@@ -373,16 +378,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     }
   });
 
-  const templates = new TemplateStore(join(dataDir, 'templates'));
-  app.get('/api/templates', async (c) => c.json({ templates: templates.list(), packs: TEAM_PACKS }));
-
-  /** "Save as template": copies an agent's settings and persona into data/templates/. */
-  app.post('/api/templates', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { agentId?: unknown };
-    const agent = typeof body.agentId === 'string' ? db.getAgent(body.agentId) : null;
-    if (!agent) return c.json({ error: 'agentId must be an existing agent' }, 400);
-    return c.json(templates.saveFrom(agent), 201);
-  });
+  app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS }));
 
   /** A team pack: makes the pack's agents that don't exist yet (an agent with the same name is reused), each with its
    *  DM, then a channel with them and the PM as orchestrator. Everything is checked before anything is created. */

@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import ActivityPage from './components/ActivityPage.tsx';
 import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
 import AgentPage from './components/AgentPage.tsx';
+import AgentsPage from './components/AgentsPage.tsx';
 import DetailsModal from './components/DetailsModal.tsx';
-import ImportAgentsModal from './components/ImportAgentsModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentModal from './components/NewAgentModal.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
@@ -14,6 +14,7 @@ import NotificationBanner from './components/NotificationBanner.tsx';
 import LaptopBanners from './components/LaptopBanners.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TaskPage from './components/TaskPage.tsx';
+import TeamModal from './components/TeamModal.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
 import { connectWebSocket, useStore } from './store.ts';
@@ -80,10 +81,11 @@ export default function App() {
         {chat && (agentPage ? <AgentPage /> : <MessagePane />)}
         {view === 'task' && <TaskPage />}
         {view === 'activity' && <ActivityPage />}
+        {view === 'agents' && <AgentsPage />}
       </div>
       {panel?.kind === 'new' && <NewAgentModal />}
       {panel?.kind === 'newChannel' && <NewChannelModal />}
-      {panel?.kind === 'import' && <ImportAgentsModal />}
+      {panel?.kind === 'team' && <TeamModal />}
       {panel?.kind === 'addWorkspace' && <AddWorkspaceModal />}
       {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal />}
       {panel?.kind === 'profile' && <ProfileModal />}

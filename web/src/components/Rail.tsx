@@ -5,7 +5,7 @@ import { UserAvatar } from './Avatar.tsx';
 import ChatBubblesIcon from './ChatBubblesIcon.tsx';
 import type { IconType } from 'react-icons';
 import { IoNotifications, IoNotificationsOutline } from 'react-icons/io5';
-import { PiClipboardText, PiClipboardTextFill } from 'react-icons/pi';
+import { PiClipboardText, PiClipboardTextFill, PiRobot, PiRobotFill } from 'react-icons/pi';
 
 const ChatOutline: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled={false} />;
 const ChatFilled: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled />;
@@ -14,6 +14,7 @@ const ITEMS: { view: View; icon: IconType; iconActive: IconType; label: string }
   { view: 'chat', icon: ChatOutline, iconActive: ChatFilled, label: 'Chat' },
   { view: 'task', icon: PiClipboardText, iconActive: PiClipboardTextFill, label: 'Task' },
   { view: 'activity', icon: IoNotificationsOutline, iconActive: IoNotifications, label: 'Activity' },
+  { view: 'agents', icon: PiRobot, iconActive: PiRobotFill, label: 'Agents' },
 ];
 
 /** The rail beside the workspace bar, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread
@@ -29,6 +30,7 @@ export default function Rail() {
     chat: conversations.reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
     task: 0,
     activity: unreadItems(items).length,
+    agents: 0,
   };
   // The browser tab shows what needs you, like Slack's "(3) Slack", so a turn that finishes in the background is visible.
   useEffect(() => { document.title = counts.activity ? `(${counts.activity}) Agent Chat` : 'Agent Chat'; }, [counts.activity]);

@@ -30,12 +30,6 @@ async function deleteAgent(agent: Agent): Promise<void> {
   await st().refresh();
 }
 
-/** Copies the agent's settings and persona into data/templates/, where "New agent" lists it under Yours. */
-async function saveTemplate(agent: Agent): Promise<void> {
-  try { await api.saveTemplate(agent.id); useMenu.getState().showToast('Saved as a template'); }
-  catch (e) { alert(`Could not save the template: ${errText(e)}`); }
-}
-
 /** An agent: a sidebar DM row, an avatar or name on a message, or an @mention. */
 export function agentMenu(agent: Agent): MenuSpec {
   const dm = dmOf(agent.id);
@@ -57,7 +51,6 @@ export function agentMenu(agent: Agent): MenuSpec {
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
-    { icon: 'bookmark', label: 'Save as template', onSelect: () => saveTemplate(agent) },
     agent.id !== 'pm' && 'sep',
     agent.id !== 'pm' && { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
   ];

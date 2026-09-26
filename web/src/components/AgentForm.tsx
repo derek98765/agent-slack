@@ -34,7 +34,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /** Edits `agent`, or makes a new one, starting from `template` when one was picked. */
-export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel' }: { agent?: Agent; template?: AgentTemplate; onCancel?: () => void; cancelLabel?: string }) {
+export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel', onTyped }: {
+  agent?: Agent; template?: AgentTemplate; onCancel?: () => void; cancelLabel?: string;
+  /** New agent only: told whether the user has typed or picked anything since the form opened. */
+  onTyped?: (typed: boolean) => void;
+}) {
   const { closePanel, refresh, select } = useStore();
   const orchestrates = useStore((s) => !!agent && (agent.id === 'pm' || s.conversations.some((c) => c.orchestratorId === agent.id)));
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
@@ -70,6 +74,10 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  // Text the user typed (not the engine fallback above), so a template pick can ask before replacing it.
+  const typed = !!upload || (['name', 'avatar', 'description', 'persona', 'languageCustom', 'toneCustom', 'maxBudgetUsd', 'askPatterns', 'disallowedTools'] as const)
+    .some((k) => f[k] !== saved[k]);
+  useEffect(() => { onTyped?.(typed); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   const pickFile = async (picked: File | undefined) => {

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, SyncStatus, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
+import type { AgentTemplate, Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, SyncStatus, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -13,11 +13,15 @@ export interface LiveTurn {
 }
 
 export type Panel =
-  | { kind: 'new' } | { kind: 'newChannel' } | { kind: 'import' } | { kind: 'edit'; agentId: string }
+  | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | null;
 
-/** The left rail: Chat is the messaging UI, Task the workspace's board, Activity what needs the user. */
-export type View = 'chat' | 'task' | 'activity';
+/** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
+export type NewAgentTab = 'custom' | 'templates' | 'import';
+
+/** The left rail: Chat is the messaging UI, Task the workspace's board, Activity what needs the user, Agents your
+ *  agents and the templates. */
+export type View = 'chat' | 'task' | 'activity' | 'agents';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
 export type DetailsTab = 'about' | 'memory' | 'changes';

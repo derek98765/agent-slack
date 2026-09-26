@@ -76,7 +76,8 @@ export const api = {
   importCandidates: () => fetch('/api/import/agents').then((r) => json<ImportCandidate[]>(r)),
   importAgents: (files: string[]) => post('/api/import/agents', 'POST', { files }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
-  saveTemplate: (agentId: string) => post('/api/templates', 'POST', { agentId }).then((r) => json<AgentTemplate>(r)),
+  /** When each agent last replied, in any conversation (agents that never replied are missing). */
+  lastUsed: () => fetch('/api/agents-last-used').then((r) => json<Record<string, string>>(r)),
   createPack: (id: string, b: { title: string; workspaceId: string; branch: string | null; mode: ConversationMode }) =>
     post(`/api/packs/${encodeURIComponent(id)}`, 'POST', b).then((r) => json<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>(r)),
   summary: (id: string) => fetch(`/api/conversations/${id}/summary`).then((r) => json<{ summary: ConversationSummary | null }>(r)),

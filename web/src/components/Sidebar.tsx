@@ -69,9 +69,8 @@ export default function Sidebar() {
     <aside className="flex flex-col min-h-0 min-w-0" style={{ background: "var(--sb-grad)", color: "var(--sb-text)" }}>
       <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
         <WorkspaceSwitcher />
-        <button onClick={() => openPanel({ kind: 'new' })} title="New agent" aria-label="New agent" className="w-8 h-8 rounded-full bg-white text-[var(--sb-bg)] grid place-items-center font-bold shrink-0"><Icon name="edit" size={15} /></button>
       </div>
-      <nav className="flex-1 overflow-y-auto py-2">
+      <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}
           actions={[selectedWorkspaceId
             ? { icon: 'plus', label: 'Add channel', onClick: () => openPanel({ kind: 'newChannel' }) }
@@ -89,10 +88,7 @@ export default function Sidebar() {
           </Section>
         )}
         <Section title="My Agents" open={showDMs} onToggle={() => setShowDMs(!showDMs)}
-          actions={[
-            { icon: 'download', label: 'Import from ~/.claude', onClick: () => openPanel({ kind: 'import' }) },
-            { icon: 'plus', label: 'Add agent', onClick: () => openPanel({ kind: 'new' }) },
-          ]}>
+          actions={[{ icon: 'plus', label: 'Add agent', onClick: () => openPanel({ kind: 'new' }) }]}>
           {dms.map((c) => (
             <div key={c.id} className="sb-row" onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}>
               <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
@@ -106,10 +102,6 @@ export default function Sidebar() {
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
             <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
             <span>Add agent</span>
-          </button>
-          <button className="sb-item" onClick={() => openPanel({ kind: 'import' })}>
-            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center shrink-0"><Icon name="download" size={12} /></span>
-            <span>Import from ~/.claude</span>
           </button>
         </Section>
       </nav>

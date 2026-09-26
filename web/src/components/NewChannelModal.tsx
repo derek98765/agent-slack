@@ -37,59 +37,61 @@ export default function NewChannelModal() {
 
   return (
     <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="relative bg-white rounded-xl shadow-2xl w-[520px] max-h-[90vh] overflow-y-auto p-5 space-y-4">
-        <h2 className="font-black text-[23px]">Create a channel</h2>
-        {ws && (
-          <div className="flex items-center gap-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>
-            <WorkspaceAvatar ws={ws} size={18} /> in <b style={{ color: 'var(--ink)' }}>{ws.name}</b> <span className="truncate font-mono text-[13px]">{ws.path ?? 'folder not set on this laptop'}</span>
+      <div className="modal-box w-[520px] max-w-[calc(100vw-32px)]" role="dialog" aria-modal="true">
+        <div className="modal-body p-5 space-y-4">
+          <h2 className="font-black text-[23px]">Create a channel</h2>
+          {ws && (
+            <div className="flex items-center gap-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>
+              <WorkspaceAvatar ws={ws} size={18} /> in <b style={{ color: 'var(--ink)' }}>{ws.name}</b> <span className="truncate font-mono text-[13px]">{ws.path ?? 'folder not set on this laptop'}</span>
+            </div>
+          )}
+          <label className="block text-[14px] font-black">Name
+            <div className="flex items-center gap-1 mt-1"><span style={{ color: 'var(--ink-muted)' }}>#</span>
+              <input className="field" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus /></div>
+          </label>
+          <div>
+            <div className="text-[14px] font-black mb-1">Agents (pick at least 2)</div>
+            <ul className="space-y-1 max-h-64 overflow-y-auto">
+              {agents.map((a) => (
+                <li key={a.id}>
+                  <label className="flex items-center gap-2 py-1 cursor-pointer">
+                    <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
+                    <AgentAvatar agent={a} size={24} /><span className="font-bold whitespace-nowrap">{a.name}</span>
+                    <span className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{a.description || a.persona.split('\n')[0]}</span>
+                  </label>
+                </li>
+              ))}
+              {agents.length < 2 && <li className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>You need at least two agents first.</li>}
+            </ul>
           </div>
-        )}
-        <label className="block text-[14px] font-black">Name
-          <div className="flex items-center gap-1 mt-1"><span style={{ color: 'var(--ink-muted)' }}>#</span>
-            <input className="field" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus /></div>
-        </label>
-        <div>
-          <div className="text-[14px] font-black mb-1">Agents (pick at least 2)</div>
-          <ul className="space-y-1 max-h-64 overflow-y-auto">
-            {agents.map((a) => (
-              <li key={a.id}>
-                <label className="flex items-center gap-2 py-1 cursor-pointer">
-                  <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
-                  <AgentAvatar agent={a} size={24} /><span className="font-bold whitespace-nowrap">{a.name}</span>
-                  <span className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{a.description || a.persona.split('\n')[0]}</span>
-                </label>
-              </li>
-            ))}
-            {agents.length < 2 && <li className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>You need at least two agents first.</li>}
-          </ul>
-        </div>
-        {ws?.isGit && (
-          <label className="block text-[14px] font-black">Branch
-            <input className="field mt-1 font-mono text-[14px]" placeholder={`chat/${slug(title)} (created when the first agent replies)`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" spellCheck={false} />
+          {ws?.isGit && (
+            <label className="block text-[14px] font-black">Branch
+              <input className="field mt-1 font-mono text-[14px]" placeholder={`chat/${slug(title)} (created when the first agent replies)`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" spellCheck={false} />
+              <span className="block text-[13px] font-normal mt-1" style={{ color: 'var(--ink-muted)' }}>
+                Every agent in this channel works in one worktree on this branch, never on {ws.branch === 'main' || ws.branch === 'master' ? ws.branch : 'main'}. Blank means a branch named after the channel.
+              </span>
+            </label>
+          )}
+          <label className="block text-[14px] font-black">Orchestrator
+            <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
+              <option value="">None (only @mentioned agents reply)</option>
+              {/* Orchestrators run on Claude: Codex agents can be members, not the router. */}
+              {agents.filter((a) => picked.has(a.id) && a.engine === 'claude').map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
+            </select>
             <span className="block text-[13px] font-normal mt-1" style={{ color: 'var(--ink-muted)' }}>
-              Every agent in this channel works in one worktree on this branch, never on {ws.branch === 'main' || ws.branch === 'master' ? ws.branch : 'main'}. Blank means a branch named after the channel.
+              Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
             </span>
           </label>
-        )}
-        <label className="block text-[14px] font-black">Orchestrator
-          <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
-            <option value="">None (only @mentioned agents reply)</option>
-            {/* Orchestrators run on Claude: Codex agents can be members, not the router. */}
-            {agents.filter((a) => picked.has(a.id) && a.engine === 'claude').map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
-          </select>
-          <span className="block text-[13px] font-normal mt-1" style={{ color: 'var(--ink-muted)' }}>
-            Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
-          </span>
-        </label>
-        <div>
-          <div className="text-[14px] font-black mb-1">Mode</div>
-          <ModeSwitch value={mode} onChange={setMode} />
-          <span className="block text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>{MODE_HINTS[mode]} You can switch at any time from the channel header.</span>
-        </div>
-        {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
-        <div className="flex gap-2 justify-end">
-          <button className="btn" onClick={closePanel}>Cancel</button>
-          <button className="btn primary" disabled={!ok || saving} onClick={() => void submit()}>Create</button>
+          <div>
+            <div className="text-[14px] font-black mb-1">Mode</div>
+            <ModeSwitch value={mode} onChange={setMode} />
+            <span className="block text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>{MODE_HINTS[mode]} You can switch at any time from the channel header.</span>
+          </div>
+          {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
+          <div className="flex gap-2 justify-end">
+            <button className="btn" onClick={closePanel}>Cancel</button>
+            <button className="btn primary" disabled={!ok || saving} onClick={() => void submit()}>Create</button>
+          </div>
         </div>
         <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
       </div>

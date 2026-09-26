@@ -491,37 +491,91 @@ Option not picked: keep the textarea and fix the buttons (remove markers on a se
 
 Today your agents are only DM rows in the sidebar, and templates only show in the "New agent" picker (stage 24). This stage adds an **Agents** page: your agents at the top, templates and teams to browse below. Reference: Tencent WorkBuddy's 专家 page, without its featured carousel and hot/new sorting.
 
-- [ ] **Rail item.** Agents is the 4th item after Chat, Task and Activity. No badge.
-- [ ] **Your agents (top).** One row of cards, as many as fit: avatar, name, one-line description, and a dot while the agent is running. Click opens its DM. On hover, a `⋯` button opens the existing agent menu (profile, settings, stop, remove…). A "+ New agent" card opens the create agent modal (below).
-- [ ] **Show all (N).** Opens a full-page grid of every agent with a back button. Sort: last used (default), last created, A–Z, Z–A. "Last used" is the agent's latest turn in any conversation.
-- [ ] **Templates (main part).** Category chips (All · Coding · Product · Design · Creative · Research · Teams), a search box over name and description, and a card grid (avatar, name, description, model). "Use" opens the new-agent form filled in, as today, including the name clash rule ("Code Reviewer 2").
-- [ ] **Reshape the built-in templates to 12, more varied.** Each sets the same fields as today: name, avatar, description, persona, reply length, tone, engine, model, permissions (ask / disallowed tools), sandbox and network for Codex. Proposed set (final picks when writing the personas):
+- [x] **Rail item.** Agents is the 4th item after Chat, Task and Activity. No badge.
+- [x] **Your agents (top).** One row of cards, as many as fit: avatar, name, one-line description, and a dot while the agent is running. Click opens its DM. On hover, a `⋯` button opens the existing agent menu (profile, settings, stop, remove…). A "+ New agent" card opens the create agent modal (below).
+- [x] **Show all (N).** Opens a full-page grid of every agent with a back button. Sort: last used (default), last created, A–Z, Z–A. "Last used" is the agent's latest turn in any conversation.
+- [x] **Templates (main part).** Category chips (All · Coding · Product · Design · Creative · Research · Teams), a search box over name and description, and a card grid (avatar, name, description, model). "Use" opens the new-agent form filled in, as today, including the name clash rule ("Code Reviewer 2").
+- [x] **Reshape the built-in templates to 12, more varied.** Each sets the same fields as today: name, avatar, description, persona, reply length, tone, engine, model, permissions (ask / disallowed tools), sandbox and network for Codex. Proposed set (final picks when writing the personas):
   - Coding: 🎨 Frontend Engineer, ⚙️ Backend Engineer, 🦉 Code Reviewer (also covers security; never edits), 🐞 QA Tester.
   - Product: 🧭 Product Strategist (specs, user stories, priorities; not the orchestrator "PM"), 📈 Growth Marketer (replaces SEO / Growth).
   - Design: ✏️ UI/UX Designer, ✍️ UX Writer.
   - Creative: 🖼️ Image Artist (Codex), 📝 Content Writer (blog posts, social posts, newsletters, docs).
   - Research: 🔎 Researcher, 📊 Data Analyst.
   - Dropped: Full-stack Builder, Mobile Engineer, Security Reviewer, DevOps / Release, Docs Writer. Agents you already made from them are not touched.
-- [ ] **Teams, rewritten on the new set.** A card per team under the Teams chip. "Use team" shows the members (marking ones you "already have", matched by name) and the channel name, then creates the missing agents and a channel with the PM, as stage 24 does. Proposed:
+- [x] **Teams, rewritten on the new set.** A card per team under the Teams chip. "Use team" shows the members (marking ones you "already have", matched by name) and the channel name, then creates the missing agents and a channel with the PM, as stage 24 does. Proposed:
   - **Web app team:** UI/UX Designer, Frontend, Backend, Code Reviewer, QA.
   - **Landing page team:** UX Writer, UI/UX Designer, Frontend, Image Artist.
   - **Product discovery:** Researcher, Data Analyst, Product Strategist.
   - **Content studio:** Content Writer, Image Artist, Growth Marketer.
-- [ ] **Remove your own templates.** Take out "Save as template", the "Yours" section, `POST /api/templates` and reading `data/templates/`. Any files already there are left alone on disk.
-- [ ] **Remove the pen button** next to the workspace name. The Agents rail item replaces it.
-- [ ] **Create agent modal with side tabs.** The `+` shown on hover of the sidebar's "My Agents" header, the "Add agent" row, and the "+ New agent" card on the Agents page all open one modal: tabs on the left, the selected tab's content on the right. It replaces the stage 24 picker grid (its Teams row goes; teams live on the Agents page).
+- [x] **Remove your own templates.** Take out "Save as template", the "Yours" section, `POST /api/templates` and reading `data/templates/`. Any files already there are left alone on disk.
+- [x] **Remove the pen button** next to the workspace name. The Agents rail item replaces it.
+- [x] **Create agent modal with side tabs.** The `+` shown on hover of the sidebar's "My Agents" header, the "Add agent" row, and the "+ New agent" card on the Agents page all open one modal: tabs on the left, the selected tab's content on the right. It replaces the stage 24 picker grid (its Teams row goes; teams live on the Agents page).
   - **Custom** (default): the new-agent form, empty.
   - **Templates:** the 12 templates as a compact list (avatar, name, description, model), with a search box. Picking one switches to Custom with the form filled in. If the form already has typed text, it asks before replacing it. A "Teams are on the Agents page →" link at the bottom.
   - **Import from ~/.claude:** the current import list and button, moved into the tab (the separate import modal is removed).
-- [ ] **Import leaves the sidebar.** Remove the download icon from the "My Agents" header and the "Import from ~/.claude" row. On the Agents page, an "Import from ~/.claude" button next to "Show all" opens the create modal on the Import tab.
-- [ ] **Modal corners.** Some modals lose their rounded top-right and bottom-right corners when they scroll: the rounded box is itself the scroller (`rounded-xl … overflow-y-auto` in NewAgentModal, AddWorkspaceModal, NewChannelModal, WorkspaceSettingsModal), and the browser paints its scrollbar square over the corners. Fix: the rounded box gets `overflow-hidden` and a flex column; an inner body scrolls (as DetailsModal, ProfileModal and MembersModal already do). Check every modal, including the new create agent modal.
-- [ ] **Themed scrollbars everywhere.** Replace the grey default scrollbar in the whole app: thin (about 8px), rounded thumb, transparent track, a small track margin so the thumb never reaches a rounded corner. Light surfaces: a dark translucent thumb (like `rgba(29,28,29,.25)`, darker on hover). Dark surfaces (sidebar, rail, workspace bar): a white translucent thumb. Done once in `theme.css` with `::-webkit-scrollbar` rules, plus `scrollbar-color` for Firefox only (in Chrome, `scrollbar-color` would override the webkit rules). Places that hide their scrollbar on purpose (`.act-tabs`) keep it hidden.
-- [ ] **Tests.** Templates list has only built-ins; each team's members are real template ids; sort orders; search matches name and description. Then a live check: open the page, use a template, use a team, Show all and back, `+` and "Add agent" opening the modal on Custom, a template filling the form, importing from the Import tab and from the page's button, and a screenshot of each modal scrolled (corners stay rounded) plus the sidebar, message list and Agents page scrollbars.
+- [x] **Import leaves the sidebar.** Remove the download icon from the "My Agents" header and the "Import from ~/.claude" row. On the Agents page, an "Import from ~/.claude" button next to "Show all" opens the create modal on the Import tab.
+- [x] **Modal corners.** Some modals lose their rounded top-right and bottom-right corners when they scroll: the rounded box is itself the scroller (`rounded-xl … overflow-y-auto` in NewAgentModal, AddWorkspaceModal, NewChannelModal, WorkspaceSettingsModal), and the browser paints its scrollbar square over the corners. Fix: the rounded box gets `overflow-hidden` and a flex column; an inner body scrolls (as DetailsModal, ProfileModal and MembersModal already do). Check every modal, including the new create agent modal.
+- [x] **Themed scrollbars everywhere.** Replace the grey default scrollbar in the whole app: thin (about 8px), rounded thumb, transparent track, a small track margin so the thumb never reaches a rounded corner. Light surfaces: a dark translucent thumb (like `rgba(29,28,29,.25)`, darker on hover). Dark surfaces (sidebar, rail, workspace bar): a white translucent thumb. Done once in `theme.css` with `::-webkit-scrollbar` rules, plus `scrollbar-color` for Firefox only (in Chrome, `scrollbar-color` would override the webkit rules). Places that hide their scrollbar on purpose (`.act-tabs`) keep it hidden.
+- [x] **Tests.** Templates list has only built-ins; each team's members are real template ids; sort orders; search matches name and description. Then a live check: open the page, use a template, use a team, Show all and back, `+` and "Add agent" opening the modal on Custom, a template filling the form, importing from the Import tab and from the page's button, and a screenshot of each modal scrolled (corners stay rounded) plus the sidebar, message list and Agents page scrollbars.
 
 Assumptions (say if any is wrong):
 - The page is the same for every workspace; agents aren't tied to a workspace.
 - Clicking a template card anywhere (not just "Use") opens the filled-in form. There's no separate detail view.
 - The rail has room for a 4th item at the window heights you use.
+
+## Onboarding (planned 2026-09-26)
+
+### Stage 31: the Assistant, a welcome page, and empty states that explain themselves
+
+Build after stage 30: it uses the new templates and the Agents page.
+
+Today, a new user sees an "Assistant" and the PM in My Agents, a greyed-out "Add a workspace first" row, and one grey line in the main pane: "Pick a conversation, or add an agent." Nothing explains what a workspace, a channel or the PM is. This stage is for people who have never seen the app. It can ship as two branches: part A, then part B.
+
+#### Part A: the Assistant
+
+The Assistant becomes a special agent: your personal assistant, and the only agent that can change the app. It is a full Claude session like any other Claude agent. It never messages you first; you start the chat.
+
+- [ ] **One Assistant, always there.** Fixed id `assistant`, created on start when missing (like `ensurePm`), with its own DM. It can't be removed: Remove is hidden in its menu and the API refuses. You can edit its name, avatar, persona and model. Its engine stays Claude, and it isn't offered as a channel member.
+- [ ] **Existing installs.** On first start after this change, an agent named "Assistant" (the old seed) becomes the special one and keeps its DM history. If there isn't one, a fresh Assistant is made. Do this on one laptop, then sync.
+- [ ] **App tools.** An in-process MCP server (`appTool.ts`, same pattern as `browserTool.ts`), given only to the Assistant:
+  - Runs without asking: list workspaces, agents, templates, teams, channels and tasks; add a workspace from a folder path; create an agent (blank or from a template); use a team; create a channel (workspace, name, members, orchestrator, Work or Discuss); create a task; post a message in a channel.
+  - Asks first, with the usual approval card: edit or remove an agent, edit or remove a channel, remove a workspace, change settings.
+  - Each change goes through the same code as the UI, so the sidebar and other pages update live.
+- [ ] **Persona.** It knows the app: what workspaces, channels, the PM, Work and Discuss, tasks and templates are, and that it can set them up. When you tell it what you're building, it suggests a setup (workspace, team, channel), says what it will create, and then creates it.
+- [ ] **Looks special.** Always the first row in My Agents, with a small "app" badge. Its profile has a "What it can do in the app" section listing the tools above.
+- [ ] **Starter agents for new installs.** The first boot seeds the Assistant, the PM, 🎨 Frontend Engineer, ✏️ UI/UX Designer and 🦉 Code Reviewer from the stage 30 templates. This happens only once (the `seeded` setting), as today. Existing installs don't get new agents.
+- [ ] **Tests.** Can't remove the Assistant (menu and API); the old Assistant migrates with its history; each app tool does what it says; the ask-first tools produce an approval card and do nothing when denied; other agents don't get the tools. Live check: ask it "set me up for a web app in ~/Projects/foo" and watch the workspace, agents and channel appear.
+
+#### Part B: welcome page, empty states and tips
+
+- [ ] **Welcome page.** When no conversation is selected, the main pane shows a welcome page instead of "Pick a conversation". It has a short intro (what the app is, in two lines) and a **Getting started** checklist:
+  1. **Add a workspace:** a project folder your agents work in. Button: Add workspace.
+  2. **Meet your agents:** Button: open the Agents page. Ticks off once you've opened it or messaged any agent.
+  3. **Start a channel:** a team of agents on one project, with the PM handing out the work. Button: Add channel (Add workspace first if there's none).
+  4. **Send your first request:** say what you need in a channel. Ticks off on your first message in a channel.
+
+  Next to the checklist: "Or just tell the Assistant what you're building and it sets this up for you." with an Open Assistant button. Steps tick off from real data, whichever way they were done. So on a second laptop that joined the sync, the list is already done. When every step is done, or you click Dismiss, the page becomes a short home: the Assistant button and your recent conversations.
+- [ ] **Sidebar empty states.** These replace the greyed-out rows:
+  - No workspace: "Workspaces are project folders. Add one to create channels." plus an Add workspace button.
+  - Workspace with no channels: "Channels are where a team of agents works on this project." plus an Add channel button.
+  - No agents besides the Assistant and the PM: "Add agents from templates, or ask the Assistant." plus a link to the Agents page.
+  - The switcher's "No workspace" menu gets the same one-line explanation.
+- [ ] **Task board.** Empty board: explain that tasks come from the PM when you ask for work in a channel, and that you can add one yourself. Buttons: New task and Go to a channel. With no workspace, it says to add one first.
+- [ ] **Activity.** Replace the long sentence with a short title, a line on what shows up here, and 3–4 small examples (an agent's reply, a PM question, an approval request, a task for review).
+- [ ] **Agents page.** When you have no agents besides the Assistant and the PM, the "Your agents" row shows a hint pointing to the templates below.
+- [ ] **Tips in chat, shown once.** A small tip card above the message box. It is shown once per kind and closes with ×:
+  - First channel: "Say what you need and the PM assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent's view."
+  - First DM with an agent (not the Assistant): "This agent works in [folder]. It asks before running risky commands."
+  - First approval card: what Allow, Always allow and Deny do.
+
+  Tips you've seen are stored as a setting (`tips_seen`), so they sync between laptops. Settings gets "Show tips again".
+- [ ] **Tests.** The checklist ticks from data (each step on its own, and all done on a synced install); Dismiss sticks; each empty state shows its button and the button opens the right modal; each tip shows once and "Show tips again" brings them back. Live check with a fresh `data/` folder: go from first launch to a first channel message both ways, by clicking through the checklist and by asking the Assistant, with screenshots of each empty state.
+
+Assumptions (say if any is wrong):
+- The Assistant's working folder is `data/workspace`, as for any agent without a workspace. It reaches your projects through the app tools, not by editing their files.
+- When the Assistant posts in a channel, the message shows as from the Assistant, and the PM treats it like your message.
+- The checklist and welcome page are per install (synced), not per laptop.
+- "Engineer" in the starter set means Frontend Engineer. Backend Engineer is one click away on the Agents page.
 
 ## Later / ideas
 

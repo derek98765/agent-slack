@@ -444,3 +444,20 @@ button { cursor: pointer; }
 .file-md h3, .file-md h4 { font-size:16px; font-weight:900; margin:16px 0 6px; }
 .file-md p { margin:0 0 10px; line-height:1.55; } .file-md ul, .file-md ol { margin:0 0 10px; }
 .file-md hr { border:0; border-top:1px solid var(--line); margin:16px 0; }
+
+/* Themed scrollbars, app-wide: thin, rounded, on a clear track with a little margin so the thumb never reaches a
+   rounded corner. Dark surfaces (sidebar, rail, workspace bar) get a white thumb. Chrome/Safari use the webkit rules;
+   scrollbar-color is for Firefox only, because in Chrome it would override them. Places that hide their scrollbar
+   (scrollbar-width:none, like .act-tabs) keep it hidden. */
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track { background:transparent; margin:6px; }
+::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(29,28,29,.25); border-radius:8px; }
+::-webkit-scrollbar-thumb:hover { background:rgba(29,28,29,.45); }
+.dark-scroll::-webkit-scrollbar-thumb, .ws-bar::-webkit-scrollbar-thumb, nav[aria-label="Sections"]::-webkit-scrollbar-thumb { background:rgba(255,255,255,.28); }
+.dark-scroll::-webkit-scrollbar-thumb:hover, .ws-bar::-webkit-scrollbar-thumb:hover, nav[aria-label="Sections"]::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.5); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width:thin; scrollbar-color:rgba(29,28,29,.25) transparent; }
+  .dark-scroll, .ws-bar, nav[aria-label="Sections"] { scrollbar-color:rgba(255,255,255,.28) transparent; }
+  .act-tabs { scrollbar-width:none; }
+}

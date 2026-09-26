@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { BUILT_IN_TEMPLATES } from 'shared';
+import { matchesSearch, modelLabel, sortAgents } from '../src/agentsPage.ts';
+
+const agents = [
+  { id: 'a', name: 'bravo', createdAt: '2026-09-01T00:00:00Z' },
+  { id: 'b', name: 'Alpha', createdAt: '2026-09-03T00:00:00Z' },
+  { id: 'c', name: 'charlie', createdAt: '2026-09-02T00:00:00Z' },
+  { id: 'd', name: 'Delta', createdAt: '2026-09-04T00:00:00Z' },
+];
+const names = (list: { name: string }[]) => list.map((a) => a.name);
+
+describe('Agents page: sort', () => {
+  it('sorts A–Z and Z–A ignoring case', () => {
+    expect(names(sortAgents(agents, 'az', {}))).toEqual(['Alpha', 'bravo', 'charlie', 'Delta']);
+    expect(names(sortAgents(agents, 'za', {}))).toEqual(['Delta', 'charlie', 'bravo', 'Alpha']);
+  });
+
+  it('sorts by last created, newest first', () => {
+    expect(names(sortAgents(agents, 'created', {}))).toEqual(['Delta', 'Alpha', 'charlie', 'bravo']);
+  });
+
+  it('sorts by last used, then agents that never replied by newest', () => {
+    const used = { c: '2026-09-20T10:00:00Z', a: '2026-09-25T10:00:00Z' };
+    expect(names(sortAgents(agents, 'used', used))).toEqual(['bravo', 'charlie', 'Delta', 'Alpha']);
+  });
+
+  it('does not change the list it was given', () => {
+    const copy = [...agents];
+    sortAgents(agents, 'za', {});
+    expect(agents).toEqual(copy);
+  });
+});
+
+describe('Agents page: template search', () => {
+  it('matches words in the name or the description, any case, all words', () => {
+    const t = { name: 'Code Reviewer', description: 'Reviewer: reviews diffs for bugs, security holes' };
+    expect(matchesSearch(t, '')).toBe(true);
+    expect(matchesSearch(t, 'code')).toBe(true);
+    expect(matchesSearch(t, 'SECURITY')).toBe(true);
+    expect(matchesSearch(t, 'reviewer bugs')).toBe(true);
+    expect(matchesSearch(t, 'reviewer images')).toBe(false);
+  });
+
+  it('finds built-in templates by what they do', () => {
+    const hits = (q: string) => BUILT_IN_TEMPLATES.filter((t) => matchesSearch(t, q)).map((t) => t.id);
+    expect(hits('newsletter')).toEqual(['content-writer']);
+    expect(hits('sql')).toEqual(['data-analyst']);
+    expect(hits('designer')).toEqual(['designer']);
+  });
+
+  it('labels the model, and Codex when this Mac has none', () => {
+    expect(modelLabel({ engine: 'claude', model: 'opus' }, false)).toBe('opus');
+    expect(modelLabel({ engine: 'claude', model: null }, false)).toBe('default');
+    expect(modelLabel({ engine: 'codex', model: null }, true)).toBe('Codex (not available)');
+  });
+});
