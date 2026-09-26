@@ -485,6 +485,44 @@ Plan: swap the textarea for a small rich-text editor that shows the format as yo
 
 Option not picked: keep the textarea and fix the buttons (remove markers on a second press, add shortcuts, a link box). Cheaper, but you'd still see `**` while typing, which is the main complaint.
 
+## Agents page (planned 2026-09-26)
+
+### Stage 30: Agents page in the rail
+
+Today your agents are only DM rows in the sidebar, and templates only show in the "New agent" picker (stage 24). This stage adds an **Agents** page: your agents at the top, templates and teams to browse below. Reference: Tencent WorkBuddy's 专家 page, without its featured carousel and hot/new sorting.
+
+- [ ] **Rail item.** Agents is the 4th item after Chat, Task and Activity. No badge.
+- [ ] **Your agents (top).** One row of cards, as many as fit: avatar, name, one-line description, and a dot while the agent is running. Click opens its DM. On hover, a `⋯` button opens the existing agent menu (profile, settings, stop, remove…). A "+ New agent" card opens the create agent modal (below).
+- [ ] **Show all (N).** Opens a full-page grid of every agent with a back button. Sort: last used (default), last created, A–Z, Z–A. "Last used" is the agent's latest turn in any conversation.
+- [ ] **Templates (main part).** Category chips (All · Coding · Product · Design · Creative · Research · Teams), a search box over name and description, and a card grid (avatar, name, description, model). "Use" opens the new-agent form filled in, as today, including the name clash rule ("Code Reviewer 2").
+- [ ] **Reshape the built-in templates to 12, more varied.** Each sets the same fields as today: name, avatar, description, persona, reply length, tone, engine, model, permissions (ask / disallowed tools), sandbox and network for Codex. Proposed set (final picks when writing the personas):
+  - Coding: 🎨 Frontend Engineer, ⚙️ Backend Engineer, 🦉 Code Reviewer (also covers security; never edits), 🐞 QA Tester.
+  - Product: 🧭 Product Strategist (specs, user stories, priorities; not the orchestrator "PM"), 📈 Growth Marketer (replaces SEO / Growth).
+  - Design: ✏️ UI/UX Designer, ✍️ UX Writer.
+  - Creative: 🖼️ Image Artist (Codex), 📝 Content Writer (blog posts, social posts, newsletters, docs).
+  - Research: 🔎 Researcher, 📊 Data Analyst.
+  - Dropped: Full-stack Builder, Mobile Engineer, Security Reviewer, DevOps / Release, Docs Writer. Agents you already made from them are not touched.
+- [ ] **Teams, rewritten on the new set.** A card per team under the Teams chip. "Use team" shows the members (marking ones you "already have", matched by name) and the channel name, then creates the missing agents and a channel with the PM, as stage 24 does. Proposed:
+  - **Web app team:** UI/UX Designer, Frontend, Backend, Code Reviewer, QA.
+  - **Landing page team:** UX Writer, UI/UX Designer, Frontend, Image Artist.
+  - **Product discovery:** Researcher, Data Analyst, Product Strategist.
+  - **Content studio:** Content Writer, Image Artist, Growth Marketer.
+- [ ] **Remove your own templates.** Take out "Save as template", the "Yours" section, `POST /api/templates` and reading `data/templates/`. Any files already there are left alone on disk.
+- [ ] **Remove the pen button** next to the workspace name. The Agents rail item replaces it.
+- [ ] **Create agent modal with side tabs.** The `+` shown on hover of the sidebar's "My Agents" header, the "Add agent" row, and the "+ New agent" card on the Agents page all open one modal: tabs on the left, the selected tab's content on the right. It replaces the stage 24 picker grid (its Teams row goes; teams live on the Agents page).
+  - **Custom** (default): the new-agent form, empty.
+  - **Templates:** the 12 templates as a compact list (avatar, name, description, model), with a search box. Picking one switches to Custom with the form filled in. If the form already has typed text, it asks before replacing it. A "Teams are on the Agents page →" link at the bottom.
+  - **Import from ~/.claude:** the current import list and button, moved into the tab (the separate import modal is removed).
+- [ ] **Import leaves the sidebar.** Remove the download icon from the "My Agents" header and the "Import from ~/.claude" row. On the Agents page, an "Import from ~/.claude" button next to "Show all" opens the create modal on the Import tab.
+- [ ] **Modal corners.** Some modals lose their rounded top-right and bottom-right corners when they scroll: the rounded box is itself the scroller (`rounded-xl … overflow-y-auto` in NewAgentModal, AddWorkspaceModal, NewChannelModal, WorkspaceSettingsModal), and the browser paints its scrollbar square over the corners. Fix: the rounded box gets `overflow-hidden` and a flex column; an inner body scrolls (as DetailsModal, ProfileModal and MembersModal already do). Check every modal, including the new create agent modal.
+- [ ] **Themed scrollbars everywhere.** Replace the grey default scrollbar in the whole app: thin (about 8px), rounded thumb, transparent track, a small track margin so the thumb never reaches a rounded corner. Light surfaces: a dark translucent thumb (like `rgba(29,28,29,.25)`, darker on hover). Dark surfaces (sidebar, rail, workspace bar): a white translucent thumb. Done once in `theme.css` with `::-webkit-scrollbar` rules, plus `scrollbar-color` for Firefox only (in Chrome, `scrollbar-color` would override the webkit rules). Places that hide their scrollbar on purpose (`.act-tabs`) keep it hidden.
+- [ ] **Tests.** Templates list has only built-ins; each team's members are real template ids; sort orders; search matches name and description. Then a live check: open the page, use a template, use a team, Show all and back, `+` and "Add agent" opening the modal on Custom, a template filling the form, importing from the Import tab and from the page's button, and a screenshot of each modal scrolled (corners stay rounded) plus the sidebar, message list and Agents page scrollbars.
+
+Assumptions (say if any is wrong):
+- The page is the same for every workspace; agents aren't tied to a workspace.
+- Clicking a template card anywhere (not just "Use") opens the filled-in form. There's no separate detail view.
+- The rail has room for a 4th item at the window heights you use.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
