@@ -6,7 +6,7 @@ import type { EnginesInfo } from 'shared';
 import { createApp } from '../src/app.ts';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
-import { forgetCognitionCache, listMinds, mindCognitions, type MindsCli, type MindsOutput } from '../src/minds.ts';
+import { forgetCognitionCache, mindCognitions, type MindsCli, type MindsOutput } from '../src/minds.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
@@ -33,17 +33,8 @@ function balanceCli(balances: Record<string, number>, delayMs = 5) {
   return { cli, seen, peak: () => peak };
 }
 
-describe('stage 33: Mind ids, created dates and cognition in the import list', () => {
+describe('stage 33: cognition balances in the import list', () => {
   beforeEach(() => forgetCognitionCache());
-
-  it('passes createdAt through from minds list', async () => {
-    const cli: MindsCli = async () => ok({ items: [
-      { mindId: 'm1', name: 'a', model: 'x', isEnabled: true, createdAt: '2026-09-24T10:39:00.30' },
-      { mindId: 'm2', name: 'b', model: 'x', isEnabled: false },
-    ] });
-    const list = await listMinds(cli);
-    expect(list.map((m) => m.createdAt)).toEqual(['2026-09-24T10:39:00.30', null]);
-  });
 
   it('reads every balance, at most 6 at a time, and gives null for one that fails', async () => {
     const ids = Array.from({ length: 14 }, (_, i) => `m${i}`);
@@ -83,8 +74,8 @@ describe('stage 33: Mind ids, created dates and cognition in the import list', (
     const engines = (): EnginesInfo => ({
       codex: { available: false, version: null, authMode: null, models: [], reason: 'not installed' },
       minds: { available, version: '0.1.4', reason: available ? null : 'no key', minds: available ? [
-        { mindId: 'm1', name: 'mind99', model: 'glm', isEnabled: true, createdAt: '2026-09-24T10:39:00' },
-        { mindId: 'm2', name: 'other', model: 'glm', isEnabled: true, createdAt: null },
+        { mindId: 'm1', name: 'mind99', model: 'glm', isEnabled: true },
+        { mindId: 'm2', name: 'other', model: 'glm', isEnabled: true },
       ] : [] },
     });
     const asked: string[][] = [];
@@ -95,10 +86,8 @@ describe('stage 33: Mind ids, created dates and cognition in the import list', (
     return { app, asked };
   }
 
-  it('GET /api/import/minds carries createdAt, and /cognition gives each balance', async () => {
+  it('GET /api/import/minds/cognition gives each balance', async () => {
     const { app, asked } = await setup(true);
-    const list = (await (await app.request('/api/import/minds')).json()) as { minds: { mindId: string; createdAt: string | null }[] };
-    expect(list.minds.map((m) => m.createdAt)).toEqual(['2026-09-24T10:39:00', null]);
     const cog = await (await app.request('/api/import/minds/cognition')).json();
     expect(cog).toEqual({ m1: -2.77, m2: null });
     expect(asked).toEqual([['m1', 'm2']]);

@@ -630,11 +630,12 @@ Assumptions (say if any is wrong):
 - The same id and balance could also show in the Mind dropdown of the agent form (Engine → Minds). That's not in this stage.
 
 From stage 33
-- [ ] Mind names come from HelloMinds already cut to 20 characters ("Christopher.Matthew." is the whole name there), so same-name Minds are told apart by the id and created date, not the name.
+- [ ] Changed after review (2026-09-27): the Import tab is wider (1120px; Custom and Templates keep 860px). A Mind card shows only the avatar, name, model, short id and cognition. The created date and the "Turned off" pill were dropped, and `createdAt` isn't passed through any more. The model shows without its provider ("minimax-m3"; hover for the full name). Cognition is a large number in a green block, or a red one at 0 or below.
+- [ ] Mind names come from HelloMinds already cut to 20 characters ("Christopher.Matthew." is the whole name there), so same-name Minds are told apart by the id.
 - [ ] A long name with no spaces (AFCCoachMindforderekfung) breaks onto a second line mid-word.
-- [ ] The cards show two columns when the modal has room for two 260px cards, never three.
-- [ ] 44 balances took about 7 seconds on a busy Mac. The list shows at once, and each card shows a grey bar until its balance arrives.
-- [ ] Checked live on scratch data (not the real data): search by name, pick with a click and with Space, copy an id (toast "Mind id copied"), import two Minds, and see them as "Added" when the tab is reopened.
+- [ ] A turned-off Mind no longer looks different in the import list. Its agent page still says so, and a turn to it is refused with a clear message.
+- [ ] 44 balances took about 7 seconds on a busy Mac. The list shows at once, and each balance block shows a grey bar until it arrives.
+- [ ] Checked live on scratch data (not the real data): search by name, pick with a click and with Space, copy an id (toast "Mind id copied"), import two Minds, and see them as "Added" when the tab is reopened. Screenshots at 1600 and 1024 wide.
 
 ## Later / ideas
 

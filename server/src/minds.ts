@@ -106,7 +106,6 @@ function parseMindList(j: Record<string, unknown>): MindSummary[] {
       name: typeof m.name === 'string' ? m.name : (m.mindId as string),
       model: typeof m.model === 'string' ? m.model : null,
       isEnabled: m.isEnabled !== false,
-      createdAt: typeof m.createdAt === 'string' ? m.createdAt : null,
     }));
 }
 

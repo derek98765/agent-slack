@@ -54,7 +54,7 @@ export default function NewAgentModal() {
 
   return (
     <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className={`modal-box new-agent-modal${bare ? ' bare' : ''}`} role="dialog" aria-modal="true" aria-label="New agent">
+      <div className={`modal-box new-agent-modal${bare ? ' bare' : ''}${tab === 'import' ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label="New agent">
         {!bare && <nav className="new-agent-tabs" aria-label="How to create">
           <div className="new-agent-tabs-title">New agent</div>
           {TABS.map((x) => (
@@ -138,8 +138,8 @@ const SOURCES: { id: Source; name: string; hint: string }[] = [
   { id: 'minds', name: 'Minds', hint: 'Your Minds on HelloMinds' },
 ];
 
-/** One card in the import list, whatever the source. Minds also carry their id, created date and on/off state. */
-interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean; mind?: { createdAt: string | null; off: boolean } }
+/** One card in the import list, whatever the source. For a Mind, `key` is its mind id. */
+interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean; mind?: boolean }
 
 /** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents) or HelloMinds. Minds can only be added
  *  this way. */
@@ -164,7 +164,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         if (!live) return;
         if (!r.available) setUnavailable(`Minds is not available here: ${r.reason ?? 'the minds CLI was not found'}.`);
         // Not-yet-added first, then by name, so two Minds with one name sit together and their ids tell them apart.
-        const list = r.minds.map((m) => ({ key: m.mindId, name: m.name, description: '', meta: m.model, imported: m.imported, mind: { createdAt: m.createdAt ?? null, off: !m.isEnabled } }))
+        const list = r.minds.map((m) => ({ key: m.mindId, name: m.name, description: '', meta: m.model, imported: m.imported, mind: true }))
           .sort((a, b) => Number(a.imported) - Number(b.imported) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key));
         setItems(list);
         if (r.available && list.length) api.mindCognitions().then((c) => live && setCognition(c)).catch(() => live && setCognition({}));
@@ -257,12 +257,11 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
   );
 }
 
-const shortDate = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-};
+/** How a cognition balance reads: two decimals, a real minus sign. */
+const cognitionText = (n: number) => `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
 
 /** A selectable card. The real checkbox is visually hidden but kept, so Tab, Space and screen readers work as before.
+ *  A Mind card shows only what tells Minds apart: name, model, short id, and its cognition balance (large, on the right).
  *  `cognition`: undefined while loading, null when it couldn't be read. */
 function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: Item; picked: boolean; disabled: boolean; onToggle: () => void; cognition: number | null | undefined }) {
   const [copied, setCopied] = useState(false);
@@ -271,31 +270,30 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
     e.preventDefault(); e.stopPropagation();
     void copyText(c.key, 'Mind id copied').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); });
   };
-  const created = c.mind?.createdAt ? shortDate(c.mind.createdAt) : null;
-  const out = cognition != null && cognition <= 0;
+  const level = cognition == null ? 'none' : cognition <= 0 ? 'out' : 'ok';
   return (
-    <label className="imp-card" data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
+    <label className="imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
       <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
       <span className="imp-avatar" style={{ background: placeholderColor(c.key) }} aria-hidden>{(c.name.trim()[0] ?? '?').toUpperCase()}</span>
-      <span className="min-w-0 flex-1 flex flex-col gap-1">
+      <span className="imp-body">
         <span className="imp-name" title={c.name}>{c.name}</span>
         <span className="imp-facts">
-          {c.meta && <span className="imp-chip" title="Model">{c.meta}</span>}
-          {c.mind?.off && <span className="imp-pill imp-pill-warn">Turned off on HelloMinds</span>}
-        </span>
-        {c.mind ? (
-          <span className="imp-facts">
+          {c.meta && <span className="imp-chip" title={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
+          {c.mind && (
             <button type="button" className="imp-id" onClick={copyId} title={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
               {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
             </button>
-            {cognition === undefined ? <span className="imp-skel" aria-label="Loading cognition" />
-              : <span className={out ? 'imp-cog-out' : undefined} title={out ? 'Out of cognition: it won\'t reply until topped up' : 'Cognition balance on HelloMinds'}>
-                  {cognition === null ? '—' : cognition.toFixed(2)} cognition{out ? ' · out' : ''}
-                </span>}
-            {created && <span>created {created}</span>}
-          </span>
-        ) : c.description && <span className="imp-desc">{c.description}</span>}
+          )}
+        </span>
+        {!c.mind && c.description && <span className="imp-desc">{c.description}</span>}
       </span>
+      {c.mind && (
+        <span className="imp-cog" data-level={level} title={level === 'out' ? 'Out of cognition: it won\'t reply until topped up' : 'Cognition balance on HelloMinds'}>
+          {cognition === undefined ? <span className="imp-skel" aria-label="Loading cognition" />
+            : <span className="imp-cog-num">{cognition === null ? '—' : cognitionText(cognition)}</span>}
+          <span className="imp-cog-label">cognition</span>
+        </span>
+      )}
       {c.imported ? <span className="imp-pill imp-pill-added">Added</span>
         : <span className="imp-check" aria-hidden>{picked && <Icon name="check" size={12} />}</span>}
     </label>

@@ -411,7 +411,7 @@ export interface EnginesInfo {
 }
 
 /** One of the user's Minds on HelloMinds (from `minds list`). */
-export interface MindSummary { mindId: string; name: string; model: string | null; isEnabled: boolean; createdAt?: string | null }
+export interface MindSummary { mindId: string; name: string; model: string | null; isEnabled: boolean }
 
 /** What the agent page shows for a Minds agent (GET /api/agents/:id/mind). Each part is null when it couldn't be read. */
 export interface MindDetails {
