@@ -305,7 +305,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
           : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in the agent's settings).</>}
       </p>
       {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
-      {!grouped && <div className="flex gap-2 justify-end items-center">
+      {!grouped && <div className="form-actions flex gap-2 justify-end items-center">
         <span className="text-[14px] mr-auto" style={{ color: 'var(--ink-muted)' }} role="status">{status}</span>
         {onCancel && <button onClick={onCancel} className="btn">{cancelLabel}</button>}
         <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>

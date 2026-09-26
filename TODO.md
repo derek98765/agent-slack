@@ -577,6 +577,32 @@ Assumptions (say if any is wrong):
 - The checklist and welcome page are per install (synced), not per laptop.
 - "Engineer" in the starter set means Frontend Engineer. Backend Engineer is one click away on the Agents page.
 
+## Questions with choices (planned 2026-09-27)
+
+### Stage 32: agents ask you questions with options, like Claude
+
+Today, only the PM's `ASK:` gets a card ("Question for you", with a free-text reply box). Other agents ask in plain text. There are no options, no Recommended pick, no checkboxes and no "Other". This stage gives every agent Claude's question card.
+
+- [ ] **Claude agents use the real tool.** The SDK's `AskUserQuestion` (1–4 questions, 2–4 options each, a label and a description per option, and a `multiSelect` flag) goes through `canUseTool` as today. There, instead of an approval card, the app shows a question card and returns your answers as the tool's answer. The agent pauses mid-turn and carries on with your choices in the same turn. First, check what happens to the tool today. It's probably auto-allowed with no answers.
+- [ ] **Codex agents and Minds use a text block.** They can't pause mid-turn. Their instructions describe a small `QUESTION` block (questions, options, multi or single). The app shows it as the same card, and your answer comes back to them as a new message. The PM's `ASK:` can carry options the same way. Without options it stays the free-text card.
+- [ ] **The card.**
+  - Single choice uses radio buttons, multi-select uses checkboxes, and the first option can be marked "Recommended".
+  - Every question gets an **Other** option with a text box.
+  - Several questions show on one card, each with a short header, and one Submit button answers all of them.
+  - A **Let the agent decide** button answers "use your best judgment", so the agent goes with its recommended options.
+  - Keyboard: number keys pick an option, Tab moves to the next question, Cmd+Enter submits.
+- [ ] **Answered summary.** After you answer, the card collapses into one line per question (header: what you chose), with the Other text in full. It stays in the history, and the agent and the summaries see the same text.
+- [ ] **While it waits.**
+  - Only the asking agent waits. Other agents keep working, and you can keep chatting.
+  - The open card is pinned above the message box until you answer, and it also stays in the message list.
+  - Stop cancels the question along with the turn, as it denies approvals today.
+  - It is an Activity item and a notification ("Frontend Engineer has a question"), and the conversation gets the waiting badge that approvals use.
+- [ ] **After a restart.** A question from a turn that died with the server shows as "No longer waiting: the agent stopped". Answering it sends your choices as a normal message, so nothing is lost.
+- [ ] **Prompts.** Tell agents when to ask: only when they're truly unsure and the choice matters, with 2–4 concrete options and their pick first as Recommended. Otherwise, make the call and say what they assumed.
+- [ ] **Tests.** The tool's answer shape round-trips (single, multi, Other, several questions, "let the agent decide"); the text block parses for Codex, Minds and the PM, and bad blocks fall back to plain text; Stop cancels; the orphaned card after a restart. Live check: in a DM and in a channel, get an agent to ask a question with multiple choice plus Other, answer it, see it carry on, and screenshot the open card and the answered summary.
+
+Not in this stage: option previews (a code snippet or mockup shown when you hover over an option). Add them later if agents start asking about layouts.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):

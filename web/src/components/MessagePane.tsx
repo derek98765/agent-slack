@@ -106,8 +106,8 @@ export default function MessagePane() {
           {(live || queued || pending.length > 0) && (
             <button className="btn danger" onClick={() => void stopAll()} title={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, use the × next to its name above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</button>
           )}
-          <button className="text-[14px] px-2 py-1 rounded border inline-flex items-center gap-1 hover:bg-[var(--hover-row)]" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }} onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>
-          <button onClick={() => openDetails('about')} title="Details" aria-label="Details" className="icon-btn"><Icon name="info" size={18} /></button>
+          {conv.kind === 'group' && <button className="text-[14px] px-2 py-1 rounded border inline-flex items-center gap-1 hover:bg-[var(--hover-row)]" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }} onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
+          <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>
         </div>
       </header>
 

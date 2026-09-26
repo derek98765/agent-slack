@@ -35,13 +35,12 @@ export default function TaskBoard() {
         const shown = cards.filter((t) => t.id !== dragId);
         const indicatorAt = drop?.status === col.id ? drop.index : -1;
         return (
-          <section key={col.id} className={`task-col ${indicatorAt >= 0 ? 'drop-over' : ''}`} aria-label={col.label}
+          <section key={col.id} className={`task-col s-${col.id} ${indicatorAt >= 0 ? 'drop-over' : ''}`} aria-label={col.label}
             onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop({ status: col.id, index: dropIndex(e, dragId) }); }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.status === col.id ? null : d)); }}
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
-              <span className={`status-dot s-${col.id}`} aria-hidden />
-              <span className="font-black text-[15px]">{col.label}</span>
+              <span className="status-pill"><span className={`status-dot s-${col.id}`} aria-hidden />{col.label}</span>
               <span className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{cards.length}</span>
               <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task">+</button>
             </header>

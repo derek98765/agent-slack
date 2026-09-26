@@ -15,6 +15,8 @@
 
 /* Create agent modal: side tabs on the left, the tab on the right */
 .new-agent-modal { flex-direction:row; width:860px; max-width:calc(100vw - 32px); height:min(90vh, 760px); }
+.new-agent-modal.bare { width:640px; }
+.form-actions { position:sticky; bottom:0; z-index:2; background:#fff; margin-inline:-24px; padding:12px 24px 16px; border-top:1px solid var(--line); }
 .new-agent-tabs { width:200px; flex-shrink:0; padding:18px 10px; background:#F8F7F8; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:2px; }
 .new-agent-tabs-title { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); padding:0 10px 8px; }
 .new-agent-tab { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:8px 10px; border-radius:6px; font-size:15px; color:var(--ink); }

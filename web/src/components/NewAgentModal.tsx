@@ -18,6 +18,8 @@ export default function NewAgentModal() {
   const panel = useStore((s) => s.panel);
   const closePanel = useStore((s) => s.closePanel);
   const start = panel?.kind === 'new' ? panel : null;
+  // Opened from a template card on the Agents page: just the form, no side tabs.
+  const [bare] = useState(!!start?.template);
   const [tab, setTab] = useState<NewAgentTab>(start?.template ? 'custom' : start?.tab ?? 'custom');
   const [template, setTemplate] = useState<AgentTemplate | undefined>(start?.template);
   // Bumped on every template pick, so the same template picked twice still resets the form.
@@ -50,15 +52,15 @@ export default function NewAgentModal() {
 
   return (
     <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="modal-box new-agent-modal" role="dialog" aria-modal="true" aria-label="New agent">
-        <nav className="new-agent-tabs" aria-label="How to create">
+      <div className={`modal-box new-agent-modal${bare ? ' bare' : ''}`} role="dialog" aria-modal="true" aria-label="New agent">
+        {!bare && <nav className="new-agent-tabs" aria-label="How to create">
           <div className="new-agent-tabs-title">New agent</div>
           {TABS.map((x) => (
             <button key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
               <Icon name={x.icon} size={16} /><span>{x.label}</span>
             </button>
           ))}
-        </nav>
+        </nav>}
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
           <header className="flex items-start gap-3 px-6 pt-5 pb-3 shrink-0">
             <div className="min-w-0 flex-1">
@@ -76,7 +78,7 @@ export default function NewAgentModal() {
             <button className="icon-btn shrink-0" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
           </header>
           {tab === 'custom' && (
-            <div className="modal-body px-6 pb-5">
+            <div className="modal-body px-6">
               <AgentForm key={formKey} template={template} onCancel={closePanel} onTyped={(v) => { typed.current = v; }} />
             </div>
           )}
