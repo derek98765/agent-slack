@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import type { JSONContent } from '@tiptap/core';
+import type { SuggestionProps } from '@tiptap/suggestion';
 import type { Agent, ConversationMode } from 'shared';
-import { activeMention, insertMention } from '../mentions.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import MentionPopover from './MentionPopover.tsx';
 import Icon from './Icon.tsx';
 import EmojiPicker from './EmojiPicker.tsx';
 import { composer, quoteText } from '../composer.ts';
+import { composerExtensions, normalizeHref, shortcutLabel, toMarkdown } from '../editor.ts';
 import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
 import { ModeMenu } from './ModeSwitch.tsx';
@@ -13,153 +16,189 @@ import { ModeMenu } from './ModeSwitch.tsx';
 /** `mode`/`onMode`: a channel's Work / Discuss mode, picked at the top right of the toolbar (DMs have none). */
 interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void }
 
+/** The @mention list while it's open: who matches, and how to put the chosen one in. */
+interface MentionState { candidates: Agent[]; pick: (a: Agent) => void; from: number }
+
+type Format = { name: string; label: string; icon: Parameters<typeof Icon>[0]['name']; keys: string; active: string; run: (e: Editor) => boolean };
+
+const chain = (e: Editor) => e.chain().focus();
+const FORMATS: (Format | 'sep' | 'link')[] = [
+  { name: 'Bold', label: 'Bold', icon: 'bold', keys: 'Mod-b', active: 'bold', run: (e) => chain(e).toggleBold().run() },
+  { name: 'Italic', label: 'Italic', icon: 'italic', keys: 'Mod-i', active: 'italic', run: (e) => chain(e).toggleItalic().run() },
+  { name: 'Strikethrough', label: 'Strikethrough', icon: 'strike', keys: 'Mod-Shift-x', active: 'strike', run: (e) => chain(e).toggleStrike().run() },
+  'sep',
+  'link',
+  { name: 'Numbered list', label: 'Numbered list', icon: 'list-ol', keys: 'Mod-Shift-7', active: 'orderedList', run: (e) => chain(e).toggleOrderedList().run() },
+  { name: 'Bulleted list', label: 'Bulleted list', icon: 'list-ul', keys: 'Mod-Shift-8', active: 'bulletList', run: (e) => chain(e).toggleBulletList().run() },
+  'sep',
+  { name: 'Quote', label: 'Quote', icon: 'quote', keys: 'Mod-Shift-9', active: 'blockquote', run: (e) => chain(e).toggleBlockquote().run() },
+  { name: 'Code', label: 'Inline code', icon: 'code', keys: 'Mod-e', active: 'code', run: (e) => chain(e).toggleCode().run() },
+  { name: 'Code block', label: 'Code block', icon: 'code-block', keys: 'Mod-Alt-Shift-c', active: 'codeBlock', run: (e) => chain(e).toggleCodeBlock().run() },
+];
+/** A caret right after a link isn't in it (typing there doesn't extend it), so the link box adds a new one there. */
+function inLink(e: Editor): boolean {
+  const { empty, $from } = e.state.selection;
+  if (!empty) return e.isActive('link');
+  const link = e.schema.marks.link;
+  return !!($from.nodeBefore && link.isInSet($from.nodeBefore.marks) && $from.nodeAfter && link.isInSet($from.nodeAfter.marks));
+}
+const ACTIVE = [...FORMATS.flatMap((f) => (typeof f === 'object' ? [f.active] : [])), 'link'];
+
 export default function Composer({ name, members, isGroup, mode, onMode }: Props) {
-  const [text, setText] = useState('');
-  const [caret, setCaret] = useState(0);
+  const [mention, setMention] = useState<MentionState | null>(null);
   const [selected, setSelected] = useState(0);
-  const [dismissed, setDismissed] = useState<string | null>(null); // the query the user escaped from
   const [images, setImages] = useState<string[]>([]); // pasted images as data: URLs
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const ta = useRef<HTMLTextAreaElement>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const emojiBtn = useRef<HTMLButtonElement>(null);
   const { send, activeId, liveTurns, error } = useStore();
   const live = activeId ? liveTurnsFor(liveTurns, activeId).length > 0 : false;
   const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
+  const placeholder = busy ? `Wait for ${name} to finish…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
 
-  const mention = isGroup ? activeMention(text, caret, members.map((m) => m.name)) : null;
-  const candidates = mention && dismissed !== mention.query
-    ? members.filter((m) => m.name.toLowerCase().startsWith(mention.query.toLowerCase()))
-    : [];
+  // The editor is made once; these refs let its key handlers and the mention list see the latest props and state.
+  const latest = useRef({ members, isGroup, placeholder, submit: () => {}, mention, selected, dismissedAt: -1 });
+  latest.current = { ...latest.current, members, isGroup, placeholder, mention, selected };
 
+  const candidates = mention?.candidates ?? [];
   // Candidates can shrink under the highlight (a member removed meanwhile): keep it on a real row.
   const sel = Math.min(selected, Math.max(0, candidates.length - 1));
 
-  const syncCaret = () => setCaret(ta.current?.selectionStart ?? 0);
-  const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => { setText(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelected(0); setDismissed(null); };
-
-  const pick = (a: Agent) => {
-    if (!mention) return;
-    const next = insertMention(text, mention.start, caret, a.name);
-    setText(next.text);
-    requestAnimationFrame(() => { ta.current?.focus(); ta.current?.setSelectionRange(next.caret, next.caret); setCaret(next.caret); });
-  };
-
-  const submit = async () => {
-    const t = text.trim();
-    if ((!t && !images.length) || busy) return;
-    const imgs = images;
-    setText(''); setImages([]);
-    if (!(await send(t, imgs))) { setText(t); setImages(imgs); }
-  };
-
-  /** Cmd+V with an image on the clipboard (a screenshot, a copied image) attaches it; plain text pastes as usual. */
-  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = [...e.clipboardData.items].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => !!f);
-    if (!files.length) return;
-    e.preventDefault();
-    for (const f of files) {
+  const addImages = (files: File[]) => {
+    for (const f of files.filter((f) => f.type.startsWith('image/'))) {
       const r = new FileReader();
       r.onload = () => { if (typeof r.result === 'string') setImages((prev) => [...prev, r.result as string]); };
       r.readAsDataURL(f);
     }
   };
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (candidates.length) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => (s + 1) % candidates.length); return; }
-      if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => (s - 1 + candidates.length) % candidates.length); return; }
-      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(candidates[sel]); return; }
-      if (e.key === 'Escape') { e.preventDefault(); setDismissed(mention?.query ?? ''); return; }
+  const editor = useEditor({
+    extensions: composerExtensions({
+      placeholder: () => latest.current.placeholder,
+      keys: { submit: () => latest.current.submit(), menuOpen: () => (latest.current.mention?.candidates.length ?? 0) > 0 },
+      suggestion: {
+        char: '@',
+        allowSpaces: true, // "@Code Rev" can still complete to "Code Reviewer"; "@Rev done" matches nobody and closes
+        items: ({ query }) => {
+          const { isGroup, members } = latest.current;
+          return isGroup ? members.filter((m) => m.name.toLowerCase().startsWith(query.toLowerCase())) : [];
+        },
+        render: () => {
+          const show = (p: SuggestionProps<Agent>) => {
+            const hidden = latest.current.dismissedAt === p.range.from || !p.items.length;
+            setMention(hidden ? null : { candidates: p.items, from: p.range.from, pick: (a) => p.command({ id: a.id, label: a.name }) });
+          };
+          return {
+            onStart: (p) => { setSelected(0); show(p); },
+            onUpdate: (p) => { setSelected(0); show(p); },
+            onExit: () => { setMention(null); latest.current.dismissedAt = -1; },
+            onKeyDown: ({ event }) => {
+              const { mention, selected } = latest.current;
+              const n = mention?.candidates.length ?? 0;
+              if (!mention || !n) return false;
+              if (event.key === 'ArrowDown') { setSelected((s) => (Math.min(s, n - 1) + 1) % n); return true; }
+              if (event.key === 'ArrowUp') { setSelected((s) => (Math.min(s, n - 1) - 1 + n) % n); return true; }
+              if (event.key === 'Enter' || event.key === 'Tab') { mention.pick(mention.candidates[Math.min(selected, n - 1)]); return true; }
+              if (event.key === 'Escape') { latest.current.dismissedAt = mention.from; setMention(null); return true; }
+              return false;
+            },
+          };
+        },
+      },
+    }),
+    editorProps: {
+      attributes: { 'aria-label': 'Message', 'aria-multiline': 'true', role: 'textbox' },
+      /** Cmd+V with an image on the clipboard (a screenshot, a copied image) attaches it; text pastes as usual. */
+      handlePaste: (_view, e) => {
+        const files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => !!f);
+        if (!files.length) return false;
+        addImages(files);
+        return true;
+      },
+    },
+  });
+
+  // Toolbar state: which formats are on at the caret, and whether there's anything to send.
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      active: Object.fromEntries(ACTIVE.map((a) => [a, e ? (a === 'link' ? inLink(e) : e.isActive(a)) : false])) as Record<string, boolean>,
+      empty: e?.isEmpty ?? true,
+    }),
+  });
+
+  const submit = async () => {
+    if (!editor) return;
+    const t = toMarkdown(editor);
+    if ((!t && !images.length) || busy) return;
+    const draft: JSONContent = editor.getJSON();
+    const imgs = images;
+    editor.commands.clearContent(true); setImages([]);
+    if (!(await send(t, imgs))) {
+      // Put the draft back, in front of anything typed while it was sending.
+      if (editor.isEmpty) editor.commands.setContent(draft);
+      else editor.commands.insertContentAt(0, draft.content ?? []);
+      editor.commands.focus('end');
+      setImages((prev) => [...imgs, ...prev]);
     }
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); }
   };
+  latest.current.submit = () => void submit();
 
-  /** Wraps the current selection (or inserts a marker) the way Slack's B / I / code buttons do. */
-  const wrap = (left: string, right = left) => {
-    const el = ta.current;
-    if (!el) return;
-    const { selectionStart: a, selectionEnd: b } = el;
-    const next = text.slice(0, a) + left + text.slice(a, b) + right + text.slice(b);
-    setText(next);
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + left.length, b + left.length); setCaret(a + left.length); });
-  };
-
-  /** Puts `prefix` at the start of every line the selection touches (lists, quotes). */
-  const prefixLines = (prefix: string) => {
-    const el = ta.current;
-    if (!el) return;
-    const { selectionStart: a, selectionEnd: b } = el;
-    const start = text.lastIndexOf('\n', a - 1) + 1;
-    const block = text.slice(start, b).split('\n').map((l, n) => (prefix === '1. ' ? `${n + 1}. ` : prefix) + l).join('\n');
-    setText(text.slice(0, start) + block + text.slice(b));
-    requestAnimationFrame(() => { el.focus(); const end = start + block.length; el.setSelectionRange(end, end); setCaret(end); });
-  };
+  // A new placeholder ("Wait for X to finish…") only shows once the editor redraws.
+  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('placeholder', placeholder)); }, [editor, placeholder]);
 
   /** Types `@` at the caret (with a space before it when needed) so the mention list opens straight away. */
   const startMention = () => {
-    const el = ta.current;
-    if (!el) return;
-    const { selectionStart: a, selectionEnd: b } = el;
-    const marker = a > 0 && !/\s/.test(text.charAt(a - 1)) ? ' @' : '@';
-    setText(text.slice(0, a) + marker + text.slice(b));
-    setDismissed(null); setSelected(0);
-    const end = a + marker.length;
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(end, end); setCaret(end); });
+    if (!editor) return;
+    const { from } = editor.state.selection;
+    const before = editor.state.doc.textBetween(Math.max(0, from - 1), from, '\n', ' ');
+    latest.current.dismissedAt = -1;
+    chain(editor).insertContent(from > 1 && before && !/\s/.test(before) ? ' @' : '@').run();
   };
 
-  const insertEmoji = (emoji: string) => { setEmojiOpen(false); wrap(emoji, ''); };
-
-  const attach = (files: FileList | null) => {
-    for (const f of [...(files ?? [])].filter((f) => f.type.startsWith('image/'))) {
-      const r = new FileReader();
-      r.onload = () => { if (typeof r.result === 'string') setImages((prev) => [...prev, r.result as string]); };
-      r.readAsDataURL(f);
-    }
-  };
+  const insertEmoji = (emoji: string) => { setEmojiOpen(false); editor && chain(editor).insertContent(emoji).run(); };
 
   // Menus elsewhere (Reply with quote, Mention) put text here.
   useEffect(() => {
-    const focusEnd = (next: string) => requestAnimationFrame(() => { const el = ta.current; if (!el) return; el.focus(); el.setSelectionRange(next.length, next.length); setCaret(next.length); });
-    composer.quote = (quoted) => setText((t) => { const next = `${quoteText(quoted)}\n${t}`; focusEnd(next); return next; });
-    composer.mention = (agentName) => setText((t) => { const next = `${t}${t && !/\s$/.test(t) ? ' ' : ''}@${agentName} `; focusEnd(next); return next; });
+    if (!editor) return;
+    composer.quote = (quoted) => {
+      editor.commands.insertContentAt(0, quoteText(quoted), { contentType: 'markdown' });
+      // Leave a line under the quote to type the reply on.
+      const first = editor.state.doc.firstChild;
+      if (editor.state.doc.childCount === 1 || editor.state.doc.child(1).type.name !== 'paragraph') editor.commands.insertContentAt(first!.nodeSize, { type: 'paragraph' });
+      requestAnimationFrame(() => editor.commands.focus('end'));
+    };
+    composer.mention = (agentName) => {
+      const agent = latest.current.members.find((m) => m.name === agentName);
+      const text = editor.getText();
+      const pre = text && !/\s$/.test(text) ? ' ' : '';
+      editor.chain().focus('end').insertContent(pre).insertContent(agent
+        ? [{ type: 'mention', attrs: { id: agent.id, label: agent.name } }, { type: 'text', text: ' ' }]
+        : `@${agentName} `).run();
+      requestAnimationFrame(() => editor.commands.focus('end'));
+    };
     return () => { composer.quote = null; composer.mention = null; };
-  }, []);
+  }, [editor]);
 
-  const placeholder = busy ? `Wait for ${name} to finish…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
-
+  const empty = state?.empty ?? true;
   return (
     <div className="shrink-0 relative">
       {error && <div className="text-xs px-5 pb-1" style={{ color: '#E01E5A' }}>{error}</div>}
-      <MentionPopover candidates={candidates} selected={sel} onPick={pick} />
+      <MentionPopover candidates={candidates} selected={sel} onPick={(a) => mention?.pick(a)} />
       <div className="composer">
-        <div className="composer-tools">
-          <button className="icon-btn" title="Bold" aria-label="Bold" onClick={() => wrap('**')}><Icon name="bold" size={16} /></button>
-          <button className="icon-btn" title="Italic" aria-label="Italic" onClick={() => wrap('_')}><Icon name="italic" size={16} /></button>
-          <button className="icon-btn" title="Strikethrough" aria-label="Strikethrough" onClick={() => wrap('~~')}><Icon name="strike" size={16} /></button>
-          <span className="composer-sep" />
-          <button className="icon-btn" title="Link" aria-label="Link" onClick={() => wrap('[', '](url)')}><Icon name="link" size={16} /></button>
-          <button className="icon-btn" title="Numbered list" aria-label="Numbered list" onClick={() => prefixLines('1. ')}><Icon name="list-ol" size={16} /></button>
-          <button className="icon-btn" title="Bulleted list" aria-label="Bulleted list" onClick={() => prefixLines('- ')}><Icon name="list-ul" size={16} /></button>
-          <span className="composer-sep" />
-          <button className="icon-btn" title="Quote" aria-label="Quote" onClick={() => prefixLines('> ')}><Icon name="quote" size={16} /></button>
-          <button className="icon-btn" title="Code" aria-label="Inline code" onClick={() => wrap('`')}><Icon name="code" size={16} /></button>
-          <button className="icon-btn" title="Code block" aria-label="Code block" onClick={() => wrap('\n```\n', '\n```\n')}><Icon name="code-block" size={16} /></button>
+        <div className="composer-tools" role="toolbar" aria-label="Formatting">
+          {FORMATS.map((f, i) => f === 'sep' ? <span key={i} className="composer-sep" /> : f === 'link' ? (
+            <LinkButton key={i} editor={editor} active={!!state?.active.link} open={linkOpen} setOpen={setLinkOpen} />
+          ) : (
+            <button key={i} type="button" className="icon-btn" title={`${f.name} (${shortcutLabel(f.keys)})`} aria-label={f.label}
+              aria-pressed={!!state?.active[f.active]} onMouseDown={(e) => e.preventDefault()} onClick={() => editor && f.run(editor)}>
+              <Icon name={f.icon} size={16} />
+            </button>
+          ))}
           {mode && onMode && <ModeMenu value={mode} onChange={onMode} />}
         </div>
-        <textarea
-          ref={ta}
-          rows={2}
-          value={text}
-          onChange={onChange}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          onKeyUp={syncCaret}
-          onClick={syncCaret}
-          onSelect={syncCaret}
-          placeholder={placeholder}
-          aria-label="Message"
-        />
+        <EditorContent editor={editor} className="composer-input" />
         {images.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3 pb-2">
             {images.map((src, i) => (
@@ -171,16 +210,67 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
           </div>
         )}
         <div className="composer-bar">
-          <input ref={file} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { attach(e.target.files); e.target.value = ''; }} />
+          <input ref={file} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addImages([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <button className="icon-btn composer-plus" title="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></button>
           <span className="relative inline-flex">
             <button ref={emojiBtn} className="icon-btn" title="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={18} /></button>
             {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
           </span>
-          {isGroup && <button className="icon-btn" title="Mention" aria-label="Mention an agent" onClick={startMention}><Icon name="at" size={18} /></button>}
-          <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={busy || (!text.trim() && !images.length)}><Icon name="send" size={16} filled /></button>
+          {isGroup && <button className="icon-btn" title="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></button>}
+          <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={busy || (empty && !images.length)}><Icon name="send" size={16} filled /></button>
         </div>
       </div>
     </div>
+  );
+}
+
+/** The link button and its small address box. With text selected it links that text; otherwise it puts the address in
+ *  as the text. Inside a link it edits that link's address, or removes it. */
+function LinkButton({ editor, active, open, setOpen }: { editor: Editor | null; active: boolean; open: boolean; setOpen: (o: boolean) => void }) {
+  const [href, setHref] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open, setOpen]);
+
+  const toggle = () => {
+    if (!editor) return;
+    if (!open) setHref(active ? (editor.getAttributes('link').href as string) ?? '' : '');
+    setOpen(!open);
+  };
+  // Back to the message, with the caret after the link, once the box has gone.
+  const close = () => { setOpen(false); requestAnimationFrame(() => editor?.commands.focus()); };
+  const apply = () => {
+    const url = normalizeHref(href);
+    if (!editor || !url) return close();
+    const { empty } = editor.state.selection;
+    if (active) chain(editor).extendMarkRange('link').setLink({ href: url }).run();
+    else if (!empty) chain(editor).setLink({ href: url }).run();
+    else chain(editor).insertContent([{ type: 'text', text: href.trim(), marks: [{ type: 'link', attrs: { href: url } }] }, { type: 'text', text: ' ' }]).run();
+    editor.commands.setTextSelection(editor.state.selection.to);
+    close();
+  };
+  const remove = () => { if (editor) chain(editor).extendMarkRange('link').unsetLink().run(); close(); };
+
+  return (
+    <span className="relative inline-flex" ref={box}>
+      <button type="button" className="icon-btn" title="Link" aria-label="Link" aria-pressed={active} aria-haspopup="dialog" aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
+        <Icon name="link" size={16} />
+      </button>
+      {open && (
+        <div className="link-box" role="dialog" aria-label="Add a link">
+          <input autoFocus type="text" value={href} placeholder="Paste or type a link" aria-label="Link address"
+            onChange={(e) => setHref(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'Escape') { e.preventDefault(); close(); } }} />
+          {active && <button type="button" className="btn small" onClick={remove}>Remove</button>}
+          <button type="button" className="btn primary small" disabled={!href.trim()} onClick={apply}>Save</button>
+        </div>
+      )}
+    </span>
   );
 }

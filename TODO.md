@@ -449,6 +449,42 @@ Assumptions (say if any is wrong):
 - If both laptops @mention the same agent at the same moment, both may run it. That's rare, and acceptable for now.
 - The Supabase MCP connector needs authorizing in claude.ai connector settings before I can create the project and check it from here.
 
+## Composer formatting (planned 2026-09-26)
+
+What's wrong today: the toolbar buttons do run, but the message box is a plain `<textarea>`. Selecting "world" and pressing **B** gives `hello **world**`, and nothing looks bold until the message is sent. It feels broken. Also:
+- A second press adds more markers (`****world****`) instead of removing the format.
+- The buttons never show which formats are on.
+- Cmd+B, Cmd+I and the other shortcuts do nothing.
+- **Link** inserts a literal `(url)` to replace by hand.
+- **Code block** adds blank lines around the text.
+
+Built 2026-09-26 on branch `composer-formatting`. Notes:
+- Used the official `@tiptap/markdown` (v3, on `marked`) instead of `tiptap-markdown`. It does the same job and is lighter. The editor adds about 160 KB gzipped (ProseMirror alone is about 86 KB), not 80 KB. That's fine for a localhost app.
+- Typed text is sent as typed (`snake_case`, `a < b`), not escaped, so agents read what you wrote. Text that looks like markdown renders as markdown, as before.
+- Shift+Enter starts a new paragraph, so `- ` and `> ` work on any line. On an empty line in a quote, it leaves the quote. ``` then Enter opens a code block.
+- Chat now styles quotes (`.msg-body blockquote`). Before this, `> ` rendered as plain text.
+- Autolink is off because it made text typed after a link join the link. Bare URLs still link in the chat.
+
+Plan: swap the textarea for a small rich-text editor that shows the format as you type, like Slack, and still sends **markdown**. The server, the agents' prompts and `MessageRow` stay the same.
+
+- [x] **Editor.** Tiptap (ProseMirror) with StarterKit (bold, italic, strike, inline code, code block, quote, bulleted and numbered lists), Link and Placeholder. `tiptap-markdown` turns the content into markdown when sending and back when a draft is restored. Worth checking first: bundle size (about 80 KB gzipped) and the markdown round trip.
+- [x] **Toolbar.** Each button toggles its format on the selection, or at the caret for the next characters. It looks pressed (`aria-pressed`) when the format is on there. The list and quote buttons act on the lines the selection touches.
+- [x] **Shortcuts.** Cmd+B, Cmd+I, Cmd+Shift+X (strike), Cmd+Shift+7 / 8 (numbered / bulleted list), Cmd+Shift+9 (quote), Cmd+E (code), Cmd+Alt+Shift+C (code block). Each button's tooltip shows its shortcut.
+- [x] **Typing markdown still works.** `**x**`, `_x_`, `` `x` ``, `- `, `1. `, `> ` and ```` ``` ```` turn into the format as you type (Tiptap input rules).
+- [x] **Link.** The button opens a small box for the address. With text selected it links that text, otherwise it inserts the address as the text. Pasting a URL over selected text makes it a link.
+- [x] **Keep what the composer does now:**
+  - Enter sends and Shift+Enter makes a new line. Inside a code block or a list, Enter adds a line or an item.
+  - The @mention popover: Tiptap's Mention suggestion, drawn with the existing `MentionPopover`, sent as plain `@Name` so the server's `parseMentions` still works.
+  - Emoji go in at the caret.
+  - Pasting or attaching images.
+  - "Reply with quote" and "Mention" from menus (`composer.ts`).
+  - The Work / Discuss switch.
+  - A DM being busy.
+  - The draft coming back when sending fails.
+- [x] **Tests.** Markdown round trips (each format, nested lists, a code block with blank lines, a link, a mention next to bold). Enter vs Shift+Enter, including in a code block. Toggling a format off. Then a live check: format a message, send it, and see it render the same in the chat.
+
+Option not picked: keep the textarea and fix the buttons (remove markers on a second press, add shortcuts, a link box). Cheaper, but you'd still see `**` while typing, which is the main complaint.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
