@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { nextFreeName, type Agent, type AgentTemplate, type EnginesInfo } from 'shared';
 import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel, useAgentsPage } from '../agentsPage.ts';
+import { copyText } from '../menu.tsx';
+import { placeholderColor } from './Avatar.tsx';
 import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
 import Icon from './Icon.tsx';
@@ -136,8 +138,8 @@ const SOURCES: { id: Source; name: string; hint: string }[] = [
   { id: 'minds', name: 'Minds', hint: 'Your Minds on HelloMinds' },
 ];
 
-/** One row in the import list, whatever the source. */
-interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean }
+/** One card in the import list, whatever the source. Minds also carry their id, created date and on/off state. */
+interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean; mind?: { createdAt: string | null; off: boolean } }
 
 /** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents) or HelloMinds. Minds can only be added
  *  this way. */
@@ -149,23 +151,38 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  // Minds' cognition balances arrive after the list (one CLI call per Mind); null = not in yet.
+  const [cognition, setCognition] = useState<Record<string, number | null> | null>(null);
 
   useEffect(() => {
-    setItems(null); setPicked(new Set()); setError(null); setUnavailable(null);
-    const fail = (e: unknown) => { setItems([]); setError(e instanceof Error ? e.message : String(e)); };
+    let live = true;
+    setItems(null); setPicked(new Set()); setError(null); setUnavailable(null); setQuery(''); setCognition(null);
+    const fail = (e: unknown) => { if (!live) return; setItems([]); setError(e instanceof Error ? e.message : String(e)); };
     if (source === 'minds') {
       api.importableMinds().then((r) => {
+        if (!live) return;
         if (!r.available) setUnavailable(`Minds is not available here: ${r.reason ?? 'the minds CLI was not found'}.`);
-        setItems(r.minds.map((m) => ({ key: m.mindId, name: m.name, description: m.isEnabled ? '' : 'Turned off on HelloMinds', meta: m.model, imported: m.imported })));
+        // Not-yet-added first, then by name, so two Minds with one name sit together and their ids tell them apart.
+        const list = r.minds.map((m) => ({ key: m.mindId, name: m.name, description: '', meta: m.model, imported: m.imported, mind: { createdAt: m.createdAt ?? null, off: !m.isEnabled } }))
+          .sort((a, b) => Number(a.imported) - Number(b.imported) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key));
+        setItems(list);
+        if (r.available && list.length) api.mindCognitions().then((c) => live && setCognition(c)).catch(() => live && setCognition({}));
       }).catch(fail);
     } else {
-      api.importCandidates(source).then((list) => setItems(list.map((c) => ({ key: c.file, name: c.name, description: c.description || c.file, meta: c.model, imported: c.imported })))).catch(fail);
+      api.importCandidates(source).then((list) => live && setItems(list.map((c) => ({ key: c.file, name: c.name, description: c.description || c.file, meta: c.model, imported: c.imported })))).catch(fail);
     }
+    return () => { live = false; };
   }, [source]);
   const codexMissing = source === 'codex' && engines?.codex.available === false;
   const blocked = unavailable ?? (codexMissing ? `Codex is not available here: ${engines?.codex.reason ?? 'not installed'}.` : null);
 
   const toggle = (key: string) => setPicked((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const shown = (items ?? []).filter((c) => matchesSearch({ name: c.name, description: `${c.description} ${c.mind ? c.key : ''}` }, query));
+  const pickable = shown.filter((c) => !c.imported);
+  const allPicked = pickable.every((c) => picked.has(c.key)); // also true when nothing shown can be picked
+  const selectAll = () => setPicked((s) => new Set([...s, ...pickable.map((c) => c.key)]));
+  const addable = (items ?? []).filter((c) => !c.imported).length;
 
   const submit = async () => {
     setError(null); setBusy(true);
@@ -200,21 +217,32 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         </div>
         <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{note}</p>
       </div>
-      <div className="modal-body px-6 pb-3 space-y-1">
-        {blocked && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{blocked}</div>}
+      <div className="modal-body px-6 pb-3">
+        {blocked && <div className="text-[14px] mb-2" role="alert" style={{ color: '#E01E5A' }}>{blocked}</div>}
         {items === null && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Looking…</div>}
         {items?.length === 0 && !blocked && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{empty}</div>}
-        {items?.map((c) => (
-          <label key={c.key} className={`flex items-start gap-2 p-2 rounded ${c.imported || blocked ? 'opacity-50' : 'hover:bg-[var(--hover-row)] cursor-pointer'}`}>
-            <input type="checkbox" className="mt-1" checked={c.imported || picked.has(c.key)} disabled={c.imported || busy || !!blocked} onChange={() => toggle(c.key)} aria-label={`Import ${c.name}`} />
-            <span className="min-w-0">
-              <span className="font-black text-[15px]">{c.name}</span>
-              {c.meta && <span className="ml-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>{c.meta}</span>}
-              {c.imported && <span className="ml-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>already added</span>}
-              {c.description && <span className="line-clamp-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>{c.description}</span>}
+        {!!items?.length && (
+          <div className="imp-toolbar">
+            {items.length > 8 && (
+              <label className="search-field imp-search">
+                <Icon name="search" size={15} />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={source === 'minds' ? 'Search by name or mind id' : 'Search by name'} aria-label="Search the import list" />
+              </label>
+            )}
+            <span className="imp-count" aria-live="polite">{picked.size} of {addable} selected</span>
+            <span className="ml-auto flex gap-3">
+              <button className="link-btn text-[13px]" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
+              <button className="link-btn text-[13px]" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
             </span>
-          </label>
-        ))}
+          </div>
+        )}
+        {!!items?.length && !shown.length && <div className="text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>Nothing matches “{query}”.</div>}
+        <div className="imp-grid">
+          {shown.map((c) => (
+            <ImportCard key={c.key} item={c} picked={picked.has(c.key)} disabled={busy || !!blocked} onToggle={() => toggle(c.key)}
+              cognition={cognition === null ? undefined : cognition[c.key] ?? null} />
+          ))}
+        </div>
       </div>
       <div className="px-6 pb-5 pt-3 space-y-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>
         {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
@@ -226,5 +254,50 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         </div>
       </div>
     </>
+  );
+}
+
+const shortDate = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+/** A selectable card. The real checkbox is visually hidden but kept, so Tab, Space and screen readers work as before.
+ *  `cognition`: undefined while loading, null when it couldn't be read. */
+function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: Item; picked: boolean; disabled: boolean; onToggle: () => void; cognition: number | null | undefined }) {
+  const [copied, setCopied] = useState(false);
+  const off = c.imported || disabled;
+  const copyId = (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    void copyText(c.key, 'Mind id copied').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); });
+  };
+  const created = c.mind?.createdAt ? shortDate(c.mind.createdAt) : null;
+  const out = cognition != null && cognition <= 0;
+  return (
+    <label className="imp-card" data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
+      <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
+      <span className="imp-avatar" style={{ background: placeholderColor(c.key) }} aria-hidden>{(c.name.trim()[0] ?? '?').toUpperCase()}</span>
+      <span className="min-w-0 flex-1 flex flex-col gap-1">
+        <span className="imp-name" title={c.name}>{c.name}</span>
+        <span className="imp-facts">
+          {c.meta && <span className="imp-chip" title="Model">{c.meta}</span>}
+          {c.mind?.off && <span className="imp-pill imp-pill-warn">Turned off on HelloMinds</span>}
+        </span>
+        {c.mind ? (
+          <span className="imp-facts">
+            <button type="button" className="imp-id" onClick={copyId} title={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
+              {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
+            </button>
+            {cognition === undefined ? <span className="imp-skel" aria-label="Loading cognition" />
+              : <span className={out ? 'imp-cog-out' : undefined} title={out ? 'Out of cognition: it won\'t reply until topped up' : 'Cognition balance on HelloMinds'}>
+                  {cognition === null ? '—' : cognition.toFixed(2)} cognition{out ? ' · out' : ''}
+                </span>}
+            {created && <span>created {created}</span>}
+          </span>
+        ) : c.description && <span className="imp-desc">{c.description}</span>}
+      </span>
+      {c.imported ? <span className="imp-pill imp-pill-added">Added</span>
+        : <span className="imp-check" aria-hidden>{picked && <Icon name="check" size={12} />}</span>}
+    </label>
   );
 }

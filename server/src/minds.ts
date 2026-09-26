@@ -106,6 +106,7 @@ function parseMindList(j: Record<string, unknown>): MindSummary[] {
       name: typeof m.name === 'string' ? m.name : (m.mindId as string),
       model: typeof m.model === 'string' ? m.model : null,
       isEnabled: m.isEnabled !== false,
+      createdAt: typeof m.createdAt === 'string' ? m.createdAt : null,
     }));
 }
 
@@ -163,6 +164,31 @@ export async function mindCognition(cli: MindsCli, mindId: string): Promise<numb
   const b = j.balance as Record<string, unknown> | undefined;
   const v = b?.cognition ?? j.cognition;
   return typeof v === 'number' ? v : typeof v === 'string' && v.trim() && !Number.isNaN(Number(v)) ? Number(v) : null;
+}
+
+const cognitionCache = new Map<string, { at: number; value: number }>();
+export const forgetCognitionCache = () => cognitionCache.clear();
+
+/** Each Mind's cognition balance, for the import list. `minds list` has no balance, so it's one call per Mind: at most
+ *  6 at a time, and each answer is kept for a minute. A Mind whose balance couldn't be read gets null (not cached). */
+export async function mindCognitions(ids: string[], cli: MindsCli = defaultMindsCli, now = Date.now): Promise<Record<string, number | null>> {
+  const out: Record<string, number | null> = {};
+  const todo = ids.filter((id) => {
+    const hit = cognitionCache.get(id);
+    if (hit && now() - hit.at < 60_000) { out[id] = hit.value; return false; }
+    return true;
+  });
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const id = todo[next++];
+      const value = await mindCognition(cli, id).catch(() => null);
+      if (value !== null) cognitionCache.set(id, { at: now(), value });
+      out[id] = value;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, todo.length) }, worker));
+  return out;
 }
 
 /** What the agent page shows about a Mind. Each part is read on its own, so one failing leaves the others. */

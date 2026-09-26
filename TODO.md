@@ -605,29 +605,36 @@ Not in this stage: option previews (a code snippet or mockup shown when you hove
 
 ## Import polish (planned 2026-09-27)
 
-### Stage 33: nicer import list, and tell Minds apart
+### Stage 33: nicer import list, and tell Minds apart (done)
 
 Today, the Import tab in the create agent modal is a plain list of checkboxes (name, then model). For Minds, 44 of them show only a name and a model, most say `xiaomi/mimo-v2.6-flash`, and some names are the same ("Christopher.Matthew." twice), so you can't tell which Mind is which.
 
-- [ ] **Rows as selectable cards.** Each row becomes a card like the source cards above it (Claude Code / Codex / Minds): the agent's initial avatar on the left, the name in bold, a second line under it, and a round check in the top right instead of a checkbox. Clicking anywhere on the card picks it. A picked card gets the accent border and the light blue fill that the picked source card uses. The native checkbox stays hidden but in place, so Space, Tab and screen readers still work.
-- [ ] **Already added.** The card is greyed out with a small "Added" pill instead of a greyed-out ticked checkbox, and it can't be clicked.
-- [ ] **Header row.** Above the list: "Select all" / "Clear" and a count ("3 of 44 selected"). Also a search box when the list has more than 8 items, to filter by name, and for Minds by mind id too.
-- [ ] **Minds cards show:**
+- [x] **Rows as selectable cards.** Each row becomes a card like the source cards above it (Claude Code / Codex / Minds): the agent's initial avatar on the left, the name in bold, a second line under it, and a round check in the top right instead of a checkbox. Clicking anywhere on the card picks it. A picked card gets the accent border and the light blue fill that the picked source card uses. The native checkbox stays hidden but in place, so Space, Tab and screen readers still work.
+- [x] **Already added.** The card is greyed out with a small "Added" pill instead of a greyed-out ticked checkbox, and it can't be clicked.
+- [x] **Header row.** Above the list: "Select all" / "Clear" and a count ("3 of 44 selected"). Also a search box when the list has more than 8 items, to filter by name, and for Minds by mind id too.
+- [x] **Minds cards show:**
   - Name, not cut off. If the name is long, it wraps to two lines, and hovering shows the full name.
   - Model, as a small grey chip.
   - **Mind id**, short form (first 8 characters, monospace), e.g. `3f9a1c2e`. Hovering shows the full id. A small copy button copies the full id.
   - **Cognition balance**, e.g. "12.4 cognition". Shown in red when it's 0 or below (mind99 is at −2.77), with the hint "out of cognition: it won't reply until topped up". Shows a small grey placeholder while loading, and "—" if it couldn't be read.
   - "Turned off on HelloMinds" as an amber pill, when `isEnabled` is false.
   - Created date ("created Aug 2026"), since `minds list` already returns `createdAt`. This helps when two Minds share a name.
-- [ ] **Sort Minds.** Not-yet-added Minds first, then by name. Two Minds with the same name sit next to each other, and their ids tell them apart.
-- [ ] **Server: balances.** `minds list` has no balance, so it takes one `minds cognition balance --mind <id>` per Mind (`mindCognition` in `server/src/minds.ts`, about a second each). New `GET /api/import/minds/cognition` runs them at most 6 at a time and returns `{ [mindId]: number | null }`, cached about 60s like the Minds list. The list loads first as it does now, and the balances fill in when they arrive, so opening the tab isn't slower. `/api/import/minds` also passes `createdAt` through (add it to `MindSummary`).
-- [ ] **Claude Code and Codex cards** get the same card style. The second line is the description (cut to two lines) and the model chip. There's no id or balance.
-- [ ] **Tests and check.** `MindSummary` carries `createdAt`. The cognition endpoint with a fake `minds` binary: several Minds, one failing (gives `null`), and the cache. Live check: open Import → Minds, see the balances fill in, pick two cards, import them, and screenshot the list before and after.
+- [x] **Sort Minds.** Not-yet-added Minds first, then by name. Two Minds with the same name sit next to each other, and their ids tell them apart.
+- [x] **Server: balances.** `minds list` has no balance, so it takes one `minds cognition balance --mind <id>` per Mind (`mindCognition` in `server/src/minds.ts`, about a second each). New `GET /api/import/minds/cognition` runs them at most 6 at a time and returns `{ [mindId]: number | null }`, cached about 60s like the Minds list. The list loads first as it does now, and the balances fill in when they arrive, so opening the tab isn't slower. `/api/import/minds` also passes `createdAt` through (add it to `MindSummary`).
+- [x] **Claude Code and Codex cards** get the same card style. The second line is the description (cut to two lines) and the model chip. There's no id or balance.
+- [x] **Tests and check.** `MindSummary` carries `createdAt`. The cognition endpoint with a fake `minds` binary: several Minds, one failing (gives `null`), and the cache. Live check: open Import → Minds, see the balances fill in, pick two cards, import them, and screenshot the list before and after.
 
 Assumptions (say if any is wrong):
 - "Cognitions" means the Mind's cognition balance (what's left), not how much it has used. Usage over a period (`minds usage show`) would be one more call per Mind. Leave it out unless you want it.
 - The short id is the first 8 characters of `mindId`. The full id is one hover or one click away.
 - The same id and balance could also show in the Mind dropdown of the agent form (Engine → Minds). That's not in this stage.
+
+From stage 33
+- [ ] Mind names come from HelloMinds already cut to 20 characters ("Christopher.Matthew." is the whole name there), so same-name Minds are told apart by the id and created date, not the name.
+- [ ] A long name with no spaces (AFCCoachMindforderekfung) breaks onto a second line mid-word.
+- [ ] The cards show two columns when the modal has room for two 260px cards, never three.
+- [ ] 44 balances took about 7 seconds on a busy Mac. The list shows at once, and each card shows a grey bar until its balance arrives.
+- [ ] Checked live on scratch data (not the real data): search by name, pick with a click and with Space, copy an id (toast "Mind id copied"), import two Minds, and see them as "Added" when the tab is reopened.
 
 ## Later / ideas
 
