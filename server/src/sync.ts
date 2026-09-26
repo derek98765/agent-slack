@@ -8,8 +8,8 @@ import type { Machine } from './machine.ts';
 import type { Param, Sql } from './pg.ts';
 
 /** Moves the app's data between two laptops that are used one at a time, until it lives in Supabase. The data is kept
- *  as text on a `data` branch of the app's own GitHub repo, checked out on its own in `<data>/sync` (a clone of just that
- *  branch, so the code checkout is never touched):
+ *  as text on a `data` branch of a private git repo you name at setup (never the app's own repo, which may be shared),
+ *  checked out on its own in `<data>/sync` (a clone of just that branch):
  *
  *    meta.json             the schema version (applied migrations)
  *    db/<table>.jsonl      one row per line, sorted by primary key; big tables are split into db/<table>/<key>.jsonl
@@ -18,7 +18,8 @@ import type { Param, Sql } from './pg.ts';
  *  A few seconds after data changes (once no agent is working), every minute anyway, and on start and stop, the server
  *  writes its data there, commits what changed, fetches, then either pushes (only this laptop changed), loads the other
  *  laptop's data (only it changed), or stops and asks (both changed). Sending soon after each change matters: a laptop
- *  whose lid closes never gets to run a shutdown step. Set up with `npm run sync -- init` on the first laptop and `join` on the second.
+ *  whose lid closes never gets to run a shutdown step. Set up with `npm run sync -- init <repo>` on the first laptop and
+ *  `join <repo>` on the second.
  *  Off when DATABASE_URL is set or DATA_SYNC=off. */
 
 const run = promisify(execFile);
@@ -176,10 +177,26 @@ async function git(dir: string, args: string[], timeoutMs = 60_000): Promise<str
   return stdout.trim();
 }
 
-/** Where the data branch is pushed: DATA_SYNC_REMOTE, else the app repo's own `origin`. */
-export async function syncRemote(): Promise<string> {
-  if (process.env.DATA_SYNC_REMOTE) return process.env.DATA_SYNC_REMOTE;
-  return git(join(import.meta.dirname, '..', '..'), ['remote', 'get-url', 'origin']);
+/** `git@github.com:me/x.git`, `https://github.com/me/x` and a local path all become one comparable form. */
+export function sameRepo(a: string, b: string): boolean {
+  const norm = (u: string) => u.trim().toLowerCase()
+    .replace(/^[a-z+]+:\/\/(?:[^@/]+@)?/, '') // scheme and user
+    .replace(/^[^@/]+@([^:/]+):/, '$1/') // scp-style git@host:path
+    .replace(/\/+$/, '').replace(/\.git$/, '');
+  return norm(a) === norm(b);
+}
+
+/** The app's own repo, which people may clone or share: data must never be pushed there. */
+async function codeRemotes(): Promise<string[]> {
+  const root = join(import.meta.dirname, '..', '..');
+  const out = await git(root, ['remote', '-v']).catch(() => '');
+  return [...new Set(out.split('\n').map((l) => l.split(/\s+/)[1]).filter(Boolean))];
+}
+
+/** Checks a data remote given at setup: it must not be one of the app repo's own remotes. */
+export async function checkSyncRemote(remote: string): Promise<void> {
+  const clash = (await codeRemotes()).find((r) => sameRepo(r, remote));
+  if (clash) throw new Error(`${remote} is this app's own repo, which others may clone. Use a separate private repo for your data (e.g. make one with \`gh repo create <you>/agent-slack-data --private\`).`);
 }
 
 const commitMessage = (m: Machine) => `Sync from ${m.name}\n\nMachine: ${m.id}`;
@@ -191,14 +208,14 @@ The agent-slack app's data (database as text, agent files, uploads), kept in ste
 server. Don't edit by hand while a server is running. See server/src/sync.ts in the main branch.
 `;
 
-// ---- setup (run with the server stopped: \`npm run sync -- init | join\`)
+// ---- setup (run with the server stopped: \`npm run sync -- init | join <repo>\`)
 
 /** First laptop: creates the data branch from this laptop's data and pushes it. */
 export async function initSync(sql: Sql, dataDir: string, machine: Machine, remote: string): Promise<void> {
   const dir = syncDir(dataDir);
   if (existsSync(dir)) throw new Error(`${dir} already exists`);
   const remoteHas = (await run('git', ['ls-remote', '--heads', remote, SYNC_BRANCH], { env: gitEnv() })).stdout.trim();
-  if (remoteHas) throw new Error(`${remote} already has a ${SYNC_BRANCH} branch: use \`npm run sync -- join\` on this laptop instead`);
+  if (remoteHas) throw new Error(`${remote} already has a ${SYNC_BRANCH} branch: use \`npm run sync -- join ${remote}\` on this laptop instead`);
   mkdirSync(dir, { recursive: true });
   try {
     await git(dir, ['init', '-q', '-b', SYNC_BRANCH]);

@@ -333,3 +333,15 @@ describe('stage 27: a hosted database that cannot be reached', () => {
     }
   });
 });
+
+describe('stage 27: the data remote', () => {
+  it("compares repo addresses in any form, and refuses the app's own repo", async () => {
+    const { sameRepo, checkSyncRemote } = await import('../src/sync.ts');
+    expect(sameRepo('git@github.com:Me/App.git', 'https://github.com/me/app')).toBe(true);
+    expect(sameRepo('ssh://git@github.com/me/app.git/', 'https://user@github.com/me/app.git')).toBe(true);
+    expect(sameRepo('git@github.com:me/app-data.git', 'https://github.com/me/app')).toBe(false);
+    const own = (() => { try { return execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim(); } catch { return null; } })();
+    if (own) await expect(checkSyncRemote(own)).rejects.toThrow(/this app's own repo/);
+    await expect(checkSyncRemote('git@github.com:someone/agent-slack-data.git')).resolves.toBeUndefined();
+  });
+});

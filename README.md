@@ -7,6 +7,17 @@ A local messaging-style app where each contact is a Claude Code agent (via the C
     npm install
     npm run dev        # server on :3001, UI on http://localhost:5173
 
+## Your data, and using two laptops
+
+Everything you make (agents, chats, workspaces, uploads) stays on your machine in `data/`, which git ignores: local Postgres (PGlite) in `data/pg` plus plain files. Nothing is sent anywhere.
+
+If you use the app on two laptops, one at a time, the server can keep them in step through a `data` branch of a **private repo of your own** (not this app's repo, which the setup refuses). Make an empty private repo, stop the server, then:
+
+    npm run sync -- init git@github.com:you/agent-slack-data.git   # first laptop: its data goes up
+    npm run sync -- join git@github.com:you/agent-slack-data.git   # second laptop: takes that data (its own is backed up)
+
+From then on each server sends its changes a few seconds after they happen and loads the other laptop's on the next round. Workspace folders are per laptop: the first time a workspace is opened on the other laptop, the app asks where its folder is there. Agents start a fresh session after a switch and catch up from the chat history. If both laptops changed data without syncing in between, a banner asks which laptop's data to keep, and the other side is saved as a backup branch. `npm run sync -- status` shows the last syncs; `DATA_SYNC=off` in `.env` turns it off.
+
 ## Test
 
     npm test           # unit + API tests (no network)
