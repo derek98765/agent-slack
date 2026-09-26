@@ -89,4 +89,4 @@ Edit the file with any editor; the next reply uses it, and the server watches th
 - `web/` React + Vite UI
 - `data/` (gitignored) `app.db`, `agents/<id>/AGENT.md` + `MEMORY.md` + `memory/`, `team/<workspace-id>/TEAM.md` + `topics/`, `workspace/` (the fallback folder), `screenshots/` (images from tool results), `worktrees/<workspace-id>/<branch-slug>/`
 
-Design: `docs/superpowers/specs/2026-09-24-agent-chat-app-design.md` (stages 1–8) and `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md` (stages 9–13); later stages have their plans in `docs/superpowers/plans/`.
+Design: `docs/superpowers/specs/2026-09-24-agent-chat-app-design.md` (stages 1–8) and `docs/superpowers/specs/2026-09-25-phase-2-workspaces-chat-ux-tasks-activity.md` (stages 9–13); later stages have their plans in `docs/superpowers/plans/`. How memory works (agent, team, channel): `docs/how-memory-works-explained.md`.
