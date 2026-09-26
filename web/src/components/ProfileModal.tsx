@@ -5,6 +5,7 @@ import { useStore } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { AvatarFace } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import { useOnboarding } from '../onboarding.ts';
 
 const MAX_NAME = 40;
 
@@ -17,6 +18,8 @@ export default function ProfileModal() {
   const [saving, setSaving] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [notify, setNotify] = useState(notificationState);
+  const tipsSeen = useOnboarding((s) => s.tipsSeen?.length ?? 0);
+  const [tipsNote, setTipsNote] = useState('');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
@@ -112,6 +115,15 @@ export default function ProfileModal() {
                 </span>
               </span>
             </label>
+          </div>
+          <div className="mt-6 pt-4" style={{ borderTop: '1px solid var(--line)' }}>
+            <div className="text-[16px] font-black mb-1">Tips</div>
+            <div className="flex items-center gap-3 text-[15px]">
+              <span className="flex-1">Short tips show once, above the message box: in your first channel, your first DM with an agent, and your first approval request.</span>
+              <button type="button" className="btn small shrink-0" disabled={!tipsSeen}
+                onClick={() => useOnboarding.getState().showTipsAgain().then(() => setTipsNote('They will show again.'), (e: unknown) => setTipsNote(e instanceof Error ? e.message : String(e)))}>Show tips again</button>
+            </div>
+            {tipsNote && <div className="text-[14px] mt-1" style={{ color: 'var(--ink-muted)' }} role="status">{tipsNote}</div>}
           </div>
           {error && <div className="text-[14px] mt-3" style={{ color: '#E01E5A' }}>{error}</div>}
         </div>

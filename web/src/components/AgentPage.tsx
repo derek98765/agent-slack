@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { TASK_STATUSES, type AgentOverview, type MindDetails, type Task } from 'shared';
+import { APP_TOOLS, ASSISTANT_ID, TASK_STATUSES, type AgentOverview, type MindDetails, type Task } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
@@ -92,7 +92,7 @@ export default function AgentPage() {
           <div className="flex items-center gap-4">
             <AgentAvatar agent={agent} size={72} />
             <div className="min-w-0">
-              <h1 className="font-black text-[25px] leading-tight">{agent.name}</h1>
+              <h1 className="font-black text-[25px] leading-tight flex items-center gap-2">{agent.name}{agent.id === ASSISTANT_ID && <span className="app-badge light" title="Can set up the app for you">app</span>}</h1>
               <p className="text-[15px]" style={{ color: 'var(--ink-muted)' }}>{agent.description || agent.persona.split('\n')[0]}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {agent.engine === 'minds'
@@ -114,6 +114,23 @@ export default function AgentPage() {
                 <button className="btn small shrink-0" onClick={() => api.tidyMemory(agent.id).then(() => setTidyNote('Asked to tidy. The reply shows in the direct chat.')).catch((e) => setTidyNote(String(e)))}>Tidy memory</button>
               )}
             </div>
+          )}
+          {agent.id === ASSISTANT_ID && (
+            <Card title="What it can do in the app" aside="the only agent that can">
+              <div className="grid gap-4 md:grid-cols-2 text-[14px]">
+                {([['Right away', false], ['Asks you first', true]] as const).map(([label, ask]) => (
+                  <div key={label}>
+                    <div className="text-[13px] font-bold uppercase tracking-wide mb-1" style={{ color: 'var(--ink-muted)' }}>{label}</div>
+                    <ul className="space-y-1">
+                      {APP_TOOLS.filter((t) => t.ask === ask).map((t) => (
+                        <li key={t.name} className="flex items-center gap-2"><Icon name={ask ? 'info' : 'check'} size={14} className="shrink-0" />{t.label}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[13px] mt-3" style={{ color: 'var(--ink-muted)' }}>Everything it does goes through the app like your own clicks, so you see it happen. It isn't a channel member: it can post in a channel for you.</p>
+            </Card>
           )}
           {error && <div className="text-[14px]" style={{ color: '#E01E5A' }}>{error}</div>}
           {!data && !error && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}

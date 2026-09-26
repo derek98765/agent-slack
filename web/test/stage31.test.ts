@@ -1,0 +1,186 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ASSISTANT_ID, PM_ID, type Agent, type ConversationWithMembers, type OnboardingState } from 'shared';
+import { checklistSteps, onboardingOver, ownAgents, runAction, sidebarHints, taskBoardHint, tipFor, useOnboarding } from '../src/onboarding.ts';
+import { permanent } from '../src/menus.ts';
+import { useStore } from '../src/store.ts';
+import { useTasks } from '../src/tasks.ts';
+import Sidebar from '../src/components/Sidebar.tsx';
+import Welcome from '../src/components/Welcome.tsx';
+
+const state = (steps: Partial<OnboardingState['steps']> = {}, dismissed = false): OnboardingState =>
+  ({ steps: { workspace: false, agents: false, channel: false, request: false, ...steps }, dismissed });
+
+const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
+  id, name: id, slug: id, avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null,
+  sandbox: 'workspace-write', networkAccess: false, mindId: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null,
+  createdAt: '', updatedAt: '', ...over,
+});
+const conv = (id: string, kind: 'direct' | 'group', members: Agent[], over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
+  id, kind, title: id, maxAgentTurns: 10, maxCostUsd: null, mode: 'work', discussRounds: 2, orchestratorId: null, workspaceId: kind === 'group' ? 'w1' : null,
+  branch: null, cwdOverride: null, createdAt: '', members, taskId: null, ...over,
+});
+
+/** Server rendering reads a store's initial state, so a render test sets both. */
+function ssrSet<T extends object>(store: { getInitialState: () => T; setState: (p: Partial<T>) => void }, patch: Partial<T>) {
+  Object.assign(store.getInitialState(), patch);
+  store.setState(patch);
+}
+
+afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 'chat', activeId: null, conversations: [], workspaces: [], selectedWorkspaceId: null }); });
+
+describe('stage 31: Getting started checklist', () => {
+  it('ticks each step on its own, from the data', () => {
+    for (const id of ['workspace', 'agents', 'channel', 'request'] as const) {
+      const steps = checklistSteps(state({ [id]: true }), { hasWorkspace: true, firstChannelId: 'c1' });
+      expect(steps.filter((s) => s.done).map((s) => s.id)).toEqual([id]);
+    }
+    expect(checklistSteps(state(), { hasWorkspace: false, firstChannelId: null }).map((s) => s.title))
+      .toEqual(['Add a workspace', 'Meet your agents', 'Start a channel', 'Send your first request']);
+  });
+
+  it('each step button leads to the right place; a channel needs a workspace first', () => {
+    const none = checklistSteps(state(), { hasWorkspace: false, firstChannelId: null });
+    expect(none[0].action).toMatchObject({ label: 'Add workspace', panel: { kind: 'addWorkspace' } });
+    expect(none[1].action).toMatchObject({ label: 'Open Agents', view: 'agents' });
+    expect(none[2].action).toMatchObject({ label: 'Add workspace first', panel: { kind: 'addWorkspace' } });
+    expect(none[3].action).toBeNull();
+    const some = checklistSteps(state({ workspace: true }), { hasWorkspace: true, firstChannelId: 'c1' });
+    expect(some[2].action).toMatchObject({ label: 'Add channel', panel: { kind: 'newChannel' } });
+    expect(some[3].action).toMatchObject({ conversationId: 'c1' });
+  });
+
+  it('is over when every step is done (a synced install) or when dismissed', () => {
+    expect(onboardingOver(state())).toBe(false);
+    expect(onboardingOver(state({ workspace: true, agents: true, channel: true }))).toBe(false);
+    expect(onboardingOver(state({ workspace: true, agents: true, channel: true, request: true }))).toBe(true);
+    expect(onboardingOver(state({}, true))).toBe(true);
+  });
+
+  it('Dismiss sticks: the page becomes the short home', () => {
+    useOnboarding.setState({ state: state({ workspace: true }) });
+    const stub = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify({ ...state({ workspace: true }), dismissed: JSON.parse(String(init?.body)).dismissed })));
+    vi.stubGlobal('fetch', stub);
+    return useOnboarding.getState().setDismissed(true).then(() => {
+      expect(stub).toHaveBeenCalledWith('/api/onboarding', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ dismissed: true }) }));
+      expect(onboardingOver(useOnboarding.getState().state!)).toBe(true);
+    });
+  });
+
+  it('renders the checklist for someone new, and the short home once it is over', () => {
+    const assistant = agent(ASSISTANT_ID, { name: 'Assistant' });
+    ssrSet(useStore, { conversations: [conv('dm-a', 'direct', [assistant])], workspaces: [] });
+    ssrSet(useOnboarding, { state: state({ agents: true }) });
+    let html = renderToStaticMarkup(createElement(Welcome));
+    expect(html).toContain('Getting started');
+    expect(html).toContain('1 of 4 done');
+    expect(html).toContain('Add workspace first');
+    expect(html).toContain('tell the Assistant what you&#x27;re building');
+    expect(html).toContain('Open Assistant');
+    ssrSet(useOnboarding, { state: state({}, true) });
+    html = renderToStaticMarkup(createElement(Welcome));
+    expect(html).not.toContain('Getting started</h2>');
+    expect(html).toContain('Recent conversations');
+    expect(html).toContain('Show Getting started again');
+  });
+});
+
+describe('stage 31: empty states', () => {
+  it('the sidebar explains each empty section, with its button', () => {
+    expect(sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 3 })).toEqual({
+      channels: { text: 'Workspaces are project folders. Add one to create channels.', action: { label: 'Add workspace', panel: { kind: 'addWorkspace' } } },
+      agents: null,
+    });
+    expect(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 1 }).channels)
+      .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Add channel', panel: { kind: 'newChannel' } } });
+    expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
+    expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
+      .toEqual({ text: 'Add agents from templates, or ask the Assistant.', action: { label: 'Browse templates', view: 'agents' } });
+    expect(ownAgents([agent(ASSISTANT_ID), agent(PM_ID), agent('x')]).map((a) => a.id)).toEqual(['x']);
+  });
+
+  it('each button opens the right modal or page', () => {
+    const hints = sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 0 });
+    runAction(hints.channels!.action);
+    expect(useStore.getState().panel).toEqual({ kind: 'addWorkspace' });
+    runAction(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 0 }).channels!.action);
+    expect(useStore.getState().panel).toEqual({ kind: 'newChannel' });
+    runAction(hints.agents!.action);
+    expect(useStore.getState().view).toBe('agents');
+    const board = taskBoardHint({ firstChannelId: 'c1' });
+    expect(board.actions.map((a) => a.label)).toEqual(['New task', 'Go to a channel']);
+    runAction(board.actions[0]);
+    expect(useStore.getState().view).toBe('task');
+    expect(useTasks.getState().open).toEqual({ mode: 'new', status: 'backlog' });
+    expect(taskBoardHint({ firstChannelId: null }).actions.map((a) => a.label)).toEqual(['New task']);
+  });
+
+  it('renders the sidebar hints in place of greyed-out rows, and the Assistant first with its badge', () => {
+    const pm = agent(PM_ID, { name: 'PM', createdAt: '1' });
+    const assistant = agent(ASSISTANT_ID, { name: 'Assistant', createdAt: '2' });
+    ssrSet(useStore, { conversations: [conv('dm-pm', 'direct', [pm], { title: 'PM' }), conv('dm-a', 'direct', [assistant], { title: 'Assistant' })], selectedWorkspaceId: null });
+    const html = renderToStaticMarkup(createElement(Sidebar));
+    expect(html).toContain('Workspaces are project folders. Add one to create channels.');
+    expect(html).toContain('Add agents from templates, or ask the Assistant.');
+    expect(html).not.toContain('Add a workspace first');
+    expect(html.indexOf('>Assistant<')).toBeLessThan(html.indexOf('>PM<'));
+    expect(html).toContain('app-badge');
+  });
+
+  it('the welcome page stays up while things change around it (another tab, the Assistant)', async () => {
+    const list = [conv('dm-a', 'direct', [agent(ASSISTANT_ID)])];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(list))));
+    useStore.setState({ activeId: null });
+    await useStore.getState().refresh();
+    expect(useStore.getState().activeId).toBeNull();
+    expect(useStore.getState().conversations).toHaveLength(1);
+  });
+
+  it("the PM and the Assistant can't be deleted from menus", () => {
+    expect(permanent(PM_ID)).toBe(true);
+    expect(permanent(ASSISTANT_ID)).toBe(true);
+    expect(permanent('someone')).toBe(false);
+  });
+});
+
+describe('stage 31: tips', () => {
+  const fe = agent('fe', { name: 'Frontend Engineer' });
+  const channel = conv('c1', 'group', [agent(PM_ID), fe]);
+  const dm = conv('d1', 'direct', [fe]);
+
+  it('shows each kind once, at its moment', () => {
+    expect(tipFor({ conv: channel, hasApproval: false, seen: [], open: {} })).toBe('channel');
+    expect(tipFor({ conv: dm, hasApproval: false, seen: [], open: {} })).toBe('dm');
+    expect(tipFor({ conv: dm, hasApproval: true, seen: [], open: {} })).toBe('approval');
+    expect(tipFor({ conv: channel, hasApproval: false, seen: ['channel'], open: {} })).toBeNull();
+    expect(tipFor({ conv: dm, hasApproval: true, seen: ['approval'], open: {} })).toBe('dm');
+    // Not in the Assistant's DM, nor a Codex agent's (it never asks), nor before the list has loaded.
+    expect(tipFor({ conv: conv('d2', 'direct', [agent(ASSISTANT_ID)]), hasApproval: false, seen: [], open: {} })).toBeNull();
+    expect(tipFor({ conv: conv('d3', 'direct', [agent('cx', { engine: 'codex' })]), hasApproval: false, seen: [], open: {} })).toBeNull();
+    expect(tipFor({ conv: channel, hasApproval: false, seen: null, open: {} })).toBeNull();
+  });
+
+  it('a tip stays where it showed until closed, and never shows again after', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ selectedWorkspaceId: null, tipsSeen: ['channel'] }))));
+    useOnboarding.setState({ tipsSeen: [], tipOpen: {} });
+    const s = () => useOnboarding.getState();
+    s().showTip('channel', 'c1');
+    expect(s().tipsSeen).toEqual(['channel']);
+    expect(tipFor({ conv: channel, hasApproval: false, seen: s().tipsSeen, open: s().tipOpen })).toBe('channel');
+    // Another channel: already seen.
+    expect(tipFor({ conv: conv('c2', 'group', [fe]), hasApproval: false, seen: s().tipsSeen, open: s().tipOpen })).toBeNull();
+    s().closeTip('channel');
+    expect(tipFor({ conv: channel, hasApproval: false, seen: s().tipsSeen, open: s().tipOpen })).toBeNull();
+  });
+
+  it('"Show tips again" brings them all back', async () => {
+    const stub = vi.fn(async () => new Response(JSON.stringify({ selectedWorkspaceId: null, tipsSeen: [] })));
+    vi.stubGlobal('fetch', stub);
+    useOnboarding.setState({ tipsSeen: ['channel', 'dm', 'approval'], tipOpen: { dm: 'd1' } });
+    await useOnboarding.getState().showTipsAgain();
+    expect(stub).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ tipsSeen: [] }) }));
+    expect(useOnboarding.getState().tipsSeen).toEqual([]);
+    expect(tipFor({ conv: channel, hasApproval: false, seen: useOnboarding.getState().tipsSeen, open: {} })).toBe('channel');
+  });
+});

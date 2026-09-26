@@ -42,7 +42,7 @@ export default function WorkspaceSwitcher() {
               </span>
             </button>
           ))}
-          {workspaces.length === 0 && <div className="px-3 py-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>No workspaces yet. Add a project folder to get channels.</div>}
+          {workspaces.length === 0 && <div className="px-3 py-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>Workspaces are project folders. Add one to create channels.</div>}
           <div style={{ borderTop: '1px solid var(--line)' }} />
           <button role="menuitem" className="ws-menu-item" onClick={() => { setOpen(false); openPanel({ kind: 'addWorkspace' }); }}>
             <span className="w-7 h-7 rounded grid place-items-center text-[17px]" style={{ background: 'var(--hover-row)' }}>+</span>

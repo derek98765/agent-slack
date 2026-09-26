@@ -448,7 +448,7 @@ describe('REST', () => {
     expect(list.workspaces.map((w: { name: string }) => w.name)).toEqual(['Default', 'plain-project', 'App']);
     expect(list.selectedId).toBe(list.workspaces[0].id); // the selection is unchanged by adding more
     expect((await call('PUT', '/api/settings', { selectedWorkspaceId: 'nope' })).status).toBe(400);
-    expect(await (await call('PUT', '/api/settings', { selectedWorkspaceId: git.id })).json()).toEqual({ selectedWorkspaceId: git.id });
+    expect(await (await call('PUT', '/api/settings', { selectedWorkspaceId: git.id })).json()).toEqual({ selectedWorkspaceId: git.id, tipsSeen: [] });
     expect((await (await call('GET', '/api/settings')).json()).selectedWorkspaceId).toBe(git.id);
 
     expect((await call('PUT', `/api/workspaces/${git.id}`, { color: 'red' })).status).toBe(400);

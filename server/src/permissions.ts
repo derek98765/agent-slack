@@ -1,5 +1,5 @@
 import type { CanUseTool, HookCallbackMatcher, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Approval, ApprovalStatus } from 'shared';
+import { APP_ASK_TOOLS, type Agent, type Approval, type ApprovalStatus } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { questionsFromTool, toolAnswers, type QuestionBroker } from './questions.ts';
@@ -53,13 +53,14 @@ export function editsAgentFile(toolName: string, input: Record<string, unknown>)
   return /AGENT\.md/.test(command) && !READ_ONLY_BASH.test(command);
 }
 
-/** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit) → ask; anything else is hands-off. */
+/** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit, or an ask-first app tool) → ask;
+ *  anything else is hands-off. */
 export function decide(agent: Agent, toolName: string, input: Record<string, unknown>): Decision {
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
   if (hit(agent.disallowedTools)) return 'deny';
   if (editsAgentFile(toolName, input)) return 'ask';
   if (hit(agent.alwaysAllow)) return 'allow';
-  if (hit(agent.askPatterns)) return 'ask';
+  if (hit(agent.askPatterns) || APP_ASK_TOOLS.has(toolName)) return 'ask';
   return 'allow';
 }
 
