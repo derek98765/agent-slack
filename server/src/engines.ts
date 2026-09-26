@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { EnginesInfo } from 'shared';
 import { codexBinary } from './codexRunner.ts';
+import { mindsBinary, probeMinds } from './minds.ts';
+import { forgetMindsCache } from './mindsRunner.ts';
 
 const TTL_MS = 60_000;
 let cached: { at: number; info: EnginesInfo } | null = null;
@@ -29,8 +31,8 @@ function run(bin: string, args: string[]): string {
   return `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim();
 }
 
-/** Probes the codex CLI: installed, which version, logged in how. Cached for a minute (it spawns processes). */
-export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string } = {}): EnginesInfo {
+/** Probes the codex and minds CLIs: installed, which version, signed in; and the user's Minds. Cached for a minute (it spawns processes). */
+export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string; mindsBin?: string | undefined } = {}): EnginesInfo {
   if (!opts.fresh && cached && Date.now() - cached.at < TTL_MS) return cached.info;
   const bin = 'bin' in opts ? opts.bin : codexBinary();
   let codex: EnginesInfo['codex'];
@@ -50,7 +52,10 @@ export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; h
       codex = { available: false, version: null, authMode: null, models: [], reason: `codex could not run: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
-  const info: EnginesInfo = { codex };
+  const m = probeMinds('mindsBin' in opts ? opts.mindsBin : mindsBinary());
+  const minds: EnginesInfo['minds'] = { available: m.ok, version: m.version, minds: m.minds, reason: m.reason };
+  if (opts.fresh) forgetMindsCache();
+  const info: EnginesInfo = { codex, minds };
   cached = { at: Date.now(), info };
   return info;
 }

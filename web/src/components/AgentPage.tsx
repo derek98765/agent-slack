@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { TASK_STATUSES, type AgentOverview, type Task } from 'shared';
+import { TASK_STATUSES, type AgentOverview, type MindDetails, type Task } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
@@ -42,6 +42,16 @@ export default function AgentPage() {
   const [error, setError] = useState<string | null>(null);
   const [memProblems, setMemProblems] = useState<string[]>([]);
   const [tidyNote, setTidyNote] = useState('');
+  const [mind, setMind] = useState<MindDetails | null>(null);
+  const mindsAgent = conversations.flatMap((c) => c.members).find((a) => a.id === agentPage && a.engine === 'minds');
+  // A Mind's name, cognition balance, skills and apps come from HelloMinds.
+  useEffect(() => {
+    setMind(null);
+    if (!mindsAgent?.mindId) return;
+    let live = true;
+    api.mindDetails(mindsAgent.id).then((d) => live && setMind(d)).catch((e) => live && setMind({ mind: null, cognition: null, skills: null, apps: null, error: String(e) }));
+    return () => { live = false; };
+  }, [mindsAgent?.id, mindsAgent?.mindId]);
   // Reload when the agent changes or anything it says lands (its cost and recent replies move).
   const lastReply = useStore((s) => Object.values(s.messages).flat().filter((m) => m.agentId === agentPage).length);
 
@@ -61,8 +71,8 @@ export default function AgentPage() {
     await useTasks.getState().load(t.workspaceId);
     useTasks.getState().setOpen({ mode: 'edit', id: t.id });
   };
-  // Codex replies carry no $ figure, so a Codex agent's breakdown is by replies instead.
-  const byReplies = agent?.engine === 'codex';
+  // Codex and Minds replies carry no $ figure, so their breakdown is by replies instead.
+  const byReplies = agent?.engine !== 'claude';
   const measure = (c: AgentOverview['cost']['byConversation'][number]) => (byReplies ? c.replies : c.usd);
   const maxConv = Math.max(0, ...(data?.cost.byConversation.map(measure) ?? []));
 
@@ -85,11 +95,14 @@ export default function AgentPage() {
               <h1 className="font-black text-[25px] leading-tight">{agent.name}</h1>
               <p className="text-[15px]" style={{ color: 'var(--ink-muted)' }}>{agent.description || agent.persona.split('\n')[0]}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                <span className="chip">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>
+                {agent.engine === 'minds'
+                  ? <span className="chip">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</span>
+                  : <span className="chip">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>}
+                {mind?.mind && !mind.mind.isEnabled && <span className="chip" style={{ color: '#E01E5A' }}>turned off</span>}
                 {agent.engine === 'codex' && <span className="chip">{agent.sandbox.replace(/-/g, ' ')}{agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
                 <span className="chip">{agent.replyLength} replies</span>
                 {agent.language && <span className="chip">{agent.language}</span>}
-                {agent.engine !== 'codex' && agent.maxBudgetUsd != null && <span className="chip">max {usd(agent.maxBudgetUsd)} / turn</span>}
+                {agent.engine === 'claude' && agent.maxBudgetUsd != null && <span className="chip">max {usd(agent.maxBudgetUsd)} / turn</span>}
               </div>
             </div>
           </div>
@@ -97,7 +110,7 @@ export default function AgentPage() {
           {memProblems.length > 0 && (
             <div className="mem-warn" role="alert">
               <span className="min-w-0">{tidyNote || `${agent.name}'s memory is over its cap: ${memProblems.join('; ')}.`}</span>
-              {!tidyNote && !(agent.engine === 'codex' && agent.sandbox === 'read-only') && (
+              {!tidyNote && agent.engine !== 'minds' && !(agent.engine === 'codex' && agent.sandbox === 'read-only') && (
                 <button className="btn small shrink-0" onClick={() => api.tidyMemory(agent.id).then(() => setTidyNote('Asked to tidy. The reply shows in the direct chat.')).catch((e) => setTidyNote(String(e)))}>Tidy memory</button>
               )}
             </div>
@@ -108,7 +121,15 @@ export default function AgentPage() {
           {data && (
             <>
               <div className="stat-grid">
-                {agent.engine === 'codex' ? (
+                {agent.engine === 'minds' ? (
+                  <>
+                    {/* Minds replies carry no $ figure: they use the Mind's cognition on HelloMinds. */}
+                    <Stat label="Replies" value={String(data.cost.replies)} />
+                    <Stat label="Cognition" value={mind?.cognition == null ? '—' : mind.cognition.toFixed(2)}
+                      sub={mind?.cognition != null && mind.cognition <= 0 ? 'Out: it can\'t reply until topped up' : 'balance on HelloMinds'} />
+                    {data.cost.totalUsd > 0 && <Stat label="Earlier cost" value={usd(data.cost.totalUsd)} sub="before switching to Minds" />}
+                  </>
+                ) : agent.engine === 'codex' ? (
                   <>
                     {/* Codex replies carry no $ figure (ChatGPT plan); any cost shown is from Claude turns before a switch. */}
                     <Stat label="Replies" value={String(data.cost.replies)} />
@@ -131,6 +152,17 @@ export default function AgentPage() {
                   <Stat label="Cache writes" value={formatTokens(data.usage.cacheWriteTokens)} />
                   <Stat label="Output tokens" value={formatTokens(data.usage.outputTokens)} />
                 </div>
+              )}
+
+              {agent.engine === 'minds' && mind && (
+                <Card title="On HelloMinds" aside="change these on HelloMinds">
+                  {mind.error && <p className="text-[14px] mb-2" style={{ color: '#E01E5A' }}>{mind.error}</p>}
+                  <div className="text-[14px] space-y-2">
+                    <p><span className="font-bold">Skills: </span>{mind.skills == null ? '—' : mind.skills.length ? mind.skills.join(', ') : 'none'}</p>
+                    <p><span className="font-bold">Apps: </span>{mind.apps == null ? '—' : mind.apps.length ? mind.apps.join(', ') : 'none'}</p>
+                    <p style={{ color: 'var(--ink-muted)' }}>It runs on HelloMinds, so it can't see or change this project's files. It keeps its own memory there.</p>
+                  </div>
+                </Card>
               )}
 
               <Card title={byReplies ? 'Replies by conversation' : 'Cost by conversation'}>

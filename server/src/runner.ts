@@ -15,6 +15,8 @@ export type RunnerEvent = { type: 'delta'; text: string } | { type: 'block'; blo
 
 export interface RunTurnInput {
   agent: Agent;
+  /** The conversation the turn is for (Minds agents name their Minds conversation after it). */
+  conversationId?: string;
   /** Where the agent runs: a workspace worktree, a plain folder, or a DM's override folder (see workspaces.ts). */
   cwd: string;
   prompt: string;

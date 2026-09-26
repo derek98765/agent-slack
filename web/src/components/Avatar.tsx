@@ -49,12 +49,14 @@ export function avatarText(agent: Pick<Agent, 'avatar'>): string {
 /** The model provider's mark, as a small badge on the avatar's bottom right (like Slack's external-organization badge). */
 function ProviderBadge({ engine, size }: { engine: string; size: number }) {
   const box = Math.max(12, Math.round(size * 0.4));
-  const codex = engine === 'codex';
+  const look = engine === 'codex' ? { title: 'OpenAI Codex', bg: '#000' } : engine === 'minds' ? { title: 'HelloMinds Mind', bg: '#6D4AFF' } : { title: 'Claude Code (Anthropic)', bg: '#D97757' };
   return (
-    <span className="provider-badge" title={codex ? 'OpenAI Codex' : 'Claude Code (Anthropic)'} style={{ width: box, height: box, background: codex ? '#000' : '#D97757' }} aria-hidden>
+    <span className="provider-badge" title={look.title} style={{ width: box, height: box, background: look.bg }} aria-hidden>
       <svg width={box * 0.68} height={box * 0.68} viewBox="0 0 24 24" fill="#fff">
-        {codex
+        {engine === 'codex'
           ? <g fill="none" stroke="#fff" strokeWidth="2.2">{[0, 60, 120, 180, 240, 300].map((r) => <rect key={r} x="-3.6" y="-11" width="7.2" height="13" rx="3.6" transform={`translate(12 12) rotate(${r})`} />)}</g>
+          : engine === 'minds'
+          ? <path d="M3 20V4h3.2L12 12.6 17.8 4H21v16h-3.3V9.6L12 18 6.3 9.6V20Z" />
           : <path d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z" />}
       </svg>
     </span>

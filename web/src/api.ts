@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -9,7 +9,7 @@ export interface AgentBody {
   name?: string; avatar?: string; description?: string; persona?: string; model?: string | null;
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
-  engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean;
+  engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null;
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {
@@ -100,6 +100,7 @@ export const api = {
   clearHistory: (id: string) => post(`/api/conversations/${id}/messages`, 'DELETE').then(noBody),
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
+  mindDetails: (id: string) => fetch(`/api/agents/${id}/mind`).then((r) => json<MindDetails>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
   getMemory: (id: string) => memoryApi(`/api/agents/${id}/memory`).get(),
   putMemory: (id: string, text: string) => memoryApi(`/api/agents/${id}/memory`).put(text),

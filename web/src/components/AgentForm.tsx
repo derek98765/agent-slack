@@ -50,14 +50,20 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (src?.disallowedTools ?? []).join('\n'), maxBudgetUsd: src?.maxBudgetUsd?.toString() ?? '',
     engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
+    mindId: agent?.mindId ?? '',
   });
-  // A Codex template on a Mac without Codex starts on Claude, with Claude's default model.
+  const minds = engines?.minds;
+  // A Codex (or Minds) template on a Mac without that engine starts on Claude, with Claude's default model.
   const [fellBack, setFellBack] = useState(false);
   useEffect(() => {
-    if (agent || !engines || engines.codex.available || f.engine !== 'codex') return;
+    if (agent || !engines || f.engine === 'claude') return;
+    if (f.engine === 'codex' ? engines.codex.available : engines.minds?.available) return;
     setF((cur) => ({ ...cur, engine: 'claude', model: '' }));
     setFellBack(true);
   }, [engines]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The Mind picked by default when switching to Minds: the first one that's turned on. */
+  const firstMind = () => (minds?.minds.find((m) => m.isEnabled) ?? minds?.minds[0])?.mindId ?? '';
+  const mind = minds?.minds.find((m) => m.mindId === f.mindId);
   const [saved, setSaved] = useState(f); // what's on disk, to tell whether there's anything to save
   const [upload, setUpload] = useState<string | null>(null); // a picked image, sent after the agent is saved
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +87,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     if ('error' in budget) return budget.error;
     if (f.language === CUSTOM && !f.languageCustom.trim()) return 'Type a language, or pick one from the list.';
     if (f.tone === CUSTOM && !f.toneCustom.trim()) return 'Describe the tone, or pick one from the list.';
+    if (f.engine === 'minds' && !f.mindId) return 'Pick which Mind this agent is.';
     return null;
   };
   const body = (): AgentBody => ({
@@ -89,6 +96,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
     engine: f.engine, sandbox: f.sandbox, networkAccess: f.networkAccess,
+    ...(f.engine === 'minds' ? { mindId: f.mindId || null } : {}),
   });
   /** Edit mode: writes the agent (and a picked image), then refreshes. Throws on failure. */
   const saveEdit = async (a: Agent) => {
@@ -153,14 +161,18 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
         <div>
           <div className="text-[14px] font-bold" id="engine">Runs on</div>
           <div className="seg mt-1" role="group" aria-labelledby="engine">
-            {(['claude', 'codex'] as const).map((e) => {
-              const blocked = e === 'codex' && f.engine !== 'codex' && (orchestrates || engines?.codex.available === false);
-              const why = orchestrates ? 'Orchestrators run on Claude.' : engines?.codex.reason ?? '';
+            {(['claude', 'codex', 'minds'] as const).map((e) => {
+              const missing = e === 'codex' ? engines?.codex.available === false : e === 'minds' ? !!engines && !engines.minds?.available : false;
+              const blocked = e !== 'claude' && f.engine !== e && (orchestrates || missing);
+              const why = orchestrates ? 'Orchestrators run on Claude.' : (e === 'codex' ? engines?.codex.reason : minds?.reason) ?? '';
               return (
                 <button key={e} type="button" aria-pressed={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
                   // The model names differ per engine, so a switch starts from that engine's default.
-                  onClick={() => { if (f.engine !== e) setF({ ...f, engine: e, model: e === agent?.engine ? agent.model ?? '' : '' }); }}>
-                  {e === 'claude' ? 'Claude Code' : 'OpenAI Codex'}
+                  onClick={() => {
+                    if (f.engine === e) return;
+                    setF({ ...f, engine: e, model: e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
+                  }}>
+                  {e === 'claude' ? 'Claude Code' : e === 'codex' ? 'OpenAI Codex' : 'Minds'}
                 </button>
               );
             })}
@@ -168,13 +180,28 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
           <span className="hint">
             {f.engine === 'codex'
               ? <>Replies come straight from the Codex CLI{engines?.codex.version ? ` (${engines.codex.version})` : ''}. It also reads your <code>~/.codex/config.toml</code> and the repo's AGENTS.md.</>
+              : f.engine === 'minds'
+              ? <>One of your Minds on HelloMinds, reached through the minds CLI{minds?.version ? ` (${minds.version})` : ''}. It joins chats to discuss, advise, research and write; it can't see or change this project's files.</>
               : orchestrates ? 'This agent orchestrates a channel, so it stays on Claude.'
-              : fellBack ? `This template runs on Codex, which isn't available here (${engines?.codex.reason ?? 'not installed'}), so it starts on Claude.`
+              : fellBack ? `This template runs on ${src?.engine === 'minds' ? 'Minds' : 'Codex'}, which isn't available here (${(src?.engine === 'minds' ? minds?.reason : engines?.codex.reason) ?? 'not installed'}), so it starts on Claude.`
               : 'A Claude Code session with your ~/.claude settings.'}
           </span>
         </div>
+        {f.engine === 'minds' ? (
+          <label className="block text-[14px] font-bold">Mind
+            <select className="field mt-1" value={f.mindId} onChange={set('mindId')}>
+              {!mind && <option value={f.mindId}>{f.mindId ? 'A Mind not on your account' : 'Pick a Mind…'}</option>}
+              {minds?.minds.map((m) => <option key={m.mindId} value={m.mindId}>{`${m.name}${m.model ? ` · ${m.model}` : ''}${m.isEnabled ? '' : ' (turned off)'}`}</option>)}
+            </select>
+            <span className="hint" style={mind && !mind.isEnabled ? { color: '#E01E5A' } : undefined}>
+              {mind && !mind.isEnabled ? 'This Mind is turned off on HelloMinds, so it won\'t reply until you turn it on there.'
+                : agent?.engine === 'minds' && agent.mindId && f.mindId !== agent.mindId ? 'Switching the Mind starts new conversations with it; it reads the chat history again.'
+                : 'The Mind keeps its own personality. It is told its role here (the description) and the style below.'}
+            </span></label>
+        ) : (
         <label className="block text-[14px] font-bold">Persona
           <textarea className="field mt-1" rows={5} placeholder="Who this agent is and how it works" value={f.persona} onChange={set('persona')} /></label>
+        )}
       </Section>
 
       <Section title="Style">
@@ -208,7 +235,11 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
         <p className="hint">Applies to conversation. Routing lines, code and commit messages keep their own format.</p>
       </Section>
 
-      {f.engine === 'codex' ? (
+      {f.engine === 'minds' ? (
+      <Section title="Permissions">
+        <p className="hint">A Mind runs on HelloMinds, not on this Mac: it gets no working folder, no commands and no file access here, so nothing needs approval. It can use its own skills and apps on HelloMinds.</p>
+      </Section>
+      ) : f.engine === 'codex' ? (
       <Section title="Permissions">
         <label className="block text-[14px] font-bold">Sandbox
           <select className="field mt-1" value={f.sandbox} onChange={set('sandbox')}>
@@ -235,7 +266,12 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
       </Section>
       )}
 
-      {f.engine === 'codex' ? (
+      {f.engine === 'minds' ? (
+      <Section title="Model">
+        <p className="text-[14px]"><span className="font-bold">Model:</span> {mind?.model ?? 'set on HelloMinds'}</p>
+        <p className="hint">Each Mind's model is set on HelloMinds. Its replies use the Mind's cognition balance, so no $ limit applies.</p>
+      </Section>
+      ) : f.engine === 'codex' ? (
       <Section title="Model">
         <label className="block text-[14px] font-bold">Model
           <input className="field mt-1" placeholder="Default (from ~/.codex/config.toml)" value={f.model} onChange={set('model')} list="codex-models" spellCheck={false} />

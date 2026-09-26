@@ -54,7 +54,9 @@ export default function MessagePane() {
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
   const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
   const wsName = target?.workspaceId ? workspaces.find((w) => w.id === target.workspaceId)?.name : undefined;
-  const where = !target ? null
+  // A Mind runs on HelloMinds: no folder or branch here.
+  const onMinds = primary?.engine === 'minds';
+  const where = !target || onMinds ? null
     : target.mode === 'override' ? `${shorten(target.cwd)}${target.branch ? ` · ${target.branch}` : ''}`
     : target.mode === 'worktree' ? `${wsName ? `${wsName} · ` : ''}${target.branch}`
     : target.mode === 'dir' ? (wsName ?? shorten(target.cwd))
@@ -91,6 +93,7 @@ export default function MessagePane() {
                 <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
               </button>
             )}
+            {onMinds && <span className="mr-2">Runs on HelloMinds</span>}
             {subtitle}
           </div>
         </div>

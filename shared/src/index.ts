@@ -54,9 +54,9 @@ export const LANGUAGE_PRESETS: readonly string[] = [
   'English', 'Cantonese', 'Chinese (Traditional)', 'Chinese (Simplified)', 'Japanese', 'Korean', 'Spanish', 'French', 'German',
 ];
 
-/** What runs an agent's turns: a Claude Code session, or the OpenAI Codex CLI. */
-export type AgentEngine = 'claude' | 'codex';
-export const AGENT_ENGINES: readonly AgentEngine[] = ['claude', 'codex'];
+/** What runs an agent's turns: a Claude Code session, the OpenAI Codex CLI, or a HelloMinds Mind (through the minds CLI). */
+export type AgentEngine = 'claude' | 'codex' | 'minds';
+export const AGENT_ENGINES: readonly AgentEngine[] = ['claude', 'codex', 'minds'];
 
 /** Codex's own sandbox; Codex agents never pause for approval, so this is their guardrail. */
 export type CodexSandbox = 'read-only' | 'workspace-write' | 'danger-full-access';
@@ -82,6 +82,7 @@ export interface Agent {
   model: string | null; // null = the engine's default (a Claude model, or an OpenAI model for Codex)
   sandbox: CodexSandbox; // Codex only
   networkAccess: boolean; // Codex only: network inside the workspace-write sandbox
+  mindId: string | null; // Minds only: which of the user's Minds this agent is
   disallowedTools: string[];
   askPatterns: string[];
   alwaysAllow: string[];
@@ -383,6 +384,20 @@ export interface AgentOverview {
 /** What the app knows about the engines installed on this machine (GET /api/engines). */
 export interface EnginesInfo {
   codex: { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null };
+  /** Absent = not probed (treated as unavailable). */
+  minds?: { available: boolean; version: string | null; minds: MindSummary[]; reason: string | null };
+}
+
+/** One of the user's Minds on HelloMinds (from `minds list`). */
+export interface MindSummary { mindId: string; name: string; model: string | null; isEnabled: boolean }
+
+/** What the agent page shows for a Minds agent (GET /api/agents/:id/mind). Each part is null when it couldn't be read. */
+export interface MindDetails {
+  mind: MindSummary | null;
+  cognition: number | null;
+  skills: string[] | null;
+  apps: string[] | null;
+  error: string | null;
 }
 
 /** A branch's work compared with the base branch (GET /api/conversations/:id/changes). */

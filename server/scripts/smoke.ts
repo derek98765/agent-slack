@@ -11,7 +11,7 @@ const run = engine === 'codex' ? runCodexTurn : runTurn;
 const dir = mkdtempSync(join(tmpdir(), 'smoke-'));
 const base: Agent = {
   id: 'smoke', name: 'Smoke', slug: 'smoke', avatar: '🧪', description: '', persona: 'Answer in one short sentence.',
-  language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false,
+  language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
   disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: 0.5, createdAt: '', updatedAt: '',
 };
 const agent: Agent = { ...base, engine };

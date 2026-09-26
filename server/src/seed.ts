@@ -43,7 +43,7 @@ function createPm(db: Db): Agent {
       'Keep assignments concrete and short. Split a task into steps when different agents own different parts.',
       'Speak up only to ask the user for a decision, report a disagreement between agents, or wrap up a multi-step task.',
     ].join('\n'),
-    language: null, replyLength: 'concise', tone: null, engine: 'claude', model: 'haiku', sandbox: 'workspace-write', networkAccess: false,
+    language: null, replyLength: 'concise', tone: null, engine: 'claude', model: 'haiku', sandbox: 'workspace-write', networkAccess: false, mindId: null,
     disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null,
     createdAt: ts, updatedAt: ts,
   };

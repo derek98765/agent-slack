@@ -74,6 +74,22 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
   ].join('\n');
 }
 
+/** A Mind's first message in a new Minds conversation. The Mind keeps its own personality from HelloMinds; this only says
+ *  where it is, who it talks to, and what it can't do here. The persona text is not sent (the Mind has its own). */
+export function buildMindsIntro(agent: Agent, userName: string): string {
+  return [
+    `(From the app, not from ${userName}: you are joining a local team chat app as "${agent.name}".`,
+    ...(agent.description.trim() ? [`Your role here: ${agent.description.trim()}`] : []),
+    `The user is ${userName}. To get their attention, write @${userName}. To address another agent, write @Name.`,
+    `In group chats, messages arrive prefixed with the sender's name in square brackets, like "[${userName}]: ...".`,
+    `Reply as yourself without a prefix. Other members are coding agents working in ${userName}'s project on their Mac;`,
+    `you can't see those files or run anything there, so help by discussing, advising, researching and writing.`,
+    `Everything ${userName} and the others say reaches you through this one conversation.`,
+    buildStyleSection(agent).replace(/^# Style\n/, 'Style:\n'),
+    `Keep this in mind for the rest of the conversation. Now, the chat:)`,
+  ].join('\n');
+}
+
 /** Claude agents have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it. */
 const SHOW_YOUR_WORK = [
   `# Checking UI in the browser`,
