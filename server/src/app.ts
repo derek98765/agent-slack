@@ -11,7 +11,7 @@ import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
-import { readMindDetails } from './minds.ts';
+import { mindCognitions, readMindDetails } from './minds.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder, revealFolder } from './fs.ts';
 import { agentMemory, deleteTopic, isTopicName, memoryStatus, readIndex, readTopic, teamMemory, writeIndex, writeTopic, type MemoryPlace } from './memoryIndex.ts';
@@ -54,6 +54,8 @@ export interface AppDeps {
   ghSignedIn?: () => boolean;
   /** A Mind's name, cognition, skills and apps for the agent page (tests pass a fake). Default: the minds CLI. */
   mindDetails?: (mindId: string) => Promise<MindDetails>;
+  /** Cognition balances for the import list (tests pass a fake). Default: one minds CLI call per Mind, cached. */
+  cognitions?: (mindIds: string[]) => Promise<Record<string, number | null>>;
   /** The data sync between laptops, when set up (sync.ts). */
   sync?: DataSync | null;
 }
@@ -216,7 +218,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -402,6 +404,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       available: !!m?.available, reason: m?.available ? null : m?.reason ?? 'the minds CLI was not found',
       minds: (m?.minds ?? []).map((x) => ({ ...x, imported: agents.some((a) => a.engine === 'minds' && a.mindId === x.mindId) })),
     });
+  });
+
+  /** Each of your Minds' cognition balance (null when it couldn't be read). Separate from the list above because it
+   *  takes one CLI call per Mind; the import tab shows the list first and fills these in. */
+  app.get('/api/import/minds/cognition', async (c) => {
+    const m = engines().minds;
+    if (!m?.available) return c.json({});
+    return c.json(await cognitions(m.minds.map((x) => x.mindId)));
   });
 
   /** Adds each picked Mind as an agent with its DM. A Mind that already has an agent is skipped; a name in use gets a number. */

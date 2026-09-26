@@ -81,6 +81,7 @@ export const api = {
   importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),
   importAgents: (files: string[], source: ImportSource = 'claude') => post('/api/import/agents', 'POST', { files, source }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   importableMinds: () => fetch('/api/import/minds').then((r) => json<{ available: boolean; reason: string | null; minds: (MindSummary & { imported: boolean })[] }>(r)),
+  mindCognitions: () => fetch('/api/import/minds/cognition').then((r) => json<Record<string, number | null>>(r)),
   importMinds: (mindIds: string[]) => post('/api/import/minds', 'POST', { mindIds }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
   /** When each agent last replied, in any conversation (agents that never replied are missing). */
