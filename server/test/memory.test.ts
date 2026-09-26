@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { memoryPath, readMemory, writeMemory } from '../src/memory.ts';
 
 describe('memory files', () => {
-  it('reads empty when missing, writes (creating the dir), and writes empty content as an empty file', () => {
+  it('reads empty when missing, writes (creating the dir), and writes empty content as an empty file', async () => {
     const dir = join(mkdtempSync(join(tmpdir(), 'mem-')), 'nested');
     expect(readMemory(dir)).toBe('');
     writeMemory(dir, '- note');

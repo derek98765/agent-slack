@@ -1,12 +1,5 @@
-import type Database from 'better-sqlite3';
 import type { ConversationSummary, Message } from 'shared';
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS conversation_summaries (
-  conversation_id TEXT PRIMARY KEY, text TEXT NOT NULL, up_to_message_id TEXT, agent_id TEXT,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-);
-`;
+import type { Sql } from './pg.ts';
 
 type Row = { conversation_id: string; text: string; up_to_message_id: string | null; agent_id: string | null; created_at: string; updated_at: string };
 const fromRow = (r: Row): ConversationSummary => ({
@@ -19,31 +12,32 @@ export const TAIL_MESSAGES = 6;
 /** One rolling summary per conversation: the latest one replaces the one before (it was written from a session that
  *  started from it, so it carries it forward). */
 export class SummaryStore {
-  constructor(private readonly sql: Database.Database) {
-    sql.exec(SCHEMA);
-  }
+  constructor(private readonly sql: Sql) {}
 
-  get(conversationId: string): ConversationSummary | null {
-    const r = this.sql.prepare('SELECT * FROM conversation_summaries WHERE conversation_id = ?').get(conversationId) as Row | undefined;
+  async get(conversationId: string): Promise<ConversationSummary | null> {
+    const r = await this.sql.one<Row>('SELECT * FROM conversation_summaries WHERE conversation_id = $1', [conversationId]);
     return r ? fromRow(r) : null;
   }
 
   /** A new summary written by an agent. */
-  set(conversationId: string, text: string, upToMessageId: string | null, agentId: string | null): ConversationSummary {
+  async set(conversationId: string, text: string, upToMessageId: string | null, agentId: string | null): Promise<ConversationSummary> {
     const now = new Date().toISOString();
-    this.sql.prepare(`INSERT OR REPLACE INTO conversation_summaries (conversation_id, text, up_to_message_id, agent_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)`).run(conversationId, text, upToMessageId, agentId, now, now);
-    return this.get(conversationId)!;
+    const r = await this.sql.one<Row>(`INSERT INTO conversation_summaries (conversation_id, text, up_to_message_id, agent_id, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $5) ON CONFLICT (conversation_id) DO UPDATE SET text = EXCLUDED.text, up_to_message_id = EXCLUDED.up_to_message_id,
+      agent_id = EXCLUDED.agent_id, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at RETURNING *`,
+    [conversationId, text, upToMessageId, agentId, now]);
+    return fromRow(r!);
   }
 
   /** The user edited the text in Details; it applies to the next fresh session. */
-  edit(conversationId: string, text: string): ConversationSummary | null {
-    this.sql.prepare('UPDATE conversation_summaries SET text = ?, updated_at = ? WHERE conversation_id = ?').run(text, new Date().toISOString(), conversationId);
-    return this.get(conversationId);
+  async edit(conversationId: string, text: string): Promise<ConversationSummary | null> {
+    const r = await this.sql.one<Row>('UPDATE conversation_summaries SET text = $1, updated_at = $2 WHERE conversation_id = $3 RETURNING *',
+      [text, new Date().toISOString(), conversationId]);
+    return r ? fromRow(r) : null;
   }
 
-  delete(conversationId: string): void {
-    this.sql.prepare('DELETE FROM conversation_summaries WHERE conversation_id = ?').run(conversationId);
+  async delete(conversationId: string): Promise<void> {
+    await this.sql.run('DELETE FROM conversation_summaries WHERE conversation_id = $1', [conversationId]);
   }
 }
 

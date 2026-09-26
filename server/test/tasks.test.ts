@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { positionAt, type ServerEvent, type Task } from 'shared';
 import { createApp } from '../src/app.ts';
-import { openDb } from '../src/db.ts';
+import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
@@ -13,15 +13,15 @@ import { TaskStore } from '../src/tasks.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { tempRepo } from './helpers.ts';
 
-function setup() {
-  const db = openDb(':memory:');
+async function setup() {
+  const db = (await openTestDb());
   const bus = new EventBus();
   const events: ServerEvent[] = [];
   bus.subscribe((e) => events.push(e));
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
   mkdirSync(join(dataDir, 'workspace'));
-  const ws = db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') });
-  const repoWs = db.createWorkspace({ name: 'Repo', path: tempRepo() });
+  const ws = (await db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') }));
+  const repoWs = (await db.createWorkspace({ name: 'Repo', path: tempRepo() }));
   const agent = db.createAgent({ name: 'Dev' });
   const approvals = new ApprovalBroker({ db, bus });
   const run = async () => ({ text: '', blocks: [], sessionId: null, costUsd: 0, error: null });
@@ -42,7 +42,7 @@ function setup() {
 }
 
 describe('positionAt', () => {
-  it('places between, before and after neighbours', () => {
+  it('places between, before and after neighbours', async () => {
     const col = [{ position: 1 }, { position: 2 }];
     expect(positionAt([], 0)).toBe(1);
     expect(positionAt(col, 0)).toBe(0);
@@ -53,25 +53,24 @@ describe('positionAt', () => {
 });
 
 describe('TaskStore', () => {
-  it('creates the table on an existing database and keeps column order', () => {
-    const db = openDb(':memory:');
+  it('creates the table on an existing database and keeps column order', async () => {
+    const db = (await openTestDb());
     const store = new TaskStore(db.sql);
     const base = { description: '', status: 'backlog' as const, assignee: null, priority: 'medium' as const, branch: null, conversationId: null };
-    const a = store.create('w', { ...base, title: 'a' });
-    const b = store.create('w', { ...base, title: 'b' });
-    store.create('w', { ...base, title: 'c' }, 0);
-    expect(store.list('w').map((t) => t.title)).toEqual(['c', 'a', 'b']);
-    store.update(b.id, {}, 0);
-    expect(store.list('w').map((t) => t.title)).toEqual(['b', 'c', 'a']);
-    store.update(a.id, { status: 'done' });
-    expect(store.list('w').filter((t) => t.status === 'done').map((t) => t.title)).toEqual(['a']);
-    new TaskStore(db.sql); // a second boot must not fail
+    const a = await store.create('w', { ...base, title: 'a' });
+    const b = await store.create('w', { ...base, title: 'b' });
+    await store.create('w', { ...base, title: 'c' }, 0);
+    expect((await store.list('w')).map((t) => t.title)).toEqual(['c', 'a', 'b']);
+    await store.update(b.id, {}, 0);
+    expect((await store.list('w')).map((t) => t.title)).toEqual(['b', 'c', 'a']);
+    await store.update(a.id, { status: 'done' });
+    expect((await store.list('w')).filter((t) => t.status === 'done').map((t) => t.title)).toEqual(['a']);
   });
 });
 
 describe('task REST', () => {
   it('creates with defaults, lists per workspace, and broadcasts', async () => {
-    const { ws, repoWs, add, call, events } = setup();
+    const { ws, repoWs, add, call, events } = (await setup());
     const t = await add('Fix login');
     expect(t).toMatchObject({ title: 'Fix login', status: 'backlog', priority: 'medium', assignee: null, branch: null, description: '' });
     await add('Other ws', {}, repoWs.id);
@@ -81,7 +80,7 @@ describe('task REST', () => {
   });
 
   it('validates fields', async () => {
-    const { ws, repoWs, agent, call } = setup();
+    const { ws, repoWs, agent, call } = (await setup());
     const post = (b: unknown, id = ws.id) => call('POST', `/api/workspaces/${id}/tasks`, b);
     expect((await post({ title: '  ' })).status).toBe(400);
     expect((await post({ title: 'x', status: 'doing' })).status).toBe(400);
@@ -97,7 +96,7 @@ describe('task REST', () => {
   });
 
   it('moves cards between and within columns by index', async () => {
-    const { add, call, titles } = setup();
+    const { add, call, titles } = (await setup());
     const a = await add('a');
     await add('b');
     await add('c');
@@ -112,7 +111,7 @@ describe('task REST', () => {
   });
 
   it('edits and deletes', async () => {
-    const { add, call, events } = setup();
+    const { add, call, events } = (await setup());
     const t = await add('a');
     const r = await call('PUT', `/api/tasks/${t.id}`, { title: 'b', assignee: 'user', priority: 'low', branch: '' });
     expect(r.body).toMatchObject({ title: 'b', assignee: 'user', priority: 'low', branch: null });
@@ -124,7 +123,7 @@ describe('task REST', () => {
   });
 
   it('unassigns tasks of a deleted agent and drops tasks of a deleted workspace', async () => {
-    const { ws, agent, add, call } = setup();
+    const { ws, agent, add, call } = (await setup());
     const t = await add('a', { assignee: agent.id });
     expect((await call('DELETE', `/api/agents/${agent.id}`)).status).toBe(204);
     const [after] = (await call('GET', `/api/workspaces/${ws.id}/tasks`)).body as Task[];

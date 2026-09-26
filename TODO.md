@@ -384,19 +384,25 @@ Goal: the same agents, workspaces, channels and chat history on both laptops, so
 
 Plan: `~/.claude/plans/let-s-go-with-super-majestic-cocoa.md`
 
-### Stage 26: Postgres instead of SQLite (still local)
+### Stage 26: Postgres instead of SQLite (still local) (done)
 
-The database code moves to Postgres SQL and async calls, running on **PGlite** (Postgres inside the app, stored at `data/pg/`). The app works the same as today on a different engine. This is the biggest and riskiest step, so it goes first and stays local.
+The database code moved to Postgres SQL and async calls, running on **PGlite** (Postgres inside the app, stored at `data/pg/`). The app works the same as before on a different engine.
 
-- [ ] **Driver.** New `server/src/pg.ts`: a small `Sql` interface (`query`, `one`, `many`, `tx`) with two backends, PGlite when `DATABASE_URL` is unset, `postgres` (postgres.js) when it's set.
-- [ ] **Schema as migration files.** `server/migrations/NNN_*.sql` plus a tiny runner that records applied files in `schema_migrations`. 001 is today's full schema (db.ts, usage.ts, summaries.ts, tasks.ts, activity.ts), with all columns added so far. The `PRAGMA table_info` / `sqlite_master` checks and `rebuildSessionsIfUnscoped` go away.
-- [ ] **SQLite-only SQL.** `INSERT OR IGNORE/REPLACE` → `ON CONFLICT`. `rowid` ordering → `created_at, id` (usage.ts, activity.ts). `.changes` → returned row count. `activity.read` becomes a real boolean. Timestamps stay ISO text.
-- [ ] **Message numbering.** `messages.seq` is `MAX(seq)+1` today, safe only because SQLite calls are synchronous. It becomes a `bigint generated always as identity`.
-- [ ] **Search.** FTS5 table and triggers → a stored `tsv tsvector` column (`to_tsvector('simple', text)`) with a GIN index. Same behaviour: every word must match, newest first, limit 50.
-- [ ] **Async everywhere.** Every method on `Db`, `UsageStore`, `SummaryStore`, `TaskStore`, `ActivityStore` returns a Promise; constructors that do DB work become async `create()`. Callers updated file by file with `npm run typecheck` as the checklist (app.ts ~120 calls, orchestrator.ts ~39, turns.ts ~25, then the rest). The `userName` closures read a cached setting that updates on `profile.changed`. `WorkspaceResolver` becomes async. The activity bus subscriber and the approval abort path get a `.catch` that logs.
-- [ ] **Fewer queries.** These are cheap on local SQLite but slow over the network. `withMembers` becomes one join. `TaskStore.channelInfo` becomes one join. `recoverOrphanedTurns` finds each conversation's last message in one query. Orchestrator turns stop reloading the whole transcript: `listMessages` gets a `sinceSeq`/limit option.
-- [ ] **Tests.** `openDb(':memory:')` → in-memory PGlite through one `testDb()` helper. Tests that run raw SQLite SQL are rewritten, or dropped where they only test SQLite upgrades (activity, agents, agentStats, db, stage19).
-- [ ] **Bring the old data over.** `server/scripts/import-sqlite.ts` copies `data/app.db` into the new database, keeping ids. It runs by itself on first start when `app.db` exists and the new database is empty, then renames it to `app.db.imported`.
+- [x] **Driver.** `server/src/pg.ts`: a small `Sql` interface (`many`, `one`, `run`, `exec`, `tx`) over PGlite (no `DATABASE_URL`) or postgres.js (`DATABASE_URL`). Inside `tx()` every call joins the transaction, so helpers can call each other (AsyncLocalStorage). Counts and sums come back as numbers.
+- [x] **Schema as migration files.** `server/migrations/001_initial.sql` (the whole stage 25 schema) plus `migrate()`, which records applied files in `schema_migrations`. The `PRAGMA table_info` / `sqlite_master` checks are gone.
+- [x] **SQLite-only SQL.** `ON CONFLICT` upserts, `created_at, id` instead of `rowid`, `RETURNING` instead of re-reads, `activity.read` a real boolean, quoted camelCase aliases. Timestamps stay ISO text.
+- [x] **Message numbering.** `messages.seq` is an identity column; `upsertSession` is one statement, so two turns finishing together can't lose each other's fields.
+- [x] **Search.** A stored `tsv` column (`to_tsvector('simple', text)`) with a GIN index. Same behaviour: every word must match, newest first, limit 50.
+- [x] **Async everywhere.** Every store method returns a Promise. `startTurn` and `handleUserMessage` keep their synchronous contract (busy is marked, the first wave queued) and read the database inside the turn. The user's name comes from `ProfileStore`, which keeps the two settings in memory. Bus listeners that write log their errors.
+- [x] **Fewer queries.** Conversations load with their members and task in one query, tasks with their channel info in one, and boot finds each conversation's last message in one.
+- [x] **Races that async opened, fixed.** Agents of one wave creating the same worktree at once (one lock per folder). A DM's "one turn at a time" and agent delete also count queued work, since the turn registers a moment later. An approval aborted while it was being saved is denied.
+- [x] **Tests.** Each test gets a clone of a migrated in-memory PGlite (`openTestDb()`, ~150 ms). Old SQLite upgrade tests became import tests. 281 pass; the timeout is 15 s because PGlite is CPU-heavy with every worker busy.
+- [x] **Bring the old data over.** `server/src/importSqlite.ts` copies `data/app.db` into Postgres, keeping ids and message numbers, and moves a pre-stage-6 agents table into files. It runs by itself on the first start when the database is empty, then renames the file to `app.db.imported`. `npx tsx scripts/import-sqlite.ts <app.db> --merge` adds another machine's data later (ids already there are skipped, its messages get new numbers). Checked on a copy of the real data: 10 conversations, 57 messages, the same order and the same search hits.
+
+From stage 26
+- [ ] Orchestrator turns still read the whole transcript per turn (one query now, but it grows). Reading only what's new needs the catch-up code to work from the last seen message instead of the full list.
+- [ ] `better-sqlite3` stays as a dependency, only for the importer. Drop it once no machine has an old `app.db` left.
+- [ ] The first start after merging imports `data/app.db` of whatever checkout runs it; the other laptop's data comes in with `--merge` once stage 27 points both at Supabase.
 
 ### Stage 27: Supabase and per-laptop state
 

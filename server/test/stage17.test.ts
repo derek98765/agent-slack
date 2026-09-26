@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb } from '../src/db.ts';
+import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
@@ -12,9 +12,9 @@ import { ProfileStore } from '../src/profile.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import type { ServerEvent } from 'shared';
 
-/** A channel #launch with Planner, Reviewer and a PM orchestrator. Turns wait until `release()` so the queue can be seen. */
-function setup() {
-  const db = openDb(':memory:');
+/** A channel #launch with Planner, Reviewer and a PM orchestrator. Turns wait until `await release()` so the queue can be seen. */
+async function setup() {
+  const db = (await openTestDb());
   const bus = new EventBus();
   const events: ServerEvent[] = [];
   bus.subscribe((e) => events.push(e));
@@ -27,15 +27,15 @@ function setup() {
   const release = async () => { while (gates.length) gates.shift()!(); await new Promise((r) => setTimeout(r, 10)); };
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
   mkdirSync(join(dataDir, 'workspace'));
-  const ws = db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') });
-  db.setSetting('selected_workspace_id', ws.id);
+  const ws = (await db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') }));
+  (await db.setSetting('selected_workspace_id', ws.id));
   const planner = db.createAgent({ name: 'Planner' });
   const reviewer = db.createAgent({ name: 'Reviewer' });
   const pm = db.createAgent({ name: 'PM' });
   const codex = db.createAgent({ name: 'Coder', engine: 'codex' } as { name: string });
-  const conv = db.createConversation({ kind: 'group', title: 'launch', workspaceId: ws.id });
-  for (const a of [planner, reviewer, pm, codex]) db.addMember(conv.id, a.id);
-  db.updateConversation(conv.id, { orchestratorId: pm.id });
+  const conv = (await db.createConversation({ kind: 'group', title: 'launch', workspaceId: ws.id }));
+  for (const a of [planner, reviewer, pm, codex]) (await db.addMember(conv.id, a.id));
+  (await db.updateConversation(conv.id, { orchestratorId: pm.id }));
   const approvals = new ApprovalBroker({ db, bus });
   const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
@@ -53,7 +53,7 @@ const flush = () => new Promise((r) => setTimeout(r, 10));
 
 describe('queued work', () => {
   it('lists the waves waiting behind the running one, and Stop clears them', async () => {
-    const { conv, planner, reviewer, orchestrator, call, events, release } = setup();
+    const { conv, planner, reviewer, orchestrator, call, events, release } = (await setup());
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: '@Planner draft it' });
     await flush();
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: '@Reviewer then check it' });
@@ -72,7 +72,7 @@ describe('queued work', () => {
   });
 
   it('a wave leaves the queue when it starts', async () => {
-    const { conv, reviewer, orchestrator, call, release } = setup();
+    const { conv, reviewer, orchestrator, call, release } = (await setup());
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: '@Planner go' });
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: '@Reviewer next' });
     await flush();
@@ -85,22 +85,22 @@ describe('queued work', () => {
 
 describe('channel members after creation', () => {
   it('adds an agent with a note and a conversation.changed event; refuses duplicates and DMs', async () => {
-    const { db, conv, events, call } = setup();
+    const { db, conv, events, call } = (await setup());
     const tester = db.createAgent({ name: 'Tester' });
     const res = await call('POST', `/api/conversations/${conv.id}/members`, { agentId: tester.id });
     expect(res.status).toBe(201);
     expect((await res.json()).members.map((m: { name: string }) => m.name)).toContain('Tester');
-    expect(db.listMessages(conv.id).at(-1)?.text).toBe('Derek added Tester to the channel.');
+    expect((await db.listMessages(conv.id)).at(-1)?.text).toBe('Derek added Tester to the channel.');
     expect(events.some((e) => e.type === 'conversation.changed' && e.conversation.members.some((m) => m.id === tester.id))).toBe(true);
     expect((await call('POST', `/api/conversations/${conv.id}/members`, { agentId: tester.id })).status).toBe(400);
     expect((await call('POST', `/api/conversations/${conv.id}/members`, { agentId: 'nope' })).status).toBe(400);
-    const dm = db.createConversation({ kind: 'direct', title: 'Tester' });
-    db.addMember(dm.id, tester.id);
+    const dm = (await db.createConversation({ kind: 'direct', title: 'Tester' }));
+    (await db.addMember(dm.id, tester.id));
     expect((await call('POST', `/api/conversations/${dm.id}/members`, { agentId: tester.id })).status).toBe(400);
   });
 
   it('removes an agent, but not while it has a turn running here', async () => {
-    const { db, conv, planner, call, release } = setup();
+    const { db, conv, planner, call, release } = (await setup());
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: '@Planner go' });
     await flush();
     const busy = await call('DELETE', `/api/conversations/${conv.id}/members/${planner.id}`);
@@ -108,29 +108,29 @@ describe('channel members after creation', () => {
     expect((await busy.json()).error).toMatch(/still working/);
     await release();
     expect((await call('DELETE', `/api/conversations/${conv.id}/members/${planner.id}`)).status).toBe(200);
-    expect(db.getConversation(conv.id)!.members.map((m) => m.name)).not.toContain('Planner');
-    expect(db.listMessages(conv.id).at(-1)?.text).toBe('Derek removed Planner from the channel.');
+    expect((await db.getConversation(conv.id))!.members.map((m) => m.name)).not.toContain('Planner');
+    expect((await db.listMessages(conv.id)).at(-1)?.text).toBe('Derek removed Planner from the channel.');
     expect((await call('DELETE', `/api/conversations/${conv.id}/members/${planner.id}`)).status).toBe(404);
   });
 
   it('removing the orchestrator needs a new one (a Claude member) or null to turn orchestration off', async () => {
-    const { db, conv, pm, reviewer, codex, call } = setup();
+    const { db, conv, pm, reviewer, codex, call } = (await setup());
     const url = `/api/conversations/${conv.id}/members/${pm.id}`;
     expect((await call('DELETE', url)).status).toBe(400);
     expect((await call('DELETE', url, { orchestratorId: pm.id })).status).toBe(400);
     expect((await call('DELETE', url, { orchestratorId: codex.id })).status).toBe(400);
     const res = await call('DELETE', url, { orchestratorId: reviewer.id });
     expect(res.status).toBe(200);
-    expect(db.getConversation(conv.id)!.orchestratorId).toBe(reviewer.id);
-    expect(db.listMessages(conv.id).at(-1)?.text).toBe('Derek removed PM from the channel. Reviewer is the orchestrator now.');
+    expect((await db.getConversation(conv.id))!.orchestratorId).toBe(reviewer.id);
+    expect((await db.listMessages(conv.id)).at(-1)?.text).toBe('Derek removed PM from the channel. Reviewer is the orchestrator now.');
     const off = await call('DELETE', `/api/conversations/${conv.id}/members/${reviewer.id}`, { orchestratorId: null });
     expect(off.status).toBe(200);
-    expect(db.getConversation(conv.id)!.orchestratorId).toBeNull();
+    expect((await db.getConversation(conv.id))!.orchestratorId).toBeNull();
   });
 
   it('keeps at least one agent', async () => {
-    const { db, conv, planner, reviewer, codex, pm, call } = setup();
-    db.updateConversation(conv.id, { orchestratorId: null });
+    const { db, conv, planner, reviewer, codex, pm, call } = (await setup());
+    (await db.updateConversation(conv.id, { orchestratorId: null }));
     for (const a of [planner, reviewer, codex]) expect((await call('DELETE', `/api/conversations/${conv.id}/members/${a.id}`)).status).toBe(200);
     expect((await call('DELETE', `/api/conversations/${conv.id}/members/${pm.id}`)).status).toBe(400);
   });
@@ -138,7 +138,7 @@ describe('channel members after creation', () => {
 
 describe('multi-tab events', () => {
   it('agents, conversations and workspaces tell other tabs when they change', async () => {
-    const { ws, events, conv, call } = setup();
+    const { ws, events, conv, call } = (await setup());
     const types = () => events.map((e) => e.type);
     await call('POST', '/api/agents', { name: 'Tester' });
     expect(types()).toContain('agents.changed');

@@ -20,7 +20,7 @@ const fakeQuery = (result: Record<string, unknown>) => {
 };
 
 describe('router', () => {
-  it('prompt lists each agent with the first line of its description, recent messages and the new message', () => {
+  it('prompt lists each agent with the first line of its description, recent messages and the new message', async () => {
     const p = buildRouterPrompt({ title: 'app', userName: 'Derek', members, recent: ['[Derek]: hi'], message: 'fix the login button' });
     expect(p).toContain('- @Builder: Writes the code');
     expect(p).not.toContain('and more');
@@ -29,13 +29,13 @@ describe('router', () => {
     expect(p).toContain('New message from Derek:\nfix the login button');
   });
 
-  it('parses @names, ignores unknown ones, and NONE means nobody', () => {
+  it('parses @names, ignores unknown ones, and NONE means nobody', async () => {
     expect(parseRouterReply('@Designer\n@Builder\n@Nobody', members).map((a) => a.name)).toEqual(['Designer', 'Builder']);
     expect(parseRouterReply('NONE', members)).toEqual([]);
     expect(parseRouterReply('none.', members)).toEqual([]);
   });
 
-  it('runs one lean call on Sonnet: no tools, settings, skills, MCP or saved session', () => {
+  it('runs one lean call on Sonnet: no tools, settings, skills, MCP or saved session', async () => {
     const o = routerOptions();
     expect(o.model).toBe('sonnet');
     expect(o).toMatchObject({ tools: [], settingSources: [], skills: [], mcpServers: {}, strictMcpConfig: true, maxTurns: 1, persistSession: false });

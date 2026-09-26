@@ -22,7 +22,7 @@ Memory comes in three layers: each agent's own notes, shared notes per workspace
 
 A channel has no notes file. It remembers things in three ways:
 
-- **Transcript:** every message is stored in SQLite (`data/app.db`).
+- **Transcript:** every message is stored in the database (`data/pg/`).
 - **One session per agent per channel:** each agent keeps its own Claude or Codex session for that channel and workspace. Before it speaks again, it gets the messages it missed since its last turn.
 - **Rolling summary:** once an agent's session passes 100k tokens (`SUMMARY_THRESHOLD_TOKENS`), it writes a summary and a "Summarized up to here" divider appears. Its next turn starts a fresh session from the summary plus the last 6 messages. The summary is also used for catch-ups. You can view and edit it in Details.
 

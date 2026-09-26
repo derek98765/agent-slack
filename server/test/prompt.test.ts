@@ -17,7 +17,7 @@ describe('buildStyleSection', () => {
     expect(s).toContain('moderate length');
     expect(s).not.toContain('Tone:');
   });
-  it('turns presets into instructions and passes custom text through', () => {
+  it('turns presets into instructions and passes custom text through', async () => {
     expect(buildStyleSection({ language: 'Cantonese', replyLength: 'concise', tone: 'blunt' })).toMatch(/reply in Cantonese[\s\S]*short[\s\S]*Tone: blunt and direct/);
     expect(buildStyleSection({ language: null, replyLength: 'long', tone: 'Talk like a pirate' })).toMatch(/thorough[\s\S]*Tone: Talk like a pirate\./);
   });
@@ -29,22 +29,22 @@ describe('buildStyleSection', () => {
 });
 
 describe('buildPersonaAppend', () => {
-  it('includes the style section', () => {
+  it('includes the style section', async () => {
     expect(buildPersonaAppend({ ...agent, language: 'German' }, '/m/MEMORY.md', 'Derek')).toMatch(/# Style\n- Language: reply in German\./);
   });
-  it('includes name, persona and memory path', () => {
+  it('includes name, persona and memory path', async () => {
     const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md', 'Derek');
     expect(s).toContain('Reviewer');
     expect(s).toContain('You review code harshly.');
     expect(s).toContain('/data/agents/a1/MEMORY.md');
   });
-  it('names the user and asks for @Name when talking to them', () => {
+  it('names the user and asks for @Name when talking to them', async () => {
     const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md', 'Derek Fung');
     expect(s).toMatch(/# The user\nThe user's name is Derek Fung\./);
     expect(s).toContain('@Derek Fung');
     expect(s).toContain('"[Derek Fung]: ..."');
   });
-  it('points the agent at its AGENT.md next to the memory file and says edits need approval', () => {
+  it('points the agent at its AGENT.md next to the memory file and says edits need approval', async () => {
     const s = buildPersonaAppend(agent, '/data/agents/a1/MEMORY.md', 'Derek');
     expect(s).toContain('/data/agents/a1/AGENT.md');
     expect(s).toMatch(/approval/i);
@@ -53,12 +53,12 @@ describe('buildPersonaAppend', () => {
 });
 
 describe('buildFirstTurnPrompt', () => {
-  it('prefixes memory when present', () => {
+  it('prefixes memory when present', async () => {
     const s = buildFirstTurnPrompt('- lesson one', 'hello');
     expect(s.indexOf('- lesson one')).toBeLessThan(s.indexOf('hello'));
     expect(s).toContain('MEMORY.md');
   });
-  it('returns the user prompt untouched when memory is empty', () => {
+  it('returns the user prompt untouched when memory is empty', async () => {
     expect(buildFirstTurnPrompt(null, 'hello')).toBe('hello');
     expect(buildFirstTurnPrompt('   ', 'hello')).toBe('hello');
   });

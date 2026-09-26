@@ -50,7 +50,7 @@ export interface TurnCoordinatorDeps {
   approvals?: ApprovalBroker;
   /** Resolves where each turn runs; built from db + dataDir when omitted. */
   workspaces?: WorkspaceService;
-  /** The user's display name, read per turn so a rename applies to the next one. Default: the settings table, else the OS user. */
+  /** The user's display name, read per turn so a rename applies to the next one. Default: USER_NAME, else the OS user. */
   userName?: () => string;
   /** Builds a Claude turn's browser and dev server tools for its working folder. Omitted = no tools (tests). */
   tools?: (cwd: string) => AgentTools;
@@ -71,7 +71,7 @@ export class TurnCoordinator {
     // Each agent's engine picks the runner; tests inject their own `run` and bypass both.
     this.run = deps.run ?? ((i) => (i.agent.engine === 'codex' ? runCodexTurn(i) : i.agent.engine === 'minds' ? runMindsTurn(i) : runTurn(i)));
     this.workspaces = deps.workspaces ?? new WorkspaceService(deps.db, deps.dataDir);
-    this.userName = deps.userName ?? (() => deps.db.getSetting('display_name') || defaultDisplayName());
+    this.userName = deps.userName ?? defaultDisplayName;
   }
 
   agentMemoryDir(agentId: string): string {
@@ -100,7 +100,7 @@ export class TurnCoordinator {
 
   /** The user pressed Stop: answer any approval the turn is waiting on with "deny", then abort it. Its outcome becomes "stopped". */
   stop(conversationId: string): void {
-    this.deps.approvals?.denyAll(conversationId);
+    this.deps.approvals?.denyAll(conversationId).catch((err) => console.error('stop:', err));
     for (const r of this.running.get(conversationId)?.values() ?? []) {
       r.stopped = true;
       r.abort.abort();
@@ -109,7 +109,7 @@ export class TurnCoordinator {
 
   /** Stops one agent's turn in the conversation (and denies only its approvals); other agents keep running. */
   stopAgent(conversationId: string, agentId: string): void {
-    this.deps.approvals?.denyAll(conversationId, agentId);
+    this.deps.approvals?.denyAll(conversationId, agentId).catch((err) => console.error('stop:', err));
     const r = this.running.get(conversationId)?.get(agentId);
     if (!r) return;
     r.stopped = true;
@@ -118,17 +118,20 @@ export class TurnCoordinator {
 
   /** On boot: a conversation whose last message is from the user and still owed a reply was cut off by a restart. Say so.
    *  Direct chats always owe a reply; channels only when a mentioned member never caught up to that message. */
-  recoverOrphanedTurns(): void {
-    for (const conv of this.deps.db.listConversations()) {
-      const last = this.deps.db.listMessages(conv.id).at(-1);
+  async recoverOrphanedTurns(): Promise<void> {
+    const lastByConv = await this.deps.db.lastMessages();
+    for (const conv of await this.deps.db.listConversations()) {
+      const last = lastByConv.get(conv.id);
       if (last?.sender !== 'user') continue;
       if (conv.kind === 'group') {
-        const scope = this.workspaces.scopeFor(conv);
-        const owed = parseMentions(last.text, conv.members)
-          .some((a) => this.deps.db.getSession(conv.id, a.id, scope)?.lastSeenMessageId !== last.id);
+        const scope = await this.workspaces.scopeFor(conv);
+        let owed = false;
+        for (const a of parseMentions(last.text, conv.members)) {
+          if ((await this.deps.db.getSession(conv.id, a.id, scope))?.lastSeenMessageId !== last.id) owed = true;
+        }
         if (!owed) continue;
       }
-      const message = this.deps.db.insertMessage({
+      const message = await this.deps.db.insertMessage({
         conversationId: conv.id, sender: 'system', text: 'The server restarted before the agent replied. Send your message again.',
       });
       this.deps.bus.emit({ type: 'message.created', message });
@@ -143,27 +146,32 @@ export class TurnCoordinator {
     const { db, bus } = this.deps;
     const agent = db.getAgent(agentId);
     if (!agent) throw new Error(`Unknown agent ${agentId}`);
-    const conv = db.getConversation(conversationId);
-    if (!conv) throw new Error(`Unknown conversation ${conversationId}`);
     // Everything that can throw synchronously happens before the turn is marked running, so a failure here
-    // (a memory folder that can't be made, say) never leaves the conversation busy forever.
+    // (a memory folder that can't be made, say) never leaves the conversation busy forever. What needs the database
+    // (the conversation, its scope and session) is read in `prep`, inside the turn's promise.
     const memoryDir = this.agentMemoryDir(agentId);
-    const scope = this.workspaces.scopeFor(conv);
-    const team = this.teamFor(conv);
-    const teamBefore = team ? snapshotDir(team.dir) : null;
     // Codex never asks: its sandbox is the guardrail, so the approval broker is Claude-only.
     const canUseTool = opts.noTools
       ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
       : this.deps.approvals && agent.engine === 'claude' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
-    const session = db.getSession(conversationId, agentId, scope);
     const turnId = randomUUID();
     const abort = new AbortController();
     if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
     this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
-    const runOnce = async (sessionId: string | null, text = prompt) => {
+    const prep = (async () => {
+      const conv = await db.getConversation(conversationId);
+      if (!conv) throw new Error(`Unknown conversation ${conversationId}`);
+      const scope = await this.workspaces.scopeFor(conv);
+      const team = await this.teamFor(conv);
+      const teamBefore = team ? snapshotDir(team.dir) : null;
+      const session = await db.getSession(conversationId, agentId, scope);
+      return { conv, scope, team, teamBefore, session };
+    })();
+    type Prep = Awaited<typeof prep>;
+    const runOnce = async ({ conv, team }: Prep, sessionId: string | null, text = prompt) => {
       // A Mind runs on HelloMinds, not here: it gets no worktree (its "folder" is its own agent folder, never touched).
-      const cwd = agent.engine === 'minds' ? memoryDir : this.workspaces.ensureCwd(conv, agent.slug);
+      const cwd = agent.engine === 'minds' ? memoryDir : await this.workspaces.ensureCwd(conv, agent.slug);
       // The browser tool is Claude-only for now; a summary turn has no tools at all.
       const tools = this.deps.tools && agent.engine === 'claude' && !opts.noTools ? this.deps.tools(cwd) : undefined;
       try {
@@ -191,29 +199,31 @@ export class TurnCoordinator {
       }
     };
 
-    // A session id from the other engine (the agent switched engines by a hand edit) can't be resumed.
-    const storedSessionId = session?.claudeSessionId && sessionEngine(session.claudeSessionId) === agent.engine ? session.claudeSessionId : null;
     // ensureCwd may throw (branch is main, git failed): route that through the same error path as a failed turn.
     // A Mind's replies that came in since the last turn are posted first, so they sit before this turn's reply.
-    const done = Promise.resolve()
-      .then(() => (agent.engine === 'minds' && storedSessionId ? this.postLateMindReplies(conversationId, agentId) : 0))
-      // Posting late replies moves the stored Minds session on: read it again.
-      .then(() => runOnce(agent.engine === 'minds' && storedSessionId ? db.getSession(conversationId, agentId, scope)?.claudeSessionId ?? storedSessionId : storedSessionId))
-      .then(async (first) => {
+    const done = prep
+      .then(async (p) => {
+        const { scope, session } = p;
+        // A session id from the other engine (the agent switched engines by a hand edit) can't be resumed.
+        const storedSessionId = session?.claudeSessionId && sessionEngine(session.claudeSessionId) === agent.engine ? session.claudeSessionId : null;
+        if (agent.engine === 'minds' && storedSessionId) await this.postLateMindReplies(conversationId, agentId);
+        // Posting late replies moves the stored Minds session on: read it again.
+        const first = await runOnce(p, agent.engine === 'minds' && storedSessionId
+          ? (await db.getSession(conversationId, agentId, scope))?.claudeSessionId ?? storedSessionId : storedSessionId);
         // A stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
         if (storedSessionId && first.sessionNotFound) {
-          db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0 });
-          return { result: await runOnce(null, opts.freshPrompt?.() ?? prompt), priorTotal: 0 };
+          await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0 });
+          return { p, result: await runOnce(p, null, opts.freshPrompt?.() ?? prompt), priorTotal: 0 };
         }
         const priorTotal = storedSessionId && storedSessionId === first.sessionId ? session!.costUsd : 0;
-        return { result: first, priorTotal };
+        return { p, result: first, priorTotal };
       })
-      .then(({ result, priorTotal }) => {
+      .then(async ({ p: { scope, team, teamBefore }, result, priorTotal }) => {
         // The Claude SDK reports a running total for a resumed session, so the turn's own cost is the delta.
         // Codex reports no dollar cost (it bills a ChatGPT plan): the message stores none.
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
         result.turnCostUsd = turnCost;
-        if (result.sessionId) db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd ?? 0 });
+        if (result.sessionId) await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd ?? 0 });
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
         let messageId: string | null = null;
         if (shaped === 'drop') {
@@ -221,24 +231,24 @@ export class TurnCoordinator {
         } else if (result.blocks.length || result.text) {
           const text = shaped ? shaped.text : result.text;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
-          const message = db.insertMessage({
+          const message = await db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: shaped?.kind ?? 'chat', text, blocks, costUsd: turnCost,
           });
           messageId = message.id;
           bus.emit({ type: 'turn.done', turnId, message });
         }
-        if (result.usage) db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
-        if (team && teamBefore) this.noteTeamEdits(conversationId, agent.name, team, teamBefore, result.blocks);
-        if (this.wasStopped(conversationId, turnId)) { result.stopped = true; this.stopped(conversationId, agentId, turnId); }
-        else if (result.error) this.fail(conversationId, agentId, turnId, result.error);
-        else if (!result.blocks.length && !result.text) this.fail(conversationId, agentId, turnId, 'Agent returned no output');
+        if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
+        if (team && teamBefore) await this.noteTeamEdits(conversationId, agent.name, team, teamBefore, result.blocks);
+        if (this.wasStopped(conversationId, turnId)) { result.stopped = true; await this.stopped(conversationId, agentId, turnId); }
+        else if (result.error) await this.fail(conversationId, agentId, turnId, result.error);
+        else if (!result.blocks.length && !result.text) await this.fail(conversationId, agentId, turnId, 'Agent returned no output');
         return result;
       })
-      .catch((err: unknown) => {
+      .catch(async (err: unknown) => {
         // Reporting the error can itself fail (the db is closing); log it rather than leave an unhandled rejection.
         try {
-          if (this.wasStopped(conversationId, turnId)) this.stopped(conversationId, agentId, turnId);
-          else this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err));
+          if (this.wasStopped(conversationId, turnId)) await this.stopped(conversationId, agentId, turnId);
+          else await this.fail(conversationId, agentId, turnId, err instanceof Error ? err.message : String(err));
         } catch (reportErr) {
           console.error('Could not report a failed turn:', reportErr, 'original error:', err);
         }
@@ -266,23 +276,24 @@ export class TurnCoordinator {
   private async postLateMindReplies(conversationId: string, agentId: string): Promise<number> {
     const { db, bus } = this.deps;
     const agent = db.getAgent(agentId);
-    const conv = db.getConversation(conversationId);
-    if (agent?.engine !== 'minds' || !conv) return 0;
+    if (agent?.engine !== 'minds') return 0;
+    const conv = await db.getConversation(conversationId);
+    if (!conv) return 0;
     const key = `${conversationId}:${agentId}`;
     if (this.mindsChecking.has(key)) return 0;
     this.mindsChecking.add(key);
     try {
-      const scope = this.workspaces.scopeFor(conv);
-      const session = db.getSession(conversationId, agentId, scope);
+      const scope = await this.workspaces.scopeFor(conv);
+      const session = await db.getSession(conversationId, agentId, scope);
       const id = session?.claudeSessionId ?? null;
       if (!id || sessionEngine(id) !== 'minds') return 0;
       const late = await (this.deps.lateMinds ?? lateMindReplies)(id, join(this.deps.dataDir, 'uploads', 'minds'));
       if (!late) return 0;
       // The session may have moved on while history was read (a turn started): only store ours if it's unchanged.
-      if (db.getSession(conversationId, agentId, scope)?.claudeSessionId !== id) return 0;
-      db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: late.sessionId, costUsd: session?.costUsd ?? 0 });
+      if ((await db.getSession(conversationId, agentId, scope))?.claudeSessionId !== id) return 0;
+      await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: late.sessionId, costUsd: session?.costUsd ?? 0 });
       for (const text of late.texts) {
-        const message = db.insertMessage({ conversationId, sender: 'agent', agentId, kind: 'chat', text, blocks: [{ type: 'text', text }], costUsd: null });
+        const message = await db.insertMessage({ conversationId, sender: 'agent', agentId, kind: 'chat', text, blocks: [{ type: 'text', text }], costUsd: null });
         bus.emit({ type: 'message.created', message });
       }
       return late.texts.length;
@@ -301,22 +312,22 @@ export class TurnCoordinator {
   }
 
   /** The team notes of the workspace a conversation's turns run in (none for a DM pointed at another folder). */
-  teamFor(conv: Parameters<WorkspaceService['targetFor']>[0]): TeamMemoryRef | null {
-    const id = this.workspaces.targetFor(conv).workspaceId;
-    const ws = id ? this.deps.db.getWorkspace(id) : null;
+  async teamFor(conv: Parameters<WorkspaceService['targetFor']>[0]): Promise<TeamMemoryRef | null> {
+    const id = (await this.workspaces.targetFor(conv)).workspaceId;
+    const ws = id ? await this.deps.db.getWorkspace(id) : null;
     return ws ? teamRef(this.deps.dataDir, ws) : null;
   }
 
   /** "Builder updated team memory: TEAM.md, topics/deploy.md." when the turn changed the team folder. Another agent in
    *  the same workspace may have written at the same time, so the change only counts when this turn's tool calls name
    *  the team folder. */
-  private noteTeamEdits(conversationId: string, agentName: string, team: TeamMemoryRef, before: Map<string, string>, blocks: RunTurnResult['blocks']): void {
+  private async noteTeamEdits(conversationId: string, agentName: string, team: TeamMemoryRef, before: Map<string, string>, blocks: RunTurnResult['blocks']): Promise<void> {
     const changed = changedFiles(before, snapshotDir(team.dir));
     if (!changed.length) return;
     const touched = blocks.some((b) => b.type === 'tool_use' && JSON.stringify(b.input ?? '').includes(team.dir));
     if (!touched) return;
     const list = changed.length > 4 ? `${changed.slice(0, 4).join(', ')} and ${changed.length - 4} more` : changed.join(', ');
-    const message = this.deps.db.insertMessage({ conversationId, sender: 'system', text: `${agentName} updated team memory: ${list}.` });
+    const message = await this.deps.db.insertMessage({ conversationId, sender: 'system', text: `${agentName} updated team memory: ${list}.` });
     this.deps.bus.emit({ type: 'message.created', message });
   }
 
@@ -324,16 +335,16 @@ export class TurnCoordinator {
     return [...(this.running.get(conversationId)?.values() ?? [])].some((r) => r.turnId === turnId && r.stopped);
   }
 
-  private stopped(conversationId: string, agentId: string, turnId: string) {
+  private async stopped(conversationId: string, agentId: string, turnId: string) {
     const agent = this.deps.db.getAgent(agentId);
-    const message = this.deps.db.insertMessage({ conversationId, sender: 'system', text: `${agent?.name ?? 'Agent'} was stopped.` });
+    const message = await this.deps.db.insertMessage({ conversationId, sender: 'system', text: `${agent?.name ?? 'Agent'} was stopped.` });
     this.deps.bus.emit({ type: 'message.created', message });
     this.deps.bus.emit({ type: 'turn.error', turnId, conversationId, error: 'stopped' });
   }
 
-  private fail(conversationId: string, agentId: string, turnId: string, error: string) {
+  private async fail(conversationId: string, agentId: string, turnId: string, error: string) {
     const agent = this.deps.db.getAgent(agentId);
-    const message = this.deps.db.insertMessage({
+    const message = await this.deps.db.insertMessage({
       conversationId, sender: 'system', text: `${agent?.name ?? 'Agent'} turn ended with an error: ${error}`,
     });
     this.deps.bus.emit({ type: 'message.created', message });

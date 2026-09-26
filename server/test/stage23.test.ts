@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDb } from '../src/db.ts';
+import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
@@ -14,15 +14,15 @@ import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 
 /** A Discuss-mode channel with Builder, Designer and a PM (members in that order). `replies` gives each turn's text;
  *  names in `hold` wait for release() (or a stop) before replying. */
-function setup(opts: { replies?: Record<string, (n: number) => string>; hold?: string[]; rounds?: number } = {}) {
-  const db = openDb(':memory:');
+async function setup(opts: { replies?: Record<string, (n: number) => string>; hold?: string[]; rounds?: number } = {}) {
+  const db = (await openTestDb());
   const bus = new EventBus();
   const builder = db.createAgent({ name: 'Builder' });
   const designer = db.createAgent({ name: 'Designer' });
   const pm = db.createAgent({ name: 'PM' });
-  const conv = db.createConversation({ kind: 'group', title: 'ideas', mode: 'discuss' });
-  for (const a of [builder, designer, pm]) db.addMember(conv.id, a.id);
-  db.updateConversation(conv.id, { orchestratorId: pm.id, discussRounds: opts.rounds ?? 2 });
+  const conv = (await db.createConversation({ kind: 'group', title: 'ideas', mode: 'discuss' }));
+  for (const a of [builder, designer, pm]) (await db.addMember(conv.id, a.id));
+  (await db.updateConversation(conv.id, { orchestratorId: pm.id, discussRounds: opts.rounds ?? 2 }));
   const started: string[] = [];
   const prompts: Record<string, string[]> = {};
   const counts: Record<string, number> = {};
@@ -47,17 +47,17 @@ function setup(opts: { replies?: Record<string, (n: number) => string>; hold?: s
   const orch = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const idle: string[][] = [];
   orch.onIdle((_id, ran) => idle.push(ran));
-  const post = (text: string) => orch.handleUserMessage(db.getConversation(conv.id)!, db.insertMessage({ conversationId: conv.id, sender: 'user', text }));
+  const post = async (text: string) => orch.handleUserMessage((await db.getConversation(conv.id))!, (await db.insertMessage({ conversationId: conv.id, sender: 'user', text })));
   const release = (name: string) => { waiting[name]?.shift()?.(); };
   const tick = () => new Promise((r) => setTimeout(r, 10));
-  const texts = () => db.listMessages(conv.id).map((m) => m.text);
+  const texts = async () => (await db.listMessages(conv.id)).map((m) => m.text);
   return { db, conv, builder, designer, pm, orch, turns, post, release, tick, started, prompts, idle, texts };
 }
 
 describe('stage 23: Discuss mode', () => {
   it('members but the PM speak one at a time for each round, each reading the reply before it; then the PM sums up', async () => {
-    const s = setup({ replies: { PM: () => 'SAY: they agree on tabs' } });
-    s.post('tabs or a sidebar?');
+    const s = (await setup({ replies: { PM: () => 'SAY: they agree on tabs' } }));
+    await s.post('tabs or a sidebar?');
     await s.orch.whenIdle(s.conv.id);
     expect(s.started).toEqual(['Builder', 'Designer', 'Builder', 'Designer', 'PM']);
     expect(s.prompts.Designer[0]).toContain('[Builder]: Builder take 1');
@@ -65,46 +65,46 @@ describe('stage 23: Discuss mode', () => {
     expect(s.prompts.Builder[0]).toContain('after you: Designer');
     expect(s.prompts.Builder[1]).toContain('[Designer]: Designer take 1');
     expect(s.prompts.PM[0]).toContain('finished discussing');
-    expect(s.texts().at(-1)).toBe('they agree on tabs');
+    expect((await s.texts()).at(-1)).toBe('they agree on tabs');
     expect(s.idle.at(-1)).toEqual([]); // a discussion never counts as work done (no "Ready for review")
   });
 
   it('@mentions pick the speakers, in the order mentioned', async () => {
-    const s = setup({ rounds: 1 });
-    s.post('@Designer and @Builder, thoughts?');
+    const s = (await setup({ rounds: 1 }));
+    await s.post('@Designer and @Builder, thoughts?');
     await s.orch.whenIdle(s.conv.id);
     expect(s.started).toEqual(['Designer', 'Builder', 'PM']);
   });
 
   it('a PASS is not shown; a round where everyone passes ends the discussion early', async () => {
-    const s = setup({ rounds: 5, replies: { Builder: (n) => (n === 1 ? 'I like tabs' : 'PASS'), Designer: (n) => (n === 1 ? 'me too' : 'PASS'), PM: () => 'SAY: tabs' } });
-    s.post('tabs?');
+    const s = (await setup({ rounds: 5, replies: { Builder: (n) => (n === 1 ? 'I like tabs' : 'PASS'), Designer: (n) => (n === 1 ? 'me too' : 'PASS'), PM: () => 'SAY: tabs' } }));
+    await s.post('tabs?');
     await s.orch.whenIdle(s.conv.id);
     // Round 2: Builder passes; Designer has nothing new to read since its turn (a PASS isn't a message), so it gets none.
     expect(s.started).toEqual(['Builder', 'Designer', 'Builder', 'PM']);
-    expect(s.texts()).not.toContain('PASS');
+    expect((await s.texts())).not.toContain('PASS');
   });
 
   it('no wrap-up when nobody said anything', async () => {
-    const s = setup({ replies: { Builder: () => 'PASS', Designer: () => 'PASS' } });
-    s.post('anything?');
+    const s = (await setup({ replies: { Builder: () => 'PASS', Designer: () => 'PASS' } }));
+    await s.post('anything?');
     await s.orch.whenIdle(s.conv.id);
     expect(s.started).toEqual(['Builder', 'Designer']);
   });
 
   it('mentions in replies start no extra turn, and the agent-to-agent cap does not apply', async () => {
-    const s = setup({ rounds: 3, replies: { Builder: () => '@Designer what do you think?' } });
-    s.db.updateConversation(s.conv.id, { maxAgentTurns: 1 });
-    s.post('go');
+    const s = (await setup({ rounds: 3, replies: { Builder: () => '@Designer what do you think?' } }));
+    (await s.db.updateConversation(s.conv.id, { maxAgentTurns: 1 }));
+    await s.post('go');
     await s.orch.whenIdle(s.conv.id);
     expect(s.started).toEqual(['Builder', 'Designer', 'Builder', 'Designer', 'Builder', 'Designer', 'PM']);
   });
 
   it('a message mid-discussion joins it: later speakers read it, and no second discussion starts', async () => {
-    const s = setup({ rounds: 1, hold: ['Builder'] });
-    s.post('tabs?');
+    const s = (await setup({ rounds: 1, hold: ['Builder'] }));
+    await s.post('tabs?');
     await s.tick();
-    s.post('also think about mobile');
+    await s.post('also think about mobile');
     s.release('Builder');
     await s.orch.whenIdle(s.conv.id);
     expect(s.started).toEqual(['Builder', 'Designer', 'PM']);
@@ -112,10 +112,10 @@ describe('stage 23: Discuss mode', () => {
   });
 
   it('a stopped speaker is skipped for the rest of the discussion, and the round still closes', async () => {
-    const s = setup({ hold: ['Builder'] });
-    s.post('tabs?');
+    const s = (await setup({ hold: ['Builder'] }));
+    await s.post('tabs?');
     await s.tick();
-    s.orch.stopAgent(s.conv.id, s.designer.id); // queued, and the last speaker of the round
+    (await s.orch.stopAgent(s.conv.id, s.designer.id)); // queued, and the last speaker of the round
     s.release('Builder');
     await s.tick();
     s.release('Builder');
@@ -124,29 +124,29 @@ describe('stage 23: Discuss mode', () => {
   });
 
   it('Stop all ends the discussion', async () => {
-    const s = setup({ hold: ['Builder'] });
-    s.post('tabs?');
+    const s = (await setup({ hold: ['Builder'] }));
+    await s.post('tabs?');
     await s.tick();
     s.orch.stop(s.conv.id);
     await s.orch.whenIdle(s.conv.id);
     expect(s.started).toEqual(['Builder']);
-    s.post('again');
+    await s.post('again');
     await s.tick();
     expect(s.started).toEqual(['Builder', 'Builder']); // a new discussion can start
   });
 
   it('the mode applies from the next message: a Work round already running finishes in Work mode', async () => {
-    const s = setup({ rounds: 1, hold: ['PM'], replies: { PM: (n) => (n === 1 ? '@Designer: build it' : n === 2 ? 'DONE' : 'SAY: ok') } });
-    s.db.updateConversation(s.conv.id, { mode: 'work' });
-    s.post('build the page');
+    const s = (await setup({ rounds: 1, hold: ['PM'], replies: { PM: (n) => (n === 1 ? '@Designer: build it' : n === 2 ? 'DONE' : 'SAY: ok') } }));
+    (await s.db.updateConversation(s.conv.id, { mode: 'work' }));
+    await s.post('build the page');
     await s.tick();
-    s.db.updateConversation(s.conv.id, { mode: 'discuss' });
+    (await s.db.updateConversation(s.conv.id, { mode: 'discuss' }));
     s.release('PM');
     await s.tick();
     s.release('PM');
     await s.orch.whenIdle(s.conv.id);
     expect(s.started).toEqual(['PM', 'Designer', 'PM']);
-    s.post('was that the right call?');
+    await s.post('was that the right call?');
     await s.tick();
     s.release('PM');
     await s.orch.whenIdle(s.conv.id);
@@ -154,31 +154,31 @@ describe('stage 23: Discuss mode', () => {
   });
 
   it('in a task channel with only the PM, the PM picks who joins, then they discuss', async () => {
-    const s = setup({ rounds: 1, replies: { PM: (n) => (n === 1 ? '@Designer: knows the code\n@Builder: knows the UI' : 'SAY: done') } });
-    s.db.removeMember(s.conv.id, s.builder.id);
-    s.db.removeMember(s.conv.id, s.designer.id);
-    new TaskStore(s.db.sql).create('ws', { title: 'Nav', description: '', status: 'in_progress', assignee: null, priority: 'medium', branch: null, conversationId: s.conv.id });
-    s.post('how should the nav work?');
+    const s = (await setup({ rounds: 1, replies: { PM: (n) => (n === 1 ? '@Designer: knows the code\n@Builder: knows the UI' : 'SAY: done') } }));
+    await s.db.removeMember(s.conv.id, s.builder.id);
+    await s.db.removeMember(s.conv.id, s.designer.id);
+    await new TaskStore(s.db.sql).create('ws', { title: 'Nav', description: '', status: 'in_progress', assignee: null, priority: 'medium', branch: null, conversationId: s.conv.id });
+    await s.post('how should the nav work?');
     await s.orch.whenIdle(s.conv.id);
     expect(s.prompts.PM[0]).toContain('Pick the agents who should take part');
     expect(s.started).toEqual(['PM', 'Designer', 'Builder', 'PM']);
-    expect(s.db.getConversation(s.conv.id)!.members.map((m) => m.name).sort()).toEqual(['Builder', 'Designer', 'PM']);
-    expect(s.texts()).toContain('PM added Designer and Builder to the channel.');
+    expect((await s.db.getConversation(s.conv.id))!.members.map((m) => m.name).sort()).toEqual(['Builder', 'Designer', 'PM']);
+    expect((await s.texts())).toContain('PM added Designer and Builder to the channel.');
     expect(s.idle.at(-1)).toEqual([]);
   });
 });
 
 describe('stage 23: mode API', () => {
-  function app() {
-    const db = openDb(':memory:');
+  async function app() {
+    const db = (await openTestDb());
     const bus = new EventBus();
     const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
     mkdirSync(join(dataDir, 'workspace'));
-    const ws = db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') });
+    const ws = (await db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') }));
     const a = db.createAgent({ name: 'A' });
     const b = db.createAgent({ name: 'B' });
-    const dm = db.createConversation({ kind: 'direct', title: 'A' });
-    db.addMember(dm.id, a.id);
+    const dm = (await db.createConversation({ kind: 'direct', title: 'A' }));
+    (await db.addMember(dm.id, a.id));
     const approvals = new ApprovalBroker({ db, bus });
     const run = async (): Promise<RunTurnResult> => ({ text: 'x', blocks: [], sessionId: null, costUsd: 0, error: null });
     const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
@@ -193,7 +193,7 @@ describe('stage 23: mode API', () => {
   }
 
   it('creates a channel in a mode, switches it with a note, and checks the values', async () => {
-    const s = app();
+    const s = await app();
     const res = await s.call('POST', '/api/conversations', { title: 'x', memberIds: [s.a.id, s.b.id], workspaceId: s.ws.id, mode: 'discuss' });
     expect(res.status).toBe(201);
     const conv = await res.json();
@@ -202,11 +202,11 @@ describe('stage 23: mode API', () => {
     const put = await s.call('PUT', `/api/conversations/${conv.id}`, { mode: 'work', discussRounds: 3 });
     expect(put.status).toBe(200);
     expect(await put.json()).toMatchObject({ mode: 'work', discussRounds: 3 });
-    expect(s.db.listMessages(conv.id).map((m) => m.text)).toEqual(['Switched to Work mode.']);
+    expect((await s.db.listMessages(conv.id)).map((m) => m.text)).toEqual(['Switched to Work mode.']);
     expect((await s.call('PUT', `/api/conversations/${conv.id}`, { discussRounds: 6 })).status).toBe(400);
     expect((await s.call('PUT', `/api/conversations/${conv.id}`, { mode: 'chat' })).status).toBe(400);
     expect((await s.call('PUT', `/api/conversations/${s.dm.id}`, { mode: 'discuss' })).status).toBe(400);
     expect((await s.call('POST', '/api/conversations', { title: 'y', memberIds: [s.a.id, s.b.id], workspaceId: s.ws.id })).status).toBe(201);
-    expect(s.db.listConversations().find((c) => c.title === 'y')!.mode).toBe('work');
+    expect((await s.db.listConversations()).find((c) => c.title === 'y')!.mode).toBe('work');
   });
 });

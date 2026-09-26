@@ -48,7 +48,7 @@ export function listCandidates(dir: string, existing: Agent[]): ImportCandidate[
 }
 
 /** Creates an agent (plus its direct chat) per file. Names that already exist are skipped. Paths outside `dir` are refused. */
-export function importAgents(db: Db, dir: string, files: string[]): { created: Agent[]; skipped: string[] } {
+export async function importAgents(db: Db, dir: string, files: string[]): Promise<{ created: Agent[]; skipped: string[] }> {
   const root = resolve(dir);
   const created: Agent[] = [];
   const skipped: string[] = [];
@@ -59,8 +59,8 @@ export function importAgents(db: Db, dir: string, files: string[]): { created: A
     const fields = mapSubagent(readFileSync(p, 'utf8'), basename(file, '.md'));
     if (db.listAgents().some((a) => sameName(a.name, fields.name))) { skipped.push(file); continue; }
     const agent = db.createAgent(fields);
-    const conv = db.createConversation({ kind: 'direct', title: agent.name });
-    db.addMember(conv.id, agent.id);
+    const conv = await db.createConversation({ kind: 'direct', title: agent.name });
+    await db.addMember(conv.id, agent.id);
     created.push(agent);
   }
   return { created, skipped };

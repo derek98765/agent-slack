@@ -53,7 +53,7 @@ const item = (phase: 'started' | 'completed', it: Record<string, unknown>) => ({
 
 describe('runCodexTurn', () => {
   it('maps Codex items to the chat blocks and reports the thread and tokens', async () => {
-    const { input, seen, cwd, memoryDir } = setup();
+    const { input, seen, cwd, memoryDir } = (setup());
     writeFileSync(join(memoryDir, 'MEMORY.md'), 'Prefers tabs.');
     const cmd = { id: 'i1', type: 'command_execution', command: "/bin/zsh -lc 'npm test'", aggregated_output: '', status: 'in_progress' };
     const { createCodex, calls } = fakeCodex([
@@ -90,7 +90,7 @@ describe('runCodexTurn', () => {
   });
 
   it('resumes a codex: session, and sends attached images as images', async () => {
-    const { input, root } = setup();
+    const { input, root } = (setup());
     const img = join(root, 'shot.png'); writeFileSync(img, 'png');
     const { createCodex, calls } = fakeCodex([item('completed', { id: 'm', type: 'agent_message', text: 'Nice screenshot.' })]);
     const r = await runCodexTurn({ ...input, sessionId: 'codex:t-9', prompt: `Look\n\n[Attached image: ${img}]` }, { createCodex });
@@ -102,7 +102,7 @@ describe('runCodexTurn', () => {
 
   it('reports a failed turn, a missing thread, and a stop', async () => {
     const failed = fakeCodex([{ type: 'turn.failed', error: { message: 'You have hit your usage limit.' } }]);
-    expect((await runCodexTurn(setup().input, failed)).error).toBe('You have hit your usage limit.');
+    expect((await runCodexTurn((setup()).input, failed)).error).toBe('You have hit your usage limit.');
 
     const gone = fakeCodex([], { throws: new Error('Codex Exec exited with code 1: Error: thread/session not found: t-9') });
     const r = await runCodexTurn({ ...setup().input, sessionId: 'codex:t-9' }, gone);
@@ -114,7 +114,7 @@ describe('runCodexTurn', () => {
   });
 
   it('puts AGENT.md back if the agent changed it, but keeps a save made by the app', async () => {
-    const { input, root } = setup();
+    const { input, root } = (setup());
     const store = new AgentStore(join(root, 'agents'));
     store.put(agent);
     const file = store.path(agent.id);
@@ -130,7 +130,7 @@ describe('runCodexTurn', () => {
     expect(readFileSync(file, 'utf8')).toContain('Edited in the app.');
   });
 
-  it('shows the command inside Codex shell wrappers', () => {
+  it('shows the command inside Codex shell wrappers', async () => {
     expect(cleanCommand("/bin/zsh -lc 'git status'")).toBe('git status');
     expect(cleanCommand("/bin/bash -lc 'echo '\\''hi'\\'''")).toBe("echo 'hi'");
     expect(cleanCommand('/bin/zsh -lc "git commit -m \\"fix\\" && git log -1"')).toBe('git commit -m "fix" && git log -1');

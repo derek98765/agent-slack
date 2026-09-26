@@ -3,14 +3,15 @@ import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AgentStore, migrateAgentsTable, parseAgentFile, serializeAgent } from '../src/agents.ts';
-import { openDb } from '../src/db.ts';
+import { AgentStore, parseAgentFile, serializeAgent } from '../src/agents.ts';
+import { importSqlite } from '../src/importSqlite.ts';
+import { openTestDb } from '../src/db.ts';
 import type { Agent } from 'shared';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'agents-'));
 
 describe('AGENT.md format', () => {
-  it('round-trips every field, including a persona with --- lines and null model/budget', () => {
+  it('round-trips every field, including a persona with --- lines and null model/budget', async () => {
     const a: Agent = {
       id: 'abc', name: 'Code Reviewer', slug: 'code-reviewer', avatar: '🔍', description: '', persona: 'Be strict.\n\n---\n\nAlso be kind: "quotes" and #hashes.',
       language: 'Cantonese', replyLength: 'long', tone: 'mentor', engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
@@ -26,7 +27,7 @@ describe('AGENT.md format', () => {
     expect(parseAgentFile('abc', described).description).toBe('QA: tests features, finds bugs');
   });
 
-  it('fills defaults for a minimal hand-written file and rejects a broken one', () => {
+  it('fills defaults for a minimal hand-written file and rejects a broken one', async () => {
     const a = parseAgentFile('x', '---\nname: Min\n---\nhello\n');
     expect(a).toMatchObject({ name: 'Min', slug: 'min', avatar: '', description: '', persona: 'hello', language: null, replyLength: 'medium', tone: null, model: null, askPatterns: ['Bash(rm *)', 'Bash(git push *)'], disallowedTools: [], alwaysAllow: [], maxBudgetUsd: null });
     expect(a.createdAt).toBe(a.updatedAt);
@@ -37,13 +38,13 @@ describe('AGENT.md format', () => {
     expect(() => parseAgentFile('x', '---\nname: A\nreplyLength: huge\n---\n')).toThrow(/replyLength/);
   });
 
-  it('reads style keys and image avatars written by hand', () => {
+  it('reads style keys and image avatars written by hand', async () => {
     const a = parseAgentFile('x', '---\nname: S\navatar: file:avatar.png\nlanguage: Japanese\nreplyLength: concise\ntone: Talk like a pirate\n---\n');
     expect(a).toMatchObject({ avatar: 'file:avatar.png', language: 'Japanese', replyLength: 'concise', tone: 'Talk like a pirate' });
     expect(parseAgentFile('x', '---\nname: S\navatar: 🤖\n---\n').avatar).toBe('🤖');
   });
 
-  it('ignores pre-stage-9 working-dir keys and drops them on the next save; the migration can still read them', () => {
+  it('ignores pre-stage-9 working-dir keys and drops them on the next save; the migration can still read them', async () => {
     const old = '---\nname: Old\nworkingDir: /tmp/old\nisolation: dir\nrepoPath: null\nbranch: null\n---\nhi\n';
     const a = parseAgentFile('x', old);
     expect(a).toMatchObject({ name: 'Old', persona: 'hi' });
@@ -62,9 +63,9 @@ describe('AGENT.md format', () => {
 });
 
 describe('AgentStore', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(async () => vi.restoreAllMocks());
 
-  it('creates, lists in creation order, updates by re-reading the file, and deletes only AGENT.md', () => {
+  it('creates, lists in creation order, updates by re-reading the file, and deletes only AGENT.md', async () => {
     const store = new AgentStore(dir());
     const a = store.create({ name: 'A' });
     const b = store.create({ name: 'B', persona: 'bee' });
@@ -84,7 +85,7 @@ describe('AgentStore', () => {
     expect(store.list().map((x) => x.id)).toEqual([b.id]);
   });
 
-  it('skips a malformed file with a console error instead of crashing', () => {
+  it('skips a malformed file with a console error instead of crashing', async () => {
     const store = new AgentStore(dir());
     const ok = store.create({ name: 'OK' });
     const bad = store.create({ name: 'Bad' });
@@ -96,39 +97,42 @@ describe('AgentStore', () => {
   });
 });
 
-describe('migrateAgentsTable', () => {
-  const legacy = (sql: Database.Database) => {
+describe('importing a pre-stage-6 agents table', () => {
+  /** An old SQLite app.db whose agents are rows, plus one conversation with a membership. */
+  const legacy = () => {
+    const path = join(dir(), 'app.db');
+    const sql = new Database(path);
     sql.exec(`CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL, avatar TEXT NOT NULL,
       persona TEXT NOT NULL, model TEXT, working_dir TEXT NOT NULL, isolation TEXT NOT NULL, repo_path TEXT, branch TEXT,
       disallowed_tools TEXT NOT NULL, ask_patterns TEXT NOT NULL, always_allow TEXT NOT NULL, max_budget_usd REAL,
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE conversations (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
+        max_agent_turns INTEGER NOT NULL DEFAULT 4, max_cost_usd REAL, created_at TEXT NOT NULL);
+      CREATE TABLE conversation_members (conversation_id TEXT NOT NULL, agent_id TEXT NOT NULL, PRIMARY KEY (conversation_id, agent_id));
+      INSERT INTO conversations (id, kind, title, created_at) VALUES ('c1','direct','Old One','x');
+      INSERT INTO conversation_members VALUES ('c1', 'id1');`);
     sql.prepare(`INSERT INTO agents VALUES ('id1','Old One','old-one','🧓','was here',NULL,'/tmp/o','dir',NULL,NULL,'[]','["Bash(rm *)"]','[]',1.5,'2026-01-01T00:00:00.000Z','2026-01-02T00:00:00.000Z')`).run();
     sql.prepare(`INSERT INTO agents VALUES ('id2','Two','two','2','',NULL,'/tmp/t','dir',NULL,NULL,'[]','[]','[]',NULL,'2026-01-03T00:00:00.000Z','2026-01-03T00:00:00.000Z')`).run();
+    sql.close();
+    return path;
   };
 
-  it('writes rows as files (keeping ids and timestamps), skips existing files, drops the table, and is a no-op after', () => {
-    const sql = new Database(':memory:');
-    legacy(sql);
-    const store = new AgentStore(dir());
-    store.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
-    expect(migrateAgentsTable(sql, store)).toBe(1);
-    expect(store.get('id1')).toMatchObject({ name: 'Old One', persona: 'was here', maxBudgetUsd: 1.5, askPatterns: ['Bash(rm *)'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' });
-    expect(store.get('id2')?.name).toBe('Already');
-    expect(sql.prepare("SELECT 1 FROM sqlite_master WHERE name = 'agents'").get()).toBeUndefined();
-    expect(migrateAgentsTable(sql, store)).toBe(0);
+  it('writes rows as files (keeping ids and timestamps) and skips existing files', async () => {
+    const db = await openTestDb(dir());
+    db.agents.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
+    expect((await importSqlite(db.sql, legacy(), db.agents)).agentsMoved).toBe(1);
+    expect(db.agents.get('id1')).toMatchObject({ name: 'Old One', persona: 'was here', maxBudgetUsd: 1.5, askPatterns: ['Bash(rm *)'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' });
+    expect(db.agents.get('id2')?.name).toBe('Already');
   });
 
-  it('is exposed on Db and keeps memberships pointing at the migrated files', () => {
-    const db = openDb(':memory:', dir());
-    legacy(db.sql);
-    db.sql.prepare("INSERT INTO conversations (id, kind, title, created_at) VALUES ('c1','direct','Old One','x')").run();
-    db.addMember('c1', 'id1');
-    expect(db.migrateLegacyAgents()).toBe(2);
-    expect(db.getConversation('c1')?.members.map((m) => m.name)).toEqual(['Old One']);
+  it('keeps memberships pointing at the moved files', async () => {
+    const db = await openTestDb(dir());
+    expect((await importSqlite(db.sql, legacy(), db.agents)).agentsMoved).toBe(2);
+    expect((await db.getConversation('c1'))?.members.map((m) => m.name)).toEqual(['Old One']);
     expect(db.listAgents().map((a) => a.name)).toEqual(['Old One', 'Two']);
   });
 
-  it('reads engine settings with Claude defaults, and writes Codex settings only for Codex agents', () => {
+  it('reads engine settings with Claude defaults, and writes Codex settings only for Codex agents', async () => {
     const plain = parseAgentFile('x', '---\nname: Old\n---\nhi\n');
     expect(plain).toMatchObject({ engine: 'claude', sandbox: 'workspace-write', networkAccess: false });
     expect(serializeAgent(plain)).not.toContain('sandbox');

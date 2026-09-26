@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Agent } from 'shared';
-import { openDb } from '../src/db.ts';
+import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
@@ -24,7 +24,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
 
 describe('images from tool results', () => {
-  it('keeps the text and saves each image (API or MCP shape) to the folder', () => {
+  it('keeps the text and saves each image (API or MCP shape) to the folder', async () => {
     const dir = tmp('shots-');
     const r = readToolContent([
       { type: 'text', text: 'Screenshot of x' },
@@ -52,7 +52,7 @@ describe('images from tool results', () => {
     expect((res as { images: string[] }).images[0]).toMatch(/\.png$/);
   });
 
-  it('passes the browser server to the SDK only when tools are given', () => {
+  it('passes the browser server to the SDK only when tools are given', async () => {
     const base = { agent, cwd: tmpdir(), prompt: 'x', sessionId: null, userName: 'D', memoryDir: tmp('m-'), onEvent: () => {} };
     expect(buildOptions(base).mcpServers).toBeUndefined();
     const tools = createAgentTools({ cwd: tmpdir() });
@@ -61,7 +61,7 @@ describe('images from tool results', () => {
 });
 
 describe('the prompt', () => {
-  it('tells Claude agents to screenshot only to review UI, and Codex agents nothing', () => {
+  it('tells Claude agents to screenshot only to review UI, and Codex agents nothing', async () => {
     const claude = buildPersonaAppend(agent, '/m/MEMORY.md', 'Derek');
     expect(claude).toContain('mcp__browser__screenshot');
     expect(claude).toContain('mcp__browser__dev_server');
@@ -72,7 +72,7 @@ describe('the prompt', () => {
 });
 
 describe('files for cards and the viewer', () => {
-  it('reports files in the folders, marks missing ones, and skips notes and outside paths', () => {
+  it('reports files in the folders, marks missing ones, and skips notes and outside paths', async () => {
     const cwd = tmp('cwd-');
     const dataDir = tmp('data-');
     writeFileSync(join(cwd, 'report.md'), '# Hi');
@@ -85,24 +85,24 @@ describe('files for cards and the viewer', () => {
     ]);
   });
 
-  it('serves source as plain text and known types as themselves', () => {
+  it('serves source as plain text and known types as themselves', async () => {
     expect(contentTypeOf('/a/b.ts')).toBe('text/plain; charset=utf-8');
     expect(contentTypeOf('/a/b.html')).toBe('text/html; charset=utf-8');
     expect(contentTypeOf('/a/b.pdf')).toBe('application/pdf');
     expect(contentTypeOf('/a/b.bin')).toBe('application/octet-stream');
   });
 
-  function setupApp() {
-    const db = openDb(':memory:');
+  async function setupApp() {
+    const db = (await openTestDb());
     const bus = new EventBus();
     const dataDir = tmp('data-');
     const wsPath = join(dataDir, 'workspace');
     mkdirSync(wsPath);
-    const ws = db.createWorkspace({ name: 'Default', path: wsPath });
-    db.setSetting('selected_workspace_id', ws.id);
+    const ws = (await db.createWorkspace({ name: 'Default', path: wsPath }));
+    (await db.setSetting('selected_workspace_id', ws.id));
     const a = db.createAgent({ name: 'Bot' });
-    const conv = db.createConversation({ kind: 'direct', title: 'Bot' });
-    db.addMember(conv.id, a.id);
+    const conv = (await db.createConversation({ kind: 'direct', title: 'Bot' }));
+    (await db.addMember(conv.id, a.id));
     const approvals = new ApprovalBroker({ db, bus });
     const turns = new TurnCoordinator({ db, bus, dataDir, approvals, run: async () => ({ text: '', blocks: [], sessionId: null, costUsd: 0, error: null }) });
     const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
@@ -111,7 +111,7 @@ describe('files for cards and the viewer', () => {
   }
 
   it('serves a file in the conversation folder with a sandbox CSP, and nothing outside it', async () => {
-    const { app, conv, wsPath } = setupApp();
+    const { app, conv, wsPath } = (await setupApp());
     writeFileSync(join(wsPath, 'page.html'), '<script>fetch("/api/agents")</script>');
     const url = (p: string, extra = '') => `/api/local-file?conv=${conv.id}&path=${encodeURIComponent(p)}${extra}`;
     const res = await app.request(url(join(wsPath, 'page.html')));
@@ -125,7 +125,7 @@ describe('files for cards and the viewer', () => {
   });
 
   it('answers the file cards in one request', async () => {
-    const { app, conv, wsPath } = setupApp();
+    const { app, conv, wsPath } = (await setupApp());
     writeFileSync(join(wsPath, 'notes.md'), 'hello');
     const res = await app.request(`/api/conversations/${conv.id}/files`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: [join(wsPath, 'notes.md'), join(wsPath, 'nope.md')] }),
@@ -138,7 +138,7 @@ describe('files for cards and the viewer', () => {
 });
 
 describe('dev servers', () => {
-  it('reads launch.json first, then the dev script', () => {
+  it('reads launch.json first, then the dev script', async () => {
     const cwd = tmp('proj-');
     writeFileSync(join(cwd, 'package.json'), JSON.stringify({ scripts: { dev: 'vite', start: 'node x' } }));
     expect(devCommands(cwd)).toEqual([{ name: 'dev', command: 'npm', args: ['run', 'dev'], env: {} }]);
@@ -153,7 +153,7 @@ describe('dev servers', () => {
     expect(devCommands(tmp('empty-'))).toEqual([]);
   });
 
-  it('finds the URL a server prints', () => {
+  it('finds the URL a server prints', async () => {
     expect(urlFromLog('\x1b[32m  ➜  Local:   \x1b[1mhttp://localhost:5174/\x1b[0m')).toBe('http://localhost:5174/');
     expect(urlFromLog('listening on http://0.0.0.0:8080')).toBe('http://localhost:8080');
     expect(urlFromLog('nothing yet')).toBeNull();
@@ -181,7 +181,7 @@ describe('dev servers', () => {
 });
 
 describe('browser tool', () => {
-  it('turns paths into file URLs', () => {
+  it('turns paths into file URLs', async () => {
     expect(toUrl('http://localhost:5173/x', '/p')).toBe('http://localhost:5173/x');
     expect(toUrl('localhost:3000', '/p')).toBe('http://localhost:3000');
     expect(toUrl('out/report.html', '/p')).toBe('file:///p/out/report.html');

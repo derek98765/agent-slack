@@ -1,35 +1,18 @@
-import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { positionAt, TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskChannelInfo, type TaskPriority, type TaskStatus } from 'shared';
+import type { Sql } from './pg.ts';
 
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS tasks (
-  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL, assignee TEXT, priority TEXT NOT NULL, branch TEXT, conversation_id TEXT,
-  position REAL NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS tasks_ws ON tasks(workspace_id, status, position);
-`;
-
-/** Stage 16 columns, added to boards made before them. */
-const COLUMNS: { column: string; ddl: string }[] = [
-  { column: 'pr_url', ddl: 'TEXT' },
-  { column: 'last_report', ddl: 'TEXT' },
-  { column: 'start_error', ddl: 'TEXT' },
-];
-
-/** Creates the tasks table and adds missing columns. Safe on every boot; the Db calls it so conversations can look up
- *  their task. */
-export function ensureTaskSchema(sql: Database.Database): void {
-  sql.exec(SCHEMA);
-  const have = new Set((sql.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).map((c) => c.name));
-  for (const c of COLUMNS) if (!have.has(c.column)) sql.exec(`ALTER TABLE tasks ADD COLUMN ${c.column} ${c.ddl}`);
-}
+/** Tasks with their linked channel's members and spend, in one query. `channel_exists` is null when the channel is gone. */
+const TASKS = `SELECT t.*, c.id AS channel_exists,
+    (SELECT string_agg(m.agent_id, ',') FROM conversation_members m WHERE m.conversation_id = t.conversation_id) AS member_ids,
+    (SELECT COALESCE(SUM(cost_usd), 0) FROM messages x WHERE x.conversation_id = t.conversation_id) AS channel_cost
+  FROM tasks t LEFT JOIN conversations c ON c.id = t.conversation_id`;
 
 type TaskRow = {
   id: string; workspace_id: string; title: string; description: string; status: TaskStatus; assignee: string | null;
   priority: TaskPriority; branch: string | null; conversation_id: string | null; position: number; created_at: string; updated_at: string;
   pr_url: string | null; last_report: string | null; start_error: string | null;
+  channel_exists: string | null; member_ids: string | null; channel_cost: number;
 };
 
 export const isTaskStatus = (v: unknown): v is TaskStatus => TASK_STATUSES.some((s) => s.id === v);
@@ -45,119 +28,118 @@ export interface TaskMeta { prUrl: string | null; lastReport: string | null; sta
 
 /** The task board: one table in the app database, per workspace. */
 export class TaskStore {
-  constructor(private readonly sql: Database.Database) {
-    ensureTaskSchema(sql);
+  constructor(private readonly sql: Sql) {}
+
+  private fromRow = (r: TaskRow): Task => {
+    const channel: TaskChannelInfo | null = r.conversation_id && r.channel_exists
+      ? { memberIds: r.member_ids ? r.member_ids.split(',') : [], costUsd: r.channel_cost }
+      : null;
+    return {
+      id: r.id, workspaceId: r.workspace_id, title: r.title, description: r.description, status: r.status, assignee: r.assignee,
+      priority: r.priority, branch: r.branch, conversationId: r.conversation_id, position: r.position,
+      prUrl: r.pr_url, lastReport: r.last_report, startError: r.start_error, channel,
+      createdAt: r.created_at, updatedAt: r.updated_at,
+    };
+  };
+
+  private async many(where: string, params: (string | null)[]): Promise<Task[]> {
+    return (await this.sql.many<TaskRow>(`${TASKS} ${where}`, params)).map(this.fromRow);
   }
 
-  /** The linked channel's members and spend, or null when there is no channel (or it was deleted). */
-  private channelInfo(conversationId: string | null): TaskChannelInfo | null {
-    if (!conversationId) return null;
-    if (!this.sql.prepare('SELECT 1 FROM conversations WHERE id = ?').get(conversationId)) return null;
-    const memberIds = (this.sql.prepare('SELECT agent_id AS id FROM conversation_members WHERE conversation_id = ?').all(conversationId) as { id: string }[]).map((r) => r.id);
-    const { c } = this.sql.prepare('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM messages WHERE conversation_id = ?').get(conversationId) as { c: number };
-    return { memberIds, costUsd: c };
+  async get(id: string): Promise<Task | null> {
+    return (await this.many('WHERE t.id = $1', [id]))[0] ?? null;
   }
 
-  private fromRow = (r: TaskRow): Task => ({
-    id: r.id, workspaceId: r.workspace_id, title: r.title, description: r.description, status: r.status, assignee: r.assignee,
-    priority: r.priority, branch: r.branch, conversationId: r.conversation_id, position: r.position,
-    prUrl: r.pr_url, lastReport: r.last_report, startError: r.start_error, channel: this.channelInfo(r.conversation_id),
-    createdAt: r.created_at, updatedAt: r.updated_at,
-  });
-
-  get(id: string): Task | null {
-    const r = this.sql.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow | undefined;
-    return r ? this.fromRow(r) : null;
-  }
-
-  list(workspaceId: string): Task[] {
-    return (this.sql.prepare('SELECT * FROM tasks WHERE workspace_id = ? ORDER BY status, position').all(workspaceId) as TaskRow[]).map(this.fromRow);
+  list(workspaceId: string): Promise<Task[]> {
+    return this.many('WHERE t.workspace_id = $1 ORDER BY t.status, t.position', [workspaceId]);
   }
 
   /** The task whose channel this is, if any. */
-  forConversation(conversationId: string): Task | null {
-    const r = this.sql.prepare('SELECT * FROM tasks WHERE conversation_id = ? LIMIT 1').get(conversationId) as TaskRow | undefined;
-    return r ? this.fromRow(r) : null;
+  async forConversation(conversationId: string): Promise<Task | null> {
+    return (await this.many('WHERE t.conversation_id = $1 LIMIT 1', [conversationId]))[0] ?? null;
   }
 
   /** Every task assigned to an agent, in any workspace, most recently changed first. */
-  listAssignedTo(agentId: string): Task[] {
-    return (this.sql.prepare('SELECT * FROM tasks WHERE assignee = ? ORDER BY updated_at DESC').all(agentId) as TaskRow[]).map(this.fromRow);
+  listAssignedTo(agentId: string): Promise<Task[]> {
+    return this.many('WHERE t.assignee = $1 ORDER BY t.updated_at DESC', [agentId]);
   }
 
   /** Sets the app-owned fields without touching the position or the form fields. */
-  setMeta(id: string, patch: Partial<TaskMeta>): Task | null {
-    const cur = this.get(id);
+  async setMeta(id: string, patch: Partial<TaskMeta>): Promise<Task | null> {
+    const cur = await this.get(id);
     if (!cur) return null;
     const next = { ...cur, ...patch };
-    this.sql.prepare('UPDATE tasks SET pr_url = ?, last_report = ?, start_error = ?, updated_at = ? WHERE id = ?')
-      .run(next.prUrl, next.lastReport, next.startError, new Date().toISOString(), id);
+    await this.sql.run('UPDATE tasks SET pr_url = $1, last_report = $2, start_error = $3, updated_at = $4 WHERE id = $5',
+      [next.prUrl, next.lastReport, next.startError, new Date().toISOString(), id]);
     return this.get(id);
   }
 
-  private column(workspaceId: string, status: TaskStatus, without?: string): Task[] {
-    return this.list(workspaceId).filter((t) => t.status === status && t.id !== without);
+  private async column(workspaceId: string, status: TaskStatus, without?: string): Promise<Task[]> {
+    return (await this.list(workspaceId)).filter((t) => t.status === status && t.id !== without);
   }
 
   /** The position for a card placed at `index` in a column. Halving the gap on every insert between two neighbours
    *  would eventually run out of precision, so a column whose gap got too small is renumbered 1, 2, 3… first. */
-  private placeAt(workspaceId: string, status: TaskStatus, index: number, without?: string): number {
-    let col = this.column(workspaceId, status, without);
+  private async placeAt(workspaceId: string, status: TaskStatus, index: number, without?: string): Promise<number> {
+    let col = await this.column(workspaceId, status, without);
     const i = Math.max(0, Math.min(index, col.length));
     const before = col[i - 1]?.position;
     const after = col[i]?.position;
     if (before !== undefined && after !== undefined && after - before < 1e-6) {
-      const renumber = this.sql.prepare('UPDATE tasks SET position = ? WHERE id = ?');
-      this.sql.transaction(() => col.forEach((t, n) => renumber.run(n + 1, t.id)))();
-      col = this.column(workspaceId, status, without);
+      await this.sql.tx(async () => {
+        for (const [n, t] of col.entries()) await this.sql.run('UPDATE tasks SET position = $1 WHERE id = $2', [n + 1, t.id]);
+      });
+      col = await this.column(workspaceId, status, without);
     }
     return positionAt(col, index);
   }
 
   /** New tasks go to the bottom of their column unless an index is given. */
-  create(workspaceId: string, f: TaskFields, index?: number): Task {
+  async create(workspaceId: string, f: TaskFields, index?: number): Promise<Task> {
     const id = randomUUID();
-    const position = this.placeAt(workspaceId, f.status, index ?? Infinity);
+    const position = await this.placeAt(workspaceId, f.status, index ?? Infinity);
     const ts = new Date().toISOString();
-    this.sql.prepare(`INSERT INTO tasks (id, workspace_id, title, description, status, assignee, priority, branch, conversation_id, position, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, workspaceId, f.title, f.description, f.status, f.assignee, f.priority, f.branch, f.conversationId, position, ts, ts);
-    return this.get(id)!;
+    await this.sql.run(`INSERT INTO tasks (id, workspace_id, title, description, status, assignee, priority, branch, conversation_id, position, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+    [id, workspaceId, f.title, f.description, f.status, f.assignee, f.priority, f.branch, f.conversationId, position, ts]);
+    return (await this.get(id))!;
   }
 
   /** Applies a patch. A status change without an index lands at the bottom of the new column; an index places it there. */
-  update(id: string, patch: Partial<TaskFields>, index?: number): Task | null {
-    const cur = this.get(id);
+  async update(id: string, patch: Partial<TaskFields>, index?: number): Promise<Task | null> {
+    const cur = await this.get(id);
     if (!cur) return null;
     const next = { ...cur, ...patch };
     let position = cur.position;
-    if (index !== undefined) position = this.placeAt(cur.workspaceId, next.status, index, id);
-    else if (next.status !== cur.status) position = this.placeAt(cur.workspaceId, next.status, Infinity, id);
-    this.sql.prepare(`UPDATE tasks SET title = ?, description = ?, status = ?, assignee = ?, priority = ?, branch = ?, conversation_id = ?,
-      position = ?, updated_at = ? WHERE id = ?`)
-      .run(next.title, next.description, next.status, next.assignee, next.priority, next.branch, next.conversationId, position, new Date().toISOString(), id);
+    if (index !== undefined) position = await this.placeAt(cur.workspaceId, next.status, index, id);
+    else if (next.status !== cur.status) position = await this.placeAt(cur.workspaceId, next.status, Infinity, id);
+    await this.sql.run(`UPDATE tasks SET title = $1, description = $2, status = $3, assignee = $4, priority = $5, branch = $6, conversation_id = $7,
+      position = $8, updated_at = $9 WHERE id = $10`,
+    [next.title, next.description, next.status, next.assignee, next.priority, next.branch, next.conversationId, position, new Date().toISOString(), id]);
     return this.get(id);
   }
 
-  delete(id: string): void {
-    this.sql.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+  async delete(id: string): Promise<void> {
+    await this.sql.run('DELETE FROM tasks WHERE id = $1', [id]);
   }
 
-  deleteForWorkspace(workspaceId: string): void {
-    this.sql.prepare('DELETE FROM tasks WHERE workspace_id = ?').run(workspaceId);
+  async deleteForWorkspace(workspaceId: string): Promise<void> {
+    await this.sql.run('DELETE FROM tasks WHERE workspace_id = $1', [workspaceId]);
   }
 
   /** Clears the assignee on every task of a deleted agent. Returns the tasks that changed. */
-  unassign(agentId: string): Task[] {
-    const ids = (this.sql.prepare('SELECT id FROM tasks WHERE assignee = ?').all(agentId) as { id: string }[]).map((r) => r.id);
-    for (const id of ids) this.update(id, { assignee: null });
-    return ids.map((id) => this.get(id)!);
+  async unassign(agentId: string): Promise<Task[]> {
+    const ids = (await this.sql.many<{ id: string }>('SELECT id FROM tasks WHERE assignee = $1', [agentId])).map((r) => r.id);
+    const out: Task[] = [];
+    for (const id of ids) out.push((await this.update(id, { assignee: null }))!);
+    return out;
   }
 
   /** Drops the link to a deleted conversation. */
-  unlinkConversation(conversationId: string): Task[] {
-    const ids = (this.sql.prepare('SELECT id FROM tasks WHERE conversation_id = ?').all(conversationId) as { id: string }[]).map((r) => r.id);
-    for (const id of ids) this.update(id, { conversationId: null });
-    return ids.map((id) => this.get(id)!);
+  async unlinkConversation(conversationId: string): Promise<Task[]> {
+    const ids = (await this.sql.many<{ id: string }>('SELECT id FROM tasks WHERE conversation_id = $1', [conversationId])).map((r) => r.id);
+    const out: Task[] = [];
+    for (const id of ids) out.push((await this.update(id, { conversationId: null }))!);
+    return out;
   }
 }

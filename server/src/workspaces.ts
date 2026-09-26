@@ -12,9 +12,9 @@ export class WorkspaceService {
   constructor(private readonly db: Db, private readonly dataDir: string) {}
 
   /** The workspace a DM runs in: the selected one. Channels have their own. */
-  selected(): Workspace | null {
-    const id = this.db.getSetting('selected_workspace_id');
-    return (id && this.db.getWorkspace(id)) || this.db.listWorkspaces()[0] || null;
+  async selected(): Promise<Workspace | null> {
+    const id = await this.db.getSetting('selected_workspace_id');
+    return (id && await this.db.getWorkspace(id)) || (await this.db.listWorkspaces())[0] || null;
   }
 
   info(ws: Workspace): WorkspaceInfo {
@@ -23,12 +23,12 @@ export class WorkspaceService {
   }
 
   /** The session scope for (conversation, agent): the workspace id, a DM's override folder, or '' with no workspace. */
-  scopeFor(conv: Conversation): string {
+  async scopeFor(conv: Conversation): Promise<string> {
     if (conv.kind === 'direct' && conv.cwdOverride) return conv.cwdOverride;
-    return this.workspaceFor(conv)?.id ?? '';
+    return (await this.workspaceFor(conv))?.id ?? '';
   }
 
-  private workspaceFor(conv: Conversation): Workspace | null {
+  private async workspaceFor(conv: Conversation): Promise<Workspace | null> {
     if (conv.kind === 'group') return conv.workspaceId ? this.db.getWorkspace(conv.workspaceId) : null;
     return this.selected();
   }
@@ -44,7 +44,7 @@ export class WorkspaceService {
   }
 
   /** Resolves where an agent would run, without creating anything. */
-  targetFor(conv: Conversation, agentSlug?: string): RunTarget {
+  async targetFor(conv: Conversation, agentSlug?: string): Promise<RunTarget> {
     if (conv.kind === 'direct' && conv.cwdOverride) {
       const branch = isGitRepo(conv.cwdOverride) ? currentBranch(conv.cwdOverride) : null;
       const onMain = branch !== null && isProtectedBranch(conv.cwdOverride, branch);
@@ -53,7 +53,7 @@ export class WorkspaceService {
         warning: onMain ? `This folder is a git repo checked out on ${branch}; the agent will work directly on it.` : null,
       };
     }
-    const ws = this.workspaceFor(conv);
+    const ws = await this.workspaceFor(conv);
     if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No workspace: the agent runs in data/workspace. Add a workspace to work on a project.' };
     if (!isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
     const branch = this.branchFor(conv, agentSlug);
@@ -62,8 +62,8 @@ export class WorkspaceService {
   }
 
   /** The cwd for a turn, creating the worktree (or fallback folder) when needed. Throws with a readable reason. */
-  ensureCwd(conv: Conversation, agentSlug?: string): string {
-    const t = this.targetFor(conv, agentSlug);
+  async ensureCwd(conv: Conversation, agentSlug?: string): Promise<string> {
+    const t = await this.targetFor(conv, agentSlug);
     if (t.mode === 'override') {
       if (!existsSync(t.cwd)) throw new Error(`the folder ${t.cwd} no longer exists; change it in Details`);
       return t.cwd;
@@ -74,37 +74,48 @@ export class WorkspaceService {
       return t.cwd;
     }
     if (t.warning) throw new Error(t.warning);
-    const ws = this.db.getWorkspace(t.workspaceId!)!;
-    this.ensureWorktree(ws, t.branch!, t.cwd);
+    const ws = (await this.db.getWorkspace(t.workspaceId!))!;
+    await this.ensureWorktree(ws, t.branch!, t.cwd);
     return t.cwd;
   }
 
-  private ensureWorktree(ws: Workspace, branch: string, dir: string): void {
-    const known = this.db.getWorktree(ws.id, branch);
+  /** Worktrees being created right now, by folder: agents of one wave share a branch and start together. */
+  private creating = new Map<string, Promise<void>>();
+
+  private ensureWorktree(ws: Workspace, branch: string, dir: string): Promise<void> {
+    const running = this.creating.get(dir);
+    if (running) return running;
+    const p = this.createWorktree(ws, branch, dir).finally(() => this.creating.delete(dir));
+    this.creating.set(dir, p);
+    return p;
+  }
+
+  private async createWorktree(ws: Workspace, branch: string, dir: string): Promise<void> {
+    const known = await this.db.getWorktree(ws.id, branch);
     if (known && existsSync(join(known.path, '.git'))) return;
     // A folder deleted by hand leaves git thinking the branch is still checked out; prune first.
     pruneWorktrees(ws.path);
     try { addWorktree({ repoPath: ws.path, dir, branch }); }
     catch (e) { throw new Error(`could not create a worktree for ${branch}: ${gitError(e)}`); }
-    this.db.registerWorktree({ workspaceId: ws.id, branch, path: dir });
+    await this.db.registerWorktree({ workspaceId: ws.id, branch, path: dir });
   }
 
-  listWorktrees(workspaceId: string): Worktree[] {
-    return this.db.listWorktrees(workspaceId).map((w) => ({ ...w, exists: existsSync(join(w.path, '.git')) }));
+  async listWorktrees(workspaceId: string): Promise<Worktree[]> {
+    return (await this.db.listWorktrees(workspaceId)).map((w) => ({ ...w, exists: existsSync(join(w.path, '.git')) }));
   }
 
   /** Removes the worktree folder (uncommitted changes and all) and forgets it. The branch is kept. */
-  removeWorktree(ws: Workspace, branch: string): void {
-    const known = this.db.getWorktree(ws.id, branch);
+  async removeWorktree(ws: Workspace, branch: string): Promise<void> {
+    const known = await this.db.getWorktree(ws.id, branch);
     if (known && existsSync(known.path)) removeWorktree({ repoPath: ws.path, dir: known.path });
     else pruneWorktrees(ws.path);
-    this.db.unregisterWorktree(ws.id, branch);
+    await this.db.unregisterWorktree(ws.id, branch);
   }
 
   /** Best effort on workspace delete: a moved or deleted repo must not make the workspace undeletable. */
-  removeAllWorktrees(ws: Workspace): void {
-    for (const w of this.db.listWorktrees(ws.id)) {
-      try { this.removeWorktree(ws, w.branch); }
+  async removeAllWorktrees(ws: Workspace): Promise<void> {
+    for (const w of await this.db.listWorktrees(ws.id)) {
+      try { await this.removeWorktree(ws, w.branch); }
       catch (e) { console.error(`could not remove worktree ${w.path}:`, e instanceof Error ? e.message : e); }
     }
     // The workspace's folder under data/worktrees is dropped only when nothing is left in it.
@@ -112,17 +123,17 @@ export class WorkspaceService {
   }
 
   /** Folders under data/worktrees that are not workspaces: worktrees of pre-stage-9 per-agent isolation, left on disk. */
-  legacyWorktrees(): string[] {
+  async legacyWorktrees(): Promise<string[]> {
     const root = join(this.dataDir, 'worktrees');
     if (!existsSync(root)) return [];
-    const ids = new Set(this.db.listWorkspaces().map((w) => w.id));
+    const ids = new Set((await this.db.listWorkspaces()).map((w) => w.id));
     return readdirSafe(root).filter((name) => !ids.has(name)).map((name) => join(root, name));
   }
 
   /** Removes one of the legacyWorktrees() folders: each git worktree in it is removed through git (its branch stays),
    *  then the folder itself. Refuses any other path. */
-  removeLegacyWorktree(path: string): void {
-    if (!this.legacyWorktrees().includes(path)) throw new Error('not an old per-agent worktree');
+  async removeLegacyWorktree(path: string): Promise<void> {
+    if (!(await this.legacyWorktrees()).includes(path)) throw new Error('not an old per-agent worktree');
     for (const dir of [path, ...readdirSafe(path).map((n) => join(path, n))]) {
       if (existsSync(join(dir, '.git'))) removeOwnWorktree(dir);
     }

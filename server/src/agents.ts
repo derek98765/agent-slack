@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type Database from 'better-sqlite3';
 import YAML from 'yaml';
 import { AGENT_ENGINES, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
 
@@ -211,28 +210,4 @@ export class AgentStore {
     if (existsSync(p)) unlinkSync(p);
     this.cache.delete(id);
   }
-}
-
-/** One-time move of the pre-stage-6 `agents` table into files. Rows whose file already exists are left alone. Returns rows written. */
-export function migrateAgentsTable(sql: Database.Database, store: AgentStore): number {
-  const has = sql.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agents'").get();
-  if (!has) return 0;
-  type Row = {
-    id: string; name: string; avatar: string; persona: string; model: string | null; working_dir: string;
-    isolation: 'dir' | 'worktree'; repo_path: string | null; branch: string | null; disallowed_tools: string;
-    ask_patterns: string; always_allow: string; max_budget_usd: number | null; created_at: string; updated_at: string;
-  };
-  let written = 0;
-  for (const r of sql.prepare('SELECT * FROM agents').all() as Row[]) {
-    if (existsSync(store.path(r.id))) continue;
-    store.put({
-      id: r.id, name: r.name, slug: slugify(r.name), avatar: r.avatar, description: '', persona: r.persona,
-      language: null, replyLength: 'medium', tone: null, engine: 'claude', model: r.model, sandbox: DEFAULT_SANDBOX, networkAccess: false, mindId: null,
-      disallowedTools: JSON.parse(r.disallowed_tools), askPatterns: JSON.parse(r.ask_patterns),
-      alwaysAllow: JSON.parse(r.always_allow), maxBudgetUsd: r.max_budget_usd, createdAt: r.created_at, updatedAt: r.updated_at,
-    });
-    written += 1;
-  }
-  sql.exec('DROP TABLE agents');
-  return written;
 }

@@ -104,8 +104,8 @@ There is no archive.
 
 | What | Where |
 |---|---|
-| Messages, summaries, costs | `data/app.db` |
-| Which session each agent uses (per channel and workspace) | `data/app.db`, table `agent_sessions` |
+| Messages, summaries, costs | the database (`data/pg/`) |
+| Which session each agent uses (per channel and workspace) | the database, table `agent_sessions` |
 | Claude session transcripts | `~/.claude/projects/<folder>/<session-id>.jsonl` |
 | Codex threads | `~/.codex/sessions/` (stored in the app as `codex:<id>`) |
 | Each channel's working folder | `data/worktrees/<workspace-id>/<branch>/` in a git workspace |

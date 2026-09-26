@@ -49,21 +49,28 @@ export interface TaskFlowDeps {
 /** Turns task card moves into agent work in the task's own channel, and carries the channel's news back to the card. */
 export class TaskFlow {
   constructor(private readonly d: TaskFlowDeps) {
+    const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('task flow:', err)); };
     d.orchestrator.onPmReply((conversationId, parsed) => {
-      if (!parsed.say) return;
-      const task = d.tasks.forConversation(conversationId);
-      if (task) this.changed(d.tasks.setMeta(task.id, { lastReport: parsed.say.split('\n')[0].trim() }));
+      const say = parsed.say;
+      if (!say) return;
+      later(async () => {
+        const task = await d.tasks.forConversation(conversationId);
+        if (task) this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
+      });
     });
-    d.orchestrator.onIdle((conversationId, ran) => {
-      const task = d.tasks.forConversation(conversationId);
-      if (task?.status === 'in_progress' && ran.length) d.activity.taskReady(task);
-    });
+    d.orchestrator.onIdle((conversationId, ran) => later(async () => {
+      const task = await d.tasks.forConversation(conversationId);
+      if (task?.status === 'in_progress' && ran.length) await d.activity.taskReady(task);
+    }));
     // The card shows the channel's members and cost: refresh it when either changes.
     d.bus.subscribe((e) => {
       const id = e.type === 'turn.done' ? e.message.conversationId : e.type === 'conversation.changed' ? e.conversation.id : null;
       if (!id) return;
-      const task = d.tasks.forConversation(id);
-      if (task) queueMicrotask(() => this.changed(d.tasks.get(task.id)));
+      // Deferred so the event that caused the refresh reaches every listener first.
+      queueMicrotask(() => later(async () => {
+        const task = await d.tasks.forConversation(id);
+        if (task) this.changed(task);
+      }));
     });
   }
 
@@ -72,48 +79,48 @@ export class TaskFlow {
   }
 
   /** Called after a task's status changed. Returns the task as it is afterwards (its channel or start error may be new). */
-  onMove(prev: Task, next: Task): Task {
+  async onMove(prev: Task, next: Task): Promise<Task> {
     const kind = startKindFor(prev.status, next.status);
     if (kind) return this.start(next, kind);
-    const conv = next.conversationId ? this.d.db.getConversation(next.conversationId) : null;
-    if (conv) this.post(conv.id, 'system', `${this.d.userName()} moved this to ${statusLabel(next.status)}.`);
+    const conv = next.conversationId ? await this.d.db.getConversation(next.conversationId) : null;
+    if (conv) await this.post(conv.id, 'system', `${this.d.userName()} moved this to ${statusLabel(next.status)}.`);
     return next;
   }
 
   /** Makes sure the task has a channel and a worktree, then hands the PM a brief. A failure is saved on the task. */
-  start(task: Task, kind: StartKind): Task {
+  async start(task: Task, kind: StartKind): Promise<Task> {
     let conv: ConversationWithMembers;
     try {
-      conv = this.ensureChannel(task);
-      this.d.workspaces.ensureCwd(conv);
+      conv = await this.ensureChannel(task);
+      await this.d.workspaces.ensureCwd(conv);
     } catch (e) {
-      const t = this.d.tasks.setMeta(task.id, { startError: e instanceof Error ? e.message : String(e) })!;
+      const t = (await this.d.tasks.setMeta(task.id, { startError: e instanceof Error ? e.message : String(e) }))!;
       this.changed(t);
       return t;
     }
-    let t = this.d.tasks.get(task.id)!;
-    if (t.startError) { t = this.d.tasks.setMeta(t.id, { startError: null })!; this.changed(t); }
-    this.post(conv.id, 'user', this.brief(t, conv, kind), 'task');
-    this.d.orchestrator.handleTaskBrief(this.d.db.getConversation(conv.id)!);
+    let t = (await this.d.tasks.get(task.id))!;
+    if (t.startError) { t = (await this.d.tasks.setMeta(t.id, { startError: null }))!; this.changed(t); }
+    await this.post(conv.id, 'user', await this.brief(t, conv, kind), 'task');
+    await this.d.orchestrator.handleTaskBrief((await this.d.db.getConversation(conv.id))!);
     return t;
   }
 
   /** The task's channel: the linked one when it still exists in the task's workspace, else a new #task-<slug> with the PM
    *  as orchestrator on the task's branch (or task/<slug>). Throws a readable reason. */
-  ensureChannel(task: Task): ConversationWithMembers {
+  async ensureChannel(task: Task): Promise<ConversationWithMembers> {
     const { db, tasks, bus } = this.d;
-    const linked = task.conversationId ? db.getConversation(task.conversationId) : null;
+    const linked = task.conversationId ? await db.getConversation(task.conversationId) : null;
     if (linked && linked.workspaceId === task.workspaceId) {
       if (!linked.orchestratorId && db.getAgent(PM_ID)) {
-        db.addMember(linked.id, PM_ID);
-        db.updateConversation(linked.id, { orchestratorId: PM_ID });
+        await db.addMember(linked.id, PM_ID);
+        await db.updateConversation(linked.id, { orchestratorId: PM_ID });
       }
-      return db.getConversation(linked.id)!;
+      return (await db.getConversation(linked.id))!;
     }
-    const ws = db.getWorkspace(task.workspaceId);
+    const ws = await db.getWorkspace(task.workspaceId);
     if (!ws) throw new Error('the task\'s workspace no longer exists');
     if (!db.getAgent(PM_ID)) throw new Error('the PM agent is missing; restart the app to recreate it');
-    const others = db.conversationsInWorkspace(ws.id);
+    const others = await db.conversationsInWorkspace(ws.id);
     const titles = new Set(others.map((c) => c.title));
     const branches = new Set(others.map((c) => c.branch).filter(Boolean));
     const slug = taskSlug(task);
@@ -121,24 +128,24 @@ export class TaskFlow {
     for (let n = 2; titles.has(`task-${name}`) || (!task.branch && branches.has(`task/${name}`)); n++) name = `${slug}-${n}`;
     const branch = task.branch ?? `task/${name}`;
     if (isGitRepo(ws.path) && isProtectedBranch(ws.path, branch)) throw new Error(`agents never work on ${branch}; set another branch on the task`);
-    const created = db.createConversation({ kind: 'group', title: `task-${name}`, workspaceId: ws.id, branch });
-    db.addMember(created.id, PM_ID);
-    db.updateConversation(created.id, { orchestratorId: PM_ID });
+    const created = await db.createConversation({ kind: 'group', title: `task-${name}`, workspaceId: ws.id, branch });
+    await db.addMember(created.id, PM_ID);
+    await db.updateConversation(created.id, { orchestratorId: PM_ID });
     // The Branch field shows the branch the channel got (task/<slug> when it was blank).
-    this.changed(tasks.update(task.id, { conversationId: created.id, branch }));
-    const conv = db.getConversation(created.id)!;
+    this.changed(await tasks.update(task.id, { conversationId: created.id, branch }));
+    const conv = (await db.getConversation(created.id))!;
     bus.emit({ type: 'conversation.created', conversation: conv });
     return conv;
   }
 
-  private post(conversationId: string, sender: 'user' | 'system', text: string, kind: 'task' | 'chat' = 'chat'): void {
-    const message = this.d.db.insertMessage({ conversationId, sender, kind, text });
+  private async post(conversationId: string, sender: 'user' | 'system', text: string, kind: 'task' | 'chat' = 'chat'): Promise<void> {
+    const message = await this.d.db.insertMessage({ conversationId, sender, kind, text });
     this.d.bus.emit({ type: 'message.created', message });
   }
 
   /** What the PM reads. The first line is what the channel shows on the task card. */
-  private brief(task: Task, conv: ConversationWithMembers, kind: StartKind): string {
-    const ws = this.d.db.getWorkspace(task.workspaceId);
+  private async brief(task: Task, conv: ConversationWithMembers, kind: StartKind): Promise<string> {
+    const ws = await this.d.db.getWorkspace(task.workspaceId);
     const git = ws && isGitRepo(ws.path);
     const base = git ? defaultBranch(ws.path) : null;
     const branch = this.d.workspaces.branchFor(conv);

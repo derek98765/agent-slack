@@ -7,27 +7,27 @@ export const PM_ID = 'pm';
 
 /** First boot: one general-purpose agent with its direct chat, so the app isn't empty. Only ever once: a folder that
  *  looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring the Assistant back. */
-export function ensureSeed(db: Db): void {
-  if (db.getSetting('seeded')) return;
-  db.setSetting('seeded', '1');
-  if (db.listAgents().some((a) => a.id !== PM_ID) || db.listConversations().length) return;
+export async function ensureSeed(db: Db): Promise<void> {
+  if (await db.getSetting('seeded')) return;
+  await db.setSetting('seeded', '1');
+  if (db.listAgents().some((a) => a.id !== PM_ID) || (await db.listConversations()).length) return;
   const agent = db.createAgent({
     name: 'Assistant',
     avatar: '✨',
     description: 'General-purpose coding assistant.',
     persona: 'A friendly, concise general-purpose coding assistant.',
   });
-  const conv = db.createConversation({ kind: 'direct', title: agent.name });
-  db.addMember(conv.id, agent.id);
+  const conv = await db.createConversation({ kind: 'direct', title: agent.name });
+  await db.addMember(conv.id, agent.id);
 }
 
 /** Recreates the PM whenever its AGENT.md is missing (fresh install, or someone removed the file), and makes sure it has
  *  a direct chat so its persona and model can be edited from Details like any other agent. */
-export function ensurePm(db: Db): Agent {
+export async function ensurePm(db: Db): Promise<Agent> {
   const agent = db.getAgent(PM_ID) ?? createPm(db);
-  if (!db.conversationsForAgent(PM_ID).some((c) => c.kind === 'direct')) {
-    const conv = db.createConversation({ kind: 'direct', title: agent.name });
-    db.addMember(conv.id, PM_ID);
+  if (!(await db.conversationsForAgent(PM_ID)).some((c) => c.kind === 'direct')) {
+    const conv = await db.createConversation({ kind: 'direct', title: agent.name });
+    await db.addMember(conv.id, PM_ID);
   }
   return agent;
 }

@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Agent } from 'shared';
-import { openDb } from '../src/db.ts';
+import { openTestDb } from '../src/db.ts';
 import { runTurn, type QueryFn } from '../src/runner.ts';
 import { cacheReadShare } from '../src/usage.ts';
 
@@ -30,20 +30,20 @@ describe('token usage', () => {
     expect(r.usage).toEqual({ inputTokens: 13, cacheReadTokens: 10250, cacheWriteTokens: 200, outputTokens: 130, contextTokens: 3 + 5250 + 90 });
   });
 
-  it('sums per conversation and per agent, and the cache-read share', () => {
-    const db = openDb(':memory:');
+  it('sums per conversation and per agent, and the cache-read share', async () => {
+    const db = (await openTestDb());
     const u = (n: number) => ({ inputTokens: n, cacheReadTokens: 3 * n, cacheWriteTokens: 0, outputTokens: 1, contextTokens: 100 * n });
-    db.usage.record({ conversationId: 'c', agentId: 'a', usage: u(10), costUsd: 0.5 });
-    db.usage.record({ conversationId: 'c', agentId: 'a', usage: u(20), costUsd: 0.25 });
-    db.usage.record({ conversationId: 'c', agentId: 'b', usage: u(1), costUsd: null });
-    db.usage.record({ conversationId: 'c', agentId: 'a', kind: 'summary', usage: u(5), costUsd: 0.01 });
-    const t = db.usage.conversationTotals('c');
+    (await db.usage.record({ conversationId: 'c', agentId: 'a', usage: u(10), costUsd: 0.5 }));
+    (await db.usage.record({ conversationId: 'c', agentId: 'a', usage: u(20), costUsd: 0.25 }));
+    (await db.usage.record({ conversationId: 'c', agentId: 'b', usage: u(1), costUsd: null }));
+    (await db.usage.record({ conversationId: 'c', agentId: 'a', kind: 'summary', usage: u(5), costUsd: 0.01 }));
+    const t = (await db.usage.conversationTotals('c'));
     expect(t).toMatchObject({ inputTokens: 36, cacheReadTokens: 108, outputTokens: 4, turns: 4 });
     expect(t.costUsd).toBeCloseTo(0.76);
-    const a = db.usage.conversationByAgent('c').find((x) => x.agentId === 'a')!;
+    const a = (await db.usage.conversationByAgent('c')).find((x) => x.agentId === 'a')!;
     expect(a.lastContextTokens).toBe(2000); // the summary row does not count as the agent's context
     expect(cacheReadShare(t)).toBeCloseTo(0.75);
-    expect(db.usage.agentTotals('b').turns).toBe(1);
+    expect((await db.usage.agentTotals('b')).turns).toBe(1);
   });
 });
 
@@ -51,14 +51,14 @@ import { existsSync, mkdtempSync as mkd, readFileSync, writeFileSync } from 'nod
 import { agentMemory, buildIndex, deleteTopic, INDEX_MAX_CHARS, listTopics, memoryStatus, readIndex, readTopic, splitNotes, upgradeMemory, writeTopic } from '../src/memoryIndex.ts';
 
 describe('memory index', () => {
-  it('splits notes at headings, drops a lone title, keeps text before the first heading', () => {
+  it('splits notes at headings, drops a lone title, keeps text before the first heading', async () => {
     const t = splitNotes('# Notes\n\nintro line\n\n## Deploy\n- Tuesdays\n\n## Deploy\n- twice\n\n## Empty\n\n### Code style\n- tabs');
     expect(t.map((x) => [x.title, x.file])).toEqual([['General', 'general.md'], ['Deploy', 'deploy.md'], ['Deploy', 'deploy-2.md'], ['Code style', 'code-style.md']]);
     expect(splitNotes('- a\n- b').map((x) => [x.title, x.file, x.body])).toEqual([['Notes', 'notes.md', '- a\n- b']]);
     expect(buildIndex(t.slice(1, 2), 'memory', 'Memory index')).toBe('# Memory index\n\n- [Deploy](memory/deploy.md) — Tuesdays\n');
   });
 
-  it('upgrades a big flat MEMORY.md once, keeps a backup, and leaves a small one alone', () => {
+  it('upgrades a big flat MEMORY.md once, keeps a backup, and leaves a small one alone', async () => {
     const small = agentMemory(mkd(join(tmpdir(), 'mem-')));
     writeFileSync(join(small.dir, 'MEMORY.md'), '- one note');
     expect(upgradeMemory(small)).toBe(false);
@@ -75,7 +75,7 @@ describe('memory index', () => {
     expect(upgradeMemory(big)).toBe(false); // once
   });
 
-  it('reports sizes and what is over the caps; topic names are checked', () => {
+  it('reports sizes and what is over the caps; topic names are checked', async () => {
     const p = agentMemory(mkd(join(tmpdir(), 'mem-')));
     writeTopic(p, 'a.md', 'x'.repeat(41_000));
     expect(() => writeTopic(p, '../evil.md', 'x')).toThrow();
@@ -98,13 +98,13 @@ import { mkdirSync } from 'node:fs';
 import { SUMMARY_THRESHOLD } from '../src/usage.ts';
 
 /** A DM and a channel with fake turns. `context` sets the context size the next replies report. */
-function flow() {
-  const db = openDb(':memory:');
+async function flow() {
+  const db = (await openTestDb());
   const bus = new EventBus();
   const dataDir = mkd(join(tmpdir(), 'data-'));
   mkdirSync(join(dataDir, 'workspace'));
-  const ws = db.createWorkspace({ name: 'Proj', path: join(dataDir, 'workspace') });
-  db.setSetting('selected_workspace_id', ws.id);
+  const ws = (await db.createWorkspace({ name: 'Proj', path: join(dataDir, 'workspace') }));
+  (await db.setSetting('selected_workspace_id', ws.id));
   const calls: RunTurnInput[] = [];
   const state = { context: 1000, n: 0, write: null as null | ((i: RunTurnInput) => void), toolUse: false };
   const run = async (i: RunTurnInput): Promise<RunTurnResult> => {
@@ -121,11 +121,11 @@ function flow() {
   const turns = new TurnCoordinator({ db, bus, run, dataDir, userName: () => 'Derek' });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const bot = db.createAgent({ name: 'Bot' });
-  const dm = db.createConversation({ kind: 'direct', title: 'Bot' });
-  db.addMember(dm.id, bot.id);
+  const dm = (await db.createConversation({ kind: 'direct', title: 'Bot' }));
+  (await db.addMember(dm.id, bot.id));
   const say = async (convId: string, text: string) => {
-    const message = db.insertMessage({ conversationId: convId, sender: 'user', text });
-    orchestrator.handleUserMessage(db.getConversation(convId)!, message);
+    const message = (await db.insertMessage({ conversationId: convId, sender: 'user', text }));
+    orchestrator.handleUserMessage((await db.getConversation(convId))!, message);
     await orchestrator.whenIdle(convId);
   };
   return { db, bus, dataDir, ws, calls, state, turns, orchestrator, bot, dm, say };
@@ -133,7 +133,7 @@ function flow() {
 
 describe('rolling summary', () => {
   it('summarizes when the context passes the threshold, posts a divider with its cost, and starts fresh from the summary', async () => {
-    const { db, calls, state, bot, dm, say } = flow();
+    const { db, calls, state, bot, dm, say } = (await flow());
     await say(dm.id, 'first');
     state.context = SUMMARY_THRESHOLD + 1;
     await say(dm.id, 'second');
@@ -142,13 +142,13 @@ describe('rolling summary', () => {
     expect(summaryCall.prompt).toMatch(/Write that summary now/);
     expect(summaryCall.sessionId).toBe('s-1');
     expect(await summaryCall.canUseTool!('Bash', {}, { signal: new AbortController().signal } as never)).toMatchObject({ behavior: 'deny' });
-    const msgs = db.listMessages(dm.id);
+    const msgs = (await db.listMessages(dm.id));
     const divider = msgs.at(-1)!;
     expect(divider).toMatchObject({ sender: 'system', kind: 'summary' });
     expect(divider.costUsd).toBeGreaterThan(0);
     expect(msgs.filter((m) => m.sender === 'agent').map((m) => m.text)).toEqual(['reply 1', 'reply 2']); // the summary is not a message
-    expect(db.summaries.get(dm.id)).toMatchObject({ text: '## Goal\n- ship the launch page', agentId: bot.id });
-    expect(db.usage.conversationByAgent(dm.id)[0].turns).toBe(3);
+    expect((await db.summaries.get(dm.id))).toMatchObject({ text: '## Goal\n- ship the launch page', agentId: bot.id });
+    expect((await db.usage.conversationByAgent(dm.id))[0].turns).toBe(3);
 
     // Still over the threshold, but this turn started a fresh session: no second summary right away.
     await say(dm.id, 'third');
@@ -158,18 +158,18 @@ describe('rolling summary', () => {
     expect(fresh.prompt).toContain('- ship the launch page');
     expect(fresh.prompt).toContain('[Derek]: second'); // the tail, word for word
     expect(fresh.prompt).toMatch(/\(Now:\)\nthird$/);
-    expect(db.usage.conversationTotals(dm.id).turns).toBe(4);
+    expect((await db.usage.conversationTotals(dm.id)).turns).toBe(4);
   });
 
   it('a channel member catching up in a fresh session gets the summary and only what came after', async () => {
-    const { db, ws, calls, bot, say } = flow();
+    const { db, ws, calls, bot, say } = (await flow());
     const helper = db.createAgent({ name: 'Helper' });
-    const ch = db.createConversation({ kind: 'group', title: 'launch', workspaceId: ws.id });
-    db.addMember(ch.id, bot.id);
+    const ch = (await db.createConversation({ kind: 'group', title: 'launch', workspaceId: ws.id }));
+    (await db.addMember(ch.id, bot.id));
     await say(ch.id, '@Bot old stuff');
-    const old = db.listMessages(ch.id).at(-1)!;
-    db.summaries.set(ch.id, 'SUMMARY TEXT', old.id, bot.id);
-    db.addMember(ch.id, helper.id);
+    const old = (await db.listMessages(ch.id)).at(-1)!;
+    (await db.summaries.set(ch.id, 'SUMMARY TEXT', old.id, bot.id));
+    (await db.addMember(ch.id, helper.id));
     await say(ch.id, '@Helper hi there');
     const p = calls.at(-1)!.prompt;
     expect(p).toContain('SUMMARY TEXT');
@@ -179,7 +179,7 @@ describe('rolling summary', () => {
   });
 
   it('summary routes: none yet, then editable', async () => {
-    const { db, dm } = flow();
+    const { db, dm } = (await flow());
     const { createApp } = await import('../src/app.ts');
     const { ProfileStore } = await import('../src/profile.ts');
     const { ApprovalBroker } = await import('../src/permissions.ts');
@@ -190,7 +190,7 @@ describe('rolling summary', () => {
     const call = (method: string, url: string, body?: unknown) => app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     expect(await (await call('GET', `/api/conversations/${dm.id}/summary`)).json()).toEqual({ summary: null });
     expect((await call('PUT', `/api/conversations/${dm.id}/summary`, { text: 'x' })).status).toBe(404);
-    db.summaries.set(dm.id, 'old', null, null);
+    (await db.summaries.set(dm.id, 'old', null, null));
     const put = await (await call('PUT', `/api/conversations/${dm.id}/summary`, { text: 'new text' })).json();
     expect(put.summary.text).toBe('new text');
     expect((await call('GET', `/api/conversations/${dm.id}/usage`)).status).toBe(200);
@@ -199,7 +199,7 @@ describe('rolling summary', () => {
 
 describe('team memory', () => {
   it('puts the team index first in a fresh session and names the folder in the instructions', async () => {
-    const { calls, dataDir, ws, dm, say } = flow();
+    const { calls, dataDir, ws, dm, say } = (await flow());
     const teamDir = join(dataDir, 'team', ws.id);
     mkdirSync(teamDir, { recursive: true });
     writeFileSync(join(teamDir, 'TEAM.md'), '- [Build](topics/build.md) — npm test');
@@ -213,28 +213,28 @@ describe('team memory', () => {
   });
 
   it('posts a note when a turn changes the team notes through its own tool calls', async () => {
-    const { db, calls, state, dataDir, ws, dm, say } = flow();
+    const { db, calls, state, dataDir, ws, dm, say } = (await flow());
     const teamDir = join(dataDir, 'team', ws.id);
     state.write = (i) => { if (i.team) writeFileSync(join(i.team.dir, 'topics', 'build.md'), '- npm test'); };
     await say(dm.id, 'remember how to build');
     // The fake run wrote the file but its reply named no tool call on the team folder: no note.
-    expect(db.listMessages(dm.id).some((m) => /team memory/.test(m.text))).toBe(false);
+    expect((await db.listMessages(dm.id)).some((m) => /team memory/.test(m.text))).toBe(false);
     expect(calls.length).toBe(1);
     expect(readFileSync(join(teamDir, 'topics', 'build.md'), 'utf8')).toBe('- npm test');
     state.toolUse = true;
     state.write = (i) => { if (i.team) writeFileSync(join(i.team.dir, 'topics', 'build.md'), '- npm test\n- npm run build'); };
     await say(dm.id, 'and the build');
-    expect(db.listMessages(dm.id).at(-1)).toMatchObject({ sender: 'system', text: 'Bot updated team memory: topics/build.md.' });
+    expect((await db.listMessages(dm.id)).at(-1)).toMatchObject({ sender: 'system', text: 'Bot updated team memory: topics/build.md.' });
   });
 });
 
 describe('tidy memory', () => {
   it('runs a tidy turn in the DM, recorded as tidy usage', async () => {
-    const { db, calls, orchestrator, bot, dm } = flow();
-    orchestrator.tidyMemory(bot.id);
+    const { db, calls, orchestrator, bot, dm } = (await flow());
+    (await orchestrator.tidyMemory(bot.id));
     await orchestrator.whenIdle(dm.id);
     expect(calls[0].prompt).toMatch(/please tidy your memory now/);
-    expect(db.listMessages(dm.id).map((m) => m.sender)).toEqual(['system', 'agent']);
-    expect((db.sql.prepare("SELECT kind FROM turn_usage").get() as { kind: string }).kind).toBe('tidy');
+    expect((await db.listMessages(dm.id)).map((m) => m.sender)).toEqual(['system', 'agent']);
+    expect((await db.sql.one<{ kind: string }>('SELECT kind FROM turn_usage'))!.kind).toBe('tidy');
   });
 });

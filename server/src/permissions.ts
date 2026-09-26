@@ -109,41 +109,44 @@ export class ApprovalBroker {
 
   constructor(private readonly deps: { db: Db; bus: EventBus }) {}
 
-  request(a: { conversationId: string; agentId: string; toolName: string; input: Record<string, unknown>; signal?: AbortSignal }): Promise<Resolved> {
-    const approval = this.deps.db.insertApproval(a);
+  async request(a: { conversationId: string; agentId: string; toolName: string; input: Record<string, unknown>; signal?: AbortSignal }): Promise<Resolved> {
+    const approval = await this.deps.db.insertApproval(a);
     this.deps.bus.emit({ type: 'approval.requested', approval });
     return new Promise((resolve) => {
       this.waiting.set(approval.id, resolve);
-      a.signal?.addEventListener('abort', () => this.settle(approval.id, 'denied'), { once: true });
+      const deny = () => { this.settle(approval.id, 'denied').catch((err) => console.error('approval:', err)); };
+      // The turn may have been stopped while the request was being saved.
+      if (a.signal?.aborted) deny();
+      else a.signal?.addEventListener('abort', deny, { once: true });
     });
   }
 
   /** Answers a pending approval. Returns null for an unknown id; throws ApprovalResolvedError if it was already answered. */
-  resolve(id: string, decision: 'allow' | 'always' | 'deny'): Approval | null {
-    const cur = this.deps.db.getApproval(id);
+  async resolve(id: string, decision: 'allow' | 'always' | 'deny'): Promise<Approval | null> {
+    const cur = await this.deps.db.getApproval(id);
     if (!cur) return null;
     if (cur.status !== 'pending') throw new ApprovalResolvedError(id);
     return this.settle(id, decision === 'allow' ? 'allowed' : decision === 'always' ? 'always' : 'denied');
   }
 
   /** Denies the conversation's pending approvals, or only one agent's. */
-  denyAll(conversationId: string, agentId?: string): void {
-    for (const a of this.deps.db.listApprovals('pending', conversationId)) {
-      if (!agentId || a.agentId === agentId) this.settle(a.id, 'denied');
+  async denyAll(conversationId: string, agentId?: string): Promise<void> {
+    for (const a of await this.deps.db.listApprovals('pending', conversationId)) {
+      if (!agentId || a.agentId === agentId) await this.settle(a.id, 'denied');
     }
   }
 
-  pending(conversationId: string): Approval[] {
+  pending(conversationId: string): Promise<Approval[]> {
     return this.deps.db.listApprovals('pending', conversationId);
   }
 
   /** On boot: a pending row belongs to a turn that died with the previous process. */
-  denyStale(): void {
-    for (const a of this.deps.db.listApprovals('pending')) this.deps.db.resolveApproval(a.id, 'denied');
+  async denyStale(): Promise<void> {
+    for (const a of await this.deps.db.listApprovals('pending')) await this.deps.db.resolveApproval(a.id, 'denied');
   }
 
-  private settle(id: string, status: Resolved): Approval | null {
-    const approval = this.deps.db.resolveApproval(id, status);
+  private async settle(id: string, status: Resolved): Promise<Approval | null> {
+    const approval = await this.deps.db.resolveApproval(id, status);
     if (!approval) return null;
     this.deps.bus.emit({ type: 'approval.resolved', approval });
     const wake = this.waiting.get(id);

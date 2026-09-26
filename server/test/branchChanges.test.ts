@@ -22,7 +22,7 @@ function repoWithBranch() {
 }
 
 describe('branchChanges', () => {
-  it('lists commits, files, the patch and uncommitted edits', () => {
+  it('lists commits, files, the patch and uncommitted edits', async () => {
     const { repo, base, wt } = repoWithBranch();
     writeFileSync(join(wt, 'b.txt'), 'draft');
     const c = branchChanges({ repo, worktree: wt, base, branch: 'task/x' });
@@ -36,7 +36,7 @@ describe('branchChanges', () => {
 });
 
 describe('mergeBranch', () => {
-  it('merges with a merge commit', () => {
+  it('merges with a merge commit', async () => {
     const { repo, base, wt } = repoWithBranch();
     mergeBranch({ repo, worktree: wt, base, branch: 'task/x', message: 'Merge task/x: X' });
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('one\ntwo\n');
@@ -45,7 +45,7 @@ describe('mergeBranch', () => {
     expect(branchChanges({ repo, worktree: wt, base, branch: 'task/x' }).merged).toBe(true);
   });
 
-  it('refuses on the wrong branch, with a dirty checkout, or with uncommitted worktree edits', () => {
+  it('refuses on the wrong branch, with a dirty checkout, or with uncommitted worktree edits', async () => {
     const { repo, base, wt } = repoWithBranch();
     const m = () => mergeBranch({ repo, worktree: wt, base, branch: 'task/x', message: 'm' });
     writeFileSync(join(wt, 'a.txt'), 'changed');
@@ -66,7 +66,7 @@ describe('mergeBranch', () => {
     expect(existsSync(join(repo, 'a.txt'))).toBe(true);
   });
 
-  it('aborts a conflict cleanly and names the files', () => {
+  it('aborts a conflict cleanly and names the files', async () => {
     const { repo, base, wt } = repoWithBranch();
     writeFileSync(join(repo, 'a.txt'), 'different\n'); git(repo, 'add', '.'); git(repo, 'commit', '-q', '-m', 'base edit');
     const before = git(repo, 'rev-parse', 'HEAD');
@@ -80,7 +80,7 @@ describe('mergeBranch', () => {
 });
 
 describe('canOpenPr', () => {
-  it('needs a GitHub origin and a signed-in gh', () => {
+  it('needs a GitHub origin and a signed-in gh', async () => {
     const repo = tempRepo();
     expect(canOpenPr(repo, () => true)).toBe(false);
     git(repo, 'remote', 'add', 'origin', 'git@github.com:me/x.git');

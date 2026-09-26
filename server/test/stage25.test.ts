@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { attachmentLine, type Agent, type EnginesInfo, type MindDetails } from 'shared';
 import { parseAgentFile, serializeAgent } from '../src/agents.ts';
 import { createApp } from '../src/app.ts';
-import { openDb } from '../src/db.ts';
+import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { mindsHtmlToMarkdown, type MindsCli, type MindsOutput } from '../src/minds.ts';
 import { forgetMindsCache, lateMindReplies, MAX_ATTACHMENT_BYTES, newMindsAlias, parseMindsSession, runMindsTurn } from '../src/mindsRunner.ts';
@@ -54,10 +54,10 @@ function input(extra: Partial<RunTurnInput> = {}): RunTurnInput & { events: Runn
   };
 }
 
-beforeEach(() => forgetMindsCache());
+beforeEach(async () => forgetMindsCache());
 
 describe('stage 25: Minds agents', () => {
-  it('keeps engine and mindId in AGENT.md, writing mindId only for Minds agents', () => {
+  it('keeps engine and mindId in AGENT.md, writing mindId only for Minds agents', async () => {
     const text = serializeAgent(agent);
     expect(text).toContain('mindId: m-1');
     expect(parseAgentFile('a1', text)).toMatchObject({ engine: 'minds', mindId: 'm-1' });
@@ -65,7 +65,7 @@ describe('stage 25: Minds agents', () => {
     expect(parseAgentFile('x', '---\nname: X\n---\n').mindId).toBeNull();
   });
 
-  it('shapes aliases to the API rules and stores the last-seen message with the session', () => {
+  it('shapes aliases to the API rules and stores the last-seen message with the session', async () => {
     const alias = newMindsAlias('Café Bot!!', '8F3A-11c2-xx', 'abc123');
     expect(alias).toMatch(/^[a-z0-9_-]{1,64}$/);
     expect(alias).toBe('as-caf-bot-8f3a11c2-abc123');
@@ -186,7 +186,7 @@ describe('stage 25: Minds agents', () => {
     expect(await lateMindReplies('codex:t', dir, cli)).toBeNull();
   });
 
-  it('tells the PM a Mind is a talking member, not a coder', () => {
+  it('tells the PM a Mind is a talking member, not a coder', async () => {
     expect(describeMember(agent)).toMatch(/^Strategy and research \[A Mind on HelloMinds: .*don't give it coding tasks/);
     expect(describeMember({ ...agent, engine: 'claude' })).toBe('Strategy and research');
   });
@@ -198,13 +198,13 @@ describe('stage 25: Minds agents in the app', () => {
     minds: { available, version: '0.1.4', minds: available ? [MIND, { ...MIND, mindId: 'm-2', name: 'other' }] : [], reason: available ? null : 'no key' },
   });
 
-  function setup(run: RunFn, opts: { minds?: boolean; late?: typeof lateMindReplies } = {}) {
-    const db = openDb(':memory:');
+  async function setup(run: RunFn, opts: { minds?: boolean; late?: typeof lateMindReplies } = {}) {
+    const db = (await openTestDb());
     const bus = new EventBus();
-    ensurePm(db);
+    (await ensurePm(db));
     const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
     mkdirSync(join(dataDir, 'workspace'));
-    const ws = db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') });
+    const ws = (await db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') }));
     const approvals = new ApprovalBroker({ db, bus });
     const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals, lateMinds: opts.late, mindsRecheckMs: [] });
     const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
@@ -221,24 +221,24 @@ describe('stage 25: Minds agents in the app', () => {
   const reply = (sessionId: string): RunTurnResult => ({ text: 'hello from the Mind', blocks: [{ type: 'text', text: 'hello from the Mind' }], sessionId, costUsd: null, error: null });
 
   it('creates a Minds agent only with a Mind from the account, and resets sessions when the Mind changes', async () => {
-    const { db, call, turns } = setup(async () => reply('minds:x|'));
+    const { db, call, turns } = (await setup(async () => reply('minds:x|')));
     expect((await call('POST', '/api/agents', { name: 'Sage', engine: 'minds' })).status).toBe(400);
     expect((await call('POST', '/api/agents', { name: 'Sage', engine: 'minds', mindId: 'nope' })).status).toBe(400);
     const res = await call('POST', '/api/agents', { name: 'Sage', engine: 'minds', mindId: 'm-1' });
     expect(res.status).toBe(201);
     const { agent: made, conversation } = (await res.json()) as { agent: Agent; conversation: { id: string } };
     expect(made).toMatchObject({ engine: 'minds', mindId: 'm-1' });
-    const scope = turns.workspaces.scopeFor(db.getConversation(conversation.id)!);
-    db.upsertSession({ conversationId: conversation.id, agentId: made.id, workspaceId: scope, claudeSessionId: 'minds:as-a|1', costUsd: 0 });
+    const scope = (await turns.workspaces.scopeFor((await db.getConversation(conversation.id))!));
+    (await db.upsertSession({ conversationId: conversation.id, agentId: made.id, workspaceId: scope, claudeSessionId: 'minds:as-a|1', costUsd: 0 }));
     expect((await call('PUT', `/api/agents/${made.id}`, { mindId: 'm-2' })).status).toBe(200);
-    expect(db.getSession(conversation.id, made.id, scope)?.claudeSessionId ?? null).toBeNull();
+    expect((await db.getSession(conversation.id, made.id, scope))?.claudeSessionId ?? null).toBeNull();
     expect((await (await call('GET', `/api/agents/${made.id}/mind`)).json())).toMatchObject({ cognition: 4.2, skills: ['Research'] });
   });
 
   it('refuses Minds when it is not available, and keeps the PM on Claude', async () => {
-    const off = setup(async () => reply('minds:x|'), { minds: false });
+    const off = (await setup(async () => reply('minds:x|'), { minds: false }));
     expect((await off.call('POST', '/api/agents', { name: 'Sage', engine: 'minds', mindId: 'm-1' })).status).toBe(400);
-    const { call } = setup(async () => reply('minds:x|'));
+    const { call } = (await setup(async () => reply('minds:x|')));
     const res = await call('PUT', `/api/agents/${PM_ID}`, { engine: 'minds', mindId: 'm-1' });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toMatch(/orchestrators run on Claude/);
@@ -247,7 +247,7 @@ describe('stage 25: Minds agents in the app', () => {
   it('a DM turn runs without a worktree or approvals, stores no cost, and posts late replies first', async () => {
     const seen: RunTurnInput[] = [];
     const late: typeof lateMindReplies = async (id) => (id === 'minds:as-a|0001' ? { texts: ['a late answer'], sessionId: 'minds:as-a|0002' } : null);
-    const { db, call, dataDir, turns } = setup(async (i) => { seen.push(i); return reply('minds:as-a|0003'); }, { late });
+    const { db, call, dataDir, turns } = (await setup(async (i) => { seen.push(i); return reply('minds:as-a|0003'); }, { late }));
     const res = await call('POST', '/api/agents', { name: 'Sage', engine: 'minds', mindId: 'm-1' });
     const { agent: made, conversation } = (await res.json()) as { agent: Agent; conversation: { id: string } };
     await call('POST', `/api/conversations/${conversation.id}/messages`, { text: 'first' });
@@ -259,13 +259,13 @@ describe('stage 25: Minds agents in the app', () => {
     expect(existsSync(join(dataDir, 'worktrees'))).toBe(false);
 
     // The Mind answered something after the app last looked: that goes in before the next reply.
-    expect(db.listMessages(conversation.id).find((m) => m.sender === 'agent')?.costUsd).toBeNull();
-    const scope = turns.workspaces.scopeFor(db.getConversation(conversation.id)!);
-    db.upsertSession({ conversationId: conversation.id, agentId: made.id, workspaceId: scope, claudeSessionId: 'minds:as-a|0001', costUsd: 0 });
+    expect((await db.listMessages(conversation.id)).find((m) => m.sender === 'agent')?.costUsd).toBeNull();
+    const scope = (await turns.workspaces.scopeFor((await db.getConversation(conversation.id))!));
+    (await db.upsertSession({ conversationId: conversation.id, agentId: made.id, workspaceId: scope, claudeSessionId: 'minds:as-a|0001', costUsd: 0 }));
     await call('POST', `/api/conversations/${conversation.id}/messages`, { text: 'second' });
     await flush();
     expect(seen[1].sessionId).toBe('minds:as-a|0002');
-    const agentTexts = db.listMessages(conversation.id).filter((m) => m.sender === 'agent').map((m) => m.text);
+    const agentTexts = (await db.listMessages(conversation.id)).filter((m) => m.sender === 'agent').map((m) => m.text);
     expect(agentTexts).toEqual(['hello from the Mind', 'a late answer', 'hello from the Mind']);
   });
 });

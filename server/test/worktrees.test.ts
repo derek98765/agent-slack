@@ -9,7 +9,7 @@ import { tempRepo } from './helpers.ts';
 const currentBranch = (dir: string) => execFileSync('git', ['-C', dir, 'branch', '--show-current'], { encoding: 'utf8' }).trim();
 
 describe('worktrees', () => {
-  it('adds a worktree on a new branch, refuses a branch checked out elsewhere, removes it, reuses the branch', () => {
+  it('adds a worktree on a new branch, refuses a branch checked out elsewhere, removes it, reuses the branch', async () => {
     const repo = tempRepo();
     const base = mkdtempSync(join(tmpdir(), 'wt-'));
     const dir = join(base, 'nested', 'a');
@@ -23,7 +23,7 @@ describe('worktrees', () => {
     expect(currentBranch(join(base, 'c'))).toBe('agent/x');
   });
 
-  it('isGitRepo is true for a repo root, false for a subfolder of one, plain or missing dirs', () => {
+  it('isGitRepo is true for a repo root, false for a subfolder of one, plain or missing dirs', async () => {
     const repo = tempRepo();
     expect(isGitRepo(repo)).toBe(true);
     mkdirSync(join(repo, 'sub'));
