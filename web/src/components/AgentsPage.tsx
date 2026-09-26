@@ -53,7 +53,7 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
         <div className="agents-sec-head">
           <h2 id="your-agents">Your agents</h2>
           <button className="btn small ml-auto" onClick={() => openPanel({ kind: 'new', tab: 'import' })}>
-            <span className="inline-flex items-center gap-1.5"><Icon name="download" size={14} />Import from ~/.claude</span>
+            <span className="inline-flex items-center gap-1.5"><Icon name="download" size={14} />Import</span>
           </button>
           <button className="btn small" onClick={() => set({ showAll: true })}>Show all ({agents.length})</button>
         </div>

@@ -1,11 +1,17 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import YAML from 'yaml';
-import type { Agent } from 'shared';
+import { parse as parseToml } from 'smol-toml';
+import { CODEX_SANDBOXES, type Agent, type CodexSandbox } from 'shared';
 import { DEFAULT_ASK_PATTERNS, slugify, splitFrontmatter, type NewAgent } from './agents.ts';
 import type { Db } from './db.ts';
 
-/** A Claude Code subagent file (~/.claude/agents/*.md) as the import dialog shows it. */
+/** Where imported agent files come from: Claude Code subagents (~/.claude/agents/*.md) or Codex custom agents
+ *  (~/.codex/agents/*.toml). */
+export type ImportSource = 'claude' | 'codex';
+const EXT: Record<ImportSource, string> = { claude: '.md', codex: '.toml' };
+
+/** An agent file as the import tab shows it. */
 export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
 
 export type SubagentMapping = NewAgent & {
@@ -36,27 +42,51 @@ export function mapSubagent(text: string, fallbackName: string): SubagentMapping
   return { name, description, persona: body.trim() || description, model, disallowedTools: strList(front.disallowedTools), askPatterns: DEFAULT_ASK_PATTERNS };
 }
 
+/** Maps a Codex custom agent file: `name`, `description`, `developer_instructions` (the persona), and optionally
+ *  `model` and `sandbox_mode`. Other config.toml keys (MCP servers, skills, reasoning effort) are dropped. A file that
+ *  isn't valid TOML is refused. */
+export function mapCodexAgent(text: string, fallbackName: string): SubagentMapping {
+  let t: Record<string, unknown>;
+  try { t = parseToml(text) as Record<string, unknown>; } catch (e) { throw new ImportError(`not a valid Codex agent file: ${e instanceof Error ? e.message : String(e)}`); }
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const name = str(t.name) || fallbackName;
+  const description = str(t.description);
+  const sandbox = CODEX_SANDBOXES.find((x) => x.id === t.sandbox_mode)?.id as CodexSandbox | undefined;
+  return {
+    name, description, persona: str(t.developer_instructions) || description, model: str(t.model) || null,
+    engine: 'codex', sandbox: sandbox ?? 'workspace-write', disallowedTools: [], askPatterns: [],
+  };
+}
+
+const mapFile = (source: ImportSource, text: string, fallbackName: string) =>
+  (source === 'codex' ? mapCodexAgent(text, fallbackName) : mapSubagent(text, fallbackName));
+
 /** Same agent for @mentions: equal names ignoring case, or equal slugs ("Code Reviewer" and "code-reviewer"). */
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || slugify(a) === slugify(b);
 
-export function listCandidates(dir: string, existing: Agent[]): ImportCandidate[] {
+/** The agent files in `dir`. A file that can't be read is left out. */
+export function listCandidates(dir: string, existing: Agent[], source: ImportSource = 'claude'): ImportCandidate[] {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((f) => f.endsWith('.md')).sort().map((file) => {
-    const m = mapSubagent(readFileSync(join(dir, file), 'utf8'), basename(file, '.md'));
-    return { file, name: m.name, description: m.description, model: m.model, imported: existing.some((a) => sameName(a.name, m.name)) };
+  const ext = EXT[source];
+  return readdirSync(dir).filter((f) => f.endsWith(ext)).sort().flatMap((file) => {
+    try {
+      const m = mapFile(source, readFileSync(join(dir, file), 'utf8'), basename(file, ext));
+      return [{ file, name: m.name, description: m.description, model: m.model, imported: existing.some((a) => sameName(a.name, m.name)) }];
+    } catch { return []; }
   });
 }
 
 /** Creates an agent (plus its direct chat) per file. Names that already exist are skipped. Paths outside `dir` are refused. */
-export async function importAgents(db: Db, dir: string, files: string[]): Promise<{ created: Agent[]; skipped: string[] }> {
+export async function importAgents(db: Db, dir: string, files: string[], source: ImportSource = 'claude'): Promise<{ created: Agent[]; skipped: string[] }> {
+  const ext = EXT[source];
   const root = resolve(dir);
   const created: Agent[] = [];
   const skipped: string[] = [];
   for (const file of files) {
     const p = resolve(root, file);
-    if (!p.startsWith(root + sep) || !p.endsWith('.md')) throw new ImportError(`not an agent file in the import folder: ${file}`);
+    if (!p.startsWith(root + sep) || !p.endsWith(ext)) throw new ImportError(`not an agent file in the import folder: ${file}`);
     if (!existsSync(p)) { skipped.push(file); continue; }
-    const fields = mapSubagent(readFileSync(p, 'utf8'), basename(file, '.md'));
+    const fields = mapFile(source, readFileSync(p, 'utf8'), basename(file, ext));
     if (db.listAgents().some((a) => sameName(a.name, fields.name))) { skipped.push(file); continue; }
     const agent = db.createAgent(fields);
     const conv = await db.createConversation({ kind: 'direct', title: agent.name });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { nextFreeName, type Agent, type AgentTemplate, type EnginesInfo } from 'shared';
-import { api, type ImportCandidate } from '../api.ts';
+import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel, useAgentsPage } from '../agentsPage.ts';
 import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
@@ -9,11 +9,11 @@ import Icon from './Icon.tsx';
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
   { id: 'custom', label: 'Custom', icon: 'edit', title: 'New agent' },
   { id: 'templates', label: 'Templates', icon: 'grid', title: 'Start from a template' },
-  { id: 'import', label: 'Import from ~/.claude', icon: 'download', title: 'Import from ~/.claude/agents' },
+  { id: 'import', label: 'Import', icon: 'download', title: 'Import agents' },
 ];
 
-/** The create agent modal: side tabs for an empty form (Custom), the built-in templates, and importing Claude Code
- *  subagents. Picking a template fills the Custom form. */
+/** The create agent modal: side tabs for an empty form (Custom), the built-in templates, and importing agents from
+ *  Claude Code, Codex or Minds. Picking a template fills the Custom form. */
 export default function NewAgentModal() {
   const panel = useStore((s) => s.panel);
   const closePanel = useStore((s) => s.closePanel);
@@ -81,14 +81,14 @@ export default function NewAgentModal() {
             </div>
           )}
           {tab === 'templates' && <TemplatesTab templates={templates} error={error} noCodex={engines?.codex.available === false} onPick={pick} />}
-          {tab === 'import' && <ImportTab />}
+          {tab === 'import' && <ImportTab engines={engines} />}
         </section>
       </div>
     </div>
   );
 }
 
-/** The built-in templates as a compact list with a search box. */
+/** The built-in templates as a grid of cards, with a search box. */
 function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentTemplate[] | null; error: string | null; noCodex: boolean; onPick: (t: AgentTemplate) => void }) {
   const [query, setQuery] = useState('');
   const { closePanel, setView } = useStore();
@@ -106,73 +106,110 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
         {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
         {!templates && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading templates…</div>}
         {templates && !shown.length && <div className="text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>No template matches “{query}”.</div>}
-        <ul className="tpl-list">
+        <div className="tpl-grid-sm">
           {shown.map((t) => (
-            <li key={t.id}>
-              <button className="tpl-row" onClick={() => onPick(t)}>
+            <button key={t.id} className="tpl-small" onClick={() => onPick(t)}>
+              <span className="flex items-center gap-2.5 min-w-0">
                 <span className="tpl-face small">{t.avatar}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="tpl-name">{t.name}</span>
-                  <span className="tpl-desc one-line">{blurb(t.description)}</span>
-                </span>
+                <span className="tpl-name truncate">{t.name}</span>
+              </span>
+              <span className="tpl-desc">{blurb(t.description)}</span>
+              <span className="flex gap-1.5 mt-auto pt-1">
                 <span className="tpl-model">{modelLabel(t, noCodex)}</span>
-              </button>
-            </li>
+                {t.disallowedTools.includes('Edit') && <span className="tpl-model">read-only</span>}
+              </span>
+            </button>
           ))}
-        </ul>
-        <button className="link-btn mt-3 text-[14px]" onClick={toTeams}>Teams are on the Agents page →</button>
+        </div>
+        <button className="link-btn mt-4 text-[14px]" onClick={toTeams}>Teams are on the Agents page →</button>
       </div>
     </>
   );
 }
 
-/** Picks Claude Code subagent files from ~/.claude/agents and turns them into agents. */
-function ImportTab() {
-  const { closePanel, refresh, select } = useStore();
-  const [candidates, setCandidates] = useState<ImportCandidate[] | null>(null);
+type Source = ImportSource | 'minds';
+const SOURCES: { id: Source; name: string; hint: string }[] = [
+  { id: 'claude', name: 'Claude Code', hint: 'Your subagents' },
+  { id: 'codex', name: 'Codex', hint: 'Your custom agents' },
+  { id: 'minds', name: 'Minds', hint: 'Your Minds on HelloMinds' },
+];
+
+/** One row in the import list, whatever the source. */
+interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean }
+
+/** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents) or HelloMinds. Minds can only be added
+ *  this way. */
+function ImportTab({ engines }: { engines: EnginesInfo | null }) {
+  const { closePanel, refresh, openConversation } = useStore();
+  const [source, setSource] = useState<Source>('claude');
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.importCandidates().then(setCandidates).catch((e) => { setCandidates([]); setError(e instanceof Error ? e.message : String(e)); });
-  }, []);
+    setItems(null); setPicked(new Set()); setError(null); setUnavailable(null);
+    const fail = (e: unknown) => { setItems([]); setError(e instanceof Error ? e.message : String(e)); };
+    if (source === 'minds') {
+      api.importableMinds().then((r) => {
+        if (!r.available) setUnavailable(`Minds is not available here: ${r.reason ?? 'the minds CLI was not found'}.`);
+        setItems(r.minds.map((m) => ({ key: m.mindId, name: m.name, description: m.isEnabled ? '' : 'Turned off on HelloMinds', meta: m.model, imported: m.imported })));
+      }).catch(fail);
+    } else {
+      api.importCandidates(source).then((list) => setItems(list.map((c) => ({ key: c.file, name: c.name, description: c.description || c.file, meta: c.model, imported: c.imported })))).catch(fail);
+    }
+  }, [source]);
+  const codexMissing = source === 'codex' && engines?.codex.available === false;
+  const blocked = unavailable ?? (codexMissing ? `Codex is not available here: ${engines?.codex.reason ?? 'not installed'}.` : null);
 
-  const toggle = (file: string) => setPicked((s) => { const n = new Set(s); if (n.has(file)) n.delete(file); else n.add(file); return n; });
+  const toggle = (key: string) => setPicked((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const submit = async () => {
     setError(null); setBusy(true);
     try {
-      const { created, skipped } = await api.importAgents([...picked]);
+      const { created, skipped } = source === 'minds' ? await api.importMinds([...picked]) : await api.importAgents([...picked], source);
       await refresh();
       if (skipped.length && !created.length) { setError(`Nothing imported; skipped: ${skipped.join(', ')}`); return; }
-      if (created[0]) {
-        const conv = useStore.getState().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === created[0].id);
-        if (conv) await useStore.getState().openConversation(conv.id).catch(() => select(conv.id));
-      }
+      const conv = created[0] && useStore.getState().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === created[0].id);
       closePanel();
+      if (conv) await openConversation(conv.id).catch(() => {});
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
 
-  const available = candidates?.filter((c) => !c.imported) ?? [];
+  const empty = source === 'claude' ? 'No agent files in ~/.claude/agents.'
+    : source === 'codex' ? 'No agent files in ~/.codex/agents.'
+    : 'No Minds on your HelloMinds account.';
+  const note = source === 'claude' ? 'Each subagent keeps its name, model and system prompt. Tool allowlists and skills are not carried over.'
+    : source === 'codex' ? 'Each agent keeps its name, model, sandbox and instructions, and runs on Codex. MCP servers and skills come from your Codex setup.'
+    : 'Each Mind joins as an agent that keeps its own personality and model. It can chat, but can\'t see or change this project\'s files.';
 
   return (
     <>
-      <p className="px-6 pb-3 text-[14px] shrink-0" style={{ color: 'var(--ink-muted)' }}>
-        Each subagent file becomes an agent with its name, model, and system prompt as the persona. Tool allowlists and skills are not carried over.
-      </p>
-      <div className="modal-body px-6 pb-3 space-y-2">
-        {candidates === null && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Looking for agent files…</div>}
-        {candidates?.length === 0 && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>No agent files found in ~/.claude/agents.</div>}
-        {candidates?.map((c) => (
-          <label key={c.file} className={`flex items-start gap-2 p-2 rounded ${c.imported ? 'opacity-50' : 'hover:bg-[var(--hover-row)] cursor-pointer'}`}>
-            <input type="checkbox" className="mt-1" checked={c.imported || picked.has(c.file)} disabled={c.imported || busy} onChange={() => toggle(c.file)} aria-label={`Import ${c.name}`} />
+      <div className="px-6 pb-3 shrink-0 space-y-3">
+        <div className="import-sources" role="radiogroup" aria-label="Import from">
+          {SOURCES.map((x) => (
+            <button key={x.id} role="radio" aria-checked={source === x.id} className="import-source" onClick={() => setSource(x.id)}>
+              <span className="import-source-name">{x.name}</span>
+              <span className="import-source-hint">{x.hint}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{note}</p>
+      </div>
+      <div className="modal-body px-6 pb-3 space-y-1">
+        {blocked && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{blocked}</div>}
+        {items === null && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Looking…</div>}
+        {items?.length === 0 && !blocked && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{empty}</div>}
+        {items?.map((c) => (
+          <label key={c.key} className={`flex items-start gap-2 p-2 rounded ${c.imported || blocked ? 'opacity-50' : 'hover:bg-[var(--hover-row)] cursor-pointer'}`}>
+            <input type="checkbox" className="mt-1" checked={c.imported || picked.has(c.key)} disabled={c.imported || busy || !!blocked} onChange={() => toggle(c.key)} aria-label={`Import ${c.name}`} />
             <span className="min-w-0">
               <span className="font-black text-[15px]">{c.name}</span>
-              {c.model && <span className="ml-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>{c.model}</span>}
-              {c.imported && <span className="ml-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>already imported</span>}
-              <span className="line-clamp-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>{c.description || c.file}</span>
+              {c.meta && <span className="ml-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>{c.meta}</span>}
+              {c.imported && <span className="ml-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>already added</span>}
+              {c.description && <span className="line-clamp-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>{c.description}</span>}
             </span>
           </label>
         ))}
@@ -181,8 +218,8 @@ function ImportTab() {
         {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
         <div className="flex gap-2 justify-end">
           <button onClick={closePanel} className="btn">Cancel</button>
-          <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || available.length === 0}>
-            Import {picked.size > 0 ? `${picked.size} agent${picked.size === 1 ? '' : 's'}` : ''}
+          <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || !!blocked}>
+            Import {picked.size > 0 ? `${picked.size} ${source === 'minds' ? 'Mind' : 'agent'}${picked.size === 1 ? '' : 's'}` : ''}
           </button>
         </div>
       </div>

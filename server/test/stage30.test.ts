@@ -12,7 +12,7 @@ import { createApp } from '../src/app.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { ensurePm } from '../src/seed.ts';
 
-async function setup() {
+async function setup(opts: { codex?: boolean; codexDir?: string } = {}) {
   const db = await openTestDb();
   const bus = new EventBus();
   await ensurePm(db);
@@ -21,8 +21,16 @@ async function setup() {
   const run = async () => ({ text: 'hi', blocks: [], sessionId: 's', costUsd: 0, error: null });
   const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
-  const engines = () => ({ codex: { available: true, version: null, authMode: null, models: [], reason: null } });
-  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: join(dataDir, 'none'), profile: new ProfileStore(db, dataDir, () => 'derek'), engines });
+  const codex = opts.codex ?? true;
+  const engines = () => ({
+    codex: { available: codex, version: null, authMode: null, models: [], reason: codex ? null : 'not installed' },
+    minds: { available: true, version: '1', reason: null, minds: [
+      { mindId: 'm1', name: 'Luna', model: 'gpt', isEnabled: true },
+      { mindId: 'm2', name: 'Scout', model: null, isEnabled: false },
+    ] },
+  });
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: join(dataDir, 'none'), codexImportDir: opts.codexDir ?? join(dataDir, 'none'),
+    profile: new ProfileStore(db, dataDir, () => 'derek'), engines });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { db, dataDir, call };
@@ -71,5 +79,51 @@ describe('stage 30: templates and teams', () => {
     await db.insertMessage({ conversationId: ch.id, sender: 'user', text: "later, but from the user" });
     const out = (await (await call('GET', '/api/agents-last-used')).json()) as Record<string, string>;
     expect(out).toEqual({ [a.id]: last.createdAt });
+  });
+});
+
+describe('stage 30: import from Codex and Minds', () => {
+  const codexDir = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'codex-agents-'));
+    writeFileSync(join(dir, 'explorer.toml'), 'name = "explorer"\ndescription = "Read-only exploration"\nmodel = "gpt-6"\nsandbox_mode = "read-only"\ndeveloper_instructions = """\nFind evidence.\n"""\n');
+    writeFileSync(join(dir, 'plain.toml'), 'description = "No name"\n');
+    writeFileSync(join(dir, 'broken.toml'), 'name = ');
+    writeFileSync(join(dir, 'notes.md'), '# not an agent');
+    return dir;
+  };
+
+  it('lists and imports Codex custom agents as Codex agents', async () => {
+    const dir = codexDir();
+    const { db, call } = await setup({ codexDir: dir });
+    const list = (await (await call('GET', '/api/import/agents?source=codex')).json()) as { file: string; name: string; model: string | null }[];
+    expect(list.map((c) => [c.file, c.name, c.model])).toEqual([['explorer.toml', 'explorer', 'gpt-6'], ['plain.toml', 'plain', null]]);
+    const res = await call('POST', '/api/import/agents', { source: 'codex', files: ['explorer.toml'] });
+    expect(res.status).toBe(201);
+    const agent = db.listAgents().find((a) => a.name === 'explorer')!;
+    expect(agent).toMatchObject({ engine: 'codex', model: 'gpt-6', sandbox: 'read-only', persona: 'Find evidence.', description: 'Read-only exploration' });
+    expect((await call('POST', '/api/import/agents', { source: 'codex', files: ['broken.toml'] })).status).toBe(400);
+    expect((await call('POST', '/api/import/agents', { source: 'codex', files: ['../x.toml'] })).status).toBe(400);
+  });
+
+  it('refuses a Codex import when Codex is not on this Mac', async () => {
+    const { call } = await setup({ codex: false, codexDir: codexDir() });
+    expect((await call('POST', '/api/import/agents', { source: 'codex', files: ['explorer.toml'] })).status).toBe(400);
+  });
+
+  it('adds Minds as agents with a DM, once each, numbering a name in use', async () => {
+    const { db, call } = await setup();
+    db.createAgent({ name: 'Luna', persona: '' });
+    const before = (await (await call('GET', '/api/import/minds')).json()) as { available: boolean; minds: { mindId: string; imported: boolean }[] };
+    expect(before.available).toBe(true);
+    expect(before.minds.map((m) => m.imported)).toEqual([false, false]);
+    const out = (await (await call('POST', '/api/import/minds', { mindIds: ['m1'] })).json()) as { created: { id: string; name: string; engine: string; mindId: string }[] };
+    expect(out.created).toEqual([expect.objectContaining({ name: 'Luna 2', engine: 'minds', mindId: 'm1' })]);
+    expect((await db.conversationsForAgent(out.created[0].id)).some((c) => c.kind === 'direct')).toBe(true);
+    const again = (await (await call('POST', '/api/import/minds', { mindIds: ['m1'] })).json()) as { created: unknown[]; skipped: string[] };
+    expect(again).toEqual({ created: [], skipped: ['Luna'] });
+    const after = (await (await call('GET', '/api/import/minds')).json()) as { minds: { imported: boolean }[] };
+    expect(after.minds.map((m) => m.imported)).toEqual([true, false]);
+    expect((await call('POST', '/api/import/minds', { mindIds: ['nope'] })).status).toBe(400);
+    expect((await call('POST', '/api/import/minds', { mindIds: [] })).status).toBe(400);
   });
 });

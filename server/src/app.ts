@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import {
-  AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
+  AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace,
 } from 'shared';
@@ -20,7 +20,7 @@ import { isLocalOrigin } from './origin.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import type { TurnCoordinator } from './turns.ts';
-import { ImportError, importAgents, listCandidates } from './importer.ts';
+import { ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
 import { PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
@@ -42,6 +42,8 @@ export interface AppDeps {
   dataDir: string;
   /** Where Claude Code subagent files are read from for import (normally ~/.claude/agents). */
   importDir: string;
+  /** Where Codex custom agent files are read from for import. Default: ~/.codex/agents. */
+  codexImportDir?: string;
   profile: ProfileStore;
   /** Which engines this machine has (tests pass a fixed answer). Default: probe the codex CLI. */
   engines?: () => EnginesInfo;
@@ -211,7 +213,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -362,20 +364,58 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return c.body(null, 204);
   });
 
-  app.get('/api/import/agents', async (c) => c.json(listCandidates(importDir, db.listAgents())));
+  /** `?source=codex` reads Codex custom agents (~/.codex/agents/*.toml); the default is Claude Code subagents. */
+  const importSource = (v: unknown): ImportSource => (v === 'codex' ? 'codex' : 'claude');
+  const importFolder = (source: ImportSource) => (source === 'codex' ? codexImportDir : importDir);
+  app.get('/api/import/agents', async (c) => {
+    const source = importSource(c.req.query('source'));
+    return c.json(listCandidates(importFolder(source), db.listAgents(), source));
+  });
 
   app.post('/api/import/agents', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { files?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { files?: unknown; source?: unknown };
+    const source = importSource(body.source);
     const files = Array.isArray(body.files) ? body.files.filter((f): f is string => typeof f === 'string') : [];
     if (!files.length) return c.json({ error: 'pick at least one agent file' }, 400);
+    if (source === 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
     try {
-      const result = (await importAgents(db, importDir, files));
+      const result = (await importAgents(db, importFolder(source), files, source));
       bus.emit({ type: 'agents.changed' });
       return c.json(result, 201);
     } catch (e) {
       if (e instanceof ImportError) return c.json({ error: e.message }, 400);
       throw e;
     }
+  });
+
+  /** Your Minds on HelloMinds, each marked when an agent already is that Mind. Minds are only added by import. */
+  app.get('/api/import/minds', async (c) => {
+    const m = engines().minds;
+    const agents = db.listAgents();
+    return c.json({
+      available: !!m?.available, reason: m?.available ? null : m?.reason ?? 'the minds CLI was not found',
+      minds: (m?.minds ?? []).map((x) => ({ ...x, imported: agents.some((a) => a.engine === 'minds' && a.mindId === x.mindId) })),
+    });
+  });
+
+  /** Adds each picked Mind as an agent with its DM. A Mind that already has an agent is skipped; a name in use gets a number. */
+  app.post('/api/import/minds', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { mindIds?: unknown };
+    const ids = Array.isArray(body.mindIds) ? body.mindIds.filter((f): f is string => typeof f === 'string') : [];
+    if (!ids.length) return c.json({ error: 'pick at least one Mind' }, 400);
+    for (const id of ids) { const bad = mindProblem(id); if (bad) return c.json({ error: bad }, 400); }
+    const created: Agent[] = [];
+    const skipped: string[] = [];
+    for (const id of ids) {
+      const mind = engines().minds!.minds.find((x) => x.mindId === id)!;
+      if (db.listAgents().some((a) => a.engine === 'minds' && a.mindId === id)) { skipped.push(mind.name); continue; }
+      const agent = db.createAgent({ name: nextFreeName(mind.name, db.listAgents().map((a) => a.name)), engine: 'minds', mindId: id, model: null });
+      const dm = await db.createConversation({ kind: 'direct', title: agent.name });
+      await db.addMember(dm.id, agent.id);
+      created.push(agent);
+    }
+    if (created.length) bus.emit({ type: 'agents.changed' });
+    return c.json({ created, skipped }, 201);
   });
 
   app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS }));

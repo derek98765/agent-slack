@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -25,6 +25,9 @@ export interface TaskBody {
   title?: string; description?: string; status?: TaskStatus; assignee?: string | null; priority?: TaskPriority;
   branch?: string | null; conversationId?: string | null; index?: number;
 }
+/** Agent files to import: Claude Code subagents or Codex custom agents. */
+export type ImportSource = 'claude' | 'codex';
+
 export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
 
 const post = (url: string, method: string, body?: unknown) =>
@@ -73,8 +76,10 @@ export const api = {
   decide: (approvalId: string, decision: Decision) => post(`/api/approvals/${approvalId}`, 'POST', { decision }).then((r) => json<Approval>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
-  importCandidates: () => fetch('/api/import/agents').then((r) => json<ImportCandidate[]>(r)),
-  importAgents: (files: string[]) => post('/api/import/agents', 'POST', { files }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
+  importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),
+  importAgents: (files: string[], source: ImportSource = 'claude') => post('/api/import/agents', 'POST', { files, source }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
+  importableMinds: () => fetch('/api/import/minds').then((r) => json<{ available: boolean; reason: string | null; minds: (MindSummary & { imported: boolean })[] }>(r)),
+  importMinds: (mindIds: string[]) => post('/api/import/minds', 'POST', { mindIds }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
   /** When each agent last replied, in any conversation (agents that never replied are missing). */
   lastUsed: () => fetch('/api/agents-last-used').then((r) => json<Record<string, string>>(r)),

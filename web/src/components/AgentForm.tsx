@@ -169,7 +169,8 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
         <div>
           <div className="text-[14px] font-bold" id="engine">Runs on</div>
           <div className="seg mt-1" role="group" aria-labelledby="engine">
-            {(['claude', 'codex', 'minds'] as const).map((e) => {
+            {/* Minds are only added from the Import tab; an agent that already is a Mind keeps the option. */}
+            {(agent?.engine === 'minds' ? (['claude', 'codex', 'minds'] as const) : (['claude', 'codex'] as const)).map((e) => {
               const missing = e === 'codex' ? engines?.codex.available === false : e === 'minds' ? !!engines && !engines.minds?.available : false;
               const blocked = e !== 'claude' && f.engine !== e && (orchestrates || missing);
               const why = orchestrates ? 'Orchestrators run on Claude.' : (e === 'codex' ? engines?.codex.reason : minds?.reason) ?? '';
