@@ -1,3 +1,4 @@
+import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { CODEX_SANDBOXES, LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
@@ -181,7 +182,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
                     if (f.engine === e) return;
                     setF({ ...f, engine: e, model: e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
                   }}>
-                  {e === 'claude' ? 'Claude Code' : e === 'codex' ? 'OpenAI Codex' : 'Minds'}
+                  <ProviderLogo engine={e} size={16} />{e === 'claude' ? 'Claude Code' : e === 'codex' ? 'OpenAI Codex' : 'Minds'}
                 </button>
               );
             })}

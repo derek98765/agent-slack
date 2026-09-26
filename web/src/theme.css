@@ -22,6 +22,7 @@
 body { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 16px; color: var(--ink); background: #fff; }
 button { cursor: pointer; }
 .sb-item { display:flex; align-items:center; gap:8px; padding:0 12px 0 20px; height:28px; border-radius:6px; margin:0 8px 4px; color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 16px); text-align:left; }
+.sb-item.tall { height:32px; }
 .sb-item:hover { background: var(--sb-bg-hover); color: var(--sb-text-strong); }
 .sb-item.active, .sb-item.active:hover { background: #7A3E85; color: #fff; }
 .sb-section { display:flex; align-items:center; height:28px; margin:16px 8px 4px; color:var(--sb-text); font-size:16px; border-radius:6px; width: calc(100% - 16px); }
@@ -310,7 +311,9 @@ button { cursor: pointer; }
 .top-nav button:disabled { opacity:.35; cursor:default; }
 
 .avatar-wrap { position:relative; display:inline-block; flex-shrink:0; line-height:0; }
-.provider-badge { position:absolute; right:-3px; bottom:-3px; border-radius:4px; display:grid; place-items:center; border:1.5px solid #fff; box-sizing:content-box; }
+.provider-badge { position:absolute; right:-3px; bottom:-3px; border-radius:4px; display:grid; place-items:center; border:1.5px solid #fff; box-sizing:content-box; overflow:hidden; background:#fff; }
+.provider-logo { display:block; object-fit:cover; border-radius:4px; flex-shrink:0; }
+.seg button:has(.provider-logo), .import-source-name:has(.provider-logo) { display:inline-flex; align-items:center; gap:6px; }
 
 .sb-resizer { position:absolute; top:0; bottom:0; width:6px; cursor:col-resize; z-index:20; }
 .sb-resizer:hover, .sb-resizer:active { background: rgba(255,255,255,.25); }

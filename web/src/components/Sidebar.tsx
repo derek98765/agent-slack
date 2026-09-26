@@ -91,8 +91,8 @@ export default function Sidebar() {
           actions={[{ icon: 'plus', label: 'Add agent', onClick: () => openPanel({ kind: 'new' }) }]}>
           {dms.map((c) => (
             <div key={c.id} className="sb-row" onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}>
-              <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
-                <AgentAvatar agent={c.members[0]} size={20} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+              <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
+                <AgentAvatar agent={c.members[0]} size={24} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
                 <span className="truncate">{c.title}</span>
                 <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
               </button>

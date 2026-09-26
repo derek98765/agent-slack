@@ -4,6 +4,7 @@ import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel, useAgentsPage } from '../agentsPage.ts';
 import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
+import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
@@ -193,7 +194,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         <div className="import-sources" role="radiogroup" aria-label="Import from">
           {SOURCES.map((x) => (
             <button key={x.id} role="radio" aria-checked={source === x.id} className="import-source" onClick={() => setSource(x.id)}>
-              <span className="import-source-name">{x.name}</span>
+              <span className="import-source-name"><ProviderLogo engine={x.id} size={18} />{x.name}</span>
               <span className="import-source-hint">{x.hint}</span>
             </button>
           ))}
