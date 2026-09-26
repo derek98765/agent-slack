@@ -38,7 +38,7 @@ describe('notifications', () => {
     id: 'i1', kind, conversationId: 'g1', messageId: 'm1', approvalId: null, taskId: null, workspaceId: 'w1', agentId: 'pm', text: 'Which DB?', read, createdAt: '',
   });
   it('only approvals, questions, mentions and ready-for-review notify, with the feed headline as the title', () => {
-    expect(notificationFor(item('ask'), [conv])).toEqual({ title: 'PM asked you a question in #launch', body: 'Which DB?' });
+    expect(notificationFor(item('ask'), [conv])).toEqual({ title: 'PM has a question in #launch', body: 'Which DB?' });
     expect(notificationFor(item('approval'), [conv])?.title).toBe('PM is waiting for an approval in #launch');
     expect(notificationFor(item('mention'), [conv])).not.toBeNull();
     expect(notificationFor(item('task_ready'), [conv])?.title).toBe('A task is ready for review');

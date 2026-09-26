@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AgentTemplate, Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, SyncStatus, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
+import type { AgentTemplate, Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, QuestionReply, RunTarget, SearchHit, ServerEvent, SyncStatus, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -106,6 +106,8 @@ interface State {
   addMember: (conversationId: string, agentId: string) => Promise<void>;
   removeMember: (conversationId: string, agentId: string, orchestratorId?: string | null) => Promise<void>;
   decide: (approvalId: string, decision: Decision) => Promise<void>;
+  /** Answers an agent's question card. False (and the error shown) when the server refused. */
+  answerQuestion: (messageId: string, reply: QuestionReply) => Promise<boolean>;
   stopAll: () => Promise<void>;
   /** Stops one agent in a conversation (default: the open one); the others keep working. */
   stopAgent: (agentId: string, conversationId?: string) => Promise<void>;
@@ -257,6 +259,11 @@ export const useStore = create<State>((set, get) => ({
           const list = s.messages[e.message.conversationId] ?? [];
           if (list.some((m) => m.id === e.message.id)) return s;
           return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] }, unread: bump(s.unread, e.message) };
+        }
+        case 'message.updated': {
+          const list = s.messages[e.message.conversationId];
+          if (!list?.some((m) => m.id === e.message.id)) return s;
+          return { messages: { ...s.messages, [e.message.conversationId]: list.map((m) => (m.id === e.message.id ? e.message : m)) } };
         }
         case 'turn.started':
           return { liveTurns: { ...s.liveTurns, [e.turnId]: { turnId: e.turnId, conversationId: e.conversationId, agentId: e.agentId, blocks: [], liveText: '' } } };
@@ -414,6 +421,11 @@ export const useStore = create<State>((set, get) => ({
   decide: async (approvalId, decision) => {
     try { await api.decide(approvalId, decision); set({ error: null }); }
     catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
+  },
+  // The card turns into the answered summary on the server's message.updated event.
+  answerQuestion: async (messageId, reply) => {
+    try { await api.answerQuestion(messageId, reply); set({ error: null }); return true; }
+    catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); return false; }
   },
   stopAll: async () => {
     const id = get().activeId;

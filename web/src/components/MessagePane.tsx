@@ -3,6 +3,9 @@ import { costLevel, groupMessages, livePhase, messageParts, waitingAskIds } from
 import { liveTurnsFor, useStore } from '../store.ts';
 import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
+import { PinnedQuestions } from './QuestionCard.tsx';
+import { pinnedQuestionIds } from '../questions.ts';
+import { questionOf } from 'shared';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MembersModal from './MembersModal.tsx';
@@ -64,6 +67,9 @@ export default function MessagePane() {
   const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, lives);
   const waitingAsks = waitingAskIds(list);
+  // Open questions stay in the list and are also pinned above the message box until answered.
+  const pinnedIds = new Set(pinnedQuestionIds(list));
+  const pinned = list.filter((m) => pinnedIds.has(m.id)).map((m) => ({ id: m.id, block: questionOf(m)!, agent: m.agentId ? agentById.get(m.agentId) : undefined }));
   // Codex turns bill a ChatGPT plan and carry no cost, so this is the Claude spend (the same sum the cost cap uses).
   const spent = list.reduce((sum, m) => sum + (m.costUsd ?? 0), 0);
   const level = costLevel(spent, conv.maxCostUsd);
@@ -146,7 +152,7 @@ export default function MessagePane() {
             </div>
           ) : (
             g.items.map((item, idx) => (
-              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} />
+              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)} />
             ))
           ),
         )}
@@ -156,6 +162,7 @@ export default function MessagePane() {
       </div>
 
       {membersFor === conv.id && <MembersModal conv={conv} onClose={closeMembers} />}
+      <PinnedQuestions items={pinned} />
       <QueueStrip conv={conv} />
       <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
         mode={conv.kind === 'group' ? conv.mode : undefined}

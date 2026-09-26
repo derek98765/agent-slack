@@ -65,6 +65,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ``,
     ...(team ? teamLines(team, codex && agent.sandbox === 'read-only') : []),
     ...(codex ? [] : SHOW_YOUR_WORK),
+    ...askingLines(codex ? 'block' : 'tool'),
     `# Your definition`,
     ...definitionLines,
     ``,
@@ -86,8 +87,33 @@ export function buildMindsIntro(agent: Agent, userName: string): string {
     `you can't see those files or run anything there, so help by discussing, advising, researching and writing.`,
     `Everything ${userName} and the others say reaches you through this one conversation.`,
     buildStyleSection(agent).replace(/^# Style\n/, 'Style:\n'),
+    ...askingLines('block').slice(1, -1),
     `Keep this in mind for the rest of the conversation. Now, the chat:)`,
   ].join('\n');
+}
+
+/** When and how to ask the user a question with options (stage 32). Claude agents pause on the AskUserQuestion tool;
+ *  Codex and Minds can't pause mid-turn, so they end the reply with QUESTION blocks the app shows as the same card. */
+export function askingLines(how: 'tool' | 'block'): string[] {
+  return [
+    `# Asking the user`,
+    `Ask only when you are truly unsure and the choice matters (it changes what you build, or is costly to undo).`,
+    `Otherwise make the call yourself and say what you assumed. When you ask, give 2 to 4 concrete options, with your`,
+    `pick first and "(Recommended)" at the end of its label.`,
+    ...(how === 'tool' ? [
+      `Use the AskUserQuestion tool: the user answers on a card and you get the answer in this same turn.`,
+    ] : [
+      `Write each question as a block on its own lines at the end of your reply, then stop and wait for the answer:`,
+      `QUESTION: Which date library should we use?`,
+      `HEADER: Library`,
+      `- date-fns (Recommended): Small, and we already use it.`,
+      `- Moment: Bigger, but the team knows it.`,
+      `Add a line MULTI under the HEADER line when several options can be picked. Up to 4 blocks in one reply. The app`,
+      `shows them as a card with an "Other" box, and the answer comes back as the user's next message. Keep the words`,
+      `QUESTION, HEADER and MULTI in English.`,
+    ]),
+    ``,
+  ];
 }
 
 /** Claude agents have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it. */

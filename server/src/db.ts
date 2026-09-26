@@ -252,6 +252,20 @@ export class Db {
       JSON.stringify(blocks), input.costUsd ?? null, now(), this.machineId]);
     return messageFromRow(r!);
   }
+  async getMessage(id: string): Promise<Message | null> {
+    const r = await this.sql.one<MessageRow>(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = $1`, [id]);
+    return r ? messageFromRow(r) : null;
+  }
+  /** Rewrites a message's text and blocks (a question being answered). With `ifBlocks`, only while its blocks are still
+   *  those: null when the message is gone or someone changed it first. */
+  async updateMessage(id: string, patch: { text: string; blocks: MessageBlock[] }, ifBlocks?: MessageBlock[]): Promise<Message | null> {
+    const r = ifBlocks
+      ? await this.sql.one<MessageRow>(`UPDATE messages SET text = $1, blocks = $2 WHERE id = $3 AND blocks = $4 RETURNING ${MESSAGE_COLUMNS}`,
+        [patch.text, JSON.stringify(patch.blocks), id, JSON.stringify(ifBlocks)])
+      : await this.sql.one<MessageRow>(`UPDATE messages SET text = $1, blocks = $2 WHERE id = $3 RETURNING ${MESSAGE_COLUMNS}`,
+        [patch.text, JSON.stringify(patch.blocks), id]);
+    return r ? messageFromRow(r) : null;
+  }
   /** The newest message of every conversation that has one. */
   async lastMessages(): Promise<Map<string, Message>> {
     const rows = await this.sql.many<MessageRow>(`SELECT DISTINCT ON (conversation_id) ${MESSAGE_COLUMNS} FROM messages

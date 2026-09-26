@@ -1,4 +1,5 @@
 // Domain models. These mirror the SQLite rows in server/src/db.ts.
+import type { QuestionBlock } from './questions.ts';
 
 /** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
 export interface Workspace {
@@ -132,10 +133,13 @@ export type MessageBlock =
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   /** `images`: absolute paths of images the tool returned (a browser screenshot), saved under the data folder. */
-  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; images?: string[] };
+  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; images?: string[] }
+  /** A question for the user with options (stage 32); see questions.ts. */
+  | QuestionBlock;
 
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
-// 'ask' = an orchestrator's question for the user ("ASK: ..."), a normal message with a label; it lands in Activity.
+// 'ask' = a question for the user: the PM's "ASK: ..." (free text), or any agent's question with options (a `question`
+//   block: Claude's AskUserQuestion, or a QUESTION block in a reply). It lands in Activity.
 // 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the PM like any user message.
 /** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. */
 export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary';
@@ -327,6 +331,8 @@ export interface Approval {
 // Events broadcast from server to UI over WebSocket.
 export type ServerEvent =
   | { type: 'message.created'; message: Message }
+  /** A message changed in place: a question was answered, cancelled, or orphaned. */
+  | { type: 'message.updated'; message: Message }
   | { type: 'turn.started'; turnId: string; conversationId: string; agentId: string }
   | { type: 'turn.delta'; turnId: string; text: string }
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
@@ -448,3 +454,4 @@ export interface AgentFileInfo {
 }
 
 export * from './templates.ts';
+export * from './questions.ts';

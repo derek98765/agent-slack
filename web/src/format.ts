@@ -46,7 +46,7 @@ export function imagePaths(blocks: MessageBlock[], cwd: string | null): string[]
   for (const b of blocks) {
     if (b.type === 'text') scan(b.text);
     else if (b.type === 'tool_use') scan(typeof b.input === 'string' ? b.input : JSON.stringify(b.input ?? ''));
-    else {
+    else if (b.type === 'tool_result') {
       scan(b.content);
       for (const p of b.images ?? []) found.add(p); // a browser screenshot, saved by the server
     }
@@ -125,7 +125,7 @@ const VERBS: Record<string, [string, string]> = {
   Bash: ['Ran', 'command'], Read: ['Read', 'file'], Edit: ['Edited', 'file'], MultiEdit: ['Edited', 'file'], Write: ['Wrote', 'file'],
   Grep: ['Searched', 'pattern'], Glob: ['Searched', 'pattern'], WebFetch: ['Fetched', 'page'], WebSearch: ['Searched the web', 'time'],
   mcp__browser__open: ['Opened', 'page'], mcp__browser__screenshot: ['Took', 'screenshot'], mcp__browser__click: ['Clicked', 'element'],
-  mcp__browser__type: ['Typed in', 'field'], mcp__browser__dev_server: ['Started', 'dev server'],
+  mcp__browser__type: ['Typed in', 'field'], mcp__browser__dev_server: ['Started', 'dev server'], AskUserQuestion: ['Asked', 'question'],
 };
 
 /** "Ran 3 commands, read 2 files" for a collapsed run of tool calls, in the order the tools were first used. */
