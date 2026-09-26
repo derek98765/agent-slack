@@ -84,13 +84,15 @@
 .imp-id { display:inline-flex; align-items:center; gap:5px; padding:1px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); font:12px ui-monospace, SFMono-Regular, Menlo, monospace; cursor:copy; }
 .imp-id:hover { border-color:var(--accent); color:var(--accent); }
 .imp-id:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-/* The balance is what matters most when picking a Mind: a large figure in a tinted block, red when it's run out. */
-.imp-cog { flex:none; min-width:96px; display:flex; flex-direction:column; align-items:flex-end; gap:2px; padding:8px 12px; border-radius:10px; background:#EEF6F1; color:#1D7A4E; }
-.imp-cog[data-level="out"] { background:#FDECEF; color:#C0174C; }
-.imp-cog[data-level="none"] { background:#F4F4F4; color:var(--ink-muted); }
-.imp-cog-num { font-size:20px; font-weight:900; line-height:1.1; font-variant-numeric:tabular-nums; }
-.imp-cog-label { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; opacity:.8; white-space:nowrap; }
-.imp-skel { display:inline-block; width:64px; height:20px; border-radius:5px; background:linear-gradient(90deg, #E6E6E6 25%, #F2F2F2 50%, #E6E6E6 75%); background-size:200% 100%; animation:imp-shimmer 1.2s linear infinite; }
+/* The balance is what matters most when picking a Mind: a bold figure on the right, no box. Dark ink when there's
+   some left, a muted red when it's run out, grey when it couldn't be read. */
+.imp-cog { flex:none; min-width:72px; display:flex; flex-direction:column; align-items:flex-end; gap:1px; color:var(--ink); }
+.imp-cog[data-level="out"] { color:#B42340; }
+.imp-cog[data-level="none"] { color:var(--ink-muted); }
+.imp-cog-num { font-size:16px; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums; }
+.imp-cog-label { font-size:11px; color:var(--ink-muted); white-space:nowrap; }
+.imp-cog[data-level="out"] .imp-cog-label { color:#B42340; opacity:.8; }
+.imp-skel { display:inline-block; width:52px; height:16px; border-radius:4px; background:linear-gradient(90deg, #E6E6E6 25%, #F2F2F2 50%, #E6E6E6 75%); background-size:200% 100%; animation:imp-shimmer 1.2s linear infinite; }
 @keyframes imp-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
 .imp-pill { padding:1px 8px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }
 .imp-pill-added { flex:none; background:#E8F5EE; color:#1D7A4E; }

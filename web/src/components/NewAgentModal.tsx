@@ -291,7 +291,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
         <span className="imp-cog" data-level={level} title={level === 'out' ? 'Out of cognition: it won\'t reply until topped up' : 'Cognition balance on HelloMinds'}>
           {cognition === undefined ? <span className="imp-skel" aria-label="Loading cognition" />
             : <span className="imp-cog-num">{cognition === null ? '—' : cognitionText(cognition)}</span>}
-          <span className="imp-cog-label">cognition</span>
+          <span className="imp-cog-label">{level === 'out' ? 'cognition · out' : 'cognition'}</span>
         </span>
       )}
       {c.imported ? <span className="imp-pill imp-pill-added">Added</span>
