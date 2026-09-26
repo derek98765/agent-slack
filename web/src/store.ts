@@ -92,8 +92,6 @@ interface State {
   loadTarget: (id: string) => Promise<void>;
   view: View;
   setView: (v: View) => void;
-  /** Shown under the composer after a message that nobody will answer (no mention, no orchestrator). */
-  hint: string | null;
   deleteChannel: (id: string) => Promise<void>;
   approvals: Record<string, Approval[]>; // pending only, keyed by conversationId
   /** Per conversation: the waves waiting behind the running work, each as agent ids (the "Next: …" strip). */
@@ -236,14 +234,13 @@ export const useStore = create<State>((set, get) => ({
     if (!id) return false;
     try {
       await api.send(id, text, images);
-      set({ error: null, hint: unansweredHint(get().conversations.find((c) => c.id === id), text) });
+      set({ error: null });
       return true;
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e) });
       return false;
     }
   },
-  hint: null,
 
   handle: (e) => {
     set((s) => {
@@ -496,18 +493,6 @@ export function workingAgentIds(turns: Record<string, LiveTurn>, conversationId:
 /** What the sidebar shows: the selected workspace's channels, and every DM. */
 export function visibleConversations(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
   return conversations.filter((c) => c.kind === 'direct' || c.workspaceId === workspaceId);
-}
-
-/** In a Work-mode channel with no orchestrator, a message that mentions nobody gets no reply; say so once. */
-export function unansweredHint(conv: ConversationWithMembers | undefined, text: string): string | null {
-  if (!conv || conv.kind !== 'group' || conv.orchestratorId || conv.mode === 'discuss') return null;
-  if (mentionsAnyone(text, conv.members.map((m) => [m.name, m.slug]).flat())) return null;
-  return 'Nobody was mentioned and this channel has no orchestrator, so no one will reply. Mention an agent with @, or pick an orchestrator in Details.';
-}
-
-function mentionsAnyone(text: string, keys: string[]): boolean {
-  const lower = text.toLowerCase();
-  return keys.some((k) => new RegExp(`(^|[^\\w.])@${k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(lower));
 }
 
 /** True while agents run or wait in the queue in a conversation: clearing its history would be refused. */

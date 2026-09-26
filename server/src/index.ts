@@ -7,6 +7,7 @@ import { createApp } from './app.ts';
 import { openDb } from './db.ts';
 import { EventBus } from './events.ts';
 import { Orchestrator } from './orchestrator.ts';
+import { routeMessage } from './router.ts';
 import { ApprovalBroker } from './permissions.ts';
 import { ProfileStore } from './profile.ts';
 import { ensurePm, ensureSeed } from './seed.ts';
@@ -39,7 +40,7 @@ const turns = new TurnCoordinator({
   tools: (cwd) => createAgentTools({ cwd, devServers }),
 });
 turns.recoverOrphanedTurns();
-const orchestrator = new Orchestrator({ db, bus, turns });
+const orchestrator = new Orchestrator({ db, bus, turns, route: routeMessage });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
 const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile });
 

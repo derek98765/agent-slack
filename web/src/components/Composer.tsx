@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Agent } from 'shared';
+import type { Agent, ConversationMode } from 'shared';
 import { activeMention, insertMention } from '../mentions.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import MentionPopover from './MentionPopover.tsx';
@@ -8,10 +8,12 @@ import EmojiPicker from './EmojiPicker.tsx';
 import { composer, quoteText } from '../composer.ts';
 import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
+import { ModeMenu } from './ModeSwitch.tsx';
 
-interface Props { name: string; members: Agent[]; isGroup: boolean }
+/** `mode`/`onMode`: a channel's Work / Discuss mode, picked at the top right of the toolbar (DMs have none). */
+interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void }
 
-export default function Composer({ name, members, isGroup }: Props) {
+export default function Composer({ name, members, isGroup, mode, onMode }: Props) {
   const [text, setText] = useState('');
   const [caret, setCaret] = useState(0);
   const [selected, setSelected] = useState(0);
@@ -21,7 +23,7 @@ export default function Composer({ name, members, isGroup }: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const emojiBtn = useRef<HTMLButtonElement>(null);
-  const { send, activeId, liveTurns, error, hint } = useStore();
+  const { send, activeId, liveTurns, error } = useStore();
   const live = activeId ? liveTurnsFor(liveTurns, activeId).length > 0 : false;
   const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
 
@@ -129,7 +131,6 @@ export default function Composer({ name, members, isGroup }: Props) {
   return (
     <div className="shrink-0 relative">
       {error && <div className="text-xs px-5 pb-1" style={{ color: '#E01E5A' }}>{error}</div>}
-      {!error && hint && isGroup && <div className="text-xs px-5 pb-1" style={{ color: 'var(--ink-muted)' }}>{hint}</div>}
       <MentionPopover candidates={candidates} selected={sel} onPick={pick} />
       <div className="composer">
         <div className="composer-tools">
@@ -144,6 +145,7 @@ export default function Composer({ name, members, isGroup }: Props) {
           <button className="icon-btn" title="Quote" aria-label="Quote" onClick={() => prefixLines('> ')}><Icon name="quote" size={16} /></button>
           <button className="icon-btn" title="Code" aria-label="Inline code" onClick={() => wrap('`')}><Icon name="code" size={16} /></button>
           <button className="icon-btn" title="Code block" aria-label="Code block" onClick={() => wrap('\n```\n', '\n```\n')}><Icon name="code-block" size={16} /></button>
+          {mode && onMode && <ModeMenu value={mode} onChange={onMode} />}
         </div>
         <textarea
           ref={ta}

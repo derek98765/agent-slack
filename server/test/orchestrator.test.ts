@@ -9,6 +9,7 @@ import { Orchestrator, buildCatchUp, parseMentions } from '../src/orchestrator.t
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import { TaskStore } from '../src/tasks.ts';
 import type { Agent, Message } from 'shared';
+import type { RouteFn, RouteInput } from '../src/router.ts';
 
 const mk = (name: string, id = name): Agent => ({
   id, name, slug: name.toLowerCase().replace(/\s+/g, '-'), avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
@@ -46,7 +47,7 @@ describe('buildCatchUp', () => {
   });
 });
 
-function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
+function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>, route?: RouteFn) {
   const db = openDb(':memory:');
   const bus = new EventBus();
   const a = db.createAgent({ name: 'Planner' });
@@ -54,7 +55,7 @@ function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const conv = db.createConversation({ kind: 'group', title: 'launch' });
   db.addMember(conv.id, a.id); db.addMember(conv.id, b.id);
   const turns = new TurnCoordinator({ db, bus, run, dataDir: mkdtempSync(join(tmpdir(), 'd-')) });
-  const orch = new Orchestrator({ db, bus, turns, userName: 'Derek' });
+  const orch = new Orchestrator({ db, bus, turns, userName: 'Derek', route });
   const post = (text: string) => {
     const message = db.insertMessage({ conversationId: conv.id, sender: 'user', text });
     orch.handleUserMessage(db.getConversation(conv.id)!, message);
@@ -63,7 +64,7 @@ function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
 }
 
 /** Like setup(), plus a PM member set as the channel's orchestrator. `replies` maps agent name → reply text (or a function). */
-function setupPm(replies: Record<string, string | ((prompt: string, n: number) => string)>) {
+function setupPm(replies: Record<string, string | ((prompt: string, n: number) => string)>, route?: RouteFn) {
   const calls: { agent: string; prompt: string }[] = [];
   const counts: Record<string, number> = {};
   const base = setup(async (i) => {
@@ -72,7 +73,7 @@ function setupPm(replies: Record<string, string | ((prompt: string, n: number) =
     const r = replies[i.agent.name];
     const text = typeof r === 'function' ? r(i.prompt, counts[i.agent.name]) : (r ?? 'ok');
     return { text, blocks: [{ type: 'text', text }], sessionId: 's-' + i.agent.id, costUsd: 0, error: null };
-  });
+  }, route);
   const pm = base.db.createAgent({ name: 'PM', description: 'Project manager' });
   base.db.updateAgent(base.b.id, { description: 'Reviewer: reviews plans' });
   base.db.addMember(base.conv.id, pm.id);
@@ -245,12 +246,95 @@ describe('Orchestrator with a PM', () => {
     expect(db.listMessages(conv.id).at(-1)?.text).toMatch(/agent-to-agent/i);
   });
 
-  it('without an orchestrator a mention-less message runs nobody', async () => {
-    const { db, conv, orch, post, calls } = setupPm({ PM: '@Reviewer: x' });
+  /** A router that picks the named members, recording what it was asked. */
+  const router = (names: string[], extra: Partial<{ costUsd: number; error: string }> = {}) => {
+    const asked: RouteInput[] = [];
+    const route: RouteFn = async (i) => {
+      asked.push(i);
+      return { agents: i.members.filter((m) => names.includes(m.name)), costUsd: extra.costUsd ?? 0.002, error: extra.error ?? null };
+    };
+    return { route, asked };
+  };
+
+  it('without an orchestrator the router picks who a mention-less message is for; only they run, with a note', async () => {
+    const r = router(['Planner', 'Reviewer']);
+    const { db, conv, orch, post, calls } = setupPm({ Planner: 'I can plan that', Reviewer: 'PASS' }, r.route);
     db.updateConversation(conv.id, { orchestratorId: null });
+    db.insertMessage({ conversationId: conv.id, sender: 'user', text: 'earlier context' });
+    const idle: string[][] = [];
+    orch.onIdle((_id, ran) => idle.push(ran));
     post('anyone?');
     await orch.whenIdle(conv.id);
+    expect(r.asked).toHaveLength(1);
+    expect(r.asked[0].message).toBe('anyone?');
+    expect(r.asked[0].recent).toEqual(['[Derek]: earlier context']);
+    expect(r.asked[0].members.map((m) => m.name).sort()).toEqual(['PM', 'Planner', 'Reviewer']);
+    expect(calls.map((c) => c.agent).sort()).toEqual(['Planner', 'Reviewer']);
+    expect(calls.every((c) => c.prompt.includes('The app picked you') && c.prompt.includes('PASS'))).toBe(true);
+    const msgs = db.listMessages(conv.id);
+    expect(msgs.map((m) => m.text)).toEqual(['earlier context', 'anyone?', 'Routed to Planner and Reviewer.', 'I can plan that']);
+    expect(msgs[2].sender).toBe('system');
+    expect(msgs[2].costUsd).toBe(0.002); // the router's cost counts toward the channel's total and cap
+    expect(idle.at(-1)).toEqual([db.listAgents().find((a) => a.name === 'Planner')!.id]); // a PASS isn't work done
+  });
+
+  it('when the router picks nobody, or fails, no agent runs and a note says so', async () => {
+    const none = router([]);
+    const a = setupPm({}, none.route);
+    a.db.updateConversation(a.conv.id, { orchestratorId: null });
+    a.post('just a note to self');
+    await a.orch.whenIdle(a.conv.id);
+    expect(a.calls).toEqual([]);
+    expect(a.db.listMessages(a.conv.id).at(-1)?.text).toBe('No agent picked this up. Mention one with @.');
+
+    const failing = router(['Planner'], { error: 'not logged in' });
+    const b = setupPm({}, failing.route);
+    b.db.updateConversation(b.conv.id, { orchestratorId: null });
+    b.post('hello?');
+    await b.orch.whenIdle(b.conv.id);
+    expect(b.calls).toEqual([]);
+    expect(b.db.listMessages(b.conv.id).at(-1)?.text).toMatch(/Couldn't pick an agent.*not logged in/);
+  });
+
+  it('a routed reply chains its @mentions as usual; the chained turn gets no routing note', async () => {
+    const r = router(['Planner']);
+    const { db, conv, orch, post, calls } = setupPm({ Planner: '@Reviewer check this plan', Reviewer: 'looks fine' }, r.route);
+    db.updateConversation(conv.id, { orchestratorId: null });
+    post('we need a plan');
+    await orch.whenIdle(conv.id);
+    expect(calls.map((c) => c.agent)).toEqual(['Planner', 'Reviewer']);
+    expect(calls[1].prompt).not.toContain('The app picked you');
+    expect(db.listMessages(conv.id).map((m) => m.text)).toEqual(['we need a plan', 'Routed to Planner.', '@Reviewer check this plan', 'looks fine']);
+  });
+
+  it('the router is skipped when the message mentions someone or the channel has an orchestrator', async () => {
+    const r = router(['Reviewer']);
+    const a = setupPm({ Planner: 'ok' }, r.route);
+    a.db.updateConversation(a.conv.id, { orchestratorId: null });
+    a.post('@Planner go');
+    await a.orch.whenIdle(a.conv.id);
+    expect(a.calls.map((c) => c.agent)).toEqual(['Planner']);
+    expect(a.calls[0].prompt).not.toContain('The app picked you');
+
+    const b = setupPm({ PM: 'DONE' }, r.route);
+    b.post('anything');
+    await b.orch.whenIdle(b.conv.id);
+    expect(b.calls.map((c) => c.agent)).toEqual(['PM']);
+    expect(r.asked).toEqual([]);
+  });
+
+  it('stopping the channel while the router runs starts no one', async () => {
+    let release!: () => void;
+    const route: RouteFn = async (i) => { await new Promise<void>((res) => { release = res; }); return { agents: i.members, costUsd: 0, error: null }; };
+    const { db, conv, orch, post, calls } = setupPm({}, route);
+    db.updateConversation(conv.id, { orchestratorId: null });
+    post('hi all');
+    await new Promise((res) => setTimeout(res, 10));
+    orch.stop(conv.id);
+    release();
+    await orch.whenIdle(conv.id);
     expect(calls).toEqual([]);
+    expect(db.listMessages(conv.id).map((m) => m.text)).toEqual(['hi all']);
   });
 });
 

@@ -1,6 +1,6 @@
 # How memory works
 
-Memory comes in three layers: each agent's own notes, shared notes per workspace, and each channel's conversation.
+Memory comes in three layers: each agent's own notes, shared notes per workspace, and each channel's conversation. For how sessions, routing and clear/delete work, see [how-sessions-work-explained.md](how-sessions-work-explained.md).
 
 ## 1. Agent memory (long-term, follows the agent everywhere)
 

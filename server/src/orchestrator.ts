@@ -1,15 +1,19 @@
-import type { Agent, ConversationWithMembers, Message } from 'shared';
+import { ROUTER_ID, type Agent, type ConversationWithMembers, type Message } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { defaultDisplayName } from './profile.ts';
 import {
-  buildDiscussNote, buildOrchestratorPrompt, buildPickSpeakersPrompt, buildWrapUpPrompt, isPass, parseRoutingReply, shapeReply,
+  buildDiscussNote, buildOpenMessageNote, buildOrchestratorPrompt, buildPickSpeakersPrompt, buildWrapUpPrompt, isPass, parseRoutingReply, shapeReply,
   type ParsedReply,
 } from './routing.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { agentMemory, memoryStatus } from './memoryIndex.ts';
 import { buildTidyPrompt } from './prompt.ts';
 import type { RunTurnResult } from './runner.ts';
+import type { RouteFn } from './router.ts';
+
+/** How many messages before the user's the hidden router sees (router.ts), for context. */
+const ROUTER_CONTEXT_MESSAGES = 6;
 import { buildSummaryPrompt, summaryContext, tailBefore } from './summaries.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 
@@ -99,7 +103,7 @@ export class Orchestrator {
   private discussionIds = 0;
   private idleListeners: IdleListener[] = [];
   private pmReplyListeners: PmReplyListener[] = [];
-  constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string }) {}
+  constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string; route?: RouteFn }) {}
 
   /** The user's display name from settings, read per turn so a rename applies to the next bundle. */
   private get userName(): string {
@@ -136,7 +140,36 @@ export class Orchestrator {
     // Mentions win; the PM stays out of it unless it was mentioned itself, in which case it orchestrates.
     if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false)));
     else if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
-    // No mentions and no orchestrator: nobody replies (the UI hints at this).
+    // No mentions and no orchestrator: the hidden router picks who the message is for.
+    else this.enqueueWave(conv.id, [{ agentId: ROUTER_ID, run: () => this.runRouter(conv.id, message) }]);
+  }
+
+  /** The hidden router (a one-off model call, no session) picks the members a mention-less message is for, in a channel
+   *  without an orchestrator. A grey note says who it picked, or that nobody was; the picks then run together as a
+   *  normal first wave, told they may reply PASS if the message isn't for them after all. */
+  private async runRouter(conversationId: string, message: Message): Promise<Agent[]> {
+    const { db } = this.deps;
+    const conv = db.getConversation(conversationId);
+    if (!conv || !this.deps.route) return [];
+    const st = this.state(conversationId);
+    const gen = st.gen;
+    if (this.costCapped(conv, st)) return [];
+    const messages = db.listMessages(conversationId);
+    const at = messages.findIndex((m) => m.id === message.id);
+    const nameOf = this.namer(conv.members);
+    const recent = messages.slice(0, at < 0 ? messages.length : at).filter((m) => m.sender !== 'system')
+      .slice(-ROUTER_CONTEXT_MESSAGES).map((m) => `[${nameOf(m)}]: ${m.text}`);
+    const routed = await this.deps.route({ title: conv.title, userName: this.userName, members: conv.members, recent, message: message.text });
+    if (st.gen !== gen) return [];
+    const picked = routed.error ? [] : routed.agents.filter((a) => !st.stopped.has(a.id));
+    const names = picked.map((a) => a.name);
+    const text = routed.error ? `Couldn't pick an agent for this message (${routed.error}). Mention one with @.`
+      : !picked.length ? 'No agent picked this up. Mention one with @.'
+      : `Routed to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}.`;
+    const note = db.insertMessage({ conversationId, sender: 'system', text, costUsd: routed.costUsd });
+    this.deps.bus.emit({ type: 'message.created', message: note });
+    if (picked.length) this.enqueueWave(conversationId, picked.map((a) => ({ agentId: a.id, run: () => this.runCatchUp(conversationId, a.id, false, undefined, true) })));
+    return [];
   }
 
   /** A message in Discuss mode. While a discussion runs, a new message joins it: the speakers still to come read it on
@@ -525,8 +558,10 @@ export class Orchestrator {
   }
 
   /** An agent reads what's new and replies. In a discussion (`turn` set) its reply ends with the discussion note, a PASS
-   *  is dropped, the turn counts toward neither the turn cap nor "who worked this round", and its mentions start no one. */
-  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn): Promise<Agent[]> {
+   *  is dropped, the turn counts toward neither the turn cap nor "who worked this round", and its mentions start no one.
+   *  For an `open` message (no mention, no orchestrator) the agent is told to reply only if it is relevant; a PASS is
+   *  dropped and counts as not having worked, while a real reply chains like any other. */
+  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn, open = false): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
@@ -543,7 +578,11 @@ export class Orchestrator {
       const since = fresh?.context ? messages[fresh.from - 1]?.id ?? null : lastSeen;
       const caught = buildCatchUp(messages, agent, conv.members, since, this.userName, !resumed, conv.title);
       const bundle = fresh?.context ? `${fresh.context}\n\n${caught.bundle}` : caught.bundle;
-      return { caught, bundle: turn && caught.bundle ? `${bundle}\n\n${buildDiscussNote({ ...turn, title: conv.title, userName: this.userName })}` : bundle };
+      const note = !caught.bundle ? null
+        : turn ? buildDiscussNote({ ...turn, title: conv.title, userName: this.userName })
+        : open ? buildOpenMessageNote({ title: conv.title, userName: this.userName })
+        : null;
+      return { caught, bundle: note ? `${bundle}\n\n${note}` : bundle };
     };
     const { caught, bundle } = build(!!session?.claudeSessionId, session?.lastSeenMessageId ?? null);
     if (!caught.bundle) return [];
@@ -552,7 +591,7 @@ export class Orchestrator {
     // If the stored session is gone, the fresh one gets the header and everything from the start (or the summary).
     const result = await turns.startTurn(conversationId, agentId, bundle, {
       freshPrompt: () => build(false, null).bundle,
-      ...(turn ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
+      ...(turn || open ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
     }).done;
     db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
     await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
@@ -560,6 +599,7 @@ export class Orchestrator {
       if (result && !result.error && !result.stopped && result.text.trim() && !isPass(result.text)) turn.onSaid();
       return [];
     }
+    if (open && result && isPass(result.text)) return [];
     if (result && !result.error && !result.stopped) st.ran.add(agentId);
     // A stopped reply is kept but starts no one: its @mentions don't chain.
     if (st.gen !== gen || !result?.text || result.stopped) return [];

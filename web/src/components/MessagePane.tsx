@@ -10,7 +10,6 @@ import MessageRow from './MessageRow.tsx';
 import QueueStrip from './QueueStrip.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
-import ModeSwitch from './ModeSwitch.tsx';
 
 /** Replaces the home folder with ~ so paths fit the header. */
 function shorten(p: string): string {
@@ -98,10 +97,6 @@ export default function MessagePane() {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {conv.kind === 'group' && (
-            <ModeSwitch small value={conv.mode}
-              onChange={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
-          )}
           {(spent > 0 || conv.maxCostUsd != null) && (
             <button className={`chip cost-chip ${level === 'ok' ? '' : level}`} onClick={() => openDetails('about')}
               title={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
@@ -130,7 +125,7 @@ export default function MessagePane() {
                 conv.orchestratorId ? (
                   <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{conv.members.find((m) => m.id === conv.orchestratorId)?.name ?? 'the orchestrator'}</b> will assign it, or mention an agent with @ to talk to it directly.</>
                 ) : (
-                  <>This is the very beginning of <b>#{conv.title}</b>. Mention an agent with @ to get a reply, or pick an orchestrator in Details to route messages for you.</>
+                  <>This is the very beginning of <b>#{conv.title}</b>. Say what you need and the app passes it to the agents it's for. Mention an agent with @ to talk to just it, or pick an orchestrator in Details to route messages your way.</>
                 )
               )}
             </p>
@@ -162,7 +157,9 @@ export default function MessagePane() {
 
       {membersFor === conv.id && <MembersModal conv={conv} onClose={closeMembers} />}
       <QueueStrip conv={conv} />
-      <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'} />
+      <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
+        mode={conv.kind === 'group' ? conv.mode : undefined}
+        onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
     </main>
   );
 }

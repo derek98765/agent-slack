@@ -96,21 +96,6 @@ describe('import panel', () => {
   });
 });
 
-describe('unanswered hint', () => {
-  it('appears for a mention-less message in a channel without an orchestrator, and only then', async () => {
-    const { unansweredHint } = await import('../src/store.ts');
-    const member = { id: 'a', name: 'QA', slug: 'qa' } as never;
-    const base = { id: 'c', kind: 'group' as const, title: 't', maxAgentTurns: 4, maxCostUsd: null, mode: 'work' as const, discussRounds: 2, orchestratorId: null, workspaceId: 'w', branch: null, cwdOverride: null, createdAt: '', members: [member] };
-    expect(unansweredHint(base, 'hello all')).toMatch(/no orchestrator/);
-    expect(unansweredHint(base, 'hey @QA look')).toBeNull();
-    expect(unansweredHint(base, 'hey @qa look')).toBeNull();
-    expect(unansweredHint({ ...base, orchestratorId: 'pm' }, 'hello all')).toBeNull();
-    expect(unansweredHint({ ...base, mode: 'discuss' }, 'hello all')).toBeNull(); // everyone takes a turn
-    expect(unansweredHint({ ...base, kind: 'direct' }, 'hello')).toBeNull();
-    expect(unansweredHint(undefined, 'hello')).toBeNull();
-  });
-});
-
 describe('parallel live turns', () => {
   it('keeps one live entry per turn; each done/error removes only its own; clearing drops the conversation\'s', () => {
     useStore.setState({ liveTurns: {}, messages: {} });

@@ -98,6 +98,9 @@ export type ConversationKind = 'direct' | 'group';
 export type ConversationMode = 'work' | 'discuss';
 export const DISCUSS_ROUNDS_MAX = 5;
 
+/** The queue id of the hidden router's step, in a channel without an orchestrator (not an agent). */
+export const ROUTER_ID = 'router';
+
 export interface Conversation {
   id: string;
   kind: ConversationKind;
