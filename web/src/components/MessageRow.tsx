@@ -114,7 +114,7 @@ function InlineMarkdown({ text }: { text: string }) {
 
 function Markdown({ text, memberNames }: { text: string; memberNames: string[] }) {
   const me = useStore((s) => s.profile.displayName);
-  return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(text, [...memberNames, me])}</ReactMarkdown>;
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(text, [...memberNames, me, 'channel'])}</ReactMarkdown>;
 }
 
 function PartView({ part, memberNames }: { part: Part; memberNames: string[] }) {

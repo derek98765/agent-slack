@@ -133,7 +133,7 @@ export class TurnCoordinator {
       if (conv.kind === 'group') {
         const scope = await this.workspaces.scopeFor(conv);
         let owed = false;
-        for (const a of parseMentions(last.text, conv.members)) {
+        for (const a of parseMentions(last.text, conv.members, true)) {
           if ((await this.deps.db.getSession(conv.id, a.id, scope))?.lastSeenMessageId !== last.id) owed = true;
         }
         if (!owed) continue;

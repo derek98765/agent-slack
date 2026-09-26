@@ -16,6 +16,9 @@ import { ModeMenu } from './ModeSwitch.tsx';
 /** `mode`/`onMode`: a channel's Work / Discuss mode, picked at the top right of the toolbar (DMs have none). */
 interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void }
 
+/** The "@channel" row of the mention list: not a member, but it mentions all of them (the server expands it). */
+export const CHANNEL_MENTION = { id: 'channel', name: 'channel', persona: 'Notify everyone in this channel' } as Agent;
+
 /** The @mention list while it's open: who matches, and how to put the chosen one in. */
 interface MentionState { candidates: Agent[]; pick: (a: Agent) => void; from: number }
 
@@ -82,7 +85,10 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
         allowSpaces: true, // "@Code Rev" can still complete to "Code Reviewer"; "@Rev done" matches nobody and closes
         items: ({ query }) => {
           const { isGroup, members } = latest.current;
-          return isGroup ? members.filter((m) => m.name.toLowerCase().startsWith(query.toLowerCase())) : [];
+          if (!isGroup) return [];
+          const q = query.toLowerCase();
+          const found = members.filter((m) => m.name.toLowerCase().startsWith(q));
+          return 'channel'.startsWith(q) ? [...found, CHANNEL_MENTION] : found;
         },
         render: () => {
           const show = (p: SuggestionProps<Agent>) => {

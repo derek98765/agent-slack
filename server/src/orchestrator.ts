@@ -17,8 +17,9 @@ import { buildSummaryPrompt, summaryContext, tailBefore } from './summaries.ts';
 import type { ConversationSummary } from 'shared';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 
-/** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated. */
-export function parseMentions(text: string, members: Agent[]): Agent[] {
+/** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated.
+ *  With `channel` (a person's message, not an agent's reply), "@channel" mentions every member. */
+export function parseMentions(text: string, members: Agent[], channel = false): Agent[] {
   const out: Agent[] = [];
   const sorted = [...members].sort((x, y) => y.name.length - x.name.length);
   const re = /(^|[^\w.])@/g;
@@ -29,6 +30,7 @@ export function parseMentions(text: string, members: Agent[]): Agent[] {
       [a.name, a.slug].some((key) => rest.toLowerCase().startsWith(key.toLowerCase()) && !/[\w-]/.test(rest.charAt(key.length))),
     );
     if (hit && !out.includes(hit)) out.push(hit);
+    else if (!hit && channel && /^channel(?![\w-])/i.test(rest)) for (const a of members) if (!out.includes(a)) out.push(a);
   }
   return out;
 }
@@ -137,7 +139,7 @@ export class Orchestrator {
     }
     if (conv.mode === 'discuss') { this.discuss(conv, message); return; }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId) ?? null;
-    const mentioned = parseMentions(message.text, conv.members);
+    const mentioned = parseMentions(message.text, conv.members, true);
     // Mentions win; the PM stays out of it unless it was mentioned itself, in which case it orchestrates.
     if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false, conv.orchestratorId)));
     else if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
@@ -180,7 +182,7 @@ export class Orchestrator {
     const st = this.state(conv.id);
     if (st.discussion) return;
     this.resetRound(conv.id);
-    const mentioned = parseMentions(message.text, conv.members);
+    const mentioned = parseMentions(message.text, conv.members, true);
     const speakers = mentioned.length ? mentioned : conv.members.filter((a) => a.id !== conv.orchestratorId);
     if (speakers.length) { this.startRounds(conv, speakers.map((a) => a.id)); return; }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId);
