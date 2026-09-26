@@ -72,13 +72,13 @@ describe('producers', () => {
   it('a reply mentioning the user in a channel is a mention; a channel reply without one is not an item; a DM reply is a reply item', async () => {
     const { activity, events, reply, group, dm, agent, ws } = (await setup());
     const m = await reply(group.id, 'Done. @Derek can you check the PR?');
-    await reply(dm.id, '@Derek here you go');
+    await reply(dm.id, 'here you go');
     await reply(group.id, 'talking to @Bot only');
     await tick();
     const items = (await activity.list());
     expect(items.map((i) => i.kind)).toEqual(['reply', 'mention']);
     expect(items[1]).toMatchObject({ kind: 'mention', conversationId: group.id, messageId: m.id, agentId: agent.id, workspaceId: ws.id, text: 'Done. @Derek can you check the PR?', read: false });
-    expect(items[0]).toMatchObject({ kind: 'reply', conversationId: dm.id, text: '@Derek here you go', read: false });
+    expect(items[0]).toMatchObject({ kind: 'reply', conversationId: dm.id, text: 'here you go', read: false });
     expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(2);
   });
 
@@ -123,6 +123,47 @@ describe('producers', () => {
     const fresh = (await tasks.create(ws.id, { ...base, title: 'New', assignee: 'user', status: 'review' }));
     expect((await activity.taskChanged(null, fresh)).map((i) => i.kind)).toEqual(['task_assigned', 'task_review']);
     expect((await activity.list())[0]).toMatchObject({ taskId: fresh.id, workspaceId: ws.id, text: 'New', agentId: null });
+  });
+});
+
+describe('mentions from every path', () => {
+  it('a Mind\'s late reply (message.created only) that mentions the user is a mention, once', async () => {
+    const { db, bus, agent, group, activity } = await setup();
+    const message = await db.insertMessage({ conversationId: group.id, sender: 'agent', agentId: agent.id, text: '@Derek done late' });
+    bus.emit({ type: 'message.created', message });
+    bus.emit({ type: 'message.created', message });
+    await tick(); await tick();
+    const items = await activity.list();
+    expect(items.map((i) => [i.kind, i.messageId])).toEqual([['mention', message.id]]);
+  });
+  it('a DM message that mentions the user is a mention, not a plain reply', async () => {
+    const { dm, activity, reply } = await setup();
+    await reply(dm.id, '@Derek have a look');
+    await tick();
+    expect((await activity.list()).map((i) => i.kind)).toEqual(['mention']);
+  });
+  it('backfill adds old mentions and questions, read when the conversation was read past them, and never twice', async () => {
+    const { db, agent, dm, group, activity } = await setup();
+    const old = await db.insertMessage({ conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'hi @Derek' });
+    await activity.markConversationRead(group.id);
+    const fresh = await db.insertMessage({ conversationId: dm.id, sender: 'agent', agentId: agent.id, text: '@derek look' });
+    await db.insertMessage({ conversationId: dm.id, sender: 'agent', agentId: agent.id, text: 'plain old reply' });
+    const ask = await db.insertMessage({ conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'which one?', kind: 'ask' });
+    const added = await activity.backfill();
+    expect(added.map((i) => [i.messageId, i.kind, i.read, i.createdAt])).toEqual([
+      [old.id, 'mention', true, old.createdAt], [fresh.id, 'mention', false, fresh.createdAt], [ask.id, 'ask', false, ask.createdAt],
+    ]);
+    expect(await activity.backfill()).toEqual([]);
+    expect(await activity.list()).toHaveLength(3);
+  });
+  it('backfill turns an old DM reply item that mentions the user into a mention', async () => {
+    const { db, dm, activity, reply } = await setup('Someone');
+    await reply(dm.id, '@Derek look');
+    await tick();
+    expect((await activity.list()).map((i) => i.kind)).toEqual(['reply']);
+    const renamed = new ActivityStore(db, new EventBus(), () => 'Derek');
+    await renamed.backfill();
+    expect((await renamed.list()).map((i) => i.kind)).toEqual(['mention']);
   });
 });
 
@@ -227,7 +268,8 @@ describe('REST', () => {
     await call('POST', `/api/conversations/${dm.id}/messages`, { text: 'go' });
     await settle();
     const items = (await call('GET', '/api/activity')).body as { kind: string; conversationId: string; read: boolean }[];
-    expect(items.map((i) => [i.kind, i.conversationId, i.read])).toEqual(expect.arrayContaining([['mention', group.id, false], ['reply', dm.id, false]]));
+    // The same reply in the DM mentions the user too, so it's a mention there as well.
+    expect(items.map((i) => [i.kind, i.conversationId, i.read])).toEqual(expect.arrayContaining([['mention', group.id, false], ['mention', dm.id, false]]));
     expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(2);
     await call('POST', `/api/conversations/${group.id}/read`);
     await call('POST', `/api/conversations/${dm.id}/read`);

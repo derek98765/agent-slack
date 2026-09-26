@@ -61,6 +61,16 @@ export async function openActivityItem(item: ActivityItem): Promise<void> {
   await s.jumpToMessage(item.conversationId, item.messageId);
 }
 
+/** Shows an item on the right of the Activity page: its conversation, scrolled to the message. Viewing it reads it. */
+export async function showActivityItem(item: ActivityItem): Promise<void> {
+  const a = useActivity.getState();
+  a.select(item.id);
+  if (!item.read) void a.markRead([item.id]);
+  if (item.conversationId && useStore.getState().conversations.some((c) => c.id === item.conversationId)) {
+    await useStore.getState().jumpToMessage(item.conversationId, item.messageId);
+  }
+}
+
 /** Shows a system notification for new activity while the tab is hidden. Every open tab gets the event, so the item id
  *  is the notification's tag: the browser keeps one per item. Returns a function that stops listening. */
 export function startNotifications(): () => void {

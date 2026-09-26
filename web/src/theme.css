@@ -24,8 +24,13 @@ button { cursor: pointer; }
 .sb-item { display:flex; align-items:center; gap:8px; padding:0 12px 0 20px; height:28px; border-radius:6px; margin:0 8px 4px; color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 16px); text-align:left; }
 .sb-item:hover { background: var(--sb-bg-hover); color: var(--sb-text-strong); }
 .sb-item.active, .sb-item.active:hover { background: #7A3E85; color: #fff; }
-.sb-section { display:flex; align-items:center; gap:6px; padding:0 12px; height:28px; margin:16px 8px 4px; color:var(--sb-text); font-size:16px; cursor:pointer; border-radius:6px; width: calc(100% - 16px); text-align:left; }
-.sb-section:hover { background: var(--sb-bg-hover); color:#fff; }
+.sb-section { display:flex; align-items:center; height:28px; margin:16px 8px 4px; color:var(--sb-text); font-size:16px; border-radius:6px; width: calc(100% - 16px); }
+.sb-section:hover, .sb-section:focus-within { background: var(--sb-bg-hover); color:#fff; }
+.sb-section-toggle { flex:1; min-width:0; height:100%; display:flex; align-items:center; gap:6px; padding:0 12px; text-align:left; color:inherit; }
+.sb-section-actions { display:flex; align-items:center; gap:2px; padding-right:4px; visibility:hidden; }
+.sb-section:hover .sb-section-actions, .sb-section:focus-within .sb-section-actions { visibility:visible; }
+.sb-section-action { width:24px; height:24px; border-radius:5px; display:grid; place-items:center; color:var(--sb-text); }
+.sb-section-action:hover { background:rgba(255,255,255,.18); color:#fff; }
 .msg-row { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:8px; padding:12px 20px; }
 .msg-row:hover { background: var(--hover-row); }
 .msg-row.cont { padding-top:3px; padding-bottom:3px; }
@@ -214,13 +219,44 @@ button { cursor: pointer; }
 .rail-badge { position:absolute; top:-4px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#E01E5A; color:#fff; font-size:12px; font-weight:700; display:grid; place-items:center; border:2px solid var(--rail-bg); box-sizing:content-box; line-height:1; }
 .sb-item.unread { color:#fff; font-weight:700; }
 .sb-badge { min-width:18px; height:18px; padding:0 6px; border-radius:9px; background:#E01E5A; color:#fff; font-size:12px; font-weight:700; display:grid; place-items:center; flex-shrink:0; }
-.act-row { display:grid; grid-template-columns:44px minmax(0,1fr) auto; column-gap:12px; align-items:start; width:100%; text-align:left; padding:12px 20px; border-bottom:1px solid #EFEFEF; }
-.act-row:hover { background: var(--hover-row); }
-.act-row.unread { background:#F7FAFF; box-shadow: inset 3px 0 0 var(--accent); }
-.act-row.unread .act-head { font-weight:900; }
-.act-head { font-size:15px; line-height:1.35; }
-.act-text { font-size:15px; color:var(--ink-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+/* Activity: Slack's split, the list on the left and the selected item's conversation on the right. */
+.act-page { display:grid; grid-template-columns: minmax(300px, 380px) minmax(0,1fr); min-height:0; min-width:0; background:#fff; }
+.act-page > main { background:#fff; min-height:0; }
+/* Fades a little darker toward the bottom. Fixed to the window so the sticky date separators, which paint the same
+   gradient, match whatever part of the panel is behind them. */
+.act-list-pane { --act-bg: linear-gradient(180deg, #FCFBFD 0%, #EAE7FA 100%) fixed; display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); background:var(--act-bg); }
+.act-list-head { display:flex; align-items:center; gap:10px; padding:0 16px; height:56px; flex-shrink:0; }
+.act-tabs { display:flex; gap:4px; padding:0 12px; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; flex-shrink:0; }
+.act-tab { display:inline-flex; align-items:center; gap:6px; padding:8px 6px 9px; font-size:14px; font-weight:700; color:var(--ink-muted); border-bottom:2px solid transparent; white-space:nowrap; }
+.act-tab:hover { color:var(--ink); }
+.act-tab.active { color:var(--ink); border-color:var(--accent); }
+.act-tab-count { min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#E01E5A; color:#fff; font-size:11px; font-weight:900; display:inline-grid; place-items:center; }
+.act-toolbar { display:flex; align-items:center; gap:8px; padding:8px 16px; flex-shrink:0; }
+.act-unreads { display:inline-flex; align-items:center; gap:6px; font-size:14px; cursor:pointer; }
+.act-list { flex:1; min-height:0; overflow-y:auto; padding:0 10px 12px; }
+.act-day { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:0; padding:10px 0 6px; background:var(--act-bg); }
+/* Drawn as borders like the pill's, so both snap to the same pixels and look the same width. */
+.act-day::before, .act-day::after { content:''; flex:1; height:0; border-top:1px solid #CFC6D2; }
+.act-day span { font-size:13px; line-height:17px; font-weight:700; padding:3px 14px; border:1px solid #CFC6D2; border-radius:999px; background:#fff; }
+.act-card { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr); column-gap:10px; align-items:start; padding:10px 12px; margin-bottom:6px; border:1px solid var(--line); border-radius:8px; background:rgba(255,255,255,.55); cursor:pointer; }
+.act-card:hover { background:rgba(255,255,255,.85); }
+.act-card.selected { border-color:#7A3E85; box-shadow:inset 0 0 0 1px #7A3E85; background:#fff; }
+.act-card:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.act-name { font-size:15px; line-height:20px; font-weight:700; }
+.act-card.unread .act-name { font-weight:900; }
+.act-when { font-size:12px; line-height:16px; color:var(--ink-muted); }
+.act-place { font-size:13px; line-height:18px; color:var(--ink-muted); margin-top:1px; }
+.act-text { font-size:14px; line-height:20px; margin-top:3px; color:var(--ink); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.act-card:not(.unread) .act-text { color:var(--ink-muted); }
 .act-dot { width:8px; height:8px; border-radius:50%; background:#E01E5A; display:inline-block; }
+.act-more { position:absolute; right:8px; bottom:8px; }
+.act-card .more-btn { width:24px; height:24px; visibility:hidden; background:#fff; border-radius:4px; }
+.act-card:hover .more-btn, .act-card .more-btn:focus-visible { visibility:visible; }
+/* Too narrow for both: the list on top, the conversation below. */
+@media (max-width: 760px) {
+  .act-page { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,40%) minmax(0,1fr); }
+  .act-list-pane { border-right:0; border-bottom:1px solid var(--line); }
+}
 .ask-tag { display:inline-block; font-size:12px; font-weight:700; padding:1px 8px; border-radius:999px; background:#FFF4CC; color:#8A4B00; margin-bottom:3px; }
 
 .ws-bar { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:12px; background:transparent; overflow-y:auto; border-right:1px solid var(--sb-border); }
@@ -330,6 +366,10 @@ button { cursor: pointer; }
 .ctx-item.danger.active { background:#E01E5A; color:#fff; }
 .ctx-item:disabled { color:#A0A0A0; cursor:default; }
 .ctx-check { width:16px; display:inline-flex; justify-content:center; flex-shrink:0; }
+.ctx-menu.with-icons .ctx-item { gap:10px; padding-left:14px; }
+.ctx-icon { width:18px; display:inline-flex; justify-content:center; flex-shrink:0; color:var(--ink-muted); }
+.ctx-item.active .ctx-icon, .ctx-item.danger .ctx-icon { color:inherit; }
+.ctx-item:disabled .ctx-icon { opacity:.6; }
 .ctx-sep { height:1px; background: var(--line); margin:6px 0; }
 .ctx-toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:70; background:#1D1C1D; color:#fff; font-size:14px; font-weight:700; padding:8px 14px; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,.25); pointer-events:none; }
 .more-btn { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; color: var(--ink-muted); background:#fff; border:1px solid var(--line); }
@@ -347,10 +387,6 @@ button { cursor: pointer; }
 .task-card:hover > .more-btn, .task-card > .more-btn:focus-visible { display:grid; }
 .task-row .more-btn { width:24px; height:24px; visibility:hidden; }
 .task-row:hover .more-btn, .task-row .more-btn:focus-visible { visibility:visible; }
-.act-row .more-btn { width:24px; height:24px; visibility:hidden; }
-.act-row:hover .more-btn, .act-row .more-btn:focus-visible { visibility:visible; }
-.act-row { cursor:pointer; }
-.act-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 
 /* Stage 19: usage in Details. */
 .usage-row { display:grid; grid-template-columns: minmax(0,140px) 120px minmax(0,1fr); align-items:center; gap:10px; }

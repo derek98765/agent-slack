@@ -231,7 +231,7 @@ export const useStore = create<State>((set, get) => ({
     } catch { /* the header just shows nothing */ }
   },
   view: 'chat',
-  setView: (view) => { set({ view }); if (view === 'chat') get().onVisible(); },
+  setView: (view) => { set({ view }); if (view !== 'task') get().onVisible(); },
 
   send: async (text, images = []) => {
     const id = get().activeId;
@@ -473,8 +473,15 @@ function bump(unread: UnreadCounts, message: Message): UnreadCounts {
 }
 
 /** The active conversation only counts as read while the chat view is on screen. */
-function canMarkRead(s: Pick<State, 'view'>): boolean {
-  return s.view === 'chat' && (typeof document === 'undefined' || document.visibilityState === 'visible');
+/** The open conversation is on screen: in Chat, or on the right of the Activity page for the selected item. */
+function canMarkRead(s: Pick<State, 'view' | 'activeId'>): boolean {
+  const shown = s.view === 'chat' || (s.view === 'activity' && !!s.activeId && activityShows(s.activeId));
+  return shown && (typeof document === 'undefined' || document.visibilityState === 'visible');
+}
+
+function activityShows(conversationId: string): boolean {
+  const { items, selectedId } = useActivity.getState();
+  return items.find((i) => i.id === selectedId)?.conversationId === conversationId;
 }
 
 /** The red number next to a conversation: every unread reply in a DM, plus what waits in it (mentions, questions,

@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import Icon from './components/Icon.tsx';
 
-/** One row of a menu. `submenu` opens to the side ("Move to →"); `danger` is red; `checked` marks the current choice. */
+/** One row of a menu. `submenu` opens to the side ("Move to →"); `danger` is red; `checked` marks the current choice;
+ *  `icon` is an Icon name shown before the label (optional, like Slack's menus, where not every row has one). */
 export interface MenuAction {
   label: string;
+  icon?: string;
   onSelect?: () => unknown;
   submenu?: MenuItem[];
   danger?: boolean;
@@ -114,15 +116,20 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
   items: MenuItem[]; active: number; onHover: (i: number) => void; onPick: (i: number) => void; subOpen: number;
   listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string; onEnter?: () => void;
 }) {
+  const acts = items.filter((it): it is MenuAction => it !== 'sep');
+  const hasIcons = acts.some((it) => it.icon);
+  // The check column is only there for lists that mark a choice (or have no icons, to keep the text off the edge).
+  const hasChecks = !hasIcons || acts.some((it) => it.checked !== undefined);
   return (
-    <div ref={listRef} className="ctx-menu" role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()} onMouseEnter={onEnter}>
+    <div ref={listRef} className={`ctx-menu ${hasIcons ? 'with-icons' : ''}`} role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()} onMouseEnter={onEnter}>
       {items.map((it, i) => it === 'sep'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
           <button key={i} type="button" role="menuitem" data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
             className={`ctx-item ${active === i ? 'active' : ''} ${it.danger ? 'danger' : ''}`}
             onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
-            <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>
+            {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>}
+            {hasIcons && <span className="ctx-icon">{it.icon ? <Icon name={it.icon} size={16} /> : null}</span>}
             <span className="truncate">{it.label}</span>
             {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={13} /></span>}
           </button>

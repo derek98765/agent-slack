@@ -39,7 +39,10 @@ export class ActivityStore {
     });
     bus.subscribe((e) => {
       // Deferred so the event that caused an item reaches every listener before the item does (natural order for the UI).
+      // A turn's reply comes as turn.done; a Mind's late reply or follow-up only as message.created.
       if (e.type === 'turn.done') later(() => this.onAgentMessage(e.message));
+      else if (e.type === 'message.created' && e.message.sender === 'agent') later(() => this.onAgentMessage(e.message));
+      else if (e.type === 'data.reloaded') later(() => this.backfill());
       else if (e.type === 'approval.requested') {
         const { approval } = e;
         const input = (approval.input && typeof approval.input === 'object' ? approval.input : {}) as Record<string, unknown>;
@@ -143,25 +146,34 @@ export class ActivityStore {
     return gone;
   }
 
-  private async add(item: NewItem): Promise<ActivityItem> {
+  /** Inserts an item and broadcasts it. An item for a message has an id made from the message's, so the same message
+   *  never gets two (the live path and the backfill, or both laptops); null when it already has one. */
+  private async add(item: NewItem, at?: { createdAt: string; read: boolean }): Promise<ActivityItem | null> {
+    const id = item.messageId ? `msg-${item.messageId}` : randomUUID();
+    if (item.messageId && (await this.ids('message_id = $1', item.messageId)).length) return null;
     const r = await this.sql.one<Row>(`INSERT INTO activity (id, kind, conversation_id, message_id, approval_id, task_id, workspace_id, agent_id, text, read, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE, $10) RETURNING *`,
-    [randomUUID(), item.kind, item.conversationId, item.messageId, item.approvalId, item.taskId, item.workspaceId, item.agentId, item.text, new Date().toISOString()]);
-    const created = fromRow(r!);
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING RETURNING *`,
+    [id, item.kind, item.conversationId, item.messageId, item.approvalId, item.taskId, item.workspaceId, item.agentId, item.text, at?.read ?? false, at?.createdAt ?? new Date().toISOString()]);
+    if (!r) return null;
+    const created = fromRow(r);
     this.bus.emit({ type: 'activity.created', item: created });
     return created;
   }
 
   // ---- producers
-  /** A PM question is an item wherever it is; a mention of the user only counts in a channel. A reply in a DM is an
-   *  item too (an agent finished and has something to say); it is read as soon as the user opens that DM. */
+  /** A PM question is an item wherever it is, and so is an @mention of the user. Any other reply in a DM is an item too
+   *  (an agent finished and has something to say); it is read as soon as the user opens that DM. */
+  private kindOf(message: Pick<Message, 'kind' | 'text'>, convKind: 'direct' | 'group'): ActivityKind | null {
+    if (message.kind === 'ask') return 'ask';
+    if (mentionsUser(message.text, this.userName())) return 'mention';
+    return convKind === 'direct' ? 'reply' : null;
+  }
+
   private async onAgentMessage(message: Message): Promise<void> {
     if (message.sender !== 'agent') return;
     const conv = await this.db.getConversation(message.conversationId);
     if (!conv) return;
-    const kind: ActivityKind | null = message.kind === 'ask' ? 'ask'
-      : conv.kind === 'group' ? (mentionsUser(message.text, this.userName()) ? 'mention' : null)
-      : 'reply';
+    const kind = this.kindOf(message, conv.kind);
     if (!kind) return;
     await this.add({
       kind, conversationId: conv.id, messageId: message.id, approvalId: null, taskId: null, workspaceId: conv.workspaceId,
@@ -169,12 +181,42 @@ export class ActivityStore {
     });
   }
 
+  /** Adds the mentions and questions that never got an item: messages from before the feed existed, or ones that
+   *  reached the app some other way (and turns old DM reply items that mention the user into mentions). Plain DM replies are left out (the old ones would flood the feed). An item is read
+   *  when the user has read the conversation past its message. Returns the new items. */
+  async backfill(): Promise<ActivityItem[]> {
+    const rows = await this.sql.many<{ id: string; conversation_id: string; agent_id: string | null; kind: Message['kind']; text: string; created_at: string; conv_kind: 'direct' | 'group'; workspace_id: string | null; read: boolean }>(
+      `SELECT m.id, m.conversation_id, m.agent_id, m.kind, m.text, m.created_at, c.kind AS conv_kind, c.workspace_id,
+        m.seq <= COALESCE(r.last_read_seq, 0) AS read
+      FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      LEFT JOIN conversation_reads r ON r.conversation_id = m.conversation_id
+      WHERE m.sender = 'agent' AND NOT EXISTS (SELECT 1 FROM activity a WHERE a.message_id = m.id)
+      ORDER BY m.seq`);
+    // A DM reply that mentions the user was a plain reply item before mentions counted in DMs too.
+    const replies = await this.sql.many<{ id: string; text: string }>(`SELECT a.id, m.text FROM activity a
+      JOIN messages m ON m.id = a.message_id WHERE a.kind = 'reply'`);
+    for (const r of replies) {
+      if (mentionsUser(r.text, this.userName())) await this.sql.run("UPDATE activity SET kind = 'mention' WHERE id = $1", [r.id]);
+    }
+    const out: ActivityItem[] = [];
+    for (const m of rows) {
+      const kind = this.kindOf(m, m.conv_kind);
+      if (kind !== 'mention' && kind !== 'ask') continue;
+      const item = await this.add({
+        kind, conversationId: m.conversation_id, messageId: m.id, approvalId: null, taskId: null, workspaceId: m.workspace_id,
+        agentId: m.agent_id, text: snippet(m.text),
+      }, { createdAt: m.created_at, read: m.read });
+      if (item) out.push(item);
+    }
+    return out;
+  }
+
   /** Assigned to the user, or moved to Review: one item per change. `prev` is null for a new task. */
   async taskChanged(prev: Task | null, next: Task): Promise<ActivityItem[]> {
     const out: ActivityItem[] = [];
     const base = { conversationId: next.conversationId, messageId: null, approvalId: null, taskId: next.id, workspaceId: next.workspaceId, agentId: null, text: snippet(next.title) };
-    if (next.assignee === 'user' && prev?.assignee !== 'user') out.push(await this.add({ ...base, kind: 'task_assigned' }));
-    if (next.status === 'review' && prev?.status !== 'review') out.push(await this.add({ ...base, kind: 'task_review' }));
+    if (next.assignee === 'user' && prev?.assignee !== 'user') out.push((await this.add({ ...base, kind: 'task_assigned' }))!);
+    if (next.status === 'review' && prev?.status !== 'review') out.push((await this.add({ ...base, kind: 'task_review' }))!);
     return out;
   }
 

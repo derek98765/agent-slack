@@ -1,9 +1,28 @@
 import { create } from 'zustand';
-import type { ActivityItem, ServerEvent } from 'shared';
+import type { ActivityItem, ActivityKind, ServerEvent } from 'shared';
 import { api } from './api.ts';
+
+/** The tabs above the list, like Slack's All / DMs / Mentions. */
+export type ActivityFilter = 'all' | 'mentions' | 'dms' | 'approvals' | 'tasks';
+
+const FILTER_KINDS: Record<Exclude<ActivityFilter, 'all'>, ReadonlySet<ActivityKind>> = {
+  mentions: new Set(['mention', 'ask']),
+  dms: new Set(['reply']),
+  approvals: new Set(['approval']),
+  tasks: new Set(['task_assigned', 'task_review', 'task_ready']),
+};
+
+export const inFilter = (item: ActivityItem, filter: ActivityFilter): boolean => filter === 'all' || FILTER_KINDS[filter].has(item.kind);
 
 interface ActivityState {
   items: ActivityItem[]; // newest first
+  /** The item open on the right of the Activity page (kept while the user is elsewhere). */
+  selectedId: string | null;
+  filter: ActivityFilter;
+  unreadOnly: boolean;
+  select: (id: string | null) => void;
+  setFilter: (filter: ActivityFilter) => void;
+  setUnreadOnly: (on: boolean) => void;
   load: () => Promise<void>;
   /** Marks the given items (or every unread one) read: right away in the UI, then on the server. */
   markRead: (ids?: string[]) => Promise<void>;
@@ -12,8 +31,16 @@ interface ActivityState {
   handle: (e: ServerEvent) => void;
 }
 
+const newestFirst = (a: ActivityItem, b: ActivityItem) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0);
+
 export const useActivity = create<ActivityState>((set, get) => ({
   items: [],
+  selectedId: null,
+  filter: 'all',
+  unreadOnly: false,
+  select: (selectedId) => set({ selectedId }),
+  setFilter: (filter) => set({ filter }),
+  setUnreadOnly: (unreadOnly) => set({ unreadOnly }),
   load: async () => {
     try { set({ items: await api.activity() }); } catch { /* the badge keeps what it had */ }
   },
@@ -29,7 +56,8 @@ export const useActivity = create<ActivityState>((set, get) => ({
   },
   handle: (e) => {
     if (e.type === 'activity.created') {
-      set((s) => (s.items.some((i) => i.id === e.item.id) ? s : { items: [e.item, ...s.items] }));
+      // A backfilled item can be older than what is listed: keep newest first.
+      set((s) => (s.items.some((i) => i.id === e.item.id) ? s : { items: [e.item, ...s.items].sort(newestFirst) }));
     } else if (e.type === 'activity.read') {
       const ids = new Set(e.ids);
       set((s) => ({ items: s.items.map((i) => (ids.has(i.id) && !i.read ? { ...i, read: true } : i)) }));
@@ -50,6 +78,29 @@ export function waitingByConversation(items: ActivityItem[]): Record<string, num
   const out: Record<string, number> = {};
   for (const i of items) if (!i.read && i.conversationId) out[i.conversationId] = (out[i.conversationId] ?? 0) + 1;
   return out;
+}
+
+/** The row's second line in the Activity list: what kind of item and where. */
+export function placeLine(item: ActivityItem, where: string | null): string {
+  const at = where ? ` in ${where}` : '';
+  switch (item.kind) {
+    case 'mention': return where ? `Mention${at}` : 'Mention in a direct message';
+    case 'reply': return 'Direct message';
+    case 'ask': return `Question${at}`;
+    case 'approval': return `Approval${at}`;
+    case 'task_assigned': return 'Task assigned to you';
+    case 'task_review': return 'Task moved to Review';
+    case 'task_ready': return 'Task ready for review';
+  }
+}
+
+/** "Today", "Yesterday", or the date: the separators in the Activity list. */
+export function dayLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const days = Math.round((new Date(now.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return d.toLocaleDateString([], d.getFullYear() === now.getFullYear() ? { weekday: 'long', month: 'long', day: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 /** The row's first line. `who` is the agent's name; `where` is "#channel", or null for a DM (the agent is the place). */

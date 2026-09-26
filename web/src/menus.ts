@@ -18,8 +18,8 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function readItems(conversationId: string): MenuSpec {
   const unread = (st().unread[conversationId] ?? 0) > 0;
   return [unread
-    ? { label: 'Mark as read', onSelect: () => st().markRead(conversationId) }
-    : { label: 'Mark as unread', onSelect: () => st().markUnread(conversationId) }];
+    ? { icon: 'check-circle', label: 'Mark as read', onSelect: () => st().markRead(conversationId) }
+    : { icon: 'unread', label: 'Mark as unread', onSelect: () => st().markUnread(conversationId) }];
 }
 
 export const dmOf = (agentId: string) => st().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
@@ -45,42 +45,45 @@ export function agentMenu(agent: Agent): MenuSpec {
   const canStop = active?.kind === 'group' && st().view === 'chat' && !st().agentPage && isAgentWorking(st(), active.id, agent.id);
   return [
     canStop && {
+      icon: 'stop',
       label: active!.orchestratorId === agent.id ? `Stop ${agent.name} (stops everything here)` : `Stop ${agent.name}`,
       danger: true, onSelect: () => st().stopAgent(agent.id, active!.id),
     },
     canStop && 'sep',
-    dm && { label: 'Open DM', onSelect: () => st().openConversation(dm.id) },
-    { label: 'View profile', onSelect: () => st().openAgent(agent.id) },
-    dm && { label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
-    canMention && { label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
+    dm && { icon: 'chat', label: 'Open DM', onSelect: () => st().openConversation(dm.id) },
+    { icon: 'user', label: 'View profile', onSelect: () => st().openAgent(agent.id) },
+    dm && { icon: 'sliders', label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
+    canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
-    { label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
-    { label: 'Save as template', onSelect: () => saveTemplate(agent) },
+    { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
+    { icon: 'bookmark', label: 'Save as template', onSelect: () => saveTemplate(agent) },
     agent.id !== 'pm' && 'sep',
-    agent.id !== 'pm' && { label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
+    agent.id !== 'pm' && { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
   ];
 }
 
 /** A channel row in the sidebar. */
 export function channelMenu(conv: ConversationWithMembers): MenuSpec {
   return [
-    { label: 'Open', onSelect: () => st().openConversation(conv.id) },
-    conv.taskId && conv.workspaceId && { label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
+    { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
+    conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
     'sep',
     ...readItems(conv.id),
-    { label: 'Details', onSelect: () => st().openDetails('about', conv.id) },
+    { icon: 'info', label: 'Details', onSelect: () => st().openDetails('about', conv.id) },
     'sep',
-    { label: 'Copy name', onSelect: () => copyText(`#${conv.title}`, 'Name copied') },
-    { label: 'Copy link', onSelect: () => copyText(linkTo(conv.id), 'Link copied') },
+    { icon: 'copy', label: 'Copy name', onSelect: () => copyText(`#${conv.title}`, 'Name copied') },
+    { icon: 'link', label: 'Copy link', onSelect: () => copyText(linkTo(conv.id), 'Link copied') },
     'sep',
     {
+      icon: 'eraser',
       label: isWorking(st(), conv.id) ? 'Clear history (agents are working)' : 'Clear history', danger: true, disabled: isWorking(st(), conv.id), onSelect: async () => {
         if (!confirm(`Clear all messages in #${conv.title}? The agents start fresh sessions next time. Their MEMORY.md is kept.`)) return;
         await st().clearHistory(conv.id);
       },
     },
     {
+      icon: 'trash',
       label: 'Delete channel', danger: true, onSelect: async () => {
         if (!confirm(`Delete #${conv.title} and its history? The agents themselves are kept.`)) return;
         await st().deleteChannel(conv.id);
@@ -106,15 +109,15 @@ export function messageMenu(m: { id: string; conversationId: string; text: strin
   const conv = st().conversations.find((c) => c.id === m.conversationId);
   const inChannel = conv?.kind === 'group';
   return [
-    selection && { label: 'Copy selection', onSelect: () => copyText(selection) },
+    selection && { icon: 'copy', label: 'Copy selection', onSelect: () => copyText(selection) },
     selection && 'sep',
-    m.text && { label: 'Copy text', onSelect: () => copyText(m.text, 'Text copied') },
-    { label: 'Copy link', onSelect: () => copyText(linkTo(m.conversationId, m.id), 'Link copied') },
+    m.text && { icon: 'type', label: 'Copy text', onSelect: () => copyText(m.text, 'Text copied') },
+    { icon: 'link', label: 'Copy link', onSelect: () => copyText(linkTo(m.conversationId, m.id), 'Link copied') },
     'sep',
-    composer.quote && m.text && { label: 'Reply with quote', onSelect: () => composer.quote?.(selection || m.text) },
-    inChannel && sender && composer.mention && { label: `Mention ${sender.name}`, onSelect: () => composer.mention?.(sender.name) },
+    composer.quote && m.text && { icon: 'reply', label: 'Reply with quote', onSelect: () => composer.quote?.(selection || m.text) },
+    inChannel && sender && composer.mention && { icon: 'at', label: `Mention ${sender.name}`, onSelect: () => composer.mention?.(sender.name) },
     'sep',
-    { label: 'Mark unread from here', onSelect: () => st().markUnread(m.conversationId, m.id) },
+    { icon: 'unread', label: 'Mark unread from here', onSelect: () => st().markUnread(m.conversationId, m.id) },
   ];
 }
 
@@ -155,32 +158,32 @@ function saveImage(src: string, name: string): void {
 /** An image in a message, or in the composer's attachments (`onRemove`). */
 export function imageMenu(src: string, name: string, onRemove?: () => void): MenuSpec {
   return [
-    { label: 'Open full size', onSelect: () => window.open(src, '_blank', 'noopener') },
-    { label: 'Copy image', onSelect: () => copyImage(src).catch((e) => alert(`Couldn't copy the image: ${errText(e)}`)) },
-    { label: 'Save image', onSelect: () => saveImage(src, name) },
+    { icon: 'maximize', label: 'Open full size', onSelect: () => window.open(src, '_blank', 'noopener') },
+    { icon: 'copy', label: 'Copy image', onSelect: () => copyImage(src).catch((e) => alert(`Couldn't copy the image: ${errText(e)}`)) },
+    { icon: 'download', label: 'Save image', onSelect: () => saveImage(src, name) },
     onRemove && 'sep',
-    onRemove && { label: 'Remove', danger: true, onSelect: onRemove },
+    onRemove && { icon: 'trash', label: 'Remove', danger: true, onSelect: onRemove },
   ];
 }
 
 export function linkMenu(href: string): MenuSpec {
   return [
-    { label: 'Open link', onSelect: () => (href.startsWith('#/') ? (location.hash = href) : window.open(href, '_blank', 'noopener')) },
-    { label: 'Copy link', onSelect: () => copyText(href.startsWith('#/') ? `${location.origin}${location.pathname}${href}` : href, 'Link copied') },
+    { icon: 'external', label: 'Open link', onSelect: () => (href.startsWith('#/') ? (location.hash = href) : window.open(href, '_blank', 'noopener')) },
+    { icon: 'link', label: 'Copy link', onSelect: () => copyText(href.startsWith('#/') ? `${location.origin}${location.pathname}${href}` : href, 'Link copied') },
   ];
 }
 
 /** A file an agent made: open it in the viewer, download it, or copy its path. */
 export function fileMenu(conversationId: string, path: string, exists: boolean): MenuSpec {
   return [
-    exists && { label: 'Open', onSelect: () => useViewer.getState().show({ kind: 'file', conversationId, path }) },
-    exists && { label: 'Download', onSelect: () => { location.href = localFileUrl(conversationId, path, true); } },
-    { label: 'Copy path', onSelect: () => copyText(path, 'Path copied') },
+    exists && { icon: 'arrow-up-right', label: 'Open', onSelect: () => useViewer.getState().show({ kind: 'file', conversationId, path }) },
+    exists && { icon: 'download', label: 'Download', onSelect: () => { location.href = localFileUrl(conversationId, path, true); } },
+    { icon: 'copy', label: 'Copy path', onSelect: () => copyText(path, 'Path copied') },
   ];
 }
 
 export function codeMenu(code: string): MenuSpec {
-  return [{ label: 'Copy code', onSelect: () => copyText(code.replace(/\n$/, ''), 'Code copied') }];
+  return [{ icon: 'code', label: 'Copy code', onSelect: () => copyText(code.replace(/\n$/, ''), 'Code copied') }];
 }
 
 /** A tool call: its command or input, and its output. */
@@ -189,9 +192,9 @@ export function toolMenu(input: unknown, output: string | undefined): MenuSpec {
   const command = typeof i.command === 'string' ? i.command : null;
   return [
     command
-      ? { label: 'Copy command', onSelect: () => copyText(command, 'Command copied') }
-      : { label: 'Copy input', onSelect: () => copyText(JSON.stringify(input, null, 2), 'Input copied') },
-    output !== undefined && { label: 'Copy output', onSelect: () => copyText(output, 'Output copied') },
+      ? { icon: 'terminal', label: 'Copy command', onSelect: () => copyText(command, 'Command copied') }
+      : { icon: 'copy', label: 'Copy input', onSelect: () => copyText(JSON.stringify(input, null, 2), 'Input copied') },
+    output !== undefined && { icon: 'copy', label: 'Copy output', onSelect: () => copyText(output, 'Output copied') },
   ];
 }
 
@@ -202,15 +205,17 @@ export function taskMenu(task: Task): MenuSpec {
   const ws = st().workspaces.find((w) => w.id === task.workspaceId);
   const update = (b: Parameters<typeof t.update>[1]) => t.update(task.id, b);
   return [
-    { label: 'Open', onSelect: () => st().openTask(task.id, task.workspaceId) },
+    { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openTask(task.id, task.workspaceId) },
     'sep',
     {
+      icon: 'arrow-right',
       label: 'Move to', submenu: TASK_STATUSES.map((s) => ({
         label: s.label, checked: s.id === task.status, disabled: s.id === task.status,
         onSelect: () => useTasks.getState().move(task.id, s.id, columnOf(useTasks.getState().tasks, s.id, task.id).length),
       })),
     },
     {
+      icon: 'user',
       label: 'Assign to', submenu: [
         { label: `${userName} (you)`, checked: task.assignee === 'user', onSelect: () => update({ assignee: 'user' }) },
         ...t.agents.map((a) => ({ label: a.name, checked: task.assignee === a.id, onSelect: () => update({ assignee: a.id }) })),
@@ -219,17 +224,20 @@ export function taskMenu(task: Task): MenuSpec {
       ],
     },
     {
+      icon: 'flag',
       label: 'Set priority', submenu: TASK_PRIORITIES.map((p) => ({
         label: p.label, checked: p.id === task.priority, onSelect: () => update({ priority: p.id }),
       })),
     },
     'sep',
-    task.conversationId && { label: 'Open task channel', onSelect: () => st().openConversation(task.conversationId!) },
+    task.conversationId && { icon: 'hash', label: 'Open task channel', onSelect: () => st().openConversation(task.conversationId!) },
     task.conversationId && ws?.isGit && {
+      icon: 'branch',
       label: 'View changes', onSelect: async () => { await st().openConversation(task.conversationId!); st().openDetails('changes', task.conversationId!); },
     },
     'sep',
     {
+      icon: 'trash',
       label: 'Delete task', danger: true, onSelect: async () => {
         if (!confirm(`Delete the task "${task.title}"?`)) return;
         await useTasks.getState().remove(task.id);
@@ -241,13 +249,14 @@ export function taskMenu(task: Task): MenuSpec {
 /** A workspace icon in the workspace bar. */
 export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
   return [
-    { label: 'Workspace settings', onSelect: async () => { await st().selectWorkspace(ws.id); st().openPanel({ kind: 'workspaceSettings' }); } },
-    { label: 'Open in Finder', onSelect: () => api.revealWorkspace(ws.id) },
+    { icon: 'sliders', label: 'Workspace settings', onSelect: async () => { await st().selectWorkspace(ws.id); st().openPanel({ kind: 'workspaceSettings' }); } },
+    { icon: 'folder', label: 'Open in Finder', onSelect: () => api.revealWorkspace(ws.id) },
     ws.path === null
-      ? { label: 'Choose its folder on this laptop…', onSelect: () => chooseWorkspaceFolder(ws) }
-      : { label: 'Copy path', onSelect: () => copyText(ws.path!, 'Path copied') },
+      ? { icon: 'folder', label: 'Choose its folder on this laptop…', onSelect: () => chooseWorkspaceFolder(ws) }
+      : { icon: 'copy', label: 'Copy path', onSelect: () => copyText(ws.path!, 'Path copied') },
     'sep',
     {
+      icon: 'trash',
       label: 'Remove workspace', danger: true, onSelect: async () => {
         const channels = st().conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws.id).length;
         const what = channels ? ` and its ${channels} channel${channels === 1 ? '' : 's'} (with history)` : '';
@@ -262,9 +271,9 @@ export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
 export function activityMenu(item: ActivityItem): MenuSpec {
   const a = useActivity.getState();
   return [
-    { label: 'Open', onSelect: () => openActivityItem(item) },
+    { icon: 'arrow-up-right', label: item.taskId ? 'Open the task' : 'Open in chat', onSelect: () => openActivityItem(item) },
     item.read
-      ? { label: 'Mark as unread', onSelect: () => a.markUnread([item.id]) }
-      : { label: 'Mark as read', onSelect: () => a.markRead([item.id]) },
+      ? { icon: 'unread', label: 'Mark as unread', onSelect: () => a.markUnread([item.id]) }
+      : { icon: 'check-circle', label: 'Mark as read', onSelect: () => a.markRead([item.id]) },
   ];
 }

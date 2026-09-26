@@ -8,13 +8,25 @@ import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { agentMenu, channelMenu } from '../menus.ts';
 
-function Section({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+interface SectionAction { icon: string; label: string; onClick: () => void }
+
+/** A collapsible sidebar section. Its actions (e.g. "+") show on the right while the header is hovered or focused. */
+function Section({ title, open, onToggle, actions = [], children }: { title: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; children: React.ReactNode }) {
   return (
     <>
-      <button className="sb-section" onClick={onToggle} aria-expanded={open}>
-        <span className="w-3 inline-flex"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
-        <span>{title}</span>
-      </button>
+      <div className="sb-section">
+        <button className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
+          <span className="w-3 inline-flex"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
+          <span>{title}</span>
+        </button>
+        {actions.length > 0 && (
+          <span className="sb-section-actions">
+            {actions.map((a) => (
+              <button key={a.label} className="sb-section-action" onClick={a.onClick} title={a.label} aria-label={a.label}><Icon name={a.icon} size={14} /></button>
+            ))}
+          </span>
+        )}
+      </div>
       {open && children}
     </>
   );
@@ -60,7 +72,10 @@ export default function Sidebar() {
         <button onClick={() => openPanel({ kind: 'new' })} title="New agent" aria-label="New agent" className="w-8 h-8 rounded-full bg-white text-[var(--sb-bg)] grid place-items-center font-bold shrink-0"><Icon name="edit" size={15} /></button>
       </div>
       <nav className="flex-1 overflow-y-auto py-2">
-        <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}>
+        <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}
+          actions={[selectedWorkspaceId
+            ? { icon: 'plus', label: 'Add channel', onClick: () => openPanel({ kind: 'newChannel' }) }
+            : { icon: 'plus', label: 'Add workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
           {channels.length === 0 && <div className="sb-item opacity-60 cursor-default">{selectedWorkspaceId ? 'No channels yet' : 'Add a workspace first'}</div>}
           {channels.map((c) => channelRow(c))}
           <button className="sb-item" onClick={() => openPanel(selectedWorkspaceId ? { kind: 'newChannel' } : { kind: 'addWorkspace' })}>
@@ -73,7 +88,11 @@ export default function Sidebar() {
             {taskChannels.map((c) => channelRow(c))}
           </Section>
         )}
-        <Section title="Direct messages" open={showDMs} onToggle={() => setShowDMs(!showDMs)}>
+        <Section title="My Agents" open={showDMs} onToggle={() => setShowDMs(!showDMs)}
+          actions={[
+            { icon: 'download', label: 'Import from ~/.claude', onClick: () => openPanel({ kind: 'import' }) },
+            { icon: 'plus', label: 'Add agent', onClick: () => openPanel({ kind: 'new' }) },
+          ]}>
           {dms.map((c) => (
             <div key={c.id} className="sb-row" onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}>
               <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>

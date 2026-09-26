@@ -216,6 +216,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
+  // Mentions and questions from before the feed kept them (or that reached the app another way) get their items.
+  void activity.backfill().catch((err: unknown) => console.error('activity backfill:', err));
   const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, userName: () => profile.get().displayName });
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
 
