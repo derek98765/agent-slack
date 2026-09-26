@@ -378,6 +378,56 @@ From stage 25
 - [ ] Late replies are looked for 30s, 2 min and 10 min after each Minds turn, and whenever the chat is opened; not while the app is idle otherwise.
 - [ ] "Save as template" on a Minds agent saves `engine: minds` without the Mind; creating from it asks you to pick one.
 
+## Phase 5 (decided 2026-09-26)
+
+Goal: the same agents, workspaces, channels and chat history on both laptops, sometimes open at once. Data moves to Supabase (Postgres, Storage, Realtime). Each laptop still runs its own server, because agents need the local repos and the claude, codex and minds CLIs. Per laptop, never synced: git worktrees, Claude and Codex session files (`~/.claude`, `~/.codex`), dev servers, turn queues.
+
+Plan: `~/.claude/plans/let-s-go-with-super-majestic-cocoa.md`
+
+### Stage 26: Postgres instead of SQLite (still local)
+
+The database code moves to Postgres SQL and async calls, running on **PGlite** (Postgres inside the app, stored at `data/pg/`). The app works the same as today on a different engine. This is the biggest and riskiest step, so it goes first and stays local.
+
+- [ ] **Driver.** New `server/src/pg.ts`: a small `Sql` interface (`query`, `one`, `many`, `tx`) with two backends, PGlite when `DATABASE_URL` is unset, `postgres` (postgres.js) when it's set.
+- [ ] **Schema as migration files.** `server/migrations/NNN_*.sql` plus a tiny runner that records applied files in `schema_migrations`. 001 is today's full schema (db.ts, usage.ts, summaries.ts, tasks.ts, activity.ts), with all columns added so far. The `PRAGMA table_info` / `sqlite_master` checks and `rebuildSessionsIfUnscoped` go away.
+- [ ] **SQLite-only SQL.** `INSERT OR IGNORE/REPLACE` → `ON CONFLICT`. `rowid` ordering → `created_at, id` (usage.ts, activity.ts). `.changes` → returned row count. `activity.read` becomes a real boolean. Timestamps stay ISO text.
+- [ ] **Message numbering.** `messages.seq` is `MAX(seq)+1` today, safe only because SQLite calls are synchronous. It becomes a `bigint generated always as identity`.
+- [ ] **Search.** FTS5 table and triggers → a stored `tsv tsvector` column (`to_tsvector('simple', text)`) with a GIN index. Same behaviour: every word must match, newest first, limit 50.
+- [ ] **Async everywhere.** Every method on `Db`, `UsageStore`, `SummaryStore`, `TaskStore`, `ActivityStore` returns a Promise; constructors that do DB work become async `create()`. Callers updated file by file with `npm run typecheck` as the checklist (app.ts ~120 calls, orchestrator.ts ~39, turns.ts ~25, then the rest). The `userName` closures read a cached setting that updates on `profile.changed`. `WorkspaceResolver` becomes async. The activity bus subscriber and the approval abort path get a `.catch` that logs.
+- [ ] **Fewer queries.** These are cheap on local SQLite but slow over the network. `withMembers` becomes one join. `TaskStore.channelInfo` becomes one join. `recoverOrphanedTurns` finds each conversation's last message in one query. Orchestrator turns stop reloading the whole transcript: `listMessages` gets a `sinceSeq`/limit option.
+- [ ] **Tests.** `openDb(':memory:')` → in-memory PGlite through one `testDb()` helper. Tests that run raw SQLite SQL are rewritten, or dropped where they only test SQLite upgrades (activity, agents, agentStats, db, stage19).
+- [ ] **Bring the old data over.** `server/scripts/import-sqlite.ts` copies `data/app.db` into the new database, keeping ids. It runs by itself on first start when `app.db` exists and the new database is empty, then renames it to `app.db.imported`.
+
+### Stage 27: Supabase and per-laptop state
+
+- [ ] **Setup.** Supabase project on the free plan, in the nearest region. `.env` (gitignored, loaded by the server) holds `DATABASE_URL` (session pooler), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and `.env.example` goes in git. RLS is on for every table with no policies, so the public anon key can't read anything. The server connects as the owner.
+- [ ] **Laptop identity.** `data/machine.json` holds `{ id, name }`, created on first start and never synced.
+- [ ] **Per-laptop fields.** `workspace_paths(workspace_id, machine_id, path)` replaces `workspaces.path`, and `conversation_paths` replaces `cwd_override`. `machine_id` is added to `worktrees`, to the `agent_sessions` key and to `approvals`, and `messages` gets `origin_machine`. `targetFor`/`ensureCwd` and the scope keys read this laptop's row.
+- [ ] **Path not set on this laptop.** The API returns `needsPath`. The web asks "Where is *name* on this laptop?" with the existing folder picker. Agents can't run there until it's set.
+- [ ] **Fresh sessions.** Session rows from the other laptop are ignored and never overwritten. The agent starts fresh and catches up from channel history.
+- [ ] **Don't run things twice.** Only the laptop a message was posted from starts agent turns for it. `recoverOrphanedTurns` only looks at messages with `origin_machine = me`, and `denyStale` only at approvals with `machine_id = me`. Minds late-reply checks only run on the laptop that started the turn.
+- [ ] **Paused project.** If Supabase can't be reached at start, the server says so plainly ("Supabase project may be paused") and exits. It doesn't fall back to local data.
+
+### Stage 28: Files in Supabase
+
+- [ ] **Images → Storage.** Private bucket `app-files` with `uploads/`, `logos/`, `avatars/agents/`, `avatars/profile/`. Uploads, agent avatars, logos and the profile avatar are written there. The existing `GET` routes keep their URLs and serve from a local cache in `data/cache/`, filled from Storage when missing.
+- [ ] **Attachments.** Messages store `upload:<name>` instead of an absolute path. The server resolves it to the cached file when building a prompt. `MessageRow.tsx` handles both, so old messages still show.
+- [ ] **Agent and team files in the database.** `agent_files(owner_kind, owner_id, path, content, updated_at, updated_by_machine)` holds AGENT.md, MEMORY.md, `memory/*` and `data/team/<ws>/**`. They're written to disk at start and when the other laptop changes one, because the runners need real files. Local changes (the `AgentStore.watch` watcher plus the app's own writes) go up to the database. The newest write wins per file.
+- [ ] **Agent-made images** from `/api/local-image` stay on the laptop that made them. The other laptop shows "image not on this laptop".
+
+### Stage 29: Live updates across laptops
+
+- [ ] **Relay.** New `server/src/relay.ts` joins one Supabase Realtime broadcast channel (`@supabase/supabase-js`). Every `EventBus` event goes out as `{ machineId, event }`. Events from the other laptop are re-emitted on the local bus, so the websocket and the web need no change. Streaming events are relayed too, so you can watch the other laptop's agent typing. `agents.changed` from the other laptop triggers the agent-file download.
+- [ ] **Catch up after a gap.** Broadcasts sent while a laptop is asleep or offline are lost. On reconnect, the web reloads what it has open, and the server pulls agent files changed since it last looked.
+
+Assumptions (say if any is wrong):
+- This laptop's data is the starting point. The other laptop's data can be merged later with `import-sqlite.ts` in merge mode, which skips ids that already exist.
+- No sign-in yet. Access relies on the keys in each laptop's `.env`. Supabase Auth comes when other people join.
+- Local mode (PGlite) and Supabase don't sync with each other. Local mode is for tests and offline work.
+- The free plan pauses after 7 days idle. Unpausing is a click in the Supabase dashboard.
+- If both laptops @mention the same agent at the same moment, both may run it. That's rare, and acceptable for now.
+- The Supabase MCP connector needs authorizing in claude.ai connector settings before I can create the project and check it from here.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
