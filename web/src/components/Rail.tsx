@@ -3,17 +3,20 @@ import { unreadItems, useActivity, waitingByConversation } from '../activity.ts'
 import { badgeFor, useStore, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
 import ChatBubblesIcon from './ChatBubblesIcon.tsx';
+import TaskListIcon from './TaskListIcon.tsx';
 import type { IconType } from 'react-icons';
 import { IoNotifications, IoNotificationsOutline } from 'react-icons/io5';
-import { PiClipboardText, PiClipboardTextFill, PiUsersThree, PiUsersThreeFill } from 'react-icons/pi';
+import { PiUsersThree, PiUsersThreeFill } from 'react-icons/pi';
 
 const ChatOutline: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled={false} />;
 const ChatFilled: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled />;
+const TaskOutline: IconType = ({ size }) => <TaskListIcon size={Number(size)} />;
+const TaskFilled: IconType = ({ size }) => <TaskListIcon size={Number(size)} filled />;
 
 const ITEMS: { view: View; icon: IconType; iconActive: IconType; label: string }[] = [
   { view: 'chat', icon: ChatOutline, iconActive: ChatFilled, label: 'Chat' },
   { view: 'agents', icon: PiUsersThree, iconActive: PiUsersThreeFill, label: 'Agents' },
-  { view: 'task', icon: PiClipboardText, iconActive: PiClipboardTextFill, label: 'Task' },
+  { view: 'task', icon: TaskOutline, iconActive: TaskFilled, label: 'Task' },
   { view: 'activity', icon: IoNotificationsOutline, iconActive: IoNotifications, label: 'Activity' },
 ];
 
