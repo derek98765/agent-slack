@@ -105,6 +105,11 @@ export const DISCUSS_ROUNDS_MAX = 5;
 /** The queue id of the hidden router's step, in a channel without an orchestrator (not an agent). */
 export const ROUTER_ID = 'router';
 
+/** The project manager channels can pick as their orchestrator. Always there; editable, never deletable. */
+export const PM_ID = 'pm';
+/** Your personal assistant: always there, never deletable, the only agent with the app tools (see appTools.ts). */
+export const ASSISTANT_ID = 'assistant';
+
 export interface Conversation {
   id: string;
   kind: ConversationKind;
@@ -448,3 +453,17 @@ export interface AgentFileInfo {
 }
 
 export * from './templates.ts';
+
+/** The Getting started checklist on the welcome page. Each step is worked out from real data (so a second laptop that
+ *  joined the sync is already done), except `agents`, which also counts opening the Agents page. */
+export interface OnboardingState {
+  steps: { workspace: boolean; agents: boolean; channel: boolean; request: boolean };
+  /** The user clicked Dismiss: the welcome page shows the short home instead. */
+  dismissed: boolean;
+}
+
+/** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card. */
+export type TipKind = 'channel' | 'dm' | 'approval';
+export const TIP_KINDS: readonly TipKind[] = ['channel', 'dm', 'approval'];
+
+export * from './appTools.ts';

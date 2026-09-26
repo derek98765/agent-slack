@@ -1,5 +1,5 @@
-import { query as sdkQuery, type CanUseTool, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, MessageBlock, TokenUsage } from 'shared';
+import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { APP_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { createPolicyHook } from './permissions.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
@@ -32,6 +32,8 @@ export interface RunTurnInput {
   toolImagesDir?: string;
   /** The in-app browser and dev server tools (Claude only). Omitted in tests and the smoke script. */
   tools?: AgentTools;
+  /** The app tools (appTool.ts): the Assistant only. */
+  appServer?: McpSdkServerConfigWithInstance;
   signal?: AbortSignal;
   /** The permission policy for this turn. Omitted = allow everything (tests, smoke). */
   canUseTool?: CanUseTool;
@@ -96,6 +98,7 @@ export function buildOptions(input: RunTurnInput): Options {
   if (agent.maxBudgetUsd != null) options.maxBudgetUsd = agent.maxBudgetUsd;
   if (input.sessionId) options.resume = input.sessionId;
   if (input.tools) options.mcpServers = { [BROWSER_SERVER]: input.tools.server };
+  if (input.appServer) options.mcpServers = { ...options.mcpServers, [APP_SERVER]: input.appServer };
   return options;
 }
 

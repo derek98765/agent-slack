@@ -68,12 +68,8 @@ export default function ActivityPage() {
           <span className="ml-auto text-[13px]" style={{ color: 'var(--ink-muted)' }}>{unread ? `${unread} unread` : 'All caught up'}</span>
         </div>
         <div className="act-list" role="list">
-          {shown.length === 0 && (
-            <p className="px-4 py-8 text-[15px]" style={{ color: 'var(--ink-muted)' }}>
-              {items.length === 0
-                ? 'Nothing here yet. Agent replies in your DMs, agents mentioning you, questions from the PM, approval requests, and tasks assigned to you, moved to Review or ready for review show up here.'
-                : unreadOnly ? 'No unread items here.' : 'Nothing of this kind yet.'}
-            </p>
+          {items.length === 0 ? <EmptyActivity /> : shown.length === 0 && (
+            <p className="px-4 py-8 text-[15px]" style={{ color: 'var(--ink-muted)' }}>{unreadOnly ? 'No unread items here.' : 'Nothing of this kind yet.'}</p>
           )}
           {shown.map((item, idx) => {
             const day = dayLabel(item.createdAt);
@@ -88,6 +84,25 @@ export default function ActivityPage() {
         </div>
       </section>
       <SelectedPane item={selected} />
+    </div>
+  );
+}
+
+/** What the feed is for, before anything has landed in it. */
+const EXAMPLES = [
+  { icon: '💬', text: 'An agent replied in your DM' },
+  { icon: '❓', text: 'The PM asks you to decide something' },
+  { icon: '🛡️', text: 'An agent asks before running a command' },
+  { icon: '📋', text: 'A task is ready for your review' },
+];
+function EmptyActivity() {
+  return (
+    <div className="act-empty">
+      <h2 className="font-black text-[17px]">Nothing needs you yet</h2>
+      <p className="text-[14px] mt-1" style={{ color: 'var(--ink-muted)' }}>When an agent needs you, it shows up here. For example:</p>
+      <ul className="act-empty-list">
+        {EXAMPLES.map((x) => <li key={x.text}><span className="act-empty-icon" aria-hidden>{x.icon}</span>{x.text}</li>)}
+      </ul>
     </div>
   );
 }

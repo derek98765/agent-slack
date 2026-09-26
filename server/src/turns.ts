@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Agent, MessageKind } from 'shared';
+import { ASSISTANT_ID, type Agent, type MessageKind } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
@@ -15,6 +15,7 @@ import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
 import type { TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
+import type { AppTools } from './appTool.ts';
 
 /** Codex thread ids and Minds conversations are stored with a prefix so a session is never resumed by the wrong engine. */
 export const isCodexSession = (id: string) => id.startsWith('codex:');
@@ -54,6 +55,8 @@ export interface TurnCoordinatorDeps {
   userName?: () => string;
   /** Builds a Claude turn's browser and dev server tools for its working folder. Omitted = no tools (tests). */
   tools?: (cwd: string) => AgentTools;
+  /** Builds the app tools (appTool.ts), given to the Assistant's turns only. Omitted = none (tests). */
+  appTools?: () => AppTools;
   /** Reads Mind messages that arrived after the app last looked (tests pass a fake). Default: the minds CLI. */
   lateMinds?: typeof lateMindReplies;
   /** When to look again for a Mind's late reply after a turn, in ms (tests pass []). */
@@ -181,6 +184,8 @@ export class TurnCoordinator {
       const cwd = agent.engine === 'minds' ? memoryDir : await this.workspaces.ensureCwd(conv, agent.slug);
       // The browser tool is Claude-only for now; a summary turn has no tools at all.
       const tools = this.deps.tools && agent.engine === 'claude' && !opts.noTools ? this.deps.tools(cwd) : undefined;
+      // Only the Assistant can change the app.
+      const appServer = this.deps.appTools && agent.id === ASSISTANT_ID && agent.engine === 'claude' && !opts.noTools ? this.deps.appTools().server : undefined;
       try {
         return await this.run({
           agent,
@@ -194,6 +199,7 @@ export class TurnCoordinator {
           uploadsDir: join(this.deps.dataDir, 'uploads'),
           toolImagesDir: join(this.deps.dataDir, 'screenshots'),
           tools,
+          appServer,
           signal: abort.signal,
           canUseTool,
           onEvent: (e) => {

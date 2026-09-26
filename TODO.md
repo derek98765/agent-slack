@@ -529,47 +529,69 @@ Assumptions (say if any is wrong):
 
 Build after stage 30: it uses the new templates and the Agents page.
 
+Built 2026-09-27 on branch `worktree-agent-ae10f876d28983118` (parts A and B together). Notes:
+- The app tools call the app's own HTTP routes in-process (`app.request`), so they run exactly the UI's code and events.
+  The ask-first ones are ask patterns built into `decide()` (permissions.ts), so they get the normal approval card; the
+  card says what the tool does ("wants to: Remove an agent") instead of the raw tool name.
+- `change_settings` covers your display name, the selected workspace and "Show tips again". Editing a channel covers
+  mode, orchestrator, members and limits (the app has no channel rename).
+- The Assistant's knowledge of the app is added to its prompt by code (prompt.ts), not written into its persona, so
+  editing the persona never makes it forget the app. The migrated old "Assistant" gets the new persona only if it still
+  had the old seed's default one; its name, avatar, model, chats, memory, sessions and tasks are kept (its id changes
+  to `assistant`, and its folder moves with it).
+- A message the Assistant posts reads as yours in every agent's catch-up (`[Derek]: …`), as the plan's assumption says.
+- New users land on the welcome page instead of the first conversation. Once the checklist is done or dismissed, the app
+  opens on a conversation as before. A **Home** row at the top of the sidebar brings the welcome page (or the short
+  home) back. The short home has "Show Getting started again" after a Dismiss.
+- "Show tips again" lives in the profile modal (Profile and settings), next to Notifications: the app has no other
+  settings page. A tip counts as seen when it first shows; it stays in that conversation until closed with ×.
+- Tips skip Codex and Minds DMs (they never ask before running commands).
+- Live check: the Claude CLI's login had expired on this Mac ("OAuth session expired"), so no real agent turn could run.
+  The checklist path was clicked through for real (the workspace folder was added by API, since its picker is a native
+  dialog). The Assistant path ran the Assistant's own app tools against the live server and watched the page tick each
+  step live. The approval card for ask-first tools is covered by tests only.
+
 Today, a new user sees an "Assistant" and the PM in My Agents, a greyed-out "Add a workspace first" row, and one grey line in the main pane: "Pick a conversation, or add an agent." Nothing explains what a workspace, a channel or the PM is. This stage is for people who have never seen the app. It can ship as two branches: part A, then part B.
 
 #### Part A: the Assistant
 
 The Assistant becomes a special agent: your personal assistant, and the only agent that can change the app. It is a full Claude session like any other Claude agent. It never messages you first; you start the chat.
 
-- [ ] **One Assistant, always there.** Fixed id `assistant`, created on start when missing (like `ensurePm`), with its own DM. It can't be removed: Remove is hidden in its menu and the API refuses. You can edit its name, avatar, persona and model. Its engine stays Claude, and it isn't offered as a channel member.
-- [ ] **Existing installs.** On first start after this change, an agent named "Assistant" (the old seed) becomes the special one and keeps its DM history. If there isn't one, a fresh Assistant is made. Do this on one laptop, then sync.
-- [ ] **App tools.** An in-process MCP server (`appTool.ts`, same pattern as `browserTool.ts`), given only to the Assistant:
+- [x] **One Assistant, always there.** Fixed id `assistant`, created on start when missing (like `ensurePm`), with its own DM. It can't be removed: Remove is hidden in its menu and the API refuses. You can edit its name, avatar, persona and model. Its engine stays Claude, and it isn't offered as a channel member.
+- [x] **Existing installs.** On first start after this change, an agent named "Assistant" (the old seed) becomes the special one and keeps its DM history. If there isn't one, a fresh Assistant is made. Do this on one laptop, then sync.
+- [x] **App tools.** An in-process MCP server (`appTool.ts`, same pattern as `browserTool.ts`), given only to the Assistant:
   - Runs without asking: list workspaces, agents, templates, teams, channels and tasks; add a workspace from a folder path; create an agent (blank or from a template); use a team; create a channel (workspace, name, members, orchestrator, Work or Discuss); create a task; post a message in a channel.
   - Asks first, with the usual approval card: edit or remove an agent, edit or remove a channel, remove a workspace, change settings.
   - Each change goes through the same code as the UI, so the sidebar and other pages update live.
-- [ ] **Persona.** It knows the app: what workspaces, channels, the PM, Work and Discuss, tasks and templates are, and that it can set them up. When you tell it what you're building, it suggests a setup (workspace, team, channel), says what it will create, and then creates it.
-- [ ] **Looks special.** Always the first row in My Agents, with a small "app" badge. Its profile has a "What it can do in the app" section listing the tools above.
-- [ ] **Starter agents for new installs.** The first boot seeds the Assistant, the PM, 🎨 Frontend Engineer, ✏️ UI/UX Designer and 🦉 Code Reviewer from the stage 30 templates. This happens only once (the `seeded` setting), as today. Existing installs don't get new agents.
-- [ ] **Tests.** Can't remove the Assistant (menu and API); the old Assistant migrates with its history; each app tool does what it says; the ask-first tools produce an approval card and do nothing when denied; other agents don't get the tools. Live check: ask it "set me up for a web app in ~/Projects/foo" and watch the workspace, agents and channel appear.
+- [x] **Persona.** It knows the app: what workspaces, channels, the PM, Work and Discuss, tasks and templates are, and that it can set them up. When you tell it what you're building, it suggests a setup (workspace, team, channel), says what it will create, and then creates it.
+- [x] **Looks special.** Always the first row in My Agents, with a small "app" badge. Its profile has a "What it can do in the app" section listing the tools above.
+- [x] **Starter agents for new installs.** The first boot seeds the Assistant, the PM, 🎨 Frontend Engineer, ✏️ UI/UX Designer and 🦉 Code Reviewer from the stage 30 templates. This happens only once (the `seeded` setting), as today. Existing installs don't get new agents.
+- [x] **Tests.** Can't remove the Assistant (menu and API); the old Assistant migrates with its history; each app tool does what it says; the ask-first tools produce an approval card and do nothing when denied; other agents don't get the tools. Live check: ask it "set me up for a web app in ~/Projects/foo" and watch the workspace, agents and channel appear.
 
 #### Part B: welcome page, empty states and tips
 
-- [ ] **Welcome page.** When no conversation is selected, the main pane shows a welcome page instead of "Pick a conversation". It has a short intro (what the app is, in two lines) and a **Getting started** checklist:
+- [x] **Welcome page.** When no conversation is selected, the main pane shows a welcome page instead of "Pick a conversation". It has a short intro (what the app is, in two lines) and a **Getting started** checklist:
   1. **Add a workspace:** a project folder your agents work in. Button: Add workspace.
   2. **Meet your agents:** Button: open the Agents page. Ticks off once you've opened it or messaged any agent.
   3. **Start a channel:** a team of agents on one project, with the PM handing out the work. Button: Add channel (Add workspace first if there's none).
   4. **Send your first request:** say what you need in a channel. Ticks off on your first message in a channel.
 
   Next to the checklist: "Or just tell the Assistant what you're building and it sets this up for you." with an Open Assistant button. Steps tick off from real data, whichever way they were done. So on a second laptop that joined the sync, the list is already done. When every step is done, or you click Dismiss, the page becomes a short home: the Assistant button and your recent conversations.
-- [ ] **Sidebar empty states.** These replace the greyed-out rows:
+- [x] **Sidebar empty states.** These replace the greyed-out rows:
   - No workspace: "Workspaces are project folders. Add one to create channels." plus an Add workspace button.
   - Workspace with no channels: "Channels are where a team of agents works on this project." plus an Add channel button.
   - No agents besides the Assistant and the PM: "Add agents from templates, or ask the Assistant." plus a link to the Agents page.
   - The switcher's "No workspace" menu gets the same one-line explanation.
-- [ ] **Task board.** Empty board: explain that tasks come from the PM when you ask for work in a channel, and that you can add one yourself. Buttons: New task and Go to a channel. With no workspace, it says to add one first.
-- [ ] **Activity.** Replace the long sentence with a short title, a line on what shows up here, and 3–4 small examples (an agent's reply, a PM question, an approval request, a task for review).
-- [ ] **Agents page.** When you have no agents besides the Assistant and the PM, the "Your agents" row shows a hint pointing to the templates below.
-- [ ] **Tips in chat, shown once.** A small tip card above the message box. It is shown once per kind and closes with ×:
+- [x] **Task board.** Empty board: explain that tasks come from the PM when you ask for work in a channel, and that you can add one yourself. Buttons: New task and Go to a channel. With no workspace, it says to add one first.
+- [x] **Activity.** Replace the long sentence with a short title, a line on what shows up here, and 3–4 small examples (an agent's reply, a PM question, an approval request, a task for review).
+- [x] **Agents page.** When you have no agents besides the Assistant and the PM, the "Your agents" row shows a hint pointing to the templates below.
+- [x] **Tips in chat, shown once.** A small tip card above the message box. It is shown once per kind and closes with ×:
   - First channel: "Say what you need and the PM assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent's view."
   - First DM with an agent (not the Assistant): "This agent works in [folder]. It asks before running risky commands."
   - First approval card: what Allow, Always allow and Deny do.
 
   Tips you've seen are stored as a setting (`tips_seen`), so they sync between laptops. Settings gets "Show tips again".
-- [ ] **Tests.** The checklist ticks from data (each step on its own, and all done on a synced install); Dismiss sticks; each empty state shows its button and the button opens the right modal; each tip shows once and "Show tips again" brings them back. Live check with a fresh `data/` folder: go from first launch to a first channel message both ways, by clicking through the checklist and by asking the Assistant, with screenshots of each empty state.
+- [x] **Tests.** The checklist ticks from data (each step on its own, and all done on a synced install); Dismiss sticks; each empty state shows its button and the button opens the right modal; each tip shows once and "Show tips again" brings them back. Live check with a fresh `data/` folder: go from first launch to a first channel message both ways, by clicking through the checklist and by asking the Assistant, with screenshots of each empty state.
 
 Assumptions (say if any is wrong):
 - The Assistant's working folder is `data/workspace`, as for any agent without a workspace. It reaches your projects through the app tools, not by editing their files.

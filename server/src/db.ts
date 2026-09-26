@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
@@ -24,8 +24,9 @@ export interface NewMessage {
   costUsd?: number | null;
 }
 
-/** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. */
-export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded';
+/** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. `tips_seen` is
+ *  the tip kinds already shown (JSON list); `onboarding_dismissed` and `agents_page_seen` feed the welcome checklist. */
+export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen';
 
 const now = () => new Date().toISOString();
 
@@ -169,6 +170,22 @@ export class Db {
       await this.sql.run('UPDATE conversations SET orchestrator_id = NULL WHERE orchestrator_id = $1', [id]);
     });
     this.agents.delete(id);
+  }
+
+  /** Gives an agent a new id, keeping its file folder (memory, avatar) and every row that points at it: memberships,
+   *  messages, sessions, approvals, usage, summaries, tasks, activity and orchestrator picks. */
+  async renameAgentId(from: string, to: string): Promise<void> {
+    if (!this.agents.get(from)) throw new Error(`no agent ${from}`);
+    if (existsSync(join(this.agents.dir, to))) throw new Error(`the folder for ${to} already exists`);
+    await this.sql.tx(async () => {
+      for (const table of ['conversation_members', 'messages', 'agent_sessions', 'approvals', 'turn_usage', 'conversation_summaries', 'activity']) {
+        await this.sql.run(`UPDATE ${table} SET agent_id = $1 WHERE agent_id = $2`, [to, from]);
+      }
+      await this.sql.run('UPDATE conversations SET orchestrator_id = $1 WHERE orchestrator_id = $2', [to, from]);
+      await this.sql.run('UPDATE tasks SET assignee = $1 WHERE assignee = $2', [to, from]);
+      // Last, so a failure above leaves the files as they were; a failure here rolls the rows back.
+      this.agents.move(from, to);
+    });
   }
 
   // ---- conversations

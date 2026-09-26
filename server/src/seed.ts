@@ -1,34 +1,90 @@
-import type { Agent } from 'shared';
+import { ASSISTANT_ID, BUILT_IN_TEMPLATES, PM_ID, sameAgentName, type Agent } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
 
-/** The one agent that always exists: the project manager channels can pick as their orchestrator. Editable, never deletable. */
-export const PM_ID = 'pm';
+export { ASSISTANT_ID, PM_ID };
 
-/** First boot: one general-purpose agent with its direct chat, so the app isn't empty. Only ever once: a folder that
- *  looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring the Assistant back. */
+/** The agents a new install starts with, besides the Assistant and the PM (stage 30 templates). */
+export const STARTER_TEMPLATES = ['frontend', 'designer', 'reviewer'];
+
+/** First boot: a few starter agents from the templates, each with its direct chat, so the app isn't empty. Only ever
+ *  once: a folder that looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring them back.
+ *  An install that already has agents or conversations gets nothing new. The Assistant and PM come from their own
+ *  ensure functions, so run this first. */
 export async function ensureSeed(db: Db): Promise<void> {
   if (await db.getSetting('seeded')) return;
   await db.setSetting('seeded', '1');
-  if (db.listAgents().some((a) => a.id !== PM_ID) || (await db.listConversations()).length) return;
-  const agent = db.createAgent({
-    name: 'Assistant',
-    avatar: '✨',
-    description: 'General-purpose coding assistant.',
-    persona: 'A friendly, concise general-purpose coding assistant.',
-  });
-  const conv = await db.createConversation({ kind: 'direct', title: agent.name });
-  await db.addMember(conv.id, agent.id);
+  if (db.listAgents().some((a) => a.id !== PM_ID && a.id !== ASSISTANT_ID) || (await db.listConversations()).length) return;
+  for (const id of STARTER_TEMPLATES) {
+    const t = BUILT_IN_TEMPLATES.find((x) => x.id === id)!;
+    const agent = db.createAgent({
+      name: t.name, avatar: t.avatar, description: t.description, persona: t.persona, language: t.language, replyLength: t.replyLength,
+      tone: t.tone, engine: t.engine, model: t.model, sandbox: t.sandbox, networkAccess: t.networkAccess,
+      askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
+    });
+    const conv = await db.createConversation({ kind: 'direct', title: agent.name });
+    await db.addMember(conv.id, agent.id);
+  }
 }
 
 /** Recreates the PM whenever its AGENT.md is missing (fresh install, or someone removed the file), and makes sure it has
  *  a direct chat so its persona and model can be edited from Details like any other agent. */
 export async function ensurePm(db: Db): Promise<Agent> {
   const agent = db.getAgent(PM_ID) ?? createPm(db);
-  if (!(await db.conversationsForAgent(PM_ID)).some((c) => c.kind === 'direct')) {
-    const conv = await db.createConversation({ kind: 'direct', title: agent.name });
-    await db.addMember(conv.id, PM_ID);
+  await ensureDm(db, agent);
+  return agent;
+}
+
+/** Makes sure the Assistant exists, with its direct chat. On the first start after stage 31, the old seed's agent named
+ *  "Assistant" becomes it (its id changes to `assistant`, and its chats, memory and settings go with it); without one,
+ *  a fresh Assistant is made. Its engine is always Claude: a hand edit to another engine is put back. */
+export async function ensureAssistant(db: Db): Promise<Agent> {
+  let agent = db.getAgent(ASSISTANT_ID);
+  if (!agent) {
+    const old = db.listAgents().find((a) => a.id !== PM_ID && sameAgentName(a.name, 'Assistant'));
+    if (old) {
+      await db.renameAgentId(old.id, ASSISTANT_ID);
+      // The old seed was a generic coding helper: it gets the Assistant's job. Name, avatar, model and a persona the
+      // user wrote stay as they were.
+      agent = db.updateAgent(ASSISTANT_ID, {
+        description: ASSISTANT_DESCRIPTION, engine: 'claude',
+        ...(old.persona.trim() === OLD_SEED_PERSONA || !old.persona.trim() ? { persona: ASSISTANT_PERSONA } : {}),
+        ...(old.engine !== 'claude' ? { model: null } : {}),
+      })!;
+    } else {
+      agent = createAssistant(db);
+    }
+  } else if (agent.engine !== 'claude') {
+    agent = db.updateAgent(ASSISTANT_ID, { engine: 'claude', model: null })!;
   }
+  await ensureDm(db, agent);
+  return agent;
+}
+
+async function ensureDm(db: Db, agent: Agent): Promise<void> {
+  if ((await db.conversationsForAgent(agent.id)).some((c) => c.kind === 'direct')) return;
+  const conv = await db.createConversation({ kind: 'direct', title: agent.name });
+  await db.addMember(conv.id, agent.id);
+}
+
+export const ASSISTANT_DESCRIPTION = 'Your personal assistant. Knows the app and sets it up for you: workspaces, agents, teams, channels and tasks.';
+
+/** The editable part. What the app is and how to set it up is always added to its prompt (prompt.ts), so editing the
+ *  persona never makes it forget the app. */
+export const ASSISTANT_PERSONA = 'A friendly, patient personal assistant. Explains the app in plain words and sets things up for the user.';
+/** The old seed's persona: a migrated Assistant that still has it gets the new one. */
+const OLD_SEED_PERSONA = 'A friendly, concise general-purpose coding assistant.';
+
+function createAssistant(db: Db): Agent {
+  const ts = new Date().toISOString();
+  const agent: Agent = {
+    id: ASSISTANT_ID, name: 'Assistant', slug: slugify('Assistant'), avatar: '✨',
+    description: ASSISTANT_DESCRIPTION, persona: ASSISTANT_PERSONA,
+    language: null, replyLength: 'concise', tone: null, engine: 'claude', model: 'sonnet', sandbox: 'workspace-write', networkAccess: false, mindId: null,
+    disallowedTools: [], askPatterns: ['Bash(rm *)', 'Bash(git push *)'], alwaysAllow: [], maxBudgetUsd: null,
+    createdAt: ts, updatedAt: ts,
+  };
+  db.agents.put(agent);
   return agent;
 }
 

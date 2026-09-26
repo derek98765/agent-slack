@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { AGENT_ENGINES, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
@@ -202,6 +202,14 @@ export class AgentStore {
       } catch { /* not an agent file */ }
     }
     return out;
+  }
+
+  /** Renames the agent's folder (AGENT.md, memory, avatar): the agent's id becomes `to`. */
+  move(from: string, to: string): void {
+    renameSync(join(this.dir, from), join(this.dir, to));
+    this.cache.delete(from);
+    this.cache.delete(to);
+    appWrites.delete(this.path(from));
   }
 
   /** Removes AGENT.md only; MEMORY.md and anything else in the folder stay on disk. */

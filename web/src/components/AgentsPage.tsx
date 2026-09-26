@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type TeamPack } from 'shared';
+import { ASSISTANT_ID, TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type TeamPack } from 'shared';
 import { api } from '../api.ts';
 import { AGENT_SORTS, blurb, matchesSearch, modelLabel, sortAgents, useAgentsPage, type AgentSort, type TemplateChip } from '../agentsPage.ts';
 import { MoreButton } from '../menu.tsx';
@@ -7,6 +7,7 @@ import { agentMenu, dmOf } from '../menus.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import { ownAgents, useOnboarding } from '../onboarding.ts';
 
 const CHIPS: TemplateChip[] = ['All', ...TEMPLATE_CATEGORIES, 'Teams'];
 
@@ -33,6 +34,8 @@ export default function AgentsPage() {
   const showAll = useAgentsPage((s) => s.showAll);
   const agents = useAgents();
   const lastUsed = useLastUsed();
+  // Opening this page ticks "Meet your agents" on the welcome checklist.
+  useEffect(() => { useOnboarding.getState().agentsPageSeen(); }, []);
   return (
     <main className="agents-page" style={{ gridColumn: '2 / -1' }}>
       <div className="agents-inner">
@@ -65,6 +68,11 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
           </button>
           {recent.map((a) => <AgentCard key={a.id} agent={a} />)}
         </div>
+        {ownAgents(agents).length === 0 && (
+          <p className="agents-hint" role="note">
+            <Icon name="arrow-down" size={14} /> You only have the Assistant and the PM so far. Pick a template below to add a teammate, or a team to add a few at once.
+          </p>
+        )}
       </section>
       <Templates />
     </>
@@ -110,7 +118,7 @@ function AgentCard({ agent }: { agent: Agent }) {
           <AgentAvatar agent={agent} size={44} />
           {running && <span className="agent-live" aria-label="Running" title="Running" />}
         </span>
-        <span className="agent-card-name">{agent.name}</span>
+        <span className="agent-card-name">{agent.name}{agent.id === ASSISTANT_ID && <span className="app-badge light ml-1.5 align-middle">app</span>}</span>
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </button>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />

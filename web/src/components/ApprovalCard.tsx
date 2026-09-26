@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Agent, Approval } from 'shared';
+import { appToolOf, type Agent, type Approval } from 'shared';
 import type { Decision } from '../api.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -14,7 +14,9 @@ export default function ApprovalCard({ approval, agent }: { approval: Approval; 
   const decide = useStore((s) => s.decide);
   const [busy, setBusy] = useState(false);
   const input = (approval.input && typeof approval.input === 'object' ? approval.input : {}) as Record<string, unknown>;
-  const main = headline(input);
+  // The Assistant's app tools read as what they do: "Remove an agent", then agent: Code Reviewer.
+  const appTool = appToolOf(approval.toolName);
+  const main = appTool ? Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n') || null : headline(input);
   const full = JSON.stringify(input, null, 2);
   const act = async (d: Decision) => { setBusy(true); try { await decide(approval.id, d); } finally { setBusy(false); } };
 
@@ -23,9 +25,9 @@ export default function ApprovalCard({ approval, agent }: { approval: Approval; 
       <AgentAvatar agent={agent} />
       <div className="msg-body">
         <div className="approval-card" role="group" aria-label={`Approval request from ${agent?.name ?? 'agent'}`}>
-          <div className="text-[15px]"><b>{agent?.name ?? 'Agent'}</b> wants to run <code>{approval.toolName}</code></div>
+          <div className="text-[15px]"><b>{agent?.name ?? 'Agent'}</b> {appTool ? <>wants to: <b>{appTool.label}</b></> : <>wants to run <code>{approval.toolName}</code></>}</div>
           <pre>{main ?? full}</pre>
-          {main && Object.keys(input).length > 1 && (
+          {main && !appTool && Object.keys(input).length > 1 && (
             <details className="text-[13px]"><summary style={{ color: 'var(--ink-muted)', cursor: 'pointer' }}>Full input</summary><pre>{full}</pre></details>
           )}
           <div className="flex gap-2 pt-1">

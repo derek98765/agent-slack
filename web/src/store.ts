@@ -1,8 +1,9 @@
 import { create } from 'zustand';
-import type { AgentTemplate, Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, SyncStatus, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
+import { ASSISTANT_ID, type AgentTemplate, type Approval, type ConversationMode, type ConversationWithMembers, type Message, type MessageBlock, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
+import { onboardingOver, useOnboarding } from './onboarding.ts';
 
 export interface LiveTurn {
   turnId: string;
@@ -37,6 +38,8 @@ interface State {
   /** The agent whose detail page fills the main area (chat view), instead of a conversation. */
   agentPage: string | null;
   openAgent: (agentId: string) => void;
+  /** Leaves the open conversation: the main pane shows the welcome page (or the short home once onboarding is over). */
+  goHome: () => void;
   /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
   send: (text: string, images?: string[]) => Promise<boolean>;
   handle: (e: ServerEvent) => void;
@@ -135,16 +138,21 @@ export const useStore = create<State>((set, get) => ({
     await get().loadWorkspaces();
     const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
     set({ conversations, profile, unread });
+    await useOnboarding.getState().load().catch(() => { /* an older server: no checklist */ });
     void get().loadQueues();
     void useActivity.getState().load();
     // The selected workspace's tasks are always at hand: task channels show their task in the header.
     void useTasks.getState().load(get().selectedWorkspaceId);
+    // Someone new lands on the welcome page; after that, the app opens on a conversation as before.
+    const onboarding = useOnboarding.getState().state;
+    if (onboarding && !onboardingOver(onboarding)) return;
     const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
     if (!get().activeId && first) await get().select(first.id);
   },
 
   agentPage: null,
   openAgent: (agentId) => set({ agentPage: agentId, view: 'chat', details: { ...get().details, open: false } }),
+  goHome: () => set({ activeId: null, agentPage: null, view: 'chat' }),
   select: async (id) => {
     set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null }));
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
@@ -325,6 +333,10 @@ export const useStore = create<State>((set, get) => ({
       const s = get();
       if (e.message.conversationId === s.activeId && canMarkRead(s) && s.holdUnread !== s.activeId) s.markRead(s.activeId);
     }
+    // Something that may tick a Getting started step (from this tab, another one, or the Assistant).
+    const ob = useOnboarding.getState().state;
+    if (ob && !onboardingOver(ob) && (e.type === 'workspaces.changed' || e.type === 'conversation.created' || e.type === 'agents.changed'
+      || (e.type === 'message.created' && (e.message.sender === 'user' || e.message.agentId === ASSISTANT_ID)))) void useOnboarding.getState().refresh();
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
     if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
@@ -460,11 +472,12 @@ export const useStore = create<State>((set, get) => ({
   closePanel: () => set({ panel: null }),
 
   // Reload the conversation list after an agent is created/edited/deleted; keep the selection if it still exists.
+  // With nothing open (the welcome page or home), nothing gets opened.
   refresh: async () => {
     const conversations = await api.conversations();
     const activeId = get().activeId;
     set({ conversations });
-    if (activeId && conversations.some((c) => c.id === activeId)) return;
+    if (!activeId || conversations.some((c) => c.id === activeId)) return;
     const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
     if (first) await get().select(first.id);
     else set({ activeId: null });

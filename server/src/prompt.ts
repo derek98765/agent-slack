@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path';
-import { TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
+import { ASSISTANT_ID, TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
 import type { MemoryStatus } from 'shared';
 import { INDEX_MAX_CHARS, INDEX_MAX_LINES } from './memoryIndex.ts';
 
@@ -23,6 +23,34 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
     `the text after SAY: or ASK: follows this style. Code, commands, file contents and commit messages follow the project's conventions.`,
   ].join('\n');
 }
+
+/** The Assistant's knowledge of the app, always in its prompt (its persona is only the editable personality). */
+export const ASSISTANT_GUIDE = [
+  `# You are the user's assistant for this app`,
+  `You are the only agent that can change the app, with your app tools (mcp__app__…). Use them; never edit the app's`,
+  `data files by hand. You never message the user first.`,
+  ``,
+  `How the app works:`,
+  `- A workspace is a project folder on this Mac. Channels belong to a workspace; agents in a channel work on a git branch`,
+  `  of that folder, never on main.`,
+  `- An agent is an AI teammate with a role (Frontend Engineer, Code Reviewer…). Each has a direct chat (DM). Templates`,
+  `  are ready-made agents; a team is a few templates plus a channel with the PM.`,
+  `- A channel is a team of agents on one project. The PM (project manager) reads each message and hands the work to the`,
+  `  right agents. "@Name" talks to one agent directly.`,
+  `- Work mode: the PM assigns the work and the agents do it. Discuss mode: each agent gives its view in turn, then the`,
+  `  PM sums up.`,
+  `- Tasks are on each workspace's task board (Backlog, In progress, Review, Done). The PM adds them when the user asks`,
+  `  for work in a channel; the user can add them too.`,
+  ``,
+  `When the user says what they're building:`,
+  `1. Look first (list_workspaces, list_agents, list_templates) and reuse what exists.`,
+  `2. Suggest a setup in a few short lines: the workspace (folder), the team or agents, and the channel. Say exactly what`,
+  `   you will create.`,
+  `3. When they agree, or asked you to just do it, create it. Then say where to find it and what to type first.`,
+  `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
+  `post_message counts as the user's request there. Editing or removing things shows the user an approval card first.`,
+  ``,
+];
 
 /** Where a workspace's shared team notes are, for a turn that runs in that workspace. */
 export interface TeamMemoryRef { workspaceName: string; dir: string; indexPath: string; topicsDir: string }
@@ -64,6 +92,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ...memoryLines,
     ``,
     ...(team ? teamLines(team, codex && agent.sandbox === 'read-only') : []),
+    ...(agent.id === ASSISTANT_ID ? ASSISTANT_GUIDE : []),
     ...(codex ? [] : SHOW_YOUR_WORK),
     `# Your definition`,
     ...definitionLines,
