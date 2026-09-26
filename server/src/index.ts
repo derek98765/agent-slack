@@ -11,6 +11,7 @@ import { EventBus } from './events.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { routeMessage } from './router.ts';
 import { ApprovalBroker } from './permissions.ts';
+import { QuestionBroker } from './questions.ts';
 import { ProfileStore } from './profile.ts';
 import { ensurePm, ensureSeed } from './seed.ts';
 import { prepareMemories } from './memoryIndex.ts';
@@ -65,16 +66,18 @@ const defaultWs = await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
 const approvals = new ApprovalBroker({ db, bus });
 await approvals.denyStale();
+const questions = new QuestionBroker({ db, bus });
+await questions.orphanStale();
 await profile.load();
 const devServers = new DevServers();
 const turns = new TurnCoordinator({
-  db, bus, dataDir: DATA_DIR, approvals, userName: () => profile.get().displayName,
+  db, bus, dataDir: DATA_DIR, approvals, questions, userName: () => profile.get().displayName,
   tools: (cwd) => createAgentTools({ cwd, devServers }),
 });
 await turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns, route: routeMessage });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync });
+const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);

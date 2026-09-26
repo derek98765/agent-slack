@@ -581,25 +581,35 @@ Assumptions (say if any is wrong):
 
 ### Stage 32: agents ask you questions with options, like Claude
 
+Built 2026-09-27 on branch `worktree-agent-a11709503fda200ce`. Notes:
+- What `AskUserQuestion` did before: the SDK's `checkPermissions` returns "ask", so the call reached our `canUseTool`, which allowed it with no answers. The CLI then told the agent "The user did not answer the questions." and it carried on guessing. Now `canUseTool` shows the card and returns `updatedInput: { ...input, answers }` (question text → chosen labels joined with ", ", Other text included), which is the SDK's documented shape.
+- "Let the agent decide" answers every question with "Let the agent decide. Use your best judgment: go with the options you recommend." The SDK's `response` field looked cleaner, but it isn't in the tool's input schema, so it could be dropped.
+- A question is an `ask` message with a `question` block (no new table or migration). Its status is `waiting` (a Claude turn is paused on it), `open` (Codex, Minds, the PM), `answered`, `cancelled` (Stop) or `orphaned` (restart). Answering rewrites the message's text too (questions + "Answer:" lines) and sends a new `message.updated` event.
+- The text block is `QUESTION: …`, optional `HEADER: …` and `MULTI` lines, then 2–4 `- label: description` lines; up to 4 blocks per reply. The PM writes the options under its `ASK:` line. In a channel, the answer to an open question is posted as "@Agent My answers: …" (no mention when the PM asked).
+- The Activity item is the existing `ask` kind; its headline is now "X has a question" for PM questions too. It is marked read once the question is answered or stopped.
+- The open card is pinned above the message box; the copy in the message list shows only the questions and "Answer it above the message box". A Codex/Minds question stops being pinned once you post anything after it (it stays answerable in the list), like the old PM card.
+- In a DM you still can't send a message while the agent's turn is running (paused on a question counts), as before: answer on the card or press Stop. In a channel you can keep chatting and other agents keep working.
+- Live check: Codex asked real questions in a DM and in #launch; answered by keyboard and by mouse, and it carried on both times. The Claude path was checked with a simulated turn (the real app, broker and `canUseTool`, but a fake SDK turn), because the Agent SDK couldn't sign in from the build environment ("OAuth session expired"). Worth one real Claude run.
+
 Today, only the PM's `ASK:` gets a card ("Question for you", with a free-text reply box). Other agents ask in plain text. There are no options, no Recommended pick, no checkboxes and no "Other". This stage gives every agent Claude's question card.
 
-- [ ] **Claude agents use the real tool.** The SDK's `AskUserQuestion` (1–4 questions, 2–4 options each, a label and a description per option, and a `multiSelect` flag) goes through `canUseTool` as today. There, instead of an approval card, the app shows a question card and returns your answers as the tool's answer. The agent pauses mid-turn and carries on with your choices in the same turn. First, check what happens to the tool today. It's probably auto-allowed with no answers.
-- [ ] **Codex agents and Minds use a text block.** They can't pause mid-turn. Their instructions describe a small `QUESTION` block (questions, options, multi or single). The app shows it as the same card, and your answer comes back to them as a new message. The PM's `ASK:` can carry options the same way. Without options it stays the free-text card.
-- [ ] **The card.**
+- [x] **Claude agents use the real tool.** The SDK's `AskUserQuestion` (1–4 questions, 2–4 options each, a label and a description per option, and a `multiSelect` flag) goes through `canUseTool` as today. There, instead of an approval card, the app shows a question card and returns your answers as the tool's answer. The agent pauses mid-turn and carries on with your choices in the same turn. First, check what happens to the tool today. It's probably auto-allowed with no answers.
+- [x] **Codex agents and Minds use a text block.** They can't pause mid-turn. Their instructions describe a small `QUESTION` block (questions, options, multi or single). The app shows it as the same card, and your answer comes back to them as a new message. The PM's `ASK:` can carry options the same way. Without options it stays the free-text card.
+- [x] **The card.**
   - Single choice uses radio buttons, multi-select uses checkboxes, and the first option can be marked "Recommended".
   - Every question gets an **Other** option with a text box.
   - Several questions show on one card, each with a short header, and one Submit button answers all of them.
   - A **Let the agent decide** button answers "use your best judgment", so the agent goes with its recommended options.
   - Keyboard: number keys pick an option, Tab moves to the next question, Cmd+Enter submits.
-- [ ] **Answered summary.** After you answer, the card collapses into one line per question (header: what you chose), with the Other text in full. It stays in the history, and the agent and the summaries see the same text.
-- [ ] **While it waits.**
+- [x] **Answered summary.** After you answer, the card collapses into one line per question (header: what you chose), with the Other text in full. It stays in the history, and the agent and the summaries see the same text.
+- [x] **While it waits.**
   - Only the asking agent waits. Other agents keep working, and you can keep chatting.
   - The open card is pinned above the message box until you answer, and it also stays in the message list.
   - Stop cancels the question along with the turn, as it denies approvals today.
   - It is an Activity item and a notification ("Frontend Engineer has a question"), and the conversation gets the waiting badge that approvals use.
-- [ ] **After a restart.** A question from a turn that died with the server shows as "No longer waiting: the agent stopped". Answering it sends your choices as a normal message, so nothing is lost.
-- [ ] **Prompts.** Tell agents when to ask: only when they're truly unsure and the choice matters, with 2–4 concrete options and their pick first as Recommended. Otherwise, make the call and say what they assumed.
-- [ ] **Tests.** The tool's answer shape round-trips (single, multi, Other, several questions, "let the agent decide"); the text block parses for Codex, Minds and the PM, and bad blocks fall back to plain text; Stop cancels; the orphaned card after a restart. Live check: in a DM and in a channel, get an agent to ask a question with multiple choice plus Other, answer it, see it carry on, and screenshot the open card and the answered summary.
+- [x] **After a restart.** A question from a turn that died with the server shows as "No longer waiting: the agent stopped". Answering it sends your choices as a normal message, so nothing is lost.
+- [x] **Prompts.** Tell agents when to ask: only when they're truly unsure and the choice matters, with 2–4 concrete options and their pick first as Recommended. Otherwise, make the call and say what they assumed.
+- [x] **Tests.** The tool's answer shape round-trips (single, multi, Other, several questions, "let the agent decide"); the text block parses for Codex, Minds and the PM, and bad blocks fall back to plain text; Stop cancels; the orphaned card after a restart. Live check: in a DM and in a channel, get an agent to ask a question with multiple choice plus Other, answer it, see it carry on, and screenshot the open card and the answered summary.
 
 Not in this stage: option previews (a code snippet or mockup shown when you hover over an option). Add them later if agents start asking about layouts.
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ActivityItem, ActivityKind, Message, Task, UnreadCounts } from 'shared';
+import { questionOf, type ActivityItem, type ActivityKind, type Message, type Task, type UnreadCounts } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { primaryInput } from './permissions.ts';
@@ -52,6 +52,9 @@ export class ActivityStore {
         }));
       } else if (e.type === 'approval.resolved') {
         later(async () => this.markRead(await this.ids('approval_id = $1 AND read = FALSE', e.approval.id)));
+      } else if (e.type === 'message.updated' && ['answered', 'cancelled'].includes(questionOf(e.message)?.status ?? '')) {
+        // An answered (or stopped) question needs nothing more, like a resolved approval.
+        later(async () => this.markRead(await this.ids('message_id = $1 AND read = FALSE', e.message.id)));
       }
     });
   }

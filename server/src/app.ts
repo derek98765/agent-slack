@@ -19,6 +19,7 @@ import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
+import { answerMessageText, QuestionBroker, QuestionError } from './questions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
 import { PM_ID } from './seed.ts';
@@ -39,6 +40,8 @@ export interface AppDeps {
   turns: TurnCoordinator;
   orchestrator: Orchestrator;
   approvals: ApprovalBroker;
+  /** Agents' question cards (stage 32). Default: a broker of its own, which never has a paused turn (tests). */
+  questions?: QuestionBroker;
   dataDir: string;
   /** Where Claude Code subagent files are read from for import (normally ~/.claude/agents). */
   importDir: string;
@@ -213,7 +216,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -850,6 +853,35 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       return approval ? c.json(approval) : c.json({ error: 'not found' }, 404);
     } catch (e) {
       if (e instanceof ApprovalResolvedError) return c.json({ error: 'already answered' }, 409);
+      throw e;
+    }
+  });
+
+  /** Answers an agent's question card: `{ answers: [{ selected, other }] }`, one per question, or `{ decide: true }`.
+   *  A Claude turn paused on it gets the answers as the tool's result and carries on. Otherwise (Codex, Minds, the PM,
+   *  or a turn that died with the server) the answer is posted as the user's message to that agent, like typing it. */
+  app.post('/api/questions/:id', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { answers?: unknown; decide?: unknown };
+    const reply = body.decide === true ? { decide: true as const } : Array.isArray(body.answers) ? { answers: body.answers as never[] } : null;
+    if (!reply) return c.json({ error: 'answers or decide is required' }, 400);
+    const asked = (await db.getMessage(c.req.param('id')));
+    const conv = asked ? (await db.getConversation(asked.conversationId)) : null;
+    if (!asked || !conv) return c.json({ error: 'not found' }, 404);
+    const live = questions.isLive(asked.id);
+    if (!live && conv.kind === 'direct' && busy(conv.id)) return c.json({ error: 'a turn is already running: answer when it finishes' }, 409);
+    try {
+      const { message, questions: qs } = (await questions.answer(asked.id, reply));
+      if (!live) {
+        // In a channel the answer goes to the agent that asked (the orchestrator gets unmentioned messages anyway).
+        const agent = conv.members.find((m) => m.id === asked.agentId);
+        const to = conv.kind === 'group' && agent && agent.id !== conv.orchestratorId ? `@${agent.name} ` : '';
+        const posted = (await db.insertMessage({ conversationId: conv.id, sender: 'user', text: `${to}${answerMessageText(qs, reply)}` }));
+        bus.emit({ type: 'message.created', message: posted });
+        orchestrator.handleUserMessage(conv, posted);
+      }
+      return c.json({ message });
+    } catch (e) {
+      if (e instanceof QuestionError) return c.json({ error: e.message }, e.status);
       throw e;
     }
   });

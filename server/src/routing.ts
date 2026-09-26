@@ -1,5 +1,6 @@
 import { knownEquipped } from './minds.ts';
 import type { Agent, MessageKind } from 'shared';
+import { parseQuestionBlocks, type ParsedQuestions } from './questions.ts';
 
 /** One "@Name: task" line from the orchestrator. */
 export interface Assignment { agent: Agent; task: string }
@@ -50,12 +51,16 @@ export function parseRoutingReply(text: string, members: Agent[], self: Agent): 
   return out;
 }
 
-/** How the reply is stored: routing lines verbatim, a quiet DONE not at all, a question for the user as an 'ask',
- *  anything else as a plain message. */
-export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKind; text: string } | 'drop' {
+/** How the reply is stored: routing lines verbatim, a quiet DONE not at all, a question for the user as an 'ask'
+ *  (with `questions` when its ASK lists options), anything else as a plain message. */
+export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKind; text: string; questions?: ParsedQuestions } | 'drop' {
   if (parsed.assignments.length) return { kind: 'routing', text: text.trim() };
   if (parsed.done && !parsed.ask && !parsed.say && !parsed.other.length) return 'drop';
-  const lines = text.split('\n').filter((l) => !DONE.test(l) && !THEN.test(l)).map((l) => {
+  const kept = text.split('\n').filter((l) => !DONE.test(l) && !THEN.test(l));
+  // "ASK: …" followed by "- option" lines is a question card; an ASK without options stays the free-text question.
+  const withOptions = parsed.ask ? parseQuestionBlocks(kept.map((l) => SAY.exec(l)?.[1] ?? l).join('\n'), 'ASK') : null;
+  if (withOptions) return { kind: 'ask', text: withOptions.prose, questions: withOptions };
+  const lines = kept.map((l) => {
     const a = ASK.exec(l); if (a) return a[1];
     const s = SAY.exec(l); if (s) return s[1];
     return l;
@@ -84,7 +89,9 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     `Run agents together when their tasks are independent or when ${a.userName} asks for it; use THEN only for real dependencies.`,
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
     `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
-    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message everyone should read, or "DONE" if nothing needs doing. No other text.)`,
+    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message everyone should read, or "DONE" if nothing needs doing. No other text.`,
+    `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
+    `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,
     ``,
     a.bundle,
   ].join('\n');
