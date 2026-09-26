@@ -1,4 +1,4 @@
-import { TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
+import { ASSISTANT_ID, PM_ID, TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
 import { api } from './api.ts';
 import { composer } from './composer.ts';
@@ -21,6 +21,9 @@ function readItems(conversationId: string): MenuSpec {
     ? { icon: 'check-circle', label: 'Mark as read', onSelect: () => st().markRead(conversationId) }
     : { icon: 'unread', label: 'Mark as unread', onSelect: () => st().markUnread(conversationId) }];
 }
+
+/** The PM and the Assistant can't be deleted. */
+export const permanent = (agentId: string) => agentId === PM_ID || agentId === ASSISTANT_ID;
 
 export const dmOf = (agentId: string) => st().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
 
@@ -51,8 +54,9 @@ export function agentMenu(agent: Agent): MenuSpec {
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
-    agent.id !== 'pm' && 'sep',
-    agent.id !== 'pm' && { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
+    // The PM and the Assistant are always there.
+    !permanent(agent.id) && 'sep',
+    !permanent(agent.id) && { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
   ];
 }
 

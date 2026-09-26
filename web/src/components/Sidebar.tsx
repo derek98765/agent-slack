@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ConversationWithMembers } from 'shared';
+import { ASSISTANT_ID, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, liveTurnsFor, splitChannels, useStore, visibleConversations } from '../store.ts';
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
@@ -7,6 +7,7 @@ import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { agentMenu, channelMenu } from '../menus.ts';
+import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
 
 interface SectionAction { icon: string; label: string; onClick: () => void }
 
@@ -32,6 +33,16 @@ function Section({ title, open, onToggle, actions = [], children }: { title: str
   );
 }
 
+/** An explanation in place of an empty section, with the one button that fills it. */
+function SectionHint({ hint }: { hint: Hint }) {
+  return (
+    <div className="sb-hint">
+      <p>{hint.text}</p>
+      <button className="sb-hint-btn" onClick={() => runAction(hint.action)}>{hint.action.label}</button>
+    </div>
+  );
+}
+
 /** Live dot and red badge at the end of a sidebar row. */
 function RowEnd({ live, badge }: { live: boolean; badge: number }) {
   if (!live && !badge) return null;
@@ -44,14 +55,16 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
 }
 
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, goHome, agentPage } = useStore();
   const items = useActivity((s) => s.items);
   const [showChannels, setShowChannels] = useState(true);
   const [showTasks, setShowTasks] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
   const visible = visibleConversations(conversations, selectedWorkspaceId);
   const { own: channels, tasks: taskChannels } = splitChannels(visible.filter((c) => c.kind === 'group'));
-  const dms = visible.filter((c) => c.kind === 'direct');
+  // The Assistant is always the first row.
+  const dms = visible.filter((c) => c.kind === 'direct').sort((x, y) => Number(y.members[0]?.id === ASSISTANT_ID) - Number(x.members[0]?.id === ASSISTANT_ID));
+  const hints = sidebarHints({ hasWorkspace: !!selectedWorkspaceId, channelCount: channels.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
   // Slack-style: any unread reply makes the row bold; the badge counts what is for the user.
   const rowClass = (c: ConversationWithMembers) =>
@@ -71,16 +84,22 @@ export default function Sidebar() {
         <WorkspaceSwitcher />
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
+        <button className={`sb-item ${!activeId && !agentPage ? 'active' : ''}`} onClick={goHome}>
+          <span className="w-5 inline-flex justify-center shrink-0"><Icon name="home" size={16} /></span><span>Home</span>
+        </button>
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}
           actions={[selectedWorkspaceId
             ? { icon: 'plus', label: 'Add channel', onClick: () => openPanel({ kind: 'newChannel' }) }
             : { icon: 'plus', label: 'Add workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
-          {channels.length === 0 && <div className="sb-item opacity-60 cursor-default">{selectedWorkspaceId ? 'No channels yet' : 'Add a workspace first'}</div>}
-          {channels.map((c) => channelRow(c))}
-          <button className="sb-item" onClick={() => openPanel(selectedWorkspaceId ? { kind: 'newChannel' } : { kind: 'addWorkspace' })}>
-            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
-            <span>{selectedWorkspaceId ? 'Add channel' : 'Add workspace'}</span>
-          </button>
+          {hints.channels ? <SectionHint hint={hints.channels} /> : (
+            <>
+              {channels.map((c) => channelRow(c))}
+              <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
+                <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
+                <span>Add channel</span>
+              </button>
+            </>
+          )}
         </Section>
         {taskChannels.length > 0 && (
           <Section title="Task channels" open={showTasks} onToggle={() => setShowTasks(!showTasks)}>
@@ -94,11 +113,13 @@ export default function Sidebar() {
               <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
                 <AgentAvatar agent={c.members[0]} size={24} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
                 <span className="truncate">{c.title}</span>
+                {c.members[0]?.id === ASSISTANT_ID && <span className="app-badge" title="Can set up the app for you">app</span>}
                 <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
               </button>
               {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
             </div>
           ))}
+          {hints.agents && <SectionHint hint={hints.agents} />}
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
             <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
             <span>Add agent</span>

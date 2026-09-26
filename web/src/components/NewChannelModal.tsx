@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Agent, ConversationMode } from 'shared';
+import { ASSISTANT_ID, type Agent, type ConversationMode } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
@@ -22,7 +22,8 @@ export default function NewChannelModal() {
   const [saving, setSaving] = useState(false);
   // The PM is ticked by default so it can be the orchestrator; untick it for a channel without one.
   useEffect(() => {
-    api.agents().then((list) => { setAgents(list); if (list.some((a) => a.id === 'pm')) setPicked((p) => new Set([...p, 'pm'])); }).catch((e) => setError(String(e)));
+    // The Assistant isn't a channel member: it posts for you instead.
+    api.agents().then((all) => { const list = all.filter((a) => a.id !== ASSISTANT_ID); setAgents(list); if (list.some((a) => a.id === 'pm')) setPicked((p) => new Set([...p, 'pm'])); }).catch((e) => setError(String(e)));
   }, []);
 
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });

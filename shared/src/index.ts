@@ -1,4 +1,5 @@
 // Domain models. These mirror the SQLite rows in server/src/db.ts.
+import type { QuestionBlock } from './questions.ts';
 
 /** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
 export interface Workspace {
@@ -105,6 +106,11 @@ export const DISCUSS_ROUNDS_MAX = 5;
 /** The queue id of the hidden router's step, in a channel without an orchestrator (not an agent). */
 export const ROUTER_ID = 'router';
 
+/** The project manager channels can pick as their orchestrator. Always there; editable, never deletable. */
+export const PM_ID = 'pm';
+/** Your personal assistant: always there, never deletable, the only agent with the app tools (see appTools.ts). */
+export const ASSISTANT_ID = 'assistant';
+
 export interface Conversation {
   id: string;
   kind: ConversationKind;
@@ -132,10 +138,13 @@ export type MessageBlock =
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   /** `images`: absolute paths of images the tool returned (a browser screenshot), saved under the data folder. */
-  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; images?: string[] };
+  | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; images?: string[] }
+  /** A question for the user with options (stage 32); see questions.ts. */
+  | QuestionBlock;
 
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
-// 'ask' = an orchestrator's question for the user ("ASK: ..."), a normal message with a label; it lands in Activity.
+// 'ask' = a question for the user: the PM's "ASK: ..." (free text), or any agent's question with options (a `question`
+//   block: Claude's AskUserQuestion, or a QUESTION block in a reply). It lands in Activity.
 // 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the PM like any user message.
 /** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. */
 export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary';
@@ -327,6 +336,8 @@ export interface Approval {
 // Events broadcast from server to UI over WebSocket.
 export type ServerEvent =
   | { type: 'message.created'; message: Message }
+  /** A message changed in place: a question was answered, cancelled, or orphaned. */
+  | { type: 'message.updated'; message: Message }
   | { type: 'turn.started'; turnId: string; conversationId: string; agentId: string }
   | { type: 'turn.delta'; turnId: string; text: string }
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
@@ -448,3 +459,18 @@ export interface AgentFileInfo {
 }
 
 export * from './templates.ts';
+export * from './questions.ts';
+
+/** The Getting started checklist on the welcome page. Each step is worked out from real data (so a second laptop that
+ *  joined the sync is already done), except `agents`, which also counts opening the Agents page. */
+export interface OnboardingState {
+  steps: { workspace: boolean; agents: boolean; channel: boolean; request: boolean };
+  /** The user clicked Dismiss: the welcome page shows the short home instead. */
+  dismissed: boolean;
+}
+
+/** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card. */
+export type TipKind = 'channel' | 'dm' | 'approval';
+export const TIP_KINDS: readonly TipKind[] = ['channel', 'dm', 'approval'];
+
+export * from './appTools.ts';

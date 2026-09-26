@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -74,6 +74,8 @@ export const api = {
     post(`/api/conversations/${id}/members/${agentId}`, 'DELETE', orchestratorId === undefined ? {} : { orchestratorId }).then((r) => json<ConversationWithMembers>(r)),
   approvals: (id: string) => fetch(`/api/conversations/${id}/approvals`).then((r) => json<Approval[]>(r)),
   decide: (approvalId: string, decision: Decision) => post(`/api/approvals/${approvalId}`, 'POST', { decision }).then((r) => json<Approval>(r)),
+  /** Answers an agent's question card (by its message id). */
+  answerQuestion: (messageId: string, reply: QuestionReply) => post(`/api/questions/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),
@@ -104,6 +106,11 @@ export const api = {
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
   selectWorkspace: (id: string | null) => post('/api/settings', 'PUT', { selectedWorkspaceId: id }).then((r) => json<{ selectedWorkspaceId: string | null }>(r)),
+  settings: () => fetch('/api/settings').then((r) => json<{ selectedWorkspaceId: string | null; tipsSeen: TipKind[] }>(r)),
+  /** Marks one tip as shown, or with `null` brings every tip back ("Show tips again"). */
+  tipSeen: (kind: TipKind | null) => post('/api/settings', 'PUT', kind ? { tipSeen: kind } : { tipsSeen: [] }).then((r) => json<{ tipsSeen: TipKind[] }>(r)),
+  onboarding: () => fetch('/api/onboarding').then((r) => json<OnboardingState>(r)),
+  updateOnboarding: (b: { dismissed?: boolean; agentsPageSeen?: true }) => post('/api/onboarding', 'PUT', b).then((r) => json<OnboardingState>(r)),
   pickFolder: (prompt?: string) => post('/api/fs/pick', 'POST', { prompt }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
   dirs: (path?: string) => fetch(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`).then((r) => json<DirListing>(r)),
   uploadAgentAvatar: (id: string, dataUrl: string) => post(`/api/agents/${id}/avatar`, 'PUT', { dataUrl }).then((r) => json<Agent>(r)),
@@ -136,6 +143,8 @@ export const api = {
   activity: () => fetch('/api/activity').then((r) => json<ActivityItem[]>(r)),
   markActivityRead: (ids?: string[]) => post('/api/activity/read', 'POST', ids ? { ids } : {}).then((r) => json<{ ids: string[] }>(r)),
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
+  /** Each conversation's latest message, newest first (at most 8). */
+  recent: () => fetch('/api/conversations-recent').then((r) => json<Message[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string, images: string[] = []) => post(`/api/conversations/${id}/messages`, 'POST', { text, images }).then((r) => json<{ message: Message }>(r)),
 };

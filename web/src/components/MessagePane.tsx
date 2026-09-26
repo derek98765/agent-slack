@@ -3,6 +3,9 @@ import { costLevel, groupMessages, livePhase, messageParts, waitingAskIds } from
 import { liveTurnsFor, useStore } from '../store.ts';
 import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
+import { PinnedQuestions } from './QuestionCard.tsx';
+import { pinnedQuestionIds } from '../questions.ts';
+import { questionOf } from 'shared';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MembersModal from './MembersModal.tsx';
@@ -10,6 +13,9 @@ import MessageRow from './MessageRow.tsx';
 import QueueStrip from './QueueStrip.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import TipCard from './TipCard.tsx';
+import Welcome from './Welcome.tsx';
+import { ASSISTANT_ID } from 'shared';
 
 /** Replaces the home folder with ~ so paths fit the header. */
 function shorten(p: string): string {
@@ -25,6 +31,7 @@ export default function MessagePane() {
   const openTask = useStore((s) => s.openTask);
   const task = useTasks((s) => s.tasks.find((t) => t.conversationId === activeId));
   const conv = conversations.find((c) => c.id === activeId);
+  const assistant = conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === ASSISTANT_ID)?.members[0];
   const list = activeId ? messages[activeId] ?? [] : [];
   const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
   const live = lives.length > 0;
@@ -46,10 +53,9 @@ export default function MessagePane() {
     if (!useStore.getState().highlightId) bottom.current?.scrollIntoView();
   }, [list.length, liveKey, pending.length, activeId]);
 
-  if (!conv) {
-    return <main className="grid place-items-center" style={{ color: 'var(--ink-muted)' }}>Pick a conversation, or add an agent.</main>;
-  }
-  const agentById = new Map(conv.members.map((a) => [a.id, a]));
+  if (!conv) return <Welcome />;
+  // The Assistant isn't a channel member, but it may have posted here for the user.
+  const agentById = new Map([...(assistant ? [assistant] : []), ...conv.members].map((a) => [a.id, a]));
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
   const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
   const wsName = target?.workspaceId ? workspaces.find((w) => w.id === target.workspaceId)?.name : undefined;
@@ -64,6 +70,9 @@ export default function MessagePane() {
   const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, lives);
   const waitingAsks = waitingAskIds(list);
+  // Open questions stay in the list and are also pinned above the message box until answered.
+  const pinnedIds = new Set(pinnedQuestionIds(list));
+  const pinned = list.filter((m) => pinnedIds.has(m.id)).map((m) => ({ id: m.id, block: questionOf(m)!, agent: m.agentId ? agentById.get(m.agentId) : undefined }));
   // Codex turns bill a ChatGPT plan and carry no cost, so this is the Claude spend (the same sum the cost cap uses).
   const spent = list.reduce((sum, m) => sum + (m.costUsd ?? 0), 0);
   const level = costLevel(spent, conv.maxCostUsd);
@@ -117,7 +126,9 @@ export default function MessagePane() {
             {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>#</div>}
             <h2 className="font-black text-[25px] mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p style={{ color: 'var(--ink-muted)' }}>
-              {conv.kind === 'direct' ? (
+              {primary?.id === ASSISTANT_ID ? (
+                <>This is your assistant. Tell it what you're building and it suggests a setup (a workspace, a team of agents, a channel), then creates it for you. Ask it anything about the app, too.</>
+              ) : conv.kind === 'direct' ? (
                 <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
               ) : conv.mode === 'discuss' ? (
                 <>This is the very beginning of <b>#{conv.title}</b>. It is in Discuss mode: say what's on your mind and every agent takes a turn on it, reading what the others said. Mention agents with @ to hear from just them.</>
@@ -146,7 +157,7 @@ export default function MessagePane() {
             </div>
           ) : (
             g.items.map((item, idx) => (
-              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} />
+              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)} />
             ))
           ),
         )}
@@ -156,7 +167,9 @@ export default function MessagePane() {
       </div>
 
       {membersFor === conv.id && <MembersModal conv={conv} onClose={closeMembers} />}
+      <PinnedQuestions items={pinned} />
       <QueueStrip conv={conv} />
+      <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
       <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
         mode={conv.kind === 'group' ? conv.mode : undefined}
         onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />

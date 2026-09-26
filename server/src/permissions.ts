@@ -1,7 +1,8 @@
 import type { CanUseTool, HookCallbackMatcher, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Approval, ApprovalStatus } from 'shared';
+import { APP_ASK_TOOLS, type Agent, type Approval, type ApprovalStatus } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
+import { questionsFromTool, toolAnswers, type QuestionBroker } from './questions.ts';
 
 export type Decision = 'deny' | 'ask' | 'allow';
 type Resolved = Exclude<ApprovalStatus, 'pending'>;
@@ -52,13 +53,14 @@ export function editsAgentFile(toolName: string, input: Record<string, unknown>)
   return /AGENT\.md/.test(command) && !READ_ONLY_BASH.test(command);
 }
 
-/** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit) → ask; anything else is hands-off. */
+/** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit, or an ask-first app tool) → ask;
+ *  anything else is hands-off. */
 export function decide(agent: Agent, toolName: string, input: Record<string, unknown>): Decision {
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
   if (hit(agent.disallowedTools)) return 'deny';
   if (editsAgentFile(toolName, input)) return 'ask';
   if (hit(agent.alwaysAllow)) return 'allow';
-  if (hit(agent.askPatterns)) return 'ask';
+  if (hit(agent.askPatterns) || APP_ASK_TOOLS.has(toolName)) return 'ask';
   return 'allow';
 }
 
@@ -157,11 +159,19 @@ export class ApprovalBroker {
 }
 
 /** The SDK callback for one turn. Re-reads the agent each call so an "always allow" earlier in the turn already counts. */
-export function createCanUseTool(a: { agent: Agent; conversationId: string; broker: ApprovalBroker; db: Db }): CanUseTool {
+export function createCanUseTool(a: { agent: Agent; conversationId: string; broker: ApprovalBroker; db: Db; questions?: QuestionBroker }): CanUseTool {
   return async (toolName, input, options) => {
     const agent = a.db.getAgent(a.agent.id) ?? a.agent;
     const verdict = decide(agent, toolName, input);
     if (verdict === 'deny') return { behavior: 'deny', message: `${toolName} is disallowed for ${agent.name}.` };
+    // AskUserQuestion: the app shows the question card and the turn waits here; the answers go back as the tool's input.
+    if (toolName === 'AskUserQuestion' && a.questions) {
+      const questions = questionsFromTool(input);
+      if (!questions) return { behavior: 'deny', message: 'Ask 1 to 4 questions, each with 2 to 4 options that have a label.' };
+      const reply = await a.questions.ask({ conversationId: a.conversationId, agentId: agent.id, questions, signal: options.signal });
+      if (!reply) return { behavior: 'deny', message: 'The user stopped this turn before answering.', interrupt: true };
+      return { behavior: 'allow', updatedInput: { ...input, ...toolAnswers(questions, reply) } };
+    }
     if (verdict === 'allow') return { behavior: 'allow' };
 
     const status = await a.broker.request({ conversationId: a.conversationId, agentId: agent.id, toolName, input, signal: options.signal });

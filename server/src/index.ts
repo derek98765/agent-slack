@@ -11,12 +11,14 @@ import { EventBus } from './events.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { routeMessage } from './router.ts';
 import { ApprovalBroker } from './permissions.ts';
+import { QuestionBroker } from './questions.ts';
 import { ProfileStore } from './profile.ts';
-import { ensurePm, ensureSeed } from './seed.ts';
+import { ensureAssistant, ensurePm, ensureSeed } from './seed.ts';
 import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
 import { closeBrowser, createAgentTools } from './browserTool.ts';
+import { createAppTools } from './appTool.ts';
 import { DevServers } from './devServers.ts';
 import { loadMachine } from './machine.ts';
 import { DatabaseUnreachable } from './pg.ts';
@@ -57,7 +59,9 @@ if (existsSync(SQLITE_PATH) && await isEmpty(db.sql)) {
   if (agentsMoved) console.log(`moved ${agentsMoved} agent(s) from the database into ${join(DATA_DIR, 'agents')}`);
   console.log(`the old file is kept as ${retireSqlite(SQLITE_PATH)}`);
 }
+// The seed first: it looks at whether this is a new install before the Assistant and the PM are made.
 await ensureSeed(db);
+await ensureAssistant(db);
 await ensurePm(db);
 const splitMemories = prepareMemories(db, DATA_DIR);
 if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) into an index and topic files (originals kept as MEMORY.backup.md)`);
@@ -65,16 +69,20 @@ const defaultWs = await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
 const approvals = new ApprovalBroker({ db, bus });
 await approvals.denyStale();
+const questions = new QuestionBroker({ db, bus });
+await questions.orphanStale();
 await profile.load();
 const devServers = new DevServers();
 const turns = new TurnCoordinator({
-  db, bus, dataDir: DATA_DIR, approvals, userName: () => profile.get().displayName,
+  db, bus, dataDir: DATA_DIR, approvals, questions, userName: () => profile.get().displayName,
   tools: (cwd) => createAgentTools({ cwd, devServers }),
+  // The Assistant's app tools call the app's own routes (the app is made below; tools are only built during a turn).
+  appTools: () => createAppTools({ fetch: (url, init) => app.request(url, init) }),
 });
 await turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns, route: routeMessage });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync });
+const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);

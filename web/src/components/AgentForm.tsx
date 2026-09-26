@@ -1,6 +1,6 @@
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { CODEX_SANDBOXES, LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { ASSISTANT_ID, CODEX_SANDBOXES, LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
@@ -42,6 +42,8 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
 }) {
   const { closePanel, refresh, select } = useStore();
   const orchestrates = useStore((s) => !!agent && (agent.id === 'pm' || s.conversations.some((c) => c.orchestratorId === agent.id)));
+  // The Assistant's app tools are Claude tools.
+  const isAssistant = agent?.id === ASSISTANT_ID;
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   useEffect(() => { api.engines().then(setEngines).catch(() => setEngines(null)); }, []);
   const toneIds = TONE_PRESETS.map((t) => t.id);
@@ -173,8 +175,8 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
             {/* Minds are only added from the Import tab; an agent that already is a Mind keeps the option. */}
             {(agent?.engine === 'minds' ? (['claude', 'codex', 'minds'] as const) : (['claude', 'codex'] as const)).map((e) => {
               const missing = e === 'codex' ? engines?.codex.available === false : e === 'minds' ? !!engines && !engines.minds?.available : false;
-              const blocked = e !== 'claude' && f.engine !== e && (orchestrates || missing);
-              const why = orchestrates ? 'Orchestrators run on Claude.' : (e === 'codex' ? engines?.codex.reason : minds?.reason) ?? '';
+              const blocked = e !== 'claude' && f.engine !== e && (orchestrates || missing || isAssistant);
+              const why = isAssistant ? 'The Assistant runs on Claude.' : orchestrates ? 'Orchestrators run on Claude.' : (e === 'codex' ? engines?.codex.reason : minds?.reason) ?? '';
               return (
                 <button key={e} type="button" aria-pressed={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
                   // The model names differ per engine, so a switch starts from that engine's default.
@@ -192,6 +194,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
               ? <>Replies come straight from the Codex CLI{engines?.codex.version ? ` (${engines.codex.version})` : ''}. It also reads your <code>~/.codex/config.toml</code> and the repo's AGENTS.md.</>
               : f.engine === 'minds'
               ? <>One of your Minds on HelloMinds, reached through the minds CLI{minds?.version ? ` (${minds.version})` : ''}. It joins chats to discuss, advise, research and write; it can't see or change this project's files.</>
+              : isAssistant ? 'The Assistant runs on Claude: its app tools need it.'
               : orchestrates ? 'This agent orchestrates a channel, so it stays on Claude.'
               : fellBack ? `This template runs on ${src?.engine === 'minds' ? 'Minds' : 'Codex'}, which isn't available here (${(src?.engine === 'minds' ? minds?.reason : engines?.codex.reason) ?? 'not installed'}), so it starts on Claude.`
               : 'A Claude Code session with your ~/.claude settings.'}

@@ -12,6 +12,7 @@ import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import { permanent } from '../menus.ts';
 
 /** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
  *  members and limits. Every section's edits are saved together by the one "Save changes" button. */
@@ -100,7 +101,7 @@ export default function DetailsModal() {
               <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
                 <span>Clear history{working ? ' (agents are working)' : ''}</span><span>›</span>
               </button>
-              {agent && agent.id !== 'pm' && (
+              {agent && !permanent(agent.id) && (
                 <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>
                   <span>Delete agent</span><span>›</span>
                 </button>

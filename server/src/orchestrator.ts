@@ -1,4 +1,4 @@
-import { ROUTER_ID, type Agent, type ConversationWithMembers, type Message } from 'shared';
+import { ASSISTANT_ID, ROUTER_ID, type Agent, type ConversationWithMembers, type Message } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import {
@@ -35,6 +35,11 @@ export function parseMentions(text: string, members: Agent[], channel = false): 
   return out;
 }
 
+/** A message the user wrote, or that the Assistant posted for them in a channel it isn't a member of (post_message):
+ *  agents read both as the user's. */
+export const fromUser = (m: Message, memberIds: ReadonlySet<string>) =>
+  m.sender === 'user' || (m.sender === 'agent' && m.agentId === ASSISTANT_ID && !memberIds.has(ASSISTANT_ID));
+
 /** The note the app posts when a turn is stopped (turns.ts). */
 const STOP_NOTE = /^.+ was stopped\.$/;
 
@@ -49,7 +54,7 @@ export function buildCatchUp(
   // System notes are skipped, except "X was stopped.": the PM's wrap-up should know an agent didn't finish.
   const lines = fresh
     .filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text)) && !(m.sender === 'agent' && m.agentId === agent.id))
-    .map((m) => `[${m.sender === 'user' ? userName : m.sender === 'system' ? 'System' : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
+    .map((m) => `[${fromUser(m, new Set(names.keys())) ? userName : m.sender === 'system' ? 'System' : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
   if (!lines.length) return { bundle: '', upTo: fresh.at(-1)?.id ?? lastSeenId };
   const header = includeHeader
     ? `(You are in the group chat #${title} with ${[userName, ...members.map((a) => a.name).sort()].join(', ')}. New messages since you last looked:)\n`
@@ -524,7 +529,8 @@ export class Orchestrator {
   /** "[Name]" for a channel message. */
   private namer(members: Agent[]): (m: Message) => string {
     const names = new Map(members.map((a) => [a.id, a.name]));
-    return (m) => (m.sender === 'user' ? this.userName : names.get(m.agentId ?? '') ?? 'Agent');
+    const ids = new Set(names.keys());
+    return (m) => (fromUser(m, ids) ? this.userName : names.get(m.agentId ?? '') ?? 'Agent');
   }
 
   /** Where a fresh session starts reading when the conversation has a summary: after what the summary covers (or after

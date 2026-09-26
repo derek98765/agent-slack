@@ -21,8 +21,10 @@ export default function LiveIndicators({ lives, agentById }: { lives: LiveTurn[]
         const who = rows[phase];
         if (!who.length) return null;
         const names = who.map((w) => w.agent?.name ?? 'Agent');
-        const tools = [...new Set(who.map((w) => w.tool).filter(Boolean))];
-        const label = `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} ${phase}${tools.length ? ` (${tools.join(', ')})` : ''}`;
+        // A Claude turn paused on AskUserQuestion is waiting for the user's answer, not working.
+        const asking = who.every((w) => w.tool === 'AskUserQuestion');
+        const tools = asking ? [] : [...new Set(who.map((w) => w.tool).filter(Boolean))];
+        const label = `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} ${asking ? 'waiting for your answer' : phase}${tools.length ? ` (${tools.join(', ')})` : ''}`;
         return (
           <div key={phase} className="live-row" role="status" aria-label={label} title={label}>
             <div className="avatar-stack" aria-hidden>
@@ -31,6 +33,7 @@ export default function LiveIndicators({ lives, agentById }: { lives: LiveTurn[]
             <div className="live-bubble" aria-hidden>
               {phase === 'typing'
                 ? <span className="dots"><i /><i /><i /></span>
+                : asking ? <span>waiting for your answer</span>
                 : <><span className="thinking-text">thinking…</span>{tools.length > 0 && <span>· <span className="tool">{tools.join(', ')}</span></span>}</>}
             </div>
             <span className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }} aria-hidden>

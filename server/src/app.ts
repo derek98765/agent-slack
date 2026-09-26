@@ -5,7 +5,7 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
-  type ConversationWithMembers, type Workspace,
+  type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
 } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
@@ -19,9 +19,10 @@ import type { EventBus } from './events.ts';
 import { isLocalOrigin } from './origin.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
+import { answerMessageText, QuestionBroker, QuestionError } from './questions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
-import { PM_ID } from './seed.ts';
+import { ASSISTANT_ID, PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
@@ -39,6 +40,8 @@ export interface AppDeps {
   turns: TurnCoordinator;
   orchestrator: Orchestrator;
   approvals: ApprovalBroker;
+  /** Agents' question cards (stage 32). Default: a broker of its own, which never has a paused turn (tests). */
+  questions?: QuestionBroker;
   dataDir: string;
   /** Where Claude Code subagent files are read from for import (normally ~/.claude/agents). */
   importDir: string;
@@ -213,7 +216,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -307,6 +310,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const taken = typeof parsed.patch.name === 'string' ? nameTaken(parsed.patch.name, cur.id) : null;
     if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
     const nextEngine = (parsed.patch.engine as AgentEngine | undefined) ?? cur.engine;
+    // The app tools are Claude tools: the Assistant stays on Claude.
+    if (cur.id === ASSISTANT_ID && nextEngine !== 'claude') return c.json({ error: 'The Assistant runs on Claude: its app tools need it.' }, 400);
     if (nextEngine !== 'claude' && cur.engine === 'claude') {
       // Orchestrators route by Claude's text format and are "the main layer": they stay on Claude.
       if (cur.id === PM_ID || (await db.listConversations()).some((cv) => cv.orchestratorId === cur.id)) {
@@ -353,6 +358,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const agent = db.getAgent(id);
     if (!agent) return c.json({ error: 'not found' }, 404);
     if (id === PM_ID) return c.json({ error: 'the PM agent cannot be deleted; edit it instead' }, 400);
+    if (id === ASSISTANT_ID) return c.json({ error: 'the Assistant cannot be deleted; edit it instead' }, 400);
     // Running, or queued to run: a queued turn would otherwise start for an agent that no longer exists.
     if (turns.isAgentBusy(id) || (await db.conversationsForAgent(id)).some((cv) => orchestrator.isActive(cv.id))) {
       return c.json({ error: 'agent has a turn running' }, 409);
@@ -528,6 +534,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   memoryRoutes('/api/agents/:id/memory', (id) => (db.getAgent(id) ? agentMemory(turns.agentMemoryDir(id)) : null));
   memoryRoutes('/api/workspaces/:id/team', async (id) => ((await db.getWorkspace(id)) ? teamMemory(dataDir, id) : null));
   app.get('/api/conversations', async (c) => c.json((await db.listConversations())));
+  /** The latest message of each conversation that has one, newest first: the home page's recent conversations. */
+  app.get('/api/conversations-recent', async (c) => {
+    const last = [...(await db.lastMessages()).values()]
+      .sort((x, y) => y.createdAt.localeCompare(x.createdAt)).slice(0, 8);
+    return c.json(last);
+  });
 
   app.post('/api/conversations', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; orchestratorId?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown };
@@ -541,6 +553,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const ids = Array.isArray(body.memberIds) ? [...new Set(body.memberIds.filter((x): x is string => typeof x === 'string'))] : [];
     if (ids.length < 2) return c.json({ error: 'a channel needs at least 2 agents' }, 400);
     if (ids.some((id) => !db.getAgent(id))) return c.json({ error: 'unknown agent id' }, 400);
+    if (ids.includes(ASSISTANT_ID)) return c.json({ error: 'the Assistant is not a channel member; it can post in a channel for you instead' }, 400);
     const orchestratorId = body.orchestratorId == null ? null : body.orchestratorId;
     if (orchestratorId !== null && (typeof orchestratorId !== 'string' || !ids.includes(orchestratorId))) return c.json({ error: 'orchestratorId must be one of the members' }, 400);
     if (orchestratorId && db.getAgent(orchestratorId)?.engine !== 'claude') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
@@ -560,6 +573,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     const { agentId } = (await c.req.json().catch(() => ({}))) as { agentId?: unknown };
     const agent = typeof agentId === 'string' ? db.getAgent(agentId) : null;
     if (!agent) return c.json({ error: 'agentId must be an existing agent' }, 400);
+    if (agent.id === ASSISTANT_ID) return c.json({ error: 'the Assistant is not a channel member; it can post in a channel for you instead' }, 400);
     if (conv.members.some((m) => m.id === agent.id)) return c.json({ error: `${agent.name} is already in the channel` }, 400);
     (await db.addMember(conv.id, agent.id));
     return c.json(await memberChange(conv.id, `${profile.get().displayName} added ${agent.name} to the channel.`), 201);
@@ -729,8 +743,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.post('/api/conversations/:id/messages', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; asAssistant?: unknown };
     const words = typeof body.text === 'string' ? body.text.trim() : '';
+    // The Assistant's post_message tool: the message shows as from the Assistant and is handled like the user's.
+    const asAssistant = body.asAssistant === true;
+    if (asAssistant && conv.kind !== 'group') return c.json({ error: 'the Assistant posts in channels only' }, 400);
+    if (asAssistant && !db.getAgent(ASSISTANT_ID)) return c.json({ error: 'there is no Assistant' }, 400);
     const images = Array.isArray(body.images) ? body.images : [];
     if (!words && !images.length) return c.json({ error: 'text is required' }, 400);
     if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);
@@ -744,7 +762,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     }
     const text = [words, ...paths.map(attachmentLine)].filter(Boolean).join('\n\n');
 
-    const message = (await db.insertMessage({ conversationId: conv.id, sender: 'user', text }));
+    const message = (await db.insertMessage(asAssistant ? { conversationId: conv.id, sender: 'agent', agentId: ASSISTANT_ID, text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
     orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
@@ -850,6 +868,35 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
       return approval ? c.json(approval) : c.json({ error: 'not found' }, 404);
     } catch (e) {
       if (e instanceof ApprovalResolvedError) return c.json({ error: 'already answered' }, 409);
+      throw e;
+    }
+  });
+
+  /** Answers an agent's question card: `{ answers: [{ selected, other }] }`, one per question, or `{ decide: true }`.
+   *  A Claude turn paused on it gets the answers as the tool's result and carries on. Otherwise (Codex, Minds, the PM,
+   *  or a turn that died with the server) the answer is posted as the user's message to that agent, like typing it. */
+  app.post('/api/questions/:id', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { answers?: unknown; decide?: unknown };
+    const reply = body.decide === true ? { decide: true as const } : Array.isArray(body.answers) ? { answers: body.answers as never[] } : null;
+    if (!reply) return c.json({ error: 'answers or decide is required' }, 400);
+    const asked = (await db.getMessage(c.req.param('id')));
+    const conv = asked ? (await db.getConversation(asked.conversationId)) : null;
+    if (!asked || !conv) return c.json({ error: 'not found' }, 404);
+    const live = questions.isLive(asked.id);
+    if (!live && conv.kind === 'direct' && busy(conv.id)) return c.json({ error: 'a turn is already running: answer when it finishes' }, 409);
+    try {
+      const { message, questions: qs } = (await questions.answer(asked.id, reply));
+      if (!live) {
+        // In a channel the answer goes to the agent that asked (the orchestrator gets unmentioned messages anyway).
+        const agent = conv.members.find((m) => m.id === asked.agentId);
+        const to = conv.kind === 'group' && agent && agent.id !== conv.orchestratorId ? `@${agent.name} ` : '';
+        const posted = (await db.insertMessage({ conversationId: conv.id, sender: 'user', text: `${to}${answerMessageText(qs, reply)}` }));
+        bus.emit({ type: 'message.created', message: posted });
+        orchestrator.handleUserMessage(conv, posted);
+      }
+      return c.json({ message });
+    } catch (e) {
+      if (e instanceof QuestionError) return c.json({ error: e.message }, e.status);
       throw e;
     }
   });
@@ -1128,9 +1175,24 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   });
 
   // ---- settings
-  app.get('/api/settings', async (c) => c.json({ selectedWorkspaceId: (await turns.workspaces.selected())?.id ?? null }));
+  const tipsSeen = async (): Promise<TipKind[]> => {
+    try { const v = JSON.parse((await db.getSetting('tips_seen')) ?? '[]'); return Array.isArray(v) ? v.filter((k): k is TipKind => TIP_KINDS.includes(k)) : []; }
+    catch { return []; }
+  };
+  const settings = async () => ({ selectedWorkspaceId: (await turns.workspaces.selected())?.id ?? null, tipsSeen: await tipsSeen() });
+  app.get('/api/settings', async (c) => c.json(await settings()));
+  /** `tipSeen` marks one tip as shown; `tipsSeen: []` ("Show tips again") brings them all back. */
   app.put('/api/settings', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { selectedWorkspaceId?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { selectedWorkspaceId?: unknown; tipSeen?: unknown; tipsSeen?: unknown };
+    if (body.tipSeen !== undefined) {
+      if (!TIP_KINDS.includes(body.tipSeen as TipKind)) return c.json({ error: `tipSeen must be one of ${TIP_KINDS.join(', ')}` }, 400);
+      const seen = await tipsSeen();
+      if (!seen.includes(body.tipSeen as TipKind)) await db.setSetting('tips_seen', JSON.stringify([...seen, body.tipSeen]));
+    }
+    if (body.tipsSeen !== undefined) {
+      if (!Array.isArray(body.tipsSeen) || !body.tipsSeen.every((k) => TIP_KINDS.includes(k as TipKind))) return c.json({ error: `tipsSeen must be a list of ${TIP_KINDS.join(', ')}` }, 400);
+      await db.setSetting('tips_seen', body.tipsSeen.length ? JSON.stringify([...new Set(body.tipsSeen)]) : null);
+    }
     if (body.selectedWorkspaceId !== undefined) {
       const id = body.selectedWorkspaceId;
       if (id !== null && (typeof id !== 'string' || !(await db.getWorkspace(id)))) return c.json({ error: 'selectedWorkspaceId must be an existing workspace or null' }, 400);
@@ -1139,7 +1201,33 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
         bus.emit({ type: 'workspaces.changed' });
       }
     }
-    return c.json({ selectedWorkspaceId: (await turns.workspaces.selected())?.id ?? null });
+    return c.json(await settings());
+  });
+
+  // ---- the welcome page's Getting started checklist: each step from real data, whichever way it was done
+  const onboarding = async (): Promise<OnboardingState> => {
+    const has = async (q: string, params: string[] = []) => !!(await db.sql.one(q, params));
+    const inChannels = "FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.kind = 'group'";
+    return {
+      steps: {
+        workspace: (await db.listWorkspaces()).length > 0,
+        agents: !!(await db.getSetting('agents_page_seen')) || await has("SELECT 1 FROM messages WHERE sender = 'user' LIMIT 1"),
+        channel: await has("SELECT 1 FROM conversations WHERE kind = 'group' LIMIT 1"),
+        // The Assistant posting for you (post_message) counts too.
+        request: await has(`SELECT 1 ${inChannels} AND (m.sender = 'user' OR (m.sender = 'agent' AND m.agent_id = $1)) LIMIT 1`, [ASSISTANT_ID]),
+      },
+      dismissed: !!(await db.getSetting('onboarding_dismissed')),
+    };
+  };
+  app.get('/api/onboarding', async (c) => c.json(await onboarding()));
+  /** `dismissed`: the user closed the checklist (false brings it back). `agentsPageSeen`: the Agents page was opened. */
+  app.put('/api/onboarding', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { dismissed?: unknown; agentsPageSeen?: unknown };
+    if (body.dismissed !== undefined && typeof body.dismissed !== 'boolean') return c.json({ error: 'dismissed must be true or false' }, 400);
+    if (body.agentsPageSeen !== undefined && body.agentsPageSeen !== true) return c.json({ error: 'agentsPageSeen can only be true' }, 400);
+    if (body.dismissed !== undefined) await db.setSetting('onboarding_dismissed', body.dismissed ? '1' : null);
+    if (body.agentsPageSeen && !(await db.getSetting('agents_page_seen'))) await db.setSetting('agents_page_seen', '1');
+    return c.json(await onboarding());
   });
 
   // ---- the user's display name and avatar

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Agent, MessageKind } from 'shared';
+import { ASSISTANT_ID, type Agent, type MessageKind } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
@@ -15,6 +15,8 @@ import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
 import type { TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
+import { parseQuestionBlocks, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
+import type { AppTools } from './appTool.ts';
 
 /** Codex thread ids and Minds conversations are stored with a prefix so a session is never resumed by the wrong engine. */
 export const isCodexSession = (id: string) => id.startsWith('codex:');
@@ -31,7 +33,7 @@ export type RunFn = (input: RunTurnInput) => Promise<RunTurnResult>;
 export interface StartTurnOptions {
   /** Reshape a successful reply before it is stored: change its kind/text, 'drop' it (nothing shown, session still saved),
    *  or null to keep it as it is. */
-  finalize?: (result: RunTurnResult) => { kind: MessageKind; text: string } | 'drop' | null;
+  finalize?: (result: RunTurnResult) => { kind: MessageKind; text: string; questions?: ParsedQuestions | null } | 'drop' | null;
   /** What the turn's tokens are recorded as (default: an ordinary turn). */
   usageKind?: UsageKind;
   /** Every tool call is refused (writing a summary). */
@@ -48,12 +50,16 @@ export interface TurnCoordinatorDeps {
   run?: RunFn;
   /** Without a broker every tool call is allowed (tests, smoke script). */
   approvals?: ApprovalBroker;
+  /** Holds a Claude turn paused on AskUserQuestion until the user answers. Without it the tool gets no answers (tests). */
+  questions?: QuestionBroker;
   /** Resolves where each turn runs; built from db + dataDir when omitted. */
   workspaces?: WorkspaceService;
   /** The user's display name, read per turn so a rename applies to the next one. Default: USER_NAME, else the OS user. */
   userName?: () => string;
   /** Builds a Claude turn's browser and dev server tools for its working folder. Omitted = no tools (tests). */
   tools?: (cwd: string) => AgentTools;
+  /** Builds the app tools (appTool.ts), given to the Assistant's turns only. Omitted = none (tests). */
+  appTools?: () => AppTools;
   /** Reads Mind messages that arrived after the app last looked (tests pass a fake). Default: the minds CLI. */
   lateMinds?: typeof lateMindReplies;
   /** When to look again for a Mind's late reply after a turn, in ms (tests pass []). */
@@ -106,6 +112,7 @@ export class TurnCoordinator {
   /** The user pressed Stop: answer any approval the turn is waiting on with "deny", then abort it. Its outcome becomes "stopped". */
   stop(conversationId: string): void {
     this.deps.approvals?.denyAll(conversationId).catch((err) => console.error('stop:', err));
+    this.deps.questions?.cancelAll(conversationId).catch((err) => console.error('stop:', err));
     for (const r of this.running.get(conversationId)?.values() ?? []) {
       r.stopped = true;
       r.abort.abort();
@@ -115,6 +122,7 @@ export class TurnCoordinator {
   /** Stops one agent's turn in the conversation (and denies only its approvals); other agents keep running. */
   stopAgent(conversationId: string, agentId: string): void {
     this.deps.approvals?.denyAll(conversationId, agentId).catch((err) => console.error('stop:', err));
+    this.deps.questions?.cancelAll(conversationId, agentId).catch((err) => console.error('stop:', err));
     const r = this.running.get(conversationId)?.get(agentId);
     if (!r) return;
     r.stopped = true;
@@ -160,7 +168,7 @@ export class TurnCoordinator {
     // Codex never asks: its sandbox is the guardrail, so the approval broker is Claude-only.
     const canUseTool = opts.noTools
       ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
-      : this.deps.approvals && agent.engine === 'claude' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db }) : undefined;
+      : this.deps.approvals && agent.engine === 'claude' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions }) : undefined;
     const turnId = randomUUID();
     const abort = new AbortController();
     if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
@@ -181,6 +189,8 @@ export class TurnCoordinator {
       const cwd = agent.engine === 'minds' ? memoryDir : await this.workspaces.ensureCwd(conv, agent.slug);
       // The browser tool is Claude-only for now; a summary turn has no tools at all.
       const tools = this.deps.tools && agent.engine === 'claude' && !opts.noTools ? this.deps.tools(cwd) : undefined;
+      // Only the Assistant can change the app.
+      const appServer = this.deps.appTools && agent.id === ASSISTANT_ID && agent.engine === 'claude' && !opts.noTools ? this.deps.appTools().server : undefined;
       try {
         return await this.run({
           agent,
@@ -194,6 +204,7 @@ export class TurnCoordinator {
           uploadsDir: join(this.deps.dataDir, 'uploads'),
           toolImagesDir: join(this.deps.dataDir, 'screenshots'),
           tools,
+          appServer,
           signal: abort.signal,
           canUseTool,
           onEvent: (e) => {
@@ -237,9 +248,13 @@ export class TurnCoordinator {
           bus.emit({ type: 'turn.silent', turnId, conversationId });
         } else if (result.blocks.length || result.text) {
           const text = shaped ? shaped.text : result.text;
+          // Codex and Minds can't pause mid-turn: they ask in a QUESTION block, answered by a new message. The PM's
+          // ASK may carry options too (its finalize parses them). Claude agents use AskUserQuestion instead.
+          const asked = shaped ? shaped.questions ?? null : agent.engine !== 'claude' && !opts.noTools ? parseQuestionBlocks(text) : null;
+          const q = asked ? questionMessage(asked, 'open', result.blocks.filter((b) => b.type !== 'text')) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
           const message = await db.insertMessage({
-            conversationId, sender: 'agent', agentId, kind: shaped?.kind ?? 'chat', text, blocks, costUsd: turnCost,
+            conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text, blocks: q?.blocks ?? blocks, costUsd: turnCost,
           });
           messageId = message.id;
           bus.emit({ type: 'turn.done', turnId, message });
@@ -300,7 +315,9 @@ export class TurnCoordinator {
       if ((await db.getSession(conversationId, agentId, scope))?.claudeSessionId !== id) return 0;
       await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: late.sessionId, costUsd: session?.costUsd ?? 0 });
       for (const text of late.texts) {
-        const message = await db.insertMessage({ conversationId, sender: 'agent', agentId, kind: 'chat', text, blocks: [{ type: 'text', text }], costUsd: null });
+        const asked = parseQuestionBlocks(text);
+        const q = asked ? questionMessage(asked, 'open') : null;
+        const message = await db.insertMessage({ conversationId, sender: 'agent', agentId, kind: q?.kind ?? 'chat', text: q?.text ?? text, blocks: q?.blocks ?? [{ type: 'text', text }], costUsd: null });
         bus.emit({ type: 'message.created', message });
       }
       return late.texts.length;

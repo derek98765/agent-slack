@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 const OUTLINE: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   task: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 12 3 3 5-6" /></>,
+  home: <><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></>,
   bell: <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
@@ -23,6 +24,7 @@ const OUTLINE: Record<string, ReactNode> = {
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />,
   'arrow-left': <path d="M19 12H5M12 19l-7-7 7-7" />,
   'arrow-right': <path d="M5 12h14M12 5l7 7-7 7" />,
+  'arrow-down': <path d="M12 5v14M19 12l-7 7-7-7" />,
   bold: <path d="M6 4h8a4 4 0 0 1 0 8H6zM6 12h9a4 4 0 0 1 0 8H6z" />,
   italic: <path d="M19 4h-9M14 20H5M15 4 9 20" />,
   strike: <path d="M16 4H9a3 3 0 0 0-2.83 4M14 12a4 4 0 0 1 0 8H6M4 12h16" />,
