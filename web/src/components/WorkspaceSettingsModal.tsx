@@ -6,6 +6,7 @@ import { toSquareDataUrl } from '../image.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Icon from './Icon.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
+import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
 
 /** Rename, see and remove the workspace's worktrees, delete the workspace. */
 export default function WorkspaceSettingsModal() {
@@ -45,7 +46,7 @@ export default function WorkspaceSettingsModal() {
   };
   const remove = async () => {
     const what = channels.length ? ` and its ${channels.length} channel${channels.length === 1 ? '' : 's'} (with history)` : '';
-    if (!confirm(`Delete workspace "${ws.name}"${what}? The folder ${ws.path} and its branches stay on disk; the app's worktrees are removed.`)) return;
+    if (!confirm(`Delete workspace "${ws.name}"${what}? ${ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.`)) return;
     try { await deleteWorkspace(ws.id); closePanel(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -56,7 +57,12 @@ export default function WorkspaceSettingsModal() {
           <WorkspaceAvatar ws={ws} size={56} />
           <div className="min-w-0">
             <h2 className="font-black text-[23px] leading-tight">{ws.name}</h2>
-            <div className="text-[14px] truncate font-mono" style={{ color: 'var(--ink-muted)' }}>{ws.path}</div>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[14px] truncate font-mono" style={{ color: 'var(--ink-muted)' }}>{ws.path ?? 'Folder not set on this laptop'}</span>
+              <button className="btn small shrink-0" onClick={() => { setError(null); chooseWorkspaceFolder(ws).then(loadWorktrees, (e) => setError(e instanceof Error ? e.message : String(e))); }}>
+                {ws.path === null ? 'Choose folder…' : 'Change…'}
+              </button>
+            </div>
           </div>
         </div>
         <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>

@@ -1,0 +1,74 @@
+import { useState } from 'react';
+import type { WorkspaceInfo } from 'shared';
+import { api } from '../api.ts';
+import { useStore } from '../store.ts';
+import Icon from './Icon.tsx';
+
+/** Asks for the workspace's folder on this laptop and saves it. Resolves to false when the user cancelled. */
+export async function chooseWorkspaceFolder(ws: WorkspaceInfo): Promise<boolean> {
+  const r = await api.pickFolder(`Where is ${ws.name} on this laptop?`);
+  if (!r.path) return false;
+  await api.setWorkspacePath(ws.id, r.path);
+  await useStore.getState().loadWorkspaces();
+  return true;
+}
+
+/** "Where is <name> on this laptop?" for the workspace on screen, when its folder was set on the other laptop only. */
+function NeedsPathBanner() {
+  const { workspaces, selectedWorkspaceId, conversations, activeId } = useStore();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const active = conversations.find((c) => c.id === activeId);
+  const wsId = active?.kind === 'group' ? active.workspaceId : selectedWorkspaceId;
+  const ws = workspaces.find((w) => w.id === wsId);
+  if (!ws || ws.path !== null) return null;
+  const choose = async () => {
+    setBusy(true); setError(null);
+    try { await chooseWorkspaceFolder(ws); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="notify-banner warn" role="region" aria-label="Workspace folder">
+      <Icon name="folder" size={18} />
+      <span className="min-w-0">
+        Where is <b>{ws.name}</b> on this laptop? Agents can't work in it until you pick its folder.
+        {error && <span className="block" style={{ color: '#E01E5A' }}>{error}</span>}
+      </span>
+      <button className="btn primary small" disabled={busy} onClick={() => void choose()}>{busy ? 'Choosing…' : 'Choose folder…'}</button>
+    </div>
+  );
+}
+
+/** The data sync between laptops, when it needs the user: a conflict to decide, an app update, or no connection. */
+function SyncBanner() {
+  const sync = useStore((s) => s.sync);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!sync || (sync.state !== 'conflict' && sync.state !== 'update' && sync.state !== 'offline')) return null;
+  const keep = async (which: 'this' | 'other') => {
+    const other = sync.otherMachine ?? 'the other laptop';
+    const ok = which === 'this'
+      ? confirm(`Keep this laptop's data? What ${other} changed since the last sync is replaced (it's saved as a backup branch in git).`)
+      : confirm(`Keep ${other}'s data? What this laptop changed since the last sync is replaced (it's saved as a backup branch in git). The page reloads.`);
+    if (!ok) return;
+    setBusy(true); setError(null);
+    try { useStore.setState({ sync: await api.resolveSync(which) }); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className={`notify-banner ${sync.state === 'offline' ? '' : 'warn'}`} role="region" aria-label="Data sync">
+      <Icon name="warning" size={18} />
+      <span className="min-w-0">
+        {sync.message}
+        {error && <span className="block" style={{ color: '#E01E5A' }}>{error}</span>}
+      </span>
+      {sync.state === 'conflict' && <>
+        <button className="btn small" disabled={busy} onClick={() => void keep('this')}>Keep this laptop's</button>
+        <button className="btn small" disabled={busy} onClick={() => void keep('other')}>Keep {sync.otherMachine ?? 'the other'}'s</button>
+      </>}
+      {sync.state === 'offline' && <button className="btn small" disabled={busy} onClick={() => { setBusy(true); void api.syncNow().then((s) => useStore.setState({ sync: s })).finally(() => setBusy(false)); }}>Try again</button>}
+    </div>
+  );
+}
+
+export default function LaptopBanners() {
+  return <><SyncBanner /><NeedsPathBanner /></>;
+}

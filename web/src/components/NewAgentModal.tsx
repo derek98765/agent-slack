@@ -162,7 +162,7 @@ function PackForm({ pack, templates, agents, noCodex }: { pack: TeamPack; templa
       </ul>
       {ws && (
         <div className="flex items-center gap-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>
-          <WorkspaceAvatar ws={ws} size={18} /> in <b style={{ color: 'var(--ink)' }}>{ws.name}</b> <span className="truncate font-mono text-[13px]">{ws.path}</span>
+          <WorkspaceAvatar ws={ws} size={18} /> in <b style={{ color: 'var(--ink)' }}>{ws.name}</b> <span className="truncate font-mono text-[13px]">{ws.path ?? 'folder not set on this laptop'}</span>
         </div>
       )}
       <label className="block text-[14px] font-black">Channel name

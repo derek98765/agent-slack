@@ -11,6 +11,7 @@ import Rail from './components/Rail.tsx';
 import WorkspaceBar from './components/WorkspaceBar.tsx';
 import ProfileModal from './components/ProfileModal.tsx';
 import NotificationBanner from './components/NotificationBanner.tsx';
+import LaptopBanners from './components/LaptopBanners.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TaskPage from './components/TaskPage.tsx';
 import TopBar from './components/TopBar.tsx';
@@ -87,7 +88,7 @@ export default function App() {
       {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal />}
       {panel?.kind === 'profile' && <ProfileModal />}
       {detailsOpen && <DetailsModal />}
-      <NotificationBanner />
+      <div className="banner-stack"><LaptopBanners /><NotificationBanner /></div>
       <Viewer />
       <ContextMenu />
     </div>

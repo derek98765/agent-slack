@@ -12,7 +12,7 @@ import { prepareMemories } from '../src/memoryIndex.ts';
 
 const model = process.argv[2] ?? 'haiku';
 const dataDir = mkdtempSync(join(tmpdir(), 'measure-'));
-const db = await openDb(join(dataDir, 'pg'), join(dataDir, 'agents'));
+const db = await openDb(join(dataDir, 'pg'), join(dataDir, 'agents'), 'measure');
 const folder = join(dataDir, 'workspace');
 mkdirSync(folder);
 const ws = (await db.createWorkspace({ name: 'Scratch', path: folder }));

@@ -18,8 +18,8 @@ export class WorkspaceService {
   }
 
   info(ws: Workspace): WorkspaceInfo {
-    const isGit = isGitRepo(ws.path);
-    return { ...ws, isGit, branch: isGit ? currentBranch(ws.path) : null };
+    const isGit = ws.path !== null && isGitRepo(ws.path);
+    return { ...ws, isGit, branch: isGit ? currentBranch(ws.path!) : null };
   }
 
   /** The session scope for (conversation, agent): the workspace id, a DM's override folder, or '' with no workspace. */
@@ -55,6 +55,7 @@ export class WorkspaceService {
     }
     const ws = await this.workspaceFor(conv);
     if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No workspace: the agent runs in data/workspace. Add a workspace to work on a project.' };
+    if (ws.path === null) return { cwd: '', mode: 'dir', workspaceId: ws.id, branch: null, warning: needsPathMessage(ws), needsPath: true };
     if (!isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
     const branch = this.branchFor(conv, agentSlug);
     const warning = isProtectedBranch(ws.path, branch) ? `Agents never work on ${branch}. Pick another branch in Details.` : null;
@@ -69,6 +70,7 @@ export class WorkspaceService {
       return t.cwd;
     }
     if (t.mode === 'fallback') { mkdirSync(t.cwd, { recursive: true }); return t.cwd; }
+    if (t.needsPath) throw new Error(t.warning!);
     if (t.mode === 'dir') {
       if (!existsSync(t.cwd)) throw new Error(`the workspace folder ${t.cwd} no longer exists`);
       return t.cwd;
@@ -93,9 +95,10 @@ export class WorkspaceService {
   private async createWorktree(ws: Workspace, branch: string, dir: string): Promise<void> {
     const known = await this.db.getWorktree(ws.id, branch);
     if (known && existsSync(join(known.path, '.git'))) return;
+    const repo = requirePath(ws);
     // A folder deleted by hand leaves git thinking the branch is still checked out; prune first.
-    pruneWorktrees(ws.path);
-    try { addWorktree({ repoPath: ws.path, dir, branch }); }
+    pruneWorktrees(repo);
+    try { addWorktree({ repoPath: repo, dir, branch }); }
     catch (e) { throw new Error(`could not create a worktree for ${branch}: ${gitError(e)}`); }
     await this.db.registerWorktree({ workspaceId: ws.id, branch, path: dir });
   }
@@ -107,8 +110,9 @@ export class WorkspaceService {
   /** Removes the worktree folder (uncommitted changes and all) and forgets it. The branch is kept. */
   async removeWorktree(ws: Workspace, branch: string): Promise<void> {
     const known = await this.db.getWorktree(ws.id, branch);
-    if (known && existsSync(known.path)) removeWorktree({ repoPath: ws.path, dir: known.path });
-    else pruneWorktrees(ws.path);
+    const repo = requirePath(ws);
+    if (known && existsSync(known.path)) removeWorktree({ repoPath: repo, dir: known.path });
+    else pruneWorktrees(repo);
     await this.db.unregisterWorktree(ws.id, branch);
   }
 
@@ -139,6 +143,21 @@ export class WorkspaceService {
     }
     rmSync(path, { recursive: true, force: true });
   }
+}
+
+/** "Where is <name> on this laptop?": the workspace's folder hasn't been set here yet. */
+export function needsPathMessage(ws: Workspace): string {
+  return `Where is ${ws.name} on this laptop? Set its folder in the workspace settings before agents can work in it.`;
+}
+
+/** The workspace's folder on this laptop; throws the needs-path message when it isn't set. */
+export function requirePath(ws: Workspace): string {
+  if (ws.path === null) throw new NeedsPathError(ws);
+  return ws.path;
+}
+
+export class NeedsPathError extends Error {
+  constructor(readonly workspace: Workspace) { super(needsPathMessage(workspace)); }
 }
 
 /** git's own error lines ("fatal: …"), without progress chatter such as "Preparing worktree". */

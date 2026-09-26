@@ -52,7 +52,7 @@ type SessionRow = {
   conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
   last_seen_message_id: string | null; cost_usd: number; updated_at: string;
 };
-type WorkspaceRow = { id: string; name: string; path: string; color: string; logo: string; created_at: string };
+type WorkspaceRow = { id: string; name: string; path: string | null; color: string; logo: string; created_at: string };
 type WorktreeRow = { workspace_id: string; branch: string; path: string; created_at: string };
 type ApprovalRow = {
   id: string; conversation_id: string; agent_id: string; tool_name: string; input: string;
@@ -78,22 +78,48 @@ const approvalFromRow = (r: ApprovalRow): Approval => ({
   input: JSON.parse(r.input), status: r.status, createdAt: r.created_at, resolvedAt: r.resolved_at,
 });
 
-/** Conversations with their members and task in one round trip (members are looked up in the agent files after). */
-const CONVERSATIONS = `SELECT c.*,
+/** Conversations with their members, task and this laptop's folder override in one round trip (members are looked up
+ *  in the agent files after). The machine id is a checked `[\w-]+`, so it is safe inline. */
+const conversationsQuery = (machineId: string) => `SELECT c.*,
     (SELECT string_agg(m.agent_id, ',') FROM conversation_members m WHERE m.conversation_id = c.id) AS member_ids,
-    (SELECT t.id FROM tasks t WHERE t.conversation_id = c.id LIMIT 1) AS task_id
+    (SELECT t.id FROM tasks t WHERE t.conversation_id = c.id LIMIT 1) AS task_id,
+    (SELECT p.path FROM conversation_paths p WHERE p.conversation_id = c.id AND p.machine_id = '${machineId}') AS cwd_override
   FROM conversations c`;
+const workspacesQuery = (machineId: string) => `SELECT w.*, p.path FROM workspaces w
+  LEFT JOIN workspace_paths p ON p.workspace_id = w.id AND p.machine_id = '${machineId}'`;
 
-/** The data layer: Postgres for conversations, messages, sessions and approvals; AGENT.md files for agents. */
+/** Tables with a per-laptop column, and that column. Rows from before stage 27 have '' there. */
+const MACHINE_COLUMNS = [
+  ['workspace_paths', 'machine_id'], ['conversation_paths', 'machine_id'], ['worktrees', 'machine_id'],
+  ['agent_sessions', 'machine_id'], ['approvals', 'machine_id'], ['messages', 'origin_machine'],
+] as const;
+
+/** Gives rows without a machine (from before stage 27, or just imported from an old SQLite file) to `machineId`. */
+export async function claimRows(sql: Sql, machineId: string): Promise<void> {
+  await sql.tx(async () => {
+    for (const [table, col] of MACHINE_COLUMNS) await sql.run(`UPDATE ${table} SET ${col} = $1 WHERE ${col} = ''`, [machineId]);
+  });
+}
+
+/** The data layer: Postgres for conversations, messages, sessions and approvals; AGENT.md files for agents.
+ *  `machineId` is this laptop: folders, worktrees, sessions and approvals are read and written for it only. */
 export class Db {
   /** Tokens per turn (stage 19). */
   readonly usage: UsageStore;
   /** Rolling summaries of long conversations (stage 19). */
   readonly summaries: SummaryStore;
-  constructor(readonly sql: Sql, readonly agents: AgentStore) {
+  private readonly CONVERSATIONS: string;
+  private readonly WORKSPACES: string;
+  constructor(readonly sql: Sql, readonly agents: AgentStore, readonly machineId: string) {
+    if (!/^[\w-]+$/.test(machineId)) throw new Error(`bad machine id ${machineId}`);
     this.usage = new UsageStore(sql);
     this.summaries = new SummaryStore(sql);
+    this.CONVERSATIONS = conversationsQuery(machineId);
+    this.WORKSPACES = workspacesQuery(machineId);
   }
+
+  /** Rows from before stage 27 (machine '') belong to this laptop: its data is where they came from. */
+  claimLocalRows(): Promise<void> { return claimRows(this.sql, this.machineId); }
 
   /** First boot after stage 9: everything that existed lands in one "Default" workspace. Its folder is the most common
    *  old per-agent workingDir, else `fallbackPath`. Channels and session rows without a workspace move into it. Returns it. */
@@ -150,7 +176,7 @@ export class Db {
     const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, created_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
     [randomUUID(), input.kind, input.title, input.workspaceId ?? null, input.branch ?? null, input.mode ?? 'work', now()]);
-    return conversationFromRow(r!);
+    return conversationFromRow({ ...r!, cwd_override: null });
   }
   async addMember(conversationId: string, agentId: string): Promise<void> {
     await this.sql.run('INSERT INTO conversation_members (conversation_id, agent_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [conversationId, agentId]);
@@ -166,7 +192,7 @@ export class Db {
     return { ...conversationFromRow(r), members, taskId: r.task_id };
   }
   private async loadConversations(where: string, params: (string | null)[] = []): Promise<ConversationWithMembers[]> {
-    return (await this.sql.many<ConversationFullRow>(`${CONVERSATIONS} ${where}`, params)).map((r) => this.withMembers(r));
+    return (await this.sql.many<ConversationFullRow>(`${this.CONVERSATIONS} ${where}`, params)).map((r) => this.withMembers(r));
   }
   async getConversation(id: string): Promise<ConversationWithMembers | null> {
     return (await this.loadConversations('WHERE c.id = $1', [id]))[0] ?? null;
@@ -178,6 +204,7 @@ export class Db {
       await this.sql.run('DELETE FROM messages WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM approvals WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM agent_sessions WHERE conversation_id = $1', [id]);
+      await this.sql.run('DELETE FROM conversation_paths WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM conversation_members WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM conversations WHERE id = $1', [id]);
     });
@@ -192,12 +219,20 @@ export class Db {
     const cur = await this.getConversation(id);
     if (!cur) return null;
     const pick = <T,>(v: T | undefined, have: T): T => (v === undefined ? have : v);
-    const r = await this.sql.one<ConversationRow>(`UPDATE conversations SET max_agent_turns = $1, max_cost_usd = $2, orchestrator_id = $3, branch = $4,
-      cwd_override = $5, mode = $6, discuss_rounds = $7 WHERE id = $8 RETURNING *`, [
-      patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
-      pick(patch.branch, cur.branch), pick(patch.cwdOverride, cur.cwdOverride), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, id,
-    ]);
-    return r ? conversationFromRow(r) : null;
+    const cwdOverride = pick(patch.cwdOverride, cur.cwdOverride);
+    const r = await this.sql.tx(async () => {
+      if (cwdOverride === null) await this.sql.run('DELETE FROM conversation_paths WHERE conversation_id = $1 AND machine_id = $2', [id, this.machineId]);
+      else {
+        await this.sql.run(`INSERT INTO conversation_paths (conversation_id, machine_id, path) VALUES ($1, $2, $3)
+          ON CONFLICT (conversation_id, machine_id) DO UPDATE SET path = EXCLUDED.path`, [id, this.machineId, cwdOverride]);
+      }
+      return this.sql.one<ConversationRow>(`UPDATE conversations SET max_agent_turns = $1, max_cost_usd = $2, orchestrator_id = $3, branch = $4,
+        mode = $5, discuss_rounds = $6 WHERE id = $7 RETURNING *`, [
+        patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
+        pick(patch.branch, cur.branch), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, id,
+      ]);
+    });
+    return r ? conversationFromRow({ ...r, cwd_override: cwdOverride }) : null;
   }
   /** Channels of one workspace (DMs have none). */
   conversationsInWorkspace(workspaceId: string): Promise<ConversationWithMembers[]> {
@@ -211,10 +246,10 @@ export class Db {
   // ---- messages
   async insertMessage(input: NewMessage): Promise<Message> {
     const blocks = input.blocks ?? [{ type: 'text', text: input.text }];
-    const r = await this.sql.one<MessageRow>(`INSERT INTO messages (id, conversation_id, sender, agent_id, kind, text, blocks, cost_usd, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${MESSAGE_COLUMNS}`,
+    const r = await this.sql.one<MessageRow>(`INSERT INTO messages (id, conversation_id, sender, agent_id, kind, text, blocks, cost_usd, created_at, origin_machine)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${MESSAGE_COLUMNS}`,
     [randomUUID(), input.conversationId, input.sender, input.agentId ?? null, input.kind ?? 'chat', input.text,
-      JSON.stringify(blocks), input.costUsd ?? null, now()]);
+      JSON.stringify(blocks), input.costUsd ?? null, now(), this.machineId]);
     return messageFromRow(r!);
   }
   /** The newest message of every conversation that has one. */
@@ -222,6 +257,10 @@ export class Db {
     const rows = await this.sql.many<MessageRow>(`SELECT DISTINCT ON (conversation_id) ${MESSAGE_COLUMNS} FROM messages
       ORDER BY conversation_id, seq DESC`);
     return new Map(rows.map((r) => [r.conversation_id, messageFromRow(r)]));
+  }
+  /** True when the message was written on this laptop (only this laptop may act on it, e.g. recover its cut-off turn). */
+  async isLocalMessage(id: string): Promise<boolean> {
+    return !!await this.sql.one('SELECT 1 FROM messages WHERE id = $1 AND origin_machine = $2', [id, this.machineId]);
   }
   async deleteMessage(id: string): Promise<void> {
     await this.sql.run('DELETE FROM messages WHERE id = $1', [id]);
@@ -251,13 +290,17 @@ export class Db {
       [query, limit])).map(messageFromRow);
   }
 
-  // ---- sessions (scoped: one per conversation, agent and workspace; '' when there is no workspace at all)
+  // ---- sessions (scoped: one per conversation, agent and workspace; '' when there is no workspace at all). Each laptop
+  // has its own: a Claude session lives in that laptop's ~/.claude, so the other laptop's rows are never read or written
+  // here, and an agent starts fresh (catching up from history) after a switch.
   async getSession(conversationId: string, agentId: string, workspaceId = ''): Promise<AgentSession | null> {
-    const r = await this.sql.one<SessionRow>('SELECT * FROM agent_sessions WHERE conversation_id = $1 AND agent_id = $2 AND workspace_id = $3',
-      [conversationId, agentId, workspaceId]);
+    const r = await this.sql.one<SessionRow>('SELECT * FROM agent_sessions WHERE conversation_id = $1 AND agent_id = $2 AND workspace_id = $3 AND machine_id = $4',
+      [conversationId, agentId, workspaceId, this.machineId]);
     return r ? sessionFromRow(r) : null;
   }
-  /** Forgets every session of one agent, in every conversation: after an engine switch it starts fresh and re-reads history. */
+  /** Forgets every session of one agent, in every conversation: after an engine switch it starts fresh and re-reads history.
+   *  This and resetSessions clear the other laptop's rows too: the reason (engine switch, new branch, cleared history)
+   *  holds there as well. */
   async resetAgentSessions(agentId: string): Promise<void> {
     await this.sql.run('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = $1 WHERE agent_id = $2',
       [now(), agentId]);
@@ -274,9 +317,9 @@ export class Db {
     costUsd?: number; lastSeenMessageId?: string | null;
   }): Promise<AgentSession> {
     const r = await this.sql.one<SessionRow>(`INSERT INTO agent_sessions AS s
-        (conversation_id, agent_id, workspace_id, claude_session_id, last_seen_message_id, cost_usd, updated_at)
-      VALUES ($1, $2, $3, $5, $7, COALESCE($9::double precision, 0), $10)
-      ON CONFLICT (conversation_id, agent_id, workspace_id) DO UPDATE SET
+        (conversation_id, agent_id, workspace_id, claude_session_id, last_seen_message_id, cost_usd, updated_at, machine_id)
+      VALUES ($1, $2, $3, $5, $7, COALESCE($9::double precision, 0), $10, $11)
+      ON CONFLICT (conversation_id, agent_id, workspace_id, machine_id) DO UPDATE SET
         claude_session_id = CASE WHEN $4 THEN s.claude_session_id ELSE EXCLUDED.claude_session_id END,
         last_seen_message_id = CASE WHEN $6 THEN s.last_seen_message_id ELSE EXCLUDED.last_seen_message_id END,
         cost_usd = CASE WHEN $8 THEN s.cost_usd ELSE EXCLUDED.cost_usd END,
@@ -285,7 +328,7 @@ export class Db {
       input.conversationId, input.agentId, input.workspaceId ?? '',
       input.claudeSessionId === undefined, input.claudeSessionId ?? null,
       input.lastSeenMessageId === undefined, input.lastSeenMessageId ?? null,
-      input.costUsd === undefined, input.costUsd ?? null, now(),
+      input.costUsd === undefined, input.costUsd ?? null, now(), this.machineId,
     ]);
     return sessionFromRow(r!);
   }
@@ -293,49 +336,59 @@ export class Db {
   // ---- workspaces, worktrees, settings
   async createWorkspace(input: { name: string; path: string; color?: string }): Promise<Workspace> {
     const id = randomUUID();
-    const r = await this.sql.one<WorkspaceRow>('INSERT INTO workspaces (id, name, path, color, created_at) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-      [id, input.name, input.path, input.color ?? colorFor(id), now()]);
-    return workspaceFromRow(r!);
+    await this.sql.tx(async () => {
+      await this.sql.run('INSERT INTO workspaces (id, name, color, created_at) VALUES ($1, $2, $3, $4)', [id, input.name, input.color ?? colorFor(id), now()]);
+      await this.setWorkspacePath(id, input.path);
+    });
+    return (await this.getWorkspace(id))!;
+  }
+  /** Where the workspace's folder is on this laptop. */
+  async setWorkspacePath(id: string, path: string): Promise<void> {
+    await this.sql.run(`INSERT INTO workspace_paths (workspace_id, machine_id, path) VALUES ($1, $2, $3)
+      ON CONFLICT (workspace_id, machine_id) DO UPDATE SET path = EXCLUDED.path`, [id, this.machineId, path]);
   }
   async getWorkspace(id: string): Promise<Workspace | null> {
-    const r = await this.sql.one<WorkspaceRow>('SELECT * FROM workspaces WHERE id = $1', [id]);
+    const r = await this.sql.one<WorkspaceRow>(`${this.WORKSPACES} WHERE w.id = $1`, [id]);
     return r ? workspaceFromRow(r) : null;
   }
+  /** Every workspace; `path` is null for one whose folder hasn't been set on this laptop yet. */
   async listWorkspaces(): Promise<Workspace[]> {
-    return (await this.sql.many<WorkspaceRow>('SELECT * FROM workspaces ORDER BY created_at')).map(workspaceFromRow);
+    return (await this.sql.many<WorkspaceRow>(`${this.WORKSPACES} ORDER BY w.created_at`)).map(workspaceFromRow);
   }
   async updateWorkspace(id: string, patch: { name?: string; color?: string; logo?: string }): Promise<Workspace | null> {
     const cur = await this.getWorkspace(id);
     if (!cur) return null;
-    const r = await this.sql.one<WorkspaceRow>('UPDATE workspaces SET name = $1, color = $2, logo = $3 WHERE id = $4 RETURNING *',
+    await this.sql.run('UPDATE workspaces SET name = $1, color = $2, logo = $3 WHERE id = $4',
       [patch.name ?? cur.name, patch.color ?? cur.color, patch.logo ?? cur.logo, id]);
-    return r ? workspaceFromRow(r) : null;
+    return this.getWorkspace(id);
   }
-  /** Removes the workspace, its worktree rows, and its channels (with their history). Sessions of DMs in it are dropped too. */
+  /** Removes the workspace, its folders and worktree rows (on every laptop), and its channels (with their history).
+   *  Sessions of DMs in it are dropped too. */
   async deleteWorkspace(id: string): Promise<void> {
     await this.sql.tx(async () => {
       for (const conv of await this.conversationsInWorkspace(id)) await this.deleteConversation(conv.id);
       await this.sql.run('DELETE FROM agent_sessions WHERE workspace_id = $1', [id]);
       await this.sql.run('DELETE FROM worktrees WHERE workspace_id = $1', [id]);
+      await this.sql.run('DELETE FROM workspace_paths WHERE workspace_id = $1', [id]);
       await this.sql.run('DELETE FROM workspaces WHERE id = $1', [id]);
       await this.sql.run("DELETE FROM settings WHERE key = 'selected_workspace_id' AND value = $1", [id]);
     });
   }
   async registerWorktree(input: { workspaceId: string; branch: string; path: string }): Promise<void> {
-    await this.sql.run(`INSERT INTO worktrees (workspace_id, branch, path, created_at) VALUES ($1, $2, $3, $4)
-      ON CONFLICT (workspace_id, branch) DO UPDATE SET path = EXCLUDED.path, created_at = EXCLUDED.created_at`,
-    [input.workspaceId, input.branch, input.path, now()]);
+    await this.sql.run(`INSERT INTO worktrees (workspace_id, branch, path, created_at, machine_id) VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (workspace_id, machine_id, branch) DO UPDATE SET path = EXCLUDED.path, created_at = EXCLUDED.created_at`,
+    [input.workspaceId, input.branch, input.path, now(), this.machineId]);
   }
   async getWorktree(workspaceId: string, branch: string): Promise<Omit<Worktree, 'exists'> | null> {
-    const r = await this.sql.one<WorktreeRow>('SELECT * FROM worktrees WHERE workspace_id = $1 AND branch = $2', [workspaceId, branch]);
+    const r = await this.sql.one<WorktreeRow>('SELECT * FROM worktrees WHERE workspace_id = $1 AND branch = $2 AND machine_id = $3', [workspaceId, branch, this.machineId]);
     return r ? { workspaceId: r.workspace_id, branch: r.branch, path: r.path, createdAt: r.created_at } : null;
   }
   async listWorktrees(workspaceId: string): Promise<Omit<Worktree, 'exists'>[]> {
-    return (await this.sql.many<WorktreeRow>('SELECT * FROM worktrees WHERE workspace_id = $1 ORDER BY created_at', [workspaceId]))
+    return (await this.sql.many<WorktreeRow>('SELECT * FROM worktrees WHERE workspace_id = $1 AND machine_id = $2 ORDER BY created_at', [workspaceId, this.machineId]))
       .map((r) => ({ workspaceId: r.workspace_id, branch: r.branch, path: r.path, createdAt: r.created_at }));
   }
   async unregisterWorktree(workspaceId: string, branch: string): Promise<void> {
-    await this.sql.run('DELETE FROM worktrees WHERE workspace_id = $1 AND branch = $2', [workspaceId, branch]);
+    await this.sql.run('DELETE FROM worktrees WHERE workspace_id = $1 AND branch = $2 AND machine_id = $3', [workspaceId, branch, this.machineId]);
   }
   async getSetting(key: SettingKey): Promise<string | null> {
     return (await this.sql.one<{ value: string }>('SELECT value FROM settings WHERE key = $1', [key]))?.value ?? null;
@@ -345,27 +398,27 @@ export class Db {
     else await this.sql.run('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, value]);
   }
 
-  // ---- approvals
+  // ---- approvals (this laptop's only: the turn waiting on one lives in this process)
   async insertApproval(input: { conversationId: string; agentId: string; toolName: string; input: unknown }): Promise<Approval> {
-    const r = await this.sql.one<ApprovalRow>(`INSERT INTO approvals (id, conversation_id, agent_id, tool_name, input, status, created_at, resolved_at)
-      VALUES ($1, $2, $3, $4, $5, 'pending', $6, NULL) RETURNING *`,
-    [randomUUID(), input.conversationId, input.agentId, input.toolName, JSON.stringify(input.input ?? {}), now()]);
+    const r = await this.sql.one<ApprovalRow>(`INSERT INTO approvals (id, conversation_id, agent_id, tool_name, input, status, created_at, resolved_at, machine_id)
+      VALUES ($1, $2, $3, $4, $5, 'pending', $6, NULL, $7) RETURNING *`,
+    [randomUUID(), input.conversationId, input.agentId, input.toolName, JSON.stringify(input.input ?? {}), now(), this.machineId]);
     return approvalFromRow(r!);
   }
   async getApproval(id: string): Promise<Approval | null> {
-    const r = await this.sql.one<ApprovalRow>('SELECT * FROM approvals WHERE id = $1', [id]);
+    const r = await this.sql.one<ApprovalRow>('SELECT * FROM approvals WHERE id = $1 AND machine_id = $2', [id, this.machineId]);
     return r ? approvalFromRow(r) : null;
   }
   /** Marks a pending approval. Returns null when it doesn't exist or was already resolved (the row is left alone). */
   async resolveApproval(id: string, status: Exclude<ApprovalStatus, 'pending'>): Promise<Approval | null> {
-    const r = await this.sql.one<ApprovalRow>(`UPDATE approvals SET status = $1, resolved_at = $2 WHERE id = $3 AND status = 'pending' RETURNING *`,
-      [status, now(), id]);
+    const r = await this.sql.one<ApprovalRow>(`UPDATE approvals SET status = $1, resolved_at = $2 WHERE id = $3 AND status = 'pending' AND machine_id = $4 RETURNING *`,
+      [status, now(), id, this.machineId]);
     return r ? approvalFromRow(r) : null;
   }
   async listApprovals(status: ApprovalStatus, conversationId?: string): Promise<Approval[]> {
     const rows = conversationId
-      ? await this.sql.many<ApprovalRow>('SELECT * FROM approvals WHERE status = $1 AND conversation_id = $2 ORDER BY created_at', [status, conversationId])
-      : await this.sql.many<ApprovalRow>('SELECT * FROM approvals WHERE status = $1 ORDER BY created_at', [status]);
+      ? await this.sql.many<ApprovalRow>('SELECT * FROM approvals WHERE status = $1 AND conversation_id = $2 AND machine_id = $3 ORDER BY created_at', [status, conversationId, this.machineId])
+      : await this.sql.many<ApprovalRow>('SELECT * FROM approvals WHERE status = $1 AND machine_id = $2 ORDER BY created_at', [status, this.machineId]);
     return rows.map(approvalFromRow);
   }
 }
@@ -373,15 +426,22 @@ export class Db {
 /** Every column but the search vector, which is only for the WHERE clause. */
 const MESSAGE_COLUMNS = 'id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, created_at';
 
-/** Opens the database (`DATABASE_URL`, else PGlite in `pgDir`) and brings its schema up to date. `agentsDir` is where
- *  AGENT.md files live (data/agents). */
-export async function openDb(pgDir: string, agentsDir: string): Promise<Db> {
+/** Opens the database (`DATABASE_URL`, else PGlite in `pgDir`), brings its schema up to date and claims rows from
+ *  before stage 27 for this laptop. `agentsDir` is where AGENT.md files live (data/agents). `beforeMigrate` runs on the
+ *  database as it was (the data sync checks for local changes at the schema they were made in). */
+export async function openDb(pgDir: string, agentsDir: string, machineId: string, beforeMigrate?: (sql: Sql) => Promise<void>): Promise<Db> {
   const sql = await openSql(pgDir);
+  await beforeMigrate?.(sql);
   await migrate(sql);
-  return new Db(sql, new AgentStore(agentsDir));
+  const db = new Db(sql, new AgentStore(agentsDir), machineId);
+  await db.claimLocalRows();
+  return db;
 }
 
+/** The machine id tests run as. */
+export const TEST_MACHINE = 'test-machine';
+
 /** A fresh in-memory database for a test. `agentsDir` omitted → a throwaway temp folder. */
-export async function openTestDb(agentsDir?: string): Promise<Db> {
-  return new Db(await openTestSql(), new AgentStore(agentsDir ?? mkdtempSync(join(tmpdir(), 'agents-'))));
+export async function openTestDb(agentsDir?: string, machineId = TEST_MACHINE): Promise<Db> {
+  return new Db(await openTestSql(), new AgentStore(agentsDir ?? mkdtempSync(join(tmpdir(), 'agents-'))), machineId);
 }

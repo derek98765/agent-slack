@@ -269,6 +269,11 @@ export class Orchestrator {
     return (this.pending.get(conversationId) ?? 0) > 0;
   }
 
+  /** True while any conversation has queued or running work. */
+  anyActive(): boolean {
+    return [...this.pending.values()].some((n) => n > 0);
+  }
+
   /** Stop: queued waves are abandoned, every running turn is aborted (pending approvals denied), replies stop chaining. */
   stop(conversationId: string): void {
     const st = this.state(conversationId);

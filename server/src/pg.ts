@@ -18,8 +18,13 @@ export interface Sql {
   /** Several statements at once, no parameters (migrations). */
   exec(text: string): Promise<void>;
   tx<R>(fn: () => Promise<R>): Promise<R>;
+  /** Calls `fn` after every statement that may change data (the data sync uses it to skip exports when nothing changed). */
+  onWrite(fn: () => void): () => void;
   close(): Promise<void>;
 }
+
+/** A statement that may change data. Loose on purpose: a false "yes" only costs an extra export. */
+const WRITES = /\b(insert|update|delete|truncate|alter|create|drop|setval)\b/i;
 
 interface Driver {
   query(text: string, params: Param[]): Promise<{ rows: unknown[]; count: number }>;
@@ -35,12 +40,22 @@ const asNumber = (v: string) => Number(v);
 
 class DriverSql implements Sql {
   private readonly current = new AsyncLocalStorage<Driver>();
+  private readonly writeListeners = new Set<() => void>();
   constructor(private readonly root: Driver) {}
   private get d(): Driver { return this.current.getStore() ?? this.root; }
-  async many<T>(text: string, params?: Param[]) { return (await this.d.query(text, clean(params))).rows as T[]; }
-  async one<T>(text: string, params?: Param[]) { return (await this.d.query(text, clean(params))).rows[0] as T | undefined; }
-  async run(text: string, params?: Param[]) { return (await this.d.query(text, clean(params))).count; }
-  exec(text: string) { return this.d.exec(text); }
+  private async q(text: string, params?: Param[]) {
+    const r = await this.d.query(text, clean(params));
+    if (this.writeListeners.size && WRITES.test(text)) for (const fn of this.writeListeners) fn();
+    return r;
+  }
+  async many<T>(text: string, params?: Param[]) { return (await this.q(text, params)).rows as T[]; }
+  async one<T>(text: string, params?: Param[]) { return (await this.q(text, params)).rows[0] as T | undefined; }
+  async run(text: string, params?: Param[]) { return (await this.q(text, params)).count; }
+  async exec(text: string) {
+    await this.d.exec(text);
+    if (WRITES.test(text)) for (const fn of this.writeListeners) fn();
+  }
+  onWrite(fn: () => void) { this.writeListeners.add(fn); return () => { this.writeListeners.delete(fn); }; }
   tx<R>(fn: () => Promise<R>): Promise<R> {
     if (this.current.getStore()) return fn(); // already in one: nested calls share it
     return this.root.begin((d) => this.current.run(d, fn));
@@ -85,19 +100,33 @@ export async function openPglite(dataDir?: string): Promise<Sql> {
 }
 
 /** A hosted Postgres (Supabase) from a connection string. */
-export function openPostgres(url: string): Sql {
+export function openPostgres(url: string, opts: { connectTimeoutSec?: number } = {}): Sql {
   const sql = postgres(url, {
     prepare: false, // works through Supabase's pooler in either mode
+    connect_timeout: opts.connectTimeoutSec ?? 15,
     onnotice: () => {},
     types: { int8: { to: 20, from: [20, 1700], serialize: String, parse: asNumber } },
   });
   return new DriverSql(postgresDriver(sql));
 }
 
-/** `DATABASE_URL` → hosted Postgres; otherwise PGlite in `localDir`. */
-export function openSql(localDir?: string): Promise<Sql> {
+export class DatabaseUnreachable extends Error {}
+
+/** `DATABASE_URL` → hosted Postgres; otherwise PGlite in `localDir`. A hosted database that can't be reached throws
+ *  DatabaseUnreachable (the free Supabase plan pauses a project after a week unused). There is no fallback to local data. */
+export async function openSql(localDir?: string): Promise<Sql> {
   const url = process.env.DATABASE_URL;
-  return url ? Promise.resolve(openPostgres(url)) : openPglite(localDir);
+  if (!url) return openPglite(localDir);
+  const sql = openPostgres(url);
+  try {
+    await sql.one('SELECT 1');
+  } catch (e) {
+    await sql.close().catch(() => {});
+    const host = (() => { try { return new URL(url).host; } catch { return 'the database'; } })();
+    throw new DatabaseUnreachable(`Can't reach ${host} (${e instanceof Error ? e.message : String(e)}). If it's Supabase, the project may be paused: `
+      + 'restore it in the Supabase dashboard (supabase.com/dashboard), then start the server again. Local data is not used while DATABASE_URL is set.');
+  }
+  return sql;
 }
 
 // ---- migrations

@@ -27,10 +27,12 @@ import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
 import { checkedOutAt, defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
+import { needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
+import { SYNC_OFF, type DataSync } from './sync.ts';
 
 export interface AppDeps {
   db: Db;
@@ -48,6 +50,8 @@ export interface AppDeps {
   ghSignedIn?: () => boolean;
   /** A Mind's name, cognition, skills and apps for the agent page (tests pass a fake). Default: the minds CLI. */
   mindDetails?: (mindId: string) => Promise<MindDetails>;
+  /** The data sync between laptops, when set up (sync.ts). */
+  sync?: DataSync | null;
 }
 
 type AgentBody = {
@@ -163,7 +167,7 @@ type TaskBody = {
 };
 
 /** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
-async function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string, appWorktrees: string):
+async function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: string | null, appWorktrees: string):
   Promise<{ error: string } | { patch: Partial<TaskFields>; index?: number }> {
   const patch: Partial<TaskFields> = {};
   if (b.title !== undefined || !partial) {
@@ -208,7 +212,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id) }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), sync = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -216,15 +220,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
 
   /** A channel's branch in its git workspace: where Changes, Merge and Open PR act. */
-  const branchOf = async (id: string): Promise<{ error: string; status: 400 | 404 } | { conv: ConversationWithMembers; ws: Workspace; branch: string; base: string; worktree: string | null }> => {
+  const branchOf = async (id: string): Promise<{ error: string; status: 400 | 404 | 409; needsPath?: boolean } | { conv: ConversationWithMembers; ws: Workspace; repo: string; branch: string; base: string; worktree: string | null }> => {
     const conv = (await db.getConversation(id));
     if (!conv) return { error: 'not found', status: 404 };
     const ws = conv.kind === 'group' && conv.workspaceId ? (await db.getWorkspace(conv.workspaceId)) : null;
-    if (!ws || !isGitRepo(ws.path)) return { error: 'this channel does not work on a git branch', status: 400 };
+    if (ws && ws.path === null) return { error: needsPathMessage(ws), status: 409, needsPath: true };
+    const repo = ws?.path;
+    if (!ws || !repo || !isGitRepo(repo)) return { error: 'this channel does not work on a git branch', status: 400 };
     const branch = turns.workspaces.branchFor(conv);
     const known = (await db.getWorktree(ws.id, branch));
     const worktree = known && existsSync(join(known.path, '.git')) ? known.path : null;
-    return { conv, ws, branch, base: defaultBranch(ws.path), worktree };
+    return { conv, ws, repo, branch, base: defaultBranch(repo), worktree };
   };
   const agentDir = (id: string) => join(db.agents.dir, id);
   /** True when a DM running in this workspace (and matching `also`) has a turn going. */
@@ -852,6 +858,24 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
     return c.json(turns.workspaces.info(updated));
   });
 
+  /** Sets where the workspace's folder is on this laptop (each laptop has its own; see "Where is X on this laptop?"). */
+  app.put('/api/workspaces/:id/path', async (c) => {
+    const ws = (await db.getWorkspace(c.req.param('id')));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
+    if (typeof body.path !== 'string' || !isAbsolute(body.path)) return c.json({ error: 'path must be an absolute folder path' }, 400);
+    const path = resolve(body.path);
+    if (!isDir(path)) return c.json({ error: `not a folder: ${path}` }, 400);
+    if ((await db.listWorkspaces()).some((w) => w.id !== ws.id && w.path === path)) return c.json({ error: 'that folder is already another workspace' }, 400);
+    if (path !== ws.path) {
+      const working = (await db.conversationsInWorkspace(ws.id)).some((cv) => busy(cv.id)) || await dmBusyIn(ws.id);
+      if (working) return c.json({ error: 'agents are still replying in this workspace' }, 409);
+      (await db.setWorkspacePath(ws.id, path));
+      bus.emit({ type: 'workspaces.changed' });
+    }
+    return c.json(turns.workspaces.info((await db.getWorkspace(ws.id))!));
+  });
+
   // A workspace's logo lives in <data>/workspace-logos/<id>/.
   const logoDir = (id: string) => join(dataDir, 'workspace-logos', id);
   app.put('/api/workspaces/:id/logo', async (c) => {
@@ -884,6 +908,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   app.post('/api/workspaces/:id/reveal', async (c) => {
     const ws = (await db.getWorkspace(c.req.param('id')));
     if (!ws) return c.json({ error: 'not found' }, 404);
+    if (ws.path === null) return c.json({ error: needsPathMessage(ws), needsPath: true }, 409);
     try { await revealFolder(ws.path); } catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 500); }
     return c.body(null, 204);
   });
@@ -966,10 +991,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   // ---- a channel's branch: changes, merge, pull request
   app.get('/api/conversations/:id/changes', async (c) => {
     const b = await branchOf(c.req.param('id'));
-    if ('error' in b) return c.json({ error: b.error }, b.status);
+    if ('error' in b) return c.json({ error: b.error, needsPath: b.needsPath }, b.status);
     try {
-      const changes = branchChanges({ repo: b.ws.path, worktree: b.worktree, base: b.base, branch: b.branch });
-      return c.json({ ...changes, canPr: canOpenPr(b.ws.path, ghSignedIn) });
+      const changes = branchChanges({ repo: b.repo, worktree: b.worktree, base: b.base, branch: b.branch });
+      return c.json({ ...changes, canPr: canOpenPr(b.repo, ghSignedIn) });
     } catch (e) {
       // Usually the branch doesn't exist yet: it is made on the first agent turn.
       return c.json({ error: `No changes to show for ${b.branch} yet (${e instanceof Error ? e.message : String(e)})` }, 400);
@@ -978,13 +1003,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
 
   app.post('/api/conversations/:id/merge', async (c) => {
     const b = await branchOf(c.req.param('id'));
-    if ('error' in b) return c.json({ error: b.error }, b.status);
+    if ('error' in b) return c.json({ error: b.error, needsPath: b.needsPath }, b.status);
     if (busy(b.conv.id)) return c.json({ error: 'agents are still working in this channel; wait or press Stop' }, 409);
     const body = (await c.req.json().catch(() => ({}))) as { moveToDone?: unknown; removeWorktree?: unknown };
     const task = (await tasks.forConversation(b.conv.id));
     let commit: string;
     try {
-      ({ commit } = mergeBranch({ repo: b.ws.path, worktree: b.worktree, base: b.base, branch: b.branch, message: `Merge ${b.branch}${task ? `: ${task.title}` : ''}` }));
+      ({ commit } = mergeBranch({ repo: b.repo, worktree: b.worktree, base: b.base, branch: b.branch, message: `Merge ${b.branch}${task ? `: ${task.title}` : ''}` }));
     } catch (e) {
       if (e instanceof MergeRefused) return c.json({ error: e.message, conflicts: e.conflicts }, 400);
       throw e;
@@ -1008,14 +1033,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
 
   app.post('/api/conversations/:id/pr', async (c) => {
     const b = await branchOf(c.req.param('id'));
-    if ('error' in b) return c.json({ error: b.error }, b.status);
+    if ('error' in b) return c.json({ error: b.error, needsPath: b.needsPath }, b.status);
     if (busy(b.conv.id)) return c.json({ error: 'agents are still working in this channel; wait or press Stop' }, 409);
-    if (!canOpenPr(b.ws.path, ghSignedIn)) return c.json({ error: 'Open PR needs a GitHub remote named origin and a signed-in gh CLI' }, 400);
+    if (!canOpenPr(b.repo, ghSignedIn)) return c.json({ error: 'Open PR needs a GitHub remote named origin and a signed-in gh CLI' }, 400);
     const task = (await tasks.forConversation(b.conv.id));
     let url: string;
     try {
       url = openPr({
-        repo: b.ws.path, base: b.base, branch: b.branch, title: task?.title ?? b.conv.title,
+        repo: b.repo, base: b.base, branch: b.branch, title: task?.title ?? b.conv.title,
         body: [task?.description.trim(), `Made by agents in #${b.conv.title} (Agent Chat).`].filter(Boolean).join('\n\n'),
       });
     } catch (e) {
@@ -1080,6 +1105,24 @@ export function createApp({ db, bus, turns, orchestrator, approvals, dataDir, im
   });
 
   // ---- the user's display name and avatar
+  // ---- data sync between laptops
+  app.get('/api/sync', (c) => c.json(sync?.get() ?? SYNC_OFF));
+  /** Syncs now instead of waiting for the next round (e.g. before closing the laptop). */
+  app.post('/api/sync/now', async (c) => {
+    if (!sync) return c.json({ error: 'the data sync is not set up' }, 400);
+    await sync.tick();
+    return c.json(sync.get());
+  });
+  /** After both laptops changed data: keep this laptop's (`this`) or the other one's (`other`). */
+  app.post('/api/sync/resolve', async (c) => {
+    if (!sync) return c.json({ error: 'the data sync is not set up' }, 400);
+    const keep = ((await c.req.json().catch(() => ({}))) as { keep?: unknown }).keep;
+    if (keep !== 'this' && keep !== 'other') return c.json({ error: "keep must be 'this' or 'other'" }, 400);
+    if (turns.anyBusy() || orchestrator.anyActive()) return c.json({ error: 'agents are still working; wait or press Stop first' }, 409);
+    try { return c.json(await sync.resolve(keep)); }
+    catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 400); }
+  });
+
   app.get('/api/profile', async (c) => c.json(profile.get()));
   app.put('/api/profile', async (c) => {
     const r = (await profile.update((await c.req.json().catch(() => ({}))) as { displayName?: unknown; avatar?: unknown }));

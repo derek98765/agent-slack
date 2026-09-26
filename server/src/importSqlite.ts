@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { existsSync, renameSync } from 'node:fs';
 import { AgentStore, DEFAULT_SANDBOX, slugify } from './agents.ts';
+import { claimRows } from './db.ts';
 import type { Param, Sql } from './pg.ts';
 
 /** Tables copied from the old SQLite app.db, in an order where nothing points at a row that isn't there yet. */
@@ -19,8 +20,10 @@ export async function isEmpty(sql: Sql): Promise<boolean> {
 
 /** Copies every row of an old SQLite app.db into Postgres, keeping ids. Rows whose key already exists are skipped.
  *  `merge` is for bringing in a second machine's data: message numbers are given fresh (the two machines' numbers
- *  overlap) and read positions are not copied (they point at the old numbers); its conversations start as read. */
-export async function importSqlite(sql: Sql, dbPath: string, agents: AgentStore, opts: { merge?: boolean } = {}): Promise<ImportResult> {
+ *  overlap) and read positions are not copied (they point at the old numbers); its conversations start as read.
+ *  Folders, worktrees, sessions and approvals in the file are the laptop's that runs this (`machineId`): run a merge on
+ *  the laptop the app.db came from. */
+export async function importSqlite(sql: Sql, dbPath: string, agents: AgentStore, machineId: string, opts: { merge?: boolean } = {}): Promise<ImportResult> {
   const lite = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
     const has = (t: string) => !!lite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
@@ -41,6 +44,19 @@ export async function importSqlite(sql: Sql, dbPath: string, agents: AgentStore,
         }
         tables[table] = n;
       }
+      // Folders were columns before stage 27; they are per-laptop rows now.
+      const liteHas = (t: string, col: string) => has(t) && (lite.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).some((c) => c.name === col);
+      if (liteHas('workspaces', 'path')) {
+        for (const r of lite.prepare('SELECT id, path FROM workspaces').all() as { id: string; path: string }[]) {
+          await sql.run(`INSERT INTO workspace_paths (workspace_id, machine_id, path) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [r.id, machineId, r.path]);
+        }
+      }
+      if (liteHas('conversations', 'cwd_override')) {
+        for (const r of lite.prepare('SELECT id, cwd_override FROM conversations WHERE cwd_override IS NOT NULL').all() as { id: string; cwd_override: string }[]) {
+          await sql.run(`INSERT INTO conversation_paths (conversation_id, machine_id, path) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [r.id, machineId, r.cwd_override]);
+        }
+      }
+      await claimRows(sql, machineId);
       // The identity column continues after the highest number copied in.
       await sql.run("SELECT setval(pg_get_serial_sequence('messages', 'seq'), GREATEST((SELECT MAX(seq) FROM messages), 1))");
       // A database from before read positions existed (or a merge): what is there has been seen.

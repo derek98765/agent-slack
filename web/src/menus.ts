@@ -7,6 +7,7 @@ import { copyText, useMenu, type MenuSpec } from './menu.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
 import { isAgentWorking, isWorking, useStore } from './store.ts';
+import { chooseWorkspaceFolder } from './components/LaptopBanners.tsx';
 import { columnOf, useTasks } from './tasks.ts';
 
 const st = () => useStore.getState();
@@ -242,13 +243,15 @@ export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
   return [
     { label: 'Workspace settings', onSelect: async () => { await st().selectWorkspace(ws.id); st().openPanel({ kind: 'workspaceSettings' }); } },
     { label: 'Open in Finder', onSelect: () => api.revealWorkspace(ws.id) },
-    { label: 'Copy path', onSelect: () => copyText(ws.path, 'Path copied') },
+    ws.path === null
+      ? { label: 'Choose its folder on this laptop…', onSelect: () => chooseWorkspaceFolder(ws) }
+      : { label: 'Copy path', onSelect: () => copyText(ws.path!, 'Path copied') },
     'sep',
     {
       label: 'Remove workspace', danger: true, onSelect: async () => {
         const channels = st().conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws.id).length;
         const what = channels ? ` and its ${channels} channel${channels === 1 ? '' : 's'} (with history)` : '';
-        if (!confirm(`Delete workspace "${ws.name}"${what}? The folder ${ws.path} and its branches stay on disk; the app's worktrees are removed.`)) return;
+        if (!confirm(`Delete workspace "${ws.name}"${what}? ${ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.`)) return;
         await st().deleteWorkspace(ws.id);
       },
     },

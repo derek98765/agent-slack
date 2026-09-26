@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -88,6 +88,11 @@ export const api = {
   createWorkspace: (b: { path: string; name?: string; color?: string }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
   updateWorkspace: (id: string, b: { name?: string; color?: string }) => post(`/api/workspaces/${id}`, 'PUT', b).then((r) => json<WorkspaceInfo>(r)),
   setWorkspaceLogo: (id: string, dataUrl: string) => post(`/api/workspaces/${id}/logo`, 'PUT', { dataUrl }).then((r) => json<WorkspaceInfo>(r)),
+  /** Where the workspace's folder is on this laptop. */
+  setWorkspacePath: (id: string, path: string) => post(`/api/workspaces/${id}/path`, 'PUT', { path }).then((r) => json<WorkspaceInfo>(r)),
+  sync: () => fetch('/api/sync').then((r) => json<SyncStatus>(r)),
+  syncNow: () => post('/api/sync/now', 'POST').then((r) => json<SyncStatus>(r)),
+  resolveSync: (keep: 'this' | 'other') => post('/api/sync/resolve', 'POST', { keep }).then((r) => json<SyncStatus>(r)),
   removeWorkspaceLogo: (id: string) => post(`/api/workspaces/${id}/logo`, 'DELETE').then((r) => json<WorkspaceInfo>(r)),
   deleteWorkspace: (id: string) => post(`/api/workspaces/${id}`, 'DELETE').then(noBody),
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),

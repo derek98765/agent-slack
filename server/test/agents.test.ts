@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentStore, parseAgentFile, serializeAgent } from '../src/agents.ts';
 import { importSqlite } from '../src/importSqlite.ts';
-import { openTestDb } from '../src/db.ts';
+import { openTestDb, TEST_MACHINE } from '../src/db.ts';
 import type { Agent } from 'shared';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'agents-'));
@@ -120,14 +120,14 @@ describe('importing a pre-stage-6 agents table', () => {
   it('writes rows as files (keeping ids and timestamps) and skips existing files', async () => {
     const db = await openTestDb(dir());
     db.agents.put({ id: 'id2', name: 'Already', slug: 'already', avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null, disallowedTools: [], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null, createdAt: 'c', updatedAt: 'c' });
-    expect((await importSqlite(db.sql, legacy(), db.agents)).agentsMoved).toBe(1);
+    expect((await importSqlite(db.sql, legacy(), db.agents, TEST_MACHINE)).agentsMoved).toBe(1);
     expect(db.agents.get('id1')).toMatchObject({ name: 'Old One', persona: 'was here', maxBudgetUsd: 1.5, askPatterns: ['Bash(rm *)'], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' });
     expect(db.agents.get('id2')?.name).toBe('Already');
   });
 
   it('keeps memberships pointing at the moved files', async () => {
     const db = await openTestDb(dir());
-    expect((await importSqlite(db.sql, legacy(), db.agents)).agentsMoved).toBe(2);
+    expect((await importSqlite(db.sql, legacy(), db.agents, TEST_MACHINE)).agentsMoved).toBe(2);
     expect((await db.getConversation('c1'))?.members.map((m) => m.name)).toEqual(['Old One']);
     expect(db.listAgents().map((a) => a.name)).toEqual(['Old One', 'Two']);
   });

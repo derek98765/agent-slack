@@ -14,7 +14,7 @@ export default function WorkspaceBar() {
     <nav className="ws-bar" aria-label="Workspaces">
       {workspaces.map((w) => (
         <button key={w.id} className={`ws-bar-item ${w.id === selectedWorkspaceId ? 'active' : ''}`} onClick={() => void pick(w.id)} onContextMenu={(e) => openMenuAt(e, workspaceMenu(w))}
-          title={`${w.name}\n${w.path}`} aria-label={w.name} aria-current={w.id === selectedWorkspaceId ? 'true' : undefined}>
+          title={`${w.name}\n${w.path ?? 'Folder not set on this laptop'}`} aria-label={w.name} aria-current={w.id === selectedWorkspaceId ? 'true' : undefined}>
           <WorkspaceAvatar ws={w} size={42} />
         </button>
       ))}

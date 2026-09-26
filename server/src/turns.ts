@@ -94,6 +94,11 @@ export class TurnCoordinator {
     return [...this.running.values()].some((byAgent) => byAgent.has(agentId));
   }
 
+  /** True while any agent has a turn running anywhere. */
+  anyBusy(): boolean {
+    return this.running.size > 0;
+  }
+
   stopAll(): void {
     for (const byAgent of this.running.values()) for (const r of byAgent.values()) r.abort.abort();
   }
@@ -116,13 +121,15 @@ export class TurnCoordinator {
     r.abort.abort();
   }
 
-  /** On boot: a conversation whose last message is from the user and still owed a reply was cut off by a restart. Say so.
+  /** On boot: a conversation whose last message is from the user (on this laptop) and still owed a reply was cut off by a restart. Say so.
    *  Direct chats always owe a reply; channels only when a mentioned member never caught up to that message. */
   async recoverOrphanedTurns(): Promise<void> {
     const lastByConv = await this.deps.db.lastMessages();
     for (const conv of await this.deps.db.listConversations()) {
       const last = lastByConv.get(conv.id);
       if (last?.sender !== 'user') continue;
+      // A message posted on the other laptop is that laptop's to recover.
+      if (!await this.deps.db.isLocalMessage(last.id)) continue;
       if (conv.kind === 'group') {
         const scope = await this.workspaces.scopeFor(conv);
         let owed = false;

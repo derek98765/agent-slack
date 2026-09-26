@@ -12,6 +12,7 @@
     "dev:web": "npm run dev --workspace=web",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "smoke": "npm run smoke --workspace=server"
+    "smoke": "npm run smoke --workspace=server",
+    "sync": "npm run sync --workspace=server --"
   }
 }

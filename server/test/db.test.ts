@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentStore } from '../src/agents.ts';
-import { Db, openTestDb } from '../src/db.ts';
+import { Db, openTestDb, TEST_MACHINE } from '../src/db.ts';
 import { importSqlite } from '../src/importSqlite.ts';
 import { TaskStore } from '../src/tasks.ts';
 
@@ -86,7 +86,7 @@ describe('stage 7 columns', () => {
       agent_id TEXT, text TEXT NOT NULL, blocks TEXT NOT NULL, cost_usd REAL, created_at TEXT NOT NULL);
       INSERT INTO conversations (id, kind, title, created_at) VALUES ('c1', 'group', 'old', 'x');
       INSERT INTO messages VALUES ('m1', 'c1', 7, 'user', NULL, 'legacy', '[]', NULL, 'x');`);
-    const { tables } = await importSqlite(db.sql, path, db.agents);
+    const { tables } = await importSqlite(db.sql, path, db.agents, TEST_MACHINE);
     expect(tables).toEqual({ conversations: 1, messages: 1 });
     expect((await db.getConversation('c1'))).toMatchObject({ orchestratorId: null, mode: 'work', discussRounds: 2 });
     expect((await db.listMessages('c1'))[0]).toMatchObject({ kind: 'chat', text: 'legacy' });
@@ -106,7 +106,7 @@ describe('stage 7 columns', () => {
       agent_id TEXT, text TEXT NOT NULL, blocks TEXT NOT NULL, cost_usd REAL, created_at TEXT NOT NULL);
       INSERT INTO conversations VALUES ('${c.id}', 'direct', 'Dup', 4, NULL, 'x'), ('c2', 'direct', 'Theirs', 4, NULL, 'x');
       INSERT INTO messages VALUES ('m1', 'c2', 1, 'user', NULL, 'theirs', '[]', NULL, 'x');`);
-    const { tables } = await importSqlite(db.sql, path, db.agents, { merge: true });
+    const { tables } = await importSqlite(db.sql, path, db.agents, TEST_MACHINE, { merge: true });
     expect(tables).toEqual({ conversations: 1, messages: 1 });
     expect((await db.getConversation(c.id))?.title).toBe('Here');
     expect((await db.sql.one<{ seq: number }>("SELECT seq FROM messages WHERE id = 'm1'"))!.seq).toBe(2);
@@ -125,8 +125,8 @@ describe('stage 9 migration', () => {
     const store = new AgentStore(mkdtempSync(join(tmpdir(), 'agents-')));
     const file = (id: string, dir: string) => { mkdirSync(join(store.dir, id)); writeFileSync(store.path(id), `---\nname: ${id}\nworkingDir: ${dir}\n---\n`); };
     file('a1', '/tmp/proj'); file('a2', '/tmp/proj'); file('a3', '/tmp/other');
-    const db = new Db((await openTestDb()).sql, store);
-    await importSqlite(db.sql, path, store);
+    const db = new Db((await openTestDb()).sql, store, TEST_MACHINE);
+    await importSqlite(db.sql, path, store, TEST_MACHINE);
     // Old rows are readable in the '' scope before the migration runs.
     expect((await db.getSession('g1', 'a1'))).toMatchObject({ workspaceId: '', claudeSessionId: 'sess-g', lastSeenMessageId: 'm3', costUsd: 0.5 });
     const ws = (await db.ensureDefaultWorkspace('/tmp/fallback'))!;
@@ -176,7 +176,7 @@ describe('stage 16 task columns', () => {
       position REAL NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
       INSERT INTO tasks VALUES ('t1', 'ws', 'Old', '', 'backlog', NULL, 'medium', NULL, NULL, 1, 'x', 'x');`);
     const reopened = db;
-    await importSqlite(reopened.sql, path, reopened.agents);
+    await importSqlite(reopened.sql, path, reopened.agents, TEST_MACHINE);
     const tasks = new TaskStore(reopened.sql);
     expect((await tasks.get('t1'))).toMatchObject({ title: 'Old', prUrl: null, lastReport: null, startError: null, channel: null });
     const conv = (await reopened.createConversation({ kind: 'group', title: 'task-old' }));

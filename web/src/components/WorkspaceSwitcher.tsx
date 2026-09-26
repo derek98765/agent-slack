@@ -27,7 +27,7 @@ export default function WorkspaceSwitcher() {
 
   return (
     <div ref={root} className="relative min-w-0">
-      <button className="flex items-center gap-2 min-w-0 text-white font-black text-[18px]" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={current?.path ?? 'No workspace'}>
+      <button className="flex items-center gap-2 min-w-0 text-white font-black text-[18px]" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={current ? current.path ?? 'Folder not set on this laptop' : 'No workspace'}>
         <span className="truncate">{current?.name ?? 'No workspace'}</span>
         <Icon name="chevron-down" size={14} />
       </button>
@@ -38,7 +38,7 @@ export default function WorkspaceSwitcher() {
               <WorkspaceAvatar ws={w} size={28} />
               <span className="min-w-0">
                 <span className="block font-black text-[15px] truncate">{w.name}{w.id === selectedWorkspaceId && <span className="ml-2 text-[12px] font-normal" style={{ color: 'var(--ink-muted)' }}>current</span>}</span>
-                <span className="block text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{w.path}{w.isGit ? ` · ${w.branch ?? 'detached'}` : ' · not a git repo'}</span>
+                <span className="block text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{w.path === null ? 'Folder not set on this laptop' : <>{w.path}{w.isGit ? ` · ${w.branch ?? 'detached'}` : ' · not a git repo'}</>}</span>
               </span>
             </button>
           ))}

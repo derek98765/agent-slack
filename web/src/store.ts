@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
+import type { Approval, ConversationMode, ConversationWithMembers, Message, MessageBlock, RunTarget, SearchHit, ServerEvent, SyncStatus, UnreadCounts, UserProfile, WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -72,6 +72,8 @@ interface State {
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
   createChannel: (title: string, memberIds: string[], orchestratorId: string | null, branch: string | null, mode: ConversationMode) => Promise<void>;
+  /** The data sync between laptops (null until loaded). */
+  sync: SyncStatus | null;
   // ---- workspaces
   workspaces: WorkspaceInfo[];
   selectedWorkspaceId: string | null;
@@ -125,6 +127,7 @@ export const useStore = create<State>((set, get) => ({
   error: null,
 
   load: async () => {
+    void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
     const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
     set({ conversations, profile, unread });
@@ -164,6 +167,7 @@ export const useStore = create<State>((set, get) => ({
     if ((s.unread[s.activeId] ?? 0) > 0 || waitingByConversation(useActivity.getState().items)[s.activeId]) s.markRead(s.activeId);
   },
 
+  sync: null,
   workspaces: [],
   selectedWorkspaceId: null,
   legacyWorktrees: [],
@@ -291,6 +295,8 @@ export const useStore = create<State>((set, get) => ({
         }
         case 'profile.changed':
           return { profile: e.profile };
+        case 'sync.changed':
+          return { sync: e.sync };
         case 'conversation.created':
         case 'conversation.changed': {
           const has = s.conversations.some((c) => c.id === e.conversation.id);
@@ -318,6 +324,8 @@ export const useStore = create<State>((set, get) => ({
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
     if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
+    // The other laptop's data replaced this one's: start over from it.
+    if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
       const first = visibleConversations(get().conversations, get().selectedWorkspaceId)[0];
       if (first) void get().select(first.id); else set({ activeId: null });

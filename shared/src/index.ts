@@ -4,7 +4,9 @@
 export interface Workspace {
   id: string;
   name: string;
-  path: string; // absolute
+  /** The folder on this laptop (absolute), or null when it hasn't been set here yet: the web asks "Where is <name> on
+   *  this laptop?" and agents can't run in it until then. Each laptop keeps its own. */
+  path: string | null;
   color: string; // hex, for the avatar placeholder
   /** '' for the colored initial, else a version (changes on every upload) of the image served at /api/workspaces/:id/logo. */
   logo: string;
@@ -35,6 +37,8 @@ export interface RunTarget {
   branch: string | null; // the branch agents work on (worktree mode), or the folder's own branch (override mode)
   /** Set when the target would be refused at turn start (branch is main) or deserves a warning (override on main). */
   warning: string | null;
+  /** The workspace's folder isn't set on this laptop: agents can't run until it is. */
+  needsPath?: boolean;
 }
 
 export type ReplyLength = 'concise' | 'medium' | 'long';
@@ -349,7 +353,22 @@ export type ServerEvent =
   /** An agent was created, edited, deleted or imported: other tabs reload the conversation list (members carry the agents). */
   | { type: 'agents.changed' }
   /** A workspace was added, edited or removed, or another one was selected: other tabs reload the workspace list. */
-  | { type: 'workspaces.changed' };
+  | { type: 'workspaces.changed' }
+  /** The data sync's state changed (see SyncStatus). */
+  | { type: 'sync.changed'; sync: SyncStatus }
+  /** Data from the other laptop replaced what this server had: open tabs reload. */
+  | { type: 'data.reloaded' };
+
+/** The data sync between laptops (a `data` branch in the app's git repo, until Supabase). `off`: not set up, or using a
+ *  hosted database. `ok`: in step. `offline`: the remote can't be reached; it keeps retrying. `conflict`: both laptops
+ *  changed data since they last synced, so the user picks one. `update`: the other laptop runs a newer app version. */
+export interface SyncStatus {
+  state: 'off' | 'ok' | 'offline' | 'conflict' | 'update';
+  message: string | null;
+  lastSyncAt: string | null;
+  /** The laptop whose data is on the remote, when known. */
+  otherMachine: string | null;
+}
 
 /** Images the user pastes are saved under data/uploads and referenced in the message text by one line each, so every
  *  agent (direct or catching up in a group) sees the path and can open it with Read. The UI shows them as thumbnails. */

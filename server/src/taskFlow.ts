@@ -127,7 +127,7 @@ export class TaskFlow {
     let name = slug;
     for (let n = 2; titles.has(`task-${name}`) || (!task.branch && branches.has(`task/${name}`)); n++) name = `${slug}-${n}`;
     const branch = task.branch ?? `task/${name}`;
-    if (isGitRepo(ws.path) && isProtectedBranch(ws.path, branch)) throw new Error(`agents never work on ${branch}; set another branch on the task`);
+    if (ws.path && isGitRepo(ws.path) && isProtectedBranch(ws.path, branch)) throw new Error(`agents never work on ${branch}; set another branch on the task`);
     const created = await db.createConversation({ kind: 'group', title: `task-${name}`, workspaceId: ws.id, branch });
     await db.addMember(created.id, PM_ID);
     await db.updateConversation(created.id, { orchestratorId: PM_ID });
@@ -146,8 +146,9 @@ export class TaskFlow {
   /** What the PM reads. The first line is what the channel shows on the task card. */
   private async brief(task: Task, conv: ConversationWithMembers, kind: StartKind): Promise<string> {
     const ws = await this.d.db.getWorkspace(task.workspaceId);
-    const git = ws && isGitRepo(ws.path);
-    const base = git ? defaultBranch(ws.path) : null;
+    const repo = ws?.path ?? null;
+    const git = repo !== null && isGitRepo(repo);
+    const base = git ? defaultBranch(repo) : null;
     const branch = this.d.workspaces.branchFor(conv);
     if (kind === 'staff') {
       return [
@@ -164,7 +165,7 @@ export class TaskFlow {
         WRAP_UP,
       ].join('\n');
     }
-    const stat = git ? diffStat(ws.path, base!, branch) : '';
+    const stat = git ? diffStat(repo, base!, branch) : '';
     return [
       `Moved to Review: ${task.title}`,
       ``,
