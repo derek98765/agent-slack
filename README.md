@@ -1,6 +1,6 @@
 # Agent Chat
 
-A local messaging-style app where each contact is a Claude Code agent (via the Claude Agent SDK, using your existing `claude` login).
+A local messaging-style app where each contact is an AI agent: a Claude Code agent (via the Claude Agent SDK, using your existing `claude` login), or one that runs on the Codex, Grok or Gemini CLI installed on this Mac (`npm install -g @xai-official/grok`, `npm install -g @google/gemini-cli`; each runs under your own login, in a sandbox you pick per agent), or one of your HelloMinds Minds.
 
 ## Run
 

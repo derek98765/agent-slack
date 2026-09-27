@@ -88,7 +88,11 @@ export function probeGemini(bin: string | undefined, home = process.env.GEMINI_C
   try {
     const version = /(\d+\.\d+\.\d+\S*)/.exec(run(bin, ['--version']))?.[1] ?? null;
     const authMode = geminiAuth(home, env);
-    return { available: !!authMode, version, authMode, models: GEMINI_MODELS, reason: authMode ? null : 'Gemini is installed but not signed in. Run `gemini` in a terminal and sign in, or set GEMINI_API_KEY.' };
+    const vertex = !authMode && ({ ...readEnvFile(join(home, '.env')), ...env }).GOOGLE_GENAI_USE_VERTEXAI === 'true';
+    const reason = authMode ? null : vertex
+      ? 'Gemini is set to use Vertex AI but has no Google Cloud login. Run `gcloud auth application-default login` in a terminal, or set GOOGLE_API_KEY.'
+      : 'Gemini is installed but not signed in. Run `gemini` in a terminal and sign in, or set GEMINI_API_KEY.';
+    return { available: !!authMode, version, authMode, models: GEMINI_MODELS, reason };
   } catch (e) {
     return { available: false, version: null, authMode: null, models: [], reason: `gemini could not run: ${e instanceof Error ? e.message : String(e)}` };
   }

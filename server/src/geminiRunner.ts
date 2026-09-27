@@ -145,7 +145,7 @@ export async function runGeminiTurn(input: RunTurnInput, deps: { spawn?: SpawnGe
   else if (exit.prompt) error = `Gemini stopped to ask in the terminal ("${exit.prompt}"), which an agent can't answer. Run \`gemini\` in a terminal once and finish signing in.`;
   else if (!error && exit.code !== 0) {
     const lines = exit.stderr.split('\n').map((l) => l.trim()).filter(Boolean);
-    error = lines.find((l) => /error/i.test(l) && !/^at /.test(l)) ?? lines.pop() ?? `gemini exited with code ${exit.code}`;
+    error = (lines.find((l) => /error/i.test(l) && !/^at /.test(l)) ?? lines.pop() ?? `gemini exited with code ${exit.code}`).replace(/^Error authenticating: \w*Error: /, 'Gemini could not sign in: ');
   }
   // A Workspace or enterprise Google login needs its Cloud project, or Gemini treats it as the retired free tier.
   if (error && /IneligibleTier|no longer supported for Gemini Code Assist/i.test(error) && !process.env.GOOGLE_CLOUD_PROJECT) {

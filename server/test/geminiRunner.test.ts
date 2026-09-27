@@ -84,6 +84,11 @@ describe('runGeminiTurn', () => {
     expect(r.error).toMatch(/Invalid session identifier/);
   });
 
+  it('a Google account without a Code Assist licence says so (no-license fixture)', async () => {
+    const r = await runGeminiTurn(setup().input, deps(fakeGemini([], { code: 1, stderr: fixture('no-license.stderr.txt') }).spawn));
+    expect(r.error).toMatch(/^Gemini could not sign in: You do not have a valid license of this product/);
+  });
+
   it('reports a failed result, ignoring warnings (error-result fixture)', async () => {
     const r = await runGeminiTurn(setup().input, deps(fakeGemini(lines('error-result.jsonl'), { code: 1, stderr: '' }).spawn));
     expect(r.error).toMatch(/Model gemini-nope/);
@@ -145,6 +150,9 @@ describe('probeGemini', () => {
     expect(geminiAuth(home(null), { GEMINI_API_KEY: 'k' })).toBe('api-key');
     expect(geminiAuth(home(null, { '.env': 'GEMINI_API_KEY="k"\n' }), {})).toBe('api-key');
     expect(probeGemini(fakeBin(), home(null), {})).toMatchObject({ available: false, reason: expect.stringMatching(/not signed in/) });
+    const vertex = home(null, { '.env': 'GOOGLE_GENAI_USE_VERTEXAI=true\nGOOGLE_CLOUD_PROJECT=p\n' });
+    expect(probeGemini(fakeBin(), vertex, { GOOGLE_APPLICATION_CREDENTIALS: '/nonexistent/adc.json' })).toMatchObject({ available: false, reason: expect.stringMatching(/gcloud auth application-default login/) });
+    expect(geminiAuth(vertex, { GOOGLE_APPLICATION_CREDENTIALS: join(vertex, '.env') })).toBe('vertex-ai');
   });
 
   it('missing or broken', () => {
