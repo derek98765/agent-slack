@@ -70,7 +70,7 @@ Role tokens:
 | `--surface-muted` | gray-50 | Hovered row, code, table heads, done or answered cards |
 | `--surface-hover` | gray-100 | Hovered icon button, tags, avatar placeholder, quiet fills |
 | `--surface-pressed` | gray-200 | Pressed button, disabled button, loading shimmer |
-| `--brand` | #0B7A7E (teal) | Border of the selected Activity card; `--grad-item` is the selected sidebar item |
+| `--brand` | purple-500 | Border of the selected Activity card; `--grad-item` is the selected sidebar item |
 | `--sb-text` | purple-300 | Sidebar text; the Activity list's day lines |
 
 The purple frame (rail, sidebar, top bar) has its own gradients (`--app-grad`, `--rail-grad`, `--sb-grad`,
@@ -84,9 +84,9 @@ for text on the soft background.
 
 | Family | Tokens | Use |
 | --- | --- | --- |
-| Accent (teal) | `--accent` #0B7285, `--accent-hover` #095E6D, `--accent-soft` #E7F5F6, `--accent-line` #B8E1E6, `--accent-ink` #095E6D | Links, picked state, focus ring, tabs, mentions |
-| Info | `--info-soft` #F1F9FA (with `--accent-line`) | Tip and hint boxes |
-| Primary | `--primary` #0B7D65, drawn with `--grad-primary` | Primary button, Send |
+| Accent (purple) | `--accent` #7A3E85, `--accent-hover` #6A2F75, `--accent-soft` #F5EEF7, `--accent-line` #DCC7E1, `--accent-ink` #6A2F75 | Links, picked state, focus ring, tabs, mentions |
+| Info | `--info-soft` #FAF6FB (with `--accent-line`) | Tip and hint boxes |
+| Primary (teal) | `--primary` #0B7D65, drawn with `--grad-primary` | Primary button and Send only. Teal is used nowhere else |
 | Success (green) | `--success` #0E7A56, `--success-soft` #E5F4EC, `--success-faint` #F2F9F5, `--success-line` #C9E6D6, `--success-ink` #0C6A4A | Done, "added", a finished onboarding step |
 | Online | `--green` #2BAC76 | The live dot, done status dot |
 | Danger (red) | `--danger` #D2335F, `--danger-soft` #FCEDF2, `--danger-line` #F2C2D1, `--danger-ink` #A1183F | Delete, errors, unread badges, inline code |
@@ -104,8 +104,8 @@ body text in a list, never inside dense lists. White text goes only on `--grad-p
 | Token | Use |
 | --- | --- |
 | `--grad-primary` / `--grad-primary-hover` | Primary button and Send (teal-green) |
-| `--grad-item` | Selected sidebar item, selected side tab in a modal, the picked `.seg` button |
-| `--grad-accent` | Progress, cost and usage bars; no text on it |
+| `--grad-item` | Purple. Selected sidebar item, selected side tab in a modal, the picked `.seg` button |
+| `--grad-accent` | Purple. Progress, cost and usage bars; no text on it |
 | `--grad-warn` | A bar near its cap |
 | `--grad-brand` | Big brand headers (Welcome hero); white text |
 | `--grad-picked` | Background of a picked card |
@@ -134,9 +134,9 @@ Today's 2/3/5px become `--r-sm`; 6/9/10px become `--r-md`; 14px becomes `--r-lg`
 | `--shadow-pop` | Menus, popovers, banners, toasts |
 | `--shadow-modal` | Modals and the file panel |
 | `--shadow-primary` | Under the primary button (a teal glow) |
-| `--shadow-item` | Under the selected sidebar item |
+| `--shadow-item` | Under the selected sidebar item (a purple glow) |
 | `--ring` | `0 0 0 1px var(--accent)`: a picked card (next to its accent border) |
-| `--focus-glow` | A focused input: the ring plus a soft 4px teal halo |
+| `--focus-glow` | A focused input: the ring plus a soft 4px purple halo |
 
 Shadows are tinted with the frame's plum, not pure black.
 

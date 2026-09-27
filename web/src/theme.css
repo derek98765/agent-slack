@@ -1,7 +1,7 @@
 :root {
   /* The purple frame (rail, sidebar, top bar) */
   --sb-bg: var(--purple-900); --sb-bg-hover: rgba(255,255,255,.1); --sb-active: var(--accent); --sb-text: var(--purple-300); --sb-text-strong: var(--white);
-  --sb-border: rgba(255,255,255,.12); --top-bg: #3A0E3F; --top-search: rgba(255,255,255,.2); --rail-bg: var(--purple-800); --brand: #0B7A7E;
+  --sb-border: rgba(255,255,255,.12); --top-bg: #3A0E3F; --top-search: rgba(255,255,255,.2); --rail-bg: var(--purple-800); --brand: var(--purple-500);
   --app-grad: linear-gradient(160deg, #4A1250 0%, #2F0B35 55%, #200722 100%);
   --rail-grad: linear-gradient(180deg, #52185A 0%, #3A0D3F 100%);
   --sb-grad: linear-gradient(180deg, #34103A 0%, #230826 100%);
@@ -19,9 +19,9 @@
   --surface: var(--gray-0); --surface-muted: var(--gray-50); --surface-hover: var(--gray-100); --surface-pressed: var(--gray-200);
 
   /* Colours */
-  --accent: #0B7285; --accent-hover: #095E6D; --accent-soft: #E7F5F6; --accent-line: #B8E1E6; --accent-ink: #095E6D;
-  --info-soft: #F1F9FA;
-  --primary: #0B7D65;
+  --accent: #7A3E85; --accent-hover: #6A2F75; --accent-soft: #F5EEF7; --accent-line: #DCC7E1; --accent-ink: #6A2F75;
+  --info-soft: #FAF6FB;
+  --primary: #0B7D65; /* teal: only the primary button and Send */
   --success: #0E7A56; --success-soft: #E5F4EC; --success-faint: #F2F9F5; --success-line: #C9E6D6; --success-ink: #0C6A4A;
   --green: #2BAC76;
   --danger: #D2335F; --danger-soft: #FCEDF2; --danger-line: #F2C2D1; --danger-ink: #A1183F;
@@ -33,11 +33,11 @@
   /* Gradients (design.md says where each may go). White text only on --grad-primary, --grad-item and --grad-brand. */
   --grad-primary: linear-gradient(135deg, #0B7D65 0%, #0B6F80 100%);
   --grad-primary-hover: linear-gradient(135deg, #096A56 0%, #095E6D 100%);
-  --grad-item: linear-gradient(90deg, #0B7A7E 0%, #0B7285 100%);
-  --grad-accent: linear-gradient(90deg, #13A38A 0%, #0B7FA0 100%);
+  --grad-item: linear-gradient(90deg, #9B4FA8 0%, #7A3E85 100%);
+  --grad-accent: linear-gradient(90deg, #B569C2 0%, #7A3E85 100%);
   --grad-warn: linear-gradient(90deg, #F2A33C 0%, #E8742D 100%);
-  --grad-brand: radial-gradient(120% 140% at 100% 0%, #0E7C86 0%, transparent 50%), linear-gradient(135deg, #5A1A61 0%, #2A0A2E 100%);
-  --grad-picked: linear-gradient(180deg, #F1FAFA 0%, #E3F3F4 100%);
+  --grad-brand: radial-gradient(120% 140% at 100% 0%, #9B4FA8 0%, transparent 50%), linear-gradient(135deg, #5A1A61 0%, #2A0A2E 100%);
+  --grad-picked: linear-gradient(180deg, #FAF6FB 0%, #F1E6F4 100%);
   --grad-surface: linear-gradient(180deg, #FCFAFC 0%, #F6F2F6 100%);
   --assistant-grad: linear-gradient(160deg, var(--purple-50) 0%, var(--purple-100) 100%);
 
@@ -50,9 +50,9 @@
   --shadow-pop: 0 16px 36px -8px rgba(40,20,40,.24), 0 4px 10px rgba(40,20,40,.06);
   --shadow-modal: 0 32px 64px -16px rgba(40,20,40,.38), 0 8px 20px rgba(40,20,40,.08);
   --shadow-primary: 0 1px 2px rgba(5,60,60,.2), 0 4px 12px -4px rgba(11,111,128,.5);
-  --shadow-item: 0 2px 8px -2px rgba(10,130,140,.5);
+  --shadow-item: 0 2px 8px -2px rgba(122,62,133,.55);
   --ring: 0 0 0 1px var(--accent);
-  --focus-glow: 0 0 0 1px var(--accent), 0 0 0 4px rgba(11,114,133,.14);
+  --focus-glow: 0 0 0 1px var(--accent), 0 0 0 4px rgba(122,62,133,.16);
 }
 .rail-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:64px; padding:6px 0 4px; border-radius:var(--r-md); color: rgba(255,255,255,.7); }
 .rail-item:hover { color:var(--white); }

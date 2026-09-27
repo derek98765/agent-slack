@@ -838,7 +838,7 @@ green primary button, hard 1px borders everywhere, and almost no motion. On 2026
 everywhere it helps and moves the colours to a modern look with gradients, while keeping the stage 34 rules
 (tokens only, shared classes, `design.md` first).
 
-- [x] **Pick a direction first.** Picked **B, plum and teal** (2026-09-27), from `docs/design-directions.html`. Make one page (an Artifact or `docs/design-directions.html`) that shows 2–3 colour
+- [x] **Pick a direction first.** Picked **B, plum and teal** (2026-09-27), from `docs/design-directions.html`. Then: teal only for the primary button and Send; accent, picked and selected states are purple. Make one page (an Artifact or `docs/design-directions.html`) that shows 2–3 colour
   directions side by side, each applied to the same pieces: the purple frame, a DM with a tool call and an approval
   card, a primary and a plain button, a picked card, pills, a modal, a menu, the task board, Welcome. Each direction
   lists its tokens. Also show the motion on the same page (modal open/close, menu open, page switch, button press)
