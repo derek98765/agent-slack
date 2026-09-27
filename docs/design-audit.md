@@ -16,8 +16,8 @@ Most of the list keeps the look. These change it a little, and are done unless y
 1. **6px corners become 8px** (sidebar rows, menu items, small buttons, fields in menus). 2/3/5px become 4px, 9/10px
    become 8px, 14px becomes 12px.
 2. **Near-copies of a grey become one grey.** For example the row hover (#F8F8F8 → #F8F7F8), list separators
-   (#EFEFEF, #EDEDED → #EDEBED), and the pressed grey (#E8E8E8, #E0E0E0 → #E6E4E6). One or two steps of 255; hard
-   to see.
+   (#EFEFEF, #EDEBED → #EBEBEB), and the pressed grey (#E8E8E8, #E6E6E6 → #EBEBEB). A few steps of 255; hard to
+   see. 35 greys become two sets: 10 neutral and 8 purple (see `design.md`).
 3. **Soft blues, greens, reds and ambers each become one.** The picked-card blue #F2F7FC becomes #EEF3FF (a touch
    deeper); the status pills and error boxes keep their hue.
 4. **Font sizes off the scale move to the nearest step.** The welcome title 29 → 25px, modal titles 23 → 25px,
@@ -35,10 +35,10 @@ Most of the list keeps the look. These change it a little, and are done unless y
 | Today | Becomes |
 | --- | --- |
 | 9 modals, each with its own backdrop, box, title row, Esc handling | `<Modal>` (`components/Modal.tsx`) |
-| `.chip`, `.status-pill`, `.prio-badge`, `.ask-state`, `.qc-state`, `.imp-pill`, `.pack-tag`, `.tpl-model`, `.imp-chip`, `.qc-rec`, `.ask-tag` | `.pill` + `accent` / `success` / `danger` / `warn` / `dark` / `square` |
+| `.chip`, `.task-chip`, `.cost-chip`, `.status-pill`, `.prio-badge`, `.ask-state`, `.qc-state`, `.imp-pill`, `.pack-tag`, `.tpl-model`, `.imp-chip`, `.qc-rec`, `.ask-tag` | `.pill` + `accent` / `success` / `danger` / `warn` / `dark` / `square` |
 | `.tpl-small`, `.tpl-big`, `.import-source`, `.imp-card`, `.agent-card`, `.welcome-card`, `.stat-tile` | `.card` / `.card.pickable`; page classes keep only size and inside layout |
 | `.tip-card`, `.agents-hint` | `.hint-box` |
-| `.empty-hint`, `.act-empty`, `.task-empty` | `.empty` |
+| `.empty-hint` | `.empty`. `.act-empty` (an example list on the Activity page) and `.task-empty` (one line in a column) stay page pieces |
 | `.sb-hint` | stays: it sits on the purple sidebar, so it's a frame piece |
 | `react-icons` in `Rail.tsx`, `TaskPage.tsx`, `ActivityPage.tsx`, `ChatBubblesIcon.tsx` | `Icon.tsx` (`users`, `kanban`, `rows`, `clipboard`, `chats`, `bell` filled) |
 | `.ask-card` yellow | `.qc`-style white card |
@@ -52,27 +52,27 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | Where | What | Becomes |
 | --- | --- | --- |
 | web/src/theme.css:10 | `.rail-item` radius 8px | `var(--r-md)` |
-| web/src/theme.css:11 | `.rail-item:hover` #fff | `var(--surface)` |
-| web/src/theme.css:12 | `.rail-item.active` #fff | `var(--surface)` |
+| web/src/theme.css:11 | `.rail-item:hover` #fff | `var(--surface)` / --white |
+| web/src/theme.css:12 | `.rail-item.active` #fff | `var(--surface)` / --white |
 | web/src/theme.css:13 | `.rail-item .rail-icon` font-size 19px | `var(--text-heading)` (18, -1) |
 | web/src/theme.css:13 | `.rail-item .rail-icon` radius 8px | `var(--r-md)` |
-| web/src/theme.css:16 | `.ws-menu` #fff | `var(--surface)` |
+| web/src/theme.css:16 | `.ws-menu` #fff | `var(--surface)` / --white |
 | web/src/theme.css:16 | `.ws-menu` radius 8px | `var(--r-md)` |
 | web/src/theme.css:16 | `.ws-menu` shadow `0 8px 24px rgba(0,0,0,.18)` | `var(--shadow-pop)` |
 | web/src/theme.css:17 | `.ws-menu-item` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:24 | `.sb-item` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:27 | `.sb-item.active, .sb-item.active:hover` #7A3E85 | `var(--brand)` |
-| web/src/theme.css:27 | `.sb-item.active, .sb-item.active:hover` #fff | `var(--surface)` |
+| web/src/theme.css:27 | `.sb-item.active, .sb-item.active:hover` #fff | `var(--surface)` / --white |
 | web/src/theme.css:28 | `.sb-section` font-size 16px | `var(--text-base)` |
 | web/src/theme.css:28 | `.sb-section` radius 6px | `var(--r-md)` (+2px) |
-| web/src/theme.css:29 | `.sb-section:hover, .sb-section:focus-wit` #fff | `var(--surface)` |
+| web/src/theme.css:29 | `.sb-section:hover, .sb-section:focus-wit` #fff | `var(--surface)` / --white |
 | web/src/theme.css:33 | `.sb-section-action` radius 5px | `var(--r-sm)` (-1px) |
-| web/src/theme.css:34 | `.sb-section-action:hover` #fff | `var(--surface)` |
-| web/src/theme.css:134 | `.search-input` #fff | `var(--surface)` |
+| web/src/theme.css:34 | `.sb-section-action:hover` #fff | `var(--surface)` / --white |
+| web/src/theme.css:134 | `.search-input` #fff | `var(--surface)` / --white |
 | web/src/theme.css:134 | `.search-input` font-size 16px | `var(--text-base)` |
 | web/src/theme.css:134 | `.search-input` radius 6px | `var(--r-md)` (+2px) |
-| web/src/theme.css:138 | `.search-input:focus` #fff | `var(--surface)` |
-| web/src/theme.css:140 | `.search-pop` #fff | `var(--surface)` |
+| web/src/theme.css:138 | `.search-input:focus` #fff | `var(--surface)` / --white |
+| web/src/theme.css:140 | `.search-pop` #fff | `var(--surface)` / --white |
 | web/src/theme.css:140 | `.search-pop` radius 8px | `var(--r-md)` |
 | web/src/theme.css:140 | `.search-pop` shadow `0 8px 24px rgba(0,0,0,.18)` | `var(--shadow-pop)` |
 | web/src/theme.css:143 | `.search-hit.active` #E8F1F8 | `var(--accent-soft)` |
@@ -85,32 +85,32 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:147 | `.approval-card code` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:153 | `.me-btn .msg-avatar` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:234 | `.rail-badge` #E01E5A | `var(--danger)` |
-| web/src/theme.css:234 | `.rail-badge` #fff | `var(--surface)` |
+| web/src/theme.css:234 | `.rail-badge` #fff | `var(--surface)` / --white |
 | web/src/theme.css:234 | `.rail-badge` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:234 | `.rail-badge` radius 9px | `var(--r-md)` (-1px) |
-| web/src/theme.css:235 | `.sb-item.unread` #fff | `var(--surface)` |
+| web/src/theme.css:235 | `.sb-item.unread` #fff | `var(--surface)` / --white |
 | web/src/theme.css:236 | `.sb-badge` #E01E5A | `var(--danger)` |
-| web/src/theme.css:236 | `.sb-badge` #fff | `var(--surface)` |
+| web/src/theme.css:236 | `.sb-badge` #fff | `var(--surface)` / --white |
 | web/src/theme.css:236 | `.sb-badge` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:236 | `.sb-badge` radius 9px | `var(--r-md)` (-1px) |
 | web/src/theme.css:278 | `.ws-bar-item` radius 12px | `var(--r-lg)` |
 | web/src/theme.css:279 | `.ws-bar-item > span, .ws-bar-item > img` radius 10px | `var(--r-md)` (-2px) |
-| web/src/theme.css:281 | `.ws-bar-item.active` #fff | `var(--surface)` |
+| web/src/theme.css:281 | `.ws-bar-item.active` #fff | `var(--surface)` / --white |
 | web/src/theme.css:281 | `.ws-bar-item.active` shadow `0 0 0 2px var(--top-bg), 0 0 0 4px #fff` | `var(--shadow-card)` |
 | web/src/theme.css:282 | `.ws-bar-add` font-size 29px | `var(--text-title)` (25, -4) |
-| web/src/theme.css:283 | `.ws-bar-add:hover` #fff | `var(--surface)` |
-| web/src/theme.css:284 | `.ws-bar-item:focus-visible, .rail-me:foc` #fff | `var(--surface)` |
+| web/src/theme.css:283 | `.ws-bar-add:hover` #fff | `var(--surface)` / --white |
+| web/src/theme.css:284 | `.ws-bar-item:focus-visible, .rail-me:foc` #fff | `var(--surface)` / --white |
 | web/src/theme.css:285 | `.rail-me` radius 8px | `var(--r-md)` |
 | web/src/theme.css:286 | `.rail-me .msg-avatar` radius 8px | `var(--r-md)` |
-| web/src/theme.css:287 | `.me-menu` #fff | `var(--surface)` |
+| web/src/theme.css:287 | `.me-menu` #fff | `var(--surface)` / --white |
 | web/src/theme.css:287 | `.me-menu` radius 8px | `var(--r-md)` |
 | web/src/theme.css:287 | `.me-menu` shadow `0 8px 24px rgba(0,0,0,.25)` | `var(--shadow-pop)` |
 | web/src/theme.css:306 | `.app-body` radius 10px | `var(--r-md)` (-2px) |
-| web/src/theme.css:307 | `.app-body > main` #fff | `var(--surface)` |
-| web/src/theme.css:308 | `.top-nav` #fff | `var(--surface)` |
+| web/src/theme.css:307 | `.app-body > main` #fff | `var(--surface)` / --white |
+| web/src/theme.css:308 | `.top-nav` #fff | `var(--surface)` / --white |
 | web/src/theme.css:309 | `.top-nav button` radius 6px | `var(--r-md)` (+2px) |
-| web/src/theme.css:310 | `.top-nav button:hover:not(:disabled)` #fff | `var(--surface)` |
-| web/src/theme.css:352 | `.notify-banner` #fff | `var(--surface)` |
+| web/src/theme.css:310 | `.top-nav button:hover:not(:disabled)` #fff | `var(--surface)` / --white |
+| web/src/theme.css:352 | `.notify-banner` #fff | `var(--surface)` / --white |
 | web/src/theme.css:352 | `.notify-banner` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:352 | `.notify-banner` radius 8px | `var(--r-md)` |
 | web/src/theme.css:352 | `.notify-banner` shadow `0 8px 24px rgba(0,0,0,.18)` | `var(--shadow-pop)` |
@@ -132,16 +132,16 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:460 | `.mem-file.active` #E8F0F8 | `var(--accent-soft)` |
 | web/src/theme.css:461 | `.mem-text` font-size 13px | `var(--text-xs)` |
 | web/src/index.css:35 | `.search-field` #BBBABB | `var(--line-strong)` |
-| web/src/index.css:35 | `.search-field` #fff | `var(--surface)` |
+| web/src/index.css:35 | `.search-field` #fff | `var(--surface)` / --white |
 | web/src/index.css:35 | `.search-field` radius 6px | `var(--r-md)` (+2px) |
 | web/src/index.css:36 | `.search-field:focus-within` shadow `0 0 0 1px var(--accent)` | `var(--ring)` |
 | web/src/index.css:37 | `.search-field input` font-size 15px | `var(--text-sm)` |
 | web/src/index.css:172 | `.sb-hint` font-size 13px | `var(--text-xs)` |
-| web/src/index.css:173 | `.sb-hint-btn` #fff | `var(--surface)` |
+| web/src/index.css:173 | `.sb-hint-btn` #fff | `var(--surface)` / --white |
 | web/src/index.css:173 | `.sb-hint-btn` font-size 13px | `var(--text-xs)` |
 | web/src/index.css:173 | `.sb-hint-btn` radius 6px | `var(--r-md)` (+2px) |
-| web/src/index.css:175 | `.sb-hint-btn:focus-visible` #fff | `var(--surface)` |
-| web/src/index.css:176 | `.app-badge` #fff | `var(--surface)` |
+| web/src/index.css:175 | `.sb-hint-btn:focus-visible` #fff | `var(--surface)` / --white |
+| web/src/index.css:176 | `.app-badge` #fff | `var(--surface)` / --white |
 | web/src/index.css:176 | `.app-badge` font-size 10px | `var(--text-2xs)` (12, +2) |
 | web/src/index.css:176 | `.app-badge` radius 4px | `var(--r-sm)` |
 | web/src/index.css:176 | `.app-badge` weight 800 | 900 (what the browser draws today) |
@@ -200,20 +200,20 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:43 | `.msg-body pre` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:43 | `.msg-body pre` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:44 | `.msg-body code:not(pre code)` #F8F8F8 | `var(--surface-muted)` |
-| web/src/theme.css:44 | `.msg-body code:not(pre code)` #E0E0E0 | `var(--surface-pressed)` |
+| web/src/theme.css:44 | `.msg-body code:not(pre code)` #E0E0E0 | `var(--line)` |
 | web/src/theme.css:44 | `.msg-body code:not(pre code)` #E01E5A | `var(--danger)` |
 | web/src/theme.css:44 | `.msg-body code:not(pre code)` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:44 | `.msg-body code:not(pre code)` radius 3px | `var(--r-sm)` (+1px) |
 | web/src/theme.css:47 | `.msg-body blockquote` #DDDDDD | `var(--line)` |
 | web/src/theme.css:49 | `.tool-group` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:50 | `.tool-group-head` radius 4px | `var(--r-sm)` |
-| web/src/theme.css:52 | `.tool-row` #fff | `var(--surface)` |
+| web/src/theme.css:52 | `.tool-row` #fff | `var(--surface)` / --white |
 | web/src/theme.css:52 | `.tool-row` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:52 | `.tool-row` radius 8px | `var(--r-md)` |
 | web/src/theme.css:54 | `.tool-row pre` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:54 | `.tool-row pre` radius 6px | `var(--r-md)` (+2px) |
-| web/src/theme.css:55 | `.composer` #8D8D8D | `var(--ink-faint)` |
-| web/src/theme.css:55 | `.composer` #fff | `var(--surface)` |
+| web/src/theme.css:55 | `.composer` #8D8D8D | `var(--gray-600)` |
+| web/src/theme.css:55 | `.composer` #fff | `var(--surface)` / --white |
 | web/src/theme.css:55 | `.composer` radius 8px | `var(--r-md)` |
 | web/src/theme.css:56 | `.composer:focus-within` shadow `0 0 0 1px var(--ink)` | `var(--ring)` |
 | web/src/theme.css:60 | `.composer-input .tiptap p.is-editor-empt` #868686 | `var(--ink-faint)` |
@@ -221,35 +221,35 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:63 | `.composer-input .tiptap pre` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:63 | `.composer-input .tiptap pre` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:65 | `.composer-input .tiptap :not(pre) > code` #F8F8F8 | `var(--surface-muted)` |
-| web/src/theme.css:65 | `.composer-input .tiptap :not(pre) > code` #E0E0E0 | `var(--surface-pressed)` |
+| web/src/theme.css:65 | `.composer-input .tiptap :not(pre) > code` #E0E0E0 | `var(--line)` |
 | web/src/theme.css:65 | `.composer-input .tiptap :not(pre) > code` #E01E5A | `var(--danger)` |
 | web/src/theme.css:65 | `.composer-input .tiptap :not(pre) > code` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:65 | `.composer-input .tiptap :not(pre) > code` radius 3px | `var(--r-sm)` (+1px) |
 | web/src/theme.css:67 | `.composer-input .tiptap .mention` #E8F5FA | `var(--accent-soft)` |
 | web/src/theme.css:67 | `.composer-input .tiptap .mention` radius 3px | `var(--r-sm)` (+1px) |
 | web/src/theme.css:68 | `.composer-tools .icon-btn[aria-pressed="` #E8E8E8 | `var(--surface-pressed)` |
-| web/src/theme.css:69 | `.link-box` #fff | `var(--surface)` |
+| web/src/theme.css:69 | `.link-box` #fff | `var(--surface)` / --white |
 | web/src/theme.css:69 | `.link-box` radius 8px | `var(--r-md)` |
 | web/src/theme.css:69 | `.link-box` shadow `0 8px 24px rgba(0,0,0,.18)` | `var(--shadow-pop)` |
 | web/src/theme.css:70 | `.link-box input` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:70 | `.link-box input` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:71 | `.link-box input:focus` shadow `0 0 0 1px var(--accent)` | `var(--ring)` |
 | web/src/theme.css:72 | `.composer-thumb` radius 6px | `var(--r-md)` (+2px) |
-| web/src/theme.css:74 | `.composer-thumb button` #fff | `var(--surface)` |
+| web/src/theme.css:74 | `.composer-thumb button` #fff | `var(--surface)` / --white |
 | web/src/theme.css:74 | `.composer-thumb button` font-size 14px | `var(--text-ui)` |
-| web/src/theme.css:78 | `.msg-images img` #fff | `var(--surface)` |
+| web/src/theme.css:78 | `.msg-images img` #fff | `var(--surface)` / --white |
 | web/src/theme.css:78 | `.msg-images img` radius 8px | `var(--r-md)` |
-| web/src/theme.css:82 | `.emoji-picker` #fff | `var(--surface)` |
+| web/src/theme.css:82 | `.emoji-picker` #fff | `var(--surface)` / --white |
 | web/src/theme.css:82 | `.emoji-picker` radius 8px | `var(--r-md)` |
 | web/src/theme.css:82 | `.emoji-picker` shadow `0 8px 24px rgba(0,0,0,.18)` | `var(--shadow-pop)` |
 | web/src/theme.css:83 | `.emoji-picker button` font-size 20px | keep: glyph size (emoji, avatar letter, icon) |
 | web/src/theme.css:83 | `.emoji-picker button` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:84 | `.emoji-picker button:hover, .emoji-picke` #F0F0F0 | `var(--surface-hover)` |
-| web/src/theme.css:86 | `.mode-btn` #fff | `var(--surface)` |
+| web/src/theme.css:86 | `.mode-btn` #fff | `var(--surface)` / --white |
 | web/src/theme.css:86 | `.mode-btn` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:86 | `.mode-btn` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:87 | `.mode-btn:hover, .mode-btn[aria-expanded` #F0F0F0 | `var(--surface-hover)` |
-| web/src/theme.css:89 | `.mode-pop` #fff | `var(--surface)` |
+| web/src/theme.css:89 | `.mode-pop` #fff | `var(--surface)` / --white |
 | web/src/theme.css:89 | `.mode-pop` radius 8px | `var(--r-md)` |
 | web/src/theme.css:89 | `.mode-pop` shadow `0 8px 24px rgba(0,0,0,.18)` | `var(--shadow-pop)` |
 | web/src/theme.css:90 | `.mode-pop button` radius 6px | `var(--r-md)` (+2px) |
@@ -259,12 +259,12 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:97 | `.composer-bar` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:98 | `.composer-plus` #F1EFF1 | `var(--surface-hover)` |
 | web/src/theme.css:102 | `.send-btn` #007A5A | `var(--success)` |
-| web/src/theme.css:102 | `.send-btn` #fff | `var(--surface)` |
+| web/src/theme.css:102 | `.send-btn` #fff | `var(--surface)` / --white |
 | web/src/theme.css:102 | `.send-btn` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:102 | `.send-btn` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:103 | `.send-btn:disabled` #E8E8E8 | `var(--surface-pressed)` |
 | web/src/theme.css:103 | `.send-btn:disabled` #A0A0A0 | `var(--ink-faint)` |
-| web/src/theme.css:119 | `.avatar-stack > *` #fff | `var(--surface)` |
+| web/src/theme.css:119 | `.avatar-stack > *` #fff | `var(--surface)` / --white |
 | web/src/theme.css:119 | `.avatar-stack > *` radius 8px | `var(--r-md)` |
 | web/src/theme.css:120 | `.avatar-stack .msg-avatar` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:122 | `.live-bubble` font-size 14px | `var(--text-ui)` |
@@ -283,17 +283,17 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:355 | `.ask-card` #FFFCF0 | `var(--warn-faint)` |
 | web/src/theme.css:355 | `.ask-card` radius 8px | `var(--r-md)` |
 | web/src/theme.css:356 | `.ask-card.answered` #BBBABB | `var(--line-strong)` |
-| web/src/theme.css:356 | `.ask-card.answered` #FAFAFB | `var(--surface-faint)` |
+| web/src/theme.css:356 | `.ask-card.answered` #FAFAFB | `var(--surface-muted)` |
 | web/src/theme.css:357 | `.ask-state` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:357 | `.ask-state` radius 999px | `var(--r-pill)` |
 | web/src/theme.css:358 | `.ask-state.waiting` #FFF4CC | `var(--warn-soft)` |
 | web/src/theme.css:358 | `.ask-state.waiting` #8A4B00 | `var(--warn-ink)` |
 | web/src/theme.css:361 | `.ask-reply textarea` #BBBABB | `var(--line-strong)` |
-| web/src/theme.css:361 | `.ask-reply textarea` #fff | `var(--surface)` |
+| web/src/theme.css:361 | `.ask-reply textarea` #fff | `var(--surface)` / --white |
 | web/src/theme.css:361 | `.ask-reply textarea` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:361 | `.ask-reply textarea` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:362 | `.ask-reply textarea:focus` shadow `0 0 0 1px var(--ink)` | `var(--ring)` |
-| web/src/theme.css:364 | `.qc` #fff | `var(--surface)` |
+| web/src/theme.css:364 | `.qc` #fff | `var(--surface)` / --white |
 | web/src/theme.css:364 | `.qc` radius 14px | `var(--r-lg)` (-2px) |
 | web/src/theme.css:364 | `.qc` shadow `0 1px 2px rgba(0,0,0,.04)` | `var(--shadow-card)` |
 | web/src/theme.css:365 | `.qc-top` font-size 13px | `var(--text-xs)` |
@@ -304,38 +304,38 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:374 | `.qc-row` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:374 | `.qc-row` radius 10px | `var(--r-md)` (-2px) |
 | web/src/theme.css:375 | `.qc-row + .qc-row::before` #EDEDED | `var(--line-soft)` |
-| web/src/theme.css:376 | `.qc-row:hover, .qc-row:focus-visible` #F4F4F4 | `var(--gray-100)` |
+| web/src/theme.css:376 | `.qc-row:hover, .qc-row:focus-visible` #F4F4F4 | `var(--surface-hover)` |
 | web/src/theme.css:378 | `.qc-row.on` #F0F0F0 | `var(--surface-hover)` |
 | web/src/theme.css:380 | `.qc-key` #F0F0F0 | `var(--surface-hover)` |
-| web/src/theme.css:380 | `.qc-key` #E4E4E4 | `var(--surface-pressed)` |
+| web/src/theme.css:380 | `.qc-key` #E4E4E4 | `var(--line)` |
 | web/src/theme.css:380 | `.qc-key` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:380 | `.qc-key` radius 8px | `var(--r-md)` |
-| web/src/theme.css:381 | `.qc-row.on .qc-key, .qc-key.dark` #fff | `var(--surface)` |
+| web/src/theme.css:381 | `.qc-row.on .qc-key, .qc-key.dark` #fff | `var(--surface)` / --white |
 | web/src/theme.css:384 | `.qc-desc` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:385 | `.qc-rec` #EFEFEF | `var(--line-soft)` |
 | web/src/theme.css:385 | `.qc-rec` font-size 11px | `var(--text-2xs)` (12, +1) |
 | web/src/theme.css:385 | `.qc-rec` radius 999px | `var(--r-pill)` |
-| web/src/theme.css:387 | `.qc-other` #F6F6F6 | `var(--gray-100)` |
+| web/src/theme.css:387 | `.qc-other` #F6F6F6 | `var(--surface-hover)` |
 | web/src/theme.css:387 | `.qc-other` radius 12px | `var(--r-lg)` |
 | web/src/theme.css:388 | `.qc-other:focus-within` #BBBABB | `var(--line-strong)` |
 | web/src/theme.css:388 | `.qc-other:focus-within` shadow `0 0 0 1px #BBBABB inset` | `var(--shadow-card)` |
 | web/src/theme.css:389 | `.qc-other input` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:391 | `.qc-hints` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:394 | `.qc-note` font-size 13px | `var(--text-xs)` |
-| web/src/theme.css:397 | `.qc-compact.done` #FAFAFB | `var(--surface-faint)` |
+| web/src/theme.css:397 | `.qc-compact.done` #FAFAFB | `var(--surface-muted)` |
 | web/src/theme.css:398 | `.qc-meta` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:399 | `.qc-state` #F0F0F0 | `var(--surface-hover)` |
 | web/src/theme.css:399 | `.qc-state` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:399 | `.qc-state` radius 999px | `var(--r-pill)` |
 | web/src/theme.css:400 | `.q-summary, .msg-body .q-summary` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:403 | `.q-pinned .qc` shadow `0 2px 10px rgba(0,0,0,.07)` | `var(--shadow-card)` |
-| web/src/theme.css:405 | `.queue-strip` #F4F2F4 | `var(--gray-100)` |
+| web/src/theme.css:405 | `.queue-strip` #F4F2F4 | `var(--surface-hover)` |
 | web/src/theme.css:405 | `.queue-strip` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:405 | `.queue-strip` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:410 | `.queue-stop` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:410 | `.queue-stop` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:411 | `.queue-stop:hover, .queue-stop:focus-vis` #E01E5A | `var(--danger)` |
-| web/src/theme.css:411 | `.queue-stop:hover, .queue-stop:focus-vis` #fff | `var(--surface)` |
+| web/src/theme.css:411 | `.queue-stop:hover, .queue-stop:focus-vis` #fff | `var(--surface)` / --white |
 | web/src/theme.css:413 | `.cost-chip.near` #FFF4CC | `var(--warn-soft)` |
 | web/src/theme.css:413 | `.cost-chip.near` #F2D675 | `var(--warn-line)` |
 | web/src/theme.css:413 | `.cost-chip.near` #8A4B00 | `var(--warn-ink)` |
@@ -343,10 +343,10 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:414 | `.cost-chip.over` #F4B6C7 | `var(--danger-line)` |
 | web/src/theme.css:414 | `.cost-chip.over` #B0103F | `var(--danger-ink)` |
 | web/src/theme.css:437 | `.msg-wrap > .more-btn` shadow `0 1px 3px rgba(0,0,0,.08)` | `var(--shadow-card)` |
-| web/src/theme.css:465 | `.summary-label` #fff | `var(--surface)` |
+| web/src/theme.css:465 | `.summary-label` #fff | `var(--surface)` / --white |
 | web/src/theme.css:465 | `.summary-label` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:465 | `.summary-label` radius 999px | `var(--r-pill)` |
-| web/src/theme.css:471 | `.file-card` #fff | `var(--surface)` |
+| web/src/theme.css:471 | `.file-card` #fff | `var(--surface)` / --white |
 | web/src/theme.css:471 | `.file-card` radius 8px | `var(--r-md)` |
 | web/src/theme.css:472 | `.file-card:hover` #BBBABB | `var(--line-strong)` |
 | web/src/theme.css:472 | `.file-card:hover` shadow `0 1px 3px rgba(0,0,0,.08)` | `var(--shadow-card)` |
@@ -357,19 +357,19 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:478 | `.file-card-name` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:479 | `.file-card-meta` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:480 | `.file-cards-more` font-size 13px | `var(--text-xs)` |
-| web/src/theme.css:483 | `.lightbox > img` #fff | `var(--surface)` |
+| web/src/theme.css:483 | `.lightbox > img` #fff | `var(--surface)` / --white |
 | web/src/theme.css:483 | `.lightbox > img` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:483 | `.lightbox > img` shadow `0 8px 32px rgba(0,0,0,.4)` | `var(--shadow-modal)` |
-| web/src/theme.css:484 | `.lightbox-bar` #fff | `var(--surface)` |
+| web/src/theme.css:484 | `.lightbox-bar` #fff | `var(--surface)` / --white |
 | web/src/theme.css:484 | `.lightbox-bar` font-size 14px | `var(--text-ui)` |
-| web/src/theme.css:485 | `.lightbox-btn` #fff | `var(--surface)` |
+| web/src/theme.css:485 | `.lightbox-btn` #fff | `var(--surface)` / --white |
 | web/src/theme.css:485 | `.lightbox-btn` radius 6px | `var(--r-md)` (+2px) |
-| web/src/theme.css:487 | `.lightbox-nav` #fff | `var(--surface)` |
+| web/src/theme.css:487 | `.lightbox-nav` #fff | `var(--surface)` / --white |
 | web/src/theme.css:487 | `.lightbox-nav` radius 8px | `var(--r-md)` |
-| web/src/theme.css:490 | `.file-panel` #fff | `var(--surface)` |
+| web/src/theme.css:490 | `.file-panel` #fff | `var(--surface)` / --white |
 | web/src/theme.css:490 | `.file-panel` shadow `-8px 0 24px rgba(0,0,0,.15)` | `var(--shadow-modal)` |
 | web/src/theme.css:493 | `.file-panel-note` font-size 14px | `var(--text-ui)` |
-| web/src/theme.css:494 | `.file-frame` #fff | `var(--surface)` |
+| web/src/theme.css:494 | `.file-frame` #fff | `var(--surface)` / --white |
 | web/src/theme.css:495 | `.file-md` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:496 | `.file-code` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:498 | `.file-table` font-size 13px | `var(--text-xs)` |
@@ -382,7 +382,7 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/index.css:185 | `.tip-card` font-size 14px | `var(--text-ui)` |
 | web/src/index.css:185 | `.tip-card` radius 8px | `var(--r-md)` |
 | web/src/index.css:186 | `.tip-badge` #1B5C99 | `var(--accent-ink)` |
-| web/src/index.css:186 | `.tip-badge` #fff | `var(--surface)` |
+| web/src/index.css:186 | `.tip-badge` #fff | `var(--surface)` / --white |
 | web/src/index.css:186 | `.tip-badge` font-size 11px | `var(--text-2xs)` (12, +1) |
 | web/src/index.css:186 | `.tip-badge` radius 4px | `var(--r-sm)` |
 | web/src/index.css:186 | `.tip-badge` weight 800 | 900 (what the browser draws today) |
@@ -397,7 +397,7 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/components/MentionPopover.tsx:9 | style `color: 'var(--ink-muted)', borderBottom: '1px soli` | a class or Tailwind layout utility |
 | web/src/components/MentionPopover.tsx:9 | `text-[12px]` | `text-2xs` |
 | web/src/components/MentionPopover.tsx:14 | `text-[15px]` | `text-sm` |
-| web/src/components/MentionPopover.tsx:15 | colour #fff | `var(--surface)` |
+| web/src/components/MentionPopover.tsx:15 | colour #fff | `var(--surface / --white)` |
 | web/src/components/MentionPopover.tsx:18 | style `width: 20, height: 20` | a class or Tailwind layout utility |
 | web/src/components/MentionPopover.tsx:20 | style `color: i === selected ? 'rgba(255,255,255,.8)' : '` | keep: runtime value |
 | web/src/components/MentionPopover.tsx:20 | `text-[13px]` | `text-xs` |
@@ -438,14 +438,14 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 
 | Where | What | Becomes |
 | --- | --- | --- |
-| web/src/index.css:147 | `.welcome-page` #fff | `var(--surface)` |
+| web/src/index.css:147 | `.welcome-page` #fff | `var(--surface)` / --white |
 | web/src/index.css:150 | `.welcome-title` font-size 29px | `var(--text-title)` (25, -4) |
 | web/src/index.css:151 | `.welcome-lead` font-size 16px | `var(--text-base)` |
-| web/src/index.css:154 | `.welcome-card` #fff | `var(--surface)` |
+| web/src/index.css:154 | `.welcome-card` #fff | `var(--surface)` / --white |
 | web/src/index.css:154 | `.welcome-card` radius 12px | `var(--r-lg)` |
 | web/src/index.css:155 | `.assistant-card` #FBF8FC | `var(--assistant-grad)` |
 | web/src/index.css:155 | `.assistant-card` #F3EDF6 | `var(--assistant-grad)` |
-| web/src/index.css:156 | `.welcome-progress` #EEEDEE | `var(--line-soft)` |
+| web/src/index.css:156 | `.welcome-progress` #EEEDEE | `var(--line-soft)` / --surface-pressed |
 | web/src/index.css:156 | `.welcome-progress` radius 999px | `var(--r-pill)` |
 | web/src/index.css:157 | `.welcome-progress > span` #007A5A | `var(--success)` |
 | web/src/index.css:159 | `.welcome-step` #F0EFF0 | `var(--line-soft)` |
@@ -454,7 +454,7 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/index.css:161 | `.welcome-step-mark` radius 999px | `var(--r-pill)` |
 | web/src/index.css:162 | `.welcome-step.done .welcome-step-mark` #007A5A | `var(--success)` |
 | web/src/index.css:162 | `.welcome-step.done .welcome-step-mark` #007A5A | `var(--success)` |
-| web/src/index.css:162 | `.welcome-step.done .welcome-step-mark` #fff | `var(--surface)` |
+| web/src/index.css:162 | `.welcome-step.done .welcome-step-mark` #fff | `var(--surface)` / --white |
 | web/src/index.css:163 | `.welcome-step-title` font-size 15px | `var(--text-sm)` |
 | web/src/index.css:165 | `.welcome-step-text` font-size 14px | `var(--text-ui)` |
 | web/src/index.css:167 | `.welcome-recent` radius 8px | `var(--r-md)` |
@@ -486,10 +486,10 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:159 | `.agent-form code` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:163 | `.seg` #BBBABB | `var(--line-strong)` |
 | web/src/theme.css:163 | `.seg` radius 4px | `var(--r-sm)` |
-| web/src/theme.css:164 | `.seg button` #fff | `var(--surface)` |
+| web/src/theme.css:164 | `.seg button` #fff | `var(--surface)` / --white |
 | web/src/theme.css:164 | `.seg button` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:165 | `.seg button + button` #BBBABB | `var(--line-strong)` |
-| web/src/theme.css:166 | `.seg button[aria-pressed="true"]` #fff | `var(--surface)` |
+| web/src/theme.css:166 | `.seg button[aria-pressed="true"]` #fff | `var(--surface)` / --white |
 | web/src/theme.css:168 | `.seg.small button` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:171 | `.agent-form .field.mono` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:199 | `.status-pill` font-size 14px | `var(--text-ui)` |
@@ -519,26 +519,26 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/index.css:47 | `.tpl-model` font-size 12px | `var(--text-2xs)` |
 | web/src/index.css:47 | `.tpl-model` radius 4px | `var(--r-sm)` |
 | web/src/index.css:48 | `.tpl-members` font-size 16px | `var(--text-base)` |
-| web/src/index.css:51 | `.tpl-small` #fff | `var(--surface)` |
+| web/src/index.css:51 | `.tpl-small` #fff | `var(--surface)` / --white |
 | web/src/index.css:51 | `.tpl-small` radius 10px | `var(--r-md)` (-2px) |
 | web/src/index.css:52 | `.tpl-small:hover` shadow `0 2px 8px rgba(0,0,0,.06)` | `var(--shadow-card)` |
-| web/src/index.css:106 | `.tpl-big` #fff | `var(--surface)` |
+| web/src/index.css:106 | `.tpl-big` #fff | `var(--surface)` / --white |
 | web/src/index.css:106 | `.tpl-big` radius 10px | `var(--r-md)` (-2px) |
 | web/src/index.css:107 | `.tpl-big:hover` shadow `0 2px 8px rgba(0,0,0,.06)` | `var(--shadow-card)` |
-| web/src/index.css:110 | `.tpl-chip` #fff | `var(--surface)` |
+| web/src/index.css:110 | `.tpl-chip` #fff | `var(--surface)` / --white |
 | web/src/index.css:110 | `.tpl-chip` font-size 14px | `var(--text-ui)` |
 | web/src/index.css:110 | `.tpl-chip` radius 999px | `var(--r-pill)` |
-| web/src/index.css:112 | `.tpl-chip[aria-pressed="true"]` #fff | `var(--surface)` |
+| web/src/index.css:112 | `.tpl-chip[aria-pressed="true"]` #fff | `var(--surface)` / --white |
 | web/src/index.css:118 | `.agents-title` font-size 25px | `var(--text-title)` |
 | web/src/index.css:119 | `.agents-count` font-size 16px | `var(--text-base)` |
 | web/src/index.css:121 | `.agents-sec-head h2` font-size 18px | `var(--text-heading)` |
-| web/src/index.css:126 | `.agent-card` #fff | `var(--surface)` |
+| web/src/index.css:126 | `.agent-card` #fff | `var(--surface)` / --white |
 | web/src/index.css:126 | `.agent-card` radius 10px | `var(--r-md)` (-2px) |
 | web/src/index.css:127 | `.agent-card:hover` shadow `0 2px 8px rgba(0,0,0,.06)` | `var(--shadow-card)` |
 | web/src/index.css:131 | `.agent-card-plus` radius 8px | `var(--r-md)` |
 | web/src/index.css:132 | `.agent-card-name` font-size 15px | `var(--text-sm)` |
 | web/src/index.css:134 | `.agent-card-desc` font-size 13px | `var(--text-xs)` |
-| web/src/index.css:135 | `.agent-live` #fff | `var(--surface)` |
+| web/src/index.css:135 | `.agent-live` #fff | `var(--surface)` / --white |
 | web/src/index.css:139 | `.pack-list` radius 8px | `var(--r-md)` |
 | web/src/index.css:140 | `.pack-list li` font-size 14px | `var(--text-ui)` |
 | web/src/index.css:142 | `.pack-list .pack-desc` font-size 13px | `var(--text-xs)` |
@@ -646,11 +646,11 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:178 | `.task-tab` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:178 | `.task-tab` weight 600 | 700 (what the browser draws today) |
 | web/src/theme.css:179 | `.task-tab:hover` #F1F0F1 | `var(--surface-hover)` |
-| web/src/theme.css:180 | `.task-tab[aria-selected="true"]` #EDEBED | `var(--line-soft)` |
-| web/src/theme.css:184 | `.task-board` #fff | `var(--surface)` |
+| web/src/theme.css:180 | `.task-tab[aria-selected="true"]` #EDEBED | `var(--line-soft)` / --surface-pressed |
+| web/src/theme.css:184 | `.task-board` #fff | `var(--surface)` / --white |
 | web/src/theme.css:192 | `.task-col` radius 10px | `var(--r-md)` (-2px) |
-| web/src/theme.css:193 | `.task-col.s-backlog` #F9F9F9 | `var(--surface-faint)` |
-| web/src/theme.css:193 | `.task-col.s-backlog` #EEEDEE | `var(--line-soft)` |
+| web/src/theme.css:193 | `.task-col.s-backlog` #F9F9F9 | `var(--surface-muted)` |
+| web/src/theme.css:193 | `.task-col.s-backlog` #EEEDEE | `var(--line-soft)` / --surface-pressed |
 | web/src/theme.css:193 | `.task-col.s-backlog` #5F5E5B | `var(--ink-muted)` |
 | web/src/theme.css:194 | `.task-col.s-in_progress` #FDFAF1 | `var(--warn-faint)` |
 | web/src/theme.css:194 | `.task-col.s-in_progress` #FBF0CC | `var(--warn-soft)` |
@@ -663,7 +663,7 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:196 | `.task-col.s-done` #1E7A4E | `var(--success-ink)` |
 | web/src/theme.css:197 | `.task-col.drop-over` #C9D8FF | `var(--accent-line)` |
 | web/src/theme.css:197 | `.task-col.drop-over` #EEF3FF | `var(--accent-soft)` |
-| web/src/theme.css:201 | `.task-card` #fff | `var(--surface)` |
+| web/src/theme.css:201 | `.task-card` #fff | `var(--surface)` / --white |
 | web/src/theme.css:201 | `.task-card` radius 8px | `var(--r-md)` |
 | web/src/theme.css:201 | `.task-card` shadow `0 1px 1px rgba(0,0,0,.04)` | `var(--shadow-card)` |
 | web/src/theme.css:202 | `.task-card:hover` #BBBABB | `var(--line-strong)` |
@@ -681,12 +681,12 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:214 | `.task-face` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:215 | `.task-face-empty` #BBBABB | `var(--line-strong)` |
 | web/src/theme.css:216 | `.task-list` font-size 15px | `var(--text-sm)` |
-| web/src/theme.css:219 | `.task-list-head` #fff | `var(--surface)` |
+| web/src/theme.css:219 | `.task-list-head` #fff | `var(--surface)` / --white |
 | web/src/theme.css:219 | `.task-list-head` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:220 | `.task-group-row` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:221 | `.task-row` #EFEFEF | `var(--line-soft)` |
 | web/src/theme.css:221 | `.task-row.active` #EEF3FF | `var(--accent-soft)` |
-| web/src/theme.css:222 | `.task-detail` #fff | `var(--surface)` |
+| web/src/theme.css:222 | `.task-detail` #fff | `var(--surface)` / --white |
 | web/src/theme.css:223 | `.task-title-input` font-size 21px | `var(--text-heading)` (18, -3) |
 | web/src/theme.css:223 | `.task-title-input` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:224 | `.task-title-input:focus` shadow `0 0 0 1px var(--accent)` | `var(--ring)` |
@@ -697,7 +697,7 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:229 | `.task-desc-empty` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:229 | `.task-desc-empty` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:230 | `.task-desc-empty:hover` #9E9E9E | `var(--ink-faint)` |
-| web/src/theme.css:326 | `.task-stack .task-face` #fff | `var(--surface)` |
+| web/src/theme.css:326 | `.task-stack .task-face` #fff | `var(--surface)` / --white |
 | web/src/theme.css:326 | `.task-stack .task-face` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:326 | `.task-stack .task-face` shadow `0 0 0 2px #fff` | `var(--shadow-card)` |
 | web/src/theme.css:327 | `.task-working` font-size 12px | `var(--text-2xs)` |
@@ -707,7 +707,7 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:330 | `.task-start-error` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:330 | `.task-start-error` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:332 | `.task-err-dot` #E01E5A | `var(--danger)` |
-| web/src/theme.css:333 | `.task-brief` #FAFAFB | `var(--surface-faint)` |
+| web/src/theme.css:333 | `.task-brief` #FAFAFB | `var(--surface-muted)` |
 | web/src/theme.css:333 | `.task-brief` radius 8px | `var(--r-md)` |
 | web/src/theme.css:334 | `.task-report` #F4F9F6 | `var(--success-faint)` |
 | web/src/theme.css:334 | `.task-report` #CFE8DA | `var(--success-line)` |
@@ -716,11 +716,11 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:346 | `.task-chip` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:347 | `.task-chip:hover` #BBBABB | `var(--line-strong)` |
 | web/src/index.css:180 | `.empty-hint` #CFCDD0 | `var(--line-dashed)` |
-| web/src/index.css:180 | `.empty-hint` #FBFAFB | `var(--surface-faint)` |
+| web/src/index.css:180 | `.empty-hint` #FBFAFB | `var(--surface-muted)` |
 | web/src/index.css:180 | `.empty-hint` radius 10px | `var(--r-md)` (-2px) |
 | web/src/index.css:181 | `.empty-hint-title` font-size 15px | `var(--text-sm)` |
 | web/src/index.css:182 | `.empty-hint-text` font-size 14px | `var(--text-ui)` |
-| web/src/components/TaskBits.tsx:8 | colour #fff | `var(--surface)` |
+| web/src/components/TaskBits.tsx:8 | colour #fff | `var(--surface / --white)` |
 | web/src/components/TaskBits.tsx:8 | colour #E01E5A | `var(--danger)` |
 | web/src/components/TaskBits.tsx:9 | colour #8A4B00 | `var(--warn-ink)` |
 | web/src/components/TaskBits.tsx:9 | colour #FCE7C8 | `var(--warn-soft)` |
@@ -763,37 +763,37 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 
 | Where | What | Becomes |
 | --- | --- | --- |
-| web/src/theme.css:238 | `.act-page` #fff | `var(--surface)` |
-| web/src/theme.css:239 | `.act-page > main` #fff | `var(--surface)` |
-| web/src/theme.css:242 | `.act-list-pane` #FCFBFD | `var(--lilac-50)` |
-| web/src/theme.css:242 | `.act-list-pane` #EAE7FA | `var(--lilac-100)` |
+| web/src/theme.css:238 | `.act-page` #fff | `var(--surface)` / --white |
+| web/src/theme.css:239 | `.act-page > main` #fff | `var(--surface)` / --white |
+| web/src/theme.css:242 | `.act-list-pane` #FCFBFD | `var(--purple-50)` |
+| web/src/theme.css:242 | `.act-list-pane` #EAE7FA | `var(--purple-200)` |
 | web/src/theme.css:245 | `.act-tab` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:248 | `.act-tab-count` #E01E5A | `var(--danger)` |
-| web/src/theme.css:248 | `.act-tab-count` #fff | `var(--surface)` |
+| web/src/theme.css:248 | `.act-tab-count` #fff | `var(--surface)` / --white |
 | web/src/theme.css:248 | `.act-tab-count` font-size 11px | `var(--text-2xs)` (12, +1) |
 | web/src/theme.css:248 | `.act-tab-count` radius 9px | `var(--r-md)` (-1px) |
 | web/src/theme.css:250 | `.act-unreads` font-size 14px | `var(--text-ui)` |
-| web/src/theme.css:254 | `.act-day::before, .act-day::after` #CFC6D2 | `var(--lilac-300)` |
-| web/src/theme.css:255 | `.act-day span` #CFC6D2 | `var(--lilac-300)` |
-| web/src/theme.css:255 | `.act-day span` #fff | `var(--surface)` |
+| web/src/theme.css:254 | `.act-day::before, .act-day::after` #CFC6D2 | `var(--purple-300)` |
+| web/src/theme.css:255 | `.act-day span` #CFC6D2 | `var(--purple-300)` |
+| web/src/theme.css:255 | `.act-day span` #fff | `var(--surface)` / --white |
 | web/src/theme.css:255 | `.act-day span` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:255 | `.act-day span` radius 999px | `var(--r-pill)` |
 | web/src/theme.css:256 | `.act-card` radius 8px | `var(--r-md)` |
 | web/src/theme.css:258 | `.act-card.selected` #7A3E85 | `var(--brand)` |
 | web/src/theme.css:258 | `.act-card.selected` #7A3E85 | `var(--brand)` |
-| web/src/theme.css:258 | `.act-card.selected` #fff | `var(--surface)` |
+| web/src/theme.css:258 | `.act-card.selected` #fff | `var(--surface)` / --white |
 | web/src/theme.css:258 | `.act-card.selected` shadow `inset 0 0 0 1px #7A3E85` | `var(--shadow-card)` |
 | web/src/theme.css:260 | `.act-name` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:262 | `.act-when` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:263 | `.act-place` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:264 | `.act-text` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:266 | `.act-dot` #E01E5A | `var(--danger)` |
-| web/src/theme.css:268 | `.act-card .more-btn` #fff | `var(--surface)` |
+| web/src/theme.css:268 | `.act-card .more-btn` #fff | `var(--surface)` / --white |
 | web/src/theme.css:268 | `.act-card .more-btn` radius 4px | `var(--r-sm)` |
-| web/src/index.css:192 | `.act-empty-list li` #E6E3F0 | `var(--lilac-200)` |
+| web/src/index.css:192 | `.act-empty-list li` #E6E3F0 | `var(--purple-200)` |
 | web/src/index.css:192 | `.act-empty-list li` font-size 14px | `var(--text-ui)` |
 | web/src/index.css:192 | `.act-empty-list li` radius 8px | `var(--r-md)` |
-| web/src/index.css:193 | `.act-empty-list .act-empty-icon` #EEEBF7 | `var(--lilac-100)` |
+| web/src/index.css:193 | `.act-empty-list .act-empty-icon` #EEEBF7 | `var(--purple-100)` |
 | web/src/index.css:193 | `.act-empty-list .act-empty-icon` font-size 15px | `var(--text-sm)` |
 | web/src/index.css:193 | `.act-empty-list .act-empty-icon` radius 6px | `var(--r-md)` (+2px) |
 | web/src/components/ActivityPage.tsx:48 | style `gridColumn: '2 / -1'` | a class or Tailwind layout utility |
@@ -817,15 +817,15 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:19 | `.folder-list` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:19 | `.folder-list` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:335 | `.chg-file` radius 6px | `var(--r-md)` (+2px) |
-| web/src/theme.css:336 | `.chg-file > button` #FAFAFB | `var(--surface-faint)` |
+| web/src/theme.css:336 | `.chg-file > button` #FAFAFB | `var(--surface-muted)` |
 | web/src/theme.css:336 | `.chg-file > button` font-size 13px | `var(--text-xs)` |
-| web/src/theme.css:338 | `.chg-diff` #fff | `var(--surface)` |
+| web/src/theme.css:338 | `.chg-diff` #fff | `var(--surface)` / --white |
 | web/src/theme.css:338 | `.chg-diff` font-size 12px | `var(--text-2xs)` |
 | web/src/theme.css:340 | `.chg-diff .add` #E6F6EC | `var(--success-soft)` |
 | web/src/theme.css:340 | `.chg-diff .add` #135E33 | `var(--success-ink)` |
 | web/src/theme.css:341 | `.chg-diff .del` #FDECEF | `var(--danger-soft)` |
 | web/src/theme.css:341 | `.chg-diff .del` #9B1C3A | `var(--danger-ink)` |
-| web/src/theme.css:342 | `.chg-diff .hunk` #F3F4F8 | `var(--gray-100)` |
+| web/src/theme.css:342 | `.chg-diff .hunk` #F3F4F8 | `var(--surface-hover)` |
 | web/src/theme.css:343 | `.chg-add` #1B7F46 | `var(--success-ink)` |
 | web/src/theme.css:344 | `.chg-del` #C0254A | `var(--danger-ink)` |
 | web/src/theme.css:345 | `.chg-note` #FFF6DD | `var(--warn-faint)` |
@@ -833,30 +833,30 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:345 | `.chg-note` #6B4D00 | `var(--warn-ink)` |
 | web/src/theme.css:345 | `.chg-note` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:345 | `.chg-note` radius 6px | `var(--r-md)` (+2px) |
-| web/src/index.css:13 | `.modal-box` #fff | `var(--surface)` |
+| web/src/index.css:13 | `.modal-box` #fff | `var(--surface)` / --white |
 | web/src/index.css:13 | `.modal-box` radius 12px | `var(--r-lg)` |
 | web/src/index.css:13 | `.modal-box` shadow `0 25px 50px -12px rgba(0,0,0,.25)` | `var(--shadow-modal)` |
-| web/src/index.css:20 | `.form-actions` #fff | `var(--surface)` |
+| web/src/index.css:20 | `.form-actions` #fff | `var(--surface)` / --white |
 | web/src/index.css:21 | `.new-agent-tabs` #F8F7F8 | `var(--surface-muted)` |
 | web/src/index.css:22 | `.new-agent-tabs-title` font-size 13px | `var(--text-xs)` |
 | web/src/index.css:23 | `.new-agent-tab` font-size 15px | `var(--text-sm)` |
 | web/src/index.css:23 | `.new-agent-tab` radius 6px | `var(--r-md)` (+2px) |
-| web/src/index.css:24 | `.new-agent-tab:hover` #EDEBED | `var(--line-soft)` |
-| web/src/index.css:25 | `.new-agent-tab[aria-current="page"]` #fff | `var(--surface)` |
-| web/src/index.css:55 | `.import-source` #fff | `var(--surface)` |
+| web/src/index.css:24 | `.new-agent-tab:hover` #EDEBED | `var(--line-soft)` / --surface-pressed |
+| web/src/index.css:25 | `.new-agent-tab[aria-current="page"]` #fff | `var(--surface)` / --white |
+| web/src/index.css:55 | `.import-source` #fff | `var(--surface)` / --white |
 | web/src/index.css:55 | `.import-source` radius 10px | `var(--r-md)` (-2px) |
 | web/src/index.css:57 | `.import-source[aria-checked="true"]` #F2F7FC | `var(--accent-soft)` |
 | web/src/index.css:57 | `.import-source[aria-checked="true"]` shadow `0 0 0 1px var(--accent)` | `var(--ring)` |
 | web/src/index.css:59 | `.import-source-name` font-size 15px | `var(--text-sm)` |
 | web/src/index.css:60 | `.import-source-hint` font-size 12px | `var(--text-2xs)` |
 | web/src/index.css:63 | `.imp-count` font-size 13px | `var(--text-xs)` |
-| web/src/index.css:67 | `.imp-card` #fff | `var(--surface)` |
+| web/src/index.css:67 | `.imp-card` #fff | `var(--surface)` / --white |
 | web/src/index.css:67 | `.imp-card` radius 12px | `var(--r-lg)` |
 | web/src/index.css:69 | `.imp-card:hover` shadow `0 2px 8px rgba(0,0,0,.06)` | `var(--shadow-card)` |
 | web/src/index.css:70 | `.imp-card[data-picked="true"]` #F2F7FC | `var(--accent-soft)` |
 | web/src/index.css:70 | `.imp-card[data-picked="true"]` shadow `0 0 0 1px var(--accent)` | `var(--ring)` |
-| web/src/index.css:72 | `.imp-card[data-added="true"]` #FAFAFA | `var(--surface-faint)` |
-| web/src/index.css:75 | `.imp-avatar` #fff | `var(--surface)` |
+| web/src/index.css:72 | `.imp-card[data-added="true"]` #FAFAFA | `var(--surface-muted)` |
+| web/src/index.css:75 | `.imp-avatar` #fff | `var(--surface)` / --white |
 | web/src/index.css:75 | `.imp-avatar` font-size 18px | `var(--text-heading)` |
 | web/src/index.css:75 | `.imp-avatar` radius 10px | `var(--r-md)` (-2px) |
 | web/src/index.css:77 | `.imp-name` font-size 15px | `var(--text-sm)` |
@@ -866,7 +866,7 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/index.css:83 | `.imp-chip` #555 | `var(--ink-muted)` |
 | web/src/index.css:83 | `.imp-chip` font-size 12px | `var(--text-2xs)` |
 | web/src/index.css:83 | `.imp-chip` radius 6px | `var(--r-md)` (+2px) |
-| web/src/index.css:84 | `.imp-id` #fff | `var(--surface)` |
+| web/src/index.css:84 | `.imp-id` #fff | `var(--surface)` / --white |
 | web/src/index.css:84 | `.imp-id` radius 6px | `var(--r-md)` (+2px) |
 | web/src/index.css:90 | `.imp-cog[data-level="out"]` #B42340 | `var(--danger-ink)` |
 | web/src/index.css:92 | `.imp-cog-num` font-size 16px | `var(--text-base)` |
@@ -882,8 +882,8 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/index.css:98 | `.imp-pill-added` #E8F5EE | `var(--success-soft)` |
 | web/src/index.css:98 | `.imp-pill-added` #1D7A4E | `var(--success-ink)` |
 | web/src/index.css:99 | `.imp-check` #C8C8C8 | `var(--line-dashed)` |
-| web/src/index.css:99 | `.imp-check` #fff | `var(--surface)` |
-| web/src/index.css:99 | `.imp-check` #fff | `var(--surface)` |
+| web/src/index.css:99 | `.imp-check` #fff | `var(--surface)` / --white |
+| web/src/index.css:99 | `.imp-check` #fff | `var(--surface)` / --white |
 | web/src/index.css:99 | `.imp-check` radius 999px | `var(--r-pill)` |
 | web/src/index.css:103 | `.imp-card[data-off="true"] .imp-check` #DDD | `var(--line)` |
 | web/src/components/AddWorkspaceModal.tsx:34 | `text-[23px]` | `text-title (25, +2)` |
@@ -1105,22 +1105,22 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 
 | Where | What | Becomes |
 | --- | --- | --- |
-| web/src/theme.css:22 | `body` #fff | `var(--surface)` |
+| web/src/theme.css:22 | `body` #fff | `var(--surface)` / --white |
 | web/src/theme.css:22 | `body` font-size 16px | `var(--text-base)` |
 | web/src/theme.css:100 | `.icon-btn` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:100 | `.icon-btn` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:101 | `.icon-btn:hover` #F0F0F0 | `var(--surface-hover)` |
 | web/src/theme.css:107 | `.field` #BBBABB | `var(--line-strong)` |
-| web/src/theme.css:107 | `.field` #fff | `var(--surface)` |
+| web/src/theme.css:107 | `.field` #fff | `var(--surface)` / --white |
 | web/src/theme.css:107 | `.field` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:107 | `.field` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:108 | `.field:focus` shadow `0 0 0 1px var(--accent)` | `var(--ring)` |
 | web/src/theme.css:109 | `.btn` #BBBABB | `var(--line-strong)` |
-| web/src/theme.css:109 | `.btn` #fff | `var(--surface)` |
+| web/src/theme.css:109 | `.btn` #fff | `var(--surface)` / --white |
 | web/src/theme.css:109 | `.btn` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:109 | `.btn` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:110 | `.btn.primary` #007A5A | `var(--success)` |
-| web/src/theme.css:110 | `.btn.primary` #fff | `var(--surface)` |
+| web/src/theme.css:110 | `.btn.primary` #fff | `var(--surface)` / --white |
 | web/src/theme.css:110 | `.btn.primary` #007A5A | `var(--success)` |
 | web/src/theme.css:110 | `.btn.danger` #E01E5A | `var(--danger)` |
 | web/src/theme.css:112 | `.tab` font-size 14px | `var(--text-ui)` |
@@ -1128,25 +1128,25 @@ Classes no component uses today: `.folder-list`, `.folder-row`, `.me-btn`.
 | web/src/theme.css:160 | `.btn.small` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:293 | `.chip` font-size 13px | `var(--text-xs)` |
 | web/src/theme.css:293 | `.chip` radius 999px | `var(--r-pill)` |
-| web/src/theme.css:314 | `.provider-badge` #fff | `var(--surface)` |
-| web/src/theme.css:314 | `.provider-badge` #fff | `var(--surface)` |
+| web/src/theme.css:314 | `.provider-badge` #fff | `var(--surface)` / --white |
+| web/src/theme.css:314 | `.provider-badge` #fff | `var(--surface)` / --white |
 | web/src/theme.css:314 | `.provider-badge` radius 4px | `var(--r-sm)` |
 | web/src/theme.css:315 | `.provider-logo` radius 4px | `var(--r-sm)` |
-| web/src/theme.css:421 | `.ctx-menu` #fff | `var(--surface)` |
+| web/src/theme.css:421 | `.ctx-menu` #fff | `var(--surface)` / --white |
 | web/src/theme.css:421 | `.ctx-menu` font-size 15px | `var(--text-sm)` |
 | web/src/theme.css:421 | `.ctx-menu` radius 8px | `var(--r-md)` |
 | web/src/theme.css:421 | `.ctx-menu` shadow `0 8px 24px rgba(0,0,0,.2)` | `var(--shadow-pop)` |
-| web/src/theme.css:423 | `.ctx-item.active` #fff | `var(--surface)` |
+| web/src/theme.css:423 | `.ctx-item.active` #fff | `var(--surface)` / --white |
 | web/src/theme.css:424 | `.ctx-item.danger` #E01E5A | `var(--danger)` |
 | web/src/theme.css:425 | `.ctx-item.danger.active` #E01E5A | `var(--danger)` |
-| web/src/theme.css:425 | `.ctx-item.danger.active` #fff | `var(--surface)` |
+| web/src/theme.css:425 | `.ctx-item.danger.active` #fff | `var(--surface)` / --white |
 | web/src/theme.css:426 | `.ctx-item:disabled` #A0A0A0 | `var(--ink-faint)` |
 | web/src/theme.css:433 | `.ctx-toast` #1D1C1D | `var(--ink)` |
-| web/src/theme.css:433 | `.ctx-toast` #fff | `var(--surface)` |
+| web/src/theme.css:433 | `.ctx-toast` #fff | `var(--surface)` / --white |
 | web/src/theme.css:433 | `.ctx-toast` font-size 14px | `var(--text-ui)` |
 | web/src/theme.css:433 | `.ctx-toast` radius 8px | `var(--r-md)` |
 | web/src/theme.css:433 | `.ctx-toast` shadow `0 4px 12px rgba(0,0,0,.25)` | `var(--shadow-pop)` |
-| web/src/theme.css:434 | `.more-btn` #fff | `var(--surface)` |
+| web/src/theme.css:434 | `.more-btn` #fff | `var(--surface)` / --white |
 | web/src/theme.css:434 | `.more-btn` radius 6px | `var(--r-md)` (+2px) |
 | web/src/theme.css:514 | `::-webkit-scrollbar-thumb` radius 8px | `var(--r-md)` |
 | web/src/components/Avatar.tsx:16 | style `...style, background: tpl.color` | keep: runtime value |
