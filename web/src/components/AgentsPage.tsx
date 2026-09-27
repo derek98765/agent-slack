@@ -5,11 +5,10 @@ import { AGENT_SORTS, blurb, matchesSearch, modelLabel, sortAgents, useAgentsPag
 import { MoreButton } from '../menu.tsx';
 import { agentMenu, dmOf } from '../menus.ts';
 import { useStore } from '../store.ts';
-import { AgentAvatar } from './Avatar.tsx';
+import { AgentAvatar, TemplateFace } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { ownAgents, useOnboarding } from '../onboarding.ts';
 
-const CHIPS: TemplateChip[] = ['All', ...TEMPLATE_CATEGORIES, 'Teams'];
 
 /** Every agent, once: each has a DM, and the DM's member is the agent. */
 function useAgents(): Agent[] {
@@ -126,9 +125,13 @@ function AgentCard({ agent }: { agent: Agent }) {
   );
 }
 
-/** Category chips, a search box, and the template (or team) cards. */
-function Templates() {
-  const { chip, query, set } = useAgentsPage();
+/** Category chips, a search box, and the template (or team) cards. Teams (the chip and the team cards) show only
+ *  with `showTeams`; they're hidden for now. */
+function Templates({ showTeams = false }: { showTeams?: boolean }) {
+  const { chip: picked, query, set } = useAgentsPage();
+  const chips: TemplateChip[] = ['All', ...TEMPLATE_CATEGORIES, ...(showTeams ? ['Teams' as const] : [])];
+  // A Teams chip remembered from before teams were hidden shows everything instead.
+  const chip = chips.includes(picked) ? picked : 'All';
   const openPanel = useStore((s) => s.openPanel);
   const agents = useAgents();
   const [data, setData] = useState<{ templates: AgentTemplate[]; packs: TeamPack[] } | null>(null);
@@ -140,7 +143,7 @@ function Templates() {
   }, []);
 
   const templates = (data?.templates ?? []).filter((t) => (chip === 'All' || chip === t.category) && matchesSearch(t, query));
-  const packs = (data?.packs ?? []).filter((p) => (chip === 'All' || chip === 'Teams') && matchesSearch(p, query));
+  const packs = showTeams ? (data?.packs ?? []).filter((p) => (chip === 'All' || chip === 'Teams') && matchesSearch(p, query)) : [];
   const use = (t: AgentTemplate) => openPanel({ kind: 'new', template: { ...t, name: nextFreeName(t.name, agents.map((a) => a.name)) } });
   const byId = (id: string) => data?.templates.find((t) => t.id === id);
 
@@ -149,7 +152,7 @@ function Templates() {
       <div className="agents-sec-head"><h2 id="templates">Explore our experts</h2></div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="tpl-chips" role="group" aria-label="Category">
-          {CHIPS.map((c) => <button key={c} className="tpl-chip" aria-pressed={chip === c} onClick={() => set({ chip: c })}>{c}</button>)}
+          {chips.map((c) => <button key={c} className="tpl-chip" aria-pressed={chip === c} onClick={() => set({ chip: c })}>{c}</button>)}
         </div>
         <label className="search-field ml-auto w-[260px] max-w-full">
           <Icon name="search" size={15} />
@@ -165,7 +168,7 @@ function Templates() {
             <div key={t.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(t); } }}>
               <div className="flex items-start gap-3">
-                <span className="tpl-face">{t.avatar}</span>
+                <TemplateFace template={t} />
                 <span className="min-w-0 flex-1">
                   <span className="tpl-name">{t.name}</span>
                   <span className="tpl-cat">{t.category}</span>

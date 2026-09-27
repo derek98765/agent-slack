@@ -1,12 +1,13 @@
 import ProviderLogo from './ProviderLogo.tsx';
-import { useEffect, useRef, useState } from 'react';
-import { AGENT_ENGINES, ASSISTANT_ID, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { useEffect, useId, useRef, useState } from 'react';
+import { AGENT_ENGINES, ASSISTANT_ID, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { AgentAvatar } from './Avatar.tsx';
+import { portraitUrl } from '../portraits.ts';
 
 /** The coding CLIs whose probe sits in EnginesInfo under their own name. */
 type CliEngine = 'codex' | 'gemini' | 'grok';
@@ -43,9 +44,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** Edits `agent`, or makes a new one, starting from `template` when one was picked. */
-export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel', onTyped }: {
-  agent?: Agent; template?: AgentTemplate; onCancel?: () => void; cancelLabel?: string;
+/** Edits `agent`, or makes a new one, starting from `template` when one was picked. `portrait`: the create modal's pick,
+ *  which it shows beside the form and this form saves. */
+export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel', onTyped, portrait }: {
+  agent?: Agent; template?: AgentTemplate; onCancel?: () => void; cancelLabel?: string; portrait?: string | null;
   /** New agent only: told whether the user has typed or picked anything since the form opened. */
   onTyped?: (typed: boolean) => void;
 }) {
@@ -60,7 +62,9 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
   const lang0 = splitPreset(src?.language ?? null, [...LANGUAGE_PRESETS]);
   const tone0 = splitPreset(src?.tone ?? null, toneIds);
   const [f, setF] = useState({
-    name: src?.name ?? '', avatar: src?.avatar ?? '', description: src?.description ?? '', persona: src?.persona ?? '', model: src?.model ?? '',
+    // A new agent's photo is a crop of its portrait (a template's emoji isn't carried over).
+    name: src?.name ?? '', avatar: agent ? agent.avatar : PORTRAIT_AVATAR,
+    portrait: agent?.portrait ?? null, description: src?.description ?? '', persona: src?.persona ?? '', model: src?.model ?? '',
     language: lang0.choice, languageCustom: lang0.custom, tone: tone0.choice, toneCustom: tone0.custom,
     replyLength: src?.replyLength ?? ('medium' as ReplyLength),
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
@@ -68,6 +72,10 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
     mindId: agent?.mindId ?? '',
   });
+  /** The portrait to save and to crop the photo from: the create modal's pick, or the agent's own. */
+  const shownPortrait = portrait === undefined ? f.portrait : portrait;
+  // The create modal can hold two forms at once (From scratch and a template), so element ids are per form.
+  const uid = useId();
   const minds = engines?.minds;
   // A template whose engine this Mac lacks (a CLI, or Minds) starts on Claude, with Claude's default model.
   const [fellBack, setFellBack] = useState(false);
@@ -100,7 +108,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     try { setUpload(await toSquareDataUrl(picked)); setError(null); }
     catch { setError('That image could not be read. Try a PNG or JPEG.'); }
   };
-  const setTextAvatar = (avatar: string) => { setUpload(null); setF({ ...f, avatar }); };
+  const removePhoto = () => { setUpload(null); setF({ ...f, avatar: '' }); };
 
   /** An error to show, or null when the form can be saved. */
   const validate = (): string | null => {
@@ -114,7 +122,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
   };
   const body = (): AgentBody => ({
     name: f.name, description: f.description, persona: f.persona, model: f.model || null,
-    ...(upload ? {} : { avatar: f.avatar }),
+    ...(upload ? {} : { avatar: f.avatar }), portrait: shownPortrait,
     language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
     engine: f.engine, sandbox: f.sandbox, networkAccess: f.networkAccess,
@@ -129,7 +137,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     await refresh();
   };
   const grouped = useSaver(`agent-${agent?.id ?? 'new'}`, {
-    dirty: !!agent && (!!upload || JSON.stringify(f) !== JSON.stringify(saved)),
+    dirty: !!agent && (!!upload || JSON.stringify(f) !== JSON.stringify(saved) || shownPortrait !== (agent.portrait ?? null)),
     check: validate,
     save: () => (agent ? saveEdit(agent) : Promise.resolve()),
   });
@@ -156,33 +164,31 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     finally { setSaving(false); }
   };
 
-  const face = { id: agent?.id ?? 'new', name: f.name || '?', avatar: f.avatar, updatedAt: agent?.updatedAt ?? '' };
-  const isImage = !!upload || f.avatar.startsWith('file:');
-  const emoji = isImage ? '' : f.avatar;
+  const face = { id: agent?.id ?? 'new', name: f.name, avatar: f.avatar, portrait: shownPortrait, updatedAt: agent?.updatedAt ?? '' };
+  // The initial shows when there's no uploaded image, no portrait crop and no (older) emoji; its colour comes from the name.
+  const initial = !upload && (!f.avatar || (f.avatar === PORTRAIT_AVATAR && !portraitUrl(shownPortrait)));
 
-  return (
-    <div className="agent-form">
+  const main = (
+    <div className="agent-form-main">
       <Section title="Identity">
-        <div className="flex gap-3 items-start">
-          <AgentAvatar agent={face} size={64} preview={upload} />
-          <div className="flex-1 min-w-0 space-y-2">
+        <div className="identity-row">
+          <div className="identity-fields">
             <label className="block text-ui font-bold">Name
               <input className="field mt-1" value={f.name} onChange={set('name')} autoFocus={!agent} /></label>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="btn small" onClick={() => file.current?.click()}>Upload image…</button>
-              <button type="button" className="btn small" onClick={() => setTextAvatar('')} aria-pressed={!isImage && !f.avatar} title="The first letter of the name on a color">Initial</button>
-              <input className="field emoji-field" value={emoji} placeholder="🙂" aria-label="Emoji avatar" maxLength={16}
-                onChange={(e) => setTextAvatar(e.target.value.trim())} />
-            </div>
+            <label className="block text-ui font-bold">Description
+              <textarea className="field mt-1" rows={4} placeholder="e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} />
+              <span className="hint">The orchestrator assigns work by this line.</span></label>
+          </div>
+          <div className="identity-photo">
+            <AgentAvatar agent={face} size={128} className="msg-avatar photo-face" preview={upload} />
+            <button type="button" className="btn w-full" onClick={() => file.current?.click()}>Upload photo</button>
+            {!initial && <button type="button" className="link-btn text-ui" onClick={removePhoto}>Remove photo</button>}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
         </div>
-        <label className="block text-ui font-bold">Description
-          <input className="field mt-1" placeholder="One line, e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} />
-          <span className="hint">The orchestrator assigns work by this line.</span></label>
         <div>
-          <div className="text-ui font-bold" id="engine">Runs on</div>
-          <div className="seg mt-1" role="group" aria-labelledby="engine">
+          <div className="text-ui font-bold" id={`${uid}-engine`}>Runs on</div>
+          <div className="engine-grid mt-1" role="radiogroup" aria-labelledby={`${uid}-engine`}>
             {/* Minds are only added from the Import tab; an agent that already is a Mind keeps the option. */}
             {AGENT_ENGINES.filter((e) => ENGINES[e].pickable || agent?.engine === e).map((e) => {
               const status = engineStatus(engines, e);
@@ -191,13 +197,19 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
               const why = isAssistant ? 'The Assistant runs on Claude.' : orchestrates && !ENGINES[e].orchestrate ? 'Orchestrators run on Claude.'
                 : [status.reason, ENGINES[e].install && !status.version ? `Install: ${ENGINES[e].install}` : null].filter(Boolean).join(' ');
               return (
-                <button key={e} type="button" aria-pressed={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
+                <button key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
+                  className="card pickable engine-card" data-off={blocked || undefined}
                   // The model names differ per engine, so a switch starts from that engine's default.
                   onClick={() => {
                     if (f.engine === e) return;
                     setF({ ...f, engine: e, model: e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
                   }}>
-                  <ProviderLogo engine={e} size={16} />{ENGINES[e].label}
+                  <span className="engine-radio" aria-hidden />
+                  <ProviderLogo engine={e} size={20} />
+                  <span className="min-w-0">
+                    <span className="engine-card-name">{ENGINES[e].label}</span>
+                    <span className="engine-card-sub">{missing ? 'Not installed' : ENGINES[e].provider}</span>
+                  </span>
                 </button>
               );
             })}
@@ -226,11 +238,12 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
             </span></label>
         ) : (
         <label className="block text-ui font-bold">Persona
-          <textarea className="field mt-1" rows={5} placeholder="Who this agent is and how it works" value={f.persona} onChange={set('persona')} /></label>
+          <textarea className="field mt-1" rows={16} placeholder="Who this agent is and how it works" value={f.persona} onChange={set('persona')} /></label>
         )}
       </Section>
 
       <Section title="Style">
+        <div className="grid grid-cols-2 gap-4 items-start">
         <div>
           <label className="block text-ui font-bold">Language
             <select className="field mt-1" value={f.language} onChange={set('language')}>
@@ -241,13 +254,14 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
           {f.language === CUSTOM && <input className="field mt-2" placeholder="e.g. Portuguese (Brazil)" value={f.languageCustom} onChange={set('languageCustom')} aria-label="Custom language" maxLength={60} />}
         </div>
         <div>
-          <div className="text-ui font-bold" id="reply-length">Reply length</div>
-          <div className="seg mt-1" role="group" aria-labelledby="reply-length">
+          <div className="text-ui font-bold" id={`${uid}-length`}>Reply length</div>
+          <div className="seg mt-1" role="group" aria-labelledby={`${uid}-length`}>
             {REPLY_LENGTHS.map((l) => (
               <button key={l} type="button" aria-pressed={f.replyLength === l} onClick={() => setF({ ...f, replyLength: l })}>{l[0].toUpperCase() + l.slice(1)}</button>
             ))}
           </div>
           <span className="hint">{LENGTH_HINT[f.replyLength]}</span>
+        </div>
         </div>
         <div>
           <label className="block text-ui font-bold">Tone
@@ -300,8 +314,8 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
       ) : facts.sandbox ? (
       <Section title="Model">
         <label className="block text-ui font-bold">Model
-          <input className="field mt-1" placeholder={facts.defaultModel} value={f.model} onChange={set('model')} list={`${f.engine}-models`} spellCheck={false} />
-          <datalist id={`${f.engine}-models`}>{cli?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
+          <input className="field mt-1" placeholder={facts.defaultModel} value={f.model} onChange={set('model')} list={`${uid}-${f.engine}-models`} spellCheck={false} />
+          <datalist id={`${uid}-${f.engine}-models`}>{cli?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
           <span className="hint">Any {facts.provider} model {facts.short} supports. Usage is billed to {cli?.authMode === 'api-key' ? `your ${facts.provider} API key` : facts.billing}, so no $ limit applies.</span></label>
       </Section>
       ) : (
@@ -322,6 +336,12 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
           : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in the agent's settings).</>}
       </p>
       {error && <div className="text-ui text-danger" role="alert">{error}</div>}
+    </div>
+  );
+
+  return (
+    <div className="agent-form">
+      {main}
       {!grouped && <div className="form-actions flex gap-2 justify-end items-center">
         <span className="text-ui mr-auto text-ink-muted" role="status">{status}</span>
         {onCancel && <button onClick={onCancel} className="btn">{cancelLabel}</button>}

@@ -1,3 +1,11 @@
+# Dev servers
+
+The API server always starts on port 3001, and the web app always starts on port 4999.
+
+When I say "start the server", start both the API server and the web app.
+
+Never kill the dev servers unless I explicitly tell you to.
+
 # My two laptops
 
 I use this app on two laptops, one at a time: a personal one and a work one. Data moves between them through the

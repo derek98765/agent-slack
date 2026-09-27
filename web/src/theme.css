@@ -211,13 +211,32 @@ button { cursor: pointer; }
 .avatar-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Agent form: titled sections, a segmented reply-length control, short hints under fields. */
 .agent-form > * + * { margin-top:16px; }
-.agent-section + .agent-section { border-top:1px solid var(--line); padding-top:14px; }
-.agent-section > h3 { font-size:var(--text-xs); font-weight:900; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); margin-bottom:10px; }
+.agent-form-main > * + * { margin-top:28px; }
+.agent-form-main { padding-top:12px; }
+/* Identity: name and description on the left, a big profile photo on the right (like Slack's profile editor). */
+.identity-row { display:flex; gap:24px; align-items:flex-start; }
+.identity-fields { flex:1; min-width:0; }
+.identity-fields > * + * { margin-top:12px; }
+.identity-photo { width:128px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.identity-photo > .link-btn { align-self:center; text-align:center; }
+.msg-avatar.photo-face { border-radius:var(--r-lg); border:1px solid var(--line); }
+/* An avatar cut from a full-body portrait (Avatar.tsx): the head and shoulders, from the top middle of the image. */
+.portrait-face { background-color:var(--surface); background-repeat:no-repeat; background-size:250% auto; background-position:50% 0; }
+@media (max-width: 560px) { .identity-row { flex-direction:column-reverse; } }
+/* "Runs on": a 2x2 grid of radio cards. */
+.engine-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+.engine-card { display:flex; align-items:center; gap:10px; padding:10px 12px; text-align:left; }
+.engine-card:disabled { opacity:.5; }
+.engine-card-name { display:block; font-weight:900; font-size:var(--text-sm); color:var(--ink); }
+.engine-card-sub { display:block; font-size:var(--text-xs); color:var(--ink-muted); }
+.engine-radio { flex-shrink:0; width:16px; height:16px; border:2px solid var(--line-strong); border-radius:var(--r-pill); background:var(--surface); }
+.engine-card[aria-checked="true"] .engine-radio { border:5px solid var(--accent); }
+.agent-section + .agent-section { border-top:1px solid var(--line); padding-top:24px; }
+.agent-section > h3 { font-size:var(--text-xs); font-weight:900; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-faint); margin-bottom:14px; }
 .agent-form .hint, .hint { display:block; font-size:var(--text-xs); font-weight:400; color:var(--ink-muted); margin-top:4px; }
 .agent-form code { font-family: ui-monospace, Menlo, monospace; font-size:var(--text-xs); }
 .btn.small { height:28px; padding:0 10px; font-size:var(--text-xs); }
 .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.emoji-field { width:56px; height:28px; padding:0 6px; text-align:center; font-size:17px; }
 .seg { display:inline-flex; border:1px solid var(--line-strong); border-radius:var(--r-sm); overflow:hidden; }
 .seg button { height:30px; padding:0 14px; font-size:var(--text-ui); font-weight:700; background:var(--surface); color:var(--ink); }
 .seg button + button { border-left:1px solid var(--line-strong); }

@@ -10,7 +10,7 @@ import {
 } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
-import { MAX_LANGUAGE, MAX_TONE, slugify, tidyLines } from './agents.ts';
+import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { mindCognitions, readMindDetails } from './minds.ts';
 import type { Db } from './db.ts';
@@ -65,7 +65,7 @@ export interface AppDeps {
 }
 
 type AgentBody = {
-  name?: unknown; avatar?: unknown; description?: unknown; persona?: unknown; model?: unknown;
+  name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
   engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown;
@@ -97,7 +97,11 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     const v = b.avatar.trim();
     if (v.startsWith('file:') && v !== current?.avatar) return { error: 'upload an image with PUT /api/agents/:id/avatar' };
     if (!v.startsWith('file:') && [...v].length > MAX_AVATAR_TEXT) return { error: `avatar must be an emoji or at most ${MAX_AVATAR_TEXT} characters` };
-    patch.avatar = v; // '' = the colored placeholder
+    patch.avatar = v; // '' = the coloured initial; 'portrait' = a crop of the portrait
+  }
+  if (b.portrait !== undefined) {
+    if (b.portrait !== null && !isPortraitName(b.portrait)) return { error: 'portrait must be a file name or null' };
+    patch.portrait = b.portrait;
   }
   if (b.language !== undefined) { const r = optText(b.language, 'language', MAX_LANGUAGE); if ('error' in r) return r; patch.language = r.value; }
   if (b.tone !== undefined) { const r = optText(b.tone, 'tone', MAX_TONE, true); if ('error' in r) return r; patch.tone = r.value; }

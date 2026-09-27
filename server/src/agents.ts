@@ -30,6 +30,8 @@ const strList = (v: unknown, fallback: string[]): string[] => {
   throw new Error('expected a list of strings');
 };
 /** A scalar as text; a list or map in a hand-edited file counts as blank rather than "[object Object]". */
+/** A portrait's file name: letters, digits, dot, dash, underscore; no folders. */
+export const isPortraitName = (v: unknown): v is string => typeof v === 'string' && /^[\w][\w.-]{0,99}$/.test(v);
 const optStr = (v: unknown): string | null =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? (String(v) === '' ? null : String(v)) : null;
 
@@ -61,6 +63,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     name: f.name.trim(),
     slug: slugify(f.name),
     avatar: optStr(f.avatar) ?? '',
+    portrait: isPortraitName(f.portrait) ? f.portrait : null,
     description: optStr(f.description) ?? '',
     persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
     language: clip(optStr(f.language), MAX_LANGUAGE),
@@ -83,6 +86,8 @@ export function parseAgentFile(id: string, text: string): Agent {
 export function serializeAgent(a: Agent): string {
   const front = {
     name: a.name, description: a.description, avatar: a.avatar,
+    // Written only when set, so older files stay as they were.
+    ...(a.portrait ? { portrait: a.portrait } : {}),
     language: a.language, replyLength: a.replyLength, tone: a.tone, engine: a.engine, model: a.model,
     // Sandbox settings are written only for the coding CLIs, so Claude agents' files stay as they were.
     ...(ENGINES[a.engine].sandbox ? { sandbox: a.sandbox, networkAccess: a.networkAccess } : {}),
@@ -133,6 +138,7 @@ export class AgentStore {
     const ts = now();
     const agent: Agent = {
       id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '',
+      portrait: input.portrait ?? null,
       description: input.description ?? '', persona: input.persona ?? '', language: input.language ?? null,
       replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
       sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false, mindId: input.mindId ?? null,

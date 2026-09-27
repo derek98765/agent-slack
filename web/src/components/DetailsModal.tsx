@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ENGINES, keepsNotes } from 'shared';
 import { api } from '../api.ts';
 import { useSaveGroup } from '../saveGroup.tsx';
@@ -13,6 +13,7 @@ import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
+import PortraitPanel from './PortraitPanel.tsx';
 import { permanent } from '../menus.ts';
 
 /** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
@@ -28,6 +29,9 @@ export default function DetailsModal() {
   const { Provider, dirty, saveAll } = useSaveGroup();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The agent's portrait, picked in the left panel and saved with the rest of the About form.
+  const [portrait, setPortrait] = useState<string | null>(agent?.portrait ?? null);
+  useEffect(() => { setPortrait(agent?.portrait ?? null); }, [agent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => { if (dirty && !confirm('Discard your unsaved changes?')) return; closeDetails(); };
 
@@ -60,7 +64,9 @@ export default function DetailsModal() {
   const title = conv.kind === 'group' ? `#${conv.title}` : agent ? agent.name : conv.title;
 
   return (
-    <Modal label={`${title} settings`} onClose={close} className="w-[620px] h-[min(90vh,820px)]">
+    <Modal label={`${title} settings`} onClose={close} className={`w-[620px] h-[min(90vh,820px)]${agent ? ' details-modal-agent' : ''}`}>
+      {agent && <PortraitPanel value={portrait} onChange={setPortrait} />}
+      <div className="flex-1 min-w-0 flex flex-col min-h-0">
         <ModalHead onClose={close} className="px-5 pt-5 pb-3 gap-3" lead={agent && <AgentAvatar agent={agent} size={36} />}
           title={<>{agent ? `Edit ${agent.name}` : `${title} settings`}
             {agent && agent.engine !== 'claude' && <span className="pill framed ml-2 align-middle">{ENGINES[agent.engine].label}</span>}</>}>
@@ -78,7 +84,7 @@ export default function DetailsModal() {
             {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}
             <div hidden={tab !== 'about'}>
               {agent ? (
-                <div className="p-5"><AgentForm key={agent.id} agent={agent} /></div>
+                <div className="p-5"><AgentForm key={agent.id} agent={agent} portrait={portrait} /></div>
               ) : conv.kind === 'direct' ? (
                 <div className="p-5 text-ui text-ink-muted">
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
@@ -115,6 +121,7 @@ export default function DetailsModal() {
           <span className="text-ui mr-auto min-w-0 text-danger" role="alert">{error}</span>
           <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>
+      </div>
     </Modal>
   );
 }

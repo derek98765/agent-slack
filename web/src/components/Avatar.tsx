@@ -1,5 +1,6 @@
 import ProviderLogo from './ProviderLogo.tsx';
-import { AVATAR_TEMPLATES, engineFacts, type Agent, type UserProfile } from 'shared';
+import { AVATAR_TEMPLATES, PORTRAIT_AVATAR, engineFacts, type Agent, type UserProfile } from 'shared';
+import { portraitUrl, startingPortrait } from '../portraits.ts';
 import Icon from './Icon.tsx';
 
 /** Where an `img:<version>` avatar is served; the version changes on every upload so the browser refetches. */
@@ -28,14 +29,14 @@ export function UserAvatar({ profile, size }: { profile: UserProfile; size?: num
 /** Colors for agents without an avatar; white text reads on all of them. */
 export const PLACEHOLDER_COLORS = ['#1264A3', '#2BAC76', '#E01E5A', '#7C3085', '#E8912D', '#0B8A8A', '#4A154B', '#3F6BD8', '#C2410C', '#5B6B7F'];
 
-/** A stable color per agent id, so an agent keeps its color across reloads and renames. */
+/** A stable colour per string. Agents use their name, so the initial and its colour change together. */
 export function placeholderColor(id: string): string {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
   return PLACEHOLDER_COLORS[(h >>> 0) % PLACEHOLDER_COLORS.length];
 }
 
-type AgentFace = Pick<Agent, 'id' | 'name' | 'avatar' | 'updatedAt'> & Partial<Pick<Agent, 'engine'>>;
+type AgentFace = Pick<Agent, 'id' | 'name' | 'avatar' | 'updatedAt'> & Partial<Pick<Agent, 'engine' | 'portrait'>>;
 
 /** Where an agent's uploaded image is served; `updatedAt` changes on upload so the browser refetches. */
 export function agentImageUrl(agent: AgentFace): string | null {
@@ -44,7 +45,7 @@ export function agentImageUrl(agent: AgentFace): string | null {
 
 /** The emoji to put in places that can only show text (like <option>), or '' for image and placeholder avatars. */
 export function avatarText(agent: Pick<Agent, 'avatar'>): string {
-  return agent.avatar.startsWith('file:') ? '' : agent.avatar;
+  return agent.avatar.startsWith('file:') || agent.avatar === PORTRAIT_AVATAR ? '' : agent.avatar;
 }
 
 /** The model provider's mark, as a small badge on the avatar's bottom right (like Slack's external-organization badge). */
@@ -74,10 +75,22 @@ function AgentFaceOnly({ agent, size, className, preview }: { agent: AgentFace |
   if (!agent) return <div className={className} style={style} aria-hidden><Icon name="bot" size={Math.round(size * 0.6)} /></div>;
   const url = preview ?? agentImageUrl(agent);
   if (url) return <img className={`${className} object-cover`} style={style} src={url} alt="" />;
-  if (agent.avatar) return <div className={className} style={style} aria-hidden>{agent.avatar}</div>;
+  // A head-and-shoulders crop of the portrait; with no portrait picked, the initial.
+  const portrait = agent.avatar === PORTRAIT_AVATAR ? portraitUrl(agent.portrait) : null;
+  if (portrait) return <div className={`${className} portrait-face`} style={{ ...style, backgroundImage: `url("${portrait}")` }} aria-hidden />;
+  if (agent.avatar && agent.avatar !== PORTRAIT_AVATAR) return <div className={className} style={style} aria-hidden>{agent.avatar}</div>;
   return (
-    <div className={className} style={{ ...style, background: placeholderColor(agent.id), color: 'var(--white)', fontWeight: 900, fontSize: Math.round(size * 0.5) }} aria-hidden>
-      {(agent.name.trim()[0] ?? '?').toUpperCase()}
+    <div className={className} style={{ ...style, background: placeholderColor(agent.name.trim()), color: 'var(--white)', fontWeight: 900, fontSize: Math.round(size * 0.5) }} aria-hidden>
+      {(agent.name.trim()[0] ?? '').toUpperCase()}
     </div>
   );
+}
+
+/** A template's face on its card: a head crop of the portrait the template starts with (picked from its id, so it's
+ *  the same every time and matches the create form), or its emoji when there are no portraits. */
+export function TemplateFace({ template, small }: { template: { id: string; avatar: string }; small?: boolean }) {
+  const url = portraitUrl(startingPortrait(template.id));
+  const cls = `tpl-face${small ? ' small' : ''}`;
+  if (url) return <span className={`${cls} portrait-face`} style={{ backgroundImage: `url("${url}")` }} aria-hidden />;
+  return <span className={cls}>{template.avatar}</span>;
 }

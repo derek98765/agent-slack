@@ -70,13 +70,19 @@ export const CODEX_SANDBOXES: ReadonlyArray<{ id: CodexSandbox; label: string; h
   { id: 'danger-full-access', label: 'Full access', hint: 'No sandbox: can change anything on this Mac.' },
 ];
 
+/** Agent.avatar value: show a head crop of the agent's portrait. */
+export const PORTRAIT_AVATAR = 'portrait';
+
 export interface Agent {
   id: string;
   name: string;
   slug: string;
-  /** An emoji or short text, `file:avatar.<ext>` for an uploaded image (served at /api/agents/:id/avatar), or '' for
-   *  the placeholder (the initial on a color picked from the id). */
+  /** `portrait` for a head crop of the agent's portrait (PORTRAIT_AVATAR), `file:avatar.<ext>` for an uploaded image
+   *  (served at /api/agents/:id/avatar), '' for the placeholder (the initial on a colour picked from the name), or an
+   *  emoji or short text (older agents). */
   avatar: string;
+  /** A full-body portrait's file name from web/src/assets/portraits, shown in the agent form; missing = none. */
+  portrait?: string | null;
   description: string; // one line on what this agent is for; the orchestrator routes by it
   persona: string; // system prompt append
   language: string | null; // null = reply in the user's language

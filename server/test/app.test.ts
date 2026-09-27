@@ -233,6 +233,9 @@ describe('REST', () => {
   it('rejects a missing or blank name with 400', async () => {
     const { call } = (await setup());
     expect((await call('POST', '/api/agents', { avatar: 'x' })).status).toBe(400);
+    expect((await call('POST', '/api/agents', { name: 'P', portrait: '../secret.png' })).status).toBe(400);
+    const styled = await (await call('POST', '/api/agents', { name: 'Styled', avatar: 'portrait', portrait: 'hero.webp' })).json();
+    expect(styled.agent).toMatchObject({ avatar: 'portrait', portrait: 'hero.webp' });
     expect((await call('POST', '/api/agents', { name: '   ' })).status).toBe(400);
   });
 

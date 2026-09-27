@@ -13,7 +13,7 @@ const dir = () => mkdtempSync(join(tmpdir(), 'agents-'));
 describe('AGENT.md format', () => {
   it('round-trips every field, including a persona with --- lines and null model/budget', async () => {
     const a: Agent = {
-      id: 'abc', name: 'Code Reviewer', slug: 'code-reviewer', avatar: '🔍', description: '', persona: 'Be strict.\n\n---\n\nAlso be kind: "quotes" and #hashes.',
+      id: 'abc', name: 'Code Reviewer', slug: 'code-reviewer', avatar: '🔍', portrait: null, description: '', persona: 'Be strict.\n\n---\n\nAlso be kind: "quotes" and #hashes.',
       language: 'Cantonese', replyLength: 'long', tone: 'mentor', engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
       disallowedTools: ['WebSearch'], askPatterns: ['Bash(rm *)'], alwaysAllow: ['Bash(git push:*)'], maxBudgetUsd: null,
       createdAt: '2026-09-25T00:00:00.000Z', updatedAt: '2026-09-25T01:00:00.000Z',
@@ -22,6 +22,11 @@ describe('AGENT.md format', () => {
     expect(text.startsWith('---\nname: Code Reviewer\n')).toBe(true);
     expect(parseAgentFile('abc', text)).toEqual(a);
     expect(parseAgentFile('abc', serializeAgent({ ...a, persona: '', maxBudgetUsd: 2.5, model: 'opus' }))).toMatchObject({ persona: '', maxBudgetUsd: 2.5, model: 'opus' });
+    // The portrait is written only when set, and a bad value reads as unset.
+    expect(text).not.toContain('portrait');
+    const styled = { ...a, avatar: 'portrait', portrait: 'robot-02.png' };
+    expect(parseAgentFile('abc', serializeAgent(styled))).toEqual(styled);
+    expect(parseAgentFile('abc', '---\nname: A\nportrait: ../x.png\n---\n')).toMatchObject({ portrait: null });
     const described = serializeAgent({ ...a, description: 'QA: tests features, finds bugs' });
     expect(described).toContain('description: "QA: tests features, finds bugs"');
     expect(parseAgentFile('abc', described).description).toBe('QA: tests features, finds bugs');
