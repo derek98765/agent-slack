@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { PiKanban, PiKanbanFill, PiRows, PiRowsFill } from 'react-icons/pi';
+import Icon from './Icon.tsx';
 import { useStore } from '../store.ts';
 import { useTasks } from '../tasks.ts';
 import TaskBoard from './TaskBoard.tsx';
@@ -42,10 +42,9 @@ export default function TaskPage() {
           </p>
         </header>
         <div className="task-tabs" role="tablist" aria-label="View">
-          {([['board', 'Board', PiKanban, PiKanbanFill], ['list', 'List', PiRows, PiRowsFill]] as const).map(([id, label, Icon, IconOn]) => {
+          {([['board', 'Board', 'kanban'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
             const on = view === id;
-            const I = on ? IconOn : Icon;
-            return <button key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><I size={16} aria-hidden />{label}</button>;
+            return <button key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={16} filled={on} stroke={1.6} />{label}</button>;
           })}
           <button className="btn primary ml-auto" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</button>
         </div>

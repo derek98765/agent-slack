@@ -5,8 +5,8 @@ import { openActivityItem, showActivityItem } from '../notify.ts';
 import { useStore } from '../store.ts';
 import { formatWhen } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
+import Icon from './Icon.tsx';
 import MessagePane from './MessagePane.tsx';
-import { PiClipboardText } from 'react-icons/pi';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { activityMenu } from '../menus.ts';
 
@@ -119,7 +119,7 @@ function ActivityRow({ item, conversations, selected }: { item: ActivityItem; co
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } }}
       onContextMenu={(e) => openMenuAt(e, activityMenu(item))}>
       {isTask(item)
-        ? <span className="msg-avatar grid place-items-center" style={{ width: 36, height: 36 }} aria-hidden><PiClipboardText size={18} /></span>
+        ? <span className="msg-avatar grid place-items-center" style={{ width: 36, height: 36 }} aria-hidden><Icon name="clipboard" size={18} stroke={1.6} /></span>
         : <AgentAvatar agent={agent} size={36} />}
       <span className="min-w-0">
         <span className="flex items-baseline gap-2">
@@ -145,7 +145,7 @@ function SelectedPane({ item }: { item: ActivityItem | null }) {
       {!item ? <p>Pick an item on the left to see it here.</p>
         : isTask(item) ? (
           <div className="max-w-sm">
-            <PiClipboardText size={40} className="mx-auto mb-3" />
+            <Icon name="clipboard" size={40} stroke={1.4} className="mx-auto mb-3" />
             <p className="font-bold text-lead text-ink">{item.text}</p>
             <p className="mt-1 mb-4">{placeLine(item, null)}</p>
             <button className="btn primary" onClick={() => void openActivityItem(item)}>Open the task</button>

@@ -2,22 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, useStore, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
-import ChatBubblesIcon from './ChatBubblesIcon.tsx';
-import TaskListIcon from './TaskListIcon.tsx';
-import type { IconType } from 'react-icons';
-import { IoNotifications, IoNotificationsOutline } from 'react-icons/io5';
-import { PiUsersThree, PiUsersThreeFill } from 'react-icons/pi';
+import Icon from './Icon.tsx';
 
-const ChatOutline: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled={false} />;
-const ChatFilled: IconType = ({ size }) => <ChatBubblesIcon size={Number(size)} filled />;
-const TaskOutline: IconType = ({ size }) => <TaskListIcon size={Number(size)} />;
-const TaskFilled: IconType = ({ size }) => <TaskListIcon size={Number(size)} filled />;
-
-const ITEMS: { view: View; icon: IconType; iconActive: IconType; label: string }[] = [
-  { view: 'chat', icon: ChatOutline, iconActive: ChatFilled, label: 'Chat' },
-  { view: 'agents', icon: PiUsersThree, iconActive: PiUsersThreeFill, label: 'Agents' },
-  { view: 'task', icon: TaskOutline, iconActive: TaskFilled, label: 'Task' },
-  { view: 'activity', icon: IoNotificationsOutline, iconActive: IoNotifications, label: 'Activity' },
+const ITEMS: { view: View; icon: string; label: string }[] = [
+  { view: 'chat', icon: 'chats', label: 'Chat' },
+  { view: 'agents', icon: 'users', label: 'Agents' },
+  { view: 'task', icon: 'task-list', label: 'Task' },
+  { view: 'activity', icon: 'bell', label: 'Activity' },
 ];
 
 /** The rail beside the workspace bar, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread
@@ -44,7 +35,7 @@ export default function Rail() {
         return (
           <button key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => setView(it.view)}
             aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
-            <span className="rail-icon">{view === it.view ? <it.iconActive size={26} aria-hidden /> : <it.icon size={26} aria-hidden />}{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
+            <span className="rail-icon"><Icon name={it.icon} size={26} filled={view === it.view} stroke={1.6} />{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
             <span className="text-2xs font-bold">{it.label}</span>
           </button>
         );

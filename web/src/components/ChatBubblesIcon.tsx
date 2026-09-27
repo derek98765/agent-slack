@@ -1,5 +1,4 @@
 import { useId } from 'react';
-import { IoChatbubblesOutline } from 'react-icons/io5';
 
 // Ionicons' filled "chatbubbles", with the two tail tips made pointier (a small rounding instead of a wide one).
 const VIEW = '-28 -28 568 568';
@@ -9,12 +8,22 @@ const BACK = 'M299.87 425.39a15.74 15.74 0 0 0-10.29-8.1c-5.78-1.53-12.52-1.27-1
 // The small bubble in front is the big one mirrored and scaled down into the bottom-left corner.
 const SMALL = 'translate(190 330) scale(-0.76 0.76) translate(-290 -216)';
 
-/** Two speech bubbles, like Slack's DMs icon. Filled is the selected state: the small bottom-left bubble sits in
+/** Two speech bubbles, like Slack's DMs icon (drawn from Ionicons' shape). Filled is the selected state: the small bottom-left bubble sits in
  *  front and cuts a clear gap out of the big one behind it. */
 export default function ChatBubblesIcon({ size, filled }: { size: number; filled: boolean }) {
   const mask = useId();
   // Drawn at 90% of `size`, so it sits at the same visual weight as the other rail icons.
-  if (!filled) return <IoChatbubblesOutline size={size} viewBox={VIEW} aria-hidden />;
+  if (!filled) return (
+    // The outline: both bubbles as lines, the big one in front hiding the small one's line behind it.
+    <svg width={size} height={size} viewBox={VIEW} fill="none" stroke="currentColor" strokeWidth="32" strokeLinejoin="round" aria-hidden focusable="false">
+      <mask id={mask}>
+        <rect x="-28" y="-28" width="568" height="568" fill="white" />
+        <path d={FRONT} fill="black" stroke="black" strokeWidth="80" />
+      </mask>
+      <path d={FRONT} />
+      <g mask={`url(#${mask})`}><path d={FRONT} transform={SMALL} strokeWidth={32 / 0.76} /></g>
+    </svg>
+  );
   return (
     <svg width={size} height={size} viewBox={VIEW} fill="currentColor" aria-hidden focusable="false">
       <mask id={mask}>
