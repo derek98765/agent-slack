@@ -31,19 +31,54 @@ any UI. If something you need isn't covered here, add it here in the same change
 
 The purple frame (rail, sidebar, top bar) keeps its own `--sb-*`, `--top-*` and `--rail-*` tokens.
 
+### Greys
+
+One grey scale. The greys carry a hint of the purple frame (red and blue one step above green), like `--ink`
+#1D1C1D and `--ink-muted` #616061 already do. Use the role tokens below in components; the scale is what they point
+at, and what you reach for only when no role fits.
+
+| Step | Value | Replaces today |
+| --- | --- | --- |
+| `--gray-0` | #FFFFFF | white |
+| `--gray-25` | #FBFAFB | #FCFBFD, #FAFAFB, #FAFAFA, #F9F9F9 |
+| `--gray-50` | #F8F7F8 | #F8F8F8 |
+| `--gray-100` | #F4F2F4 | #F6F6F6, #F4F4F4 |
+| `--gray-150` | #F1EFF1 | #F2F2F2, #F2EFF2, #F1F1F1, #F1F0F1, #F0F0F0, #F0EFF0 |
+| `--gray-200` | #EDEBED | #EFEFEF, #EEEDEE, #EDEDED |
+| `--gray-250` | #E6E4E6 | #E8E8E8, #E6E6E6, #E4E4E4, #E0E0E0 |
+| `--gray-300` | #DDDCDD | #DDDDDD |
+| `--gray-400` | #CFCDCF | #CFCFCF, #CFCDD0, #C8C8C8 |
+| `--gray-500` | #BBBABB | |
+| `--gray-600` | #9E9D9E | #A0A0A0, #9E9E9E |
+| `--gray-700` | #868586 | #8D8D8D, #868686 |
+| `--gray-800` | #616061 | #5F5E5B, #555555 |
+| `--gray-900` | #1D1C1D | |
+
+Role tokens:
+
+| Token | Step | Use |
+| --- | --- | --- |
+| `--ink` | 900 | Main text |
+| `--ink-muted` | 800 | Secondary text, labels, icons |
+| `--ink-faint` | 700 | Placeholders, disabled text |
+| `--line-strong` | 500 | Borders of inputs and buttons, hover border of plain cards |
+| `--line-dashed` | 400 | Dashed "add" and empty boxes, unticked checkboxes |
+| `--line` | 300 | Borders of cards, panels, dividers |
+| `--line-soft` | 200 | Row separators inside a list |
+| `--surface` | 0 | Page, card, modal background |
+| `--surface-faint` | 25 | Done or answered cards, side tabs of a modal |
+| `--surface-muted` | 50 | Hovered row, code, table heads |
+| `--surface-hover` | 150 | Hovered icon button, pressed toggle, tags, avatar placeholder (today `--bubble-bg`) |
+| `--surface-pressed` | 250 | Pressed button, loading shimmer |
+
+The purple frame keeps its own greys (`--sb-text` #CFC3CF and the white-on-purple alphas). The Activity list's lilac
+background is its own small set: `--lilac-50` #FCFBFD, `--lilac-100` #EEEBF7, `--lilac-200` #E6E3F0, `--lilac-300`
+#CFC6D2, plus the Assistant card's gradient.
+
 ### Colours
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--ink` | #1D1C1D | Main text |
-| `--ink-muted` | #616061 | Secondary text, labels, icons |
-| `--ink-faint` | #A0A0A0 | Placeholders, disabled text |
-| `--line` | #DDDDDD | Borders of cards, panels, dividers |
-| `--line-strong` | #BBBABB | Borders of inputs and buttons, hover border of plain cards |
-| `--line-soft` | #EDEDED | Row separators inside a list (replaces #EDEDED, #EEEDEE, #EDEBED, #EFEFEF, #F0EFF0) |
-| `--surface` | #FFFFFF | Page, card, modal background |
-| `--surface-muted` | #F8F8F8 | Hovered row, side panels, code (replaces #F8F7F8, #FAFAFA, #FAFAFB, #F9F9F9) |
-| `--surface-sunk` | #F1EFF1 | Avatar placeholder, tags, the `+` button (today `--bubble-bg`) |
 | `--accent` | #1264A3 | Links, picked state, focus ring, tabs |
 | `--accent-hover` | #0B4C8C | Hovered accent |
 | `--accent-soft` | #EEF3FF | Picked card background, selected row, mention (replaces #F2F7FC, #E8F1F8, #E8F0F8, #E8F5FA) |
@@ -95,7 +130,9 @@ Lato. Body text is 16px (`text-base`).
 
 Off-scale sizes move to the nearest step (23 and 27 → 25; 19, 21, 22 → 18; 16 in small UI → 15).
 
-Weights: **400** for text, **700** for labels, buttons and emphasis, **900** for names and titles. No 500, 600 or 800.
+Weights: **400** for text, **700** for labels, buttons and emphasis, **900** for names and titles. These are the only
+weights `index.html` loads from Google Fonts (plus 400 and 700 italic for italic text in messages); any other weight
+is drawn with the nearest one, so don't write 500, 600 or 800.
 
 ## Shared pieces
 
@@ -123,7 +160,7 @@ Weights: **400** for text, **700** for labels, buttons and emphasis, **900** for
 
 | State | Looks like |
 | --- | --- |
-| Hover | Row: `--surface-muted` background. Card: `--accent` border + `--shadow-card`. Icon button: `--surface-muted` + `--ink` |
+| Hover | Row: `--surface-muted` background. Card: `--accent` border + `--shadow-card`. Icon button: `--surface-hover` + `--ink` |
 | Focus | 2px `--accent` outline, 1px offset (inputs: `--accent` border + `--ring`) |
 | Picked | `--accent` border + `--ring` + `--accent-soft` background |
 | Disabled | 50% opacity, default cursor; no hover change |
