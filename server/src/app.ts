@@ -6,6 +6,7 @@ import {
   AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
+  ENGINES, CLI_ENGINES, engineFacts, templateEngine,
 } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
@@ -21,7 +22,7 @@ import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import { answerMessageText, QuestionBroker, QuestionError } from './questions.ts';
 import type { TurnCoordinator } from './turns.ts';
-import { ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
+import { IMPORT_SOURCES, ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
 import { ASSISTANT_ID, PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
@@ -47,6 +48,9 @@ export interface AppDeps {
   importDir: string;
   /** Where Codex custom agent files are read from for import. Default: ~/.codex/agents. */
   codexImportDir?: string;
+  /** Where Gemini CLI and Grok CLI agent files are read from. Default: ~/.gemini/agents, ~/.grok/agents. */
+  geminiImportDir?: string;
+  grokImportDir?: string;
   profile: ProfileStore;
   /** Which engines this machine has (tests pass a fixed answer). Default: probe the codex CLI. */
   engines?: () => EnginesInfo;
@@ -218,7 +222,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -275,6 +279,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!mindId) return 'Pick which Mind this agent is';
     return m.minds.some((x) => x.mindId === mindId) ? null : 'That Mind is not on your HelloMinds account';
   };
+  /** Why a coding CLI engine can't be picked on this Mac, or null (Claude, Minds and installed CLIs). */
+  const engineMissing = (engine: AgentEngine | undefined): string | null => {
+    if (!engine || !CLI_ENGINES.includes(engine)) return null;
+    const e = engines()[engine as 'codex'];
+    return e?.available ? null : `${ENGINES[engine].label} is not available on this Mac`;
+  };
   app.get('/api/agents', async (c) => c.json(db.listAgents()));
   /** When each agent last replied, in any conversation: `{ [agentId]: ISO time }`. Agents that never replied are left out. */
   app.get('/api/agents-last-used', async (c) => {
@@ -289,7 +299,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/agents', async (c) => {
     const parsed = parseAgentBody((await c.req.json().catch(() => ({}))) as AgentBody);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    if (parsed.patch.engine === 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
+    const unavailable = engineMissing(parsed.patch.engine as AgentEngine | undefined);
+    if (unavailable) return c.json({ error: unavailable }, 400);
     if (parsed.patch.engine === 'minds') {
       const bad = mindProblem(parsed.patch.mindId as string | null | undefined);
       if (bad) return c.json({ error: bad }, 400);
@@ -312,15 +323,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const taken = typeof parsed.patch.name === 'string' ? nameTaken(parsed.patch.name, cur.id) : null;
     if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
     const nextEngine = (parsed.patch.engine as AgentEngine | undefined) ?? cur.engine;
-    // The app tools are Claude tools: the Assistant stays on Claude.
-    if (cur.id === ASSISTANT_ID && nextEngine !== 'claude') return c.json({ error: 'The Assistant runs on Claude: its app tools need it.' }, 400);
-    if (nextEngine !== 'claude' && cur.engine === 'claude') {
+    // The app tools are Claude tools: the Assistant stays on an engine that can be the Assistant.
+    if (cur.id === ASSISTANT_ID && !ENGINES[nextEngine].assistant) return c.json({ error: 'The Assistant runs on Claude: its app tools need it.' }, 400);
+    if (!ENGINES[nextEngine].orchestrate && ENGINES[cur.engine].orchestrate) {
       // Orchestrators route by Claude's text format and are "the main layer": they stay on Claude.
       if (cur.id === PM_ID || (await db.listConversations()).some((cv) => cv.orchestratorId === cur.id)) {
         return c.json({ error: `${cur.name} orchestrates a channel, and orchestrators run on Claude. Pick another orchestrator first.` }, 400);
       }
     }
-    if (nextEngine === 'codex' && cur.engine !== 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
+    const unavailable = nextEngine !== cur.engine ? engineMissing(nextEngine) : null;
+    if (unavailable) return c.json({ error: unavailable }, 400);
     const nextMind = parsed.patch.mindId !== undefined ? (parsed.patch.mindId as string | null) : cur.mindId;
     if (nextEngine === 'minds' && (cur.engine !== 'minds' || nextMind !== cur.mindId)) {
       const bad = mindProblem(nextMind);
@@ -372,9 +384,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.body(null, 204);
   });
 
-  /** `?source=codex` reads Codex custom agents (~/.codex/agents/*.toml); the default is Claude Code subagents. */
-  const importSource = (v: unknown): ImportSource => (v === 'codex' ? 'codex' : 'claude');
-  const importFolder = (source: ImportSource) => (source === 'codex' ? codexImportDir : importDir);
+  /** `?source=codex|gemini|grok` reads that CLI's agent files; the default is Claude Code subagents. */
+  const importSource = (v: unknown): ImportSource => (IMPORT_SOURCES.includes(v as ImportSource) ? v as ImportSource : 'claude');
+  const importFolder = (source: ImportSource) => ({ claude: importDir, codex: codexImportDir, gemini: geminiImportDir, grok: grokImportDir })[source];
   app.get('/api/import/agents', async (c) => {
     const source = importSource(c.req.query('source'));
     return c.json(listCandidates(importFolder(source), db.listAgents(), source));
@@ -385,7 +397,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const source = importSource(body.source);
     const files = Array.isArray(body.files) ? body.files.filter((f): f is string => typeof f === 'string') : [];
     if (!files.length) return c.json({ error: 'pick at least one agent file' }, 400);
-    if (source === 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
+    const unavailable = engineMissing(source);
+    if (unavailable) return c.json({ error: unavailable }, 400);
     try {
       const result = (await importAgents(db, importFolder(source), files, source));
       bus.emit({ type: 'agents.changed' });
@@ -450,18 +463,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
     if ('error' in branch) return c.json({ error: branch.error }, 400);
 
-    const codex = engines().codex.available;
+    const info = engines();
     const created: Agent[] = [];
     const reused: Agent[] = [];
     for (const templateId of pack.templateIds) {
       const t = BUILT_IN_TEMPLATES.find((x) => x.id === templateId)!;
       const have = db.listAgents().find((a) => sameAgentName(a.name, t.name));
       if (have) { reused.push(have); continue; }
-      // Without Codex on this Mac a Codex template runs on Claude, with Claude's default model.
-      const onClaude = t.engine === 'codex' && !codex;
+      // A template whose engine this Mac lacks runs on Claude, with Claude's default model.
+      const { engine, model } = templateEngine(t, info);
       const agent = db.createAgent({
         name: t.name, avatar: t.avatar, description: t.description, persona: t.persona, language: t.language, replyLength: t.replyLength,
-        tone: t.tone, engine: onClaude ? 'claude' : t.engine, model: onClaude ? null : t.model, sandbox: t.sandbox, networkAccess: t.networkAccess,
+        tone: t.tone, engine, model, sandbox: t.sandbox, networkAccess: t.networkAccess,
         askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
       });
       const dm = (await db.createConversation({ kind: 'direct', title: agent.name }));
@@ -472,7 +485,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const members = [...(pm ? [pm] : []), ...pack.templateIds.map((id) => [...created, ...reused].find((a) => sameAgentName(a.name, BUILT_IN_TEMPLATES.find((x) => x.id === id)!.name))!)];
     const conv = (await db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value, mode: body.mode }));
     for (const a of members) (await db.addMember(conv.id, a.id));
-    if (pm && pm.engine === 'claude') (await db.updateConversation(conv.id, { orchestratorId: pm.id }));
+    if (pm && ENGINES[pm.engine].orchestrate) (await db.updateConversation(conv.id, { orchestratorId: pm.id }));
     if (created.length) bus.emit({ type: 'agents.changed' });
     const conversation = (await db.getConversation(conv.id))!;
     bus.emit({ type: 'conversation.created', conversation });
@@ -566,7 +579,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (ids.includes(ASSISTANT_ID)) return c.json({ error: 'the Assistant is not a channel member; it can post in a channel for you instead' }, 400);
     const orchestratorId = body.orchestratorId == null ? null : body.orchestratorId;
     if (orchestratorId !== null && (typeof orchestratorId !== 'string' || !ids.includes(orchestratorId))) return c.json({ error: 'orchestratorId must be one of the members' }, 400);
-    if (orchestratorId && db.getAgent(orchestratorId)?.engine !== 'claude') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
+    if (orchestratorId && !engineFacts(db.getAgent(orchestratorId)?.engine).orchestrate) return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
     const conv = (await db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value, mode: body.mode }));
     for (const id of ids) (await db.addMember(conv.id, id));
     if (orchestratorId) (await db.updateConversation(conv.id, { orchestratorId }));
@@ -606,7 +619,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (next === undefined) return c.json({ error: `${agent.name} is the orchestrator: pick a new one or turn orchestration off` }, 400);
       const heir = typeof next === 'string' ? conv.members.find((m) => m.id === next && m.id !== agent.id) : null;
       if (next !== null && !heir) return c.json({ error: 'orchestratorId must be another member or null' }, 400);
-      if (heir && heir.engine !== 'claude') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
+      if (heir && !ENGINES[heir.engine].orchestrate) return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
       patch.orchestratorId = heir?.id ?? null;
       note += heir ? ` ${heir.name} is the orchestrator now.` : ' Orchestration is off: mention an agent with @ to get a reply.';
     }
@@ -658,7 +671,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.orchestratorId !== undefined) {
       const o = body.orchestratorId;
       if (o !== null && (typeof o !== 'string' || !conv.members.some((m) => m.id === o))) return c.json({ error: 'orchestratorId must be a member or null' }, 400);
-      if (o && conv.members.find((m) => m.id === o)?.engine !== 'claude') return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
+      if (o && !engineFacts(conv.members.find((m) => m.id === o)?.engine).orchestrate) return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
       if (o !== null && conv.kind !== 'group') return c.json({ error: 'only channels have an orchestrator' }, 400);
       patch.orchestratorId = o;
     }

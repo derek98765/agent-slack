@@ -14,7 +14,7 @@ Channel "design-review"  (the app's database: the shared messages)
 ```
 
 - **One session per agent, per channel, per workspace.** The same agent in two channels has two sessions, and it doesn't remember one channel in the other (only what it wrote to memory).
-- **The engine decides the kind of session.** A Claude agent has a Claude session (Claude Agent SDK). A Codex agent has a Codex thread (`@openai/codex-sdk`, which runs your `codex` program). A Minds agent has a conversation on HelloMinds.
+- **The engine decides the kind of session.** A Claude agent has a Claude session (Claude Agent SDK). A Codex agent has a Codex thread (`@openai/codex-sdk`, which runs your `codex` program). A Grok or Gemini agent has that CLI's own session (the app runs `grok -p` / `gemini -p` headless and resumes with `--resume <id>`). A Minds agent has a conversation on HelloMinds.
 - **A DM works the same way,** with one session per workspace, since a Claude session can't be resumed from another folder.
 - **Creating a channel starts nothing.** A session starts the first time an agent takes a turn there. That first turn gets the persona, the memory indexes and the chat so far. It costs more than later turns (about $0.15–0.30 for Claude), because later turns resume the session and read mostly from the prompt cache.
 
@@ -108,6 +108,8 @@ There is no archive.
 | Which session each agent uses (per channel and workspace) | the database, table `agent_sessions` |
 | Claude session transcripts | `~/.claude/projects/<folder>/<session-id>.jsonl` |
 | Codex threads | `~/.codex/sessions/` (stored in the app as `codex:<id>`) |
+| Grok sessions | `~/.grok/sessions/` (stored as `grok:<id>`) |
+| Gemini sessions | `~/.gemini/tmp/<project>/chats/` (stored as `gemini:<id>`) |
 | Each channel's working folder | `data/worktrees/<workspace-id>/<branch>/` in a git workspace |
 
 ## Code
@@ -115,5 +117,5 @@ There is no archive.
 - `server/src/orchestrator.ts`: who gets a message, waves, caps, catch-ups
 - `server/src/router.ts`: the hidden router
 - `server/src/turns.ts`: runs one turn, resumes or restarts the session
-- `server/src/runner.ts`, `server/src/codexRunner.ts`, `server/src/mindsRunner.ts`: one turn per engine
+- `server/src/runner.ts`, `server/src/codexRunner.ts`, `server/src/grokRunner.ts`, `server/src/geminiRunner.ts`, `server/src/mindsRunner.ts`: one turn per engine (which engine does what: `shared/src/engines.ts`)
 - `server/src/summaries.ts`: rolling summaries

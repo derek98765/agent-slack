@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path';
-import { ASSISTANT_ID, TONE_PRESETS, type Agent, type ReplyLength } from 'shared';
+import { ASSISTANT_ID, ENGINES, TONE_PRESETS, runsReadOnly, type Agent, type ReplyLength } from 'shared';
 import type { MemoryStatus } from 'shared';
 import { INDEX_MAX_CHARS, INDEX_MAX_LINES } from './memoryIndex.ts';
 
@@ -57,10 +57,11 @@ export interface TeamMemoryRef { workspaceName: string; dir: string; indexPath: 
 
 export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: string, team?: TeamMemoryRef | null): string {
   const agentFile = join(dirname(memoryPath), 'AGENT.md');
-  const codex = agent.engine === 'codex';
-  // Codex runs sandboxed with no approval step: a read-only sandbox can't write notes, and no edit is ever "approved".
+  const facts = ENGINES[agent.engine];
+  const readOnly = runsReadOnly(agent);
+  // The coding CLIs run sandboxed with no approval step: a read-only sandbox can't write notes, and no edit is ever "approved".
   const topics = join(dirname(memoryPath), 'memory');
-  const memoryLines = codex && agent.sandbox === 'read-only'
+  const memoryLines = readOnly
     ? [`Your permanent notes are an index, ${memoryPath} (shown at the start of a session), and topic files in ${topics}/.`,
       `Read a topic file when you need it. You run read-only, so you cannot update them.`]
     : [`Your permanent notes are an index, ${memoryPath} (shown at the start of a session), and topic files in ${topics}/.`,
@@ -68,7 +69,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
       `When you learn something worth keeping across conversations (a lesson, a preference), put it in the topic file it`,
       `belongs to, or a new one (one topic per file, short notes, no logs), and keep one line per topic in the index:`,
       `"- [Title](memory/file.md) — what it holds". The index is a table of contents: at most ${INDEX_MAX_LINES} lines, no notes in it.`];
-  const definitionLines = codex
+  const definitionLines = !facts.approvals
     ? [`Your persona and settings are the file ${agentFile}. Do not edit it: if the user wants you to behave differently`,
       `permanently, tell them to change it in the app's agent settings.`]
     : [`Your persona and settings are the file ${agentFile} (YAML frontmatter, then the persona text).`,
@@ -91,10 +92,10 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     `# Memory`,
     ...memoryLines,
     ``,
-    ...(team ? teamLines(team, codex && agent.sandbox === 'read-only') : []),
+    ...(team ? teamLines(team, readOnly) : []),
     ...(agent.id === ASSISTANT_ID ? ASSISTANT_GUIDE : []),
-    ...(codex ? [] : SHOW_YOUR_WORK),
-    ...askingLines(codex ? 'block' : 'tool'),
+    ...(facts.browserTools ? SHOW_YOUR_WORK : []),
+    ...askingLines(facts.askTool ? 'tool' : 'block'),
     `# Your definition`,
     ...definitionLines,
     ``,
@@ -122,7 +123,7 @@ export function buildMindsIntro(agent: Agent, userName: string): string {
 }
 
 /** When and how to ask the user a question with options (stage 32). Claude agents pause on the AskUserQuestion tool;
- *  Codex and Minds can't pause mid-turn, so they end the reply with QUESTION blocks the app shows as the same card. */
+ *  the coding CLIs and Minds can't pause mid-turn, so they end the reply with QUESTION blocks the app shows as the same card. */
 export function askingLines(how: 'tool' | 'block'): string[] {
   return [
     `# Asking the user`,
@@ -145,7 +146,7 @@ export function askingLines(how: 'tool' | 'block'): string[] {
   ];
 }
 
-/** Claude agents have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it. */
+/** Engines with browserTools (Claude) have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it. */
 const SHOW_YOUR_WORK = [
   `# Checking UI in the browser`,
   `You have a headless browser: mcp__browser__open (a URL or a local HTML file), mcp__browser__screenshot, click and type.`,

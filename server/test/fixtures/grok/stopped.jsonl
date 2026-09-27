@@ -1,0 +1,46 @@
+{"type": "available_commands", "tools": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep"], "commands": ["compact", "always-approve", "context"]}
+{"type": "available_commands", "tools": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep"], "commands": ["compact", "always-approve", "context"]}
+{"type": "thought", "data": "The"}
+{"type": "thought", "data": " user"}
+{"type": "thought", "data": " wants"}
+{"type": "thought", "data": " me"}
+{"type": "thought", "data": " to"}
+{"type": "thought", "data": " run"}
+{"type": "thought", "data": " a"}
+{"type": "thought", "data": " shell"}
+{"type": "thought", "data": " command"}
+{"type": "thought", "data": ":"}
+{"type": "thought", "data": " `"}
+{"type": "thought", "data": "sleep"}
+{"type": "thought", "data": " "}
+{"type": "thought", "data": "30"}
+{"type": "thought", "data": ";"}
+{"type": "thought", "data": " echo"}
+{"type": "thought", "data": " done"}
+{"type": "thought", "data": "`"}
+{"type": "thought", "data": " and"}
+{"type": "thought", "data": " then"}
+{"type": "thought", "data": " say"}
+{"type": "thought", "data": " \""}
+{"type": "thought", "data": "finished"}
+{"type": "thought", "data": "\"."}
+{"type": "thought", "data": "\n"}
+{"type": "text", "data": "I'll"}
+{"type": "text", "data": " run"}
+{"type": "text", "data": " that"}
+{"type": "text", "data": " command"}
+{"type": "text", "data": " and"}
+{"type": "text", "data": " wait"}
+{"type": "text", "data": " for"}
+{"type": "text", "data": " it"}
+{"type": "text", "data": " to"}
+{"type": "text", "data": " finish"}
+{"type": "text", "data": " before"}
+{"type": "text", "data": " saying"}
+{"type": "text", "data": " so"}
+{"type": "text", "data": "."}
+{"type": "available_commands", "tools": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep"], "commands": ["compact", "always-approve", "context"]}
+{"type": "usage", "usage": {"input_tokens": 27831, "output_tokens": 340, "cache_read_input_tokens": 1280, "cache_creation_input_tokens": 0, "reasoning_tokens": 289}}
+{"type": "tool_call", "toolCallId": "call-f6be1007-0202-4bf1-a824-8fa63d96449f-0", "title": "read_file", "kind": "read", "status": "pending", "toolName": "read_file", "rawInput": {"target_file": "/Users/derekfung/.grok/bundled/skills/long-running-background-tasks/SKILL.md"}, "content": [], "locations": []}
+{"type": "tool_call_update", "toolCallId": "call-f6be1007-0202-4bf1-a824-8fa63d96449f-0", "status": null, "content": [{"type": "content", "content": {"type": "text", "text": "(skill file, cut for the fixture)"}}], "rawOutput": null, "locations": [{"path": "/Users/derekfung/.grok/bundled/skills/long-running-background-tasks/SKILL.md"}]}
+{"type": "tool_call_update", "toolCallId": "call-f6be1007-0202-4bf1-a824-8fa63d96449f-0", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "(skill file, cut for the fixture)"}}], "rawOutput": null, "locations": []}

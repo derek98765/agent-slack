@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ASSISTANT_ID, type Agent, type ConversationWithMembers } from 'shared';
+import { ASSISTANT_ID, ENGINES, type Agent, type ConversationWithMembers } from 'shared';
 import { api } from '../api.ts';
 import { useStore, workingAgentIds } from '../store.ts';
 import { AgentAvatar, avatarText } from './Avatar.tsx';
@@ -19,7 +19,7 @@ export default function MembersEditor({ conv, onOpenAgent }: { conv: Conversatio
   useEffect(() => { api.agents().then(setAll).catch(() => setAll([])); }, [conv.members.length]);
   // The Assistant isn't a channel member: it posts for you instead.
   const outside = all.filter((a) => a.id !== ASSISTANT_ID && !conv.members.some((m) => m.id === a.id));
-  const heirs = conv.members.filter((m) => m.id !== removing && m.engine === 'claude');
+  const heirs = conv.members.filter((m) => m.id !== removing && ENGINES[m.engine].orchestrate);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);

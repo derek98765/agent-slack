@@ -26,7 +26,7 @@ export interface TaskBody {
   branch?: string | null; conversationId?: string | null; index?: number;
 }
 /** Agent files to import: Claude Code subagents or Codex custom agents. */
-export type ImportSource = 'claude' | 'codex';
+export type ImportSource = 'claude' | 'codex' | 'gemini' | 'grok';
 
 export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
 

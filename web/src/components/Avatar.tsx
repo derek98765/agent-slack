@@ -1,5 +1,5 @@
 import ProviderLogo from './ProviderLogo.tsx';
-import { AVATAR_TEMPLATES, type Agent, type UserProfile } from 'shared';
+import { AVATAR_TEMPLATES, engineFacts, type Agent, type UserProfile } from 'shared';
 import Icon from './Icon.tsx';
 
 /** Where an `img:<version>` avatar is served; the version changes on every upload so the browser refetches. */
@@ -50,7 +50,8 @@ export function avatarText(agent: Pick<Agent, 'avatar'>): string {
 /** The model provider's mark, as a small badge on the avatar's bottom right (like Slack's external-organization badge). */
 function ProviderBadge({ engine, size }: { engine: string; size: number }) {
   const box = Math.max(12, Math.round(size * 0.4));
-  const title = engine === 'codex' ? 'OpenAI Codex' : engine === 'minds' ? 'HelloMinds Mind' : 'Claude Code (Anthropic)';
+  const f = engineFacts(engine);
+  const title = f.id === 'minds' ? 'HelloMinds Mind' : `${f.label} (${f.provider})`;
   return (
     <span className="provider-badge" title={title} style={{ width: box, height: box }} aria-hidden>
       <ProviderLogo engine={engine} size={box} />

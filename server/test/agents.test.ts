@@ -138,7 +138,7 @@ describe('importing a pre-stage-6 agents table', () => {
     expect(serializeAgent(plain)).not.toContain('sandbox');
     const codex = { ...plain, engine: 'codex' as const, sandbox: 'read-only' as const, networkAccess: true, model: 'gpt-5.5' };
     expect(parseAgentFile('x', serializeAgent(codex))).toMatchObject({ engine: 'codex', sandbox: 'read-only', networkAccess: true, model: 'gpt-5.5' });
-    expect(() => parseAgentFile('x', '---\nname: A\nengine: gemini\n---\n')).toThrow(/engine/);
+    expect(() => parseAgentFile('x', '---\nname: A\nengine: llama\n---\n')).toThrow(/engine/);
     expect(() => parseAgentFile('x', '---\nname: A\nsandbox: yolo\n---\n')).toThrow(/sandbox/);
   });
 });

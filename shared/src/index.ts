@@ -1,4 +1,5 @@
 // Domain models. These mirror the SQLite rows in server/src/db.ts.
+import type { AgentEngine } from './engines.ts';
 import type { QuestionBlock } from './questions.ts';
 
 /** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
@@ -59,11 +60,9 @@ export const LANGUAGE_PRESETS: readonly string[] = [
   'English', 'Cantonese', 'Chinese (Traditional)', 'Chinese (Simplified)', 'Japanese', 'Korean', 'Spanish', 'French', 'German',
 ];
 
-/** What runs an agent's turns: a Claude Code session, the OpenAI Codex CLI, or a HelloMinds Mind (through the minds CLI). */
-export type AgentEngine = 'claude' | 'codex' | 'minds';
-export const AGENT_ENGINES: readonly AgentEngine[] = ['claude', 'codex', 'minds'];
+export * from './engines.ts';
 
-/** Codex's own sandbox; Codex agents never pause for approval, so this is their guardrail. */
+/** The coding CLIs' sandbox (Codex, Gemini, Grok); they never pause for approval, so this is their guardrail. */
 export type CodexSandbox = 'read-only' | 'workspace-write' | 'danger-full-access';
 export const CODEX_SANDBOXES: ReadonlyArray<{ id: CodexSandbox; label: string; hint: string }> = [
   { id: 'read-only', label: 'Read-only', hint: 'Reads files and runs read-only commands; changes nothing.' },
@@ -84,8 +83,8 @@ export interface Agent {
   replyLength: ReplyLength;
   tone: string | null; // a TONE_PRESETS id, custom text, or null = no instruction
   engine: AgentEngine;
-  model: string | null; // null = the engine's default (a Claude model, or an OpenAI model for Codex)
-  sandbox: CodexSandbox; // Codex only
+  model: string | null; // null = the engine's default (a Claude model, or the CLI's own default)
+  sandbox: CodexSandbox; // the coding CLIs only (ENGINES[engine].sandbox)
   networkAccess: boolean; // Codex only: network inside the workspace-write sandbox
   mindId: string | null; // Minds only: which of the user's Minds this agent is
   disallowedTools: string[];
@@ -415,8 +414,12 @@ export interface AgentOverview {
 }
 
 /** What the app knows about the engines installed on this machine (GET /api/engines). */
+export interface CliEngineInfo { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null }
 export interface EnginesInfo {
-  codex: { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null };
+  codex: CliEngineInfo;
+  /** Absent = not probed (treated as unavailable). */
+  gemini?: CliEngineInfo;
+  grok?: CliEngineInfo;
   /** Absent = not probed (treated as unavailable). */
   minds?: { available: boolean; version: string | null; minds: MindSummary[]; reason: string | null };
 }

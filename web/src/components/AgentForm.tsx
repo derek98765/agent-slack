@@ -1,12 +1,21 @@
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { ASSISTANT_ID, CODEX_SANDBOXES, LANGUAGE_PRESETS, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, ASSISTANT_ID, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { AgentAvatar } from './Avatar.tsx';
+
+/** The coding CLIs whose probe sits in EnginesInfo under their own name. */
+type CliEngine = 'codex' | 'gemini' | 'grok';
+/** What else each coding CLI picks up from this Mac, under the engine switch. */
+const CLI_READS: Partial<Record<AgentEngine, React.ReactNode>> = {
+  codex: <>It also reads your <code>~/.codex/config.toml</code> and the repo's AGENTS.md.</>,
+  gemini: <>It also reads your <code>~/.gemini/settings.json</code> (MCP servers, extensions) and the repo's GEMINI.md files.</>,
+  grok: <>It also reads your <code>~/.grok/config.toml</code>, your <code>~/.claude</code> instructions, skills and MCP servers, and the repo's AGENTS.md and CLAUDE.md.</>,
+};
 
 const lines = (s: string) => s.split('\n').map((l) => l.trim()).filter(Boolean);
 const SAME = '';
@@ -60,11 +69,13 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     mindId: agent?.mindId ?? '',
   });
   const minds = engines?.minds;
-  // A Codex (or Minds) template on a Mac without that engine starts on Claude, with Claude's default model.
+  // A template whose engine this Mac lacks (a CLI, or Minds) starts on Claude, with Claude's default model.
   const [fellBack, setFellBack] = useState(false);
+  const facts = ENGINES[f.engine];
+  const cli = facts.sandbox ? engines?.[f.engine as CliEngine] : undefined;
   useEffect(() => {
     if (agent || !engines || f.engine === 'claude') return;
-    if (f.engine === 'codex' ? engines.codex.available : engines.minds?.available) return;
+    if (engineStatus(engines, f.engine).available) return;
     setF((cur) => ({ ...cur, engine: 'claude', model: '' }));
     setFellBack(true);
   }, [engines]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -173,10 +184,12 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
           <div className="text-ui font-bold" id="engine">Runs on</div>
           <div className="seg mt-1" role="group" aria-labelledby="engine">
             {/* Minds are only added from the Import tab; an agent that already is a Mind keeps the option. */}
-            {(agent?.engine === 'minds' ? (['claude', 'codex', 'minds'] as const) : (['claude', 'codex'] as const)).map((e) => {
-              const missing = e === 'codex' ? engines?.codex.available === false : e === 'minds' ? !!engines && !engines.minds?.available : false;
-              const blocked = e !== 'claude' && f.engine !== e && (orchestrates || missing || isAssistant);
-              const why = isAssistant ? 'The Assistant runs on Claude.' : orchestrates ? 'Orchestrators run on Claude.' : (e === 'codex' ? engines?.codex.reason : minds?.reason) ?? '';
+            {AGENT_ENGINES.filter((e) => ENGINES[e].pickable || agent?.engine === e).map((e) => {
+              const status = engineStatus(engines, e);
+              const missing = !!engines && !status.available;
+              const blocked = f.engine !== e && ((orchestrates && !ENGINES[e].orchestrate) || (isAssistant && !ENGINES[e].assistant) || missing);
+              const why = isAssistant ? 'The Assistant runs on Claude.' : orchestrates && !ENGINES[e].orchestrate ? 'Orchestrators run on Claude.'
+                : [status.reason, ENGINES[e].install && !status.version ? `Install: ${ENGINES[e].install}` : null].filter(Boolean).join(' ');
               return (
                 <button key={e} type="button" aria-pressed={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
                   // The model names differ per engine, so a switch starts from that engine's default.
@@ -184,19 +197,19 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
                     if (f.engine === e) return;
                     setF({ ...f, engine: e, model: e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
                   }}>
-                  <ProviderLogo engine={e} size={16} />{e === 'claude' ? 'Claude Code' : e === 'codex' ? 'OpenAI Codex' : 'Minds'}
+                  <ProviderLogo engine={e} size={16} />{ENGINES[e].label}
                 </button>
               );
             })}
           </div>
           <span className="hint">
-            {f.engine === 'codex'
-              ? <>Replies come straight from the Codex CLI{engines?.codex.version ? ` (${engines.codex.version})` : ''}. It also reads your <code>~/.codex/config.toml</code> and the repo's AGENTS.md.</>
+            {facts.sandbox
+              ? <>Replies come straight from the {facts.short} CLI{cli?.version ? ` (${cli.version})` : ''}. {CLI_READS[f.engine]}</>
               : f.engine === 'minds'
               ? <>One of your Minds on HelloMinds, reached through the minds CLI{minds?.version ? ` (${minds.version})` : ''}. It joins chats to discuss, advise, research and write; it can't see or change this project's files.</>
               : isAssistant ? 'The Assistant runs on Claude: its app tools need it.'
               : orchestrates ? 'This agent orchestrates a channel, so it stays on Claude.'
-              : fellBack ? `This template runs on ${src?.engine === 'minds' ? 'Minds' : 'Codex'}, which isn't available here (${(src?.engine === 'minds' ? minds?.reason : engines?.codex.reason) ?? 'not installed'}), so it starts on Claude.`
+              : fellBack && src ? `This template runs on ${ENGINES[src.engine].short}, which isn't available here (${engineStatus(engines, src.engine).reason ?? 'not installed'}), so it starts on Claude.`
               : 'A Claude Code session with your ~/.claude settings.'}
           </span>
         </div>
@@ -252,16 +265,16 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
       <Section title="Permissions">
         <p className="hint">A Mind runs on HelloMinds, not on this Mac: it gets no working folder, no commands and no file access here, so nothing needs approval. It can use its own skills and apps on HelloMinds.</p>
       </Section>
-      ) : f.engine === 'codex' ? (
+      ) : facts.sandbox ? (
       <Section title="Permissions">
         <label className="block text-ui font-bold">Sandbox
           <select className="field mt-1" value={f.sandbox} onChange={set('sandbox')}>
-            {CODEX_SANDBOXES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {sandboxOptions(f.engine).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
           </select>
           <span className={`hint${f.sandbox === 'danger-full-access' ? ' text-danger' : ''}`}>
-            {CODEX_SANDBOXES.find((x) => x.id === f.sandbox)?.hint} Codex never stops to ask; this is its guardrail.
+            {sandboxOptions(f.engine).find((x) => x.id === f.sandbox)?.hint} {facts.short} never stops to ask; this is its guardrail.
           </span></label>
-        {f.sandbox === 'workspace-write' && (
+        {facts.networkToggle && f.sandbox === 'workspace-write' && (
           <label className="flex items-start gap-2 text-ui font-bold">
             <input type="checkbox" className="mt-0.5" checked={f.networkAccess} onChange={(e) => setF({ ...f, networkAccess: e.target.checked })} />
             <span>Network access<span className="hint">Needed for git push, package installs and web requests.</span></span>
@@ -284,12 +297,12 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
         <p className="text-ui"><span className="font-bold">Model:</span> {mind?.model ?? 'set on HelloMinds'}</p>
         <p className="hint">Each Mind's model is set on HelloMinds. Its replies use the Mind's cognition balance, so no $ limit applies.</p>
       </Section>
-      ) : f.engine === 'codex' ? (
+      ) : facts.sandbox ? (
       <Section title="Model">
         <label className="block text-ui font-bold">Model
-          <input className="field mt-1" placeholder="Default (from ~/.codex/config.toml)" value={f.model} onChange={set('model')} list="codex-models" spellCheck={false} />
-          <datalist id="codex-models">{engines?.codex.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
-          <span className="hint">Any OpenAI model Codex supports. Usage is billed to your {engines?.codex.authMode === 'api-key' ? 'OpenAI API key' : 'ChatGPT plan'}, so no $ limit applies.</span></label>
+          <input className="field mt-1" placeholder={facts.defaultModel} value={f.model} onChange={set('model')} list={`${f.engine}-models`} spellCheck={false} />
+          <datalist id={`${f.engine}-models`}>{cli?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
+          <span className="hint">Any {facts.provider} model {facts.short} supports. Usage is billed to {cli?.authMode === 'api-key' ? `your ${facts.provider} API key` : facts.billing}, so no $ limit applies.</span></label>
       </Section>
       ) : (
       <Section title="Model & budget">

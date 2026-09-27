@@ -6,10 +6,11 @@ import { CODEX_SANDBOXES, type Agent, type CodexSandbox } from 'shared';
 import { DEFAULT_ASK_PATTERNS, slugify, splitFrontmatter, type NewAgent } from './agents.ts';
 import type { Db } from './db.ts';
 
-/** Where imported agent files come from: Claude Code subagents (~/.claude/agents/*.md) or Codex custom agents
- *  (~/.codex/agents/*.toml). */
-export type ImportSource = 'claude' | 'codex';
-const EXT: Record<ImportSource, string> = { claude: '.md', codex: '.toml' };
+/** Where imported agent files come from: Claude Code subagents (~/.claude/agents/*.md), Codex custom agents
+ *  (~/.codex/agents/*.toml), or Gemini CLI and Grok CLI agents (~/.gemini/agents/*.md, ~/.grok/agents/*.md). */
+export type ImportSource = 'claude' | 'codex' | 'gemini' | 'grok';
+export const IMPORT_SOURCES: readonly ImportSource[] = ['claude', 'codex', 'gemini', 'grok'];
+const EXT: Record<ImportSource, string> = { claude: '.md', codex: '.toml', gemini: '.md', grok: '.md' };
 
 /** An agent file as the import tab shows it. */
 export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
@@ -58,8 +59,18 @@ export function mapCodexAgent(text: string, fallbackName: string): SubagentMappi
   };
 }
 
+/** Maps a Gemini CLI or Grok CLI agent file. Both are Markdown with Claude-style frontmatter (Gemini's `name` is a
+ *  slug; its `display_name` is the name people see). The agent runs on that CLI in its workspace-write sandbox. */
+export function mapCliAgent(engine: 'gemini' | 'grok', text: string, fallbackName: string): SubagentMapping {
+  const m = mapSubagent(text, fallbackName);
+  let display: unknown;
+  try { display = (YAML.parse(splitFrontmatter(text).front) as Record<string, unknown> | null)?.display_name; } catch { /* no frontmatter */ }
+  return { ...m, name: typeof display === 'string' && display.trim() ? display.trim() : m.name, engine, sandbox: 'workspace-write', disallowedTools: [], askPatterns: [] };
+}
+
 const mapFile = (source: ImportSource, text: string, fallbackName: string) =>
-  (source === 'codex' ? mapCodexAgent(text, fallbackName) : mapSubagent(text, fallbackName));
+  (source === 'codex' ? mapCodexAgent(text, fallbackName)
+    : source === 'gemini' || source === 'grok' ? mapCliAgent(source, text, fallbackName) : mapSubagent(text, fallbackName));
 
 /** Same agent for @mentions: equal names ignoring case, or equal slugs ("Code Reviewer" and "code-reviewer"). */
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || slugify(a) === slugify(b);

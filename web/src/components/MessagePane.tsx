@@ -75,7 +75,7 @@ export default function MessagePane() {
   // Open questions stay in the list and are also pinned above the message box until answered.
   const pinnedIds = new Set(pinnedQuestionIds(list));
   const pinned = list.filter((m) => pinnedIds.has(m.id)).map((m) => ({ id: m.id, block: questionOf(m)!, agent: m.agentId ? agentById.get(m.agentId) : undefined }));
-  // Codex turns bill a ChatGPT plan and carry no cost, so this is the Claude spend (the same sum the cost cap uses).
+  // The coding CLIs' turns bill the user's plan and carry no cost, so this is the Claude spend (the same sum the cost cap uses).
   const spent = list.reduce((sum, m) => sum + (m.costUsd ?? 0), 0);
   const level = costLevel(spent, conv.maxCostUsd);
 

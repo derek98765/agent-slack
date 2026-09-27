@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ASSISTANT_ID, TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type TeamPack } from 'shared';
+import { ASSISTANT_ID, TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type EnginesInfo, type TeamPack } from 'shared';
 import { api } from '../api.ts';
 import { AGENT_SORTS, blurb, matchesSearch, modelLabel, sortAgents, useAgentsPage, type AgentSort, type TemplateChip } from '../agentsPage.ts';
 import { MoreButton } from '../menu.tsx';
@@ -133,10 +133,10 @@ function Templates() {
   const agents = useAgents();
   const [data, setData] = useState<{ templates: AgentTemplate[]; packs: TeamPack[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [noCodex, setNoCodex] = useState(false);
+  const [engines, setEngines] = useState<EnginesInfo | null>(null);
   useEffect(() => {
     api.templates().then(setData).catch((e) => setError(e instanceof Error ? e.message : String(e)));
-    api.engines().then((e) => setNoCodex(!e.codex.available)).catch(() => {});
+    api.engines().then(setEngines).catch(() => {});
   }, []);
 
   const templates = (data?.templates ?? []).filter((t) => (chip === 'All' || chip === t.category) && matchesSearch(t, query));
@@ -173,7 +173,7 @@ function Templates() {
               </div>
               <p className="tpl-desc three">{blurb(t.description)}</p>
               <div className="flex items-center gap-2 mt-auto pt-2">
-                <span className="pill square">{modelLabel(t, noCodex)}</span>
+                <span className="pill square">{modelLabel(t, engines)}</span>
                 {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
                 <button className="btn small ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}>Use</button>
               </div>

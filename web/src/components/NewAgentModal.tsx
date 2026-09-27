@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { nextFreeName, type Agent, type AgentTemplate, type EnginesInfo } from 'shared';
+import { ENGINES, engineStatus, nextFreeName, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo } from 'shared';
 import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel, useAgentsPage } from '../agentsPage.ts';
 import { copyText } from '../menu.tsx';
@@ -82,7 +82,7 @@ export default function NewAgentModal() {
               <AgentForm key={formKey} template={template} onCancel={closePanel} onTyped={(v) => { typed.current = v; }} />
             </div>
           )}
-          {tab === 'templates' && <TemplatesTab templates={templates} error={error} noCodex={engines?.codex.available === false} onPick={pick} />}
+          {tab === 'templates' && <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} />}
           {tab === 'import' && <ImportTab engines={engines} />}
         </section>
     </Modal>
@@ -90,7 +90,7 @@ export default function NewAgentModal() {
 }
 
 /** The built-in templates as a grid of cards, with a search box. */
-function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentTemplate[] | null; error: string | null; noCodex: boolean; onPick: (t: AgentTemplate) => void }) {
+function TemplatesTab({ templates, error, engines, onPick }: { templates: AgentTemplate[] | null; error: string | null; engines: EnginesInfo | null; onPick: (t: AgentTemplate) => void }) {
   const [query, setQuery] = useState('');
   const { closePanel, setView } = useStore();
   const shown = templates?.filter((t) => matchesSearch(t, query)) ?? [];
@@ -116,7 +116,7 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
               </span>
               <span className="tpl-desc">{blurb(t.description)}</span>
               <span className="flex gap-1.5 mt-auto pt-1">
-                <span className="pill square">{modelLabel(t, noCodex)}</span>
+                <span className="pill square">{modelLabel(t, engines)}</span>
                 {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
               </span>
             </button>
@@ -132,14 +132,16 @@ type Source = ImportSource | 'minds';
 const SOURCES: { id: Source; name: string; hint: string }[] = [
   { id: 'claude', name: 'Claude Code', hint: 'Your subagents' },
   { id: 'codex', name: 'Codex', hint: 'Your custom agents' },
-  { id: 'minds', name: 'Minds', hint: 'Your Minds on HelloMinds' },
+  { id: 'gemini', name: 'Gemini', hint: 'Your agents' },
+  { id: 'grok', name: 'Grok', hint: 'Your agents' },
+  { id: 'minds', name: 'Minds', hint: 'Your Minds' },
 ];
 
 /** One card in the import list, whatever the source. For a Mind, `key` is its mind id. */
 interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean; mind?: boolean }
 
-/** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents) or HelloMinds. Minds can only be added
- *  this way. */
+/** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents), the Gemini and Grok CLIs
+ *  (~/.gemini/agents, ~/.grok/agents) or HelloMinds. Minds can only be added this way. */
 function ImportTab({ engines }: { engines: EnginesInfo | null }) {
   const { closePanel, refresh, openConversation } = useStore();
   const [source, setSource] = useState<Source>('claude');
@@ -171,8 +173,8 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
     }
     return () => { live = false; };
   }, [source]);
-  const codexMissing = source === 'codex' && engines?.codex.available === false;
-  const blocked = unavailable ?? (codexMissing ? `Codex is not available here: ${engines?.codex.reason ?? 'not installed'}.` : null);
+  const cliMissing = source !== 'claude' && source !== 'minds' && !!engines && !engineStatus(engines, source).available;
+  const blocked = unavailable ?? (cliMissing ? `${ENGINES[source as AgentEngine].short} is not available here: ${engineStatus(engines, source as AgentEngine).reason ?? 'not installed'}.` : null);
 
   const toggle = (key: string) => setPicked((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const shown = (items ?? []).filter((c) => matchesSearch({ name: c.name, description: `${c.description} ${c.mind ? c.key : ''}` }, query));
@@ -194,11 +196,10 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
     finally { setBusy(false); }
   };
 
-  const empty = source === 'claude' ? 'No agent files in ~/.claude/agents.'
-    : source === 'codex' ? 'No agent files in ~/.codex/agents.'
-    : 'No Minds on your HelloMinds account.';
+  const empty = source === 'minds' ? 'No Minds on your HelloMinds account.' : `No agent files in ~/.${source}/agents.`;
   const note = source === 'claude' ? 'Each subagent keeps its name, model and system prompt. Tool allowlists and skills are not carried over.'
     : source === 'codex' ? 'Each agent keeps its name, model, sandbox and instructions, and runs on Codex. MCP servers and skills come from your Codex setup.'
+    : source === 'gemini' || source === 'grok' ? `Each agent keeps its name, model and instructions, and runs on ${ENGINES[source].short} in its workspace sandbox. Tool lists and MCP servers in the file are not carried over.`
     : 'Each Mind joins as an agent that keeps its own personality and model. It can chat, but can\'t see or change this project\'s files.';
 
   return (

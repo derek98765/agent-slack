@@ -1,0 +1,4 @@
+{"type": "init", "timestamp": "2026-09-27T07:40:00.000Z", "session_id": "5b0c3f1e-8d2a-4c61-9e77-2f4a1b6c9d10", "model": "gemini-3.1-pro"}
+{"type": "message", "timestamp": "2026-09-27T07:40:00.000Z", "role": "user", "content": "Reply with just the word hi."}
+{"type": "message", "timestamp": "2026-09-27T07:40:00.000Z", "role": "assistant", "content": "hi", "delta": true}
+{"type": "result", "timestamp": "2026-09-27T07:40:00.000Z", "status": "success", "stats": {"total_tokens": 9122, "input_tokens": 9120, "output_tokens": 2, "cached": 4096, "input": 5024, "duration_ms": 1800, "tool_calls": 0, "models": {"gemini-3.1-pro": {"total_tokens": 9122, "input_tokens": 9120, "output_tokens": 2, "cached": 4096, "input": 5024}}}}

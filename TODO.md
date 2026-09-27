@@ -768,81 +768,65 @@ Notes (2026-09-27):
 
 ## More engines (planned 2026-09-27)
 
-### Stage 35: Gemini and Grok agents
+### Stage 35: Gemini and Grok agents (Grok done; Gemini waits on sign-in)
 
 Agents can run on Claude, Codex or Minds today. This stage adds **Gemini** (Google's Gemini CLI) and **Grok** (xAI's
 Grok CLI). They work like Codex, not like Minds: a CLI on this laptop runs the turn in the agent's worktree, edits
 files and runs commands, and the app streams what it does.
 
-Install (neither is installed on this laptop yet; both need Node 20+, and we have 22):
+Install (both need Node 20+, and we have 22):
 
     npm install -g @google/gemini-cli     # `gemini`, v0.61.0 on 2026-09-27
     npm install -g @xai-official/grok     # `grok`, v1.0.41; a native binary, macOS arm64 is supported
 
-What the docs say they can do without their full-screen UI (check each one in the first step):
+- [x] **Try both CLIs first.** Grok: real lines saved in `server/test/fixtures/grok/` (text, tools with a failed
+  command, resume, missing session, bad model, signed out, Stop); images work through `--prompt-json`.
+  **Decision: headless mode, one runner per CLI** (`grokRunner.ts`, `geminiRunner.ts`, sharing `cliProcess.ts`), not
+  ACP. Why: Grok's headless `streaming-json` already gives everything we show (text deltas, tool calls with diffs and
+  exit codes, per-response usage, the session id); approvals are out of scope for this stage, so ACP's one advantage
+  buys nothing yet; and Gemini's ACP couldn't be tried (not signed in). Worth another look when we want their
+  approvals as our approval cards.
+- [x] **One list of engines first.** `shared/src/engines.ts`: `ENGINES` holds each engine's label, provider, session
+  prefix and facts (approvals, ask tool, orchestrate, Assistant, browser tools, $ cost, sandbox, network switch,
+  billing, local files, install command). The `engine === 'codex'` checks now read those facts. Existing tests pass.
+- [x] **Runners.** Both run in the worktree with the notes, team notes and the repo's `.git` reachable; map tools to
+  our blocks (shell → Bash, edits → Edit/Write, read/grep/ls/web → their names); store `gemini:<id>` / `grok:<id>`
+  and start over when the session is gone; Stop kills the CLI's whole process group; AGENT.md guard; tokens, no $.
+  Persona: Grok `--rules` every turn; Gemini has no flag for it, so it opens the session's first message (never a
+  GEMINI.md in the repo). A CLI that stops at a terminal prompt (a sign-in page, a y/n) is killed and the turn says why.
+- [x] **Safety setting.** The same three levels as Codex. Grok: `--sandbox read-only`, workspace write =
+  `--sandbox agent-slack` (a profile the app keeps in its own marked block of `~/.grok/sandbox.toml`, because Grok's
+  `workspace` profile blocks commits from a worktree and writing notes), full access = no sandbox; always
+  `--always-approve`, and its ask/plan-mode tools are turned off. Gemini: `--approval-mode plan` / `yolo --sandbox`
+  (macOS seatbelt; `--include-directories` are writable) / `yolo`.
+- [x] **Installed and signed in.** `enginesInfo()` probes `grok --version` + `grok models` (sign-in, models) and
+  `gemini --version` + its settings, `.env` and saved login. `$GEMINI_BIN` / `$GROK_BIN`, then PATH. A missing or
+  signed-out engine is greyed out with the reason (and the install command) in the tooltip.
+- [x] **Questions.** Both use the QUESTION block (the engine table says they have no ask tool).
+- [x] **UI.** Engine switch Claude / Codex / Gemini / Grok (+ Minds for a Mind), logos, labels, sandbox and model
+  fields per engine, agent page ("Plan" cost), templates fall back to Claude.
+- [x] **Import.** Both have agent files with Claude-style frontmatter: `~/.gemini/agents/*.md`, `~/.grok/agents/*.md`.
+  Added as import sources.
+- [x] **Tests.** `grokRunner.test.ts`, `geminiRunner.test.ts`, engine table and probes in `engines.test.ts`, import.
+  Live check (Grok): a Grok DM edited `math.js`, ran it and committed; in a channel with a Claude agent both answered
+  and Grok committed.
 
-| | Gemini CLI | Grok CLI |
-| --- | --- | --- |
-| One prompt | `gemini -p "…"` | `grok -p "…"` (`--single`) |
-| Streamed events | `--output-format stream-json`: `init`, `message`, `tool_use`, `tool_result`, `error`, `result` (tokens) | `--output-format streaming-json` |
-| Model | `-m` (`auto`, `pro`, `flash`, `flash-lite`, or a full name) | `-m`; custom models in `~/.grok/config.toml`, `grok inspect` lists them |
-| Resume | `--resume <id>` / `latest`, `--list-sessions` | `--resume <id>`, `--session-id <id>`, `--continue` |
-| Folder | runs in its cwd; `--include-directories` for more | `--cwd <path>` |
-| Approvals | `--approval-mode default \| auto_edit \| yolo \| plan`; `--sandbox` | `--always-approve` |
-| Sign-in | Google login, or `GEMINI_API_KEY` | browser login on first run, or `XAI_API_KEY` |
-| ACP (a JSON-RPC protocol for apps) | yes (`--experimental-acp`) | yes (its scripting docs use `session/update`) |
-
-- [ ] **Try both CLIs first.** Install them, sign in, and run a few turns by hand in a scratch folder: plain text,
-  a file edit, a shell command, a failing command, an image, resume, Stop (kill the process), a bad model name, and
-  signed out. Save the real event lines as test fixtures (`server/test/fixtures/gemini/*.jsonl`, `grok/*.jsonl`).
-  Then decide, and write down why, between:
-  - **Headless mode** (`-p` with streamed JSON): one runner per CLI, like `codexRunner.ts`. Simple, and it's what
-    the docs describe best. No approvals mid-turn, like Codex.
-  - **ACP**: one runner that speaks ACP and serves both CLIs (and maybe more later). ACP has permission requests,
-    so their approvals could show as our approval cards, like Claude's. Pick this only if both CLIs' ACP works
-    well enough today.
-- [ ] **One list of engines first.** The engine name is written by hand as `'codex'` in about 40 places (server,
-  shared, web). Before adding two more, move the per-engine facts into one table in `shared`: the label, the logo,
-  whether it can approve, ask questions with a tool, orchestrate, be the Assistant, use browser tools, show $ cost,
-  and has a sandbox setting. Replace the `engine === 'codex'` checks with those facts. No change in behaviour; the
-  existing tests must still pass.
-- [ ] **Runners.** `server/src/geminiRunner.ts` and `grokRunner.ts` (or one ACP runner), following `codexRunner.ts`:
-  - Run in the agent's worktree, with the memory folder, team notes and git folder also reachable.
-  - Map events to our blocks: text; shell → `Bash`; file edits → `Edit`; reads/search/web → their names.
-  - Session ids stored as `gemini:<id>` / `grok:<id>`. Resume on the next turn; start over when the session is gone.
-  - The agent's persona and instructions: find how each CLI takes them (Gemini: `GEMINI_SYSTEM_MD` or a context
-    file; Grok: its config or the first prompt). Never write a `GEMINI.md` or similar into the user's repo.
-  - Images the user attached, if the CLI takes them.
-  - Stop kills the process and the turn ends as "stopped".
-  - The same AGENT.md guard as Codex (an agent can't edit its own AGENT.md).
-  - Tokens from the final event feed usage and context. No $ cost (like Codex: "Cost: Plan").
-- [ ] **Safety setting.** Our agents must never hang waiting for a terminal prompt. Map a setting like Codex's
-  sandbox: Gemini `plan` (read-only) / `auto_edit` / `yolo`, Grok `--always-approve` or read-only if it has one.
-  If a CLI can't be read-only, say so in the form.
-- [ ] **Installed and signed in.** `enginesInfo()` checks `gemini --version` / `grok --version` and whether each is
-  signed in, and lists models (Gemini's aliases plus full names; Grok from `grok inspect`). Binary lookup like
-  Codex: `$GEMINI_BIN` / `$GROK_BIN`, then PATH. When one is missing, its button is greyed out with the install
-  command in the tooltip.
-- [ ] **Questions.** Both use the QUESTION text block Codex uses (the card is `open`), unless ACP gives a real
-  question tool.
-- [ ] **UI.** Engine switch in the agent form: Claude / Codex / Gemini / Grok / Minds. Provider logos and labels
-  (agent page, avatars, details, Agents page). Model field with the CLI's model list. Templates can name either
-  engine and fall back to Claude when it isn't installed. Follow `design.md` (from stage 34).
-- [ ] **Import.** If either CLI has its own agent files (like `~/.codex/agents/*.toml`), add it as an import
-  source. If not, skip it and say so.
-- [ ] **Tests.** Each runner against its saved fixtures: text, tool calls, resume, missing session, error, Stop,
-  usage. `enginesInfo` with fake `gemini` / `grok` binaries (installed, missing, signed out). The engine table
-  covers every engine. Live check: make a Gemini agent and a Grok agent, DM each one a task that edits a file and
-  runs a command, then mention both in a channel with a Claude agent, and screenshot it.
+**Gemini: come back to this later** (parked 2026-09-27 at Derek's request)
+- [ ] Get the Gemini CLI signed in on this laptop. Headless `gemini -p` failed three ways: the Google login is
+  refused as the retired free tier ("no longer supported for Gemini Code Assist for individuals"); with Vertex AI
+  in `~/.gemini/.env` it asked for a browser sign-in (no `gcloud auth application-default login` yet); back on the
+  Google login: "You do not have a valid license of this product" (the account has no Code Assist licence). Needs
+  the licensed account/project, or a `GEMINI_API_KEY`. Check with `gemini -p "say hi" --skip-trust`.
+- [ ] Capture real Gemini lines and replace the fixtures in `server/test/fixtures/gemini/` that were written from
+  the CLI's source (see its README); fix `geminiRunner.ts` where they differ.
+- [ ] Check live: resume inside `--sandbox` (the seatbelt profile blocks writes to `~/.gemini`, where sessions are
+  kept), `@path` images, the persona in the first message, plan mode for read-only.
+- [ ] The probe counts a saved Google login as signed in, but only a real turn finds a missing licence: consider a
+  cheap check, or showing the last sign-in error on the engine button.
+- [ ] Live check: a Gemini DM that edits and runs something, and Gemini in the channel with Grok and Claude.
 
 Not in this stage: orchestrating a channel or being the Assistant (stays Claude), browser and dev-server tools, and
-routing their approvals into the app (unless the ACP route makes that free).
-
-Assumptions (say if any is wrong):
-- You'll sign in to each CLI yourself (Google login or `GEMINI_API_KEY`; xAI login or `XAI_API_KEY`). The app
-  only checks whether it's signed in.
-- Like Codex, they run under your own plan or key, so the app shows tokens, not dollars.
-- On the other laptop, the engines show as "not installed" until you install them there too.
+routing their approvals into the app.
 
 ## Motion and colour polish (planned 2026-09-27)
 

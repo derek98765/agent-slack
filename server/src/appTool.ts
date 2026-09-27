@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
-  APP_SERVER, ASSISTANT_ID, PM_ID, nextFreeName, sameAgentName,
+  APP_SERVER, ASSISTANT_ID, PM_ID, nextFreeName, sameAgentName, templateEngine,
   type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TeamPack, type WorkspaceInfo,
 } from 'shared';
 
@@ -146,12 +146,11 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
         const { templates } = await call<{ templates: AgentTemplate[] }>('GET', '/api/templates');
         const t = templates.find((x) => x.id === a.templateId) ?? templates.find((x) => sameAgentName(x.name, a.templateId!));
         if (!t) throw new Error(`No template "${a.templateId}". Templates: ${templates.map((x) => x.id).join(', ')}.`);
-        // Without Codex on this Mac a Codex template runs on Claude, with Claude's default model (as the form does).
-        const codex = (await call<EnginesInfo>('GET', '/api/engines')).codex.available;
-        const onClaude = t.engine === 'codex' && !codex;
+        // A template whose engine this Mac lacks runs on Claude, with Claude's default model (as the form does).
+        const { engine, model } = templateEngine(t, await call<EnginesInfo>('GET', '/api/engines'));
         body = {
           name: nextFreeName(t.name, taken), avatar: t.avatar, description: t.description, persona: t.persona, language: t.language,
-          replyLength: t.replyLength, tone: t.tone, engine: onClaude ? 'claude' : t.engine, model: onClaude ? null : t.model,
+          replyLength: t.replyLength, tone: t.tone, engine, model,
           sandbox: t.sandbox, networkAccess: t.networkAccess, askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
         };
       } else {

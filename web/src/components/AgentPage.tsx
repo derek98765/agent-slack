@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { APP_TOOLS, ASSISTANT_ID, TASK_STATUSES, type AgentOverview, type MindDetails, type Task } from 'shared';
+import { APP_TOOLS, ASSISTANT_ID, TASK_STATUSES, engineFacts, keepsNotes, type AgentOverview, type MindDetails, type Task } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
@@ -71,8 +71,9 @@ export default function AgentPage() {
     await useTasks.getState().load(t.workspaceId);
     useTasks.getState().setOpen({ mode: 'edit', id: t.id });
   };
-  // Codex and Minds replies carry no $ figure, so their breakdown is by replies instead.
-  const byReplies = agent?.engine !== 'claude';
+  // The coding CLIs' and Minds' replies carry no $ figure, so their breakdown is by replies instead.
+  const facts = engineFacts(agent.engine);
+  const byReplies = !facts.costUsd;
   const measure = (c: AgentOverview['cost']['byConversation'][number]) => (byReplies ? c.replies : c.usd);
   const maxConv = Math.max(0, ...(data?.cost.byConversation.map(measure) ?? []));
 
@@ -97,12 +98,12 @@ export default function AgentPage() {
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {agent.engine === 'minds'
                   ? <span className="pill framed">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</span>
-                  : <span className="pill framed">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>}
+                  : <span className="pill framed">{facts.label} · {agent.model || 'default model'}</span>}
                 {mind?.mind && !mind.mind.isEnabled && <span className="pill framed text-danger">turned off</span>}
-                {agent.engine === 'codex' && <span className="pill framed">{agent.sandbox.replace(/-/g, ' ')}{agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
+                {facts.sandbox && <span className="pill framed">{agent.sandbox.replace(/-/g, ' ')}{facts.networkToggle && agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
                 <span className="pill framed">{agent.replyLength} replies</span>
                 {agent.language && <span className="pill framed">{agent.language}</span>}
-                {agent.engine === 'claude' && agent.maxBudgetUsd != null && <span className="pill framed">max {usd(agent.maxBudgetUsd)} / turn</span>}
+                {facts.costUsd && agent.maxBudgetUsd != null && <span className="pill framed">max {usd(agent.maxBudgetUsd)} / turn</span>}
               </div>
             </div>
           </div>
@@ -110,7 +111,7 @@ export default function AgentPage() {
           {memProblems.length > 0 && (
             <div className="mem-warn" role="alert">
               <span className="min-w-0">{tidyNote || `${agent.name}'s memory is over its cap: ${memProblems.join('; ')}.`}</span>
-              {!tidyNote && agent.engine !== 'minds' && !(agent.engine === 'codex' && agent.sandbox === 'read-only') && (
+              {!tidyNote && keepsNotes(agent) && (
                 <button className="btn small shrink-0" onClick={() => api.tidyMemory(agent.id).then(() => setTidyNote('Asked to tidy. The reply shows in the direct chat.')).catch((e) => setTidyNote(String(e)))}>Tidy memory</button>
               )}
             </div>
@@ -146,12 +147,12 @@ export default function AgentPage() {
                       sub={mind?.cognition != null && mind.cognition <= 0 ? 'Out: it can\'t reply until topped up' : 'balance on HelloMinds'} />
                     {data.cost.totalUsd > 0 && <Stat label="Earlier cost" value={usd(data.cost.totalUsd)} sub="before switching to Minds" />}
                   </>
-                ) : agent.engine === 'codex' ? (
+                ) : facts.billing ? (
                   <>
-                    {/* Codex replies carry no $ figure (ChatGPT plan); any cost shown is from Claude turns before a switch. */}
+                    {/* The coding CLIs' replies carry no $ figure (the user's plan); any cost shown is from Claude turns before a switch. */}
                     <Stat label="Replies" value={String(data.cost.replies)} />
-                    <Stat label="Cost" value="Plan" sub="Codex bills your ChatGPT plan" />
-                    {data.cost.totalUsd > 0 && <Stat label="Earlier Claude cost" value={usd(data.cost.totalUsd)} sub="before switching to Codex" />}
+                    <Stat label="Cost" value="Plan" sub={`${facts.short} bills ${facts.billing}`} />
+                    {data.cost.totalUsd > 0 && <Stat label="Earlier Claude cost" value={usd(data.cost.totalUsd)} sub={`before switching to ${facts.short}`} />}
                   </>
                 ) : (
                   <>
