@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { ENGINES, type CliEngineInfo, type EnginesInfo } from 'shared';
 import { codexBinary } from './codexRunner.ts';
+import { GEMINI_MODELS, geminiBinary } from './geminiRunner.ts';
 import { grokBinary } from './grokRunner.ts';
 import { mindsBinary, probeMinds } from './minds.ts';
 import { forgetMindsCache } from './mindsRunner.ts';
@@ -53,9 +54,49 @@ export function probeGrok(bin: string | undefined): CliEngineInfo {
   }
 }
 
+/** KEY=value lines of a .env file (no expansion); {} when it can't be read. */
+function readEnvFile(file: string): Record<string, string> {
+  try {
+    return Object.fromEntries(readFileSync(file, 'utf8').split('\n').map((l) => /^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(l))
+      .filter((m): m is RegExpExecArray => !!m).map((m) => [m[1], m[2].replace(/^(['"])(.*)\1$/, '$2')]));
+  } catch { return {}; }
+}
+
+/** How the Gemini CLI signs in: an API key or Vertex/Code Assist in the environment, else the login saved in
+ *  `<home>/settings.json` (a Google login also needs its saved credentials). Null = not signed in. */
+export function geminiAuth(home: string, processEnv: NodeJS.ProcessEnv = process.env): string | null {
+  // Gemini also loads <home>/.env (values already in the environment win).
+  const env = { ...readEnvFile(join(home, '.env')), ...processEnv };
+  if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY) return 'api-key';
+  // Vertex AI needs Google Cloud credentials: an API key, or the gcloud application-default login.
+  if (env.GOOGLE_GENAI_USE_VERTEXAI === 'true') {
+    const adc = env.GOOGLE_APPLICATION_CREDENTIALS ?? join(homedir(), '.config', 'gcloud', 'application_default_credentials.json');
+    try { readFileSync(adc); return 'vertex-ai'; } catch { /* fall through to a saved login */ }
+  }
+  if (env.GOOGLE_GENAI_USE_GCA === 'true') return 'oauth-personal';
+  let type: unknown;
+  try { type = (JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8')) as { security?: { auth?: { selectedType?: unknown } } }).security?.auth?.selectedType; } catch { return null; }
+  if (typeof type !== 'string' || !type) return null;
+  if (type === 'oauth-personal') { try { readFileSync(join(home, 'oauth_creds.json')); } catch { return null; } }
+  return type;
+}
+
+/** The Gemini CLI: installed, which version, signed in. Its models are its aliases plus the full names it offers. */
+export function probeGemini(bin: string | undefined, home = process.env.GEMINI_CLI_HOME ?? join(homedir(), '.gemini'), env: NodeJS.ProcessEnv = process.env): CliEngineInfo {
+  const install = `The gemini CLI is not installed (${ENGINES.gemini.install}, or set GEMINI_BIN).`;
+  if (!bin) return { available: false, version: null, authMode: null, models: [], reason: install };
+  try {
+    const version = /(\d+\.\d+\.\d+\S*)/.exec(run(bin, ['--version']))?.[1] ?? null;
+    const authMode = geminiAuth(home, env);
+    return { available: !!authMode, version, authMode, models: GEMINI_MODELS, reason: authMode ? null : 'Gemini is installed but not signed in. Run `gemini` in a terminal and sign in, or set GEMINI_API_KEY.' };
+  } catch (e) {
+    return { available: false, version: null, authMode: null, models: [], reason: `gemini could not run: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
 /** Probes the coding CLIs and the minds CLI: installed, which version, signed in; and the user's Minds. Cached for a
  *  minute (it spawns processes). Tests pass the binaries (undefined = not installed). */
-export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string; mindsBin?: string | undefined; grokBin?: string | undefined } = {}): EnginesInfo {
+export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string; mindsBin?: string | undefined; grokBin?: string | undefined; geminiBin?: string | undefined } = {}): EnginesInfo {
   if (!opts.fresh && cached && Date.now() - cached.at < TTL_MS) return cached.info;
   const bin = 'bin' in opts ? opts.bin : codexBinary();
   let codex: EnginesInfo['codex'];
@@ -79,7 +120,8 @@ export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; h
   const minds: EnginesInfo['minds'] = { available: m.ok, version: m.version, minds: m.minds, reason: m.reason };
   if (opts.fresh) forgetMindsCache();
   const grok = probeGrok('grokBin' in opts ? opts.grokBin : grokBinary());
-  const info: EnginesInfo = { codex, grok, minds };
+  const gemini = probeGemini('geminiBin' in opts ? opts.geminiBin : geminiBinary());
+  const info: EnginesInfo = { codex, gemini, grok, minds };
   cached = { at: Date.now(), info };
   return info;
 }

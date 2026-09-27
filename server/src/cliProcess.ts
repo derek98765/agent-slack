@@ -18,39 +18,53 @@ export function cliBinary(name: string, envVar: string): string | undefined {
 export interface CliRun {
   /** Each stdout line that parses as a JSON object, in order. */
   lines: AsyncGenerator<Record<string, unknown>>;
-  /** Resolves when the process has exited: its exit code (null when killed) and the tail of stderr. */
-  exit: Promise<{ code: number | null; stderr: string }>;
+  /** Resolves when the process has exited: its exit code (null when killed), the tail of stderr, and the terminal
+   *  prompt it was stopped at (`waitsOn`), if any. */
+  exit: Promise<{ code: number | null; stderr: string; prompt?: string }>;
 }
 
 /** Spawns a headless CLI turn with stdin closed. The abort signal kills it (TERM, then KILL after 3s) so Stop never
- *  waits on the model. */
-export function runCli(bin: string, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal }): CliRun {
-  const child = spawn(bin, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+ *  waits on the model. `waitsOn` matches a terminal prompt the CLI may print (a sign-in page, a y/n; on either stream):
+ *  nobody can answer it, so the process is stopped and `exit.prompt` says what it wanted. */
+export function runCli(bin: string, args: string[], opts: { cwd: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal; waitsOn?: RegExp }): CliRun {
+  // Its own process group, so Stop also ends the commands it started (they would keep the output pipe open).
+  const child = spawn(bin, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  const signalGroup = (sig: NodeJS.Signals) => { try { process.kill(-child.pid!, sig); } catch { try { child.kill(sig); } catch { /* gone */ } } };
   let stderr = '';
+  let prompt: string | undefined;
   child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (d: string) => { stderr = (stderr + d).slice(-8000); });
+  /** Stops the process if `text` (output that isn't an event) shows a prompt nobody can answer. */
+  const watch = (text: string) => {
+    const m = opts.waitsOn && !prompt ? opts.waitsOn.exec(text) : null;
+    if (m) { prompt = text.slice(Math.max(0, text.lastIndexOf('\n', m.index) + 1)).split('\n')[0].trim() || m[0]; kill(); }
+  };
+  child.stderr.on('data', (d: string) => { stderr = (stderr + d).slice(-8000); watch(stderr); });
+  let killed = false;
   const kill = () => {
-    if (child.exitCode !== null || child.signalCode) return;
-    child.kill('SIGTERM');
-    setTimeout(() => { if (child.exitCode === null && !child.signalCode) child.kill('SIGKILL'); }, 3000).unref();
+    if (killed || !child.pid) return;
+    killed = true;
+    signalGroup('SIGTERM');
+    setTimeout(() => signalGroup('SIGKILL'), 3000).unref();
   };
   if (opts.signal?.aborted) kill();
   else opts.signal?.addEventListener('abort', kill, { once: true });
-  const exit = new Promise<{ code: number | null; stderr: string }>((resolve) => {
+  const exit = new Promise<{ code: number | null; stderr: string; prompt?: string }>((resolve) => {
     child.on('error', (e) => { stderr += `\n${e.message}`; });
-    child.on('close', (code) => { opts.signal?.removeEventListener('abort', kill); resolve({ code, stderr: stderr.trim() }); });
+    child.on('close', (code) => { opts.signal?.removeEventListener('abort', kill); resolve({ code, stderr: stderr.trim(), ...(prompt ? { prompt } : {}) }); });
   });
   async function* lines(): AsyncGenerator<Record<string, unknown>> {
     let buf = '';
     child.stdout.setEncoding('utf8');
     for await (const chunk of child.stdout as AsyncIterable<string>) {
       buf += chunk;
+      if (!buf.trimStart().startsWith('{')) watch(buf); // a prompt has no newline after it
       let nl: number;
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl).trim();
         buf = buf.slice(nl + 1);
         const obj = parseLine(line);
         if (obj) yield obj;
+        else if (line) watch(line);
       }
     }
     const obj = parseLine(buf.trim());
