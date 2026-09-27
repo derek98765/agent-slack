@@ -844,6 +844,76 @@ Assumptions (say if any is wrong):
 - Like Codex, they run under your own plan or key, so the app shows tokens, not dollars.
 - On the other laptop, the engines show as "not installed" until you install them there too.
 
+## Motion and colour polish (planned 2026-09-27)
+
+### Stage 36: add motion to the whole app and give it a modern, polished colour set
+
+Stage 34 made the styles consistent. They still feel flat and dated: plain greys, Slack's 2016 blue link colour and
+green primary button, hard 1px borders everywhere, and almost no motion. On 2026-09-27 the CSS has 4 `@keyframes` and
+5 `transition` rules; pages, modals, menus and popovers appear and vanish in one frame. This stage adds motion
+everywhere it helps and moves the colours to a modern look with gradients, while keeping the stage 34 rules
+(tokens only, shared classes, `design.md` first).
+
+- [ ] **Pick a direction first.** Make one page (an Artifact or `docs/design-directions.html`) that shows 2–3 colour
+  directions side by side, each applied to the same pieces: the purple frame, a DM with a tool call and an approval
+  card, a primary and a plain button, a picked card, pills, a modal, a menu, the task board, Welcome. Each direction
+  lists its tokens. Also show the motion on the same page (modal open/close, menu open, page switch, button press)
+  so I can feel the timing. Show me before any code changes, and wait for my pick.
+- [ ] **Update `design.md` first**, as the target for the rest of the stage:
+  - New colour tokens for the chosen direction: accent, primary button, neutrals, surfaces, lines, success, danger,
+    warn. Neutrals can be tinted (slightly cool or slightly purple) instead of pure grey.
+  - Gradient tokens (`--grad-accent`, `--grad-primary`, `--grad-surface`, `--grad-brand`, …) and where each one may
+    be used. Rules: gradients for brand surfaces, primary buttons, picked states, avatars, headers and empty states;
+    not behind body text or inside dense lists. Text on a gradient passes AA contrast.
+  - Shadows: softer, layered shadows to replace some hard borders (cards at rest, menus, modals).
+  - A **Motion** section: duration tokens (`--dur-fast` ~120ms, `--dur-base` ~180ms, `--dur-slow` ~260ms), easing
+    tokens (`--ease-out`, `--ease-in`, `--ease-spring`), what moves and how (enter / exit / hover / press / page
+    switch / list add and remove), and `prefers-reduced-motion`: fades only, no movement.
+- [ ] **Colour tokens.** Swap the token values in `:root` to the chosen direction and add the gradient tokens. Most
+  of the change should come from the tokens alone; go through every screen after and fix what the token swap
+  didn't cover (hover and picked states, pills, the question and approval cards, the task board columns, avatars
+  placeholders, provider badges).
+- [ ] **Gradients where they lift the look.** Primary buttons, the picked card and selected sidebar item, the rail
+  and sidebar (refresh the existing `--app-grad` / `--rail-grad` / `--sb-grad`), page headers, the Welcome page,
+  empty states, avatar placeholders, the Assistant card, progress and cost bars. Subtle, not everywhere.
+- [ ] **Page transitions.** Switching between Chat, Task and Activity on the rail, opening the Agents page, an agent
+  page, a task detail, and switching conversations: the new content fades and slides in a few px; the frame (rail,
+  sidebar, top bar) stays still. Kanban ↔ list and tab switches inside modals cross-fade. No layout jump, and a fast
+  click-through never leaves half-faded content.
+- [ ] **Enter and exit for overlays.** `<Modal>`: backdrop fades, box scales from ~96% and fades, and plays it
+  backwards on close (the modal stays mounted until the exit ends). Menus (`menu.tsx`), popovers (`.ws-menu`,
+  `.mode-pop`, `.link-box`, `.emoji-picker`), dropdowns and selects, tooltips, banners and toasts: fade and move a
+  few px from where they open. One shared helper (e.g. `usePresence` or a `<Presence>` wrapper) handles "keep
+  mounted until the exit animation ends" for all of them.
+- [ ] **Micro-interactions.** Buttons: hover lift or glow, press scales to ~98%. Icon buttons and rows: smooth hover
+  fill. Cards: hover lift with shadow. Pills and badges: pop in when they appear (unread badge, "added"). Checkbox,
+  switch and `.seg` toggle animate. Inputs: focus ring fades in. Tabs: the underline slides to the picked tab.
+  Sidebar selected item: the highlight moves. Copy / done: the icon swaps to a check with a short pop.
+- [ ] **Chat motion.** New messages and tool rows slide up and fade in; the thinking / typing bubble breathes; the
+  approval and question cards appear with a small pop; the highlight flash on a linked message eases out. Messages
+  loaded from history don't animate, only new ones.
+- [ ] **Lists.** Tasks moving between board columns, rows added or removed (sidebar channels, agents, activity
+  items) fade and collapse instead of jumping. Keep it cheap on long lists.
+- [ ] **Performance.** Animate only `opacity` and `transform` (no animating height, width or box-shadow on big
+  lists). No motion library unless CSS plus the small presence helper can't do something; if one is needed, say
+  which and why before adding it.
+- [ ] **Keep it from drifting.** Extend `web/test/design.test.ts`: fails on a raw duration or easing in a
+  `transition` / `animation` outside `:root` (use the tokens), and on a raw gradient outside `:root`.
+- [ ] **Update `design.md`** at the end so the tokens, gradients and motion rules match what was built.
+- [ ] **Check.** Screenshot every screen before and after (the same list as stage 34) at 1024px and 1600px and
+  compare side by side. Record short clips (or a GIF) of: rail page switches, a modal open/close, a menu, a new
+  message arriving, a task moving columns. Turn on "reduce motion" in macOS and check nothing slides. Check contrast
+  of text on every gradient. Keyboard-only pass on every modal and menu (focus still lands right while animating).
+  `npx tsc` and all web tests pass.
+
+Assumptions (say if any is wrong):
+- The app stays recognisably ours: the purple frame stays purple (refreshed, not replaced). The blue accent and the
+  green primary button can change if the chosen direction wants it.
+- CSS transitions and keyframes plus one small presence helper; no Framer Motion / `motion` package by default.
+- Motion is quick and quiet (mostly 120–260ms). Nothing loops except the thinking bubble and loading shimmers.
+- No dark mode in this stage, but the new tokens are set up so a dark set can be added later.
+- Colour changes are bigger than stage 34's, so I pick the direction up front instead of approving changes one by one.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
