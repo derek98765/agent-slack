@@ -13,7 +13,7 @@ const statusLabel = (s: Task['status']) => TASK_STATUSES.find((x) => x.id === s)
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="stat-tile">
+    <div className="card stat-tile">
       <div className="text-xs font-bold uppercase tracking-wide text-ink-muted">{label}</div>
       <div className="font-black text-title leading-tight mt-1">{value}</div>
       {sub && <div className="text-xs mt-0.5 text-ink-muted">{sub}</div>}
@@ -23,7 +23,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 
 function Card({ title, aside, children }: { title: string; aside?: string; children: React.ReactNode }) {
   return (
-    <section className="agent-card">
+    <section className="card p-4">
       <div className="flex items-baseline gap-2 mb-3">
         <h2 className="font-black text-base">{title}</h2>
         {aside && <span className="text-xs text-ink-muted">{aside}</span>}

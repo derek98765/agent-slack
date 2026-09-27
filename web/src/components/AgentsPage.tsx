@@ -62,7 +62,7 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
         </div>
         {/* One row: the grid clips every card that doesn't fit on the first line. */}
         <div className="agent-row">
-          <button className="agent-card new" onClick={() => openPanel({ kind: 'new' })}>
+          <button className="card pickable agent-card new" onClick={() => openPanel({ kind: 'new' })}>
             <span className="agent-card-plus"><Icon name="plus" size={22} /></span>
             <span className="agent-card-name">New agent</span>
           </button>
@@ -113,7 +113,7 @@ function AgentCard({ agent }: { agent: Agent }) {
   const open = () => { const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
   return (
     <div className="agent-card-wrap">
-      <button className="agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
+      <button className="card pickable agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
         <span className="relative inline-block leading-none">
           <AgentAvatar agent={agent} size={44} />
           {running && <span className="agent-live" aria-label="Running" title="Running" />}
@@ -162,7 +162,7 @@ function Templates() {
       {templates.length > 0 && (
         <div className="tpl-grid-lg">
           {templates.map((t) => (
-            <div key={t.id} className="tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
+            <div key={t.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(t); } }}>
               <div className="flex items-start gap-3">
                 <span className="tpl-face">{t.avatar}</span>
@@ -188,7 +188,7 @@ function Templates() {
             {packs.map((p) => {
               const members = p.templateIds.map(byId).filter((t): t is AgentTemplate => !!t);
               return (
-                <div key={p.id} className="tpl-big" role="button" tabIndex={0} onClick={() => openPanel({ kind: 'team', packId: p.id })}
+                <div key={p.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => openPanel({ kind: 'team', packId: p.id })}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ kind: 'team', packId: p.id }); } }}>
                   <div className="flex items-start gap-3">
                     <span className="tpl-face">{p.avatar}</span>

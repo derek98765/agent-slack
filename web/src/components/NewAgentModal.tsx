@@ -113,7 +113,7 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
         {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No template matches “{query}”.</div>}
         <div className="tpl-grid-sm">
           {shown.map((t) => (
-            <button key={t.id} className="tpl-small" onClick={() => onPick(t)}>
+            <button key={t.id} className="card pickable tpl-small" onClick={() => onPick(t)}>
               <span className="flex items-center gap-2.5 min-w-0">
                 <span className="tpl-face small">{t.avatar}</span>
                 <span className="tpl-name truncate">{t.name}</span>
@@ -210,7 +210,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
       <div className="px-6 pb-3 shrink-0 space-y-3">
         <div className="import-sources" role="radiogroup" aria-label="Import from">
           {SOURCES.map((x) => (
-            <button key={x.id} role="radio" aria-checked={source === x.id} className="import-source" onClick={() => setSource(x.id)}>
+            <button key={x.id} role="radio" aria-checked={source === x.id} className="card pickable import-source" onClick={() => setSource(x.id)}>
               <span className="import-source-name"><ProviderLogo engine={x.id} size={18} />{x.name}</span>
               <span className="import-source-hint">{x.hint}</span>
             </button>
@@ -273,7 +273,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
   };
   const level = cognition == null ? 'none' : cognition <= 0 ? 'out' : 'ok';
   return (
-    <label className="imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
+    <label className="card pickable imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
       <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
       <span className="imp-avatar" style={{ background: placeholderColor(c.key) }} aria-hidden>{(c.name.trim()[0] ?? '?').toUpperCase()}</span>
       <span className="imp-body">

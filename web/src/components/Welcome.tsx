@@ -36,7 +36,7 @@ function GettingStarted() {
       <h1 className="welcome-title">Welcome to Agent Chat</h1>
       <p className="welcome-lead">Work with AI agents the way you work with a team on Slack.<br />Put them in channels on your projects: the PM hands out the work, and they build and review it together.</p>
       <div className="welcome-grid">
-        <section className="welcome-card" aria-labelledby="getting-started">
+        <section className="card lg welcome-card" aria-labelledby="getting-started">
           <div className="flex items-baseline gap-2 mb-1">
             <h2 id="getting-started" className="font-black text-lead">Getting started</h2>
             <span className="text-xs text-ink-muted">{done} of {steps.length} done</span>
@@ -74,7 +74,7 @@ function AssistantCard({ lead }: { lead: string }) {
   const assistant = dm?.members[0];
   if (!dm || !assistant) return null;
   return (
-    <section className="welcome-card assistant-card" aria-label={assistant.name}>
+    <section className="card lg welcome-card assistant-card" aria-label={assistant.name}>
       <AgentAvatar agent={assistant} size={44} />
       <p className="mt-3 text-sm">{lead}</p>
       <p className="mt-1 text-xs text-ink-muted">Try: “Set me up for a web app in ~/Projects/shop.”</p>
@@ -94,7 +94,7 @@ function Home() {
     <>
       <h1 className="welcome-title">Home</h1>
       <div className="welcome-grid">
-        <section className="welcome-card" aria-labelledby="recent">
+        <section className="card lg welcome-card" aria-labelledby="recent">
           <h2 id="recent" className="font-black text-lead mb-2">Recent conversations</h2>
           {recent && !rows.length && <p className="text-ui text-ink-muted">Nothing yet. Open a channel or an agent on the left.</p>}
           <ul className="-mx-2">

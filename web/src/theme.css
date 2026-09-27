@@ -317,8 +317,7 @@ button { cursor: pointer; }
 
 .stat-grid { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:12px; }
 @media (max-width: 900px) { .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
-.stat-tile { border:1px solid var(--line); border-radius:var(--r-md); padding:12px 14px; }
-.agent-card { border:1px solid var(--line); border-radius:var(--r-md); padding:16px; }
+.stat-tile { padding:12px 14px; }
 .cost-row { display:grid; grid-template-columns: minmax(0,180px) minmax(0,1fr) 64px 72px; align-items:center; gap:12px; }
 .cost-track { height:10px; }
 .cost-bar { height:100%; background: var(--accent); border-radius:0 4px 4px 0; }
@@ -432,6 +431,17 @@ button { cursor: pointer; }
 .member-row:hover { background: var(--surface-muted); }
 .member-row .member-remove { flex-shrink:0; color: var(--ink-muted); }
 .member-row .member-remove:hover:not(:disabled) { color:var(--danger); border-color:var(--danger); }
+
+/* Card: a white box with a border. .pickable adds hover, focus and picked (aria-checked / data-picked). Page classes
+   add only size and the layout inside. */
+.card { border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); }
+.card.lg { border-radius:var(--r-lg); }
+.card.pickable { cursor:pointer; transition:border-color .12s, box-shadow .12s, background-color .12s; }
+.card.pickable:hover { border-color:var(--accent); box-shadow:var(--shadow-card); }
+.card.pickable:focus-visible, .card.pickable:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:1px; }
+.card.pickable[aria-checked="true"], .card.pickable[data-picked="true"] { border-color:var(--accent); box-shadow:var(--ring); background:var(--accent-soft); }
+.card.pickable[data-off="true"] { cursor:default; border-color:var(--line); box-shadow:none; }
+@media (prefers-reduced-motion: reduce) { .card.pickable { transition:none; } }
 
 /* Pill: a small rounded label. Tones set the colour; .framed adds a border (header chips), .square is a tag. */
 .pill { display:inline-flex; align-items:center; gap:4px; min-width:0; padding:1px 8px; border-radius:var(--r-pill); font-size:var(--text-2xs); font-weight:700; line-height:16px; white-space:nowrap; background:var(--surface-hover); color:var(--ink-muted); }
