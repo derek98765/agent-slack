@@ -669,6 +669,166 @@ From stage 33
 - [ ] 44 balances took about 7 seconds on a busy Mac. The list shows at once, and each balance block shows a grey bar until it arrives.
 - [ ] Checked live on scratch data (not the real data): search by name, pick with a click and with Space, copy an id (toast "Mind id copied"), import two Minds, and see them as "Added" when the tab is reopened. Screenshots at 1600 and 1024 wide.
 
+## Design system (planned 2026-09-27)
+
+### Stage 34: audit the UI and turn one-offs into reusable pieces
+
+The app has no component library, and that stays: we keep our own CSS classes (`web/src/theme.css`,
+`web/src/index.css`) plus Tailwind for layout. But the styles have drifted. A quick count on 2026-09-27:
+- 115 different hex colours in the CSS, and 57 hex colours written straight into 27 TSX files.
+- 223 inline `style={{…}}`, most of them for colour (`color: 'var(--ink-muted)'`) or size.
+- 13 font sizes as `text-[Npx]` one-offs (116 × 14px, 47 × 13px, and single uses of 17, 18, 19, 21, 22, 23, 27px).
+- 11 different border radii (2, 3, 4, 5, 6, 8, 9, 10, 12, 14, 999px).
+- 9 modals that each copy the same backdrop (`fixed inset-0 bg-black/40 …`) and their own close handling.
+- About 10 pill or tag classes that look almost the same (`.chip`, `.status-pill`, `.prio-badge`, `.ask-state`,
+  `.qc-state`, `.imp-pill`, `.pack-tag`, `.tpl-model`, `.imp-chip`, `.qc-rec`).
+- 6 card classes with the same "border, hover blue, picked blue" pattern (`.tpl-small`, `.tpl-big`,
+  `.import-source`, `.imp-card`, `.agent-card`, `.welcome-card`).
+- 5 "light box with a message" classes (`.tip-card`, `.agents-hint`, `.empty-hint`, `.act-empty`, `.sb-hint`).
+- Two icon sets: our `Icon.tsx` and `react-icons` (Rail, Activity, Task pages).
+- The PM's plain-text question card is still yellow (`.ask-card`, `.ask-tag`), and yellow shouldn't be used for
+  normal UI.
+
+The look should stay the same except where two near-copies are merged into one; call out every visible change in
+the notes.
+
+- [ ] **Write `design.md`** (repo root) first, as the target for the rest of the stage. Keep it short and plain:
+  - How styling works: Tailwind for layout only, our own CSS classes for looks, tokens for every colour, radius and
+    shadow. No shadcn or other component library.
+  - Rules: no raw colours (use a token); no inline styles for looks (only runtime values); reuse or add a variant
+    before adding a class; a class becomes shared once a second screen uses it; sizes only from the type scale;
+    a focus ring on everything clickable; no yellow or amber for normal UI; icons only from `Icon.tsx`.
+  - Tokens: the colours in use today with plain names (`--ink`, `--ink-muted`, `--line`, `--accent`, …) plus the
+    missing ones (`--ink-faint`, `--line-soft`, `--surface`, `--surface-muted`, `--accent-soft`, `--success`,
+    `--success-soft`, `--danger`, `--danger-soft`, `--info-soft`), radius (`--r-sm` 4, `--r-md` 8, `--r-lg` 12,
+    `--r-pill`) and shadow (`--shadow-card`, `--shadow-pop`, `--shadow-modal`).
+  - Type scale: 25 / 18 / 17 / 15 / 14 / 13 / 12px with Tailwind names, and when to use 400 / 700 / 900.
+  - The shared components (buttons, inputs, pill, card, hint, empty, banner, `<Modal>`, menus, chat pieces, icons).
+  - States (hover, focus, picked, disabled, loading, done), layout rules (padding, max widths, only the overflowing
+    list scrolls, works at 1024px), and how to check a UI change.
+  Show me the draft before the code changes start.
+- [ ] **Point `CLAUDE.md` at it.** A short "Designing UI" section: read `design.md` before designing or changing any
+  UI, follow it, and add to it in the same change when something isn't covered.
+
+- [ ] **Audit first, then fix.** Go through every screen and component and write `docs/design-audit.md`: each
+  hard-coded colour, size, radius and shadow, each inline style, and each class or component used only once, with
+  the file and line and what it should become (a token, a shared class, a variant, or "keep: runtime value").
+  Group it by screen. Show me the list before changing code, and flag anything where merging would change the look.
+- [ ] **Tokens.** Add the new tokens from `design.md` to `:root` (colours, radius, shadow). Replace every raw hex
+  in CSS and TSX with a token. Values that are really the same colour a shade apart (`#EDEDED`, `#EEEDEE`,
+  `#EDEBED`, `#EFEFEF`) become one token.
+- [ ] **Type scale.** Add `text-title`, `text-heading`, `text-lead`, `text-ui`, `text-2xs` to the `@theme` block
+  in `index.css`. Replace the `text-[Npx]` one-offs. Sizes off the scale move to the nearest step.
+- [ ] **Inline styles.** Replace inline styles used for looks with classes (`style={{ color: 'var(--ink-muted)' }}`
+  → a `.muted` class or `text-[--ink-muted]`). Keep the ones that hold runtime values, and list them in the audit.
+- [ ] **`<Modal>` component.** One component for the backdrop, the box, the title row with a close button, Esc and
+  backdrop click to close, and focus kept inside. Move all 9 modals onto it (Details, Team, Profile, Members, New
+  agent, New channel, Add workspace, Workspace settings, Changes).
+- [ ] **One `.pill`.** Merge the pill and tag classes into `.pill` with tone variants (`accent`, `success`,
+  `danger`, `dark`, `square`).
+- [ ] **One `.card`.** Merge the card classes into `.card` / `.card.pickable` with hover, picked and focus states.
+  Page classes keep only what's really theirs (sizes, layout inside).
+- [ ] **One `.hint` and one `.empty`.** Merge the message boxes.
+- [ ] **Buttons.** Check the 36 buttons styled with Tailwind only. The ones that look like buttons use `.btn` /
+  `.icon-btn` / `.link-btn`. Add a `.btn.ghost` if several need a borderless button.
+- [ ] **PM question card.** Restyle `.ask-card` to match the new question card (`.qc`): no yellow.
+- [ ] **Icons.** Move the `react-icons` uses into `Icon.tsx` (draw the same shapes in our line style, filled
+  variants where the rail needs them) and drop the `react-icons` package.
+- [ ] **Remove dead CSS.** Delete classes no component uses any more.
+- [ ] **Keep it from drifting.** A test (`web/test/design.test.ts`) that fails when a hex colour appears outside
+  `:root`, or a `text-[Npx]` appears in a component. A short allowlist covers the real exceptions (the provider
+  logos, the user's own colours).
+- [ ] **Update `design.md`** at the end so the component list matches what was built.
+- [ ] **Check.** Screenshot every screen before starting (Welcome, a DM, a channel with a question and an approval,
+  Agents page, agent page, Task board and list, task detail, Activity, every modal, the import list, the sidebar
+  menus) at 1024px and 1600px wide. Take the same shots after and compare them side by side. Use every modal with
+  the keyboard only. `npx tsc` and all web tests pass.
+
+Assumptions (say if any is wrong):
+- Tailwind stays for layout. We don't move layout into CSS classes.
+- Small shifts (a 9px radius becoming 8px, a 14px text becoming 15px) are fine without asking one by one; bigger
+  visible changes are listed in the audit for you to approve.
+- No dark mode in this stage. The tokens make it possible later.
+- The purple frame (rail, sidebar, top bar) keeps its own `--sb-*` tokens.
+
+## More engines (planned 2026-09-27)
+
+### Stage 35: Gemini and Grok agents
+
+Agents can run on Claude, Codex or Minds today. This stage adds **Gemini** (Google's Gemini CLI) and **Grok** (xAI's
+Grok CLI). They work like Codex, not like Minds: a CLI on this laptop runs the turn in the agent's worktree, edits
+files and runs commands, and the app streams what it does.
+
+Install (neither is installed on this laptop yet; both need Node 20+, and we have 22):
+
+    npm install -g @google/gemini-cli     # `gemini`, v0.61.0 on 2026-09-27
+    npm install -g @xai-official/grok     # `grok`, v1.0.41; a native binary, macOS arm64 is supported
+
+What the docs say they can do without their full-screen UI (check each one in the first step):
+
+| | Gemini CLI | Grok CLI |
+| --- | --- | --- |
+| One prompt | `gemini -p "…"` | `grok -p "…"` (`--single`) |
+| Streamed events | `--output-format stream-json`: `init`, `message`, `tool_use`, `tool_result`, `error`, `result` (tokens) | `--output-format streaming-json` |
+| Model | `-m` (`auto`, `pro`, `flash`, `flash-lite`, or a full name) | `-m`; custom models in `~/.grok/config.toml`, `grok inspect` lists them |
+| Resume | `--resume <id>` / `latest`, `--list-sessions` | `--resume <id>`, `--session-id <id>`, `--continue` |
+| Folder | runs in its cwd; `--include-directories` for more | `--cwd <path>` |
+| Approvals | `--approval-mode default \| auto_edit \| yolo \| plan`; `--sandbox` | `--always-approve` |
+| Sign-in | Google login, or `GEMINI_API_KEY` | browser login on first run, or `XAI_API_KEY` |
+| ACP (a JSON-RPC protocol for apps) | yes (`--experimental-acp`) | yes (its scripting docs use `session/update`) |
+
+- [ ] **Try both CLIs first.** Install them, sign in, and run a few turns by hand in a scratch folder: plain text,
+  a file edit, a shell command, a failing command, an image, resume, Stop (kill the process), a bad model name, and
+  signed out. Save the real event lines as test fixtures (`server/test/fixtures/gemini/*.jsonl`, `grok/*.jsonl`).
+  Then decide, and write down why, between:
+  - **Headless mode** (`-p` with streamed JSON): one runner per CLI, like `codexRunner.ts`. Simple, and it's what
+    the docs describe best. No approvals mid-turn, like Codex.
+  - **ACP**: one runner that speaks ACP and serves both CLIs (and maybe more later). ACP has permission requests,
+    so their approvals could show as our approval cards, like Claude's. Pick this only if both CLIs' ACP works
+    well enough today.
+- [ ] **One list of engines first.** The engine name is written by hand as `'codex'` in about 40 places (server,
+  shared, web). Before adding two more, move the per-engine facts into one table in `shared`: the label, the logo,
+  whether it can approve, ask questions with a tool, orchestrate, be the Assistant, use browser tools, show $ cost,
+  and has a sandbox setting. Replace the `engine === 'codex'` checks with those facts. No change in behaviour; the
+  existing tests must still pass.
+- [ ] **Runners.** `server/src/geminiRunner.ts` and `grokRunner.ts` (or one ACP runner), following `codexRunner.ts`:
+  - Run in the agent's worktree, with the memory folder, team notes and git folder also reachable.
+  - Map events to our blocks: text; shell → `Bash`; file edits → `Edit`; reads/search/web → their names.
+  - Session ids stored as `gemini:<id>` / `grok:<id>`. Resume on the next turn; start over when the session is gone.
+  - The agent's persona and instructions: find how each CLI takes them (Gemini: `GEMINI_SYSTEM_MD` or a context
+    file; Grok: its config or the first prompt). Never write a `GEMINI.md` or similar into the user's repo.
+  - Images the user attached, if the CLI takes them.
+  - Stop kills the process and the turn ends as "stopped".
+  - The same AGENT.md guard as Codex (an agent can't edit its own AGENT.md).
+  - Tokens from the final event feed usage and context. No $ cost (like Codex: "Cost: Plan").
+- [ ] **Safety setting.** Our agents must never hang waiting for a terminal prompt. Map a setting like Codex's
+  sandbox: Gemini `plan` (read-only) / `auto_edit` / `yolo`, Grok `--always-approve` or read-only if it has one.
+  If a CLI can't be read-only, say so in the form.
+- [ ] **Installed and signed in.** `enginesInfo()` checks `gemini --version` / `grok --version` and whether each is
+  signed in, and lists models (Gemini's aliases plus full names; Grok from `grok inspect`). Binary lookup like
+  Codex: `$GEMINI_BIN` / `$GROK_BIN`, then PATH. When one is missing, its button is greyed out with the install
+  command in the tooltip.
+- [ ] **Questions.** Both use the QUESTION text block Codex uses (the card is `open`), unless ACP gives a real
+  question tool.
+- [ ] **UI.** Engine switch in the agent form: Claude / Codex / Gemini / Grok / Minds. Provider logos and labels
+  (agent page, avatars, details, Agents page). Model field with the CLI's model list. Templates can name either
+  engine and fall back to Claude when it isn't installed. Follow `design.md` (from stage 34).
+- [ ] **Import.** If either CLI has its own agent files (like `~/.codex/agents/*.toml`), add it as an import
+  source. If not, skip it and say so.
+- [ ] **Tests.** Each runner against its saved fixtures: text, tool calls, resume, missing session, error, Stop,
+  usage. `enginesInfo` with fake `gemini` / `grok` binaries (installed, missing, signed out). The engine table
+  covers every engine. Live check: make a Gemini agent and a Grok agent, DM each one a task that edits a file and
+  runs a command, then mention both in a channel with a Claude agent, and screenshot it.
+
+Not in this stage: orchestrating a channel or being the Assistant (stays Claude), browser and dev-server tools, and
+routing their approvals into the app (unless the ACP route makes that free).
+
+Assumptions (say if any is wrong):
+- You'll sign in to each CLI yourself (Google login or `GEMINI_API_KEY`; xAI login or `XAI_API_KEY`). The app
+  only checks whether it's signed in.
+- Like Codex, they run under your own plan or key, so the app shows tokens, not dollars.
+- On the other laptop, the engines show as "not installed" until you install them there too.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
