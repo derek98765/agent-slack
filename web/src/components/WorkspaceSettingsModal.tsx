@@ -5,6 +5,7 @@ import { useStore } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Icon from './Icon.tsx';
+import Modal from './Modal.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
 
@@ -51,8 +52,7 @@ export default function WorkspaceSettingsModal() {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="modal-box w-[680px] max-w-[calc(100vw-32px)]" role="dialog" aria-modal="true">
+    <Modal label={`${ws.name} settings`} onClose={closePanel} className="w-[680px]">
         <div className="modal-body p-5 space-y-4">
           <div className="flex items-center gap-3">
             <WorkspaceAvatar ws={ws} size={56} />
@@ -124,7 +124,6 @@ export default function WorkspaceSettingsModal() {
           </div>
         </div>
         <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
-      </div>
-    </div>
+    </Modal>
   );
 }

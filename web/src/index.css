@@ -41,8 +41,13 @@
   --radius-lg: var(--r-lg);
 }
 
-/* Modals: the rounded box clips, an inner body scrolls, so the scrollbar never squares off the corners */
-.modal-box { position:relative; display:flex; flex-direction:column; max-height:90vh; overflow:hidden; background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); }
+/* Modals (components/Modal.tsx): the rounded box clips, an inner body scrolls, so the scrollbar never squares off the
+   corners. */
+.modal-backdrop { position:fixed; inset:0; z-index:30; display:grid; place-items:center; background:var(--backdrop); }
+.modal-backdrop.top { z-index:40; }
+.modal-box { position:relative; display:flex; flex-direction:column; max-width:calc(100vw - 32px); max-height:90vh; overflow:hidden; background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); outline:none; }
+.modal-head { display:flex; align-items:center; gap:12px; flex-shrink:0; }
+.modal-title { flex:1; min-width:0; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .modal-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
 
 /* Create agent modal: side tabs on the left, the tab on the right */

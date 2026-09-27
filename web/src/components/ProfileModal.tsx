@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AVATAR_TEMPLATES } from 'shared';
 import { notificationState, setNotifications } from '../notify.ts';
 import { useStore } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { AvatarFace } from './Avatar.tsx';
-import Icon from './Icon.tsx';
+import Modal, { ModalHead } from './Modal.tsx';
 import { useOnboarding } from '../onboarding.ts';
 
 const MAX_NAME = 40;
@@ -20,12 +20,6 @@ export default function ProfileModal() {
   const [notify, setNotify] = useState(notificationState);
   const tipsSeen = useOnboarding((s) => s.tipsSeen?.length ?? 0);
   const [tipsNote, setTipsNote] = useState('');
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [closePanel]);
 
   const pickFile = async (f: File | undefined) => {
     if (!f) return;
@@ -54,12 +48,8 @@ export default function ProfileModal() {
 
   const big = 240;
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div role="dialog" aria-modal aria-labelledby="profile-title" className="bg-surface rounded-lg shadow-2xl w-[680px] max-w-[calc(100vw-32px)] max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="flex items-center px-6 pt-5 pb-2 shrink-0">
-          <h2 id="profile-title" className="font-black text-title flex-1">Edit your profile</h2>
-          <button className="icon-btn" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
-        </div>
+    <Modal labelledBy="profile-title" onClose={closePanel} busy={saving} className="w-[680px]">
+        <ModalHead id="profile-title" title="Edit your profile" onClose={closePanel} className="px-6 pt-5 pb-2" />
 
         <div className="overflow-y-auto px-6 pb-4 flex-1 min-h-0">
           <div className="flex gap-6 items-start">
@@ -132,7 +122,6 @@ export default function ProfileModal() {
           <button className="btn" onClick={closePanel}>Cancel</button>
           <button className="btn primary" disabled={!changed || !!nameError || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save Changes'}</button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

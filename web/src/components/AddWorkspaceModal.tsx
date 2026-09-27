@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { DirListing } from '../api.ts';
 import { useStore } from '../store.ts';
 import FolderPicker from './FolderPicker.tsx';
-import Icon from './Icon.tsx';
+import Modal, { ModalHead } from './Modal.tsx';
 
 const basename = (p: string) => p.replace(/\/+$/, '').split('/').pop() ?? '';
 
@@ -27,12 +27,11 @@ export default function AddWorkspaceModal() {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="modal-box w-[600px] max-w-[calc(100vw-32px)]" role="dialog" aria-modal="true">
-        <div className="modal-body p-5 space-y-4">
+    <Modal label="Add workspace" onClose={closePanel} busy={saving} className="w-[600px]">
+        <ModalHead title="Add workspace" onClose={closePanel} className="px-5 pt-5 pb-1" />
+        <div className="modal-body px-5 pb-5 space-y-4">
           <div>
-            <h2 className="font-black text-title">Add workspace</h2>
-            <p className="text-ui mt-1 text-ink-muted">A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
+            <p className="text-ui text-ink-muted">A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
           </div>
           <FolderPicker value={path} info={info} onChange={onFolder} prompt="Choose the workspace folder" />
           <label className="block text-ui font-black">Name
@@ -44,8 +43,6 @@ export default function AddWorkspaceModal() {
             <button className="btn primary" disabled={saving || !path.trim().startsWith('/')} onClick={() => void submit()}>Add workspace</button>
           </div>
         </div>
-        <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
-      </div>
-    </div>
+    </Modal>
   );
 }

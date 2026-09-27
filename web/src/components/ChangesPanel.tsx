@@ -4,6 +4,7 @@ import { api } from '../api.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import { formatWhen } from '../tasks.ts';
 import Icon from './Icon.tsx';
+import Modal, { ModalHead } from './Modal.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -31,24 +32,15 @@ function Diff({ chunk }: { chunk: string }) {
   );
 }
 
-/** A confirm dialog above Details: a close button, Esc closes it; clicking outside does not. */
+/** A confirm dialog above Details. */
 function Confirm({ title, children, confirmLabel, busy, error, onConfirm, onClose }: {
   title: string; children: React.ReactNode; confirmLabel: string; busy: boolean; error: string | null;
   onConfirm: () => void; onClose: () => void;
 }) {
-  useEffect(() => {
-    // Capture on window so Esc closes only this dialog, not the Details modal under it.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); if (!busy) onClose(); } };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [busy, onClose]);
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-40">
-      <div className="bg-surface rounded-lg shadow-2xl w-[480px] max-w-[calc(100vw-32px)] p-5 space-y-4" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="flex items-center gap-3">
-          <h2 className="font-black text-heading flex-1 min-w-0">{title}</h2>
-          <button onClick={onClose} disabled={busy} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
-        </div>
+    <Modal label={title} onClose={onClose} busy={busy} top className="w-[480px]">
+      <ModalHead title={title} onClose={onClose} small />
+      <div className="px-5 pb-5 space-y-4">
         <div className="text-sm space-y-3">{children}</div>
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex justify-end gap-2">
@@ -56,7 +48,7 @@ function Confirm({ title, children, confirmLabel, busy, error, onConfirm, onClos
           <button className="btn primary" onClick={onConfirm} disabled={busy} autoFocus>{busy ? 'Working…' : confirmLabel}</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 

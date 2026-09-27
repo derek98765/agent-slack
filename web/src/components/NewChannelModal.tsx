@@ -4,7 +4,7 @@ import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { AgentAvatar, avatarText } from './Avatar.tsx';
-import Icon from './Icon.tsx';
+import Modal, { ModalHead } from './Modal.tsx';
 import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
@@ -37,10 +37,9 @@ export default function NewChannelModal() {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="modal-box w-[520px] max-w-[calc(100vw-32px)]" role="dialog" aria-modal="true">
-        <div className="modal-body p-5 space-y-4">
-          <h2 className="font-black text-title">Create a channel</h2>
+    <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[520px]">
+        <ModalHead title="Create a channel" onClose={closePanel} />
+        <div className="modal-body px-5 pb-5 space-y-4">
           {ws && (
             <div className="flex items-center gap-2 text-ui text-ink-muted">
               <WorkspaceAvatar ws={ws} size={18} /> in <b className="text-ink">{ws.name}</b> <span className="truncate font-mono text-xs">{ws.path ?? 'folder not set on this laptop'}</span>
@@ -94,8 +93,6 @@ export default function NewChannelModal() {
             <button className="btn primary" disabled={!ok || saving} onClick={() => void submit()}>Create</button>
           </div>
         </div>
-        <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
-      </div>
-    </div>
+    </Modal>
   );
 }

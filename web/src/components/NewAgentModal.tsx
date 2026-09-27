@@ -8,6 +8,7 @@ import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
+import Modal from './Modal.tsx';
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
   { id: 'custom', label: 'Custom', icon: 'edit', title: 'New agent' },
@@ -37,11 +38,8 @@ export default function NewAgentModal() {
     api.agents().then(setAgents).catch(() => {});
     api.engines().then(setEngines).catch(() => {});
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [closePanel]);
+  // Esc and a click outside ask first when the form has something typed in it.
+  const dismiss = () => { if (typed.current && !confirm('Discard this new agent?')) return; closePanel(); };
 
   const pick = (t: AgentTemplate) => {
     if (typed.current && !confirm(`Replace what you typed with the ${t.name} template?`)) return;
@@ -54,8 +52,7 @@ export default function NewAgentModal() {
   const current = TABS.find((x) => x.id === tab)!;
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className={`modal-box new-agent-modal${bare ? ' bare' : ''}${tab === 'import' ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label="New agent">
+    <Modal label="New agent" onClose={dismiss} className={`new-agent-modal${bare ? ' bare' : ''}${tab === 'import' ? ' wide' : ''}`}>
         {!bare && <nav className="new-agent-tabs" aria-label="How to create">
           <div className="new-agent-tabs-title">New agent</div>
           {TABS.map((x) => (
@@ -88,8 +85,7 @@ export default function NewAgentModal() {
           {tab === 'templates' && <TemplatesTab templates={templates} error={error} noCodex={engines?.codex.available === false} onPick={pick} />}
           {tab === 'import' && <ImportTab engines={engines} />}
         </section>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

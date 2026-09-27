@@ -5,6 +5,7 @@ import { blurb } from '../agentsPage.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import Modal from './Modal.tsx';
 import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
@@ -32,11 +33,6 @@ export default function TeamModal() {
     api.agents().then(setAgents).catch(() => {});
     api.engines().then(setEngines).catch(() => {});
   }, [packId]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [closePanel]);
 
   const pm = agents.find((a) => a.id === 'pm');
   const members = (data?.pack.templateIds ?? []).map((id) => data!.templates.find((t) => t.id === id)).filter((t): t is AgentTemplate => !!t)
@@ -57,8 +53,7 @@ export default function TeamModal() {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="modal-box w-[560px]" role="dialog" aria-modal="true" aria-label={data?.pack.name ?? 'Team'}>
+    <Modal label={data?.pack.name ?? 'Team'} onClose={closePanel} busy={saving} className="w-[560px]">
         <header className="flex items-start gap-3 px-6 pt-5 pb-3 shrink-0">
           {data && <span className="tpl-face">{data.pack.avatar}</span>}
           <div className="min-w-0 flex-1">
@@ -115,7 +110,6 @@ export default function TeamModal() {
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
