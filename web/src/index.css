@@ -59,7 +59,7 @@
 .new-agent-tabs-title { font-size:var(--text-xs); font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); padding:0 10px 8px; }
 .new-agent-tab { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:8px 10px; border-radius:var(--r-md); font-size:var(--text-sm); color:var(--ink); }
 .new-agent-tab:hover { background:var(--surface-pressed); }
-.new-agent-tab[aria-current="page"] { background:var(--accent); color:var(--white); font-weight:700; }
+.new-agent-tab[aria-current="page"] { background:var(--grad-item); color:var(--white); font-weight:700; box-shadow:var(--shadow-item); }
 .new-agent-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 @media (max-width: 640px) {
   .new-agent-modal { flex-direction:column; }
@@ -68,7 +68,7 @@
   .new-agent-tab { width:auto; white-space:nowrap; }
 }
 .search-field { display:flex; align-items:center; gap:8px; height:34px; padding:0 10px; border:1px solid var(--line-strong); border-radius:var(--r-md); color:var(--ink-muted); background:var(--surface); }
-.search-field:focus-within { border-color:var(--accent); box-shadow:var(--ring); }
+.search-field:focus-within { border-color:var(--accent); box-shadow:var(--focus-glow); }
 .search-field input { flex:1; min-width:0; border:0; outline:0; font:inherit; font-size:var(--text-sm); color:var(--ink); background:transparent; }
 
 /* Templates: compact list (modal) and cards (Agents page) */
@@ -170,7 +170,7 @@
 .welcome-card { padding:18px 20px; }
 .assistant-card { background:var(--assistant-grad); }
 .welcome-progress { height:4px; border-radius:var(--r-pill); background:var(--surface-pressed); overflow:hidden; margin:8px 0 6px; }
-.welcome-progress > span { display:block; height:100%; background:var(--success); border-radius:inherit; transition:width .3s; }
+.welcome-progress > span { display:block; height:100%; background:var(--grad-accent); border-radius:inherit; transition:width .3s; }
 .welcome-steps { list-style:none; padding:0; margin:0; }
 .welcome-step { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line-soft); }
 .welcome-step:first-child { border-top:0; }

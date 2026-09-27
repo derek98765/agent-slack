@@ -41,16 +41,18 @@ between two steps: pick the nearer step.
 
 | Neutral | Value | | Purple | Value |
 | --- | --- | --- | --- | --- |
-| `--gray-0` | #FFFFFF | | `--purple-50` | #FBF9FC |
-| `--gray-50` | #F8F8F8 | | `--purple-100` | #F1EDF6 |
-| `--gray-100` | #F1F1F1 | | `--purple-200` | #E6E1EF |
-| `--gray-200` | #EBEBEB | | `--purple-300` | #CFC5D1 |
-| `--gray-300` | #DDDDDD | | `--purple-500` | #7A3E85 |
-| `--gray-400` | #CCCCCC | | `--purple-700` | #4B1450 |
-| `--gray-500` | #BBBBBB | | `--purple-800` | #3F0E40 |
-| `--gray-600` | #868686 | | `--purple-900` | #2B0A2C |
-| `--gray-700` | #616161 | | | |
-| `--gray-900` | #1D1D1D | | | |
+| `--gray-0` | #FFFFFF | | `--purple-50` | #FBF7FC |
+| `--gray-50` | #FBF9FB | | `--purple-100` | #F3ECF5 |
+| `--gray-100` | #F4F0F5 | | `--purple-200` | #E8DDEB |
+| `--gray-200` | #ECE6ED | | `--purple-300` | #D6C9D9 |
+| `--gray-300` | #E2DBE4 | | `--purple-500` | #7A3E85 |
+| `--gray-400` | #D2CAD5 | | `--purple-700` | #52185A |
+| `--gray-500` | #C2B8C6 | | `--purple-800` | #3F0E44 |
+| `--gray-600` | #8A8190 | | `--purple-900` | #2B0A2F |
+| `--gray-700` | #62596A | | | |
+| `--gray-900` | #1F1A21 | | | |
+
+The neutral set carries a hint of the frame's purple (stage 36), so the content area and the frame feel like one app.
 
 Role tokens:
 
@@ -68,11 +70,11 @@ Role tokens:
 | `--surface-muted` | gray-50 | Hovered row, code, table heads, done or answered cards |
 | `--surface-hover` | gray-100 | Hovered icon button, tags, avatar placeholder, quiet fills |
 | `--surface-pressed` | gray-200 | Pressed button, disabled button, loading shimmer |
-| `--brand` | purple-500 | Selected sidebar item, selected Activity card |
+| `--brand` | #0B7A7E (teal) | Border of the selected Activity card; `--grad-item` is the selected sidebar item |
 | `--sb-text` | purple-300 | Sidebar text; the Activity list's day lines |
 
-The purple frame (rail, sidebar, top bar) keeps its gradients as they are (`--app-grad`, `--rail-grad`,
-`--sb-grad`, `--top-bg`), plus white at set alphas for hovers on it. The Activity list and the Assistant card use
+The purple frame (rail, sidebar, top bar) has its own gradients (`--app-grad`, `--rail-grad`, `--sb-grad`,
+`--top-bg`), plus white at set alphas for hovers on it. The Activity list and the Assistant card use
 purple-50 to purple-300.
 
 ### Colours
@@ -82,15 +84,33 @@ for text on the soft background.
 
 | Family | Tokens | Use |
 | --- | --- | --- |
-| Accent (blue) | `--accent` #1264A3, `--accent-hover` #0B4C8C, `--accent-soft` #EEF3FF, `--accent-line` #C9D8FF, `--accent-ink` #1B5C99 | Links, picked state, focus ring, tabs, mentions |
-| Info | `--info-soft` #F5F9FD (with `--accent-line`) | Tip and hint boxes |
-| Success (green) | `--success` #007A5A, `--success-soft` #E8F5EE, `--success-faint` #F4FAF6, `--success-line` #CFE8DA, `--success-ink` #1D7A4E | Primary button, done, "added" |
+| Accent (teal) | `--accent` #0B7285, `--accent-hover` #095E6D, `--accent-soft` #E7F5F6, `--accent-line` #B8E1E6, `--accent-ink` #095E6D | Links, picked state, focus ring, tabs, mentions |
+| Info | `--info-soft` #F1F9FA (with `--accent-line`) | Tip and hint boxes |
+| Primary | `--primary` #0B7D65, drawn with `--grad-primary` | Primary button, Send |
+| Success (green) | `--success` #0E7A56, `--success-soft` #E5F4EC, `--success-faint` #F2F9F5, `--success-line` #C9E6D6, `--success-ink` #0C6A4A | Done, "added", a finished onboarding step |
 | Online | `--green` #2BAC76 | The live dot, done status dot |
-| Danger (red) | `--danger` #E01E5A, `--danger-soft` #FDEEF3, `--danger-line` #F5C3D2, `--danger-ink` #A3123F | Delete, errors, unread badges, inline code |
-| Warn (amber) | `--warn` #E8912D, `--warn-soft` #FFF4CC, `--warn-faint` #FFFAEE, `--warn-line` #F2D675, `--warn-ink` #8A4B00 | Only "needs you now": an approval waiting, cost near its cap, a memory warning, the In progress status |
+| Danger (red) | `--danger` #D2335F, `--danger-soft` #FCEDF2, `--danger-line` #F2C2D1, `--danger-ink` #A1183F | Delete, errors, unread badges, inline code |
+| Warn (amber) | `--warn` #E8912D, `--warn-soft` #FFF1DB, `--warn-faint` #FFF9F0, `--warn-line` #F3D29A, `--warn-ink` #8A4B00 | Only "needs you now": an approval waiting, cost near its cap, a memory warning, the In progress status |
 | Yellow | `--yellow` #ECB22E | The In progress status dot and usage bar only |
 | Highlight | `--highlight` #FFF9E0, `--highlight-flash` #FFE58A | A message opened from a link, briefly |
 | Backdrop | `--backdrop` | Behind a modal |
+
+### Gradients
+
+Gradients are for brand surfaces, the primary button, picked states, headers, bars and empty states. Never behind
+body text in a list, never inside dense lists. White text goes only on `--grad-primary`, `--grad-item` and
+`--grad-brand` (each stop passes AA, 4.5:1).
+
+| Token | Use |
+| --- | --- |
+| `--grad-primary` / `--grad-primary-hover` | Primary button and Send (teal-green) |
+| `--grad-item` | Selected sidebar item, selected side tab in a modal, the picked `.seg` button |
+| `--grad-accent` | Progress, cost and usage bars; no text on it |
+| `--grad-warn` | A bar near its cap |
+| `--grad-brand` | Big brand headers (Welcome hero); white text |
+| `--grad-picked` | Background of a picked card |
+| `--grad-surface` | Empty states |
+| `--assistant-grad` | The Assistant card |
 
 The agent placeholder colours in `Avatar.tsx` and the colours people pick for workspaces are data, not UI colours.
 
@@ -109,11 +129,16 @@ Today's 2/3/5px become `--r-sm`; 6/9/10px become `--r-md`; 14px becomes `--r-lg`
 
 | Token | Use |
 | --- | --- |
-| `--shadow-rest` | `0 1px 2px rgba(0,0,0,.04)`: a card at rest that sits on a coloured column or in chat |
-| `--shadow-card` | `0 2px 8px rgba(0,0,0,.06)`: a card on hover |
-| `--shadow-pop` | `0 8px 24px rgba(0,0,0,.18)`: menus, popovers, banners, toasts |
-| `--shadow-modal` | `0 25px 50px -12px rgba(0,0,0,.25)`: modals and the file panel |
-| `--ring` | `0 0 0 1px var(--accent)`: a focused input or a picked card (next to its accent border) |
+| `--shadow-rest` | Soft two-layer shadow for a card, button, tool row or approval card at rest |
+| `--shadow-card` | A card on hover, a picked card |
+| `--shadow-pop` | Menus, popovers, banners, toasts |
+| `--shadow-modal` | Modals and the file panel |
+| `--shadow-primary` | Under the primary button (a teal glow) |
+| `--shadow-item` | Under the selected sidebar item |
+| `--ring` | `0 0 0 1px var(--accent)`: a picked card (next to its accent border) |
+| `--focus-glow` | A focused input: the ring plus a soft 4px teal halo |
+
+Shadows are tinted with the frame's plum, not pure black.
 
 ## Type
 
@@ -150,7 +175,7 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 | Empty | `.empty` with `.empty-title` and `.empty-text` | Dashed box for "nothing here yet" |
 | Banner | `.notify-banner` | Top of the screen; `.warn` only for things that need you |
 | Modal | `<Modal>` and `<ModalHead>` in `components/Modal.tsx` | Backdrop, box, Esc and a click on the backdrop close it, focus stays inside and goes back where it was. `busy` blocks closing; `top` puts a confirm above another modal. Size the box with `className` (`w-[480px]` small, 520–680 forms, `.new-agent-modal` with side tabs) |
-| Menus | `menu.tsx` (`.ctx-menu`) | Right-click and `⋯` menus. Popovers: `.ws-menu`, `.mode-pop`, `.link-box`, `.emoji-picker` |
+| Menus | `menu.tsx` (`.ctx-menu`) | Right-click and `⋯` menus; the active row is `--accent-soft` with `--accent-ink` text. Popovers: `.ws-menu`, `.mode-pop`, `.link-box`, `.emoji-picker` |
 | Chat | `.msg-row`, `.tool-row`, `.approval-card`, `.qc` (questions with options), `.ask-card` (a PM's plain question, same look as `.qc`), `.live-bubble`, `.queue-strip`, `.file-card`, `.route-chip` | |
 | Avatars | `Avatar.tsx`, `ProviderLogo.tsx` | |
 | Icons | `Icon.tsx` | `<Icon name size filled stroke />`. `chats` and `task-list` are drawn by their own files but still come through `Icon` |
@@ -165,9 +190,9 @@ override a property the class sets (`.pill` + `text-danger` stays grey). Add a v
 
 | State | Looks like |
 | --- | --- |
-| Hover | Row: `--surface-muted` background. Card: `--accent` border + `--shadow-card`. Icon button: `--surface-hover` + `--ink` |
-| Focus | 2px `--accent` outline, 1px offset (inputs: `--accent` border + `--ring`) |
-| Picked | `--accent` border + `--ring` + `--accent-soft` background |
+| Hover | Row and plain button: `--surface-muted` background. Card: `--accent-line` border + `--shadow-card`. Icon button: `--surface-hover` + `--ink`. Primary: `--grad-primary-hover` |
+| Focus | 2px `--accent` outline, 1px offset (inputs: `--accent` border + `--focus-glow`) |
+| Picked | `--accent` border + `--ring` + `--grad-picked` background |
 | Disabled | 50% opacity, default cursor; no hover change |
 | Loading | A grey shimmer block the size of the value, or "…"; never a layout jump when it loads |
 | Done | Green (`--success`) mark or pill; done text goes `--ink-muted` |

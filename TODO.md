@@ -838,7 +838,7 @@ green primary button, hard 1px borders everywhere, and almost no motion. On 2026
 everywhere it helps and moves the colours to a modern look with gradients, while keeping the stage 34 rules
 (tokens only, shared classes, `design.md` first).
 
-- [ ] **Pick a direction first.** Make one page (an Artifact or `docs/design-directions.html`) that shows 2–3 colour
+- [x] **Pick a direction first.** Picked **B, plum and teal** (2026-09-27), from `docs/design-directions.html`. Make one page (an Artifact or `docs/design-directions.html`) that shows 2–3 colour
   directions side by side, each applied to the same pieces: the purple frame, a DM with a tool call and an approval
   card, a primary and a plain button, a picked card, pills, a modal, a menu, the task board, Welcome. Each direction
   lists its tokens. Also show the motion on the same page (modal open/close, menu open, page switch, button press)
@@ -853,7 +853,7 @@ everywhere it helps and moves the colours to a modern look with gradients, while
   - A **Motion** section: duration tokens (`--dur-fast` ~120ms, `--dur-base` ~180ms, `--dur-slow` ~260ms), easing
     tokens (`--ease-out`, `--ease-in`, `--ease-spring`), what moves and how (enter / exit / hover / press / page
     switch / list add and remove), and `prefers-reduced-motion`: fades only, no movement.
-- [ ] **Colour tokens.** Swap the token values in `:root` to the chosen direction and add the gradient tokens. Most
+- [x] **Colour tokens.** (B in `:root`; buttons, Send, sidebar item, `.seg`, picked cards, menus, empty states, bars and focus glow moved to it. Still to go through every screen.) Swap the token values in `:root` to the chosen direction and add the gradient tokens. Most
   of the change should come from the tokens alone; go through every screen after and fix what the token swap
   didn't cover (hover and picked states, pills, the question and approval cards, the task board columns, avatars
   placeholders, provider badges).
