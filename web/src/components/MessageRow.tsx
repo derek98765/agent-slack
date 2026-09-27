@@ -53,7 +53,7 @@ function TaskBrief({ text, memberNames }: { text: string; memberNames: string[] 
         <span className="pill framed">{m ? `Moved to ${m[1]}` : 'Task'}</span>
         <span className="font-black min-w-0">{m ? m[2] : first}</span>
         {conv?.taskId && conv.workspaceId && <button className="task-link text-ui" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)}>Open task</button>}
-        {rest.join('').trim() && <button className="text-xs ml-auto hover:underline text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</button>}
+        {rest.join('').trim() && <button className="link-btn quiet text-xs ml-auto text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</button>}
       </div>
       {open && <div className="mt-2 text-ui"><Markdown text={rest.join('\n').trim()} memberNames={memberNames} /></div>}
     </div>

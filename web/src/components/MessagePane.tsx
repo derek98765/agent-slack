@@ -99,7 +99,7 @@ export default function MessagePane() {
           </div>
           <div className="text-ui truncate text-ink-muted mt-1">
             {where && (
-              <button className={`mr-2 hover:underline${target?.warning ? ' text-danger' : ''}`} title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')}>
+              <button className={`link-btn quiet mr-2${target?.warning ? ' text-danger' : ''}`} title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')}>
                 <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
               </button>
             )}
@@ -117,7 +117,7 @@ export default function MessagePane() {
           {(live || queued || pending.length > 0) && (
             <button className="btn danger" onClick={() => void stopAll()} title={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, use the × next to its name above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</button>
           )}
-          {conv.kind === 'group' && <button className="text-ui px-2 py-1 rounded-sm border inline-flex items-center gap-1 hover:bg-[var(--surface-muted)] text-ink-muted border-line" onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
+          {conv.kind === 'group' && <button className="btn inline-flex items-center gap-1" onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
           <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>
         </div>
       </header>

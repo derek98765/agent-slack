@@ -53,6 +53,14 @@
 .folder-row:hover:not(:disabled) { background: var(--surface-muted); } .folder-row:disabled { opacity:.5; cursor:default; }
 body { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: var(--text-base); color: var(--ink); background: var(--surface); }
 button { cursor: pointer; }
+/* The focus ring (design.md): on everything clickable, unless a piece sets its own (white on the purple frame). */
+:where(a, button, input[type="checkbox"], input[type="radio"], summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+/* In the components layer so a text colour utility (text-danger, text-ink-muted) can recolour a link button. */
+@layer components {
+  .link-btn { color:var(--accent); font-weight:700; }
+  .link-btn:hover { text-decoration:underline; }
+  .link-btn.quiet { color:inherit; font-weight:inherit; }
+}
 .sb-item { display:flex; align-items:center; gap:8px; padding:0 12px 0 20px; height:28px; border-radius:var(--r-md); margin:0 8px 4px; color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 16px); text-align:left; }
 .sb-item.tall { height:32px; }
 .sb-item:hover { background: var(--sb-bg-hover); color: var(--sb-text-strong); }

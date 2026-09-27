@@ -172,7 +172,7 @@ export function PinnedQuestions({ items }: { items: { id: string; block: Questio
         <QuestionCard key={i.id} messageId={i.id} block={i.block} top={<>
           <AgentAvatar agent={i.agent} size={18} />
           <b>{i.agent?.name ?? 'An agent'}</b><span>has a question</span>
-          <button className="ml-auto hover:underline" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</button>
+          <button className="link-btn quiet ml-auto" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</button>
         </>} />
       ))}
     </div>

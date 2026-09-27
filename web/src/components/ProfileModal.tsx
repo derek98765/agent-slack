@@ -86,7 +86,7 @@ export default function ProfileModal() {
               <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
               <button type="button" className="btn w-full mt-3" onClick={() => file.current?.click()}>Upload Photo</button>
               {hasImage && (
-                <button type="button" className="block mx-auto mt-3 text-sm text-accent"
+                <button type="button" className="link-btn block mx-auto mt-3 text-sm"
                   onClick={() => { setUpload(null); setAvatar('tpl:initials'); }}>Remove Photo</button>
               )}
               <div className="text-xs mt-2 text-center text-ink-muted">Cropped to a square.</div>

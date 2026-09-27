@@ -20,8 +20,8 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
     const me = {}; stack.push(me);
     const before = document.activeElement as HTMLElement | null;
     const el = box.current!;
-    // Focus what asked for it (autoFocus runs before this), else the first field or button, else the box.
-    if (!el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
+    // Keep a field's autoFocus (it runs before this); otherwise focus the box, so Tab starts at the first control.
+    if (!el.contains(document.activeElement)) el.focus();
     const onKey = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== me) return;
       if (e.key === 'Escape') {
