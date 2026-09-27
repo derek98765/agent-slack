@@ -671,7 +671,7 @@ From stage 33
 
 ## Design system (planned 2026-09-27)
 
-### Stage 34: audit the UI and turn one-offs into reusable pieces
+### Stage 34: audit the UI and turn one-offs into reusable pieces (done)
 
 The app has no component library, and that stays: we keep our own CSS classes (`web/src/theme.css`,
 `web/src/index.css`) plus Tailwind for layout. But the styles have drifted. A quick count on 2026-09-27:
@@ -692,7 +692,7 @@ The app has no component library, and that stays: we keep our own CSS classes (`
 The look should stay the same except where two near-copies are merged into one; call out every visible change in
 the notes.
 
-- [ ] **Write `design.md`** (repo root) first, as the target for the rest of the stage. Keep it short and plain:
+- [x] **Write `design.md`** (repo root) first, as the target for the rest of the stage. Keep it short and plain:
   - How styling works: Tailwind for layout only, our own CSS classes for looks, tokens for every colour, radius and
     shadow. No shadcn or other component library.
   - Rules: no raw colours (use a token); no inline styles for looks (only runtime values); reuse or add a variant
@@ -707,39 +707,39 @@ the notes.
   - States (hover, focus, picked, disabled, loading, done), layout rules (padding, max widths, only the overflowing
     list scrolls, works at 1024px), and how to check a UI change.
   Show me the draft before the code changes start.
-- [ ] **Point `CLAUDE.md` at it.** A short "Designing UI" section: read `design.md` before designing or changing any
+- [x] **Point `CLAUDE.md` at it.** A short "Designing UI" section: read `design.md` before designing or changing any
   UI, follow it, and add to it in the same change when something isn't covered.
 
-- [ ] **Audit first, then fix.** Go through every screen and component and write `docs/design-audit.md`: each
+- [x] **Audit first, then fix.** Go through every screen and component and write `docs/design-audit.md`: each
   hard-coded colour, size, radius and shadow, each inline style, and each class or component used only once, with
   the file and line and what it should become (a token, a shared class, a variant, or "keep: runtime value").
   Group it by screen. Show me the list before changing code, and flag anything where merging would change the look.
-- [ ] **Tokens.** Add the new tokens from `design.md` to `:root` (colours, radius, shadow). Replace every raw hex
+- [x] **Tokens.** Add the new tokens from `design.md` to `:root` (colours, radius, shadow). Replace every raw hex
   in CSS and TSX with a token. Values that are really the same colour a shade apart (`#EDEDED`, `#EEEDEE`,
   `#EDEBED`, `#EFEFEF`) become one token.
-- [ ] **Type scale.** Add `text-title`, `text-heading`, `text-lead`, `text-ui`, `text-2xs` to the `@theme` block
+- [x] **Type scale.** Add `text-title`, `text-heading`, `text-lead`, `text-ui`, `text-2xs` to the `@theme` block
   in `index.css`. Replace the `text-[Npx]` one-offs. Sizes off the scale move to the nearest step.
-- [ ] **Inline styles.** Replace inline styles used for looks with classes (`style={{ color: 'var(--ink-muted)' }}`
+- [x] **Inline styles.** Replace inline styles used for looks with classes (`style={{ color: 'var(--ink-muted)' }}`
   → a `.muted` class or `text-[--ink-muted]`). Keep the ones that hold runtime values, and list them in the audit.
-- [ ] **`<Modal>` component.** One component for the backdrop, the box, the title row with a close button, Esc and
+- [x] **`<Modal>` component.** One component for the backdrop, the box, the title row with a close button, Esc and
   backdrop click to close, and focus kept inside. Move all 9 modals onto it (Details, Team, Profile, Members, New
   agent, New channel, Add workspace, Workspace settings, Changes).
-- [ ] **One `.pill`.** Merge the pill and tag classes into `.pill` with tone variants (`accent`, `success`,
+- [x] **One `.pill`.** Merge the pill and tag classes into `.pill` with tone variants (`accent`, `success`,
   `danger`, `dark`, `square`).
-- [ ] **One `.card`.** Merge the card classes into `.card` / `.card.pickable` with hover, picked and focus states.
+- [x] **One `.card`.** Merge the card classes into `.card` / `.card.pickable` with hover, picked and focus states.
   Page classes keep only what's really theirs (sizes, layout inside).
-- [ ] **One `.hint` and one `.empty`.** Merge the message boxes.
-- [ ] **Buttons.** Check the 36 buttons styled with Tailwind only. The ones that look like buttons use `.btn` /
+- [x] **One `.hint` and one `.empty`.** Merge the message boxes.
+- [x] **Buttons.** Check the 36 buttons styled with Tailwind only. The ones that look like buttons use `.btn` /
   `.icon-btn` / `.link-btn`. Add a `.btn.ghost` if several need a borderless button.
-- [ ] **PM question card.** Restyle `.ask-card` to match the new question card (`.qc`): no yellow.
-- [ ] **Icons.** Move the `react-icons` uses into `Icon.tsx` (draw the same shapes in our line style, filled
+- [x] **PM question card.** Restyle `.ask-card` to match the new question card (`.qc`): no yellow.
+- [x] **Icons.** Move the `react-icons` uses into `Icon.tsx` (draw the same shapes in our line style, filled
   variants where the rail needs them) and drop the `react-icons` package.
-- [ ] **Remove dead CSS.** Delete classes no component uses any more.
-- [ ] **Keep it from drifting.** A test (`web/test/design.test.ts`) that fails when a hex colour appears outside
+- [x] **Remove dead CSS.** Delete classes no component uses any more.
+- [x] **Keep it from drifting.** A test (`web/test/design.test.ts`) that fails when a hex colour appears outside
   `:root`, or a `text-[Npx]` appears in a component. A short allowlist covers the real exceptions (the provider
   logos, the user's own colours).
-- [ ] **Update `design.md`** at the end so the component list matches what was built.
-- [ ] **Check.** Screenshot every screen before starting (Welcome, a DM, a channel with a question and an approval,
+- [x] **Update `design.md`** at the end so the component list matches what was built.
+- [x] **Check.** Screenshot every screen before starting (Welcome, a DM, a channel with a question and an approval,
   Agents page, agent page, Task board and list, task detail, Activity, every modal, the import list, the sidebar
   menus) at 1024px and 1600px wide. Take the same shots after and compare them side by side. Use every modal with
   the keyboard only. `npx tsc` and all web tests pass.
@@ -750,6 +750,21 @@ Assumptions (say if any is wrong):
   visible changes are listed in the audit for you to approve.
 - No dark mode in this stage. The tokens make it possible later.
 - The purple frame (rail, sidebar, top bar) keeps its own `--sb-*` tokens.
+
+Notes (2026-09-27):
+- Greys are two sets, neutral (10 steps) and purple (8), with role tokens (`--ink`, `--line`, `--surface-*`) on top;
+  35 greys became 18. Tailwind colour utilities come from the tokens (`text-ink-muted`, `border-line`, `bg-surface-muted`).
+- Visible changes: 6px corners are 8px; near-copies of a grey or tint became one; off-scale sizes moved (welcome title
+  29 → 25, modal titles 23 → 25, template and team titles 22 → 18, task title 21 → 18, badges 10/11 → 12); rows that
+  used `text-[13px]`/`text-[15px]` now take the scale's tighter line height; header chips, tags and status pills are one
+  `.pill`; the PM's question card is white with a blue "Waiting for you" pill; the picked-card blue is #EEF3FF; the
+  import source cards get the hover shadow; real Lato italic; rail and task-view icons redrawn in `Icon.tsx`.
+- Fixed on the way: the agent page's sections were centred (a second `.agent-card` rule), which also hid the cost
+  bars; they now show. New channel, Add workspace and Workspace settings now close on Esc.
+- Every modal closes on a click on the backdrop; New agent asks first when the form has something typed, Details when
+  it has unsaved changes.
+- Before/after screenshots of 24 screens at 1024 and 1600px were compared; all 9 modals checked with the keyboard only
+  (Tab stays inside, focus ring shows, Esc closes the top one).
 
 ## More engines (planned 2026-09-27)
 

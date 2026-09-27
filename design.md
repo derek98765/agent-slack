@@ -109,6 +109,7 @@ Today's 2/3/5px become `--r-sm`; 6/9/10px become `--r-md`; 14px becomes `--r-lg`
 
 | Token | Use |
 | --- | --- |
+| `--shadow-rest` | `0 1px 2px rgba(0,0,0,.04)`: a card at rest that sits on a coloured column or in chat |
 | `--shadow-card` | `0 2px 8px rgba(0,0,0,.06)`: a card on hover |
 | `--shadow-pop` | `0 8px 24px rgba(0,0,0,.18)`: menus, popovers, banners, toasts |
 | `--shadow-modal` | `0 25px 50px -12px rgba(0,0,0,.25)`: modals and the file panel |
@@ -138,23 +139,27 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 
 | Piece | Where | Notes |
 | --- | --- | --- |
-| Buttons | `.btn`, `.btn.primary`, `.btn.danger`, `.btn.small`, `.btn.ghost` | `.ghost` has no border; for toolbars |
+| Buttons | `.btn`, `.btn.primary`, `.btn.danger`, `.btn.small` | |
 | Icon buttons | `.icon-btn`, `.more-btn` | `.more-btn` is the `⋯` that shows on hover |
-| Text link button | `.link-btn` | |
+| Text buttons | `.link-btn`, `.link-btn.quiet` | `.quiet` keeps the text's own colour and weight and underlines on hover |
 | Inputs | `.field`, `.field.mono`, `.search-field`, `.seg` | `.seg` is the segmented switch |
-| Tabs | `.tab` | |
-| Pill | `.pill` + `accent` / `success` / `danger` / `dark` / `square` | Replaces `.chip`, `.status-pill`, `.prio-badge`, `.ask-state`, `.qc-state`, `.imp-pill`, `.pack-tag`, `.tpl-model`, `.imp-chip`, `.qc-rec` |
-| Card | `.card`, `.card.pickable` | Hover blue, `[aria-checked="true"]` / `[data-picked="true"]` picked. Page classes add only size and inside layout |
-| Hint | `.hint-box` | A light blue box with a message (tips, "how this works") |
-| Empty | `.empty` | A dashed box for "nothing here yet" with a title, text and a button |
-| Banner | `.notify-banner` | Top of the screen, `.warn` only for things that need you |
-| Modal | `<Modal>` in `components/Modal.tsx` | Backdrop, box, title row with close, Esc and backdrop click close, focus stays inside |
-| Menus | `menu.tsx` (`.ctx-menu`) | Right-click and `⋯` menus. Small popovers use `.pop` |
-| Chat | `.msg-row`, `.tool-row`, `.approval-card`, `.qc` (questions), `.live-bubble`, `.queue-strip`, `.file-card` | |
+| Tabs | `.tab` (dialogs), `.task-tab`, `.act-tab` | |
+| Pill | `.pill` + `accent` / `success` / `danger` / `warn` / `dark` | Grey by default. `.solid.danger` is white on red. `.framed` adds a border and 13px text (header chips); `.framed.warn` / `.framed.danger` colour the border too. `.square` is a 4px-corner tag. `.lg` is the 24px status pill. `.num` lines up figures. `.link` is a clickable framed pill |
+| Card | `.card`, `.card.lg`, `.card.pickable` | `.pickable`: hover blue, focus ring, picked with `aria-checked="true"` or `data-picked="true"`, off with `data-off="true"`. Page classes (`.tpl-small`, `.imp-card`, `.agent-card`, …) add only size and inside layout |
+| Hint box | `.hint-box` | Light blue box with a message (tips, "how this works") |
+| Empty | `.empty` with `.empty-title` and `.empty-text` | Dashed box for "nothing here yet" |
+| Banner | `.notify-banner` | Top of the screen; `.warn` only for things that need you |
+| Modal | `<Modal>` and `<ModalHead>` in `components/Modal.tsx` | Backdrop, box, Esc and a click on the backdrop close it, focus stays inside and goes back where it was. `busy` blocks closing; `top` puts a confirm above another modal. Size the box with `className` (`w-[480px]` small, 520–680 forms, `.new-agent-modal` with side tabs) |
+| Menus | `menu.tsx` (`.ctx-menu`) | Right-click and `⋯` menus. Popovers: `.ws-menu`, `.mode-pop`, `.link-box`, `.emoji-picker` |
+| Chat | `.msg-row`, `.tool-row`, `.approval-card`, `.qc` (questions with options), `.ask-card` (a PM's plain question, same look as `.qc`), `.live-bubble`, `.queue-strip`, `.file-card`, `.route-chip` | |
 | Avatars | `Avatar.tsx`, `ProviderLogo.tsx` | |
-| Icons | `Icon.tsx` | |
+| Icons | `Icon.tsx` | `<Icon name size filled stroke />`. `chats` and `task-list` are drawn by their own files but still come through `Icon` |
 
-(`.hint` is already the small grey text under a form field, so the box is `.hint-box`.)
+(`.hint` is the small grey text under a form field; the message box is `.hint-box`.)
+
+**Our classes beat Tailwind utilities.** `theme.css` and `index.css` are not in a Tailwind layer, so a utility can't
+override a property the class sets (`.pill` + `text-danger` stays grey). Add a variant instead. The one exception is
+`.link-btn`, which sits in `@layer components` so a text colour utility can recolour it.
 
 ## States
 
@@ -178,7 +183,8 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 
 ## Checking a UI change
 
-1. `npx tsc` and the web tests pass (`web/test/design.test.ts` fails on a raw hex colour or `text-[Npx]`).
+1. `npx tsc` and the web tests pass. `web/test/design.test.ts` fails on a raw hex colour outside `:root`, a
+   `text-[Npx]`, a weight that isn't loaded, or a `react-icons` import.
 2. Screenshot the screens you touched at 1024px and 1600px, before and after.
 3. Use it with the keyboard only: Tab reaches everything, the focus ring shows, Esc closes.
 4. If you added a token, class or variant, add it to this file.
