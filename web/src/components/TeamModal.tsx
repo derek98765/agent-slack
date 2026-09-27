@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { sameAgentName, type Agent, type AgentTemplate, type ConversationMode, type EnginesInfo, type TeamPack } from 'shared';
+import { ENGINES, sameAgentName, templateEngine, type Agent, type AgentTemplate, type ConversationMode, type EnginesInfo, type TeamPack } from 'shared';
 import { api } from '../api.ts';
 import { blurb } from '../agentsPage.ts';
 import { useStore } from '../store.ts';
@@ -38,7 +38,6 @@ export default function TeamModal() {
   const members = (data?.pack.templateIds ?? []).map((id) => data!.templates.find((t) => t.id === id)).filter((t): t is AgentTemplate => !!t)
     .map((t) => ({ t, have: agents.find((a) => sameAgentName(a.name, t.name)) }));
   const fresh = members.filter((m) => !m.have).length;
-  const noCodex = engines?.codex.available === false;
 
   const submit = async () => {
     if (!ws || !data) return;
@@ -75,7 +74,7 @@ export default function TeamModal() {
                   {have ? <AgentAvatar agent={have} size={26} /> : <span className="tpl-face small">{t.avatar}</span>}
                   <b>{have?.name ?? t.name}</b>
                   {have ? <span className="pill square">already have</span> : <span className="pill square success">new</span>}
-                  {!have && t.engine === 'codex' && noCodex && <span className="pill square">on Claude (no Codex)</span>}
+                  {!have && engines && templateEngine(t, engines).engine !== t.engine && <span className="pill square">on Claude (no {ENGINES[t.engine].short})</span>}
                   <span className="pack-desc">{blurb(have?.description || t.description)}</span>
                 </li>
               ))}

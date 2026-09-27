@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ASSISTANT_ID, PM_ID, type Agent, type ConversationWithMembers, type OnboardingState, type TipKind } from 'shared';
+import { ASSISTANT_ID, ENGINES, PM_ID, type Agent, type ConversationWithMembers, type OnboardingState, type TipKind } from 'shared';
 import { api } from './api.ts';
 import { useStore, type Panel, type View } from './store.ts';
 import { useTasks } from './tasks.ts';
@@ -88,7 +88,7 @@ export function tipFor(ctx: {
   const agent = conv.kind === 'direct' ? conv.members[0] : undefined;
   if (hasApproval && !seen.includes('approval')) return 'approval';
   if (conv.kind === 'group' && !seen.includes('channel')) return 'channel';
-  if (agent && agent.id !== ASSISTANT_ID && agent.engine === 'claude' && !seen.includes('dm')) return 'dm';
+  if (agent && agent.id !== ASSISTANT_ID && ENGINES[agent.engine].approvals && !seen.includes('dm')) return 'dm';
   return null;
 }
 

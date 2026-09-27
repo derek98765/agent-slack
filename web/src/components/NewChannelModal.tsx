@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ASSISTANT_ID, type Agent, type ConversationMode } from 'shared';
+import { ASSISTANT_ID, ENGINES, type Agent, type ConversationMode } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
@@ -75,8 +75,8 @@ export default function NewChannelModal() {
           <label className="block text-ui font-black">Orchestrator
             <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
               <option value="">None (only @mentioned agents reply)</option>
-              {/* Orchestrators run on Claude: Codex agents can be members, not the router. */}
-              {agents.filter((a) => picked.has(a.id) && a.engine === 'claude').map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
+              {/* Orchestrators run on Claude: the coding CLIs and Minds can be members, not the router. */}
+              {agents.filter((a) => picked.has(a.id) && ENGINES[a.engine].orchestrate).map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
             </select>
             <span className="block text-xs font-normal mt-1 text-ink-muted">
               Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.

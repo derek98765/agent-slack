@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ASSISTANT_ID, type Agent, type MessageKind } from 'shared';
+import { ASSISTANT_ID, ENGINES, sessionEngine, type Agent, type AgentEngine, type MessageKind } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
@@ -18,9 +18,9 @@ import type { AgentTools } from './browserTool.ts';
 import { parseQuestionBlocks, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
 import type { AppTools } from './appTool.ts';
 
-/** Codex thread ids and Minds conversations are stored with a prefix so a session is never resumed by the wrong engine. */
-export const isCodexSession = (id: string) => id.startsWith('codex:');
-export const sessionEngine = (id: string): Agent['engine'] => (id.startsWith('codex:') ? 'codex' : id.startsWith('minds:') ? 'minds' : 'claude');
+/** Each engine's runner. Session ids carry the engine's prefix (ENGINES[e].sessionPrefix), so a session is never
+ *  resumed by the wrong engine. */
+const RUNNERS: Record<AgentEngine, RunFn> = { claude: runTurn, codex: runCodexTurn, gemini: runTurn, grok: runTurn, minds: runMindsTurn };
 
 export class TurnBusyError extends Error {
   constructor(conversationId: string) {
@@ -75,7 +75,7 @@ export class TurnCoordinator {
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
     // Each agent's engine picks the runner; tests inject their own `run` and bypass both.
-    this.run = deps.run ?? ((i) => (i.agent.engine === 'codex' ? runCodexTurn(i) : i.agent.engine === 'minds' ? runMindsTurn(i) : runTurn(i)));
+    this.run = deps.run ?? ((i) => (RUNNERS[i.agent.engine] ?? runTurn)(i));
     this.workspaces = deps.workspaces ?? new WorkspaceService(deps.db, deps.dataDir);
     this.userName = deps.userName ?? defaultDisplayName;
   }
@@ -165,10 +165,11 @@ export class TurnCoordinator {
     // (a memory folder that can't be made, say) never leaves the conversation busy forever. What needs the database
     // (the conversation, its scope and session) is read in `prep`, inside the turn's promise.
     const memoryDir = this.agentMemoryDir(agentId);
-    // Codex never asks: its sandbox is the guardrail, so the approval broker is Claude-only.
+    // The coding CLIs never ask: their sandbox is the guardrail, so the approval broker is for engines with approvals.
+    const facts = ENGINES[agent.engine];
     const canUseTool = opts.noTools
       ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
-      : this.deps.approvals && agent.engine === 'claude' ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions }) : undefined;
+      : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions }) : undefined;
     const turnId = randomUUID();
     const abort = new AbortController();
     if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
@@ -186,11 +187,11 @@ export class TurnCoordinator {
     type Prep = Awaited<typeof prep>;
     const runOnce = async ({ conv, team }: Prep, sessionId: string | null, text = prompt) => {
       // A Mind runs on HelloMinds, not here: it gets no worktree (its "folder" is its own agent folder, never touched).
-      const cwd = agent.engine === 'minds' ? memoryDir : await this.workspaces.ensureCwd(conv, agent.slug);
-      // The browser tool is Claude-only for now; a summary turn has no tools at all.
-      const tools = this.deps.tools && agent.engine === 'claude' && !opts.noTools ? this.deps.tools(cwd) : undefined;
+      const cwd = !facts.localFiles ? memoryDir : await this.workspaces.ensureCwd(conv, agent.slug);
+      // The browser tool is for engines with browserTools; a summary turn has no tools at all.
+      const tools = this.deps.tools && facts.browserTools && !opts.noTools ? this.deps.tools(cwd) : undefined;
       // Only the Assistant can change the app.
-      const appServer = this.deps.appTools && agent.id === ASSISTANT_ID && agent.engine === 'claude' && !opts.noTools ? this.deps.appTools().server : undefined;
+      const appServer = this.deps.appTools && agent.id === ASSISTANT_ID && facts.assistant && !opts.noTools ? this.deps.appTools().server : undefined;
       try {
         return await this.run({
           agent,
@@ -238,7 +239,7 @@ export class TurnCoordinator {
       })
       .then(async ({ p: { scope, team, teamBefore }, result, priorTotal }) => {
         // The Claude SDK reports a running total for a resumed session, so the turn's own cost is the delta.
-        // Codex reports no dollar cost (it bills a ChatGPT plan): the message stores none.
+        // The coding CLIs report no dollar cost (they bill the user's plan or key): the message stores none.
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
         result.turnCostUsd = turnCost;
         if (result.sessionId) await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd ?? 0 });
@@ -248,9 +249,9 @@ export class TurnCoordinator {
           bus.emit({ type: 'turn.silent', turnId, conversationId });
         } else if (result.blocks.length || result.text) {
           const text = shaped ? shaped.text : result.text;
-          // Codex and Minds can't pause mid-turn: they ask in a QUESTION block, answered by a new message. The PM's
-          // ASK may carry options too (its finalize parses them). Claude agents use AskUserQuestion instead.
-          const asked = shaped ? shaped.questions ?? null : agent.engine !== 'claude' && !opts.noTools ? parseQuestionBlocks(text) : null;
+          // Engines without an ask tool can't pause mid-turn: they ask in a QUESTION block, answered by a new message. The
+          // PM's ASK may carry options too (its finalize parses them). Claude agents use AskUserQuestion instead.
+          const asked = shaped ? shaped.questions ?? null : !facts.askTool && !opts.noTools ? parseQuestionBlocks(text) : null;
           const q = asked ? questionMessage(asked, 'open', result.blocks.filter((b) => b.type !== 'text')) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
           const message = await db.insertMessage({

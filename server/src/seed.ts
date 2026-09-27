@@ -1,4 +1,4 @@
-import { ASSISTANT_ID, BUILT_IN_TEMPLATES, PM_ID, sameAgentName, type Agent } from 'shared';
+import { ASSISTANT_ID, BUILT_IN_TEMPLATES, ENGINES, PM_ID, sameAgentName, type Agent } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
 
@@ -54,7 +54,7 @@ export async function ensureAssistant(db: Db): Promise<Agent> {
     } else {
       agent = createAssistant(db);
     }
-  } else if (agent.engine !== 'claude') {
+  } else if (!ENGINES[agent.engine].assistant) {
     agent = db.updateAgent(ASSISTANT_ID, { engine: 'claude', model: null })!;
   }
   await ensureDm(db, agent);

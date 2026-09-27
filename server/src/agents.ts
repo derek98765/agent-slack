@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { AGENT_ENGINES, CODEX_SANDBOXES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, CODEX_SANDBOXES, ENGINES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
 
 /** An agent is a file: data/agents/<id>/AGENT.md with YAML frontmatter for the settings and the persona as the body. */
 export const AGENT_FILE = 'AGENT.md';
@@ -84,8 +84,8 @@ export function serializeAgent(a: Agent): string {
   const front = {
     name: a.name, description: a.description, avatar: a.avatar,
     language: a.language, replyLength: a.replyLength, tone: a.tone, engine: a.engine, model: a.model,
-    // Codex-only settings are written only for Codex agents, so Claude agents' files stay as they were.
-    ...(a.engine === 'codex' ? { sandbox: a.sandbox, networkAccess: a.networkAccess } : {}),
+    // Sandbox settings are written only for the coding CLIs, so Claude agents' files stay as they were.
+    ...(ENGINES[a.engine].sandbox ? { sandbox: a.sandbox, networkAccess: a.networkAccess } : {}),
     ...(a.engine === 'minds' ? { mindId: a.mindId } : {}),
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,

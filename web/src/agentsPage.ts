@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Agent, AgentTemplate, TemplateCategory } from 'shared';
+import { ENGINES, engineStatus, type Agent, type AgentTemplate, type EnginesInfo, type TemplateCategory } from 'shared';
 
 export type AgentSort = 'used' | 'created' | 'az' | 'za';
 export const AGENT_SORTS: { id: AgentSort; label: string }[] = [
@@ -55,8 +55,9 @@ export function matchesSearch(item: { name: string; description: string }, query
 /** "Frontend: builds UI…" routes well for the PM; cards show the part after the label. */
 export const blurb = (d: string) => { const s = d.replace(/^[^:]{1,24}:\s*/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 
-/** "sonnet", "Codex", or "Codex (not available)" when this Mac has no Codex. */
-export function modelLabel(t: Pick<AgentTemplate, 'engine' | 'model'>, noCodex: boolean): string {
-  if (t.engine === 'codex') return noCodex ? 'Codex (not available)' : 'Codex';
-  return t.model ?? 'default';
+/** "sonnet", "Codex", or "Codex (not available)" when this Mac lacks that engine (known once `engines` has loaded). */
+export function modelLabel(t: Pick<AgentTemplate, 'engine' | 'model'>, engines: EnginesInfo | null | undefined): string {
+  if (t.engine === 'claude') return t.model ?? 'default';
+  const name = ENGINES[t.engine].short;
+  return engines && !engineStatus(engines, t.engine).available ? `${name} (not available)` : name;
 }

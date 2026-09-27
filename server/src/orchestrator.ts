@@ -1,4 +1,4 @@
-import { ASSISTANT_ID, ROUTER_ID, type Agent, type ConversationWithMembers, type Message } from 'shared';
+import { ASSISTANT_ID, ROUTER_ID, runsReadOnly, type Agent, type ConversationWithMembers, type Message } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import {
@@ -255,7 +255,7 @@ export class Orchestrator {
     const agent = db.getAgent(agentId);
     const dm = (await db.conversationsForAgent(agentId)).find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
     if (!agent || !dm) throw new Error('this agent has no direct chat');
-    if (agent.engine === 'codex' && agent.sandbox === 'read-only') throw new Error('this agent runs read-only and cannot change its notes');
+    if (runsReadOnly(agent)) throw new Error('this agent runs read-only and cannot change its notes');
     if (agent.engine === 'minds') throw new Error('a Mind keeps its own memory on HelloMinds');
     await this.note(dm.id, `Asked ${agent.name} to tidy its memory.`);
     const status = memoryStatus(agentMemory(this.deps.turns.agentMemoryDir(agentId)));

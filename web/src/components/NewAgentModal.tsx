@@ -82,7 +82,7 @@ export default function NewAgentModal() {
               <AgentForm key={formKey} template={template} onCancel={closePanel} onTyped={(v) => { typed.current = v; }} />
             </div>
           )}
-          {tab === 'templates' && <TemplatesTab templates={templates} error={error} noCodex={engines?.codex.available === false} onPick={pick} />}
+          {tab === 'templates' && <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} />}
           {tab === 'import' && <ImportTab engines={engines} />}
         </section>
     </Modal>
@@ -90,7 +90,7 @@ export default function NewAgentModal() {
 }
 
 /** The built-in templates as a grid of cards, with a search box. */
-function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentTemplate[] | null; error: string | null; noCodex: boolean; onPick: (t: AgentTemplate) => void }) {
+function TemplatesTab({ templates, error, engines, onPick }: { templates: AgentTemplate[] | null; error: string | null; engines: EnginesInfo | null; onPick: (t: AgentTemplate) => void }) {
   const [query, setQuery] = useState('');
   const { closePanel, setView } = useStore();
   const shown = templates?.filter((t) => matchesSearch(t, query)) ?? [];
@@ -116,7 +116,7 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
               </span>
               <span className="tpl-desc">{blurb(t.description)}</span>
               <span className="flex gap-1.5 mt-auto pt-1">
-                <span className="pill square">{modelLabel(t, noCodex)}</span>
+                <span className="pill square">{modelLabel(t, engines)}</span>
                 {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
               </span>
             </button>

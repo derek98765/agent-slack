@@ -50,8 +50,11 @@ describe('Agents page: template search', () => {
   });
 
   it('labels the model, and Codex when this Mac has none', () => {
-    expect(modelLabel({ engine: 'claude', model: 'opus' }, false)).toBe('opus');
-    expect(modelLabel({ engine: 'claude', model: null }, false)).toBe('default');
-    expect(modelLabel({ engine: 'codex', model: null }, true)).toBe('Codex (not available)');
+    const noCodex = { codex: { available: false, version: null, authMode: null, models: [], reason: null } };
+    expect(modelLabel({ engine: 'claude', model: 'opus' }, noCodex)).toBe('opus');
+    expect(modelLabel({ engine: 'claude', model: null }, noCodex)).toBe('default');
+    expect(modelLabel({ engine: 'codex', model: null }, noCodex)).toBe('Codex (not available)');
+    expect(modelLabel({ engine: 'codex', model: null }, null)).toBe('Codex');
+    expect(modelLabel({ engine: 'grok', model: null }, noCodex)).toBe('Grok (not available)');
   });
 });
