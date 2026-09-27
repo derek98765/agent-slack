@@ -119,7 +119,7 @@ function ActivityRow({ item, conversations, selected }: { item: ActivityItem; co
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } }}
       onContextMenu={(e) => openMenuAt(e, activityMenu(item))}>
       {isTask(item)
-        ? <span className="msg-avatar grid place-items-center" style={{ width: 36, height: 36, background: '#F2EFF2' }} aria-hidden><PiClipboardText size={18} /></span>
+        ? <span className="msg-avatar grid place-items-center" style={{ width: 36, height: 36 }} aria-hidden><PiClipboardText size={18} /></span>
         : <AgentAvatar agent={agent} size={36} />}
       <span className="min-w-0">
         <span className="flex items-baseline gap-2">

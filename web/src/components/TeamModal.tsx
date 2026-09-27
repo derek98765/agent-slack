@@ -72,15 +72,15 @@ export default function TeamModal() {
           {data && (
             <ul className="pack-list">
               {pm && (
-                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><span className="pack-tag">orchestrator</span>
+                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><span className="pill square">orchestrator</span>
                   <span className="pack-desc">Assigns your messages to the team</span></li>
               )}
               {members.map(({ t, have }) => (
                 <li key={t.id}>
                   {have ? <AgentAvatar agent={have} size={26} /> : <span className="tpl-face small">{t.avatar}</span>}
                   <b>{have?.name ?? t.name}</b>
-                  {have ? <span className="pack-tag">already have</span> : <span className="pack-tag new">new</span>}
-                  {!have && t.engine === 'codex' && noCodex && <span className="pack-tag">on Claude (no Codex)</span>}
+                  {have ? <span className="pill square">already have</span> : <span className="pill square success">new</span>}
+                  {!have && t.engine === 'codex' && noCodex && <span className="pill square">on Claude (no Codex)</span>}
                   <span className="pack-desc">{blurb(have?.description || t.description)}</span>
                 </li>
               ))}

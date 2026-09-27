@@ -87,7 +87,7 @@ export default function MessagePane() {
             {conv.kind === 'group' ? (
               <><span className="text-ink-muted">#</span><span className="truncate">{conv.title}</span>
                 {conv.taskId && conv.workspaceId && (
-                  <button className="chip task-chip min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} title="Open the task">
+                  <button className="pill framed link min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} title="Open the task">
                     <Icon name="task" size={12} className="mr-1" /><span className="truncate">Task{task ? `: ${task.title}` : ''}</span>
                   </button>
                 )}</>
@@ -109,7 +109,7 @@ export default function MessagePane() {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {(spent > 0 || conv.maxCostUsd != null) && (
-            <button className={`chip cost-chip ${level === 'ok' ? '' : level}`} onClick={() => openDetails('about')}
+            <button className={`pill framed num ${level === 'near' ? 'warn' : level === 'over' ? 'danger' : ''}`} onClick={() => openDetails('about')}
               title={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
               ${spent.toFixed(2)}{conv.maxCostUsd != null && <span className="opacity-75">&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
             </button>

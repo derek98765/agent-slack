@@ -16,6 +16,8 @@ function dropIndex(e: DragEvent<HTMLElement>, dragId: string): number {
 }
 
 /** Kanban: the four fixed columns, cards dragged between and within them. */
+const STATUS_TONE: Record<string, string> = { backlog: '', in_progress: 'warn', review: 'accent', done: 'success' };
+
 export default function TaskBoard() {
   const { tasks, agents, open, setOpen, move } = useTasks();
   const userName = useStore((s) => s.profile.displayName);
@@ -40,7 +42,7 @@ export default function TaskBoard() {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.status === col.id ? null : d)); }}
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
-              <span className="status-pill"><span className={`status-dot s-${col.id}`} aria-hidden />{col.label}</span>
+              <span className={`pill lg ${STATUS_TONE[col.id]}`}><span className={`status-dot s-${col.id}`} aria-hidden />{col.label}</span>
               <span className="text-ui text-ink-muted">{cards.length}</span>
               <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task">+</button>
             </header>

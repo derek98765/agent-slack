@@ -26,7 +26,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
               <div className="min-w-0">
                 <div className="font-black text-sm leading-tight flex items-center gap-2">
                   <span className="truncate">{m.name}</span>
-                  {m.id === conv.orchestratorId && <span className="chip">Orchestrator</span>}
+                  {m.id === conv.orchestratorId && <span className="pill framed">Orchestrator</span>}
                 </div>
                 <div className="text-ui truncate text-ink-muted">{m.description || m.persona.split('\n')[0]}</div>
               </div>

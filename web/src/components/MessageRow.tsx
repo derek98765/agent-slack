@@ -50,7 +50,7 @@ function TaskBrief({ text, memberNames }: { text: string; memberNames: string[] 
   return (
     <div className="task-brief">
       <div className="flex items-center gap-2 flex-wrap text-sm">
-        <span className="chip">{m ? `Moved to ${m[1]}` : 'Task'}</span>
+        <span className="pill framed">{m ? `Moved to ${m[1]}` : 'Task'}</span>
         <span className="font-black min-w-0">{m ? m[2] : first}</span>
         {conv?.taskId && conv.workspaceId && <button className="task-link text-ui" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)}>Open task</button>}
         {rest.join('').trim() && <button className="text-xs ml-auto hover:underline text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</button>}
@@ -75,9 +75,9 @@ function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolea
   };
   return (
     <div className={`ask-card ${waiting ? '' : 'answered'}`}>
-      <div className="flex items-center gap-2 mb-1">
-        <span className="ask-tag mb-0">Question for you</span>
-        <span className={`ask-state ${waiting ? 'waiting' : 'answered'}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={11} />Answered</>}</span>
+      <div className="qc-meta">
+        <span>Question for you</span>
+        <span className={`pill ${waiting ? 'accent' : ''}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={12} />Answered</>}</span>
       </div>
       <Markdown text={text} memberNames={memberNames} />
       {waiting && (

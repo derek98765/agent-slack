@@ -173,8 +173,8 @@ function Templates() {
               </div>
               <p className="tpl-desc three">{blurb(t.description)}</p>
               <div className="flex items-center gap-2 mt-auto pt-2">
-                <span className="tpl-model">{modelLabel(t, noCodex)}</span>
-                {t.disallowedTools.includes('Edit') && <span className="tpl-model">read-only</span>}
+                <span className="pill square">{modelLabel(t, noCodex)}</span>
+                {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
                 <button className="btn small ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}>Use</button>
               </div>
             </div>

@@ -96,13 +96,13 @@ export default function AgentPage() {
               <p className="text-sm text-ink-muted">{agent.description || agent.persona.split('\n')[0]}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {agent.engine === 'minds'
-                  ? <span className="chip">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</span>
-                  : <span className="chip">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>}
-                {mind?.mind && !mind.mind.isEnabled && <span className="chip text-danger">turned off</span>}
-                {agent.engine === 'codex' && <span className="chip">{agent.sandbox.replace(/-/g, ' ')}{agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
-                <span className="chip">{agent.replyLength} replies</span>
-                {agent.language && <span className="chip">{agent.language}</span>}
-                {agent.engine === 'claude' && agent.maxBudgetUsd != null && <span className="chip">max {usd(agent.maxBudgetUsd)} / turn</span>}
+                  ? <span className="pill framed">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</span>
+                  : <span className="pill framed">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>}
+                {mind?.mind && !mind.mind.isEnabled && <span className="pill framed text-danger">turned off</span>}
+                {agent.engine === 'codex' && <span className="pill framed">{agent.sandbox.replace(/-/g, ' ')}{agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
+                <span className="pill framed">{agent.replyLength} replies</span>
+                {agent.language && <span className="pill framed">{agent.language}</span>}
+                {agent.engine === 'claude' && agent.maxBudgetUsd != null && <span className="pill framed">max {usd(agent.maxBudgetUsd)} / turn</span>}
               </div>
             </div>
           </div>
@@ -233,7 +233,7 @@ export default function AgentPage() {
                               <li key={t.id}>
                                 <button className="agent-activity flex items-center gap-2" onClick={() => void openTask(t)}>
                                   <span className={`text-ui truncate flex-1 ${t.status === 'done' ? 'line-through text-ink-muted' : ''}`}>{t.title}</span>
-                                  {t.status !== 'done' && <span className="chip">{statusLabel(t.status)}</span>}
+                                  {t.status !== 'done' && <span className="pill framed">{statusLabel(t.status)}</span>}
                                   <PriorityBadge priority={t.priority} />
                                   <span className="text-xs shrink-0 text-ink-muted">{formatWhen(t.updatedAt)}</span>
                                 </button>

@@ -69,7 +69,7 @@ export default function DetailsModal() {
         <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
           {agent && <AgentAvatar agent={agent} size={36} />}
           <h2 className="font-black text-title truncate flex-1 min-w-0">{agent ? `Edit ${agent.name}` : `${title} settings`}
-            {agent?.engine === 'codex' && <span className="chip ml-2 align-middle">OpenAI Codex</span>}{agent?.engine === 'minds' && <span className="chip ml-2 align-middle">Minds</span>}</h2>
+            {agent?.engine === 'codex' && <span className="pill framed ml-2 align-middle">OpenAI Codex</span>}{agent?.engine === 'minds' && <span className="pill framed ml-2 align-middle">Minds</span>}</h2>
           {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
           <button onClick={close} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
         </div>

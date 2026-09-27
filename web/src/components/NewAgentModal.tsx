@@ -120,8 +120,8 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
               </span>
               <span className="tpl-desc">{blurb(t.description)}</span>
               <span className="flex gap-1.5 mt-auto pt-1">
-                <span className="tpl-model">{modelLabel(t, noCodex)}</span>
-                {t.disallowedTools.includes('Edit') && <span className="tpl-model">read-only</span>}
+                <span className="pill square">{modelLabel(t, noCodex)}</span>
+                {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
               </span>
             </button>
           ))}
@@ -279,7 +279,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
       <span className="imp-body">
         <span className="imp-name" title={c.name}>{c.name}</span>
         <span className="imp-facts">
-          {c.meta && <span className="imp-chip" title={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
+          {c.meta && <span className="pill square" title={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
           {c.mind && (
             <button type="button" className="imp-id" onClick={copyId} title={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
               {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
@@ -295,7 +295,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           <span className="imp-cog-label">{level === 'out' ? 'cognition · out' : 'cognition'}</span>
         </span>
       )}
-      {c.imported ? <span className="imp-pill imp-pill-added">Added</span>
+      {c.imported ? <span className="pill success flex-none">Added</span>
         : <span className="imp-check" aria-hidden>{picked && <Icon name="check" size={12} />}</span>}
     </label>
   );
