@@ -48,9 +48,6 @@
 .ws-menu { position:absolute; top:36px; left:0; width:320px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-pop); padding:6px; z-index:25; }
 .ws-menu-item { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:6px 8px; border-radius:var(--r-md); }
 .ws-menu-item:hover { background: var(--surface-muted); }
-.folder-list { border:1px solid var(--line); border-radius:var(--r-md); max-height:220px; overflow-y:auto; font-size:var(--text-ui); }
-.folder-row { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:5px 10px; }
-.folder-row:hover:not(:disabled) { background: var(--surface-muted); } .folder-row:disabled { opacity:.5; cursor:default; }
 body { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: var(--text-base); color: var(--ink); background: var(--surface); }
 button { cursor: pointer; }
 /* The focus ring (design.md): on everything clickable, unless a piece sets its own (white on the purple frame). */
@@ -189,8 +186,7 @@ button { cursor: pointer; }
 .avatar-choice { border-radius:var(--r-md); padding:2px; border:2px solid transparent; display:grid; place-items:center; }
 .avatar-choice:hover { border-color: var(--line); }
 .avatar-choice.picked { border-color: var(--accent); }
-.avatar-choice:focus-visible, .me-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.me-btn .msg-avatar { border-radius:var(--r-md); }
+.avatar-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Agent form: titled sections, a segmented reply-length control, short hints under fields. */
 .agent-form > * + * { margin-top:16px; }
 .agent-section + .agent-section { border-top:1px solid var(--line); padding-top:14px; }
