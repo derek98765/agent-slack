@@ -3,6 +3,7 @@ import { useStore } from '../store.ts';
 import { formatTime } from '../format.ts';
 import { useNav } from '../nav.ts';
 import Icon from './Icon.tsx';
+import snackLogo from '../images/logo/snack-logo.svg';
 
 /** Bold the query (or, for several words, the first one found) inside a short snippet around it. */
 function Snippet({ text, q: query }: { text: string; q: string }) {
@@ -43,6 +44,7 @@ export default function TopBar() {
   return (
     <header ref={root} className="relative flex items-center justify-center col-span-full">
       <div className="top-nav">
+        <img src={snackLogo} alt="Snack" className="top-nav-logo" />
         <button onClick={back} disabled={index <= 0} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
         <button onClick={forward} disabled={index >= places.length - 1} aria-label="Forward" title="Forward"><Icon name="arrow-right" size={18} /></button>
       </div>

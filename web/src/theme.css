@@ -337,6 +337,7 @@ button { cursor: pointer; }
 .app-body { position:relative; display:grid; min-height:0; min-width:0; overflow:hidden; overflow:clip; margin:0 6px 6px 0; border-radius:var(--r-md); border:1px solid rgba(255,255,255,.22); }
 .app-body > main { background:var(--surface); }
 .top-nav { position:absolute; left:12px; top:50%; transform:translateY(-50%); display:flex; align-items:center; gap:4px; color:var(--white); }
+.top-nav-logo { height:20px; width:auto; margin-right:10px; }
 .top-nav button { width:34px; height:34px; border-radius:var(--r-md); display:grid; place-items:center; color:rgba(255,255,255,.85); }
 .top-nav button:hover:not(:disabled) { background:rgba(255,255,255,.16); color:var(--white); }
 .top-nav button:disabled { opacity:.35; cursor:default; }
