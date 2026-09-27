@@ -50,7 +50,9 @@ export default function MessagePane() {
     if (highlightId) document.getElementById(`msg-${highlightId}`)?.scrollIntoView({ block: 'center' });
   }, [highlightId]);
   useEffect(() => {
-    if (!useStore.getState().highlightId) bottom.current?.scrollIntoView();
+    // Scroll the list only: scrollIntoView would also scroll the app's own boxes and shift the page up.
+    const el = scroller.current;
+    if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
   }, [list.length, liveKey, pending.length, activeId]);
 
   if (!conv) return <Welcome />;
