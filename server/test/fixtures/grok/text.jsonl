@@ -1,0 +1,34 @@
+{"type": "available_commands", "tools": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep"], "commands": ["compact", "always-approve", "context"]}
+{"type": "available_commands", "tools": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep"], "commands": ["compact", "always-approve", "context"]}
+{"type": "thought", "data": "The"}
+{"type": "thought", "data": " user"}
+{"type": "thought", "data": " wants"}
+{"type": "thought", "data": " me"}
+{"type": "thought", "data": " to"}
+{"type": "thought", "data": " reply"}
+{"type": "thought", "data": " with"}
+{"type": "thought", "data": " just"}
+{"type": "thought", "data": " the"}
+{"type": "thought", "data": " word"}
+{"type": "thought", "data": " \""}
+{"type": "thought", "data": "hi"}
+{"type": "thought", "data": "\"."}
+{"type": "thought", "data": " This"}
+{"type": "thought", "data": " is"}
+{"type": "thought", "data": " a"}
+{"type": "thought", "data": " simple"}
+{"type": "thought", "data": " request"}
+{"type": "thought", "data": " -"}
+{"type": "thought", "data": " I"}
+{"type": "thought", "data": " should"}
+{"type": "thought", "data": " just"}
+{"type": "thought", "data": " say"}
+{"type": "thought", "data": " hi"}
+{"type": "thought", "data": " and"}
+{"type": "thought", "data": " nothing"}
+{"type": "thought", "data": " else"}
+{"type": "thought", "data": "."}
+{"type": "text", "data": "hi"}
+{"type": "available_commands", "tools": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep"], "commands": ["compact", "always-approve", "context"]}
+{"type": "usage", "usage": {"input_tokens": 25918, "output_tokens": 29, "cache_read_input_tokens": 1152, "cache_creation_input_tokens": 0, "reasoning_tokens": 28}}
+{"type": "end", "stopReason": "end_turn", "sessionId": "01a0e1b7-9095-7b53-8f5c-cc348a4b3645", "requestId": "fb7c8c36-6222-44b5-8fc9-0f1f7ad2b190", "usage": {"input_tokens": 25918, "cache_read_input_tokens": 1152, "cache_creation_input_tokens": 0, "output_tokens": 29, "reasoning_tokens": 28, "total_tokens": 27099}, "num_turns": 1, "total_cost_usd": 0.052586, "total_cost_usd_ticks": 525860000, "modelUsage": {"grok-4.7": {"inputTokens": 25918, "outputTokens": 29, "cacheReadInputTokens": 1152, "cacheCreationInputTokens": 0, "modelCalls": 1, "costUSD": 0.052586}}}

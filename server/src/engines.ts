@@ -2,8 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { EnginesInfo } from 'shared';
+import { ENGINES, type CliEngineInfo, type EnginesInfo } from 'shared';
 import { codexBinary } from './codexRunner.ts';
+import { grokBinary } from './grokRunner.ts';
 import { mindsBinary, probeMinds } from './minds.ts';
 import { forgetMindsCache } from './mindsRunner.ts';
 
@@ -31,8 +32,30 @@ function run(bin: string, args: string[]): string {
   return `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim();
 }
 
-/** Probes the codex and minds CLIs: installed, which version, signed in; and the user's Minds. Cached for a minute (it spawns processes). */
-export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string; mindsBin?: string | undefined } = {}): EnginesInfo {
+/** `grok models`: signed in or not (and how), the default model and the list. */
+export function parseGrokModels(out: string): { authMode: string | null; models: { id: string; label: string }[] } {
+  const authMode = /not authenticated|not signed in|not logged in/i.test(out) ? null
+    : /XAI_API_KEY|api key/i.test(out) ? 'api-key' : /logged in with ([^\s.]+(?:\.[a-z]+)?)/i.exec(out)?.[1] ?? (/logged in/i.test(out) ? 'unknown' : null);
+  const models = [...out.matchAll(/^\s*[*-]\s+(\S+)(\s+\(default\))?\s*$/gm)].map((m) => ({ id: m[1], label: m[2] ? `${m[1]} (default)` : m[1] }));
+  return { authMode, models };
+}
+
+/** The Grok CLI: installed, which version, signed in, and its models. */
+export function probeGrok(bin: string | undefined): CliEngineInfo {
+  const install = `The grok CLI is not installed (${ENGINES.grok.install}, or set GROK_BIN).`;
+  if (!bin) return { available: false, version: null, authMode: null, models: [], reason: install };
+  try {
+    const version = /grok\s+(\d\S*)/.exec(run(bin, ['--version']))?.[1] ?? null;
+    const { authMode, models } = parseGrokModels(run(bin, ['models']));
+    return { available: !!authMode, version, authMode, models, reason: authMode ? null : 'Grok is installed but not signed in. Run `grok login` in a terminal.' };
+  } catch (e) {
+    return { available: false, version: null, authMode: null, models: [], reason: `grok could not run: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** Probes the coding CLIs and the minds CLI: installed, which version, signed in; and the user's Minds. Cached for a
+ *  minute (it spawns processes). Tests pass the binaries (undefined = not installed). */
+export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string; mindsBin?: string | undefined; grokBin?: string | undefined } = {}): EnginesInfo {
   if (!opts.fresh && cached && Date.now() - cached.at < TTL_MS) return cached.info;
   const bin = 'bin' in opts ? opts.bin : codexBinary();
   let codex: EnginesInfo['codex'];
@@ -55,7 +78,8 @@ export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; h
   const m = probeMinds('mindsBin' in opts ? opts.mindsBin : mindsBinary());
   const minds: EnginesInfo['minds'] = { available: m.ok, version: m.version, minds: m.minds, reason: m.reason };
   if (opts.fresh) forgetMindsCache();
-  const info: EnginesInfo = { codex, minds };
+  const grok = probeGrok('grokBin' in opts ? opts.grokBin : grokBinary());
+  const info: EnginesInfo = { codex, grok, minds };
   cached = { at: Date.now(), info };
   return info;
 }

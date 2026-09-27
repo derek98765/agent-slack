@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
 import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import { splitAttachments, type MessageBlock } from 'shared';
-import { AGENT_FILE, writtenByApp } from './agents.ts';
+import { cliBinary, clipOutput, guardAgentFile } from './cliProcess.ts';
 import { memoryPath, readMemory } from './memory.ts';
 import { readTeamIndex } from './memoryIndex.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
@@ -24,18 +24,10 @@ export type CreateCodex = (options: CodexOptions) => CodexLike;
 
 /** The codex binary to run: $CODEX_BIN, else the user's own install on PATH, else the SDK's bundled copy (undefined).
  *  npm puts node_modules/.bin first on PATH, which holds the bundled copy, so those entries are skipped. */
-export function codexBinary(): string | undefined {
-  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (!dir || dir.includes('node_modules')) continue;
-    const p = join(dir, 'codex');
-    if (existsSync(p)) return p;
-  }
-  return undefined;
-}
+export const codexBinary = (): string | undefined => cliBinary('codex', 'CODEX_BIN');
 
 /** A worktree's git data lives in the main repo's .git, outside the working folder: the sandbox must allow it for commits. */
-function gitCommonDir(cwd: string): string | null {
+export function gitCommonDir(cwd: string): string | null {
   try {
     const out = execFileSync('git', ['-C', cwd, 'rev-parse', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     return out ? (isAbsolute(out) ? out : resolve(cwd, out)) : null;
@@ -52,8 +44,7 @@ export function cleanCommand(command: string): string {
   return inner;
 }
 
-const MAX_OUTPUT = 20_000;
-const clip = (s: string) => (s.length > MAX_OUTPUT ? `${s.slice(0, MAX_OUTPUT)}\n… (${s.length - MAX_OUTPUT} more characters)` : s);
+const clip = clipOutput;
 
 function mcpResultText(item: Extract<ThreadItem, { type: 'mcp_tool_call' }>): string {
   if (item.error) return item.error.message;
@@ -89,9 +80,7 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
   });
   const thread = resumeId ? codex.resumeThread(resumeId, threadOptions) : codex.startThread(threadOptions);
 
-  // Codex has no approval step, so it could rewrite its own AGENT.md (say, to lift its sandbox). Put it back afterwards.
-  const agentFile = join(input.memoryDir, AGENT_FILE);
-  const before = existsSync(agentFile) ? readFileSync(agentFile, 'utf8') : null;
+  const restoreAgentFile = guardAgentFile(input.memoryDir, `${agent.name} (Codex)`);
 
   const blocks: MessageBlock[] = [];
   const opened = new Set<string>(); // item ids whose tool_use is already out
@@ -159,12 +148,7 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
   } catch (err) {
     error = input.signal?.aborted ? 'stopped' : err instanceof Error ? err.message : String(err);
   } finally {
-    const after = before !== null && existsSync(agentFile) ? readFileSync(agentFile, 'utf8') : null;
-    // A change the app made meanwhile (the user saving the agent) is kept; anything else came from the agent.
-    if (before !== null && after !== null && after !== before && !writtenByApp(agentFile, after)) {
-      writeFileSync(agentFile, before);
-      console.warn(`${agent.name} (Codex) changed its AGENT.md; the change was reverted. Edit agents in the app.`);
-    }
+    restoreAgentFile();
   }
 
   const reply = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
