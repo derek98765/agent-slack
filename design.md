@@ -85,6 +85,7 @@ for text on the soft background.
 | Family | Tokens | Use |
 | --- | --- | --- |
 | Accent (purple) | `--accent` #7A3E85, `--accent-hover` #6A2F75, `--accent-soft` #F5EEF7, `--accent-line` #DCC7E1, `--accent-ink` #6A2F75 | Links, picked state, focus ring, tabs, mentions |
+| Accent bright | `--accent-bright` #9333EA, `--accent-bright-soft` #F3E8FD | Hover only: a card's border, a link-like label, the "New agent" card. Saturated so the hover reads at a glance |
 | Info | `--info-soft` #FAF6FB (with `--accent-line`) | Tip and hint boxes |
 | Primary (teal) | `--primary` #0B7D65, drawn with `--grad-primary` | Primary button and Send only. Teal is used nowhere else |
 | Success (green) | `--success` #0E7A56, `--success-soft` #E5F4EC, `--success-faint` #F2F9F5, `--success-line` #C9E6D6, `--success-ink` #0C6A4A | Done, "added", a finished onboarding step |
@@ -190,7 +191,7 @@ override a property the class sets (`.pill` + `text-danger` stays grey). Add a v
 
 | State | Looks like |
 | --- | --- |
-| Hover | Row and plain button: `--surface-muted` background. Card: `--accent-line` border + `--shadow-card`. Icon button: `--surface-hover` + `--ink`. Primary: `--grad-primary-hover` |
+| Hover | Row and plain button: `--surface-muted` background. Card: `--accent-bright` border + `--shadow-card`. Icon button: `--surface-hover` + `--ink`. Primary: `--grad-primary-hover` |
 | Focus | 2px `--accent` outline, 1px offset (inputs: `--accent` border + `--focus-glow`) |
 | Picked | `--accent` border + `--ring` + `--grad-picked` background |
 | Disabled | 50% opacity, default cursor; no hover change |

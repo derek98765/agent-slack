@@ -106,7 +106,7 @@
 .imp-card[data-kind="mind"] .pill { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; overflow-wrap:normal; }
 .imp-card[data-kind="mind"] .imp-id { flex:none; }
 .imp-id { display:inline-flex; align-items:center; gap:5px; padding:1px 6px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); color:var(--ink); font:var(--text-2xs) ui-monospace, SFMono-Regular, Menlo, monospace; cursor:copy; }
-.imp-id:hover { border-color:var(--accent); color:var(--accent); }
+.imp-id:hover { border-color:var(--accent-bright); color:var(--accent-bright); }
 .imp-id:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 /* The balance is what matters most when picking a Mind: a bold figure on the right, no box. Dark ink when there's
    some left, a muted red when it's run out, grey when it couldn't be read. */
@@ -120,7 +120,7 @@
 @keyframes imp-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
 .imp-check { flex:none; width:20px; height:20px; border-radius:var(--r-pill); border:1.5px solid var(--line-dashed); background:var(--surface); color:var(--white); display:grid; place-items:center; transition:background-color .12s, border-color .12s; }
 .imp-card[data-kind="file"] .imp-check, .imp-card[data-kind="file"] > .pill { margin-top:2px; }
-.imp-card:hover .imp-check { border-color:var(--accent); }
+.imp-card:hover .imp-check { border-color:var(--accent-bright); }
 .imp-card[data-picked="true"] .imp-check { background:var(--accent); border-color:var(--accent); }
 .imp-card[data-off="true"] .imp-check { border-color:var(--line); }
 @media (prefers-reduced-motion: reduce) { .imp-skel { animation:none; } .imp-check { transition:none; } }
@@ -145,7 +145,8 @@
 .agent-card-wrap { position:relative; min-width:0; }
 .agent-card { display:flex; flex-direction:column; align-items:center; gap:6px; width:100%; height:100%; min-height:150px; padding:16px 12px 14px; text-align:center; }
 .agent-card.new { justify-content:center; border-style:dashed; color:var(--ink-muted); }
-.agent-card.new:hover { color:var(--accent); }
+.agent-card.new:hover { color:var(--accent-bright); }
+.agent-card.new:hover .agent-card-plus { background:var(--accent-bright-soft); }
 .agent-card-plus { width:44px; height:44px; border-radius:var(--r-md); display:grid; place-items:center; background:var(--surface-hover); }
 .agent-card-name { font-weight:900; font-size:var(--text-sm); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .agent-card.new .agent-card-name { font-weight:700; }

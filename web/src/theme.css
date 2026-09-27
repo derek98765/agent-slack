@@ -20,6 +20,7 @@
 
   /* Colours */
   --accent: #7A3E85; --accent-hover: #6A2F75; --accent-soft: #F5EEF7; --accent-line: #DCC7E1; --accent-ink: #6A2F75;
+  --accent-bright: #9333EA; --accent-bright-soft: #F3E8FD; /* hover: a saturated purple that reads at a glance */
   --info-soft: #FAF6FB;
   --primary: #0B7D65; /* teal: only the primary button and Send */
   --success: #0E7A56; --success-soft: #E5F4EC; --success-faint: #F2F9F5; --success-line: #C9E6D6; --success-ink: #0C6A4A;
@@ -460,7 +461,7 @@ button { cursor: pointer; }
 .card { border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); box-shadow:var(--shadow-rest); }
 .card.lg { border-radius:var(--r-lg); }
 .card.pickable { cursor:pointer; transition:border-color .12s, box-shadow .12s, background-color .12s; }
-.card.pickable:hover { border-color:var(--accent-line); box-shadow:var(--shadow-card); }
+.card.pickable:hover { border-color:var(--accent-bright); box-shadow:var(--shadow-card); }
 .card.pickable:focus-visible, .card.pickable:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:1px; }
 .card.pickable[aria-checked="true"], .card.pickable[data-picked="true"] { border-color:var(--accent); box-shadow:var(--ring), var(--shadow-card); background:var(--grad-picked); }
 .card.pickable[data-off="true"] { cursor:default; border-color:var(--line); box-shadow:none; }
@@ -542,7 +543,7 @@ button { cursor: pointer; }
 .summary-divider { display:flex; align-items:center; gap:10px; padding:10px 20px; }
 .summary-line { flex:1; height:1px; background: var(--line); }
 .summary-label { font-size:var(--text-xs); font-weight:700; color: var(--ink-muted); padding:2px 10px; border:1px solid var(--line); border-radius:var(--r-pill); background:var(--surface); }
-.summary-label:hover { color: var(--accent); border-color: var(--accent); }
+.summary-label:hover { color: var(--accent-bright); border-color: var(--accent-bright); }
 
 /* Stage 20: images open in a lightbox; files agents made show as cards and open in a side panel. */
 .msg-image { display:block; padding:0; border:0; background:none; cursor:zoom-in; }
