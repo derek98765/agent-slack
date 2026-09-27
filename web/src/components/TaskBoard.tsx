@@ -41,7 +41,7 @@ export default function TaskBoard() {
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
               <span className="status-pill"><span className={`status-dot s-${col.id}`} aria-hidden />{col.label}</span>
-              <span className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{cards.length}</span>
+              <span className="text-ui text-ink-muted">{cards.length}</span>
               <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task">+</button>
             </header>
             <div className="task-col-body">
@@ -86,10 +86,10 @@ function Card({ task, active, dragging, assigneeLabel, onOpen, onDragStart, onDr
         <span className="ml-auto shrink-0" title={assigneeLabel}><AssigneeFace assignee={task.assignee} agents={agents} /></span>
       </div>
       {(task.channel || task.prUrl) && (
-        <div className="flex items-center gap-1.5 mt-2 min-w-0 text-[13px]">
+        <div className="flex items-center gap-1.5 mt-2 min-w-0 text-xs">
           {task.conversationId && <ChannelLink conversationId={task.conversationId} className="truncate min-w-0" />}
           {task.prUrl && <a className="task-link shrink-0" href={task.prUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PR</a>}
-          {task.channel && task.channel.costUsd > 0 && <span className="shrink-0" style={{ color: 'var(--ink-muted)' }} title="Spent in the task channel">{formatCost(task.channel.costUsd)}</span>}
+          {task.channel && task.channel.costUsd > 0 && <span className="shrink-0 text-ink-muted" title="Spent in the task channel">{formatCost(task.channel.costUsd)}</span>}
           <span className="ml-auto shrink-0"><TaskWork task={task} agents={agents} size={18} /></span>
         </div>
       )}

@@ -62,13 +62,13 @@ export default function TeamModal() {
         <header className="flex items-start gap-3 px-6 pt-5 pb-3 shrink-0">
           {data && <span className="tpl-face">{data.pack.avatar}</span>}
           <div className="min-w-0 flex-1">
-            <h2 className="font-black text-[22px] truncate">{data?.pack.name ?? 'Team'}</h2>
-            {data && <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{data.pack.description}. Every agent also gets its own DM, and you can edit each one afterwards.</p>}
+            <h2 className="font-black text-heading truncate">{data?.pack.name ?? 'Team'}</h2>
+            {data && <p className="text-ui text-ink-muted">{data.pack.description}. Every agent also gets its own DM, and you can edit each one afterwards.</p>}
           </div>
           <button className="icon-btn shrink-0" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
         </header>
         <div className="modal-body px-6 pb-3 space-y-4">
-          {!data && !error && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
+          {!data && !error && <div className="text-ui text-ink-muted">Loading…</div>}
           {data && (
             <ul className="pack-list">
               {pm && (
@@ -88,26 +88,26 @@ export default function TeamModal() {
           )}
           {data && (ws ? (
             <>
-              <div className="flex items-center gap-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>
-                <WorkspaceAvatar ws={ws} size={18} /> in <b style={{ color: 'var(--ink)' }}>{ws.name}</b> <span className="truncate font-mono text-[13px]">{ws.path ?? 'folder not set on this laptop'}</span>
+              <div className="flex items-center gap-2 text-ui text-ink-muted">
+                <WorkspaceAvatar ws={ws} size={18} /> in <b className="text-ink">{ws.name}</b> <span className="truncate font-mono text-xs">{ws.path ?? 'folder not set on this laptop'}</span>
               </div>
-              <label className="block text-[14px] font-black">Channel name
-                <div className="flex items-center gap-1 mt-1"><span style={{ color: 'var(--ink-muted)' }}>#</span>
+              <label className="block text-ui font-black">Channel name
+                <div className="flex items-center gap-1 mt-1"><span className="text-ink-muted">#</span>
                   <input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Channel name" autoFocus /></div>
               </label>
               <div>
-                <div className="text-[14px] font-black mb-1">Mode</div>
+                <div className="text-ui font-black mb-1">Mode</div>
                 <ModeSwitch value={mode} onChange={setMode} />
-                <span className="block text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>{MODE_HINTS[mode]}</span>
+                <span className="block text-xs mt-1 text-ink-muted">{MODE_HINTS[mode]}</span>
               </div>
             </>
           ) : (
-            <p className="text-[14px]">The team's channel belongs to a workspace.{' '}
+            <p className="text-ui">The team's channel belongs to a workspace.{' '}
               <button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Add a workspace</button> first.</p>
           ))}
         </div>
-        <div className="px-6 pb-5 pt-3 space-y-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>
-          {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
+        <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">
+          {error && <div className="text-ui text-danger" role="alert">{error}</div>}
           <div className="flex gap-2 justify-end">
             <button className="btn" onClick={closePanel}>Cancel</button>
             <button className="btn primary" disabled={!data || !ws || !name.trim() || saving} onClick={() => void submit()}>

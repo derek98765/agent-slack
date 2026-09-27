@@ -45,10 +45,10 @@ export default function ActivityPage() {
   const tabCount = (id: ActivityFilter) => items.filter((i) => !i.read && inFilter(i, id)).length;
 
   return (
-    <div className="act-page" style={{ gridColumn: '2 / -1' }}>
+    <div className="act-page col-[2/-1]">
       <section className="act-list-pane" aria-label="Activity">
         <header className="act-list-head">
-          <h1 className="font-black text-[19px]">Activity</h1>
+          <h1 className="font-black text-heading">Activity</h1>
           <button className="btn ml-auto" disabled={!unread} onClick={() => void markRead()}>Mark all as read</button>
         </header>
         <div className="act-tabs" role="tablist">
@@ -65,11 +65,11 @@ export default function ActivityPage() {
           <label className="act-unreads">
             <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> Unreads only
           </label>
-          <span className="ml-auto text-[13px]" style={{ color: 'var(--ink-muted)' }}>{unread ? `${unread} unread` : 'All caught up'}</span>
+          <span className="ml-auto text-xs text-ink-muted">{unread ? `${unread} unread` : 'All caught up'}</span>
         </div>
         <div className="act-list" role="list">
           {items.length === 0 ? <EmptyActivity /> : shown.length === 0 && (
-            <p className="px-4 py-8 text-[15px]" style={{ color: 'var(--ink-muted)' }}>{unreadOnly ? 'No unread items here.' : 'Nothing of this kind yet.'}</p>
+            <p className="px-4 py-8 text-sm text-ink-muted">{unreadOnly ? 'No unread items here.' : 'Nothing of this kind yet.'}</p>
           )}
           {shown.map((item, idx) => {
             const day = dayLabel(item.createdAt);
@@ -98,8 +98,8 @@ const EXAMPLES = [
 function EmptyActivity() {
   return (
     <div className="act-empty">
-      <h2 className="font-black text-[17px]">Nothing needs you yet</h2>
-      <p className="text-[14px] mt-1" style={{ color: 'var(--ink-muted)' }}>When an agent needs you, it shows up here. For example:</p>
+      <h2 className="font-black text-lead">Nothing needs you yet</h2>
+      <p className="text-ui mt-1 text-ink-muted">When an agent needs you, it shows up here. For example:</p>
       <ul className="act-empty-list">
         {EXAMPLES.map((x) => <li key={x.text}><span className="act-empty-icon" aria-hidden>{x.icon}</span>{x.text}</li>)}
       </ul>
@@ -141,12 +141,12 @@ function SelectedPane({ item }: { item: ActivityItem | null }) {
   const hasConv = useStore((s) => !!item?.conversationId && s.conversations.some((c) => c.id === item.conversationId));
   if (item && hasConv && activeId === item.conversationId) return <MessagePane />;
   return (
-    <main className="grid place-items-center px-6 text-center" style={{ color: 'var(--ink-muted)' }}>
+    <main className="grid place-items-center px-6 text-center text-ink-muted">
       {!item ? <p>Pick an item on the left to see it here.</p>
         : isTask(item) ? (
           <div className="max-w-sm">
             <PiClipboardText size={40} className="mx-auto mb-3" />
-            <p className="font-bold text-[17px]" style={{ color: 'var(--ink)' }}>{item.text}</p>
+            <p className="font-bold text-lead text-ink">{item.text}</p>
             <p className="mt-1 mb-4">{placeLine(item, null)}</p>
             <button className="btn primary" onClick={() => void openActivityItem(item)}>Open the task</button>
           </div>

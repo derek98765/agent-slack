@@ -190,7 +190,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
   const empty = state?.empty ?? true;
   return (
     <div className="shrink-0 relative">
-      {error && <div className="text-xs px-5 pb-1" style={{ color: '#E01E5A' }}>{error}</div>}
+      {error && <div className="text-xs px-5 pb-1 text-danger">{error}</div>}
       <MentionPopover candidates={candidates} selected={sel} onPick={(a) => mention?.pick(a)} />
       <div className="composer">
         <div className="composer-tools" role="toolbar" aria-label="Formatting">

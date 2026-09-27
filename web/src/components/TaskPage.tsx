@@ -20,9 +20,9 @@ export default function TaskPage() {
 
   if (!ws) {
     return (
-      <main className="grid place-items-center" style={{ gridColumn: '2 / -1', color: 'var(--ink-muted)' }}>
+      <main className="grid place-items-center text-ink-muted col-[2/-1]">
         <div className="text-center max-w-md">
-          <h2 className="font-black text-[25px]" style={{ color: 'var(--ink)' }}>Tasks</h2>
+          <h2 className="font-black text-title text-ink">Tasks</h2>
           <p className="mt-2">Tasks belong to a workspace: add one first. The PM adds tasks when you ask for work in a channel, and you can add your own.</p>
           <button className="btn primary mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Add workspace</button>
         </div>
@@ -31,7 +31,7 @@ export default function TaskPage() {
   }
 
   return (
-    <main className="flex min-h-0 min-w-0" style={{ gridColumn: '2 / -1' }}>
+    <main className="flex min-h-0 min-w-0 col-[2/-1]">
       <div className="task-main flex flex-col flex-1 min-w-0 min-h-0">
         <header className="task-head">
           <h1 className="agents-title">Tasks</h1>
@@ -49,7 +49,7 @@ export default function TaskPage() {
           })}
           <button className="btn primary ml-auto" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</button>
         </div>
-        {error && <div className="px-5 py-2 text-[14px]" style={{ color: '#E01E5A' }} role="alert">{error}</div>}
+        {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
         {tasks.length === 0 && !error && (
           <div className="empty-hint" role="note">
             <div className="min-w-0 flex-1">

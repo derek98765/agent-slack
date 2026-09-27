@@ -38,9 +38,9 @@ function GettingStarted() {
       <div className="welcome-grid">
         <section className="welcome-card" aria-labelledby="getting-started">
           <div className="flex items-baseline gap-2 mb-1">
-            <h2 id="getting-started" className="font-black text-[17px]">Getting started</h2>
-            <span className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{done} of {steps.length} done</span>
-            <button className="link-btn text-[13px] ml-auto" onClick={() => void useOnboarding.getState().setDismissed(true)}>Dismiss</button>
+            <h2 id="getting-started" className="font-black text-lead">Getting started</h2>
+            <span className="text-xs text-ink-muted">{done} of {steps.length} done</span>
+            <button className="link-btn text-xs ml-auto" onClick={() => void useOnboarding.getState().setDismissed(true)}>Dismiss</button>
           </div>
           <div className="welcome-progress" aria-hidden><span style={{ width: `${(done / steps.length) * 100}%` }} /></div>
           <ol className="welcome-steps">
@@ -76,8 +76,8 @@ function AssistantCard({ lead }: { lead: string }) {
   return (
     <section className="welcome-card assistant-card" aria-label={assistant.name}>
       <AgentAvatar agent={assistant} size={44} />
-      <p className="mt-3 text-[15px]">{lead}</p>
-      <p className="mt-1 text-[13px]" style={{ color: 'var(--ink-muted)' }}>Try: “Set me up for a web app in ~/Projects/shop.”</p>
+      <p className="mt-3 text-sm">{lead}</p>
+      <p className="mt-1 text-xs text-ink-muted">Try: “Set me up for a web app in ~/Projects/shop.”</p>
       <button className="btn primary mt-4" onClick={() => void openConversation(dm.id)}>Open {assistant.name}</button>
     </section>
   );
@@ -95,8 +95,8 @@ function Home() {
       <h1 className="welcome-title">Home</h1>
       <div className="welcome-grid">
         <section className="welcome-card" aria-labelledby="recent">
-          <h2 id="recent" className="font-black text-[17px] mb-2">Recent conversations</h2>
-          {recent && !rows.length && <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Nothing yet. Open a channel or an agent on the left.</p>}
+          <h2 id="recent" className="font-black text-lead mb-2">Recent conversations</h2>
+          {recent && !rows.length && <p className="text-ui text-ink-muted">Nothing yet. Open a channel or an agent on the left.</p>}
           <ul className="-mx-2">
             {rows.map(({ m, conv }) => (
               <li key={conv!.id}>
@@ -105,15 +105,15 @@ function Home() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
                       <span className="font-bold truncate">{conv!.kind === 'group' ? `#${conv!.title}` : conv!.title}</span>
-                      <span className="ml-auto text-[12px] shrink-0" style={{ color: 'var(--ink-muted)' }}>{formatWhen(m.createdAt)}</span>
+                      <span className="ml-auto text-2xs shrink-0 text-ink-muted">{formatWhen(m.createdAt)}</span>
                     </span>
-                    <span className="block text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.text.split('\n')[0]}</span>
+                    <span className="block text-xs truncate text-ink-muted">{m.text.split('\n')[0]}</span>
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-          {dismissed && <button className="link-btn text-[13px] mt-3" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}
+          {dismissed && <button className="link-btn text-xs mt-3" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}
         </section>
         <AssistantCard lead="Tell the Assistant what you're working on: it can add workspaces, agents, teams, channels and tasks for you." />
       </div>

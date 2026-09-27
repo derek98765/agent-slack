@@ -14,9 +14,9 @@ const statusLabel = (s: Task['status']) => TASK_STATUSES.find((x) => x.id === s)
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="stat-tile">
-      <div className="text-[13px] font-bold uppercase tracking-wide" style={{ color: 'var(--ink-muted)' }}>{label}</div>
-      <div className="font-black text-[27px] leading-tight mt-1">{value}</div>
-      {sub && <div className="text-[13px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>{sub}</div>}
+      <div className="text-xs font-bold uppercase tracking-wide text-ink-muted">{label}</div>
+      <div className="font-black text-title leading-tight mt-1">{value}</div>
+      {sub && <div className="text-xs mt-0.5 text-ink-muted">{sub}</div>}
     </div>
   );
 }
@@ -25,8 +25,8 @@ function Card({ title, aside, children }: { title: string; aside?: string; child
   return (
     <section className="agent-card">
       <div className="flex items-baseline gap-2 mb-3">
-        <h2 className="font-black text-[16px]">{title}</h2>
-        {aside && <span className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{aside}</span>}
+        <h2 className="font-black text-base">{title}</h2>
+        {aside && <span className="text-xs text-ink-muted">{aside}</span>}
       </div>
       {children}
     </section>
@@ -63,7 +63,7 @@ export default function AgentPage() {
     return () => { live = false; };
   }, [agentPage, lastReply]);
 
-  if (!agent) return <main className="grid place-items-center" style={{ color: 'var(--ink-muted)' }}>This agent no longer exists.</main>;
+  if (!agent) return <main className="grid place-items-center text-ink-muted">This agent no longer exists.</main>;
 
   const openTask = async (t: Task) => {
     if (t.workspaceId !== selectedWorkspaceId) await selectWorkspace(t.workspaceId);
@@ -77,10 +77,10 @@ export default function AgentPage() {
   const maxConv = Math.max(0, ...(data?.cost.byConversation.map(measure) ?? []));
 
   return (
-    <main className="flex flex-col min-w-0 min-h-0 bg-white">
-      <header className="flex items-center gap-2 px-5 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--line)' }}>
+    <main className="flex flex-col min-w-0 min-h-0 bg-surface">
+      <header className="flex items-center gap-2 px-5 shrink-0 border-b border-line" style={{ height: 49 }}>
         {dm && <button className="icon-btn" title={`Back to ${agent.name}`} aria-label="Back to the chat" onClick={() => void trySelect(dm.id)}><Icon name="arrow-left" size={16} /></button>}
-        <div className="font-black text-[19px] truncate">{agent.name}</div>
+        <div className="font-black text-heading truncate">{agent.name}</div>
         <div className="ml-auto flex gap-2 shrink-0">
           {dm && <button className="btn" onClick={() => void trySelect(dm.id)}>Message</button>}
           {dm && <button className="btn primary" onClick={() => openDetails('about', dm.id)}>Edit</button>}
@@ -92,13 +92,13 @@ export default function AgentPage() {
           <div className="flex items-center gap-4">
             <AgentAvatar agent={agent} size={72} />
             <div className="min-w-0">
-              <h1 className="font-black text-[25px] leading-tight flex items-center gap-2">{agent.name}{agent.id === ASSISTANT_ID && <span className="app-badge light" title="Can set up the app for you">app</span>}</h1>
-              <p className="text-[15px]" style={{ color: 'var(--ink-muted)' }}>{agent.description || agent.persona.split('\n')[0]}</p>
+              <h1 className="font-black text-title leading-tight flex items-center gap-2">{agent.name}{agent.id === ASSISTANT_ID && <span className="app-badge light" title="Can set up the app for you">app</span>}</h1>
+              <p className="text-sm text-ink-muted">{agent.description || agent.persona.split('\n')[0]}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {agent.engine === 'minds'
                   ? <span className="chip">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</span>
                   : <span className="chip">{agent.engine === 'codex' ? 'OpenAI Codex' : 'Claude Code'} · {agent.model || 'default model'}</span>}
-                {mind?.mind && !mind.mind.isEnabled && <span className="chip" style={{ color: '#E01E5A' }}>turned off</span>}
+                {mind?.mind && !mind.mind.isEnabled && <span className="chip text-danger">turned off</span>}
                 {agent.engine === 'codex' && <span className="chip">{agent.sandbox.replace(/-/g, ' ')}{agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
                 <span className="chip">{agent.replyLength} replies</span>
                 {agent.language && <span className="chip">{agent.language}</span>}
@@ -117,10 +117,10 @@ export default function AgentPage() {
           )}
           {agent.id === ASSISTANT_ID && (
             <Card title="What it can do in the app" aside="the only agent that can">
-              <div className="grid gap-4 md:grid-cols-2 text-[14px]">
+              <div className="grid gap-4 md:grid-cols-2 text-ui">
                 {([['Right away', false], ['Asks you first', true]] as const).map(([label, ask]) => (
                   <div key={label}>
-                    <div className="text-[13px] font-bold uppercase tracking-wide mb-1" style={{ color: 'var(--ink-muted)' }}>{label}</div>
+                    <div className="text-xs font-bold uppercase tracking-wide mb-1 text-ink-muted">{label}</div>
                     <ul className="space-y-1">
                       {APP_TOOLS.filter((t) => t.ask === ask).map((t) => (
                         <li key={t.name} className="flex items-center gap-2"><Icon name={ask ? 'info' : 'check'} size={14} className="shrink-0" />{t.label}</li>
@@ -129,11 +129,11 @@ export default function AgentPage() {
                   </div>
                 ))}
               </div>
-              <p className="text-[13px] mt-3" style={{ color: 'var(--ink-muted)' }}>Everything it does goes through the app like your own clicks, so you see it happen. It isn't a channel member: it can post in a channel for you.</p>
+              <p className="text-xs mt-3 text-ink-muted">Everything it does goes through the app like your own clicks, so you see it happen. It isn't a channel member: it can post in a channel for you.</p>
             </Card>
           )}
-          {error && <div className="text-[14px]" style={{ color: '#E01E5A' }}>{error}</div>}
-          {!data && !error && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading…</div>}
+          {error && <div className="text-ui text-danger">{error}</div>}
+          {!data && !error && <div className="text-ui text-ink-muted">Loading…</div>}
 
           {data && (
             <>
@@ -173,26 +173,26 @@ export default function AgentPage() {
 
               {agent.engine === 'minds' && mind && (
                 <Card title="On HelloMinds" aside="change these on HelloMinds">
-                  {mind.error && <p className="text-[14px] mb-2" style={{ color: '#E01E5A' }}>{mind.error}</p>}
-                  <div className="text-[14px] space-y-2">
+                  {mind.error && <p className="text-ui mb-2 text-danger">{mind.error}</p>}
+                  <div className="text-ui space-y-2">
                     <p><span className="font-bold">Skills: </span>{mind.skills == null ? '—' : mind.skills.length ? mind.skills.join(', ') : 'none'}</p>
                     <p><span className="font-bold">Apps: </span>{mind.apps == null ? '—' : mind.apps.length ? mind.apps.join(', ') : 'none'}</p>
-                    <p style={{ color: 'var(--ink-muted)' }}>It runs on HelloMinds, so it can't see or change this project's files. It keeps its own memory there.</p>
+                    <p className="text-ink-muted">It runs on HelloMinds, so it can't see or change this project's files. It keeps its own memory there.</p>
                   </div>
                 </Card>
               )}
 
               <Card title={byReplies ? 'Replies by conversation' : 'Cost by conversation'}>
                 {data.cost.byConversation.length === 0 ? (
-                  <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>No replies yet, so nothing spent.</p>
+                  <p className="text-ui text-ink-muted">No replies yet, so nothing spent.</p>
                 ) : (
                   <ul className="space-y-2">
                     {data.cost.byConversation.map((c) => (
                       <li key={c.conversationId} className="cost-row" title={`${c.kind === 'group' ? '#' : ''}${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
-                        <button className="truncate text-left hover:underline text-[14px]" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</button>
+                        <button className="truncate text-left hover:underline text-ui" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</button>
                         <div className="cost-track"><div className="cost-bar" style={{ width: `${maxConv ? Math.max(2, (measure(c) / maxConv) * 100) : 0}%` }} /></div>
-                        <span className="text-[14px] tabular-nums text-right">{byReplies ? (c.usd > 0 ? usd(c.usd) : '') : usd(c.usd)}</span>
-                        <span className="text-[13px] tabular-nums text-right" style={{ color: 'var(--ink-muted)' }}>{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
+                        <span className="text-ui tabular-nums text-right">{byReplies ? (c.usd > 0 ? usd(c.usd) : '') : usd(c.usd)}</span>
+                        <span className="text-xs tabular-nums text-right text-ink-muted">{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
                       </li>
                     ))}
                   </ul>
@@ -202,17 +202,17 @@ export default function AgentPage() {
               <div className="grid gap-5 md:grid-cols-2">
                 <Card title="Recent activity" aside={data.recent.length ? `last ${data.recent.length} replies` : undefined}>
                   {data.recent.length === 0 ? (
-                    <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{agent.name} hasn't replied anywhere yet.</p>
+                    <p className="text-ui text-ink-muted">{agent.name} hasn't replied anywhere yet.</p>
                   ) : (
                     <ul className="-mx-2">
                       {data.recent.map((r) => (
                         <li key={r.messageId}>
                           <button className="agent-activity" onClick={() => void jumpToMessage(r.conversationId, r.messageId)}>
-                            <div className="flex items-baseline gap-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>
-                              <span className="font-bold truncate" style={{ color: 'var(--ink)' }}>{r.kind === 'group' ? '#' : ''}{r.title}</span>
+                            <div className="flex items-baseline gap-2 text-xs text-ink-muted">
+                              <span className="font-bold truncate text-ink">{r.kind === 'group' ? '#' : ''}{r.title}</span>
                               <span className="ml-auto shrink-0">{formatWhen(r.createdAt)}{r.costUsd != null ? ` · ${usd(r.costUsd)}` : ''}</span>
                             </div>
-                            <div className="text-[14px] line-clamp-2">{r.text || <i style={{ color: 'var(--ink-muted)' }}>(tool calls only)</i>}</div>
+                            <div className="text-ui line-clamp-2">{r.text || <i className="text-ink-muted">(tool calls only)</i>}</div>
                           </button>
                         </li>
                       ))}
@@ -222,20 +222,20 @@ export default function AgentPage() {
 
                 <Card title="Tasks" aside={`${data.tasks.done.length} done · ${data.tasks.open.length} open`}>
                   {data.tasks.open.length + data.tasks.done.length === 0 ? (
-                    <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>No tasks assigned to {agent.name}.</p>
+                    <p className="text-ui text-ink-muted">No tasks assigned to {agent.name}.</p>
                   ) : (
                     <div className="space-y-3">
                       {([['Open', data.tasks.open], ['Completed', data.tasks.done]] as const).map(([label, list]) => list.length > 0 && (
                         <div key={label}>
-                          <div className="text-[13px] font-bold uppercase tracking-wide mb-1" style={{ color: 'var(--ink-muted)' }}>{label}</div>
+                          <div className="text-xs font-bold uppercase tracking-wide mb-1 text-ink-muted">{label}</div>
                           <ul className="-mx-2">
                             {list.map((t) => (
                               <li key={t.id}>
                                 <button className="agent-activity flex items-center gap-2" onClick={() => void openTask(t)}>
-                                  <span className={`text-[14px] truncate flex-1 ${t.status === 'done' ? 'line-through' : ''}`} style={t.status === 'done' ? { color: 'var(--ink-muted)' } : undefined}>{t.title}</span>
+                                  <span className={`text-ui truncate flex-1 ${t.status === 'done' ? 'line-through text-ink-muted' : ''}`}>{t.title}</span>
                                   {t.status !== 'done' && <span className="chip">{statusLabel(t.status)}</span>}
                                   <PriorityBadge priority={t.priority} />
-                                  <span className="text-[13px] shrink-0" style={{ color: 'var(--ink-muted)' }}>{formatWhen(t.updatedAt)}</span>
+                                  <span className="text-xs shrink-0 text-ink-muted">{formatWhen(t.updatedAt)}</span>
                                 </button>
                               </li>
                             ))}

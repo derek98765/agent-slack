@@ -5,7 +5,9 @@ any UI. If something you need isn't covered here, add it here in the same change
 
 ## How styling works
 
-- **Tailwind is for layout only**: flex, grid, gap, padding, margin, width, overflow, position.
+- **Tailwind is for layout**: flex, grid, gap, padding, margin, width, overflow, position. Its colour, radius and
+  size utilities only come from our tokens (`text-ink-muted`, `bg-surface-muted`, `border-line`, `rounded-md`,
+  `text-ui`), set up in the `@theme` blocks of `index.css`.
 - **Looks come from our own CSS classes** in `web/src/theme.css` (app-wide pieces) and `web/src/index.css` (page
   pieces and the `@theme` type scale).
 - **Every colour, radius and shadow is a token** on `:root` in `theme.css`.
@@ -13,7 +15,7 @@ any UI. If something you need isn't covered here, add it here in the same change
 
 ## Rules
 
-1. **No raw colours.** Use a token (`var(--ink-muted)`, `text-[--ink-muted]`). Need a new colour? Add a token here
+1. **No raw colours.** Use a token: `var(--ink-muted)` in CSS, `text-ink-muted` in a class list. Need a new colour? Add a token here
    and in `:root` first.
 2. **No inline styles for looks.** `style={{…}}` is only for values known at run time (an agent's colour, a width
    from a drag, a progress %).
@@ -33,66 +35,64 @@ The purple frame (rail, sidebar, top bar) keeps its own `--sb-*`, `--top-*` and 
 
 ### Greys
 
-One grey scale. The greys carry a hint of the purple frame (red and blue one step above green), like `--ink`
-#1D1C1D and `--ink-muted` #616061 already do. Use the role tokens below in components; the scale is what they point
-at, and what you reach for only when no role fits.
+Two grey sets: **neutral** for the content area, **purple** for brand surfaces. Components use the role tokens
+below; the sets are what the roles point at, and what you reach for only when no role fits. Don't add a grey
+between two steps: pick the nearer step.
 
-| Step | Value | Replaces today |
-| --- | --- | --- |
-| `--gray-0` | #FFFFFF | white |
-| `--gray-25` | #FBFAFB | #FCFBFD, #FAFAFB, #FAFAFA, #F9F9F9 |
-| `--gray-50` | #F8F7F8 | #F8F8F8 |
-| `--gray-100` | #F4F2F4 | #F6F6F6, #F4F4F4 |
-| `--gray-150` | #F1EFF1 | #F2F2F2, #F2EFF2, #F1F1F1, #F1F0F1, #F0F0F0, #F0EFF0 |
-| `--gray-200` | #EDEBED | #EFEFEF, #EEEDEE, #EDEDED |
-| `--gray-250` | #E6E4E6 | #E8E8E8, #E6E6E6, #E4E4E4, #E0E0E0 |
-| `--gray-300` | #DDDCDD | #DDDDDD |
-| `--gray-400` | #CFCDCF | #CFCFCF, #CFCDD0, #C8C8C8 |
-| `--gray-500` | #BBBABB | |
-| `--gray-600` | #9E9D9E | #A0A0A0, #9E9E9E |
-| `--gray-700` | #868586 | #8D8D8D, #868686 |
-| `--gray-800` | #616061 | #5F5E5B, #555555 |
-| `--gray-900` | #1D1C1D | |
+| Neutral | Value | | Purple | Value |
+| --- | --- | --- | --- | --- |
+| `--gray-0` | #FFFFFF | | `--purple-50` | #FBF9FC |
+| `--gray-50` | #F8F8F8 | | `--purple-100` | #F1EDF6 |
+| `--gray-100` | #F1F1F1 | | `--purple-200` | #E6E1EF |
+| `--gray-200` | #EBEBEB | | `--purple-300` | #CFC5D1 |
+| `--gray-300` | #DDDDDD | | `--purple-500` | #7A3E85 |
+| `--gray-400` | #CCCCCC | | `--purple-700` | #4B1450 |
+| `--gray-500` | #BBBBBB | | `--purple-800` | #3F0E40 |
+| `--gray-600` | #868686 | | `--purple-900` | #2B0A2C |
+| `--gray-700` | #616161 | | | |
+| `--gray-900` | #1D1D1D | | | |
 
 Role tokens:
 
 | Token | Step | Use |
 | --- | --- | --- |
-| `--ink` | 900 | Main text |
-| `--ink-muted` | 800 | Secondary text, labels, icons |
-| `--ink-faint` | 700 | Placeholders, disabled text |
-| `--line-strong` | 500 | Borders of inputs and buttons, hover border of plain cards |
-| `--line-dashed` | 400 | Dashed "add" and empty boxes, unticked checkboxes |
-| `--line` | 300 | Borders of cards, panels, dividers |
-| `--line-soft` | 200 | Row separators inside a list |
-| `--surface` | 0 | Page, card, modal background |
-| `--surface-faint` | 25 | Done or answered cards, side tabs of a modal |
-| `--surface-muted` | 50 | Hovered row, code, table heads |
-| `--surface-hover` | 150 | Hovered icon button, pressed toggle, tags, avatar placeholder (today `--bubble-bg`) |
-| `--surface-pressed` | 250 | Pressed button, loading shimmer |
+| `--ink` | gray-900 | Main text |
+| `--ink-muted` | gray-700 | Secondary text, labels, icons |
+| `--ink-faint` | gray-600 | Placeholders, disabled text |
+| `--white` | gray-0 | Text and icons on a dark or coloured background |
+| `--line-strong` | gray-500 | Borders of inputs and buttons, hover border of plain cards |
+| `--line-dashed` | gray-400 | Dashed "add" and empty boxes, unticked checkboxes |
+| `--line` | gray-300 | Borders of cards, panels, dividers |
+| `--line-soft` | gray-200 | Row separators inside a list |
+| `--surface` | gray-0 | Page, card, modal background |
+| `--surface-muted` | gray-50 | Hovered row, code, table heads, done or answered cards |
+| `--surface-hover` | gray-100 | Hovered icon button, tags, avatar placeholder, quiet fills |
+| `--surface-pressed` | gray-200 | Pressed button, disabled button, loading shimmer |
+| `--brand` | purple-500 | Selected sidebar item, selected Activity card |
+| `--sb-text` | purple-300 | Sidebar text; the Activity list's day lines |
 
-The purple frame keeps its own greys (`--sb-text` #CFC3CF and the white-on-purple alphas). The Activity list's lilac
-background is its own small set: `--lilac-50` #FCFBFD, `--lilac-100` #EEEBF7, `--lilac-200` #E6E3F0, `--lilac-300`
-#CFC6D2, plus the Assistant card's gradient.
+The purple frame (rail, sidebar, top bar) keeps its gradients as they are (`--app-grad`, `--rail-grad`,
+`--sb-grad`, `--top-bg`), plus white at set alphas for hovers on it. The Activity list and the Assistant card use
+purple-50 to purple-300.
 
 ### Colours
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `--accent` | #1264A3 | Links, picked state, focus ring, tabs |
-| `--accent-hover` | #0B4C8C | Hovered accent |
-| `--accent-soft` | #EEF3FF | Picked card background, selected row, mention (replaces #F2F7FC, #E8F1F8, #E8F0F8, #E8F5FA) |
-| `--info-soft` | #F5F9FD | Tip and hint boxes (border `--info-line` #D5E5F6) |
-| `--success` | #007A5A | Primary button, done, progress |
-| `--success-soft` | #E8F5EE | "Added", "new" pills (text `--success-ink` #1D7A4E) |
-| `--danger` | #E01E5A | Delete, errors, unread badges |
-| `--danger-soft` | #FDEEF3 | Error boxes (text `--danger-ink` #A3123F) |
-| `--warn` | #E8912D | Approval waiting, cost near cap only |
-| `--warn-soft` | #FFF8EE | Background for the above |
-| `--highlight` | #FFF9E0 | A message opened from a link, briefly |
+Each colour has a strong value, a `-soft` background (pills, picked rows), a `-line` border and an `-ink` text colour
+for text on the soft background.
 
-The task board's status colours (`--status-backlog`, `-in-progress`, `-review`, `-done`) and the diff colours
-(`--diff-add`, `--diff-del`) are their own small sets; they are data, not UI chrome.
+| Family | Tokens | Use |
+| --- | --- | --- |
+| Accent (blue) | `--accent` #1264A3, `--accent-hover` #0B4C8C, `--accent-soft` #EEF3FF, `--accent-line` #C9D8FF, `--accent-ink` #1B5C99 | Links, picked state, focus ring, tabs, mentions |
+| Info | `--info-soft` #F5F9FD (with `--accent-line`) | Tip and hint boxes |
+| Success (green) | `--success` #007A5A, `--success-soft` #E8F5EE, `--success-faint` #F4FAF6, `--success-line` #CFE8DA, `--success-ink` #1D7A4E | Primary button, done, "added" |
+| Online | `--green` #2BAC76 | The live dot, done status dot |
+| Danger (red) | `--danger` #E01E5A, `--danger-soft` #FDEEF3, `--danger-line` #F5C3D2, `--danger-ink` #A3123F | Delete, errors, unread badges, inline code |
+| Warn (amber) | `--warn` #E8912D, `--warn-soft` #FFF4CC, `--warn-faint` #FFFAEE, `--warn-line` #F2D675, `--warn-ink` #8A4B00 | Only "needs you now": an approval waiting, cost near its cap, a memory warning, the In progress status |
+| Yellow | `--yellow` #ECB22E | The In progress status dot and usage bar only |
+| Highlight | `--highlight` #FFF9E0, `--highlight-flash` #FFE58A | A message opened from a link, briefly |
+| Backdrop | `--backdrop` | Behind a modal |
+
+The agent placeholder colours in `Avatar.tsx` and the colours people pick for workspaces are data, not UI colours.
 
 ### Radius
 

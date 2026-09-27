@@ -90,7 +90,7 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
           <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
           <div className="min-w-0 flex-1">
             <div className="font-black truncate">{baseName(path)}</div>
-            <div className="text-[12px] truncate" style={{ color: 'var(--ink-muted)' }} title={path}>{path}{info?.size != null ? ` · ${formatBytes(info.size)}` : ''}</div>
+            <div className="text-2xs truncate text-ink-muted" title={path}>{path}{info?.size != null ? ` · ${formatBytes(info.size)}` : ''}</div>
           </div>
           {kind === 'markdown' && text != null && (
             <div className="seg shrink-0" role="group" aria-label="View">

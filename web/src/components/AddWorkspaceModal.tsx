@@ -31,14 +31,14 @@ export default function AddWorkspaceModal() {
       <div className="modal-box w-[600px] max-w-[calc(100vw-32px)]" role="dialog" aria-modal="true">
         <div className="modal-body p-5 space-y-4">
           <div>
-            <h2 className="font-black text-[23px]">Add workspace</h2>
-            <p className="text-[14px] mt-1" style={{ color: 'var(--ink-muted)' }}>A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
+            <h2 className="font-black text-title">Add workspace</h2>
+            <p className="text-ui mt-1 text-ink-muted">A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
           </div>
           <FolderPicker value={path} info={info} onChange={onFolder} prompt="Choose the workspace folder" />
-          <label className="block text-[14px] font-black">Name
+          <label className="block text-ui font-black">Name
             <input className="field mt-1" value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} placeholder={basename(path) || 'Workspace name'} aria-label="Workspace name" />
           </label>
-          {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
+          {error && <div className="text-xs text-danger">{error}</div>}
           <div className="flex gap-2 justify-end">
             <button className="btn" onClick={closePanel}>Cancel</button>
             <button className="btn primary" disabled={saving || !path.trim().startsWith('/')} onClick={() => void submit()}>Add workspace</button>

@@ -71,7 +71,7 @@ export default function App() {
   const chat = view === 'chat';
   const columns = chat ? `72px ${sbWidth}px minmax(0,1fr)` : '72px minmax(0,1fr)';
   return (
-    <div className="h-screen grid overflow-hidden" style={{ gridTemplateRows: '46px 1fr', gridTemplateColumns: '80px minmax(0,1fr)', background: 'var(--app-grad)' }}>
+    <div className="h-screen grid grid-rows-[46px_1fr] grid-cols-[80px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
       <TopBar />
       <WorkspaceBar />
       <div className="app-body" style={{ gridTemplateColumns: columns }}>

@@ -44,13 +44,13 @@ function Confirm({ title, children, confirmLabel, busy, error, onConfirm, onClos
   }, [busy, onClose]);
   return (
     <div className="fixed inset-0 bg-black/40 grid place-items-center z-40">
-      <div className="bg-white rounded-xl shadow-2xl w-[480px] max-w-[calc(100vw-32px)] p-5 space-y-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="bg-surface rounded-lg shadow-2xl w-[480px] max-w-[calc(100vw-32px)] p-5 space-y-4" role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-center gap-3">
-          <h2 className="font-black text-[21px] flex-1 min-w-0">{title}</h2>
+          <h2 className="font-black text-heading flex-1 min-w-0">{title}</h2>
           <button onClick={onClose} disabled={busy} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
-        <div className="text-[15px] space-y-3">{children}</div>
-        {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
+        <div className="text-sm space-y-3">{children}</div>
+        {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex justify-end gap-2">
           <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="btn primary" onClick={onConfirm} disabled={busy} autoFocus>{busy ? 'Working…' : confirmLabel}</button>
@@ -110,12 +110,12 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
   if (error) {
     return (
       <div className="p-5 space-y-3">
-        <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{error}</p>
+        <p className="text-ui text-ink-muted">{error}</p>
         <button className="btn" onClick={() => void load()}>Refresh</button>
       </div>
     );
   }
-  if (!data) return <div className="p-5 text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading changes…</div>;
+  if (!data) return <div className="p-5 text-ui text-ink-muted">Loading changes…</div>;
 
   const pieces = splitPatch(data.patch);
   const added = data.files.reduce((n, f) => n + Math.max(0, f.added), 0);
@@ -126,10 +126,10 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
     <div className="p-5 space-y-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="font-black text-[15px] flex items-center gap-1.5 flex-wrap">
+          <div className="font-black text-sm flex items-center gap-1.5 flex-wrap">
             <span className="branch-chip">{data.branch}</span><Icon name="arrow-right" size={13} /><span className="branch-chip">{data.base}</span>
           </div>
-          <div className="text-[14px] mt-1" style={{ color: 'var(--ink-muted)' }}>
+          <div className="text-ui mt-1 text-ink-muted">
             {data.commits.length} {data.commits.length === 1 ? 'commit' : 'commits'} · {data.files.length} {data.files.length === 1 ? 'file' : 'files'}{' '}
             <span className="chg-add">+{added}</span> <span className="chg-del">−{removed}</span>
             {data.behind > 0 && <> · {data.base} is {data.behind} {data.behind === 1 ? 'commit' : 'commits'} ahead</>}
@@ -142,7 +142,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
       {data.uncommitted.length > 0 && (
         <div className="chg-note">
           <b>{data.uncommitted.length} uncommitted {data.uncommitted.length === 1 ? 'change' : 'changes'}</b> in the worktree. They aren't part of the merge; ask the agents to commit first.
-          <pre className="mt-1 text-[12px] whitespace-pre-wrap font-mono">{data.uncommitted.slice(0, 10).join('\n')}{data.uncommitted.length > 10 ? '\n…' : ''}</pre>
+          <pre className="mt-1 text-2xs whitespace-pre-wrap font-mono">{data.uncommitted.slice(0, 10).join('\n')}{data.uncommitted.length > 10 ? '\n…' : ''}</pre>
         </div>
       )}
 
@@ -155,13 +155,13 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
 
       {data.commits.length > 0 && (
         <div>
-          <div className="text-[14px] font-black mb-1">Commits</div>
-          <ul className="space-y-1 text-[14px]">
+          <div className="text-ui font-black mb-1">Commits</div>
+          <ul className="space-y-1 text-ui">
             {data.commits.map((c) => (
               <li key={c.hash} className="flex gap-2 min-w-0">
-                <span className="font-mono text-[12px] pt-0.5" style={{ color: 'var(--ink-muted)' }}>{c.hash.slice(0, 7)}</span>
+                <span className="font-mono text-2xs pt-0.5 text-ink-muted">{c.hash.slice(0, 7)}</span>
                 <span className="truncate flex-1 min-w-0" title={c.subject}>{c.subject}</span>
-                <span className="shrink-0 text-[13px]" style={{ color: 'var(--ink-muted)' }}>{c.author} · {formatWhen(c.date)}</span>
+                <span className="shrink-0 text-xs text-ink-muted">{c.author} · {formatWhen(c.date)}</span>
               </li>
             ))}
           </ul>
@@ -170,7 +170,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
 
       {data.files.length > 0 ? (
         <div>
-          <div className="text-[14px] font-black mb-1">Files</div>
+          <div className="text-ui font-black mb-1">Files</div>
           <div className="space-y-1.5">
             {data.files.map((f) => {
               const chunk = pieces.get(f.path);
@@ -180,23 +180,23 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
                   <button onClick={() => toggle(f.path)} aria-expanded={isOpen}>
                     <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={12} />
                     <span className="font-mono truncate flex-1 min-w-0">{f.path}</span>
-                    {f.added < 0 ? <span style={{ color: 'var(--ink-muted)' }}>binary</span> : <><span className="chg-add">+{f.added}</span><span className="chg-del">−{f.removed}</span></>}
+                    {f.added < 0 ? <span className="text-ink-muted">binary</span> : <><span className="chg-add">+{f.added}</span><span className="chg-del">−{f.removed}</span></>}
                   </button>
-                  {isOpen && (chunk ? <Diff chunk={chunk} /> : <div className="px-3 py-2 text-[13px]" style={{ color: 'var(--ink-muted)' }}>The diff is too large to show here.</div>)}
+                  {isOpen && (chunk ? <Diff chunk={chunk} /> : <div className="px-3 py-2 text-xs text-ink-muted">The diff is too large to show here.</div>)}
                 </div>
               );
             })}
           </div>
-          {data.truncated && <p className="text-[13px] mt-2" style={{ color: 'var(--ink-muted)' }}>The diff was cut at 400 KB; some files show no diff.</p>}
+          {data.truncated && <p className="text-xs mt-2 text-ink-muted">The diff was cut at 400 KB; some files show no diff.</p>}
         </div>
       ) : (
-        <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{data.merged && data.behind > 0 ? `Everything on ${data.branch} is already in ${data.base}.` : `No committed changes on ${data.branch} yet.`}</p>
+        <p className="text-ui text-ink-muted">{data.merged && data.behind > 0 ? `Everything on ${data.branch} is already in ${data.base}.` : `No committed changes on ${data.branch} yet.`}</p>
       )}
 
       {dialog === 'merge' && (
         <Confirm title={`Merge into ${data.base}`} confirmLabel="Merge" busy={busy} error={dialogError} onConfirm={() => void merge()} onClose={closeDialog}>
-          <p>Merges <b>{data.branch}</b> into <b>{data.base}</b> in <span className="font-mono text-[13px]">{data.repoPath}</span>, with a merge commit.</p>
-          <p className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Your checkout must be on {data.base} with no uncommitted changes. On a conflict nothing is changed.</p>
+          <p>Merges <b>{data.branch}</b> into <b>{data.base}</b> in <span className="font-mono text-xs">{data.repoPath}</span>, with a merge commit.</p>
+          <p className="text-ui text-ink-muted">Your checkout must be on {data.base} with no uncommitted changes. On a conflict nothing is changed.</p>
           {conv.taskId && <label className="flex items-center gap-2"><input type="checkbox" checked={moveToDone} onChange={(e) => setMoveToDone(e.target.checked)} />Move the task to Done</label>}
           {data.worktreePath && <label className="flex items-center gap-2"><input type="checkbox" checked={removeWorktree} onChange={(e) => setRemoveWorktree(e.target.checked)} />Remove the worktree (the branch is kept)</label>}
         </Confirm>

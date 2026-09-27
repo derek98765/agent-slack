@@ -37,7 +37,7 @@ export default function AgentsPage() {
   // Opening this page ticks "Meet your agents" on the welcome checklist.
   useEffect(() => { useOnboarding.getState().agentsPageSeen(); }, []);
   return (
-    <main className="agents-page" style={{ gridColumn: '2 / -1' }}>
+    <main className="agents-page col-[2/-1]">
       <div className="agents-inner">
         {showAll ? <AllAgents agents={agents} lastUsed={lastUsed} /> : <Home agents={agents} lastUsed={lastUsed} />}
       </div>
@@ -86,12 +86,12 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
   const sorted = sortAgents(agents, sort, lastUsed);
   return (
     <>
-      <button className="link-btn text-[14px] font-bold inline-flex items-center gap-1" onClick={() => set({ showAll: false })}>
+      <button className="link-btn text-ui font-bold inline-flex items-center gap-1" onClick={() => set({ showAll: false })}>
         <Icon name="arrow-left" size={14} />Agents
       </button>
       <div className="agents-sec-head mt-1">
         <h1 className="agents-title !m-0">Your agents <span className="agents-count">{agents.length}</span></h1>
-        <label className="ml-auto flex items-center gap-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>Sort
+        <label className="ml-auto flex items-center gap-2 text-ui text-ink-muted">Sort
           <select className="field !w-auto !py-1" value={sort} onChange={(e) => set({ sort: e.target.value as AgentSort })}>
             {AGENT_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
@@ -156,9 +156,9 @@ function Templates() {
           <input value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search templates" aria-label="Search templates" />
         </label>
       </div>
-      {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
-      {!data && !error && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading templates…</div>}
-      {data && !templates.length && !packs.length && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Nothing matches “{query}”.</div>}
+      {error && <div className="text-ui text-danger" role="alert">{error}</div>}
+      {!data && !error && <div className="text-ui text-ink-muted">Loading templates…</div>}
+      {data && !templates.length && !packs.length && <div className="text-ui text-ink-muted">Nothing matches “{query}”.</div>}
       {templates.length > 0 && (
         <div className="tpl-grid-lg">
           {templates.map((t) => (

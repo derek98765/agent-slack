@@ -25,11 +25,11 @@ export default function FolderPicker({ value, info, onChange, prompt, placeholde
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <input className="field font-mono text-[14px]" value={value} readOnly placeholder={placeholder} aria-label="Selected folder" title={value} />
+        <input className="field font-mono text-ui" value={value} readOnly placeholder={placeholder} aria-label="Selected folder" title={value} />
         <button type="button" className="btn shrink-0" disabled={waiting} onClick={() => void choose()}>{waiting ? 'Choosing…' : 'Browse…'}</button>
       </div>
-      {value && <div className="text-[14px]"><GitNote info={info} /></div>}
-      {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
+      {value && <div className="text-ui"><GitNote info={info} /></div>}
+      {error && <div className="text-xs text-danger">{error}</div>}
     </div>
   );
 }
@@ -37,7 +37,7 @@ export default function FolderPicker({ value, info, onChange, prompt, placeholde
 /** One line on what the folder is: git branch or plain folder. */
 export function GitNote({ info }: { info: DirListing | null }) {
   if (!info) return null;
-  if (!info.exists) return <span style={{ color: 'var(--ink-muted)' }}>Will be created.</span>;
-  if (!info.isGit) return <span style={{ color: 'var(--ink-muted)' }}>Not a git repo: agents will work directly in this folder.</span>;
+  if (!info.exists) return <span className="text-ink-muted">Will be created.</span>;
+  if (!info.isGit) return <span className="text-ink-muted">Not a git repo: agents will work directly in this folder.</span>;
   return <span>Git repo on <b>{info.branch ?? 'a detached HEAD'}</b>. Agents will work in worktrees on their own branches; <b>{info.defaultBranch}</b> is never touched.</span>;
 }

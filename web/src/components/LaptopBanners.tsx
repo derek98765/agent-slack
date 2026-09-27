@@ -31,7 +31,7 @@ function NeedsPathBanner() {
       <Icon name="folder" size={18} />
       <span className="min-w-0">
         Where is <b>{ws.name}</b> on this laptop? Agents can't work in it until you pick its folder.
-        {error && <span className="block" style={{ color: '#E01E5A' }}>{error}</span>}
+        {error && <span className="block text-danger">{error}</span>}
       </span>
       <button className="btn primary small" disabled={busy} onClick={() => void choose()}>{busy ? 'Choosing…' : 'Choose folder…'}</button>
     </div>
@@ -58,7 +58,7 @@ function SyncBanner() {
       <Icon name="warning" size={18} />
       <span className="min-w-0">
         {sync.message}
-        {error && <span className="block" style={{ color: '#E01E5A' }}>{error}</span>}
+        {error && <span className="block text-danger">{error}</span>}
       </span>
       {sync.state === 'conflict' && <>
         <button className="btn small" disabled={busy} onClick={() => void keep('this')}>Keep this laptop's</button>

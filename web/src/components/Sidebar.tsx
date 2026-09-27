@@ -48,7 +48,7 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
   if (!live && !badge) return null;
   return (
     <span className="ml-auto flex items-center gap-1.5 shrink-0">
-      {live && <span className="w-2 h-2 rounded-full" style={{ background: 'var(--green)' }} />}
+      {live && <span className="w-2 h-2 rounded-full bg-(--green)" />}
       {badge > 0 && <span className="sb-badge" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
     </span>
   );
@@ -79,7 +79,7 @@ export default function Sidebar() {
     </div>
   );
   return (
-    <aside className="flex flex-col min-h-0 min-w-0" style={{ background: "var(--sb-grad)", color: "var(--sb-text)" }}>
+    <aside className="flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
       <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
         <WorkspaceSwitcher />
       </div>
@@ -95,7 +95,7 @@ export default function Sidebar() {
             <>
               {channels.map((c) => channelRow(c))}
               <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
-                <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
+                <span className="w-5 h-5 rounded-sm bg-white/20 grid place-items-center text-ui shrink-0">+</span>
                 <span>Add channel</span>
               </button>
             </>
@@ -111,7 +111,7 @@ export default function Sidebar() {
           {dms.map((c) => (
             <div key={c.id} className="sb-row" onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}>
               <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
-                <AgentAvatar agent={c.members[0]} size={24} className="rounded bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+                <AgentAvatar agent={c.members[0]} size={24} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
                 <span className="truncate">{c.title}</span>
                 {c.members[0]?.id === ASSISTANT_ID && <span className="app-badge" title="Can set up the app for you">app</span>}
                 <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
@@ -121,7 +121,7 @@ export default function Sidebar() {
           ))}
           {hints.agents && <SectionHint hint={hints.agents} />}
           <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
-            <span className="w-5 h-5 rounded bg-white/20 grid place-items-center text-[14px] shrink-0">+</span>
+            <span className="w-5 h-5 rounded-sm bg-white/20 grid place-items-center text-ui shrink-0">+</span>
             <span>Add agent</span>
           </button>
         </Section>

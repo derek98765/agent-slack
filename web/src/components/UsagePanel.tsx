@@ -18,9 +18,9 @@ export default function UsagePanel({ conv }: { conv: ConversationWithMembers }) 
   const t = data.totals;
   const name = (id: string) => conv.members.find((m) => m.id === id)?.name ?? 'Former member';
   return (
-    <div className="p-5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
-      <div className="text-[14px] font-black">Usage</div>
-      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+    <div className="p-5 space-y-2 border-t border-line">
+      <div className="text-ui font-black">Usage</div>
+      <div className="text-xs text-ink-muted">
         {t.turns} measured {t.turns === 1 ? 'turn' : 'turns'} · {formatTokens(t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens)} input tokens, {cacheShareLabel(t)} from the cache · {formatTokens(t.outputTokens)} output
         {t.costUsd > 0 && <> · ${t.costUsd.toFixed(3)}</>}
       </div>
@@ -33,7 +33,7 @@ export default function UsagePanel({ conv }: { conv: ConversationWithMembers }) 
               <span className="usage-bar" title={`Context now ${formatTokens(a.lastContextTokens)} tokens; the conversation is summarized at ${formatTokens(data.summaryThreshold)}`}>
                 <span style={{ width: `${pct}%`, background: pct >= 80 ? '#ECB22E' : 'var(--accent)' }} />
               </span>
-              <span style={{ color: 'var(--ink-muted)' }}>{formatTokens(a.lastContextTokens)} context · {cacheShareLabel(a)} cached{a.costUsd > 0 ? ` · $${a.costUsd.toFixed(3)}` : ''}</span>
+              <span className="text-ink-muted">{formatTokens(a.lastContextTokens)} context · {cacheShareLabel(a)} cached{a.costUsd > 0 ? ` · $${a.costUsd.toFixed(3)}` : ''}</span>
             </div>
           );
         })}

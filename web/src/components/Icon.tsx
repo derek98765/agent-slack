@@ -64,7 +64,7 @@ const OUTLINE: Record<string, ReactNode> = {
 
 const FILLED: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="currentColor" />,
-  task: <><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" /><path d="m8 12 3 3 5-6" stroke="var(--icon-cut, #3F0E40)" /></>,
+  task: <><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" /><path d="m8 12 3 3 5-6" stroke="var(--icon-cut, var(--rail-bg))" /></>,
   bell: <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" fill="currentColor" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
@@ -73,7 +73,7 @@ const FILLED: Record<string, ReactNode> = {
 export default function Icon({ name, size = 16, filled = false, className }: { name: string; size?: number; filled?: boolean; className?: string }) {
   const body = (filled ? FILLED[name] : undefined) ?? OUTLINE[name];
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden focusable="false" style={{ flexShrink: 0 }}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className ?? ''}`} aria-hidden focusable="false">
       {body}
     </svg>
   );

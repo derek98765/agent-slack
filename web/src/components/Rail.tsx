@@ -38,14 +38,14 @@ export default function Rail() {
   // The browser tab shows what needs you, like Slack's "(3) Slack", so a turn that finishes in the background is visible.
   useEffect(() => { document.title = counts.activity ? `(${counts.activity}) Agent Chat` : 'Agent Chat'; }, [counts.activity]);
   return (
-    <nav className="flex flex-col items-center gap-1 pt-3 relative" style={{ background: 'var(--rail-grad)' }} aria-label="Sections">
+    <nav className="flex flex-col items-center gap-1 pt-3 relative bg-(image:--rail-grad)" aria-label="Sections">
       {ITEMS.map((it) => {
         const n = counts[it.view];
         return (
           <button key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => setView(it.view)}
             aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
             <span className="rail-icon">{view === it.view ? <it.iconActive size={26} aria-hidden /> : <it.icon size={26} aria-hidden />}{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
-            <span className="text-[12px] font-bold">{it.label}</span>
+            <span className="text-2xs font-bold">{it.label}</span>
           </button>
         );
       })}
@@ -82,11 +82,11 @@ function MeMenu() {
         <div className="me-menu" role="menu">
           <div className="flex items-center gap-2.5 px-2 py-1.5">
             <UserAvatar profile={profile} size={36} />
-            <span className="font-black text-[16px] truncate">{profile.displayName}</span>
+            <span className="font-black text-base truncate">{profile.displayName}</span>
           </div>
-          <div className="my-1" style={{ borderTop: '1px solid var(--line)' }} />
-          <button role="menuitem" className="ws-menu-item text-[15px]" onClick={() => go('profile')}>Profile</button>
-          {hasWorkspace && <button role="menuitem" className="ws-menu-item text-[15px]" onClick={() => go('workspaceSettings')}>Workspace settings</button>}
+          <div className="my-1 border-t border-line" />
+          <button role="menuitem" className="ws-menu-item text-sm" onClick={() => go('profile')}>Profile</button>
+          {hasWorkspace && <button role="menuitem" className="ws-menu-item text-sm" onClick={() => go('workspaceSettings')}>Workspace settings</button>}
         </div>
       )}
     </div>

@@ -67,9 +67,9 @@ export default function NewAgentModal() {
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
           <header className="flex items-start gap-3 px-6 pt-5 pb-3 shrink-0">
             <div className="min-w-0 flex-1">
-              <h2 className="font-black text-[22px] truncate">{tab === 'custom' && template ? template.name : current.title}</h2>
+              <h2 className="font-black text-heading truncate">{tab === 'custom' && template ? template.name : current.title}</h2>
               {tab === 'custom' && template && (
-                <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+                <p className="text-xs text-ink-muted">
                   From the {template.avatar} template. Everything stays editable.{' '}
                   <button className="link-btn" onClick={() => {
                     if (typed.current && !confirm('Clear the form?')) return;
@@ -108,9 +108,9 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
         </label>
       </div>
       <div className="modal-body px-6 pb-5">
-        {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
-        {!templates && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading templates…</div>}
-        {templates && !shown.length && <div className="text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>No template matches “{query}”.</div>}
+        {error && <div className="text-ui text-danger" role="alert">{error}</div>}
+        {!templates && <div className="text-ui text-ink-muted">Loading templates…</div>}
+        {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No template matches “{query}”.</div>}
         <div className="tpl-grid-sm">
           {shown.map((t) => (
             <button key={t.id} className="tpl-small" onClick={() => onPick(t)}>
@@ -126,7 +126,7 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
             </button>
           ))}
         </div>
-        <button className="link-btn mt-4 text-[14px]" onClick={toTeams}>Teams are on the Agents page →</button>
+        <button className="link-btn mt-4 text-ui" onClick={toTeams}>Teams are on the Agents page →</button>
       </div>
     </>
   );
@@ -216,12 +216,12 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
             </button>
           ))}
         </div>
-        <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{note}</p>
+        <p className="text-xs text-ink-muted">{note}</p>
       </div>
       <div className="modal-body px-6 pb-3">
-        {blocked && <div className="text-[14px] mb-2" role="alert" style={{ color: '#E01E5A' }}>{blocked}</div>}
-        {items === null && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Looking…</div>}
-        {items?.length === 0 && !blocked && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{empty}</div>}
+        {blocked && <div className="text-ui mb-2 text-danger" role="alert">{blocked}</div>}
+        {items === null && <div className="text-ui text-ink-muted">Looking…</div>}
+        {items?.length === 0 && !blocked && <div className="text-ui text-ink-muted">{empty}</div>}
         {!!items?.length && (
           <div className="imp-toolbar">
             {items.length > 8 && (
@@ -232,12 +232,12 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
             )}
             <span className="imp-count" aria-live="polite">{picked.size} of {addable} selected</span>
             <span className="ml-auto flex gap-3">
-              <button className="link-btn text-[13px]" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
-              <button className="link-btn text-[13px]" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
+              <button className="link-btn text-xs" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
+              <button className="link-btn text-xs" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
             </span>
           </div>
         )}
-        {!!items?.length && !shown.length && <div className="text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>Nothing matches “{query}”.</div>}
+        {!!items?.length && !shown.length && <div className="text-ui py-2 text-ink-muted">Nothing matches “{query}”.</div>}
         <div className="imp-grid">
           {shown.map((c) => (
             <ImportCard key={c.key} item={c} picked={picked.has(c.key)} disabled={busy || !!blocked} onToggle={() => toggle(c.key)}
@@ -245,8 +245,8 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
           ))}
         </div>
       </div>
-      <div className="px-6 pb-5 pt-3 space-y-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>
-        {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
+      <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">
+        {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex gap-2 justify-end">
           <button onClick={closePanel} className="btn">Cancel</button>
           <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || !!blocked}>
