@@ -55,12 +55,12 @@ export const ENGINES: Record<AgentEngine, EngineFacts> = {
     networkToggle: true, billing: 'your ChatGPT plan', localFiles: true, install: 'brew install codex', defaultModel: 'Default (from ~/.codex/config.toml)',
   },
   gemini: {
-    id: 'gemini', label: 'Gemini CLI', short: 'Gemini', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
+    id: 'gemini', label: 'Gemini', short: 'Gemini', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
     approvals: false, askTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your Google plan or API key', localFiles: true, install: 'npm install -g @google/gemini-cli', defaultModel: 'Default (auto)',
   },
   grok: {
-    id: 'grok', label: 'Grok CLI', short: 'Grok', provider: 'xAI', sessionPrefix: 'grok:', pickable: true,
+    id: 'grok', label: 'Grok', short: 'Grok', provider: 'xAI', sessionPrefix: 'grok:', pickable: true,
     approvals: false, askTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your xAI plan or API key', localFiles: true, install: 'npm install -g @xai-official/grok', defaultModel: 'Default (from ~/.grok/config.toml)',
   },

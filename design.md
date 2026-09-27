@@ -99,12 +99,13 @@ for text on the soft background.
 ### Gradients
 
 Gradients are for brand surfaces, the primary button, picked states, headers, bars and empty states. Never behind
-body text in a list, never inside dense lists. White text goes only on `--grad-primary`, `--grad-item` and
+body text in a list, never inside dense lists. White text goes only on `--grad-primary`, `--grad-green`, `--grad-item` and
 `--grad-brand` (each stop passes AA, 4.5:1).
 
 | Token | Use |
 | --- | --- |
 | `--grad-primary` / `--grad-primary-hover` | Primary button and Send (teal-green) |
+| `--grad-green` / `--grad-green-hover` | Green. The "+ Create" button on expert and team cards (with `--shadow-green`); white text |
 | `--grad-item` | Purple. Selected sidebar item, selected side tab in a modal, the picked `.seg` button |
 | `--grad-accent` | Purple. Progress, cost and usage bars; no text on it |
 | `--grad-warn` | A bar near its cap |
@@ -171,7 +172,7 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 | Inputs | `.field`, `.field.mono`, `.search-field`, `.seg` | `.seg` is the segmented switch |
 | Tabs | `.tab` (dialogs), `.task-tab`, `.act-tab` | |
 | Pill | `.pill` + `accent` / `success` / `danger` / `warn` / `dark` | Grey by default. `.solid.danger` is white on red. `.framed` adds a border and 13px text (header chips); `.framed.warn` / `.framed.danger` colour the border too. `.square` is a 4px-corner tag. `.lg` is the 24px status pill. `.num` lines up figures. `.link` is a clickable framed pill |
-| Card | `.card`, `.card.lg`, `.card.pickable` | `.pickable`: hover blue, focus ring, picked with `aria-checked="true"` or `data-picked="true"`, off with `data-off="true"`. Page classes (`.tpl-small`, `.imp-card`, `.agent-card`, …) add only size and inside layout |
+| Card | `.card`, `.card.lg`, `.card.pickable` | On the Agents page, an expert card's `+ Create` (`.tpl-create`, a small button filled with `--grad-green`) shows only on hover or focus and does what a click on the card does. `.pickable`: hover bright purple, focus ring, picked with `aria-checked="true"` or `data-picked="true"`, off with `data-off="true"`. Page classes (`.tpl-small`, `.imp-card`, `.agent-card`, …) add only size and inside layout |
 | Hint box | `.hint-box` | Light blue box with a message (tips, "how this works") |
 | Empty | `.empty` with `.empty-title` and `.empty-text` | Dashed box for "nothing here yet" |
 | Banner | `.notify-banner` | Top of the screen; `.warn` only for things that need you |

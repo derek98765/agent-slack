@@ -146,18 +146,18 @@ function Templates() {
 
   return (
     <section aria-labelledby="templates" className="mt-8">
-      <div className="agents-sec-head"><h2 id="templates">Templates</h2></div>
+      <div className="agents-sec-head"><h2 id="templates">Explore our experts</h2></div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="tpl-chips" role="group" aria-label="Category">
           {CHIPS.map((c) => <button key={c} className="tpl-chip" aria-pressed={chip === c} onClick={() => set({ chip: c })}>{c}</button>)}
         </div>
         <label className="search-field ml-auto w-[260px] max-w-full">
           <Icon name="search" size={15} />
-          <input value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search templates" aria-label="Search templates" />
+          <input value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search experts" aria-label="Search experts" />
         </label>
       </div>
       {error && <div className="text-ui text-danger" role="alert">{error}</div>}
-      {!data && !error && <div className="text-ui text-ink-muted">Loading templates…</div>}
+      {!data && !error && <div className="text-ui text-ink-muted">Loading experts…</div>}
       {data && !templates.length && !packs.length && <div className="text-ui text-ink-muted">Nothing matches “{query}”.</div>}
       {templates.length > 0 && (
         <div className="tpl-grid-lg">
@@ -175,7 +175,7 @@ function Templates() {
               <div className="flex items-center gap-2 mt-auto pt-2">
                 <span className="pill square">{modelLabel(t, engines)}</span>
                 {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
-                <button className="btn small ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}>Use</button>
+                <button className="btn small primary tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}><Icon name="plus" size={14} />Create</button>
               </div>
             </div>
           ))}
@@ -200,7 +200,7 @@ function Templates() {
                   <p className="tpl-desc three">{p.description}</p>
                   <div className="flex items-center gap-2 mt-auto pt-2">
                     <span className="tpl-members" title={members.map((m) => m.name).join(', ')}>{members.map((m) => m.avatar).join(' ')}</span>
-                    <button className="btn small ml-auto" onClick={(e) => { e.stopPropagation(); openPanel({ kind: 'team', packId: p.id }); }}>Use team</button>
+                    <button className="btn small primary tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); openPanel({ kind: 'team', packId: p.id }); }}><Icon name="plus" size={14} />Create team</button>
                   </div>
                 </div>
               );

@@ -34,6 +34,9 @@
   /* Gradients (design.md says where each may go). White text only on --grad-primary, --grad-item and --grad-brand. */
   --grad-primary: linear-gradient(135deg, #0B7D65 0%, #0B6F80 100%);
   --grad-primary-hover: linear-gradient(135deg, #096A56 0%, #095E6D 100%);
+  --grad-green: linear-gradient(135deg, #15874F 0%, #0B6B45 100%);
+  --grad-green-hover: linear-gradient(135deg, #0F7A46 0%, #095C3B 100%);
+  --shadow-green: 0 1px 2px rgba(5,60,30,.2), 0 4px 12px -4px rgba(11,107,69,.5);
   --grad-item: linear-gradient(90deg, #9B4FA8 0%, #7A3E85 100%);
   --grad-accent: linear-gradient(90deg, #B569C2 0%, #7A3E85 100%);
   --grad-warn: linear-gradient(90deg, #F2A33C 0%, #E8742D 100%);

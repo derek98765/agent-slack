@@ -126,6 +126,11 @@
 @media (prefers-reduced-motion: reduce) { .imp-skel { animation:none; } .imp-check { transition:none; } }
 .tpl-grid-lg { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:12px; }
 .tpl-big { display:flex; flex-direction:column; padding:14px; min-height:170px; }
+/* "+ Create" shows only while the card is hovered or has focus; the card and the button do the same thing. */
+.tpl-create { display:inline-flex; align-items:center; gap:4px; visibility:hidden; }
+.btn.primary.tpl-create { background:var(--grad-green); box-shadow:var(--shadow-green); }
+.btn.primary.tpl-create:hover { background:var(--grad-green-hover); }
+.tpl-big:hover .tpl-create, .tpl-big:focus-within .tpl-create, .tpl-big:focus-visible .tpl-create { visibility:visible; }
 .tpl-chips { display:flex; flex-wrap:wrap; gap:6px; }
 .tpl-chip { height:30px; padding:0 12px; border-radius:var(--r-pill); border:1px solid var(--line); font-size:var(--text-ui); font-weight:700; color:var(--ink); background:var(--surface); }
 .tpl-chip:hover { background:var(--surface-muted); }
