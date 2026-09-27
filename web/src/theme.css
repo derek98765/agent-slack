@@ -443,6 +443,12 @@ button { cursor: pointer; }
 .card.pickable[data-off="true"] { cursor:default; border-color:var(--line); box-shadow:none; }
 @media (prefers-reduced-motion: reduce) { .card.pickable { transition:none; } }
 
+/* Hint box: a light blue box with a message (tips, "how this works"). Empty: a dashed box for "nothing here yet". */
+.hint-box { display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:var(--r-md); background:var(--info-soft); border:1px solid var(--accent-line); font-size:var(--text-ui); line-height:1.45; color:var(--ink); }
+.empty { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:14px 16px; border:1px dashed var(--line-dashed); border-radius:var(--r-md); background:var(--surface-muted); }
+.empty-title { font-weight:700; font-size:var(--text-sm); }
+.empty-text { font-size:var(--text-ui); color:var(--ink-muted); }
+
 /* Pill: a small rounded label. Tones set the colour; .framed adds a border (header chips), .square is a tag. */
 .pill { display:inline-flex; align-items:center; gap:4px; min-width:0; padding:1px 8px; border-radius:var(--r-pill); font-size:var(--text-2xs); font-weight:700; line-height:16px; white-space:nowrap; background:var(--surface-hover); color:var(--ink-muted); }
 .pill.accent { background:var(--accent-soft); color:var(--accent-ink); }

@@ -51,10 +51,10 @@ export default function TaskPage() {
         </div>
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
         {tasks.length === 0 && !error && (
-          <div className="empty-hint" role="note">
+          <div className="empty mx-(--task-gutter) mb-3" role="note">
             <div className="min-w-0 flex-1">
-              <div className="empty-hint-title">{hint.title}</div>
-              <div className="empty-hint-text">{hint.text}</div>
+              <div className="empty-title">{hint.title}</div>
+              <div className="empty-text">{hint.text}</div>
             </div>
             {hint.actions.map((a, i) => <button key={a.label} className={`btn small ${i === 0 ? 'primary' : ''}`} onClick={() => runAction(a)}>{a.label}</button>)}
           </div>

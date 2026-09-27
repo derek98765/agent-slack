@@ -190,12 +190,9 @@
 .app-badge.light { background:var(--accent-soft); color:var(--accent-ink); border:1px solid var(--accent-line); }
 
 /* Empty states on the task board and the Agents page */
-.empty-hint { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:0 var(--task-gutter, 20px) 12px; padding:14px 16px; border:1px dashed var(--line-dashed); border-radius:var(--r-md); background:var(--surface-muted); }
-.empty-hint-title { font-weight:700; font-size:var(--text-sm); }
-.empty-hint-text { font-size:var(--text-ui); color:var(--ink-muted); }
 
 /* A one-time tip above the message box */
-.tip-card { display:flex; align-items:flex-start; gap:10px; margin:0 20px 8px; padding:10px 8px 10px 12px; border-radius:var(--r-md); background:var(--info-soft); border:1px solid var(--accent-line); font-size:var(--text-ui); line-height:1.45; }
+.tip-card { align-items:flex-start; margin:0 20px 8px; padding:10px 8px 10px 12px; }
 .tip-badge { flex-shrink:0; margin-top:1px; font-size:var(--text-2xs); font-weight:900; text-transform:uppercase; letter-spacing:.04em; padding:2px 6px; border-radius:var(--r-sm); background:var(--accent-ink); color:var(--white); }
 .tip-card .icon-btn { width:24px; height:24px; margin-top:-2px; }
 
@@ -204,4 +201,3 @@
 .act-empty-list { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:8px; }
 .act-empty-list li { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--r-md); background:rgba(255,255,255,.7); border:1px solid var(--purple-200); font-size:var(--text-ui); }
 .act-empty-list .act-empty-icon { width:28px; height:28px; flex-shrink:0; border-radius:var(--r-md); display:grid; place-items:center; background:var(--purple-100); font-size:var(--text-sm); }
-.agents-hint { display:flex; align-items:center; gap:8px; margin-top:12px; padding:10px 14px; border-radius:var(--r-md); background:var(--info-soft); border:1px solid var(--accent-line); font-size:var(--text-ui); color:var(--ink); }

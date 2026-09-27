@@ -69,7 +69,7 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
           {recent.map((a) => <AgentCard key={a.id} agent={a} />)}
         </div>
         {ownAgents(agents).length === 0 && (
-          <p className="agents-hint" role="note">
+          <p className="hint-box mt-3" role="note">
             <Icon name="arrow-down" size={14} /> You only have the Assistant and the PM so far. Pick a template below to add a teammate, or a team to add a few at once.
           </p>
         )}
