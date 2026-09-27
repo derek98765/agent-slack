@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openTestDb } from '../src/db.ts';
-import { ImportError, importAgents, listCandidates, mapSubagent } from '../src/importer.ts';
+import { ImportError, importAgents, listCandidates, mapCliAgent, mapSubagent } from '../src/importer.ts';
 
 const REALISTIC = `---
 name: audit-reporter
@@ -69,5 +69,20 @@ describe('listCandidates / importAgents', () => {
     await expect(importAgents(db, dir, ['../../etc/passwd'])).rejects.toThrow(ImportError);
     await expect(importAgents(db, dir, ['notes.txt'])).rejects.toThrow(ImportError);
     expect(db.listAgents()).toEqual([]);
+  });
+});
+
+describe('Gemini and Grok agent files', () => {
+  it('map to agents on that CLI, keeping name, model and prompt', async () => {
+    const gem = mapCliAgent('gemini', '---\nname: code-auditor\ndisplay_name: Code Auditor\ndescription: Audits code\nmodel: gemini-2.5-pro\ntools: [read_file]\n---\nYou audit code.\n', 'x');
+    expect(gem).toMatchObject({ name: 'Code Auditor', description: 'Audits code', persona: 'You audit code.', model: 'gemini-2.5-pro', engine: 'gemini', sandbox: 'workspace-write', askPatterns: [] });
+    const grok = mapCliAgent('grok', '---\nname: researcher\ndescription: Finds things\n---\nYou research.\n', 'x');
+    expect(grok).toMatchObject({ name: 'researcher', model: null, engine: 'grok', persona: 'You research.' });
+    const db = await openTestDb();
+    const dir = mkdtempSync(join(tmpdir(), 'grokagents-'));
+    writeFileSync(join(dir, 'researcher.md'), '---\nname: Researcher\ndescription: Finds things\n---\nYou research.\n');
+    expect(listCandidates(dir, db.listAgents(), 'grok')).toEqual([{ file: 'researcher.md', name: 'Researcher', description: 'Finds things', model: null, imported: false }]);
+    const { created } = await importAgents(db, dir, ['researcher.md'], 'grok');
+    expect(created[0]).toMatchObject({ name: 'Researcher', engine: 'grok' });
   });
 });

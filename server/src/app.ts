@@ -22,7 +22,7 @@ import type { Orchestrator } from './orchestrator.ts';
 import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import { answerMessageText, QuestionBroker, QuestionError } from './questions.ts';
 import type { TurnCoordinator } from './turns.ts';
-import { ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
+import { IMPORT_SOURCES, ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
 import { ASSISTANT_ID, PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
@@ -48,6 +48,9 @@ export interface AppDeps {
   importDir: string;
   /** Where Codex custom agent files are read from for import. Default: ~/.codex/agents. */
   codexImportDir?: string;
+  /** Where Gemini CLI and Grok CLI agent files are read from. Default: ~/.gemini/agents, ~/.grok/agents. */
+  geminiImportDir?: string;
+  grokImportDir?: string;
   profile: ProfileStore;
   /** Which engines this machine has (tests pass a fixed answer). Default: probe the codex CLI. */
   engines?: () => EnginesInfo;
@@ -219,7 +222,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -381,9 +384,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.body(null, 204);
   });
 
-  /** `?source=codex` reads Codex custom agents (~/.codex/agents/*.toml); the default is Claude Code subagents. */
-  const importSource = (v: unknown): ImportSource => (v === 'codex' ? 'codex' : 'claude');
-  const importFolder = (source: ImportSource) => (source === 'codex' ? codexImportDir : importDir);
+  /** `?source=codex|gemini|grok` reads that CLI's agent files; the default is Claude Code subagents. */
+  const importSource = (v: unknown): ImportSource => (IMPORT_SOURCES.includes(v as ImportSource) ? v as ImportSource : 'claude');
+  const importFolder = (source: ImportSource) => ({ claude: importDir, codex: codexImportDir, gemini: geminiImportDir, grok: grokImportDir })[source];
   app.get('/api/import/agents', async (c) => {
     const source = importSource(c.req.query('source'));
     return c.json(listCandidates(importFolder(source), db.listAgents(), source));
@@ -394,7 +397,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const source = importSource(body.source);
     const files = Array.isArray(body.files) ? body.files.filter((f): f is string => typeof f === 'string') : [];
     if (!files.length) return c.json({ error: 'pick at least one agent file' }, 400);
-    if (source === 'codex' && !engines().codex.available) return c.json({ error: 'Codex is not available on this Mac' }, 400);
+    const unavailable = engineMissing(source);
+    if (unavailable) return c.json({ error: unavailable }, 400);
     try {
       const result = (await importAgents(db, importFolder(source), files, source));
       bus.emit({ type: 'agents.changed' });
