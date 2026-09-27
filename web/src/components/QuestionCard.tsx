@@ -70,7 +70,7 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
       <div className={`qc qc-compact ${state.done ? 'done' : ''}`} role="group" aria-label="Question">
         <div className="qc-meta">
           <span>{questions.length === 1 ? 'Question for you' : `${questions.length} questions for you`}</span>
-          <span className="qc-state">{state.done && status === 'answered' && <Icon name="check" size={12} />}{state.label}</span>
+          <span className="pill">{state.done && status === 'answered' && <Icon name="check" size={12} />}{state.label}</span>
         </div>
         <ul className="q-summary">{summary}</ul>
         {answerable && <div className="qc-note">Answer it above the message box.</div>}
@@ -131,7 +131,7 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
                 className={`qc-row ${on ? 'on' : ''}`} disabled={busy} onClick={() => choose(oi)}>
                 <span className="qc-key" aria-hidden>{on && q.multiSelect ? <Icon name="check" size={14} /> : oi + 1}</span>
                 <span className="qc-text">
-                  <span className="qc-label">{text}{recommended && <span className="qc-rec">Recommended</span>}</span>
+                  <span className="qc-label">{text}{recommended && <span className="pill ml-2 align-[1px]">Recommended</span>}</span>
                   {o.description && <span className="qc-desc">{o.description}</span>}
                 </span>
                 {on && !q.multiSelect && <Icon name="check" size={16} className="qc-check" />}
@@ -172,7 +172,7 @@ export function PinnedQuestions({ items }: { items: { id: string; block: Questio
         <QuestionCard key={i.id} messageId={i.id} block={i.block} top={<>
           <AgentAvatar agent={i.agent} size={18} />
           <b>{i.agent?.name ?? 'An agent'}</b><span>has a question</span>
-          <button className="ml-auto hover:underline" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</button>
+          <button className="link-btn quiet ml-auto" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</button>
         </>} />
       ))}
     </div>

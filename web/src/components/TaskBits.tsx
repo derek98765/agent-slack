@@ -4,17 +4,12 @@ import { api } from '../api.ts';
 import { useStore, workingAgentIds } from '../store.ts';
 import { AgentAvatar, AvatarFace } from './Avatar.tsx';
 
-const PRIORITY_COLORS: Record<TaskPriority, { fg: string; bg: string }> = {
-  urgent: { fg: '#fff', bg: '#E01E5A' },
-  high: { fg: '#8A4B00', bg: '#FCE7C8' },
-  medium: { fg: '#1264A3', bg: '#E1EEFA' },
-  low: { fg: '#616061', bg: '#EFEFEF' },
-};
+/** The pill tone for each priority. */
+const PRIORITY_TONE: Record<TaskPriority, string> = { urgent: 'solid danger', high: 'warn', medium: 'accent', low: '' };
 
 export function PriorityBadge({ priority }: { priority: TaskPriority }) {
-  const c = PRIORITY_COLORS[priority];
   const label = TASK_PRIORITIES.find((p) => p.id === priority)?.label ?? priority;
-  return <span className="prio-badge" style={{ color: c.fg, background: c.bg }}>{label}</span>;
+  return <span className={`pill ${PRIORITY_TONE[priority]}`}>{label}</span>;
 }
 
 export function assigneeName(assignee: string | null, agents: Agent[], userName: string): string {

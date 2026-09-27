@@ -21,7 +21,7 @@ export default function TaskList() {
           <div key={col.id} role="rowgroup">
             <div className="task-group-row" role="row">
               <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
-              <span className="font-normal" style={{ color: 'var(--ink-muted)' }}>{rows.length}</span>
+              <span className="font-normal text-ink-muted">{rows.length}</span>
               <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task">+</button>
             </div>
             {rows.map((t) => (
@@ -31,7 +31,7 @@ export default function TaskList() {
                 <span role="cell" className="flex items-center gap-2 min-w-0">
                   <span className="font-bold truncate">{t.title}</span>
                   {t.startError && <span className="task-err-dot" title={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
-                  {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-[13px] truncate shrink min-w-0" />}
+                  {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-xs truncate shrink min-w-0" />}
                   <span className="ml-auto shrink-0"><TaskWork task={t} agents={agents} size={18} /></span>
                   <MoreButton items={() => taskMenu(t)} label={`${t.title}: more actions`} className="shrink-0" />
                 </span>
@@ -40,8 +40,8 @@ export default function TaskList() {
                   <AssigneeFace assignee={t.assignee} agents={agents} size={20} />
                   <span className="truncate">{assigneeName(t.assignee, agents, userName)}</span>
                 </span>
-                <span role="cell" className="opt truncate">{t.branch ? <span className="branch-chip">{t.branch}</span> : <span style={{ color: 'var(--ink-muted)' }}>from main</span>}</span>
-                <span role="cell" className="opt" style={{ color: 'var(--ink-muted)' }}>{formatWhen(t.updatedAt)}</span>
+                <span role="cell" className="opt truncate">{t.branch ? <span className="branch-chip">{t.branch}</span> : <span className="text-ink-muted">from main</span>}</span>
+                <span role="cell" className="opt text-ink-muted">{formatWhen(t.updatedAt)}</span>
               </div>
             ))}
           </div>

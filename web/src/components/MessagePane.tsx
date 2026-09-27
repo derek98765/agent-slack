@@ -80,14 +80,14 @@ export default function MessagePane() {
   const level = costLevel(spent, conv.maxCostUsd);
 
   return (
-    <main className="flex flex-col min-w-0 min-h-0 bg-white">
-      <header className="flex items-center justify-between px-5 shrink-0" style={{ height: 80, borderBottom: '1px solid var(--line)' }}>
+    <main className="flex flex-col min-w-0 min-h-0 bg-surface">
+      <header className="flex items-center justify-between px-5 shrink-0 border-b border-line" style={{ height: 80 }}>
         <div className="min-w-0">
-          <div className="font-black text-[19px] leading-tight flex items-center gap-2">
+          <div className="font-black text-heading leading-tight flex items-center gap-2">
             {conv.kind === 'group' ? (
-              <><span style={{ color: 'var(--ink-muted)' }}>#</span><span className="truncate">{conv.title}</span>
+              <><span className="text-ink-muted">#</span><span className="truncate">{conv.title}</span>
                 {conv.taskId && conv.workspaceId && (
-                  <button className="chip task-chip min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} title="Open the task">
+                  <button className="pill framed link min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} title="Open the task">
                     <Icon name="task" size={12} className="mr-1" /><span className="truncate">Task{task ? `: ${task.title}` : ''}</span>
                   </button>
                 )}</>
@@ -97,9 +97,9 @@ export default function MessagePane() {
               </button>
             )}
           </div>
-          <div className="text-[14px] truncate" style={{ color: 'var(--ink-muted)', marginTop: 4 }}>
+          <div className="text-ui truncate text-ink-muted mt-1">
             {where && (
-              <button className="mr-2 hover:underline" title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')} style={{ color: target?.warning ? '#E01E5A' : undefined }}>
+              <button className={`link-btn quiet mr-2${target?.warning ? ' text-danger' : ''}`} title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')}>
                 <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
               </button>
             )}
@@ -109,15 +109,15 @@ export default function MessagePane() {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {(spent > 0 || conv.maxCostUsd != null) && (
-            <button className={`chip cost-chip ${level === 'ok' ? '' : level}`} onClick={() => openDetails('about')}
+            <button className={`pill framed num ${level === 'near' ? 'warn' : level === 'over' ? 'danger' : ''}`} onClick={() => openDetails('about')}
               title={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
-              ${spent.toFixed(2)}{conv.maxCostUsd != null && <span style={{ opacity: 0.75 }}>&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
+              ${spent.toFixed(2)}{conv.maxCostUsd != null && <span className="opacity-75">&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
             </button>
           )}
           {(live || queued || pending.length > 0) && (
             <button className="btn danger" onClick={() => void stopAll()} title={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, use the × next to its name above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</button>
           )}
-          {conv.kind === 'group' && <button className="text-[14px] px-2 py-1 rounded border inline-flex items-center gap-1 hover:bg-[var(--hover-row)]" style={{ color: 'var(--ink-muted)', borderColor: 'var(--line)' }} onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
+          {conv.kind === 'group' && <button className="btn inline-flex items-center gap-1" onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
           <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>
         </div>
       </header>
@@ -126,8 +126,8 @@ export default function MessagePane() {
         {groups.length === 0 && (
           <div className="px-5 py-6">
             {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>#</div>}
-            <h2 className="font-black text-[25px] mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
-            <p style={{ color: 'var(--ink-muted)' }}>
+            <h2 className="font-black text-title mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
+            <p className="text-ink-muted">
               {primary?.id === ASSISTANT_ID ? (
                 <>This is your assistant. Tell it what you're building and it suggests a setup (a workspace, a team of agents, a channel), then creates it for you. Ask it anything about the app, too.</>
               ) : conv.kind === 'direct' ? (
@@ -154,7 +154,7 @@ export default function MessagePane() {
                   <span className="summary-line" />
                 </div>
               ) : (
-                <div key={i.id} className="text-center text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>{i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')}</div>
+                <div key={i.id} className="text-center text-ui py-2 text-ink-muted">{i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')}</div>
               ))}
             </div>
           ) : (

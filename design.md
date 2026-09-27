@@ -1,0 +1,190 @@
+# Design
+
+How the app's UI is built and the rules to follow when you add or change it. Read this before designing or changing
+any UI. If something you need isn't covered here, add it here in the same change.
+
+## How styling works
+
+- **Tailwind is for layout**: flex, grid, gap, padding, margin, width, overflow, position. Its colour, radius and
+  size utilities only come from our tokens (`text-ink-muted`, `bg-surface-muted`, `border-line`, `rounded-md`,
+  `text-ui`), set up in the `@theme` blocks of `index.css`.
+- **Looks come from our own CSS classes** in `web/src/theme.css` (app-wide pieces) and `web/src/index.css` (page
+  pieces and the `@theme` type scale).
+- **Every colour, radius and shadow is a token** on `:root` in `theme.css`.
+- No shadcn or any other component library.
+
+## Rules
+
+1. **No raw colours.** Use a token: `var(--ink-muted)` in CSS, `text-ink-muted` in a class list. Need a new colour? Add a token here
+   and in `:root` first.
+2. **No inline styles for looks.** `style={{…}}` is only for values known at run time (an agent's colour, a width
+   from a drag, a progress %).
+3. **Reuse before you add.** Use an existing class or add a variant to it (`.pill.success`) before writing a new
+   class. A class used by two screens goes in `theme.css` as a shared piece.
+4. **Sizes only from the type scale** below. No `text-[Npx]`.
+5. **Focus ring on everything clickable**: `:focus-visible { outline:2px solid var(--accent); outline-offset:1px }`
+   (white on the purple frame).
+6. **No yellow or amber for normal UI.** Amber (`--warn`) is only for "this needs you now" (an approval waiting,
+   cost near its cap). Questions, tips and hints use neutral or blue.
+7. **Icons only from `Icon.tsx`.** Line style, 24px grid, 2px stroke; `filled` for the selected state. Provider
+   logos are images (`ProviderLogo.tsx`), not icons.
+
+## Tokens
+
+The purple frame (rail, sidebar, top bar) keeps its own `--sb-*`, `--top-*` and `--rail-*` tokens.
+
+### Greys
+
+Two grey sets: **neutral** for the content area, **purple** for brand surfaces. Components use the role tokens
+below; the sets are what the roles point at, and what you reach for only when no role fits. Don't add a grey
+between two steps: pick the nearer step.
+
+| Neutral | Value | | Purple | Value |
+| --- | --- | --- | --- | --- |
+| `--gray-0` | #FFFFFF | | `--purple-50` | #FBF9FC |
+| `--gray-50` | #F8F8F8 | | `--purple-100` | #F1EDF6 |
+| `--gray-100` | #F1F1F1 | | `--purple-200` | #E6E1EF |
+| `--gray-200` | #EBEBEB | | `--purple-300` | #CFC5D1 |
+| `--gray-300` | #DDDDDD | | `--purple-500` | #7A3E85 |
+| `--gray-400` | #CCCCCC | | `--purple-700` | #4B1450 |
+| `--gray-500` | #BBBBBB | | `--purple-800` | #3F0E40 |
+| `--gray-600` | #868686 | | `--purple-900` | #2B0A2C |
+| `--gray-700` | #616161 | | | |
+| `--gray-900` | #1D1D1D | | | |
+
+Role tokens:
+
+| Token | Step | Use |
+| --- | --- | --- |
+| `--ink` | gray-900 | Main text |
+| `--ink-muted` | gray-700 | Secondary text, labels, icons |
+| `--ink-faint` | gray-600 | Placeholders, disabled text |
+| `--white` | gray-0 | Text and icons on a dark or coloured background |
+| `--line-strong` | gray-500 | Borders of inputs and buttons, hover border of plain cards |
+| `--line-dashed` | gray-400 | Dashed "add" and empty boxes, unticked checkboxes |
+| `--line` | gray-300 | Borders of cards, panels, dividers |
+| `--line-soft` | gray-200 | Row separators inside a list |
+| `--surface` | gray-0 | Page, card, modal background |
+| `--surface-muted` | gray-50 | Hovered row, code, table heads, done or answered cards |
+| `--surface-hover` | gray-100 | Hovered icon button, tags, avatar placeholder, quiet fills |
+| `--surface-pressed` | gray-200 | Pressed button, disabled button, loading shimmer |
+| `--brand` | purple-500 | Selected sidebar item, selected Activity card |
+| `--sb-text` | purple-300 | Sidebar text; the Activity list's day lines |
+
+The purple frame (rail, sidebar, top bar) keeps its gradients as they are (`--app-grad`, `--rail-grad`,
+`--sb-grad`, `--top-bg`), plus white at set alphas for hovers on it. The Activity list and the Assistant card use
+purple-50 to purple-300.
+
+### Colours
+
+Each colour has a strong value, a `-soft` background (pills, picked rows), a `-line` border and an `-ink` text colour
+for text on the soft background.
+
+| Family | Tokens | Use |
+| --- | --- | --- |
+| Accent (blue) | `--accent` #1264A3, `--accent-hover` #0B4C8C, `--accent-soft` #EEF3FF, `--accent-line` #C9D8FF, `--accent-ink` #1B5C99 | Links, picked state, focus ring, tabs, mentions |
+| Info | `--info-soft` #F5F9FD (with `--accent-line`) | Tip and hint boxes |
+| Success (green) | `--success` #007A5A, `--success-soft` #E8F5EE, `--success-faint` #F4FAF6, `--success-line` #CFE8DA, `--success-ink` #1D7A4E | Primary button, done, "added" |
+| Online | `--green` #2BAC76 | The live dot, done status dot |
+| Danger (red) | `--danger` #E01E5A, `--danger-soft` #FDEEF3, `--danger-line` #F5C3D2, `--danger-ink` #A3123F | Delete, errors, unread badges, inline code |
+| Warn (amber) | `--warn` #E8912D, `--warn-soft` #FFF4CC, `--warn-faint` #FFFAEE, `--warn-line` #F2D675, `--warn-ink` #8A4B00 | Only "needs you now": an approval waiting, cost near its cap, a memory warning, the In progress status |
+| Yellow | `--yellow` #ECB22E | The In progress status dot and usage bar only |
+| Highlight | `--highlight` #FFF9E0, `--highlight-flash` #FFE58A | A message opened from a link, briefly |
+| Backdrop | `--backdrop` | Behind a modal |
+
+The agent placeholder colours in `Avatar.tsx` and the colours people pick for workspaces are data, not UI colours.
+
+### Radius
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--r-sm` | 4px | Buttons, inputs, tags, inline code |
+| `--r-md` | 8px | Cards, menus, rows in menus and lists, popovers |
+| `--r-lg` | 12px | Modals, big cards, question card |
+| `--r-pill` | 999px | Pills, badges, round buttons |
+
+Today's 2/3/5px become `--r-sm`; 6/9/10px become `--r-md`; 14px becomes `--r-lg`.
+
+### Shadow
+
+| Token | Use |
+| --- | --- |
+| `--shadow-rest` | `0 1px 2px rgba(0,0,0,.04)`: a card at rest that sits on a coloured column or in chat |
+| `--shadow-card` | `0 2px 8px rgba(0,0,0,.06)`: a card on hover |
+| `--shadow-pop` | `0 8px 24px rgba(0,0,0,.18)`: menus, popovers, banners, toasts |
+| `--shadow-modal` | `0 25px 50px -12px rgba(0,0,0,.25)`: modals and the file panel |
+| `--ring` | `0 0 0 1px var(--accent)`: a focused input or a picked card (next to its accent border) |
+
+## Type
+
+Lato. Body text is 16px (`text-base`).
+
+| Tailwind | Size | Use |
+| --- | --- | --- |
+| `text-title` | 25px | Page and modal titles |
+| `text-heading` | 18px | Section headings on a page |
+| `text-lead` | 17px | Card titles that lead a block (question title), task title |
+| `text-sm` | 15px | Names, form fields, menu items, list rows |
+| `text-ui` | 14px | Buttons, tabs, secondary rows, tool calls |
+| `text-xs` | 13px | Hints, times, descriptions under a name |
+| `text-2xs` | 12px | Pills, badges, small labels |
+
+Off-scale sizes move to the nearest step (23 and 27 → 25; 19, 21, 22 → 18; 16 in small UI → 15).
+
+Weights: **400** for text, **700** for labels, buttons and emphasis, **900** for names and titles. These are the only
+weights `index.html` loads from Google Fonts (plus 400 and 700 italic for italic text in messages); any other weight
+is drawn with the nearest one, so don't write 500, 600 or 800.
+
+## Shared pieces
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Buttons | `.btn`, `.btn.primary`, `.btn.danger`, `.btn.small` | |
+| Icon buttons | `.icon-btn`, `.more-btn` | `.more-btn` is the `⋯` that shows on hover |
+| Text buttons | `.link-btn`, `.link-btn.quiet` | `.quiet` keeps the text's own colour and weight and underlines on hover |
+| Inputs | `.field`, `.field.mono`, `.search-field`, `.seg` | `.seg` is the segmented switch |
+| Tabs | `.tab` (dialogs), `.task-tab`, `.act-tab` | |
+| Pill | `.pill` + `accent` / `success` / `danger` / `warn` / `dark` | Grey by default. `.solid.danger` is white on red. `.framed` adds a border and 13px text (header chips); `.framed.warn` / `.framed.danger` colour the border too. `.square` is a 4px-corner tag. `.lg` is the 24px status pill. `.num` lines up figures. `.link` is a clickable framed pill |
+| Card | `.card`, `.card.lg`, `.card.pickable` | `.pickable`: hover blue, focus ring, picked with `aria-checked="true"` or `data-picked="true"`, off with `data-off="true"`. Page classes (`.tpl-small`, `.imp-card`, `.agent-card`, …) add only size and inside layout |
+| Hint box | `.hint-box` | Light blue box with a message (tips, "how this works") |
+| Empty | `.empty` with `.empty-title` and `.empty-text` | Dashed box for "nothing here yet" |
+| Banner | `.notify-banner` | Top of the screen; `.warn` only for things that need you |
+| Modal | `<Modal>` and `<ModalHead>` in `components/Modal.tsx` | Backdrop, box, Esc and a click on the backdrop close it, focus stays inside and goes back where it was. `busy` blocks closing; `top` puts a confirm above another modal. Size the box with `className` (`w-[480px]` small, 520–680 forms, `.new-agent-modal` with side tabs) |
+| Menus | `menu.tsx` (`.ctx-menu`) | Right-click and `⋯` menus. Popovers: `.ws-menu`, `.mode-pop`, `.link-box`, `.emoji-picker` |
+| Chat | `.msg-row`, `.tool-row`, `.approval-card`, `.qc` (questions with options), `.ask-card` (a PM's plain question, same look as `.qc`), `.live-bubble`, `.queue-strip`, `.file-card`, `.route-chip` | |
+| Avatars | `Avatar.tsx`, `ProviderLogo.tsx` | |
+| Icons | `Icon.tsx` | `<Icon name size filled stroke />`. `chats` and `task-list` are drawn by their own files but still come through `Icon` |
+
+(`.hint` is the small grey text under a form field; the message box is `.hint-box`.)
+
+**Our classes beat Tailwind utilities.** `theme.css` and `index.css` are not in a Tailwind layer, so a utility can't
+override a property the class sets (`.pill` + `text-danger` stays grey). Add a variant instead. The one exception is
+`.link-btn`, which sits in `@layer components` so a text colour utility can recolour it.
+
+## States
+
+| State | Looks like |
+| --- | --- |
+| Hover | Row: `--surface-muted` background. Card: `--accent` border + `--shadow-card`. Icon button: `--surface-hover` + `--ink` |
+| Focus | 2px `--accent` outline, 1px offset (inputs: `--accent` border + `--ring`) |
+| Picked | `--accent` border + `--ring` + `--accent-soft` background |
+| Disabled | 50% opacity, default cursor; no hover change |
+| Loading | A grey shimmer block the size of the value, or "…"; never a layout jump when it loads |
+| Done | Green (`--success`) mark or pill; done text goes `--ink-muted` |
+
+## Layout
+
+- Page content: `max-width:1180px`, 32px side padding (16px under 640px). Reading pages (Welcome) 920px.
+- Modals: 480px (small), 640px (form), 860px (with side tabs), 1120px (wide); never wider than the window minus 32px.
+  The box has 20–24px padding; the footer with the buttons sticks to the bottom.
+- Only the list that overflows scrolls. Headers, toolbars and footers stay put.
+- Everything works at 1024px wide. Check 1600px too.
+- Spacing steps: 4, 6, 8, 10, 12, 16, 20, 24, 32px.
+
+## Checking a UI change
+
+1. `npx tsc` and the web tests pass. `web/test/design.test.ts` fails on a raw hex colour outside `:root`, a
+   `text-[Npx]`, a weight that isn't loaded, or a `react-icons` import.
+2. Screenshot the screens you touched at 1024px and 1600px, before and after.
+3. Use it with the keyboard only: Tab reaches everything, the focus ring shows, Esc closes.
+4. If you added a token, class or variant, add it to this file.

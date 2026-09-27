@@ -18,7 +18,7 @@ function ToolCallRow({ call }: { call: ToolCall }) {
   return (
     <div className="tool-row" onContextMenu={(e) => openMenuAt(e, toolMenu(call.use.input, call.result?.content))}>
       <button onClick={() => setOpen(!open)}>
-        <span style={{ color: 'var(--ink-muted)' }}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
+        <span className="text-ink-muted"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarize(call)}</span>
         <span className="ml-auto text-xs">{status(call)}</span>
       </button>
@@ -42,7 +42,7 @@ export default function ToolCallGroup({ calls }: { calls: ToolCall[] }) {
       <button className="tool-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarizeCalls(calls)}{running ? '…' : ''}</span>
-        {failed > 0 && <span className="text-xs" style={{ color: '#E01E5A' }}>{failed} failed</span>}
+        {failed > 0 && <span className="text-xs text-danger">{failed} failed</span>}
       </button>
       {open && <div className="pl-4">{calls.map((c) => <ToolCallRow key={c.use.id} call={c} />)}</div>}
     </div>

@@ -78,47 +78,47 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   };
 
   return (
-    <div className="p-5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
-      <div className="text-[14px] font-black">{conv.kind === 'group' ? 'Branch, mode, orchestrator and limits' : 'Limits'}</div>
+    <div className="p-5 space-y-2 border-t border-line">
+      <div className="text-ui font-black">{conv.kind === 'group' ? 'Branch, mode, orchestrator and limits' : 'Limits'}</div>
       {conv.kind === 'group' && ws && (
-        <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>
+        <label className="block text-xs text-ink-muted">
           {ws.isGit ? <>Branch in <b>{ws.name}</b> (blank = <code>chat/{slugOf(conv.title)}</code>; never {ws.branch === 'master' ? 'master' : 'main'})</> : <>Workspace <b>{ws.name}</b> is not a git repo: agents work in <code>{ws.path}</code></>}
-          {ws.isGit && <input className="field font-mono text-[14px]" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />}
-          {ws.isGit && target?.mode === 'worktree' && <span className="block mt-1 font-mono text-[12px] truncate" title={target.cwd}>{target.warning ? <span style={{ color: '#E01E5A' }}>{target.warning}</span> : `worktree: ${target.cwd}`}</span>}
+          {ws.isGit && <input className="field font-mono text-ui" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />}
+          {ws.isGit && target?.mode === 'worktree' && <span className="block mt-1 font-mono text-2xs truncate" title={target.cwd}>{target.warning ? <span className="text-danger">{target.warning}</span> : `worktree: ${target.cwd}`}</span>}
         </label>
       )}
       {conv.kind === 'group' && !ws && (
-        <div className="text-xs" style={{ color: '#E01E5A' }}>This channel's workspace no longer exists; agents run in the fallback folder.</div>
+        <div className="text-xs text-danger">This channel's workspace no longer exists; agents run in the fallback folder.</div>
       )}
       {conv.kind === 'group' && (
-        <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Orchestrator (handles messages with no @mention)
+        <label className="block text-xs text-ink-muted">Orchestrator (handles messages with no @mention)
           <select className="field" value={orchestrator} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
             <option value="">None</option>
             {conv.members.filter((m) => m.engine === 'claude').map((m) => <option key={m.id} value={m.id}>{`${avatarText(m)} ${m.name}`.trim()}</option>)}
           </select></label>
       )}
       {conv.kind === 'group' && (
-        <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+        <div className="text-xs text-ink-muted">
           <div className="mb-1">Mode (applies from the next message)</div>
           <ModeSwitch small value={mode} onChange={setMode} />
           <span className="block mt-1">{MODE_HINTS[mode]}</span>
         </div>
       )}
       {conv.kind === 'group' && (
-        <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Discussion rounds: how many times each agent speaks in Discuss mode (1 to {DISCUSS_ROUNDS_MAX})
+        <label className="block text-xs text-ink-muted">Discussion rounds: how many times each agent speaks in Discuss mode (1 to {DISCUSS_ROUNDS_MAX})
           <input className="field" value={rounds} onChange={(e) => setRounds(e.target.value)} inputMode="numeric" aria-label="Discussion rounds" /></label>
       )}
       {conv.kind === 'group' && (
-        <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Max agent-to-agent turns per message (Work mode)
+        <label className="block text-xs text-ink-muted">Max agent-to-agent turns per message (Work mode)
           <input className="field" value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" /></label>
       )}
-      <label className="block text-xs" style={{ color: 'var(--ink-muted)' }}>Max cost USD for this conversation (blank = none{conv.members.some((m) => m.engine === 'codex') ? '; Codex agents bill your ChatGPT plan and are not counted' : ''}{conv.members.some((m) => m.engine === 'minds') ? '; Minds use their own cognition and are not counted' : ''})
+      <label className="block text-xs text-ink-muted">Max cost USD for this conversation (blank = none{conv.members.some((m) => m.engine === 'codex') ? '; Codex agents bill your ChatGPT plan and are not counted' : ''}{conv.members.some((m) => m.engine === 'minds') ? '; Minds use their own cognition and are not counted' : ''})
         <input className="field" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" /></label>
-      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>Spent so far: ${spent.toFixed(3)}</div>
-      {error && <div className="text-xs" style={{ color: '#E01E5A' }}>{error}</div>}
+      <div className="text-xs text-ink-muted">Spent so far: ${spent.toFixed(3)}</div>
+      {error && <div className="text-xs text-danger">{error}</div>}
       {!grouped && (
         <div className="flex gap-2 justify-end items-center">
-          <span className="text-xs mr-auto" style={{ color: 'var(--ink-muted)' }}>{status}</span>
+          <span className="text-xs mr-auto text-ink-muted">{status}</span>
           <button onClick={() => void save()} disabled={saving} className="btn primary">Save</button>
         </div>
       )}

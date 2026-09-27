@@ -8,6 +8,7 @@ import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
+import Modal from './Modal.tsx';
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
   { id: 'custom', label: 'Custom', icon: 'edit', title: 'New agent' },
@@ -37,11 +38,8 @@ export default function NewAgentModal() {
     api.agents().then(setAgents).catch(() => {});
     api.engines().then(setEngines).catch(() => {});
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [closePanel]);
+  // Esc and a click outside ask first when the form has something typed in it.
+  const dismiss = () => { if (typed.current && !confirm('Discard this new agent?')) return; closePanel(); };
 
   const pick = (t: AgentTemplate) => {
     if (typed.current && !confirm(`Replace what you typed with the ${t.name} template?`)) return;
@@ -54,8 +52,7 @@ export default function NewAgentModal() {
   const current = TABS.find((x) => x.id === tab)!;
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className={`modal-box new-agent-modal${bare ? ' bare' : ''}${tab === 'import' ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label="New agent">
+    <Modal label="New agent" onClose={dismiss} className={`new-agent-modal${bare ? ' bare' : ''}${tab === 'import' ? ' wide' : ''}`}>
         {!bare && <nav className="new-agent-tabs" aria-label="How to create">
           <div className="new-agent-tabs-title">New agent</div>
           {TABS.map((x) => (
@@ -67,9 +64,9 @@ export default function NewAgentModal() {
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
           <header className="flex items-start gap-3 px-6 pt-5 pb-3 shrink-0">
             <div className="min-w-0 flex-1">
-              <h2 className="font-black text-[22px] truncate">{tab === 'custom' && template ? template.name : current.title}</h2>
+              <h2 className="font-black text-heading truncate">{tab === 'custom' && template ? template.name : current.title}</h2>
               {tab === 'custom' && template && (
-                <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>
+                <p className="text-xs text-ink-muted">
                   From the {template.avatar} template. Everything stays editable.{' '}
                   <button className="link-btn" onClick={() => {
                     if (typed.current && !confirm('Clear the form?')) return;
@@ -88,8 +85,7 @@ export default function NewAgentModal() {
           {tab === 'templates' && <TemplatesTab templates={templates} error={error} noCodex={engines?.codex.available === false} onPick={pick} />}
           {tab === 'import' && <ImportTab engines={engines} />}
         </section>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -108,25 +104,25 @@ function TemplatesTab({ templates, error, noCodex, onPick }: { templates: AgentT
         </label>
       </div>
       <div className="modal-body px-6 pb-5">
-        {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
-        {!templates && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading templates…</div>}
-        {templates && !shown.length && <div className="text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>No template matches “{query}”.</div>}
+        {error && <div className="text-ui text-danger" role="alert">{error}</div>}
+        {!templates && <div className="text-ui text-ink-muted">Loading templates…</div>}
+        {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No template matches “{query}”.</div>}
         <div className="tpl-grid-sm">
           {shown.map((t) => (
-            <button key={t.id} className="tpl-small" onClick={() => onPick(t)}>
+            <button key={t.id} className="card pickable tpl-small" onClick={() => onPick(t)}>
               <span className="flex items-center gap-2.5 min-w-0">
                 <span className="tpl-face small">{t.avatar}</span>
                 <span className="tpl-name truncate">{t.name}</span>
               </span>
               <span className="tpl-desc">{blurb(t.description)}</span>
               <span className="flex gap-1.5 mt-auto pt-1">
-                <span className="tpl-model">{modelLabel(t, noCodex)}</span>
-                {t.disallowedTools.includes('Edit') && <span className="tpl-model">read-only</span>}
+                <span className="pill square">{modelLabel(t, noCodex)}</span>
+                {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
               </span>
             </button>
           ))}
         </div>
-        <button className="link-btn mt-4 text-[14px]" onClick={toTeams}>Teams are on the Agents page →</button>
+        <button className="link-btn mt-4 text-ui" onClick={toTeams}>Teams are on the Agents page →</button>
       </div>
     </>
   );
@@ -210,18 +206,18 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
       <div className="px-6 pb-3 shrink-0 space-y-3">
         <div className="import-sources" role="radiogroup" aria-label="Import from">
           {SOURCES.map((x) => (
-            <button key={x.id} role="radio" aria-checked={source === x.id} className="import-source" onClick={() => setSource(x.id)}>
+            <button key={x.id} role="radio" aria-checked={source === x.id} className="card pickable import-source" onClick={() => setSource(x.id)}>
               <span className="import-source-name"><ProviderLogo engine={x.id} size={18} />{x.name}</span>
               <span className="import-source-hint">{x.hint}</span>
             </button>
           ))}
         </div>
-        <p className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>{note}</p>
+        <p className="text-xs text-ink-muted">{note}</p>
       </div>
       <div className="modal-body px-6 pb-3">
-        {blocked && <div className="text-[14px] mb-2" role="alert" style={{ color: '#E01E5A' }}>{blocked}</div>}
-        {items === null && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Looking…</div>}
-        {items?.length === 0 && !blocked && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>{empty}</div>}
+        {blocked && <div className="text-ui mb-2 text-danger" role="alert">{blocked}</div>}
+        {items === null && <div className="text-ui text-ink-muted">Looking…</div>}
+        {items?.length === 0 && !blocked && <div className="text-ui text-ink-muted">{empty}</div>}
         {!!items?.length && (
           <div className="imp-toolbar">
             {items.length > 8 && (
@@ -232,12 +228,12 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
             )}
             <span className="imp-count" aria-live="polite">{picked.size} of {addable} selected</span>
             <span className="ml-auto flex gap-3">
-              <button className="link-btn text-[13px]" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
-              <button className="link-btn text-[13px]" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
+              <button className="link-btn text-xs" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
+              <button className="link-btn text-xs" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
             </span>
           </div>
         )}
-        {!!items?.length && !shown.length && <div className="text-[14px] py-2" style={{ color: 'var(--ink-muted)' }}>Nothing matches “{query}”.</div>}
+        {!!items?.length && !shown.length && <div className="text-ui py-2 text-ink-muted">Nothing matches “{query}”.</div>}
         <div className="imp-grid">
           {shown.map((c) => (
             <ImportCard key={c.key} item={c} picked={picked.has(c.key)} disabled={busy || !!blocked} onToggle={() => toggle(c.key)}
@@ -245,8 +241,8 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
           ))}
         </div>
       </div>
-      <div className="px-6 pb-5 pt-3 space-y-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }}>
-        {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
+      <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">
+        {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex gap-2 justify-end">
           <button onClick={closePanel} className="btn">Cancel</button>
           <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || !!blocked}>
@@ -273,13 +269,13 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
   };
   const level = cognition == null ? 'none' : cognition <= 0 ? 'out' : 'ok';
   return (
-    <label className="imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
+    <label className="card pickable imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
       <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
       <span className="imp-avatar" style={{ background: placeholderColor(c.key) }} aria-hidden>{(c.name.trim()[0] ?? '?').toUpperCase()}</span>
       <span className="imp-body">
         <span className="imp-name" title={c.name}>{c.name}</span>
         <span className="imp-facts">
-          {c.meta && <span className="imp-chip" title={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
+          {c.meta && <span className="pill square" title={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
           {c.mind && (
             <button type="button" className="imp-id" onClick={copyId} title={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
               {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
@@ -295,7 +291,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           <span className="imp-cog-label">{level === 'out' ? 'cognition · out' : 'cognition'}</span>
         </span>
       )}
-      {c.imported ? <span className="imp-pill imp-pill-added">Added</span>
+      {c.imported ? <span className="pill success flex-none">Added</span>
         : <span className="imp-check" aria-hidden>{picked && <Icon name="check" size={12} />}</span>}
     </label>
   );

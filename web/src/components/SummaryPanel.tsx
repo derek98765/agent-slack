@@ -26,12 +26,12 @@ export default function SummaryPanel({ conv }: { conv: ConversationWithMembers }
   if (!summary) return null;
   const by = conv.members.find((m) => m.id === summary.agentId)?.name;
   return (
-    <div className="p-5 space-y-2" style={{ borderTop: '1px solid var(--line)' }}>
-      <div className="text-[14px] font-black">Summary</div>
-      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+    <div className="p-5 space-y-2 border-t border-line">
+      <div className="text-ui font-black">Summary</div>
+      <div className="text-xs text-ink-muted">
         Written {by ? `by ${by} ` : ''}{formatWhen(summary.createdAt)}{summary.updatedAt !== summary.createdAt ? `, edited ${formatWhen(summary.updatedAt)}` : ''}. When a session gets too long, the agent starts fresh from this plus the last few messages instead of the whole transcript. Edits apply to the next fresh session.
       </div>
-      <textarea className="field font-mono h-56 text-[13px]" value={text} onChange={(e) => setText(e.target.value)} aria-label="Conversation summary" />
+      <textarea className="field font-mono h-56 text-xs" value={text} onChange={(e) => setText(e.target.value)} aria-label="Conversation summary" />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.ts';
 import { useSaveGroup } from '../saveGroup.tsx';
 import { isWorking, useStore } from '../store.ts';
@@ -11,7 +11,7 @@ import MemoryEditor from './MemoryEditor.tsx';
 import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
 import { AgentAvatar } from './Avatar.tsx';
-import Icon from './Icon.tsx';
+import Modal, { ModalHead } from './Modal.tsx';
 import { permanent } from '../menus.ts';
 
 /** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
@@ -29,11 +29,6 @@ export default function DetailsModal() {
   const [saving, setSaving] = useState(false);
 
   const close = () => { if (dirty && !confirm('Discard your unsaved changes?')) return; closeDetails(); };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  });
 
   const save = async () => {
     setSaving(true); setError(null);
@@ -64,30 +59,27 @@ export default function DetailsModal() {
   const title = conv.kind === 'group' ? `#${conv.title}` : agent ? agent.name : conv.title;
 
   return (
-    <div className="fixed inset-0 bg-black/40 grid place-items-center z-30">
-      <div className="bg-white rounded-xl shadow-2xl w-[620px] h-[min(90vh,820px)] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label={`${title} settings`}>
-        <div className="flex items-center gap-3 px-5 pt-5 pb-3 shrink-0">
-          {agent && <AgentAvatar agent={agent} size={36} />}
-          <h2 className="font-black text-[23px] truncate flex-1 min-w-0">{agent ? `Edit ${agent.name}` : `${title} settings`}
-            {agent?.engine === 'codex' && <span className="chip ml-2 align-middle">OpenAI Codex</span>}{agent?.engine === 'minds' && <span className="chip ml-2 align-middle">Minds</span>}</h2>
+    <Modal label={`${title} settings`} onClose={close} className="w-[620px] h-[min(90vh,820px)]">
+        <ModalHead onClose={close} className="px-5 pt-5 pb-3 gap-3" lead={agent && <AgentAvatar agent={agent} size={36} />}
+          title={<>{agent ? `Edit ${agent.name}` : `${title} settings`}
+            {agent?.engine === 'codex' && <span className="pill framed ml-2 align-middle">OpenAI Codex</span>}{agent?.engine === 'minds' && <span className="pill framed ml-2 align-middle">Minds</span>}</>}>
           {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
-          <button onClick={close} className="icon-btn" title="Close" aria-label="Close"><Icon name="x" size={16} /></button>
-        </div>
+        </ModalHead>
         {(agent || onBranch) && (
-          <div className="px-5 flex shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
+          <div className="px-5 flex shrink-0 border-b border-line">
             <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
             {agent && <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory</button>}
             {onBranch && <button className={`tab ${tab === 'changes' ? 'active' : ''}`} onClick={() => openDetails('changes', conv.id)}>Changes</button>}
           </div>
         )}
         <Provider>
-          <div className="flex-1 overflow-y-auto min-h-0" style={agent || onBranch ? undefined : { borderTop: '1px solid var(--line)' }}>
+          <div className={`flex-1 overflow-y-auto min-h-0${agent || onBranch ? '' : ' border-t border-line'}`}>
             {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}
             <div hidden={tab !== 'about'}>
               {agent ? (
                 <div className="p-5"><AgentForm key={agent.id} agent={agent} /></div>
               ) : conv.kind === 'direct' ? (
-                <div className="p-5 text-[14px]" style={{ color: 'var(--ink-muted)' }}>
+                <div className="p-5 text-ui text-ink-muted">
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
                 </div>
               ) : (
@@ -102,12 +94,12 @@ export default function DetailsModal() {
                 <span>Clear history{working ? ' (agents are working)' : ''}</span><span>›</span>
               </button>
               {agent && !permanent(agent.id) && (
-                <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void remove()}>
+                <button className="details-row text-danger" onClick={() => void remove()}>
                   <span>Delete agent</span><span>›</span>
                 </button>
               )}
               {(conv.kind === 'group' || conv.members.length === 0) && (
-                <button className="details-row" style={{ color: '#E01E5A' }} onClick={() => void removeChannel()}>
+                <button className="details-row text-danger" onClick={() => void removeChannel()}>
                   <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><span>›</span>
                 </button>
               )}
@@ -118,11 +110,10 @@ export default function DetailsModal() {
             {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>
         </Provider>
-        <div className="flex items-center gap-2 px-5 py-3 shrink-0" style={{ borderTop: '1px solid var(--line)' }} hidden={tab === 'changes'}>
-          <span className="text-[14px] mr-auto min-w-0" role="alert" style={{ color: '#E01E5A' }}>{error}</span>
+        <div className="flex items-center gap-2 px-5 py-3 shrink-0 border-t border-line" hidden={tab === 'changes'}>
+          <span className="text-ui mr-auto min-w-0 text-danger" role="alert">{error}</span>
           <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

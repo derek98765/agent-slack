@@ -90,8 +90,8 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
   return (
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
-      <div className="flex items-center gap-2 px-4 h-[49px] shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
-        <span className="font-black text-[17px]">{isNew ? 'New task' : 'Task'}</span>
+      <div className="flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
+        <span className="font-black text-lead">{isNew ? 'New task' : 'Task'}</span>
         <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -117,25 +117,25 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           {(ws?.isGit || branch) && <>
             <label>Branch</label>
             <div>
-              <input className="field font-mono text-[14px]" value={branch} placeholder="blank = from main" aria-label="Branch" spellCheck={false}
+              <input className="field font-mono text-ui" value={branch} placeholder="blank = from main" aria-label="Branch" spellCheck={false}
                 onChange={(e) => setBranch(e.target.value)} onBlur={saveBranch}
                 onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-              <span className="block text-[13px] mt-1" style={{ color: 'var(--ink-muted)' }}>
+              <span className="block text-xs mt-1 text-ink-muted">
                 The branch agents work on. Blank means a fresh task/… branch is made from main when the card moves to In progress.
               </span>
             </div>
           </>}
           {!isNew && <>
             <label>Channel</label>
-            <div className="pt-[9px] text-[14px] min-w-0">
+            <div className="pt-[9px] text-ui min-w-0">
               {task!.conversationId && task!.channel ? (
                 <div className="flex items-center gap-2 min-w-0 flex-wrap">
                   <ChannelLink conversationId={task!.conversationId} className="min-w-0" />
-                  {task!.channel.costUsd > 0 && <span style={{ color: 'var(--ink-muted)' }}>{formatCost(task!.channel.costUsd)} so far</span>}
+                  {task!.channel.costUsd > 0 && <span className="text-ink-muted">{formatCost(task!.channel.costUsd)} so far</span>}
                   <span className="ml-auto"><TaskWork task={task!} agents={agents} /></span>
                 </div>
               ) : (
-                <span style={{ color: 'var(--ink-muted)' }}>Made when the card moves to In progress; the PM picks the agents.</span>
+                <span className="text-ink-muted">Made when the card moves to In progress; the PM picks the agents.</span>
               )}
             </div>
           </>}
@@ -154,12 +154,12 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
         <div>
           <div className="flex items-center mb-1">
-            <span className="text-[14px] font-black">Description</span>
+            <span className="text-ui font-black">Description</span>
             {!isNew && !editingDesc && description.trim() && <button className="btn ml-auto" onClick={() => setEditingDesc(true)}>Edit</button>}
           </div>
           {editingDesc ? (
             <>
-              <textarea className="field font-mono text-[14px]" rows={10} value={description} placeholder="Markdown: steps to reproduce, what done looks like…" aria-label="Description"
+              <textarea className="field font-mono text-ui" rows={10} value={description} placeholder="Markdown: steps to reproduce, what done looks like…" aria-label="Description"
                 onChange={(e) => setDescription(e.target.value)} />
               {!isNew && (
                 <div className="flex gap-2 justify-end mt-2">
@@ -175,7 +175,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           )}
         </div>
 
-        {error && <div className="text-[14px]" style={{ color: '#E01E5A' }} role="alert">{error}</div>}
+        {error && <div className="text-ui text-danger" role="alert">{error}</div>}
 
         {isNew ? (
           <div className="flex gap-2 justify-end">
@@ -183,7 +183,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
             <button className="btn primary" disabled={!title.trim() || saving} onClick={() => void submit()}>Create task</button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 pt-2 text-[13px]" style={{ color: 'var(--ink-muted)', borderTop: '1px solid var(--line)' }}>
+          <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
             <button className="btn danger ml-auto" onClick={() => void del()}>Delete</button>
           </div>

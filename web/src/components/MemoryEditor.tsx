@@ -106,7 +106,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
 
   if (text === null || !status) {
     return (
-      <div className="text-sm flex items-center gap-2" style={{ color: 'var(--ink-muted)' }}>
+      <div className="text-sm flex items-center gap-2 text-ink-muted">
         {error ? <>Couldn't load memory: {error} <button className="btn small" onClick={() => { setError(null); void reload(); }}>Retry</button></> : 'Loading memory…'}
       </div>
     );
@@ -114,8 +114,8 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
 
   return (
     <div className="space-y-2">
-      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>{intro}</div>
-      <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+      <div className="text-xs text-ink-muted">{intro}</div>
+      <div className="text-xs text-ink-muted">
         {indexName}: {status.indexLines} {status.indexLines === 1 ? 'line' : 'lines'} (cap {status.limits.indexLines}) · {status.topics.length} topic {status.topics.length === 1 ? 'file' : 'files'} · {kb(status.totalChars)} in all
       </div>
       {status.problems.length > 0 && (
@@ -134,7 +134,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
               <span className="truncate">{t.name}</span><span>{kb(t.chars)}</span>
             </button>
           ))}
-          <button className="mem-file" style={{ color: 'var(--accent)' }} onClick={() => void newTopic()}>+ New topic</button>
+          <button className="mem-file text-accent" onClick={() => void newTopic()}>+ New topic</button>
         </nav>
         <div className="min-w-0 flex flex-col gap-2">
           {open === null ? (
@@ -143,7 +143,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
             <textarea className="field font-mono mem-text" value={topicText} onChange={(e) => setTopicText(e.target.value)} aria-label={open} />
           )}
           <div className="flex items-center gap-2 justify-end">
-            <span className="text-xs mr-auto min-w-0" style={{ color: error ? '#E01E5A' : 'var(--ink-muted)' }}>{error ?? note}</span>
+            <span className={`text-xs mr-auto min-w-0 ${error ? 'text-danger' : 'text-ink-muted'}`}>{error ?? note}</span>
             {open !== null && <button className="btn small danger" onClick={() => void removeTopic()}>Delete topic</button>}
             {open !== null && <button className="btn small primary" disabled={!topicDirty} onClick={() => void saveTopic()}>Save topic</button>}
             {open === null && !grouped && <button className="btn small primary" disabled={text === saved} onClick={() => void persist().then(() => flash('Saved')).catch(fail)}>Save {indexName}</button>}

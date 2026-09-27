@@ -1,0 +1,73 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import Icon from './Icon.tsx';
+
+// Open modals, newest last: only the top one answers Esc and keeps focus.
+const stack: object[] = [];
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+/** The one modal: a backdrop, a box, Esc and a click on the backdrop to close, and focus kept inside. `busy` blocks
+ *  closing (a save in flight). Put a `<ModalHead>` first for the usual title row, or build your own. */
+export default function Modal({ label, labelledBy, onClose, busy = false, className = '', top = false, children }: {
+  label?: string; labelledBy?: string; onClose: () => void; busy?: boolean; className?: string; top?: boolean; children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose); close.current = onClose;
+  const blocked = useRef(busy); blocked.current = busy;
+  const downOnBackdrop = useRef(false);
+
+  useEffect(() => {
+    const me = {}; stack.push(me);
+    const before = document.activeElement as HTMLElement | null;
+    const el = box.current!;
+    // Keep a field's autoFocus (it runs before this); otherwise focus the box, so Tab starts at the first control.
+    if (!el.contains(document.activeElement)) el.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== me) return;
+      if (e.key === 'Escape') {
+        if (e.defaultPrevented) return; // a menu or popover inside handled it
+        e.stopPropagation();
+        if (!blocked.current) close.current();
+      } else if (e.key === 'Tab') {
+        const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null || x === document.activeElement);
+        if (!items.length) { e.preventDefault(); return; }
+        const first = items[0], last = items[items.length - 1];
+        const inside = el.contains(document.activeElement);
+        if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      stack.splice(stack.indexOf(me), 1);
+      if (before?.isConnected) before.focus();
+    };
+  }, []);
+
+  return (
+    <div className={`modal-backdrop${top ? ' top' : ''}`}
+      onMouseDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget; }}
+      onMouseUp={(e) => { if (downOnBackdrop.current && e.target === e.currentTarget && !blocked.current) close.current(); downOnBackdrop.current = false; }}>
+      <div ref={box} className={`modal-box ${className}`} role="dialog" aria-modal="true" aria-label={labelledBy ? undefined : label}
+        aria-labelledby={labelledBy} tabIndex={-1}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The title row: an optional avatar (`lead`), a title, anything else you pass (a subtitle, tabs' extras), and the close button.
+ *  `className` sets the padding (default `px-5 pt-5 pb-3`) and anything else around it. */
+export function ModalHead({ title, id, onClose, small = false, lead, className = 'px-5 pt-5 pb-3', children }: {
+  title: ReactNode; id?: string; onClose: () => void; small?: boolean; lead?: ReactNode; className?: string; children?: ReactNode;
+}) {
+  return (
+    <div className={`modal-head ${className}`}>
+      {lead}
+      <h2 id={id} className={`modal-title ${small ? 'text-heading' : 'text-title'}`}>{title}</h2>
+      {children}
+      <button className="icon-btn shrink-0" onClick={onClose} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
+    </div>
+  );
+}

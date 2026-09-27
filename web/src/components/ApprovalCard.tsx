@@ -25,10 +25,10 @@ export default function ApprovalCard({ approval, agent }: { approval: Approval; 
       <AgentAvatar agent={agent} />
       <div className="msg-body">
         <div className="approval-card" role="group" aria-label={`Approval request from ${agent?.name ?? 'agent'}`}>
-          <div className="text-[15px]"><b>{agent?.name ?? 'Agent'}</b> {appTool ? <>wants to: <b>{appTool.label}</b></> : <>wants to run <code>{approval.toolName}</code></>}</div>
+          <div className="text-sm"><b>{agent?.name ?? 'Agent'}</b> {appTool ? <>wants to: <b>{appTool.label}</b></> : <>wants to run <code>{approval.toolName}</code></>}</div>
           <pre>{main ?? full}</pre>
           {main && !appTool && Object.keys(input).length > 1 && (
-            <details className="text-[13px]"><summary style={{ color: 'var(--ink-muted)', cursor: 'pointer' }}>Full input</summary><pre>{full}</pre></details>
+            <details className="text-xs"><summary className="text-ink-muted cursor-pointer">Full input</summary><pre>{full}</pre></details>
           )}
           <div className="flex gap-2 pt-1">
             <button className="btn primary" disabled={busy} onClick={() => void act('allow')}>Allow</button>

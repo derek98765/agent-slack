@@ -36,7 +36,7 @@ export default function MembersEditor({ conv, onOpenAgent }: { conv: Conversatio
   const leaving = conv.members.find((m) => m.id === removing);
   return (
     <div className="p-5">
-      <div className="text-[14px] font-black mb-2">Members · {conv.members.length}</div>
+      <div className="text-ui font-black mb-2">Members · {conv.members.length}</div>
       <ul className="space-y-1">
         {conv.members.map((m) => {
           const isWorking = working.split(',').includes(m.id);
@@ -45,12 +45,12 @@ export default function MembersEditor({ conv, onOpenAgent }: { conv: Conversatio
             <li key={m.id} className="member-row">
               <AgentAvatar agent={m} size={28} />
               <div className="min-w-0 flex-1">
-                <div className="font-black text-[15px] leading-tight">
+                <div className="font-black text-sm leading-tight">
                   <button className="agent-link font-black" onClick={() => onOpenAgent(m.id)}>{m.name}</button>
-                  {m.id === conv.orchestratorId && <span className="ml-2 text-[12px] font-normal px-1.5 rounded" style={{ background: 'var(--hover-row)', color: 'var(--ink-muted)' }}>orchestrator</span>}
-                  {isWorking && <span className="ml-2 text-[12px] font-normal" style={{ color: 'var(--ink-muted)' }}>working…</span>}
+                  {m.id === conv.orchestratorId && <span className="ml-2 text-2xs font-normal px-1.5 rounded-sm text-ink-muted bg-surface-hover">orchestrator</span>}
+                  {isWorking && <span className="ml-2 text-2xs font-normal text-ink-muted">working…</span>}
                 </div>
-                <div className="text-[13px] truncate" style={{ color: 'var(--ink-muted)' }}>{m.description || m.persona.split('\n')[0]}</div>
+                <div className="text-xs truncate text-ink-muted">{m.description || m.persona.split('\n')[0]}</div>
               </div>
               <button className="btn small member-remove" disabled={busy || isWorking || last} onClick={() => remove(m)}
                 title={isWorking ? `${m.name} is working here; wait for it to finish or press Stop` : last ? 'A channel needs at least one agent' : `Remove ${m.name} from the channel`}
@@ -60,7 +60,7 @@ export default function MembersEditor({ conv, onOpenAgent }: { conv: Conversatio
         })}
       </ul>
       {leaving && (
-        <div className="mt-3 p-3 rounded-lg text-[14px]" style={{ border: '1px solid var(--line)', background: '#FAFAFB' }} role="group" aria-label="Pick a new orchestrator">
+        <div className="mt-3 p-3 rounded-md text-ui border border-line bg-surface-muted"  role="group" aria-label="Pick a new orchestrator">
           <div className="mb-2"><b>{leaving.name}</b> is the orchestrator: it handles messages with no @mention. Who takes over?</div>
           <select className="field" value={heir} onChange={(e) => setHeir(e.target.value)} aria-label="New orchestrator">
             {heirs.map((h) => <option key={h.id} value={h.id}>{`${avatarText(h)} ${h.name}`.trim()}</option>)}
@@ -74,14 +74,14 @@ export default function MembersEditor({ conv, onOpenAgent }: { conv: Conversatio
       )}
       {outside.length > 0 && (
         <div className="flex gap-2 mt-3">
-          <select className="field flex-1" style={{ marginTop: 0 }} value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Agent to add">
+          <select className="field flex-1" value={adding} onChange={(e) => setAdding(e.target.value)} aria-label="Agent to add">
             <option value="">Add an agent…</option>
             {outside.map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}{a.description ? ` · ${a.description}` : ''}</option>)}
           </select>
           <button className="btn" disabled={!adding || busy} onClick={() => void add()}>Add</button>
         </div>
       )}
-      {error && <div className="text-[13px] mt-2" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
+      {error && <div className="text-xs mt-2 text-danger" role="alert">{error}</div>}
     </div>
   );
 }

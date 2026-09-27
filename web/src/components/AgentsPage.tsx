@@ -37,7 +37,7 @@ export default function AgentsPage() {
   // Opening this page ticks "Meet your agents" on the welcome checklist.
   useEffect(() => { useOnboarding.getState().agentsPageSeen(); }, []);
   return (
-    <main className="agents-page" style={{ gridColumn: '2 / -1' }}>
+    <main className="agents-page col-[2/-1]">
       <div className="agents-inner">
         {showAll ? <AllAgents agents={agents} lastUsed={lastUsed} /> : <Home agents={agents} lastUsed={lastUsed} />}
       </div>
@@ -62,14 +62,14 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
         </div>
         {/* One row: the grid clips every card that doesn't fit on the first line. */}
         <div className="agent-row">
-          <button className="agent-card new" onClick={() => openPanel({ kind: 'new' })}>
+          <button className="card pickable agent-card new" onClick={() => openPanel({ kind: 'new' })}>
             <span className="agent-card-plus"><Icon name="plus" size={22} /></span>
             <span className="agent-card-name">New agent</span>
           </button>
           {recent.map((a) => <AgentCard key={a.id} agent={a} />)}
         </div>
         {ownAgents(agents).length === 0 && (
-          <p className="agents-hint" role="note">
+          <p className="hint-box mt-3" role="note">
             <Icon name="arrow-down" size={14} /> You only have the Assistant and the PM so far. Pick a template below to add a teammate, or a team to add a few at once.
           </p>
         )}
@@ -86,12 +86,12 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
   const sorted = sortAgents(agents, sort, lastUsed);
   return (
     <>
-      <button className="link-btn text-[14px] font-bold inline-flex items-center gap-1" onClick={() => set({ showAll: false })}>
+      <button className="link-btn text-ui font-bold inline-flex items-center gap-1" onClick={() => set({ showAll: false })}>
         <Icon name="arrow-left" size={14} />Agents
       </button>
       <div className="agents-sec-head mt-1">
         <h1 className="agents-title !m-0">Your agents <span className="agents-count">{agents.length}</span></h1>
-        <label className="ml-auto flex items-center gap-2 text-[14px]" style={{ color: 'var(--ink-muted)' }}>Sort
+        <label className="ml-auto flex items-center gap-2 text-ui text-ink-muted">Sort
           <select className="field !w-auto !py-1" value={sort} onChange={(e) => set({ sort: e.target.value as AgentSort })}>
             {AGENT_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
@@ -113,7 +113,7 @@ function AgentCard({ agent }: { agent: Agent }) {
   const open = () => { const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
   return (
     <div className="agent-card-wrap">
-      <button className="agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
+      <button className="card pickable agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
         <span className="relative inline-block leading-none">
           <AgentAvatar agent={agent} size={44} />
           {running && <span className="agent-live" aria-label="Running" title="Running" />}
@@ -156,13 +156,13 @@ function Templates() {
           <input value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search templates" aria-label="Search templates" />
         </label>
       </div>
-      {error && <div className="text-[14px]" role="alert" style={{ color: '#E01E5A' }}>{error}</div>}
-      {!data && !error && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Loading templates…</div>}
-      {data && !templates.length && !packs.length && <div className="text-[14px]" style={{ color: 'var(--ink-muted)' }}>Nothing matches “{query}”.</div>}
+      {error && <div className="text-ui text-danger" role="alert">{error}</div>}
+      {!data && !error && <div className="text-ui text-ink-muted">Loading templates…</div>}
+      {data && !templates.length && !packs.length && <div className="text-ui text-ink-muted">Nothing matches “{query}”.</div>}
       {templates.length > 0 && (
         <div className="tpl-grid-lg">
           {templates.map((t) => (
-            <div key={t.id} className="tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
+            <div key={t.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(t); } }}>
               <div className="flex items-start gap-3">
                 <span className="tpl-face">{t.avatar}</span>
@@ -173,8 +173,8 @@ function Templates() {
               </div>
               <p className="tpl-desc three">{blurb(t.description)}</p>
               <div className="flex items-center gap-2 mt-auto pt-2">
-                <span className="tpl-model">{modelLabel(t, noCodex)}</span>
-                {t.disallowedTools.includes('Edit') && <span className="tpl-model">read-only</span>}
+                <span className="pill square">{modelLabel(t, noCodex)}</span>
+                {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
                 <button className="btn small ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}>Use</button>
               </div>
             </div>
@@ -188,7 +188,7 @@ function Templates() {
             {packs.map((p) => {
               const members = p.templateIds.map(byId).filter((t): t is AgentTemplate => !!t);
               return (
-                <div key={p.id} className="tpl-big" role="button" tabIndex={0} onClick={() => openPanel({ kind: 'team', packId: p.id })}
+                <div key={p.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => openPanel({ kind: 'team', packId: p.id })}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ kind: 'team', packId: p.id }); } }}>
                   <div className="flex items-start gap-3">
                     <span className="tpl-face">{p.avatar}</span>

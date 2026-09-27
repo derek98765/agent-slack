@@ -27,3 +27,8 @@ data sync (server/src/sync.ts) to my private repo:
    the other laptop's data on start). Check `GET localhost:3001/api/sync`.
 4. If the state is `conflict` or `update`, tell me what it says and let me choose. Never pick for me.
 5. Remind me that workspaces opened here for the first time ask "Where is X on this laptop?".
+
+# Designing UI
+
+Read `design.md` before designing or changing any UI, and follow it. If something you need isn't covered there, add
+it to `design.md` in the same change.

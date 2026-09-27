@@ -41,7 +41,7 @@ export default function TopBar() {
     return () => document.removeEventListener('mousedown', onDown);
   }, [setSearchQuery]);
   return (
-    <header ref={root} className="relative flex items-center justify-center" style={{ gridColumn: '1 / -1', background: 'transparent' }}>
+    <header ref={root} className="relative flex items-center justify-center col-span-full">
       <div className="top-nav">
         <button onClick={back} disabled={index <= 0} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
         <button onClick={forward} disabled={index >= places.length - 1} aria-label="Forward" title="Forward"><Icon name="arrow-right" size={18} /></button>
@@ -63,17 +63,17 @@ export default function TopBar() {
       </div>
       {searchQuery.trim() && (
         <div className="search-pop" id="search-results" role="listbox" aria-label="Search results">
-          {searchHits.length === 0 && <div className="px-4 py-3 text-[14px]" style={{ color: 'var(--ink-muted)' }}>No messages match “{searchQuery}”</div>}
+          {searchHits.length === 0 && <div className="px-4 py-3 text-ui text-ink-muted">No messages match “{searchQuery}”</div>}
           {searchHits.map((h, i) => (
             <button key={h.message.id} id={`hit-${h.message.id}`} role="option" aria-selected={i === active}
               className={`search-hit ${i === active ? 'active' : ''}`} onClick={() => void jumpTo(h)} onMouseEnter={() => setActive(i)}
               ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
-              <div className="flex items-baseline gap-2 text-[14px]">
+              <div className="flex items-baseline gap-2 text-ui">
                 <span className="font-black">{h.conversationTitle}</span>
-                <span style={{ color: 'var(--ink-muted)' }}>{senderName(h.message)}</span>
-                <span className="ml-auto" style={{ color: 'var(--ink-muted)' }}>{formatTime(h.message.createdAt)}</span>
+                <span className="text-ink-muted">{senderName(h.message)}</span>
+                <span className="ml-auto text-ink-muted">{formatTime(h.message.createdAt)}</span>
               </div>
-              <div className="text-[15px] truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>
+              <div className="text-sm truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>
             </button>
           ))}
         </div>
