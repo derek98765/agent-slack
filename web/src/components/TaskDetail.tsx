@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskPriority, type TaskStatus } from 'shared';
@@ -14,8 +14,12 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The right-hand panel: a new task's form, or an open task where every field saves as soon as it changes. */
 export default function TaskDetail() {
-  const open = useTasks((s) => s.open);
-  const task = useTasks((s) => (s.open?.mode === 'edit' ? s.tasks.find((t) => t.id === (s.open as { id: string }).id) : undefined));
+  const current = useTasks((s) => s.open);
+  // While the panel slides out (TaskPage), it keeps showing the task it had.
+  const last = useRef(current);
+  if (current) last.current = current;
+  const open = current ?? last.current;
+  const task = useTasks((s) => (open?.mode === 'edit' ? s.tasks.find((t) => t.id === open.id) : undefined));
   if (!open) return null;
   if (open.mode === 'edit' && !task) return null;
   return <Panel key={open.mode === 'edit' ? open.id : `new-${open.status}`} task={task} initialStatus={open.mode === 'new' ? open.status : undefined} />;

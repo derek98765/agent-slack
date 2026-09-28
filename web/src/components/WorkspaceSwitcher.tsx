@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import { Skeleton } from './Skeleton.tsx';
 import Icon from './Icon.tsx';
 
 /** The dropdown at the top of the channel sidebar: the current workspace's name, the others, add, settings. Logos live
  *  in the far-left WorkspaceBar. */
 export default function WorkspaceSwitcher() {
-  const { workspaces, selectedWorkspaceId, selectWorkspace, openPanel } = useStore();
+  const { workspaces, selectedWorkspaceId, selectWorkspace, openPanel, loaded } = useStore();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const current = workspaces.find((w) => w.id === selectedWorkspaceId) ?? null;
@@ -25,6 +26,7 @@ export default function WorkspaceSwitcher() {
     try { await selectWorkspace(id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
   };
 
+  if (!loaded && !current) return <Skeleton dark h={18} w={140} />;
   return (
     <div ref={root} className="relative min-w-0">
       <button className="flex items-center gap-2 min-w-0 text-white font-black text-heading" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={current ? current.path ?? 'Folder not set on this laptop' : 'No workspace'}>

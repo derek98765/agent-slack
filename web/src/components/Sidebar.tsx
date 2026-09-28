@@ -1,4 +1,7 @@
 import { useState, type DragEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
+import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { ASSISTANT_ID, onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, liveTurnsFor, splitChannels, useStore, visibleConversations } from '../store.ts';
@@ -17,7 +20,7 @@ function Section({ title, open, onToggle, actions = [], children }: { title: str
     <>
       <div className="sb-section">
         <button className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
-          <span className="w-3 inline-flex"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
+          <span className="w-3 inline-flex sb-chevron"><Icon name="chevron-right" size={12} /></span>
           <span>{title}</span>
         </button>
         {actions.length > 0 && (
@@ -28,7 +31,17 @@ function Section({ title, open, onToggle, actions = [], children }: { title: str
           </span>
         )}
       </div>
-      {open && children}
+      {/* Opening and closing a section folds its rows in and out instead of jumping. */}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div key="rows" style={{ overflow: 'hidden' }}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT }, transitionEnd: { overflow: 'visible' } }}
+            exit={{ height: 0, opacity: 0, overflow: 'hidden', transition: { duration: DUR.base, ease: EASE_IN } }}>
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }
@@ -49,7 +62,7 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
   return (
     <span className="ml-auto flex items-center gap-1.5 shrink-0">
       {live && <span className="w-2 h-2 rounded-full bg-(--green)" />}
-      {badge > 0 && <span className="sb-badge" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
+      {badge > 0 && <span key={badge} className="sb-badge" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
     </span>
   );
 }
@@ -117,7 +130,7 @@ function useRowDrag(move: (id: string, index: number) => Promise<void>) {
 }
 
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, goHome, agentPage, moveConversation } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, goHome, agentPage, moveConversation, loaded } = useStore();
   const drag = useRowDrag(moveConversation);
   const items = useActivity((s) => s.items);
   const [showStarred, setShowStarred] = useState(true);
@@ -170,6 +183,7 @@ export default function Sidebar() {
         <WorkspaceSwitcher />
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
+        {!loaded ? <SidebarSkeleton /> : <>
         <button className={`sb-item ${!activeId && !agentPage ? 'active' : ''}`} onClick={goHome}>
           <span className="w-5 inline-flex justify-center shrink-0"><Icon name="home" size={16} /></span><span>Home</span>
         </button>
@@ -209,7 +223,30 @@ export default function Sidebar() {
             </button>
           </div>
         </Section>
+        </>}
       </nav>
     </aside>
+  );
+}
+
+/** The sidebar before the conversations arrive: section titles and rows of faint blocks on the purple. */
+function SidebarSkeleton() {
+  const section = (rows: number, avatar: boolean, seed: number) => (
+    <>
+      <div className="sb-section" aria-hidden><span className="px-3 flex"><Skeleton dark h={12} w={70 + seed * 6} /></span></div>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="sb-item tall pointer-events-none" aria-hidden>
+          {avatar ? <Skeleton dark w={20} h={20} shape="md" /> : <Skeleton dark w={14} h={14} />}
+          <Skeleton dark h={11} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
+        </div>
+      ))}
+    </>
+  );
+  return (
+    <SkelBox label="Loading conversations…">
+      <div className="sb-item pointer-events-none" aria-hidden><Skeleton dark w={16} h={16} /><Skeleton dark h={11} w="30%" /></div>
+      {section(3, false, 1)}
+      {section(6, true, 3)}
+    </SkelBox>
   );
 }

@@ -116,7 +116,7 @@ describe('stage 31: empty states', () => {
   it('renders the sidebar hints in place of greyed-out rows, and the Assistant first with its badge', () => {
     const pm = agent(PM_ID, { name: 'PM', createdAt: '1' });
     const assistant = agent(ASSISTANT_ID, { name: 'Assistant', createdAt: '2' });
-    ssrSet(useStore, { conversations: [conv('dm-pm', 'direct', [pm], { title: 'PM' }), conv('dm-a', 'direct', [assistant], { title: 'Assistant' })], selectedWorkspaceId: null });
+    ssrSet(useStore, { loaded: true, conversations: [conv('dm-pm', 'direct', [pm], { title: 'PM' }), conv('dm-a', 'direct', [assistant], { title: 'Assistant' })], selectedWorkspaceId: null });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('Workspaces are project folders. Add one to create channels.');
     expect(html).toContain('Add agents from templates, or ask the Assistant.');

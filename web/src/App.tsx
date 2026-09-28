@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import ActivityPage from './components/ActivityPage.tsx';
 import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
 import AgentPage from './components/AgentPage.tsx';
@@ -24,6 +25,7 @@ import { followHash, trackNav } from './nav.ts';
 import { ContextMenu } from './menu.tsx';
 import Viewer from './components/Viewer.tsx';
 import { startNotifications } from './notify.ts';
+import { stage, type StageMove } from './motion.ts';
 
 const SB_KEY = 'sidebarWidth';
 const SB_MIN = 200;
@@ -75,32 +77,72 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
   const chat = view === 'chat' && !editor;
-  const columns = chat ? `72px ${sbWidth}px minmax(0,1fr)` : '72px minmax(0,1fr)';
+  // Which page fills the stage beside the rail. A full page (Create / Edit agent) swipes in from the right over the
+  // view it came from and swipes back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
+  const pageKey = editor ?? view;
+  const move = useStageMove(pageKey, editor !== null);
+  const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
   return (
+    <MotionConfig reducedMotion="user">
     <div className="h-screen grid grid-rows-[46px_1fr] grid-cols-[80px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
       <TopBar />
       <WorkspaceBar />
-      <div className="app-body" style={{ gridTemplateColumns: columns }}>
+      <div className="app-body grid-cols-[72px_minmax(0,1fr)]">
         <Rail />
-        {chat && <Sidebar />}
-        {chat && <div className="sb-resizer" style={{ left: 72 + sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={() => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } }} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
-        {chat && (agentPage ? <AgentPage /> : <MessagePane />)}
-        {editor === 'new' && <NewAgentPage />}
-        {editor === 'edit' && <EditAgentPage />}
-        {!editor && view === 'task' && <TaskPage />}
-        {!editor && view === 'activity' && <ActivityPage />}
-        {!editor && view === 'agents' && <AgentsPage />}
+        <div className="app-stage">
+          <AnimatePresence initial={false} custom={move}>
+            <motion.div key={pageKey} className={`app-page${chat ? ' chat' : ''}${editor ? ' full' : ''}`} custom={move}
+              variants={stage} initial="initial" animate="animate" exit="exit"
+              style={chat ? { gridTemplateColumns: `${sbWidth}px minmax(0,1fr)` } : undefined}>
+              {chat && <Sidebar />}
+              {chat && <div className="sb-resizer" style={{ left: sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={resetSb} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
+              {chat && <ChatMain agentPage={agentPage} />}
+              {editor === 'new' && <NewAgentPage />}
+              {editor === 'edit' && <EditAgentPage />}
+              {!editor && view === 'task' && <TaskPage />}
+              {!editor && view === 'activity' && <ActivityPage />}
+              {!editor && view === 'agents' && <AgentsPage />}
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
-      {panel?.kind === 'newChannel' && <NewChannelModal />}
-      {panel?.kind === 'team' && <TeamModal />}
-      {panel?.kind === 'addWorkspace' && <AddWorkspaceModal />}
-      {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal />}
-      {panel?.kind === 'profile' && <ProfileModal />}
-      {detailsOpen && !editor && <DetailsModal />}
-      {membersConv && <MembersModal conv={membersConv} onClose={closeMembers} />}
+      <AnimatePresence>
+        {panel?.kind === 'newChannel' && <NewChannelModal key="newChannel" />}
+        {panel?.kind === 'team' && <TeamModal key="team" />}
+        {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
+        {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" />}
+        {panel?.kind === 'profile' && <ProfileModal key="profile" />}
+        {detailsOpen && !editor && <DetailsModal key="details" />}
+        {membersConv && <MembersModal key="members" conv={membersConv} onClose={closeMembers} />}
+      </AnimatePresence>
       <div className="banner-stack"><LaptopBanners /><NotificationBanner /></div>
       <Viewer />
       <ContextMenu />
     </div>
+    </MotionConfig>
   );
+}
+
+/** The chat view's main pane: a conversation, or an agent's profile, fading into each other. */
+function ChatMain({ agentPage }: { agentPage: string | null }) {
+  return (
+    <AnimatePresence initial={false} mode="popLayout">
+      <motion.div key={agentPage ? `agent:${agentPage}` : 'chat'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
+        variants={stage} custom={{ kind: 'fade', dir: 0 } satisfies StageMove} initial="initial" animate="animate" exit="exit">
+        {agentPage ? <AgentPage /> : <MessagePane />}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+/** How the stage moves to a new page: a swipe into or out of a full page, else a fade. Worked out once per change of
+ *  page (during render, so the new page and the one leaving both get it). */
+function useStageMove(key: string, full: boolean): StageMove {
+  const last = useRef({ key, full, move: { kind: 'fade', dir: 0 } as StageMove });
+  if (last.current.key !== key) {
+    const was = last.current.full;
+    const move: StageMove = full ? { kind: 'swipe', dir: 1 } : was ? { kind: 'swipe', dir: -1 } : { kind: 'fade', dir: 0 };
+    last.current = { key, full, move };
+  }
+  return last.current.move;
 }

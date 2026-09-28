@@ -4,6 +4,7 @@ import { api } from '../api.ts';
 import { agentFiles, baseName, fileKind, formatBytes, localFileUrl, useViewer, type FileKind } from '../files.ts';
 import { openMenuAt } from '../menu.tsx';
 import { fileMenu } from '../menus.ts';
+import { Skeleton, SkelBox } from './Skeleton.tsx';
 import Icon from './Icon.tsx';
 
 const SHOWN = 4;
@@ -31,7 +32,20 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
     return () => { live = false; };
   }, [conversationId, key]);
 
-  if (!infos) return null;
+  if (!infos) {
+    // Files the agent wrote almost always exist: hold their places so the message doesn't grow when they load.
+    const n = Math.min(files.filter((f) => f.written).length, SHOWN);
+    if (!n) return null;
+    return (
+      <SkelBox label="Loading files…" className="file-cards">
+        {Array.from({ length: n }, (_, i) => (
+          <div key={i} className="file-card" aria-hidden>
+            <span className="file-card-main"><Skeleton w={36} h={36} shape="md" /><span className="flex flex-col gap-1.5 flex-1"><Skeleton h={12} w="70%" /><Skeleton h={10} w="40%" /></span></span>
+          </div>
+        ))}
+      </SkelBox>
+    );
+  }
   const written = new Set(files.filter((f) => f.written).map((f) => f.path));
   const cards = infos.filter((i) => i.exists || written.has(i.path));
   if (!cards.length) return null;

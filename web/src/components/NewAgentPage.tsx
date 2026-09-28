@@ -10,6 +10,8 @@ import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
 import PortraitPanel from './PortraitPanel.tsx';
 import { useLeaveGuard } from './DiscardChangesModal.tsx';
+import TabMark from './TabMark.tsx';
+import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, startingPortrait } from '../portraits.ts';
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
@@ -70,7 +72,7 @@ export default function NewAgentPage() {
   const current = TABS.find((x) => x.id === tab)!;
 
   return (
-    <main className="agent-editor col-[2/-1]">
+    <main className="agent-editor">
       <div className="agent-editor-inner">
         {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
         <button className="link-btn agent-editor-back" onClick={() => (onTemplateForm && !bare ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</button>
@@ -82,6 +84,7 @@ export default function NewAgentPage() {
             {TABS.map((x) => (
               <button key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
                 <Icon name={x.icon} size={16} /><span>{x.label}</span>
+                {tab === x.id && <TabMark id="new-agent" kind="pill" />}
               </button>
             ))}
           </nav>}
@@ -137,7 +140,16 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
       </div>
       <div className="pb-6">
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
-        {!templates && <div className="text-ui text-ink-muted">Loading templates…</div>}
+        {!templates && (
+          <SkelBox label="Loading templates…" className="tpl-grid-sm">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="card tpl-small" aria-hidden>
+                <Skeleton w={88} h={88} shape="lg" />
+                <span className="tpl-small-body"><Skeleton h={14} w="55%" /><SkelLines lines={2} seed={i} h={10} /><Skeleton h={16} w={64} className="mt-auto" /></span>
+              </div>
+            ))}
+          </SkelBox>
+        )}
         {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No template matches “{query}”.</div>}
         <div className="tpl-grid-sm">
           {shown.map((t) => (
@@ -252,7 +264,16 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
       </div>
       <div className="pb-3">
         {blocked && <div className="text-ui mb-2 text-danger" role="alert">{blocked}</div>}
-        {items === null && <div className="text-ui text-ink-muted">Looking…</div>}
+        {items === null && (
+          <SkelBox label="Looking…" className="imp-grid">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="card imp-card" aria-hidden>
+                <Skeleton w={20} h={20} />
+                <span className="imp-body"><Skeleton h={14} w="50%" /><SkelLines lines={2} seed={i} h={10} /></span>
+              </div>
+            ))}
+          </SkelBox>
+        )}
         {items?.length === 0 && !blocked && <div className="text-ui text-ink-muted">{empty}</div>}
         {!!items?.length && (
           <div className="imp-toolbar">

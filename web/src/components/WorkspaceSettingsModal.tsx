@@ -7,6 +7,7 @@ import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Icon from './Icon.tsx';
 import Modal from './Modal.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
+import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
 
 /** Rename, see and remove the workspace's worktrees, delete the workspace. */
@@ -83,7 +84,11 @@ export default function WorkspaceSettingsModal() {
           </label>
           <div>
             <div className="text-ui font-black mb-1">Worktrees</div>
-            {worktrees === null && <div className="text-ui text-ink-muted">Loading…</div>}
+            {worktrees === null && (
+              <SkelBox label="Loading…" className="space-y-2">
+                {[0, 1, 2].map((i) => <div key={i} className="flex items-center gap-3" aria-hidden><Skeleton h={12} w={110 + i * 20} /><Skeleton h={11} w="40%" className="ml-auto" /><Skeleton h={26} w={66} shape="md" /></div>)}
+              </SkelBox>
+            )}
             {worktrees?.length === 0 && <div className="text-ui text-ink-muted">None yet. One is created per branch the first time an agent replies there.</div>}
             <ul className="space-y-1">
               {worktrees?.map((w) => (

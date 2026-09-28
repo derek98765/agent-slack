@@ -7,6 +7,7 @@ import Icon from './Icon.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
+import TabMark from './TabMark.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
 /** A channel's settings, as a modal. Tabs: About (branch, orchestrator, limits, usage), Summary (read-only) and, for a
@@ -65,7 +66,7 @@ export default function DetailsModal() {
           <div className="details-tabs">
             <div className="flex" role="tablist">
               {tabs.map(([id, label]) => (
-                <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => openDetails(id, conv.id)}>{label}</button>
+                <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => openDetails(id, conv.id)}>{label}{tab === id && <TabMark id="details" />}</button>
               ))}
             </div>
             <button className="details-members" onClick={() => guarded(() => openMembers(conv.id))}>

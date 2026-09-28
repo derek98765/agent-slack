@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { AnimatePresence, motion } from 'motion/react';
+import { toast as toastMotion, variants } from './motion.ts';
 import Icon from './components/Icon.tsx';
 
 /** One row of a menu. `submenu` opens to the side ("Move to →"); `danger` is red; `checked` marks the current choice; `hint` explains it;
@@ -163,7 +165,9 @@ export function ContextMenu() {
   return (
     <>
       {menu && <OpenContextMenu key={`${menu.x}:${menu.y}:${menu.items.length}`} menu={menu} />}
-      {toast && <div className="ctx-toast" role="status">{toast}</div>}
+      <AnimatePresence>
+        {toast && <motion.div key="toast" className="ctx-toast" role="status" style={{ x: '-50%' }} {...variants(toastMotion)}>{toast}</motion.div>}
+      </AnimatePresence>
     </>
   );
 }
@@ -279,7 +283,8 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   });
 
   const hidden: React.CSSProperties = { visibility: 'hidden', left: 0, top: 0 };
-  const rootStyle = { ...(pos ?? hidden), ...(menu.minWidth ? { minWidth: menu.minWidth } : {}) };
+  // It grows from the corner it opened at: a ⋯ menu from its top right (under the button), else the pointer's top left.
+  const rootStyle = { ...(pos ?? hidden), transformOrigin: menu.fromButton ? 'top right' : 'top left', ...(menu.minWidth ? { minWidth: menu.minWidth } : {}) };
   return (
     <>
       <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions"

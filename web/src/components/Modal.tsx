@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { motion, useIsPresent } from 'motion/react';
 import Icon from './Icon.tsx';
+import { fade, modal, variants } from '../motion.ts';
 
 // Open modals, newest last: only the top one answers Esc and keeps focus.
 const stack: object[] = [];
@@ -7,7 +9,8 @@ const stack: object[] = [];
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 /** The one modal: a backdrop, a box, Esc and a click on the backdrop to close, and focus kept inside. `busy` blocks
- *  closing (a save in flight). Put a `<ModalHead>` first for the usual title row, or build your own. */
+ *  closing (a save in flight). Put a `<ModalHead>` first for the usual title row, or build your own.
+ *  It fades and scales in; render it inside an `<AnimatePresence>` (with a `key`) and it animates out too. */
 export default function Modal({ label, labelledBy, onClose, busy = false, className = '', top = false, children }: {
   label?: string; labelledBy?: string; onClose: () => void; busy?: boolean; className?: string; top?: boolean; children: ReactNode;
 }) {
@@ -15,6 +18,9 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
   const close = useRef(onClose); close.current = onClose;
   const blocked = useRef(busy); blocked.current = busy;
   const downOnBackdrop = useRef(false);
+  // While it animates out it's already closed: no keys, no clicks.
+  const present = useIsPresent();
+  const live = useRef(present); live.current = present;
 
   useEffect(() => {
     const me = {}; stack.push(me);
@@ -23,7 +29,7 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
     // Keep a field's autoFocus (it runs before this); otherwise focus the box, so Tab starts at the first control.
     if (!el.contains(document.activeElement)) el.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (stack[stack.length - 1] !== me) return;
+      if (stack[stack.length - 1] !== me || !live.current) return;
       if (e.key === 'Escape') {
         if (e.defaultPrevented) return; // a menu or popover inside handled it
         e.stopPropagation();
@@ -46,14 +52,14 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
   }, []);
 
   return (
-    <div className={`modal-backdrop${top ? ' top' : ''}`}
+    <motion.div className={`modal-backdrop${top ? ' top' : ''}`} {...variants(fade)} style={present ? undefined : { pointerEvents: 'none' }}
       onMouseDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget; }}
-      onMouseUp={(e) => { if (downOnBackdrop.current && e.target === e.currentTarget && !blocked.current) close.current(); downOnBackdrop.current = false; }}>
-      <div ref={box} className={`modal-box ${className}`} role="dialog" aria-modal="true" aria-label={labelledBy ? undefined : label}
-        aria-labelledby={labelledBy} tabIndex={-1}>
+      onMouseUp={(e) => { if (downOnBackdrop.current && e.target === e.currentTarget && !blocked.current && live.current) close.current(); downOnBackdrop.current = false; }}>
+      <motion.div ref={box} className={`modal-box ${className}`} role="dialog" aria-modal="true" aria-label={labelledBy ? undefined : label}
+        aria-labelledby={labelledBy} tabIndex={-1} variants={modal}>
         {children}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 

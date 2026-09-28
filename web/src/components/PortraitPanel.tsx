@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, CodexSetupError, type CodexSetup } from '../api.ts';
 import { NONE_PORTRAIT_URL, portraitUrl, randomPortrait, useGeneratedPortraits, usePortraitList, type Portrait } from '../portraits.ts';
@@ -21,7 +22,7 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
       <div className={`portrait-frame${gen.jobId ? ' busy' : ''}`} aria-busy={!!gen.jobId}>
         {/* While a new one is drawn, the faceless figure stands in for it, shimmering. */}
         {gen.jobId && NONE_PORTRAIT_URL ? <PortraitNone generating />
-          : url ? <img src={url} alt={`Portrait ${i + 1} of ${n}`} />
+          : url ? <img key={url} className="portrait-swap" src={url} alt={`Portrait ${i + 1} of ${n}`} />
           : n && NONE_PORTRAIT_URL ? <PortraitNone />
           : (
             <span className="portrait-none">
@@ -53,9 +54,11 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
         </div>
       )}
       {gen.error && <p className="portrait-error" role="alert">{gen.error} <button type="button" className="link-btn" onClick={gen.retry}>Try again</button></p>}
-      {gen.setup && <CodexSetupModal setup={gen.setup} onClose={() => gen.setSetup(null)} onReady={() => { gen.setSetup(null); gen.retry(); }} />}
-      {customizing && <PromptModal onClose={() => setCustomizing(false)} onGenerate={(prompt) => { setCustomizing(false); gen.start(prompt); }} />}
-      {picking && <PortraitPicker list={list} value={value} onClose={() => setPicking(false)} onPick={(id) => { onChange(id); setPicking(false); }} />}
+      <AnimatePresence>
+      {gen.setup && <CodexSetupModal key="setup" setup={gen.setup} onClose={() => gen.setSetup(null)} onReady={() => { gen.setSetup(null); gen.retry(); }} />}
+      {customizing && <PromptModal key="prompt" onClose={() => setCustomizing(false)} onGenerate={(prompt) => { setCustomizing(false); gen.start(prompt); }} />}
+      {picking && <PortraitPicker key="picker" list={list} value={value} onClose={() => setPicking(false)} onPick={(id) => { onChange(id); setPicking(false); }} />}
+      </AnimatePresence>
     </aside>
   );
 }

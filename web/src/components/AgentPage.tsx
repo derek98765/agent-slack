@@ -7,6 +7,9 @@ import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge } from './TaskBits.tsx';
 import Icon from './Icon.tsx';
 import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
+import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
+import { motion } from 'motion/react';
+import { fade, variants } from '../motion.ts';
 import { PortraitNone } from './PortraitPanel.tsx';
 
 const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
@@ -19,6 +22,35 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
       <div className="profile-stat-value">{value}</div>
       {sub && <div className="profile-stat-sub">{sub}</div>}
     </div>
+  );
+}
+
+/** The figures and lists before they load: the same cards with grey blocks. */
+function ProfileSkeleton() {
+  return (
+    <SkelBox label="Loading…" className="flex flex-col gap-5">
+      <section className="card lg profile-stats" aria-hidden>
+        <div className="profile-card-title"><Skeleton h={16} w={80} /></div>
+        <div className="profile-stat-row" style={{ '--cells': 4 } as React.CSSProperties}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="profile-stat"><Skeleton h={11} w="50%" /><Skeleton h={24} w="70%" className="mt-2" /><Skeleton h={10} w="40%" className="mt-2" /></div>
+          ))}
+        </div>
+      </section>
+      {[0, 1].map((c) => (
+        <section key={c} className="card lg profile-card" aria-hidden>
+          <Skeleton h={16} w={180} className="mb-5" />
+          <div className="flex flex-col gap-5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-start gap-6">
+                <span className="flex flex-col gap-2 flex-1"><Skeleton h={13} w={`${30 + ((i * 17 + c * 9) % 30)}%`} /><SkelLines lines={2} seed={i + c} h={11} /></span>
+                <Skeleton h={18} w={56} />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </SkelBox>
   );
 }
 
@@ -189,10 +221,10 @@ export default function AgentPage() {
               </Card>
             )}
             {error && <div className="text-ui text-danger">{error}</div>}
-            {!data && !error && <div className="text-ui text-ink-muted">Loading…</div>}
+            {!data && !error && <ProfileSkeleton />}
 
             {data && (
-              <>
+              <motion.div className="flex flex-col gap-5" {...variants(fade)}>
                 <Stats title={agent.engine === 'minds' || facts.billing ? 'Activity' : 'Spend'}>
                   {agent.engine === 'minds' ? [
                     // Minds replies carry no $ figure: they use the Mind's cognition on HelloMinds.
@@ -289,7 +321,7 @@ export default function AgentPage() {
                     </>
                   )}
                 </Card>
-              </>
+              </motion.div>
             )}
           </div>
 

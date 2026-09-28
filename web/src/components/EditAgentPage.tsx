@@ -13,6 +13,7 @@ import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import PortraitPanel from './PortraitPanel.tsx';
 import { useLeaveGuard } from './DiscardChangesModal.tsx';
+import TabMark from './TabMark.tsx';
 import { permanent } from '../menus.ts';
 
 /** A DM's settings as a page: its agent's profile, memory, folder and limits. Every section's edits are saved together
@@ -51,7 +52,7 @@ export default function EditAgentPage() {
   if (!conv || !agent) return null;
 
   return (
-    <main className="agent-editor col-[2/-1]">
+    <main className="agent-editor">
       <div className="agent-editor-inner">
         <button className="link-btn agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={16} />Back</button>
         <header className="agent-editor-head">
@@ -65,9 +66,9 @@ export default function EditAgentPage() {
         <div className="agent-editor-body">
           <section className="flex-1 min-w-0">
             <div className="flex border-b border-line">
-              <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
-              <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory</button>
-              <button className={`tab ${tab === 'summary' ? 'active' : ''}`} onClick={() => openDetails('summary', conv.id)}>Summary</button>
+              <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About{tab === 'about' && <TabMark id="edit-agent" />}</button>
+              <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory{tab === 'memory' && <TabMark id="edit-agent" />}</button>
+              <button className={`tab ${tab === 'summary' ? 'active' : ''}`} onClick={() => openDetails('summary', conv.id)}>Summary{tab === 'summary' && <TabMark id="edit-agent" />}</button>
             </div>
             <Provider>
               {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}

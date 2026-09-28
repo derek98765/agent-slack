@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { fade, slideUp, variants } from '../motion.ts';
+import { Skeleton, SkelMessages } from './Skeleton.tsx';
 import { costLevel, groupMessages, livePhase, messageParts, waitingAskIds } from '../format.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import { useTasks } from '../tasks.ts';
@@ -33,6 +36,14 @@ export default function MessagePane() {
   const conv = conversations.find((c) => c.id === activeId);
   const assistant = conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === ASSISTANT_ID)?.members[0];
   const list = activeId ? messages[activeId] ?? [] : [];
+  const loaded = useStore((s) => s.loaded);
+  const msgsLoaded = useStore((s) => (activeId ? !!s.loadedMsgs[activeId] : false));
+  // Messages already there when the conversation opened show at once; ones that arrive while it's open slide in.
+  const initial = useRef<{ id: string | null; ids: Set<string> | null }>({ id: null, ids: null });
+  if (initial.current.id !== activeId || (!initial.current.ids && msgsLoaded)) {
+    initial.current = { id: activeId, ids: msgsLoaded ? new Set(list.map((m) => m.id)) : null };
+  }
+  const fresh = (id: string) => !!initial.current.ids && !initial.current.ids.has(id);
   const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
   const live = lives.length > 0;
   // Changes only when something visible changes: a bubble finished, a tool started or ended, or the state flipped.
@@ -53,7 +64,7 @@ export default function MessagePane() {
     if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
   }, [list.length, liveKey, pending.length, activeId]);
 
-  if (!conv) return <Welcome />;
+  if (!conv) return loaded ? <Welcome /> : <ChatSkeleton />;
   // The Assistant isn't a channel member, but it may have posted here for the user.
   const agentById = new Map([...(assistant ? [assistant] : []), ...conv.members].map((a) => [a.id, a]));
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
@@ -96,6 +107,7 @@ export default function MessagePane() {
             )}
           </div>
           <div className="text-ui truncate text-ink-muted mt-1">
+            {!target && !onMinds && <Skeleton h={12} w={120} className="inline-block align-middle mr-2" />}
             {where && (
               <button className={`link-btn quiet mr-2${target?.warning ? ' text-danger' : ''}`} title={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')}>
                 <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
@@ -129,6 +141,8 @@ export default function MessagePane() {
       </header>
 
       <div ref={scroller} className="flex-1 overflow-y-auto pt-5 pb-7">
+        {!msgsLoaded ? <SkelMessages /> : (
+        <motion.div key={activeId} {...variants(fade)}>
         {groups.length === 0 && (
           <div className="px-5 py-6">
             {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>#</div>}
@@ -164,13 +178,18 @@ export default function MessagePane() {
               ))}
             </div>
           ) : (
-            g.items.map((item, idx) => (
-              <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)} />
-            ))
+            g.items.map((item, idx) => {
+              const row = <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)} />;
+              return fresh(item.id) ? <motion.div key={item.id} {...variants(slideUp)}>{row}</motion.div> : row;
+            })
           ),
         )}
         <LiveIndicators lives={lives} agentById={agentById} />
-        {pending.map((a) => <ApprovalCard key={a.id} approval={a} agent={agentById.get(a.agentId)} />)}
+        <AnimatePresence initial={false}>
+          {pending.map((a) => <motion.div key={a.id} {...variants(slideUp)}><ApprovalCard approval={a} agent={agentById.get(a.agentId)} /></motion.div>)}
+        </AnimatePresence>
+        </motion.div>
+        )}
         <div ref={bottom} />
       </div>
 
@@ -180,6 +199,21 @@ export default function MessagePane() {
       <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
         mode={conv.kind === 'group' ? conv.mode : undefined}
         onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
+    </main>
+  );
+}
+
+/** The chat before the app has its conversations: a header, grey messages and the message box's outline. */
+function ChatSkeleton() {
+  return (
+    <main className="flex flex-col min-w-0 min-h-0 bg-surface" aria-busy="true">
+      <header className="flex items-center gap-3 px-5 shrink-0 border-b border-line h-20" aria-hidden>
+        <Skeleton w={32} h={32} shape="md" />
+        <span className="flex flex-col gap-2 flex-1"><Skeleton h={16} w={180} /><Skeleton h={11} w={280} /></span>
+        <Skeleton h={32} w={84} shape="md" />
+      </header>
+      <div className="flex-1 overflow-hidden pt-5 pb-7 flex flex-col"><SkelMessages count={6} /></div>
+      <div className="composer" aria-hidden><div className="p-3 flex flex-col gap-3"><Skeleton h={14} w="30%" /><Skeleton h={20} w="100%" /></div></div>
     </main>
   );
 }

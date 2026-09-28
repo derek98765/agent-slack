@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MemoryStatus } from 'shared';
 import { ChangedError, memoryApi } from '../api.ts';
+import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { useSaver } from '../saveGroup.tsx';
 
 interface Props {
@@ -104,6 +105,18 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
     try { await onTidy(); flash('Asked. The reply shows in the direct chat.'); } catch (e) { fail(e); } finally { setTidying(false); }
   };
 
+  if ((text === null || !status) && !error) {
+    return (
+      <SkelBox label="Loading memory…" className="space-y-3">
+        <Skeleton h={11} w="70%" />
+        <Skeleton h={11} w="45%" />
+        <div className="mem-grid" aria-hidden>
+          <div className="mem-files">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="mem-file"><Skeleton h={11} w={`${50 + ((i * 13) % 35)}%`} /></span>)}</div>
+          <Skeleton h="20rem" shape="md" />
+        </div>
+      </SkelBox>
+    );
+  }
   if (text === null || !status) {
     return (
       <div className="text-sm flex items-center gap-2 text-ink-muted">

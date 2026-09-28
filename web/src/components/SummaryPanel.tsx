@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import type { ConversationSummary, ConversationWithMembers } from 'shared';
 import { api } from '../api.ts';
 import { formatWhen } from '../tasks.ts';
+import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { useStore } from '../store.ts';
 
 /** The Summary tab: the rolling summary a fresh session starts from, read-only. Before the conversation first gets long
@@ -17,7 +18,13 @@ export default function SummaryPanel({ conv }: { conv: ConversationWithMembers }
     api.summary(conv.id).then(({ summary: s }) => { if (live) setSummary(s); }).catch(() => { if (live) setSummary(null); });
     return () => { live = false; };
   }, [conv.id, dividers]);
-  if (summary === undefined) return <div className="details-stack"><div className="text-ui text-ink-muted">Loading summary…</div></div>;
+  if (summary === undefined) {
+    return (
+      <SkelBox label="Loading summary…" className="details-stack">
+        <div className="flex flex-col gap-5" aria-hidden><Skeleton h={15} w={160} /><SkelLines lines={4} /><SkelLines lines={3} seed={3} /></div>
+      </SkelBox>
+    );
+  }
   if (!summary) {
     return (
       <div className="details-stack">

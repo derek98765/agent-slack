@@ -9,6 +9,9 @@ import { AgentAvatar, TemplateFace } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
 import { ownAgents, useOnboarding } from '../onboarding.ts';
+import { AnimatePresence, motion } from 'motion/react';
+import { listItem, spring } from '../motion.ts';
+import { SkelBox, SkelCard } from './Skeleton.tsx';
 
 
 /** Every agent, once: each has a DM, and the DM's member is the agent. */
@@ -37,7 +40,7 @@ export default function AgentsPage() {
   // Opening this page ticks "Meet your agents" on the welcome checklist.
   useEffect(() => { useOnboarding.getState().agentsPageSeen(); }, []);
   return (
-    <main className="agents-page col-[2/-1]">
+    <main className="agents-page">
       <div className="agents-inner">
         {showAll ? <AllAgents agents={agents} lastUsed={lastUsed} /> : <Home agents={agents} lastUsed={lastUsed} />}
       </div>
@@ -46,7 +49,7 @@ export default function AgentsPage() {
 }
 
 function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, string> }) {
-  const { openPanel } = useStore();
+  const { openPanel, loaded } = useStore();
   const set = useAgentsPage((s) => s.set);
   const recent = sortAgents(agents, 'used', lastUsed);
   return (
@@ -66,9 +69,10 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
             <span className="agent-card-plus"><Icon name="plus" size={22} /></span>
             <span className="agent-card-name">New agent</span>
           </button>
-          {recent.map((a) => <AgentCard key={a.id} agent={a} />)}
+          {!loaded && [0, 1, 2, 3].map((i) => <SkelCard key={i} center face={44} className="agent-card" />)}
+          {recent.map((a, i) => <AgentCard key={a.id} agent={a} index={i} />)}
         </div>
-        {ownAgents(agents).length === 0 && (
+        {loaded && ownAgents(agents).length === 0 && (
           <p className="hint-box mt-3" role="note">
             <Icon name="arrow-down" size={14} /> You only have the Assistant and the PM so far. Pick a template below to add a teammate, or a team to add a few at once.
           </p>
@@ -102,20 +106,22 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
         </button>
       </div>
       <div className="agent-grid">
-        {sorted.map((a) => <AgentCard key={a.id} agent={a} />)}
+        <AnimatePresence mode="popLayout">
+          {sorted.map((a, i) => <AgentCard key={a.id} agent={a} index={i} />)}
+        </AnimatePresence>
       </div>
     </>
   );
 }
 
 /** Avatar, name, one line, and a green dot while it runs. Click opens the DM; ⋯ opens the agent menu. */
-function AgentCard({ agent }: { agent: Agent }) {
+function AgentCard({ agent, index = 0 }: { agent: Agent; index?: number }) {
   const running = useStore((s) => Object.values(s.liveTurns).some((t) => t.agentId === agent.id));
   const openConversation = useStore((s) => s.openConversation);
   const openAgent = useStore((s) => s.openAgent);
   const open = () => { const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
   return (
-    <div className="agent-card-wrap">
+    <motion.div className="agent-card-wrap" layout="position" transition={{ layout: spring }} variants={listItem} custom={index} initial="initial" animate="animate" exit="exit">
       <button className="card pickable agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
         <span className="relative inline-block leading-none">
           <AgentAvatar agent={agent} size={44} />
@@ -125,7 +131,7 @@ function AgentCard({ agent }: { agent: Agent }) {
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </button>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
-    </div>
+    </motion.div>
   );
 }
 
@@ -164,12 +170,19 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
         </label>
       </div>
       {error && <div className="text-ui text-danger" role="alert">{error}</div>}
-      {!data && !error && <div className="text-ui text-ink-muted">Loading experts…</div>}
+      {!data && !error && (
+        <SkelBox label="Loading experts…" className="tpl-grid-lg">
+          {Array.from({ length: 8 }, (_, i) => <SkelCard key={i} className="tpl-big" seed={i} />)}
+        </SkelBox>
+      )}
       {data && !templates.length && !packs.length && <div className="text-ui text-ink-muted">Nothing matches “{query}”.</div>}
       {templates.length > 0 && (
         <div className="tpl-grid-lg">
-          {templates.map((t) => (
-            <div key={t.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
+          {/* Picking a category or searching: cards that stay glide into place, the rest fade out and in. */}
+          <AnimatePresence mode="popLayout">
+          {templates.map((t, i) => (
+            <motion.div key={t.id} className="grid" layout="position" transition={{ layout: spring }} variants={listItem} custom={i} initial="initial" animate="animate" exit="exit">
+            <div className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(t); } }}>
               <div className="flex items-center gap-3">
                 <TemplateFace template={t} size="medium" />
@@ -185,7 +198,9 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
                 <button className="btn small primary tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}><Icon name="plus" size={14} />Create</button>
               </div>
             </div>
+            </motion.div>
           ))}
+          </AnimatePresence>
         </div>
       )}
       {packs.length > 0 && (

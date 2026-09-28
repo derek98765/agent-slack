@@ -6,6 +6,7 @@ import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { AgentAvatar, avatarText } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
+import { Skeleton, SkelAvatarRow } from './Skeleton.tsx';
 import Select from './Select.tsx';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
@@ -14,6 +15,7 @@ export default function NewChannelModal() {
   const { closePanel, createChannel, workspaces, selectedWorkspaceId } = useStore();
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [ready, setReady] = useState(false);
   const [title, setTitle] = useState('');
   const [branch, setBranch] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -24,7 +26,7 @@ export default function NewChannelModal() {
   // The PM is ticked by default so it can be the orchestrator; untick it for a channel without one.
   useEffect(() => {
     // The Assistant isn't a channel member: it posts for you instead.
-    api.agents().then((all) => { const list = all.filter((a) => a.id !== ASSISTANT_ID); setAgents(list); if (list.some((a) => a.id === 'pm')) setPicked((p) => new Set([...p, 'pm'])); }).catch((e) => setError(String(e)));
+    api.agents().then((all) => { const list = all.filter((a) => a.id !== ASSISTANT_ID); setAgents(list); setReady(true); if (list.some((a) => a.id === 'pm')) setPicked((p) => new Set([...p, 'pm'])); }).catch((e) => { setReady(true); setError(String(e)); });
   }, []);
 
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -62,7 +64,8 @@ export default function NewChannelModal() {
                   </label>
                 </li>
               ))}
-              {agents.length < 2 && <li className="text-ui text-ink-muted">You need at least two agents first.</li>}
+              {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden className="py-1 flex items-center gap-2"><Skeleton w={13} h={13} /><SkelAvatarRow size={24} lines={0} seed={i} /></li>)}
+              {ready && agents.length < 2 && <li className="text-ui text-ink-muted">You need at least two agents first.</li>}
             </ul>
           </div>
           {ws?.isGit && (

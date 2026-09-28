@@ -52,7 +52,7 @@
 
 /* Create and Edit agent pages (NewAgentPage, EditAgentPage): they replace the view and the sidebar, on --surface-muted,
    with the content capped at the usual 1180px and side padding, never stretched to the window. */
-.app-body > main.agent-editor { background:var(--surface-muted); }
+.app-page > main.agent-editor { background:var(--surface-muted); }
 .agent-editor { overflow-y:auto; min-height:0; min-width:0; }
 .agent-editor-inner { max-width:1400px; margin:0 auto; padding:20px 24px 0; }
 .agent-editor-back { display:flex; width:fit-content; align-items:center; gap:6px; margin-bottom:8px; font-size:var(--text-sm); }
@@ -250,8 +250,8 @@
 .agent-card.new .agent-card-name { font-weight:700; }
 .agent-card-desc { font-size:var(--text-xs); line-height:1.35; color:var(--ink-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .agent-live { position:absolute; right:-3px; bottom:-3px; width:12px; height:12px; border-radius:50%; background:var(--green); border:2px solid var(--white); }
-.agent-card-wrap > .more-btn { position:absolute; top:6px; right:6px; width:26px; height:26px; display:none; }
-.agent-card-wrap:hover > .more-btn, .agent-card-wrap > .more-btn:focus-visible, .agent-card-wrap > .more-btn[aria-expanded="true"] { display:grid; }
+.agent-card-wrap > .more-btn { position:absolute; top:6px; right:6px; width:26px; height:26px; }
+.agent-card-wrap:hover > .more-btn, .agent-card-wrap > .more-btn:focus-visible, .agent-card-wrap > .more-btn[aria-expanded="true"] { visibility:visible; opacity:1; }
 
 .pack-list { border:1px solid var(--line); border-radius:var(--r-md); }
 .pack-list li { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; padding:8px 10px; font-size:var(--text-ui); }

@@ -6,6 +6,9 @@ import { useStore } from '../store.ts';
 import { formatWhen } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import { motion } from 'motion/react';
+import { fade, listItem, variants } from '../motion.ts';
+import { Skeleton, SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 
 /** The main pane when no conversation is open. Someone new gets a short intro and the Getting started checklist; once
  *  every step is done (or they dismiss it) it is a short home: the Assistant and the recent conversations. */
@@ -16,9 +19,35 @@ export default function Welcome() {
   return (
     <main className="welcome-page min-w-0 min-h-0 overflow-y-auto">
       <div className="welcome-inner">
-        {!state ? null : onboardingOver(state) ? <Home /> : <GettingStarted />}
+        {!state ? <WelcomeSkeleton /> : (
+          <motion.div key={onboardingOver(state) ? 'home' : 'start'} {...variants(fade)}>
+            {onboardingOver(state) ? <Home /> : <GettingStarted />}
+          </motion.div>
+        )}
       </div>
     </main>
+  );
+}
+
+/** Before we know which page it is: a title, a card of rows and the Assistant card's outline. */
+function WelcomeSkeleton() {
+  return (
+    <SkelBox label="Loading…">
+      <Skeleton h={28} w={260} />
+      <Skeleton h={14} w={420} className="mt-3" />
+      <div className="welcome-grid" aria-hidden>
+        <section className="card lg welcome-card"><Skeleton h={18} w={180} className="mb-4" /><RecentSkeleton /></section>
+        <section className="card lg welcome-card"><Skeleton w={44} h={44} shape="md" /><Skeleton h={12} w="90%" className="mt-3" /><Skeleton h={12} w="70%" className="mt-2" /><Skeleton h={32} w={140} shape="md" className="mt-4" /></section>
+      </div>
+    </SkelBox>
+  );
+}
+
+function RecentSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col gap-4 py-1">
+      {[0, 1, 2, 3].map((i) => <SkelAvatarRow key={i} size={28} seed={i} />)}
+    </div>
   );
 }
 
@@ -97,9 +126,10 @@ function Home() {
         <section className="card lg welcome-card" aria-labelledby="recent">
           <h2 id="recent" className="font-black text-lead mb-2">Recent conversations</h2>
           {recent && !rows.length && <p className="text-ui text-ink-muted">Nothing yet. Open a channel or an agent on the left.</p>}
+          {!recent && <RecentSkeleton />}
           <ul className="-mx-2">
-            {rows.map(({ m, conv }) => (
-              <li key={conv!.id}>
+            {rows.map(({ m, conv }, i) => (
+              <motion.li key={conv!.id} variants={listItem} custom={i} initial="initial" animate="animate">
                 <button className="welcome-recent" onClick={() => void openConversation(conv!.id)}>
                   {conv!.kind === 'direct' ? <AgentAvatar agent={conv!.members[0]} size={28} /> : <span className="welcome-hash" aria-hidden>#</span>}
                   <span className="min-w-0 flex-1">
@@ -110,7 +140,7 @@ function Home() {
                     <span className="block text-xs truncate text-ink-muted">{m.text.split('\n')[0]}</span>
                   </span>
                 </button>
-              </li>
+              </motion.li>
             ))}
           </ul>
           {dismissed && <button className="link-btn text-xs mt-3" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}

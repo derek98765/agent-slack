@@ -29,9 +29,13 @@ export type View = 'chat' | 'task' | 'activity' | 'agents';
 export type DetailsTab = 'about' | 'memory' | 'changes' | 'summary';
 
 interface State {
+  /** False until load() has the conversations: until then the sidebar and chat show skeletons, not empty states. */
+  loaded: boolean;
   conversations: ConversationWithMembers[];
   activeId: string | null;
   messages: Record<string, Message[]>;
+  /** Conversations whose history select() has fetched: until then the chat shows skeleton messages. */
+  loadedMsgs: Record<string, true>;
   liveTurns: Record<string, LiveTurn>; // keyed by turnId; several agents can run in one channel at once
   error: string | null;
   load: () => Promise<void>;
@@ -67,6 +71,8 @@ interface State {
   closeMembers: () => void;
   searchQuery: string;
   searchHits: SearchHit[];
+  /** A search is on its way (the dropdown shows skeleton rows). */
+  searching: boolean;
   setSearchQuery: (q: string) => void;
   jumpTo: (hit: SearchHit) => Promise<void>;
   highlightId: string | null;
@@ -140,9 +146,11 @@ export const serverEventListeners = new Set<(e: ServerEvent) => void>();
 let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useStore = create<State>((set, get) => ({
+  loaded: false,
   conversations: [],
   activeId: null,
   messages: {},
+  loadedMsgs: {},
   liveTurns: {},
   error: null,
 
@@ -150,7 +158,7 @@ export const useStore = create<State>((set, get) => ({
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
     const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
-    set({ conversations, profile, unread });
+    set({ conversations, profile, unread, loaded: true });
     await useOnboarding.getState().load().catch(() => { /* an older server: no checklist */ });
     void get().loadQueues();
     void useActivity.getState().load();
@@ -169,7 +177,7 @@ export const useStore = create<State>((set, get) => ({
   select: async (id) => {
     set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null }));
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
-    set((s) => ({ messages: { ...s.messages, [id]: messages }, approvals: { ...s.approvals, [id]: approvals } }));
+    set((s) => ({ messages: { ...s.messages, [id]: messages }, loadedMsgs: { ...s.loadedMsgs, [id]: true }, approvals: { ...s.approvals, [id]: approvals } }));
     void get().loadTarget(id);
     if (canMarkRead(get()) && get().holdUnread !== id) get().markRead(id);
   },
@@ -391,18 +399,20 @@ export const useStore = create<State>((set, get) => ({
 
   searchQuery: '',
   searchHits: [],
+  searching: false,
   highlightId: null,
 
   // Debounced search; an empty query clears the dropdown immediately.
   setSearchQuery: (searchQuery) => {
     set({ searchQuery });
     clearTimeout(searchTimer);
-    if (!searchQuery.trim()) { set({ searchHits: [] }); return; }
+    if (!searchQuery.trim()) { set({ searchHits: [], searching: false }); return; }
+    set({ searching: true });
     searchTimer = setTimeout(async () => {
       try {
         const searchHits = await api.search(searchQuery);
-        if (get().searchQuery === searchQuery) set({ searchHits });
-      } catch { if (get().searchQuery === searchQuery) set({ searchHits: [] }); }
+        if (get().searchQuery === searchQuery) set({ searchHits, searching: false });
+      } catch { if (get().searchQuery === searchQuery) set({ searchHits: [], searching: false }); }
     }, 200);
   },
 

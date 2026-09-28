@@ -16,6 +16,8 @@ export const inFilter = (item: ActivityItem, filter: ActivityFilter): boolean =>
 
 interface ActivityState {
   items: ActivityItem[]; // newest first
+  /** False until the feed has loaded: the list shows skeletons, not "Nothing needs you yet". */
+  loaded: boolean;
   /** The item open on the right of the Activity page (kept while the user is elsewhere). */
   selectedId: string | null;
   filter: ActivityFilter;
@@ -35,6 +37,7 @@ const newestFirst = (a: ActivityItem, b: ActivityItem) => (a.createdAt < b.creat
 
 export const useActivity = create<ActivityState>((set, get) => ({
   items: [],
+  loaded: false,
   selectedId: null,
   filter: 'all',
   unreadOnly: false,
@@ -42,7 +45,7 @@ export const useActivity = create<ActivityState>((set, get) => ({
   setFilter: (filter) => set({ filter }),
   setUnreadOnly: (unreadOnly) => set({ unreadOnly }),
   load: async () => {
-    try { set({ items: await api.activity() }); } catch { /* the badge keeps what it had */ }
+    try { set({ items: await api.activity(), loaded: true }); } catch { set({ loaded: true }); /* the badge keeps what it had */ }
   },
   markRead: async (ids) => {
     const target = ids ? new Set(ids) : null;

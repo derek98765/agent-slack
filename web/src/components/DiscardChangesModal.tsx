@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useStore } from '../store.ts';
 import Modal, { ModalHead } from './Modal.tsx';
 
@@ -27,10 +28,17 @@ export function useLeaveGuard(isDirty: () => boolean, close: () => void) {
     const go = () => { latest.current.close(); action(); };
     if (latest.current.isDirty()) setPending(() => go); else go();
   }, []);
+  // A page swiping out (App.tsx) is already left: it stops guarding at once, not when the swipe ends.
+  const present = useIsPresent();
   useEffect(() => {
+    if (!present) return;
     useStore.setState({ editorGuard: leave });
     return () => { if (useStore.getState().editorGuard === leave) useStore.setState({ editorGuard: null }); };
-  }, [leave]);
-  const discard = pending && <DiscardChangesModal onCancel={() => setPending(null)} onDiscard={() => { setPending(null); pending(); }} />;
+  }, [leave, present]);
+  const discard = (
+    <AnimatePresence>
+      {pending && <DiscardChangesModal key="discard" onCancel={() => setPending(null)} onDiscard={() => { setPending(null); pending(); }} />}
+    </AnimatePresence>
+  );
   return { leave, discard };
 }

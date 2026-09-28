@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ActivityItem, ConversationWithMembers } from 'shared';
 import { dayLabel, inFilter, placeLine, unreadItems, useActivity, type ActivityFilter } from '../activity.ts';
 import { openActivityItem, showActivityItem } from '../notify.ts';
@@ -8,6 +9,9 @@ import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import MessagePane from './MessagePane.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
+import TabMark from './TabMark.tsx';
+import { Skeleton, SkelBox, SkelLines, SkelMessages } from './Skeleton.tsx';
+import { listItem, spring } from '../motion.ts';
 import { activityMenu } from '../menus.ts';
 
 const TABS: { id: ActivityFilter; label: string }[] = [
@@ -24,6 +28,7 @@ const isTask = (item: ActivityItem) => item.kind === 'task_assigned' || item.kin
  *  conversation on the right. The newest item is selected when nothing else is. */
 export default function ActivityPage() {
   const items = useActivity((s) => s.items);
+  const loaded = useActivity((s) => s.loaded);
   const selectedId = useActivity((s) => s.selectedId);
   const filter = useActivity((s) => s.filter);
   const unreadOnly = useActivity((s) => s.unreadOnly);
@@ -45,7 +50,7 @@ export default function ActivityPage() {
   const tabCount = (id: ActivityFilter) => items.filter((i) => !i.read && inFilter(i, id)).length;
 
   return (
-    <div className="act-page col-[2/-1]">
+    <div className="act-page">
       <section className="act-list-pane" aria-label="Activity">
         <header className="act-list-head">
           <h1 className="font-black text-heading">Activity</h1>
@@ -56,7 +61,7 @@ export default function ActivityPage() {
             const n = tabCount(t.id);
             return (
               <button key={t.id} role="tab" aria-selected={filter === t.id} className={`act-tab ${filter === t.id ? 'active' : ''}`} onClick={() => setFilter(t.id)}>
-                {t.label}{n > 0 && <span className="act-tab-count">{n}</span>}
+                {t.label}{n > 0 && <span className="act-tab-count">{n}</span>}{filter === t.id && <TabMark id="activity" />}
               </button>
             );
           })}
@@ -68,23 +73,44 @@ export default function ActivityPage() {
           <span className="ml-auto text-xs text-ink-muted">{unread ? `${unread} unread` : 'All caught up'}</span>
         </div>
         <div className="act-list" role="list">
-          {items.length === 0 ? <EmptyActivity /> : shown.length === 0 && (
+          {!loaded ? <ActivitySkeleton /> : items.length === 0 ? <EmptyActivity /> : shown.length === 0 && (
             <p className="px-4 py-8 text-sm text-ink-muted">{unreadOnly ? 'No unread items here.' : 'Nothing of this kind yet.'}</p>
           )}
+          <AnimatePresence initial={false}>
           {shown.map((item, idx) => {
             const day = dayLabel(item.createdAt);
             const newDay = idx === 0 || dayLabel(shown[idx - 1].createdAt) !== day;
             return (
-              <div key={item.id}>
+              <motion.div key={item.id} layout="position" transition={{ layout: spring }} variants={listItem} custom={idx} initial="initial" animate="animate" exit="exit">
                 {newDay && <div className="act-day"><span>{day}</span></div>}
                 <ActivityRow item={item} conversations={conversations} selected={item.id === selected?.id} />
-              </div>
+              </motion.div>
             );
           })}
+          </AnimatePresence>
         </div>
       </section>
       <SelectedPane item={selected} />
     </div>
+  );
+}
+
+/** The feed before it loads: a day line and grey cards shaped like activity rows. */
+function ActivitySkeleton() {
+  return (
+    <SkelBox label="Loading activity…">
+      <div className="act-day" aria-hidden><span><Skeleton h={12} w={48} /></span></div>
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="act-card" aria-hidden>
+          <Skeleton w={36} h={36} shape="md" />
+          <span className="flex flex-col gap-2 min-w-0">
+            <span className="flex items-center gap-2"><Skeleton h={13} w={`${35 + ((i * 11) % 20)}%`} /><Skeleton h={10} w={40} className="ml-auto" /></span>
+            <Skeleton h={10} w="45%" />
+            <SkelLines lines={2} seed={i} h={11} />
+          </span>
+        </div>
+      ))}
+    </SkelBox>
   );
 }
 
@@ -140,6 +166,8 @@ function SelectedPane({ item }: { item: ActivityItem | null }) {
   const activeId = useStore((s) => s.activeId);
   const hasConv = useStore((s) => !!item?.conversationId && s.conversations.some((c) => c.id === item.conversationId));
   if (item && hasConv && activeId === item.conversationId) return <MessagePane />;
+  // Its conversation is opening: the same skeleton the chat shows.
+  if (item && hasConv && !isTask(item)) return <main className="flex flex-col min-h-0 justify-end"><SkelMessages /></main>;
   return (
     <main className="grid place-items-center px-6 text-center text-ink-muted">
       {!item ? <p>Pick an item on the left to see it here.</p>
@@ -150,7 +178,7 @@ function SelectedPane({ item }: { item: ActivityItem | null }) {
             <p className="mt-1 mb-4">{placeLine(item, null)}</p>
             <button className="btn primary" onClick={() => void openActivityItem(item)}>Open the task</button>
           </div>
-        ) : hasConv ? <p>Loading…</p> : <p>This conversation is no longer here.</p>}
+        ) : hasConv ? null : <p>This conversation is no longer here.</p>}
     </main>
   );
 }

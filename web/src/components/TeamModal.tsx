@@ -7,6 +7,7 @@ import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import Modal from './Modal.tsx';
 import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
+import { SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
 /** "Use team": who it makes (or reuses, matched by name), and the channel it opens with the PM. */
@@ -62,7 +63,11 @@ export default function TeamModal() {
           <button className="icon-btn shrink-0" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
         </header>
         <div className="modal-body px-6 pb-3 space-y-4">
-          {!data && !error && <div className="text-ui text-ink-muted">Loading…</div>}
+          {!data && !error && (
+            <SkelBox label="Loading…" className="pack-list">
+              {[0, 1, 2, 3].map((i) => <div key={i} className="px-2.5 py-2" aria-hidden><SkelAvatarRow size={26} lines={0} seed={i} /></div>)}
+            </SkelBox>
+          )}
           {data && (
             <ul className="pack-list">
               {pm && (

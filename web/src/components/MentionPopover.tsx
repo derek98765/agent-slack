@@ -5,7 +5,7 @@ import Icon from './Icon.tsx';
 export default function MentionPopover({ candidates, selected, onPick }: { candidates: Agent[]; selected: number; onPick: (a: Agent) => void }) {
   if (!candidates.length) return null;
   return (
-    <div className="absolute left-5 right-5 bottom-full mb-1 bg-surface rounded-md overflow-hidden z-20 border border-line shadow-(--shadow-pop)">
+    <div className="mention-pop absolute left-5 right-5 bottom-full mb-1 bg-surface rounded-md overflow-hidden z-20 border border-line shadow-(--shadow-pop)">
       <div className="px-3 py-1 text-2xs font-black uppercase text-ink-muted border-b border-line">Mention an agent</div>
       {candidates.map((a, i) => (
         <button

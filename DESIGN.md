@@ -11,7 +11,7 @@ any UI. If something you need isn't covered here, add it here in the same change
 - **Looks come from our own CSS classes** in `web/src/theme.css` (app-wide pieces) and `web/src/index.css` (page
   pieces and the `@theme` type scale).
 - **Every colour, radius and shadow is a token** on `:root` in `theme.css`.
-- No shadcn or any other component library.
+- No shadcn or any other component library. The one UI dependency is `motion` (motion/react), for animation only.
 
 ## Rules
 
@@ -193,6 +193,8 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 | Pager | `.pager` (`usePage` in `AgentPage.tsx`) | Under a list longer than 10 rows: "1–10 of 42" (13px, muted) on the left; on the right ‹ and › `.icon-btn`s around the page numbers (`.pager-num`, 32px, 14px bold; the current one `--accent-soft` with `--accent-ink`). Over 7 pages it shows the first, the last and the ones next to the current page, with … between. A 1px `--line-soft` line above it |
 | Discard changes modal | `DiscardChangesModal.tsx` | A `top` `<Modal>`, 520px, roomy (28px padding, 32px above the buttons): the `text-title` question "Discard your unsaved changes?", a muted line saying the edits will be lost, then Continue Editing (`.btn`, focused) and Discard Changes (`.btn.danger`). Esc, × and the backdrop mean Continue Editing |
 | Members modal | `MembersModal.tsx` (`.add-member-row`, `.member-item`) | The only place to add or remove a channel's agents, opened from the header's member count or Details' top-row "Members (N)". The "Add agents" row at the top is `--accent` text with an `--accent-soft` + icon; a click turns it into a `.search-field`. Typing swaps the member list for every matching agent (name or description, never the Assistant): not added yet first, with `+ Add` (`.btn.small`); already in dimmed (`.member-item.added`) with a disabled `✓ Added`. Esc or × closes the search. Each member's always-visible `⋯` has View details and a red Remove from channel. Removing the orchestrator asks who takes over, inside the modal. The orchestrator tag is `.pill.orchestrator`: white on `--grad-accent` |
+| Skeleton | `Skeleton.tsx` (`.skel`, `.skel.on-dark`) | `<Skeleton w h shape>` is one shimmer block (`shape` round / md / lg; `dark` for the purple frame). `SkelLines`, `SkelAvatarRow`, `SkelMessage(s)`, `SkelCard` build common shapes. Wrap them in one `SkelBox` (`role="status"`, says "Loading…" once); the blocks themselves are `aria-hidden`. Reuse the real layout classes (`.task-card`, `.act-card`, `.msg-row`, `.card`) so the skeleton is the exact size of what replaces it |
+| Tab mark | `TabMark.tsx` (`.tab-mark.line`, `.tab-mark.pill`) | The picked tab's underline or pill slides to the new tab (a shared `layoutId`). Render it inside the picked tab only. Used by `.tab`, `.act-tab`, `.task-tab`, `.new-agent-tab` and the rail |
 | Icons | `Icon.tsx` | `<Icon name size filled stroke />`. `chats` and `task-list` are drawn by their own files but still come through `Icon` |
 
 (`.hint` is the small grey text under a form field; the message box is `.hint-box`.)
@@ -209,8 +211,28 @@ override a property the class sets (`.pill` + `text-danger` stays grey). Add a v
 | Focus | 2px `--accent` outline, 1px offset (inputs: `--accent` border + `--focus-glow`) |
 | Picked | `--accent` border + `--ring` + `--grad-picked` background |
 | Disabled | 50% opacity, default cursor; no hover change |
-| Loading | A grey shimmer block the size of the value, or "…"; never a layout jump when it loads |
+| Loading | A skeleton (`Skeleton.tsx`): grey shimmer blocks shaped like what will load, or "…" for a single figure; never a layout jump when it loads. Never an empty state ("No tasks", "This is the very beginning…") before the data is in: the stores say when it is (`useStore` `loaded` and `loadedMsgs`, `useTasks` `loaded`, `useActivity` `loaded`) |
 | Done | Green (`--success`) mark or pill; done text goes `--ink-muted` |
+
+## Motion
+
+Subtle and quick, like Linear or Slack: motion confirms what happened or shows where something went, and never makes
+you wait. Tokens are on `:root` (`--dur-fast` 120ms, `--dur-base` 180ms, `--dur-slow` 240ms, `--ease-out`, `--ease-in`)
+and mirrored in `web/src/motion.ts` for the motion library.
+
+| What | How |
+| --- | --- |
+| Hover, press | Colours, borders and shadows ease over `--dur-fast` (the shared `transition` list at the top of `theme.css`). Buttons press to `scale(.96)`, cards to `.985`; a pickable card lifts 1px on hover. The rail icon grows a little on hover |
+| Menus, popovers | Open with a small grow from their anchor side (`pop-in`, `pop-in-up`, `pop-in-down`, `--dur-base`); close at once. They use the `scale` / `translate` properties so their own `transform` stays |
+| Modals | `<Modal>` fades its backdrop and scales the box in (`modal`, `--dur-slow`) and out. Render it inside `<AnimatePresence>` with a `key` so it can animate out |
+| Side panels | The file viewer slides in from the right (`slideRight`); the task detail panel grows from the right edge so the board makes room smoothly |
+| Pages | Side-by-side views (Chat, Tasks, Activity, Agents) fade and lift 6px. A full page (Create agent, Edit agent) slides in from the right while fading in, over the view, which stays put and fades out; going back it slides out to the right and fades (`stage` in `motion.ts`, 300ms). Use this for any new full page |
+| Lists | Rows that arrive while you watch (a new message, an activity item, a task) slide up 4–6px and fade in; the history already there when a page opens doesn't. Rows that move (a task dropped in another column, a filter) glide to their place (`layout`, `spring`). A list's first load staggers 30ms per row, for the first 8 only |
+| Small things | Unread badges pop when their count changes. Tab marks slide. Sidebar sections fold open and shut; their chevron turns. The `⋯` on a row fades in on hover |
+| Loops | Only the ones that show work in progress: the skeleton shimmer, typing dots, "thinking…", the spinner, the portrait generating |
+
+Nothing takes longer than 300ms except those loops. Under `prefers-reduced-motion` movement stops: `MotionConfig
+reducedMotion="user"` keeps only fades, and the CSS turns off shimmers, presses and slides.
 
 ## Layout
 

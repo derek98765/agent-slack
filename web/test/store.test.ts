@@ -227,3 +227,14 @@ describe('unread', () => {
     expect(badgeFor({ id: 'g', kind: 'group' }, { g: 3 }, {})).toBe(0);
   });
 });
+
+describe('loading flags', () => {
+  it('start false, so pages show skeletons instead of empty states until data arrives', async () => {
+    const { useTasks } = await import('../src/tasks.ts');
+    const { useActivity } = await import('../src/activity.ts');
+    expect(useStore.getInitialState().loaded).toBe(false);
+    expect(useStore.getInitialState().loadedMsgs).toEqual({});
+    expect(useTasks.getInitialState().loaded).toBe(false);
+    expect(useActivity.getInitialState().loaded).toBe(false);
+  });
+});

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
@@ -10,6 +11,8 @@ import { openMenuAt } from '../menu.tsx';
 import { fileMenu, imageMenu } from '../menus.ts';
 import Icon from './Icon.tsx';
 import { KIND_ICON } from './FileCards.tsx';
+import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
+import { fade, pop, slideRight, variants } from '../motion.ts';
 
 /** Text files bigger than this are not previewed (Download still works). */
 const PREVIEW_MAX = 2 * 1024 * 1024;
@@ -25,8 +28,13 @@ export default function Viewer() {
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [viewer, close]);
-  if (!viewer) return null;
-  return viewer.kind === 'images' ? <Lightbox images={viewer.images} start={viewer.index} /> : <FilePanel conversationId={viewer.conversationId} path={viewer.path} />;
+  return (
+    <AnimatePresence>
+      {viewer && (viewer.kind === 'images'
+        ? <Lightbox key="lightbox" images={viewer.images} start={viewer.index} />
+        : <FilePanel key="file" conversationId={viewer.conversationId} path={viewer.path} />)}
+    </AnimatePresence>
+  );
 }
 
 function Lightbox({ images, start }: { images: { src: string; name: string }[]; start: number }) {
@@ -41,7 +49,7 @@ function Lightbox({ images, start }: { images: { src: string; name: string }[]; 
   });
   const img = images[i];
   return (
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label="Image" onClick={close}>
+    <motion.div className="lightbox" role="dialog" aria-modal="true" aria-label="Image" onClick={close} {...variants(fade)}>
       <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
         <span className="truncate min-w-0">{img.name}</span>
         {n > 1 && <span className="shrink-0 opacity-70">{i + 1} / {n}</span>}
@@ -50,9 +58,11 @@ function Lightbox({ images, start }: { images: { src: string; name: string }[]; 
         <button className="lightbox-btn" onClick={close} title="Close" aria-label="Close" autoFocus><Icon name="x" size={20} /></button>
       </div>
       {n > 1 && <button className="lightbox-nav left" onClick={(e) => { e.stopPropagation(); go(-1); }} aria-label="Previous image"><Icon name="chevron-left" size={28} /></button>}
-      <img src={img.src} alt={img.name} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => { e.stopPropagation(); openMenuAt(e, imageMenu(img.src, img.name)); }} />
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.img key={img.src} src={img.src} alt={img.name} {...variants(pop)} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => { e.stopPropagation(); openMenuAt(e, imageMenu(img.src, img.name)); }} />
+      </AnimatePresence>
       {n > 1 && <button className="lightbox-nav right" onClick={(e) => { e.stopPropagation(); go(1); }} aria-label="Next image"><Icon name="chevron-right" size={28} /></button>}
-    </div>
+    </motion.div>
   );
 }
 
@@ -84,8 +94,8 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
   }, [conversationId, path, url, textual]);
 
   return (
-    <div className="file-panel-wrap" onClick={close}>
-      <aside className="file-panel" role="dialog" aria-modal="true" aria-label={baseName(path)} onClick={(e) => e.stopPropagation()}>
+    <motion.div className="file-panel-wrap" onClick={close} {...variants(fade)}>
+      <motion.aside variants={slideRight} className="file-panel" role="dialog" aria-modal="true" aria-label={baseName(path)} onClick={(e) => e.stopPropagation()}>
         <div className="file-panel-head">
           <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
           <div className="min-w-0 flex-1">
@@ -105,16 +115,16 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
         </div>
         <div className="file-panel-body">
           {error ? <p className="file-panel-note">{error}</p>
-            : !info ? <p className="file-panel-note">Loading…</p>
+            : !info ? <FileSkeleton />
               : kind === 'html' ? <iframe className="file-frame" title={baseName(path)} src={url} sandbox="allow-scripts allow-forms allow-popups allow-modals" />
                 : kind === 'pdf' ? <iframe className="file-frame" title={baseName(path)} src={url} />
                   : kind === 'image' ? <div className="p-4"><img src={url} alt={baseName(path)} className="max-w-full" /></div>
                     : !textual ? <p className="file-panel-note">No preview for this kind of file. <a className="underline" href={localFileUrl(conversationId, path, true)} download>Download it</a>.</p>
-                      : text == null ? <p className="file-panel-note">Loading…</p>
-                        : <TextView kind={kind} path={path} text={text} source={source} />}
+                      : text == null ? <FileSkeleton />
+                        : <motion.div className="flex-1 flex flex-col min-h-0" {...variants(fade)}><TextView kind={kind} path={path} text={text} source={source} /></motion.div>}
         </div>
-      </aside>
-    </div>
+      </motion.aside>
+    </motion.div>
   );
 }
 
@@ -148,5 +158,17 @@ function CsvTable({ text, tsv }: { text: string; tsv: boolean }) {
       </table>
       {body.length > CSV_ROWS && <p className="file-panel-note">Showing the first {CSV_ROWS} of {body.length} rows.</p>}
     </div>
+  );
+}
+
+/** A file on its way: a heading and a few paragraphs of grey lines. */
+function FileSkeleton() {
+  return (
+    <SkelBox label="Loading file…" className="file-md flex flex-col gap-5">
+      <Skeleton h={22} w="45%" />
+      <SkelLines lines={4} seed={1} />
+      <SkelLines lines={3} seed={4} />
+      <SkelLines lines={5} seed={2} />
+    </SkelBox>
   );
 }

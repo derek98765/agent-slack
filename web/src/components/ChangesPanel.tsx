@@ -1,9 +1,11 @@
+import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BranchChanges, ConversationWithMembers } from 'shared';
 import { api } from '../api.ts';
 import { liveTurnsFor, useStore } from '../store.ts';
 import { formatWhen } from '../tasks.ts';
 import Icon from './Icon.tsx';
+import { Skeleton, SkelBox } from './Skeleton.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -110,7 +112,19 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
       </div>
     );
   }
-  if (!data) return <div className="details-stack text-ui text-ink-muted">Loading changes…</div>;
+  if (!data) {
+    return (
+      <SkelBox label="Loading changes…" className="details-stack">
+        <div className="details-card" aria-hidden>
+          <Skeleton h={15} w={200} /><Skeleton h={11} w="60%" className="mt-3" />
+          <span className="flex gap-2 mt-4"><Skeleton h={32} w={96} shape="md" /><Skeleton h={32} w={140} shape="md" /></span>
+        </div>
+        <div className="flex flex-col gap-2" aria-hidden>
+          {[0, 1, 2, 3].map((i) => <div key={i} className="chg-file"><span className="flex items-center gap-3 px-3 py-2"><Skeleton h={11} w={`${35 + ((i * 19) % 40)}%`} /><Skeleton h={11} w={48} className="ml-auto" /></span></div>)}
+        </div>
+      </SkelBox>
+    );
+  }
   const nothing = data.commits.length === 0 && data.files.length === 0 && data.uncommitted.length === 0;
   if (nothing && !notice) {
     return (
@@ -203,8 +217,9 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
         <p className="text-ui text-ink-muted">{data.merged && data.behind > 0 ? `Everything on ${data.branch} is already in ${data.base}.` : `No committed changes on ${data.branch} yet.`}</p>
       )}
 
+      <AnimatePresence>
       {dialog === 'merge' && (
-        <Confirm title={`Merge into ${data.base}`} confirmLabel="Merge" busy={busy} error={dialogError} onConfirm={() => void merge()} onClose={closeDialog}>
+        <Confirm key="merge" title={`Merge into ${data.base}`} confirmLabel="Merge" busy={busy} error={dialogError} onConfirm={() => void merge()} onClose={closeDialog}>
           <p>Merges <b>{data.branch}</b> into <b>{data.base}</b> in <span className="font-mono text-xs">{data.repoPath}</span>, with a merge commit.</p>
           <p className="text-ui text-ink-muted">Your checkout must be on {data.base} with no uncommitted changes. On a conflict nothing is changed.</p>
           {conv.taskId && <label className="flex items-center gap-2"><input type="checkbox" checked={moveToDone} onChange={(e) => setMoveToDone(e.target.checked)} />Move the task to Done</label>}
@@ -212,10 +227,11 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
         </Confirm>
       )}
       {dialog === 'pr' && (
-        <Confirm title="Open a pull request" confirmLabel="Push and open PR" busy={busy} error={dialogError} onConfirm={() => void openPr()} onClose={closeDialog}>
+        <Confirm key="pr" title="Open a pull request" confirmLabel="Push and open PR" busy={busy} error={dialogError} onConfirm={() => void openPr()} onClose={closeDialog}>
           <p>Pushes <b>{data.branch}</b> to origin and opens a pull request into <b>{data.base}</b> with the gh CLI.</p>
         </Confirm>
       )}
+      </AnimatePresence>
     </div>
   );
 }

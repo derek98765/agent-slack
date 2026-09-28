@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -295,8 +296,8 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
           </div>
           <textarea id={`${uid}-instructions`} className="field mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} />
           <span className="hint">Its main prompt: what it does, how it works, what to avoid. Style below sets how it talks.</span>
-          {expanded && <ExpandedText title="Instructions" value={f.persona} placeholder={INSTRUCTIONS_HINT}
-            onChange={(v) => setF((cur) => ({ ...cur, persona: v }))} onClose={() => setExpanded(false)} />}
+          <AnimatePresence>{expanded && <ExpandedText key="expand" title="Instructions" value={f.persona} placeholder={INSTRUCTIONS_HINT}
+            onChange={(v) => setF((cur) => ({ ...cur, persona: v }))} onClose={() => setExpanded(false)} />}</AnimatePresence>
         </div>
         )}
       </Section>

@@ -37,6 +37,8 @@ interface TaskState {
   workspaceId: string | null;
   tasks: Task[];
   agents: Agent[];
+  /** False until this workspace's tasks have loaded: the board shows skeletons, not "No tasks". */
+  loaded: boolean;
   error: string | null;
   view: TaskView;
   setView: (v: TaskView) => void;
@@ -55,6 +57,7 @@ export const useTasks = create<TaskState>((set, get) => ({
   workspaceId: null,
   tasks: [],
   agents: [],
+  loaded: false,
   error: null,
   view: savedView(),
   setView: (view) => {
@@ -65,13 +68,13 @@ export const useTasks = create<TaskState>((set, get) => ({
   setOpen: (open) => set({ open }),
 
   load: async (workspaceId) => {
-    if (workspaceId !== get().workspaceId) set({ workspaceId, tasks: [], open: null });
-    if (!workspaceId) return;
+    if (workspaceId !== get().workspaceId) set({ workspaceId, tasks: [], open: null, loaded: false });
+    if (!workspaceId) { set({ loaded: true }); return; }
     try {
       const [tasks, agents] = await Promise.all([api.tasks(workspaceId), api.agents()]);
-      if (get().workspaceId === workspaceId) set({ tasks, agents, error: null });
+      if (get().workspaceId === workspaceId) set({ tasks, agents, error: null, loaded: true });
     } catch (e) {
-      set({ error: e instanceof Error ? e.message : String(e) });
+      set({ error: e instanceof Error ? e.message : String(e), loaded: true });
     }
   },
 

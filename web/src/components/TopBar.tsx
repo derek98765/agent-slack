@@ -3,6 +3,7 @@ import { useStore } from '../store.ts';
 import { formatTime } from '../format.ts';
 import { useNav } from '../nav.ts';
 import Icon from './Icon.tsx';
+import { Skeleton, SkelBox } from './Skeleton.tsx';
 import snackLogo from '../images/logo/snack-logo.svg';
 
 /** Bold the query (or, for several words, the first one found) inside a short snippet around it. */
@@ -20,7 +21,7 @@ function Snippet({ text, q: query }: { text: string; q: string }) {
 }
 
 export default function TopBar() {
-  const { searchQuery, setSearchQuery, searchHits, jumpTo, profile, conversations } = useStore();
+  const { searchQuery, setSearchQuery, searchHits, searching, jumpTo, profile, conversations } = useStore();
   const root = useRef<HTMLElement>(null);
   // The highlighted hit for arrow keys; -1 = none. New results start from the top again.
   const [active, setActive] = useState(-1);
@@ -66,7 +67,17 @@ export default function TopBar() {
       </div>
       {searchQuery.trim() && (
         <div className="search-pop" id="search-results" role="listbox" aria-label="Search results">
-          {searchHits.length === 0 && <div className="px-4 py-3 text-ui text-ink-muted">No messages match “{searchQuery}”</div>}
+          {searching && searchHits.length === 0 && (
+            <SkelBox label="Searching…">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="search-hit" aria-hidden>
+                  <span className="flex items-center gap-2"><Skeleton h={12} w={90 + i * 14} /><Skeleton h={11} w={60} /><Skeleton h={10} w={48} className="ml-auto" /></span>
+                  <Skeleton h={12} w={`${60 + i * 12}%`} className="mt-2" />
+                </div>
+              ))}
+            </SkelBox>
+          )}
+          {!searching && searchHits.length === 0 && <div className="px-4 py-3 text-ui text-ink-muted">No messages match “{searchQuery}”</div>}
           {searchHits.map((h, i) => (
             <button key={h.message.id} id={`hit-${h.message.id}`} role="option" aria-selected={i === active}
               className={`search-hit ${i === active ? 'active' : ''}`} onClick={() => leaveEditor(() => void jumpTo(h))} onMouseEnter={() => setActive(i)}
