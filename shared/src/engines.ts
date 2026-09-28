@@ -21,6 +21,8 @@ export interface EngineFacts {
   approvals: boolean;
   /** Asks the user with a tool and waits in the same turn. The others end the reply with QUESTION blocks. */
   askTool: boolean;
+  /** Posts progress updates with the post_update tool (stage 38). The others only get the prompt rule. */
+  updateTool: boolean;
   /** Can be a channel's orchestrator (the PM). */
   orchestrate: boolean;
   /** Can be the Assistant. */
@@ -46,30 +48,38 @@ export interface EngineFacts {
 export const ENGINES: Record<AgentEngine, EngineFacts> = {
   claude: {
     id: 'claude', label: 'Claude Code', short: 'Claude', provider: 'Anthropic', sessionPrefix: '', pickable: true,
-    approvals: true, askTool: true, orchestrate: true, assistant: true, browserTools: true, costUsd: true, sandbox: false,
+    approvals: true, askTool: true, updateTool: true, orchestrate: true, assistant: true, browserTools: true, costUsd: true, sandbox: false,
     networkToggle: false, billing: null, localFiles: true, install: null, defaultModel: 'Default (Claude Code\'s model)',
   },
   codex: {
     id: 'codex', label: 'OpenAI Codex', short: 'Codex', provider: 'OpenAI', sessionPrefix: 'codex:', pickable: true,
-    approvals: false, askTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
     networkToggle: true, billing: 'your ChatGPT plan', localFiles: true, install: 'brew install codex', defaultModel: 'Default (from ~/.codex/config.toml)',
   },
   gemini: {
     id: 'gemini', label: 'Gemini', short: 'Gemini', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
-    approvals: false, askTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your Google plan or API key', localFiles: true, install: 'npm install -g @google/gemini-cli', defaultModel: 'Default (auto)',
   },
   grok: {
     id: 'grok', label: 'Grok', short: 'Grok', provider: 'xAI', sessionPrefix: 'grok:', pickable: true,
-    approvals: false, askTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your xAI plan or API key', localFiles: true, install: 'npm install -g @xai-official/grok', defaultModel: 'Default (from ~/.grok/config.toml)',
   },
   minds: {
     id: 'minds', label: 'Minds', short: 'Minds', provider: 'HelloMinds', sessionPrefix: 'minds:', pickable: false,
-    approvals: false, askTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: false,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: false,
     networkToggle: false, billing: null, localFiles: false, install: null, defaultModel: 'The Mind\'s own model',
   },
 };
+
+/** The Claude models the agent form offers, by alias (the SDK resolves each to the newest of its family). '' = Auto. */
+export const CLAUDE_MODELS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'fable', label: 'Fable' },
+  { id: 'opus', label: 'Opus' },
+  { id: 'sonnet', label: 'Sonnet' },
+  { id: 'haiku', label: 'Haiku' },
+];
 
 export const AGENT_ENGINES: readonly AgentEngine[] = Object.keys(ENGINES) as AgentEngine[];
 

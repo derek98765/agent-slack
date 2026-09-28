@@ -50,7 +50,7 @@ export function avatarText(agent: Pick<Agent, 'avatar'>): string {
 
 /** The model provider's mark, as a small badge on the avatar's bottom right (like Slack's external-organization badge). */
 function ProviderBadge({ engine, size }: { engine: string; size: number }) {
-  const box = Math.max(12, Math.round(size * 0.4));
+  const box = Math.max(9, Math.round(size * 0.3));
   const f = engineFacts(engine);
   const title = f.id === 'minds' ? 'HelloMinds Mind' : `${f.label} (${f.provider})`;
   return (
@@ -61,12 +61,13 @@ function ProviderBadge({ engine, size }: { engine: string; size: number }) {
 }
 
 /** Every agent avatar: the uploaded image, the emoji, or the initial on the agent's color, with its provider's badge.
- *  Missing agent = a bot icon. */
-export function AgentAvatar({ agent, size = 44, className = 'msg-avatar', preview }: {
-  agent: AgentFace | undefined; size?: number; className?: string; preview?: string | null;
+ *  Missing agent = a bot icon. `badge: false` drops the provider mark, for rows too small or too dense for it (the
+ *  sidebar's agent list). */
+export function AgentAvatar({ agent, size = 44, className = 'msg-avatar', preview, badge = true }: {
+  agent: AgentFace | undefined; size?: number; className?: string; preview?: string | null; badge?: boolean;
 }) {
   const face = <AgentFaceOnly agent={agent} size={size} className={className} preview={preview} />;
-  if (!agent?.engine || size < 20) return face;
+  if (!badge || !agent?.engine || size < 20) return face;
   return <span className="avatar-wrap" style={{ width: size, height: size }}>{face}<ProviderBadge engine={agent.engine} size={size} /></span>;
 }
 

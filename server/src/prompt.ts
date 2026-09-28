@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { ASSISTANT_ID, ENGINES, TONE_PRESETS, runsReadOnly, type Agent, type ReplyLength } from 'shared';
 import type { MemoryStatus } from 'shared';
 import { INDEX_MAX_CHARS, INDEX_MAX_LINES } from './memoryIndex.ts';
+import { agentSkills, skillsSection } from './skills.ts';
 
 const LENGTH: Record<ReplyLength, string> = {
   concise: 'Keep replies short: a few sentences or a short list, only what the user needs. Skip preambles and recaps.',
@@ -89,6 +90,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ``,
     buildStyleSection(agent),
     ``,
+    ...(facts.localFiles ? skillsSection(agentSkills(agent.skills)) : []),
     `# Memory`,
     ...memoryLines,
     ``,
@@ -96,6 +98,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ...(agent.id === ASSISTANT_ID ? ASSISTANT_GUIDE : []),
     ...(facts.browserTools ? SHOW_YOUR_WORK : []),
     ...askingLines(facts.askTool ? 'tool' : 'block'),
+    ...progressLines(facts.updateTool ? 'tool' : 'text', userName),
     `# Your definition`,
     ...definitionLines,
     ``,
@@ -142,6 +145,31 @@ export function askingLines(how: 'tool' | 'block'): string[] {
       `shows them as a card with an "Other" box, and the answer comes back as the user's next message. Keep the words`,
       `QUESTION, HEADER and MULTI in English.`,
     ]),
+    ``,
+  ];
+}
+
+/** How to report on work (stage 38): a confirmation and plan, one line per step done, a summary. Claude agents post the
+ *  first two with post_update; the others write them as the first and last text of the reply. The app folds any other
+ *  text written between tool calls behind "Show details", so thinking aloud there is wasted. */
+export function progressLines(how: 'tool' | 'text', userName: string): string[] {
+  return [
+    `# Progress updates`,
+    `When a request is work you do with tools (reading, editing, running things), report on it like this:`,
+    `1. Start with one line confirming what you'll do, in your own words: natural, fitting the request and your persona,`,
+    `   and worded differently each time (never a stock opener like "Got it"). For a bigger job, follow it with the plan`,
+    `   as a short numbered list of steps.`,
+    `2. After each step, one line saying what was done.`,
+    `3. End with a short summary: what changed, and anything @${userName} should check.`,
+    ...(how === 'tool' ? [
+      `Post 1 with the mcp__updates__post_update tool (kind "plan") and each line of 2 with it too (kind "done"). Write 3`,
+      `as your normal reply text at the end.`,
+    ] : [
+      `Write 1 as the first text of your reply, before any tool call, and 3 as the last text, after your last tool call.`,
+      `Make 2 one short line each.`,
+    ]),
+    `Don't narrate between tool calls ("Now let me look at…", "That file is…"): the chat hides that text, so it only`,
+    `costs time. A plain question, a discussion or advice with no tool work gets a normal answer, with no plan or updates.`,
     ``,
   ];
 }

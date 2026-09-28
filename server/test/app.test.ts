@@ -105,21 +105,42 @@ describe('REST', () => {
     expect((await db.listMessages(conv.id))).toEqual([]);
   });
 
-  it('rejects a second message while a turn is running with 409', async () => {
+  it('stamps each block with when it arrived, in the live event and the saved reply', async () => {
+    const { app, conv, db, events } = (await setup(async (i) => {
+      const block = { type: 'text' as const, text: 'hi' };
+      i.onEvent({ type: 'block', block }); // runners store the same object they send
+      return { text: 'hi', blocks: [block], sessionId: 's', costUsd: 0, error: null };
+    }));
+    await app.request(`/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }) });
+    for (let k = 0; k < 3; k++) await flush();
+    const sent = events.find((e) => e.type === 'turn.block') as { block: { at?: string } };
+    expect(sent.block.at).toMatch(/^\d{4}-/);
+    expect((await db.listMessages(conv.id)).find((m) => m.sender === 'agent')?.blocks[0].at).toBe(sent.block.at);
+  });
+
+  it('queues a second DM message while a turn is running, and dates each reply by when its turn started', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const { app, conv } = (await setup(async () => {
-      await gate;
-      return { text: 'late', blocks: [], sessionId: 's', costUsd: 0, error: null };
+    const prompts: string[] = [];
+    const { app, conv, db, events } = (await setup(async (i) => {
+      prompts.push(i.prompt);
+      if (prompts.length === 1) await gate;
+      return { text: `re ${i.prompt}`, blocks: [{ type: 'text', text: `re ${i.prompt}` }], sessionId: 's', costUsd: 0, error: null };
     }));
-    const post = () => app.request(`/api/conversations/${conv.id}/messages`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'x' }),
+    const post = (text: string) => app.request(`/api/conversations/${conv.id}/messages`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
     });
-    expect((await post()).status).toBe(201);
-    expect((await post()).status).toBe(409);
-    release();
+    expect((await post('one')).status).toBe(201);
     await flush();
-    expect((await post()).status).toBe(201);
+    expect((await post('two')).status).toBe(201); // sent while "one" is still being answered
+    release();
+    for (let k = 0; k < 5; k++) await flush();
+    expect(prompts).toEqual(['one', 'two']);
+    const started = events.filter((e) => e.type === 'turn.started').map((e) => (e as { startedAt?: string }).startedAt);
+    const replies = (await db.listMessages(conv.id)).filter((m) => m.sender === 'agent');
+    expect(replies.map((m) => m.createdAt)).toEqual(started);
+    const two = (await db.listMessages(conv.id)).find((m) => m.text === 'two')!;
+    expect(Date.parse(replies[0].createdAt)).toBeLessThanOrEqual(Date.parse(two.createdAt)); // shows above "two"
   });
 
   it('persists an error turn as a system message and emits turn.error', async () => {
@@ -236,6 +257,9 @@ describe('REST', () => {
     expect((await call('POST', '/api/agents', { name: 'P', portrait: '../secret.png' })).status).toBe(400);
     const styled = await (await call('POST', '/api/agents', { name: 'Styled', avatar: 'portrait', portrait: 'hero.webp' })).json();
     expect(styled.agent).toMatchObject({ avatar: 'portrait', portrait: 'hero.webp' });
+    // A dropped-in portrait file's name can have spaces (e.g. a screenshot's default name); that must still work.
+    const spaced = await (await call('POST', '/api/agents', { name: 'Spaced', avatar: 'portrait', portrait: 'image 160.png' })).json();
+    expect(spaced.agent).toMatchObject({ avatar: 'portrait', portrait: 'image 160.png' });
     expect((await call('POST', '/api/agents', { name: '   ' })).status).toBe(400);
   });
 

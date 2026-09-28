@@ -12,9 +12,9 @@ export interface ComposerKeys { submit: () => void; menuOpen: () => boolean }
 const inCode = (e: Editor) => e.isActive('codeBlock');
 const inList = (e: Editor) => e.isActive('listItem');
 
-/** Enter sends, like Slack. Inside a code block it adds a line and inside a list it adds an item (the defaults), and
- *  Cmd+Enter sends from anywhere. Shift+Enter starts a new line; it is a new paragraph outside lists, so typing
- *  `- ` or `> ` at the start of it still turns into a list or a quote. */
+/** Enter sends, like Slack, from a list too. Inside a code block it adds a line (the default), and Cmd+Enter sends
+ *  from anywhere. Shift+Enter starts a new line: a new item in a list (on an empty item it leaves the list), otherwise
+ *  a new paragraph, so typing `- ` or `> ` at the start of it still turns into a list or a quote. */
 function composerKeys(keys: ComposerKeys) {
   return Extension.create({
     name: 'composerKeys',
@@ -22,7 +22,7 @@ function composerKeys(keys: ComposerKeys) {
     addKeyboardShortcuts() {
       return {
         Enter: ({ editor }) => {
-          if (keys.menuOpen() || inCode(editor) || inList(editor)) return false;
+          if (keys.menuOpen() || inCode(editor)) return false;
           // ``` then Enter opens a code block (Tiptap's own rule only fires on ``` then a space).
           const { $from, empty } = editor.state.selection;
           const fence = empty && $from.parent.type.name === 'paragraph' && /^```([\w-]*)$/.exec($from.parent.textContent);
@@ -35,7 +35,7 @@ function composerKeys(keys: ComposerKeys) {
         'Mod-Enter': () => { keys.submit(); return true; },
         'Shift-Enter': ({ editor }) => {
           if (inCode(editor)) return editor.commands.newlineInCode();
-          if (inList(editor)) return editor.commands.setHardBreak();
+          if (inList(editor)) return editor.commands.splitListItem('listItem') || editor.commands.liftListItem('listItem');
           // On an empty line in a quote, step out of the quote (like Enter on an empty list item).
           const { $from } = editor.state.selection;
           if (editor.isActive('blockquote') && !$from.parent.content.size) return editor.commands.lift('blockquote');

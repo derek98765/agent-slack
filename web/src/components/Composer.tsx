@@ -3,7 +3,7 @@ import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/r
 import type { JSONContent } from '@tiptap/core';
 import type { SuggestionProps } from '@tiptap/suggestion';
 import type { Agent, ConversationMode } from 'shared';
-import { liveTurnsFor, useStore } from '../store.ts';
+import { useStore } from '../store.ts';
 import MentionPopover from './MentionPopover.tsx';
 import Icon from './Icon.tsx';
 import EmojiPicker from './EmojiPicker.tsx';
@@ -55,10 +55,9 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
   const [linkOpen, setLinkOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const emojiBtn = useRef<HTMLButtonElement>(null);
-  const { send, activeId, liveTurns, error } = useStore();
-  const live = activeId ? liveTurnsFor(liveTurns, activeId).length > 0 : false;
-  const busy = live && !isGroup; // group posts queue up; direct chats wait for the reply
-  const placeholder = busy ? `Wait for ${name} to finish…` : isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
+  const { send, error } = useStore();
+  // You can always send: a message sent while an agent works waits in the queue for its next turn (DMs and channels).
+  const placeholder = isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
 
   // The editor is made once; these refs let its key handlers and the mention list see the latest props and state.
   const latest = useRef({ members, isGroup, placeholder, submit: () => {}, mention, selected, dismissedAt: -1 });
@@ -137,7 +136,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
   const submit = async () => {
     if (!editor) return;
     const t = toMarkdown(editor);
-    if ((!t && !images.length) || busy) return;
+    if (!t && !images.length) return;
     const draft: JSONContent = editor.getJSON();
     const imgs = images;
     editor.commands.clearContent(true); setImages([]);
@@ -151,7 +150,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
   };
   latest.current.submit = () => void submit();
 
-  // A new placeholder ("Wait for X to finish…") only shows once the editor redraws.
+  // A new placeholder (another conversation) only shows once the editor redraws.
   useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('placeholder', placeholder)); }, [editor, placeholder]);
 
   /** Types `@` at the caret (with a space before it when needed) so the mention list opens straight away. */
@@ -223,7 +222,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
             {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
           </span>
           {isGroup && <button className="icon-btn" title="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></button>}
-          <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={busy || (empty && !images.length)}><Icon name="send" size={16} filled /></button>
+          <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={16} filled /></button>
         </div>
       </div>
     </div>

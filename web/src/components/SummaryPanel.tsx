@@ -26,7 +26,7 @@ export default function SummaryPanel({ conv }: { conv: ConversationWithMembers }
   if (!summary) return null;
   const by = conv.members.find((m) => m.id === summary.agentId)?.name;
   return (
-    <div className="p-5 space-y-2 border-t border-line">
+    <div className="details-card space-y-2">
       <div className="text-ui font-black">Summary</div>
       <div className="text-xs text-ink-muted">
         Written {by ? `by ${by} ` : ''}{formatWhen(summary.createdAt)}{summary.updatedAt !== summary.createdAt ? `, edited ${formatWhen(summary.updatedAt)}` : ''}. When a session gets too long, the agent starts fresh from this plus the last few messages instead of the whole transcript. Edits apply to the next fresh session.

@@ -33,11 +33,11 @@ export function listDirs(path?: string): DirListing {
 
 /** Opens the macOS "Choose a folder" dialog and resolves with the picked folder, or null if the user cancels.
  *  The server runs on the user's own Mac, so this is the native Finder picker, brought to the front. */
-export function pickFolder(prompt = 'Choose a folder'): Promise<string | null> {
+export function pickFolder(prompt = 'Choose a folder', showHidden = false): Promise<string | null> {
   if (process.platform !== 'darwin') return Promise.reject(new Error('the native folder picker only works on macOS'));
   const script = [
     'tell application "System Events" to activate',
-    `set f to choose folder with prompt ${JSON.stringify(prompt)} default location (path to home folder)`,
+    `set f to choose folder with prompt ${JSON.stringify(prompt)} default location (path to home folder)${showHidden ? ' with invisibles' : ''}`,
     'POSIX path of f',
   ];
   return new Promise((ok, fail) => {

@@ -78,7 +78,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   };
 
   return (
-    <div className="p-5 space-y-2 border-t border-line">
+    <div className="details-card space-y-2">
       <div className="text-ui font-black">{conv.kind === 'group' ? 'Branch, mode, orchestrator and limits' : 'Limits'}</div>
       {conv.kind === 'group' && ws && (
         <label className="block text-xs text-ink-muted">

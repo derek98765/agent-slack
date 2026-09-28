@@ -8,7 +8,6 @@ import { pinnedQuestionIds } from '../questions.ts';
 import { questionOf } from 'shared';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
-import MembersModal from './MembersModal.tsx';
 import MessageRow from './MessageRow.tsx';
 import QueueStrip from './QueueStrip.tsx';
 import { AgentAvatar } from './Avatar.tsx';
@@ -24,7 +23,7 @@ function shorten(p: string): string {
 }
 
 export default function MessagePane() {
-  const { activeId, conversations, messages, liveTurns, openDetails, openAgent, approvals, stopAll, updateLimits } = useStore();
+  const { activeId, conversations, messages, liveTurns, openDetails, openAgent, approvals, stopAll, updateLimits, openMembers } = useStore();
   const highlightId = useStore((s) => s.highlightId);
   const target = useStore((s) => (activeId ? s.targets[activeId] : undefined));
   const workspaces = useStore((s) => s.workspaces);
@@ -40,8 +39,6 @@ export default function MessagePane() {
   const pending = activeId ? approvals[activeId] ?? [] : [];
   const queued = useStore((s) => (activeId ? (s.queues[activeId]?.length ?? 0) > 0 : false));
   // Keyed by conversation so switching conversations closes the modal.
-  const [membersFor, setMembersFor] = useState<string | null>(null);
-  const closeMembers = useCallback(() => setMembersFor(null), []);
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -117,7 +114,7 @@ export default function MessagePane() {
           {(live || queued || pending.length > 0) && (
             <button className="btn danger" onClick={() => void stopAll()} title={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, use the × next to its name above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</button>
           )}
-          {conv.kind === 'group' && <button className="btn inline-flex items-center gap-1" onClick={() => setMembersFor(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
+          {conv.kind === 'group' && <button className="btn inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
           <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>
         </div>
       </header>
@@ -168,7 +165,6 @@ export default function MessagePane() {
         <div ref={bottom} />
       </div>
 
-      {membersFor === conv.id && <MembersModal conv={conv} onClose={closeMembers} />}
       <PinnedQuestions items={pinned} />
       <QueueStrip conv={conv} />
       <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />

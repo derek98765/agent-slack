@@ -93,6 +93,9 @@ export interface Agent {
   sandbox: CodexSandbox; // the coding CLIs only (ENGINES[engine].sandbox)
   networkAccess: boolean; // Codex only: network inside the workspace-write sandbox
   mindId: string | null; // Minds only: which of the user's Minds this agent is
+  /** Skill folders the agent is equipped with (`~/…` or absolute): a folder with a SKILL.md, or a folder of them.
+   *  Every engine but Minds; on top of any skills the engine loads itself. */
+  skills?: string[];
   disallowedTools: string[];
   askPatterns: string[];
   alwaysAllow: string[];
@@ -128,6 +131,8 @@ export interface Conversation {
   workspaceId: string | null; // channels only; DMs follow the selected workspace
   branch: string | null; // channels only; null = chat/<channel-slug>, created on the first agent turn
   cwdOverride: string | null; // DMs only: run directly in this folder instead of a workspace worktree
+  starred: boolean; // shown in the sidebar's Starred section, above Channels
+  position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
   createdAt: string;
 }
 
@@ -137,15 +142,38 @@ export interface ConversationWithMembers extends Conversation {
   taskId: string | null;
 }
 
+/** The sidebar section a conversation is ordered within (stage 37): one workspace's own channels, its starred ones and
+ *  its task channels are each their own, and every DM shares one. null for the Assistant's DM, which is pinned first
+ *  and never moves. Client and server use this so a drop index means the same list on both sides. */
+export function sidebarColumn(c: ConversationWithMembers): string | null {
+  if (c.kind === 'direct') return c.members[0]?.id === ASSISTANT_ID ? null : 'dm';
+  return `${c.workspaceId}:${c.taskId ? 'task' : c.starred ? 'starred' : 'own'}`;
+}
+
+/** The conversations in the same sidebar section as `c`, in order (`c` itself left out when `without` is its id). */
+export function sidebarColumnOf<T extends ConversationWithMembers>(all: T[], key: string, without?: string): T[] {
+  return all.filter((x) => x.id !== without && sidebarColumn(x) === key).sort((a, b) => a.position - b.position);
+}
+
 export type Sender = 'user' | 'agent' | 'system';
 
-export type MessageBlock =
+/** `at` (ISO): when the block arrived during the turn (stamped by the server, turns.ts). The chat uses it to split a
+ *  reply around a message the user sent while it was being written (format.ts groupMessages). */
+export type MessageBlock = { at?: string } & (
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   /** `images`: absolute paths of images the tool returned (a browser screenshot), saved under the data folder. */
   | { type: 'tool_result'; toolUseId: string; content: string; isError: boolean; images?: string[] }
+  /** A progress update from the post_update tool (stage 38): the plan, or one step done. Always shown; see format.ts. */
+  | { type: 'update'; kind: UpdateKind; text: string }
   /** A question for the user with options (stage 32); see questions.ts. */
-  | QuestionBlock;
+  | QuestionBlock
+);
+
+export type UpdateKind = 'plan' | 'done';
+/** The MCP server with post_update: its one tool reaches the agent as mcp__updates__post_update. */
+export const UPDATES_SERVER = 'updates';
+export const POST_UPDATE_TOOL = `mcp__${UPDATES_SERVER}__post_update`;
 
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
 // 'ask' = a question for the user: the PM's "ASK: ..." (free text), or any agent's question with options (a `question`
@@ -343,7 +371,7 @@ export type ServerEvent =
   | { type: 'message.created'; message: Message }
   /** A message changed in place: a question was answered, cancelled, or orphaned. */
   | { type: 'message.updated'; message: Message }
-  | { type: 'turn.started'; turnId: string; conversationId: string; agentId: string }
+  | { type: 'turn.started'; turnId: string; conversationId: string; agentId: string; startedAt?: string } // startedAt: ISO, placed and timed by it in the live view
   | { type: 'turn.delta'; turnId: string; text: string }
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
   | { type: 'turn.done'; turnId: string; message: Message }
@@ -420,6 +448,11 @@ export interface AgentOverview {
 }
 
 /** What the app knows about the engines installed on this machine (GET /api/engines). */
+/** A skill: a folder with a SKILL.md. `name` is the folder's name, `path` the absolute folder. */
+export interface SkillInfo { name: string; description: string; path: string }
+/** A folder picked in the agent form, and the skills in it (itself, or its subfolders). */
+export interface SkillFolder { path: string; skills: SkillInfo[]; error: string | null }
+
 export interface CliEngineInfo { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null }
 export interface EnginesInfo {
   codex: CliEngineInfo;

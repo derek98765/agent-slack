@@ -1,3 +1,7 @@
+import { useEffect } from 'react';
+import { create } from 'zustand';
+import { api } from './api.ts';
+
 /** The full-body portraits an agent can pick in its form: every image in images/portraits, by file name. Add a file
  *  there and it shows up; an agent stores the file name (Agent.portrait). */
 const files = import.meta.glob('./images/portraits/*.{png,jpg,jpeg,webp,avif}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -8,7 +12,36 @@ export const PORTRAITS: Portrait[] = Object.entries(files)
   .map(([path, url]) => ({ id: path.slice(path.lastIndexOf('/') + 1), url }))
   .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 
-export const portraitUrl = (id: string | null | undefined): string | null => PORTRAITS.find((p) => p.id === id)?.url ?? null;
+/** A portrait made with Generate (server/src/portraitGen.ts): kept in the data folder and served by the API. */
+const GENERATED = /^gen-[0-9a-z-]+\.png$/;
+const generatedUrl = (id: string) => `/api/portraits/${encodeURIComponent(id)}`;
+
+export const portraitUrl = (id: string | null | undefined): string | null =>
+  PORTRAITS.find((p) => p.id === id)?.url ?? (id && GENERATED.test(id) ? generatedUrl(id) : null);
+
+/** The generated portraits, after the built-ins in the picker. Loaded once; Generate adds to it. */
+export const useGeneratedPortraits = create<{ list: Portrait[]; loaded: boolean; load: () => void; add: (id: string) => void }>((set, get) => ({
+  list: [], loaded: false,
+  load: () => {
+    if (get().loaded) return;
+    set({ loaded: true });
+    api.portraits().then((list) => set({ list })).catch(() => set({ loaded: false }));
+  },
+  add: (id) => { if (!get().list.some((p) => p.id === id)) set({ list: [...get().list, { id, url: generatedUrl(id) }] }); },
+}));
+
+/** Every portrait the picker steps through: the built-ins, then the generated ones. */
+export function usePortraitList(): Portrait[] {
+  const { list, load } = useGeneratedPortraits();
+  useEffect(load, [load]);
+  return list.length ? [...PORTRAITS, ...list] : PORTRAITS;
+}
+
+/** A random portrait other than `current` (Randomize). */
+export function randomPortrait(list: Portrait[], current: string | null, rand: () => number = Math.random): string | null {
+  const others = list.filter((p) => p.id !== current);
+  return others.length ? others[Math.floor(rand() * others.length)].id : list[0]?.id ?? null;
+}
 
 /** The portrait a new agent starts on: the same one for a template every time (by its id), a random one otherwise. */
 export function startingPortrait(templateId?: string): string | null {

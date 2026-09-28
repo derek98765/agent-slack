@@ -147,18 +147,38 @@ describe('Enter and Shift+Enter', () => {
     expect(toMarkdown(e)).toBe('> one');
   });
 
-  it('inside a list Enter adds an item, and Enter on an empty item leaves the list', () => {
-    const { e, submit } = setup('- one');
+  it.each([['- one', '- one\n- two'], ['1. one', '1. one\n2. two']])('inside a list (%s) Enter sends the message', (md, withTwo) => {
+    const { e, submit } = setup(md);
     press(e, 'Enter');
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(toMarkdown(e)).toBe(md);
+    // Shift+Enter adds an item, not a line inside the same item.
+    press(e, 'Enter', { shift: true });
     type(e, 'two');
-    expect(toMarkdown(e)).toBe('- one\n- two');
-    press(e, 'Enter');
-    press(e, 'Enter');
+    expect(toMarkdown(e)).toBe(withTwo);
+    expect(e.getJSON().content?.[0].content).toHaveLength(2);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Shift+Enter on an empty list item leaves the list', () => {
+    const { e, submit } = setup('- one');
+    press(e, 'Enter', { shift: true });
+    type(e, 'two');
+    press(e, 'Enter', { shift: true });
+    press(e, 'Enter', { shift: true });
+    expect(e.isActive('bulletList')).toBe(false);
     type(e, 'after');
     expect(submit).not.toHaveBeenCalled();
     expect(toMarkdown(e)).toBe('- one\n- two\n\nafter');
     press(e, 'Enter');
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Shift+Enter in a nested list adds an item at the same level', () => {
+    const { e } = setup('- one\n  - inner');
+    press(e, 'Enter', { shift: true });
+    type(e, 'inner2');
+    expect(toMarkdown(e)).toBe('- one\n  - inner\n  - inner2');
   });
 
   it('while the @mention list is open, Enter is left for it', () => {

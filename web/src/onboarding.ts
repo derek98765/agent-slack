@@ -56,18 +56,6 @@ export function sidebarHints(ctx: { hasWorkspace: boolean; channelCount: number;
   };
 }
 
-/** The empty task board: what it's for and where tasks come from. */
-export function taskBoardHint(ctx: { firstChannelId: string | null }): { title: string; text: string; actions: Action[] } {
-  return {
-    title: 'No tasks yet',
-    text: 'Tasks come from the PM when you ask for work in a channel. You can add one yourself too.',
-    actions: [
-      { label: 'New task', newTask: true },
-      ...(ctx.firstChannelId ? [{ label: 'Go to a channel', conversationId: ctx.firstChannelId }] : []),
-    ],
-  };
-}
-
 export const TIP_TEXT: Record<TipKind, string> = {
   channel: 'Say what you need and the PM assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
   dm: 'This agent works in {folder}. It asks before running risky commands.',

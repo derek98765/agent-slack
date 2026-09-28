@@ -8,12 +8,12 @@ import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
-import Modal from './Modal.tsx';
 import PortraitPanel from './PortraitPanel.tsx';
+import { useLeaveGuard } from './DiscardChangesModal.tsx';
 import { startingPortrait } from '../portraits.ts';
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
-  { id: 'custom', label: 'From scratch', icon: 'edit', title: 'New agent' },
+  { id: 'custom', label: 'From scratch', icon: 'edit', title: 'Create new agent' },
   { id: 'templates', label: 'Templates', icon: 'grid', title: 'Start from a template' },
   { id: 'import', label: 'Import', icon: 'download', title: 'Import agents' },
 ];
@@ -21,10 +21,10 @@ const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = 
 /** A picked template's form. `key` changes on every fresh pick, so the form starts over. */
 interface TemplateForm { template: AgentTemplate; key: number }
 
-/** The create agent modal. The side tabs are where you start: a blank form (From scratch), the built-in templates, or
+/** The create agent page. The side tabs are where you start: a blank form (From scratch), the built-in templates, or
  *  importing agents from Claude Code, Codex, Gemini, Grok or Minds. A picked template opens its form inside the
  *  Templates tab. From scratch and the template each keep their own form, so switching tabs loses nothing. */
-export default function NewAgentModal() {
+export default function NewAgentPage() {
   const panel = useStore((s) => s.panel);
   const closePanel = useStore((s) => s.closePanel);
   const start = panel?.kind === 'new' ? panel : null;
@@ -36,6 +36,9 @@ export default function NewAgentModal() {
   const [browsing, setBrowsing] = useState(!start?.template);
   const [query, setQuery] = useState('');
   const [scratchPortrait, setScratchPortrait] = useState(() => startingPortrait());
+  // Each form's Cancel / Create buttons go under the portrait, in the right column.
+  const [scratchActions, setScratchActions] = useState<HTMLDivElement | null>(null);
+  const [tplActions, setTplActions] = useState<HTMLDivElement | null>(null);
   const [tplPortrait, setTplPortrait] = useState(() => startingPortrait(start?.template?.id));
   // Whether each form has anything typed in it, so closing (or replacing the template) asks first.
   const scratchTyped = useRef(false);
@@ -49,8 +52,8 @@ export default function NewAgentModal() {
     api.agents().then(setAgents).catch(() => {});
     api.engines().then(setEngines).catch(() => {});
   }, []);
-  // Esc and a click outside ask first when either form has something typed in it.
-  const dismiss = () => { if ((scratchTyped.current || tplTyped.current) && !confirm('Discard this new agent?')) return; closePanel(); };
+  // Back, Cancel and leaving from the rail or top bar ask first when either form has something typed in it.
+  const { leave, discard } = useLeaveGuard(() => scratchTyped.current || tplTyped.current, closePanel);
 
   const pick = (t: AgentTemplate) => {
     setBrowsing(false);
@@ -67,45 +70,54 @@ export default function NewAgentModal() {
   const current = TABS.find((x) => x.id === tab)!;
 
   return (
-    <Modal label="New agent" onClose={dismiss} className={`new-agent-modal${bare ? ' bare' : ''}${onForm ? ' form' : ''}${tab === 'import' ? ' wide' : ''}`}>
-        {!bare && <nav className="new-agent-tabs" aria-label="How to start">
-          <div className="new-agent-tabs-title">New agent</div>
-          {TABS.map((x) => (
-            <button key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
-              <Icon name={x.icon} size={16} /><span>{x.label}</span>
-            </button>
-          ))}
-        </nav>}
-        {tab === 'custom' && <PortraitPanel value={scratchPortrait} onChange={setScratchPortrait} />}
-        {onTemplateForm && <PortraitPanel value={tplPortrait} onChange={setTplPortrait} />}
-        <section className="flex-1 min-w-0 flex flex-col min-h-0">
-          <header className="flex items-start gap-3 px-6 pt-5 pb-3 shrink-0">
-            <div className="min-w-0 flex-1">
-              {onTemplateForm && !bare && (
-                <button className="link-btn text-xs flex items-center gap-1 mb-1" onClick={() => setBrowsing(true)}>
-                  <Icon name="arrow-left" size={12} />All templates
-                </button>
-              )}
-              <h2 className="font-black text-heading truncate">{onTemplateForm ? tpl.template.name : current.title}</h2>
-              {onTemplateForm && <p className="text-xs text-ink-muted">From the {tpl.template.avatar} template. Everything stays editable.</p>}
-            </div>
-            <button className="icon-btn shrink-0" onClick={dismiss} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
-          </header>
-          {/* Both forms stay mounted while hidden, so switching tabs keeps what was typed. */}
-          <div className="modal-body px-6" hidden={tab !== 'custom'}>
-            <AgentForm portrait={scratchPortrait} onCancel={dismiss} onTyped={(v) => { scratchTyped.current = v; }} />
+    <main className="agent-editor col-[2/-1]">
+      <div className="agent-editor-inner">
+        <header className="agent-editor-head">
+          <button className="icon-btn shrink-0" onClick={() => leave()} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
+          <div className="min-w-0 flex-1">
+            {onTemplateForm && !bare && (
+              <button className="link-btn text-xs flex items-center gap-1" onClick={() => setBrowsing(true)}>
+                <Icon name="arrow-left" size={12} />All templates
+              </button>
+            )}
+            <h1 className="agent-editor-title">{onTemplateForm ? tpl.template.name : current.title}</h1>
+            {onTemplateForm && <p className="text-xs text-ink-muted">From the {tpl.template.avatar} template. Everything stays editable.</p>}
           </div>
-          {tpl && (
-            <div className="modal-body px-6" hidden={!onTemplateForm}>
-              <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} onCancel={dismiss} onTyped={(v) => { tplTyped.current = v; }} />
+        </header>
+        <div className="agent-editor-body">
+          {!bare && <nav className="new-agent-tabs" aria-label="How to start">
+            {TABS.map((x) => (
+              <button key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
+                <Icon name={x.icon} size={16} /><span>{x.label}</span>
+              </button>
+            ))}
+          </nav>}
+          <section className="agent-editor-card">
+            {/* Both forms stay mounted while hidden, so switching tabs keeps what was typed. */}
+            <div hidden={tab !== 'custom'}>
+              <AgentForm portrait={scratchPortrait} actionsIn={scratchActions} onCancel={() => leave()} onTyped={(v) => { scratchTyped.current = v; }} />
             </div>
+            {tpl && (
+              <div hidden={!onTemplateForm}>
+                <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} actionsIn={tplActions} onCancel={() => leave()} onTyped={(v) => { tplTyped.current = v; }} />
+              </div>
+            )}
+            {tab === 'templates' && !onTemplateForm && (
+              <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} query={query} setQuery={setQuery} current={tpl?.template.id} />
+            )}
+            {tab === 'import' && <ImportTab engines={engines} />}
+          </section>
+          {onForm && (
+            <aside className="agent-editor-side">
+              {tab === 'custom' ? <PortraitPanel value={scratchPortrait} onChange={setScratchPortrait} /> : <PortraitPanel value={tplPortrait} onChange={setTplPortrait} />}
+              <div ref={setScratchActions} hidden={tab !== 'custom'} />
+              <div ref={setTplActions} hidden={!onTemplateForm} />
+            </aside>
           )}
-          {tab === 'templates' && !onTemplateForm && (
-            <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} query={query} setQuery={setQuery} current={tpl?.template.id} />
-          )}
-          {tab === 'import' && <ImportTab engines={engines} />}
-        </section>
-    </Modal>
+        </div>
+      </div>
+      {discard}
+    </main>
   );
 }
 
@@ -124,13 +136,13 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
   const toTeams = () => { closePanel(); useAgentsPage.getState().set({ chip: 'Teams', showAll: false }); setView('agents'); };
   return (
     <>
-      <div className="px-6 pb-3 shrink-0">
+      <div className="pb-3">
         <label className="search-field">
           <Icon name="search" size={15} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" autoFocus />
         </label>
       </div>
-      <div className="modal-body px-6 pb-5">
+      <div className="pb-6">
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         {!templates && <div className="text-ui text-ink-muted">Loading templates…</div>}
         {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No template matches “{query}”.</div>}
@@ -232,7 +244,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
 
   return (
     <>
-      <div className="px-6 pb-3 shrink-0 space-y-3">
+      <div className="pb-3 space-y-3">
         <div className="import-sources" role="radiogroup" aria-label="Import from">
           {SOURCES.map((x) => (
             <button key={x.id} role="radio" aria-checked={source === x.id} className="card pickable import-source" onClick={() => setSource(x.id)}>
@@ -243,7 +255,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         </div>
         <p className="text-xs text-ink-muted">{note}</p>
       </div>
-      <div className="modal-body px-6 pb-3">
+      <div className="pb-3">
         {blocked && <div className="text-ui mb-2 text-danger" role="alert">{blocked}</div>}
         {items === null && <div className="text-ui text-ink-muted">Looking…</div>}
         {items?.length === 0 && !blocked && <div className="text-ui text-ink-muted">{empty}</div>}
@@ -270,7 +282,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
           ))}
         </div>
       </div>
-      <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">
+      <div className="agent-editor-foot pb-5 pt-3 space-y-3 border-t border-line">
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex gap-2 justify-end">
           <button onClick={closePanel} className="btn">Cancel</button>

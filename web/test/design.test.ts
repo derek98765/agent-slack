@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Keeps the UI on the design system (design.md): colours only as tokens, sizes only from the type scale.
+// Keeps the UI on the design system (DESIGN.md): colours only as tokens, sizes only from the type scale.
 
 const SRC = join(import.meta.dirname, '..', 'src');
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })

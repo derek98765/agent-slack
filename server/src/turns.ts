@@ -176,7 +176,8 @@ export class TurnCoordinator {
     const abort = new AbortController();
     if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
     this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
-    bus.emit({ type: 'turn.started', turnId, conversationId, agentId });
+    const startedAt = new Date().toISOString();
+    bus.emit({ type: 'turn.started', turnId, conversationId, agentId, startedAt });
     const prep = (async () => {
       const conv = await db.getConversation(conversationId);
       if (!conv) throw new Error(`Unknown conversation ${conversationId}`);
@@ -209,10 +210,15 @@ export class TurnCoordinator {
           tools,
           appServer,
           signal: abort.signal,
+          noTools: opts.noTools,
           canUseTool,
           onEvent: (e) => {
             if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
-            else bus.emit({ type: 'turn.block', turnId, block: e.block });
+            else {
+              // Every runner stores the same object it sends here, so the saved reply keeps this time too.
+              e.block.at = new Date().toISOString();
+              bus.emit({ type: 'turn.block', turnId, block: e.block });
+            }
           },
         });
       } finally {
@@ -258,6 +264,7 @@ export class TurnCoordinator {
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
           const message = await db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text, blocks: q?.blocks ?? blocks, costUsd: turnCost,
+            createdAt: startedAt, // where the reply showed while live (the chat sorts by time)
           });
           messageId = message.id;
           bus.emit({ type: 'turn.done', turnId, message });

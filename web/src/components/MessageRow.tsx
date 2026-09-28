@@ -119,7 +119,12 @@ function Markdown({ text, memberNames }: { text: string; memberNames: string[] }
 }
 
 function PartView({ part, memberNames }: { part: Part; memberNames: string[] }) {
-  if (part.kind === 'tools') return <ToolCallGroup calls={part.calls} />;
+  if (part.kind === 'tools') return <ToolCallGroup calls={part.calls} steps={part.steps} />;
+  // A progress update (stage 38): the plan reads as the agent's own text; a step done is one line with a check.
+  if (part.kind === 'update' && part.update === 'done') {
+    return <div className="update-done"><Icon name="check-circle" size={14} /><span><InlineMarkdown text={part.text} /></span></div>;
+  }
+  if (part.kind === 'update') return <div className="update-plan"><Markdown text={part.text} memberNames={memberNames} /></div>;
   return <Markdown text={part.text} memberNames={memberNames} />;
 }
 
@@ -147,17 +152,18 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   // A question with options: what the agent wrote around it, then the card (a Claude question has no text of its own).
   const question = questionOf(item);
   const qParts = question ? messageParts(item.blocks) : [];
+  const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const parts: Part[] = attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
     : question ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
-      : messageParts(item.blocks, item.liveText);
+      : messageParts(item.blocks, item.liveText, !item.cont);
   if (!parts.length) return null;
   const isLive = item.liveText !== undefined;
   const shownText = attached ? attached.text : item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n\n');
   const msgItems = (selection: string): MenuSpec =>
-    isLive || !activeId ? [] : messageMenu({ id: item.id, conversationId: activeId, text: shownText, sender: group.sender }, mine ? undefined : agent, selection);
+    isLive || !activeId ? [] : messageMenu({ id: messageId, conversationId: activeId, text: shownText, sender: group.sender }, mine ? undefined : agent, selection);
   const members = conversations.find((c) => c.id === activeId)?.members ?? [];
 
   /** Right-click: a link, an image, a code block or an @mention gets its own menu; anything else the message's. */

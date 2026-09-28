@@ -1,12 +1,12 @@
 # Design audit (stage 34)
 
 Every raw colour, off-scale font size, radius, shadow, font weight and inline style in the web app, with the file and
-line and what it becomes. Targets are the tokens and pieces in [`design.md`](../design.md). Made on 2026-09-27 from
+line and what it becomes. Targets are the tokens and pieces in [`DESIGN.md`](../DESIGN.md). Made on 2026-09-27 from
 the code before the stage 34 changes (1072 items). Line numbers are from that commit (`e3592a4`).
 
 How to read "becomes":
 - `var(--token)`: the value is replaced by the token. A note like "(+2)" means the value moves by that much.
-- `text-…`: the Tailwind size from the type scale in `design.md`.
+- `text-…`: the Tailwind size from the type scale in `DESIGN.md`.
 - "keep: …": stays as it is, with the reason (a value known only at run time, or a glyph size).
 
 ## Visible changes
@@ -17,7 +17,7 @@ Most of the list keeps the look. These change it a little, and are done unless y
    become 8px, 14px becomes 12px.
 2. **Near-copies of a grey become one grey.** For example the row hover (#F8F8F8 → #F8F7F8), list separators
    (#EFEFEF, #EDEBED → #EBEBEB), and the pressed grey (#E8E8E8, #E6E6E6 → #EBEBEB). A few steps of 255; hard to
-   see. 35 greys become two sets: 10 neutral and 8 purple (see `design.md`).
+   see. 35 greys become two sets: 10 neutral and 8 purple (see `DESIGN.md`).
 3. **Soft blues, greens, reds and ambers each become one.** The picked-card blue #F2F7FC becomes #EEF3FF (a touch
    deeper); the status pills and error boxes keep their hue.
 4. **Font sizes off the scale move to the nearest step.** The welcome title 29 → 25px, modal titles 23 → 25px,

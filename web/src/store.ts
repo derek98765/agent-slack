@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ASSISTANT_ID, type AgentTemplate, type Approval, type ConversationMode, type ConversationWithMembers, type Message, type MessageBlock, type QuestionReply, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
+import { ASSISTANT_ID, positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationMode, type ConversationWithMembers, type Message, type MessageBlock, type QuestionReply, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -11,6 +11,7 @@ export interface LiveTurn {
   agentId: string;
   blocks: MessageBlock[]; // finalized blocks so far
   liveText: string; // streaming text not yet finalized into a block; only its finished paragraphs are shown (format.ts)
+  startedAt?: string; // ISO; the live row's time and its place among the messages (format.ts groupMessages)
 }
 
 export type Panel =
@@ -47,6 +48,10 @@ interface State {
   panel: Panel;
   openPanel: (p: Panel) => void;
   closePanel: () => void;
+  /** Set by the open create or edit agent page: runs `action` after leaving the page, asking first about unsaved edits. */
+  editorGuard: ((action: () => void) => void) | null;
+  /** Runs `action`, leaving the create or edit agent page first (which may ask to discard unsaved edits). */
+  leaveEditor: (action: () => void) => void;
   refresh: () => Promise<void>;
   /** The settings modal for one conversation (its agent, for a DM). Defaults to the open conversation. */
   details: { open: boolean; tab: DetailsTab; conversationId: string | null };
@@ -56,6 +61,10 @@ interface State {
   /** Opens a conversation in the chat view (switching workspace for a channel of another one). */
   openConversation: (conversationId: string) => Promise<void>;
   closeDetails: () => void;
+  /** The channel whose Members modal is open (from the header's member count, or Details' Manage members). */
+  membersFor: string | null;
+  openMembers: (conversationId: string) => void;
+  closeMembers: () => void;
   searchQuery: string;
   searchHits: SearchHit[];
   setSearchQuery: (q: string) => void;
@@ -115,6 +124,8 @@ interface State {
   /** Stops one agent in a conversation (default: the open one); the others keep working. */
   stopAgent: (agentId: string, conversationId?: string) => Promise<void>;
   updateLimits: (id: string, patch: LimitsBody) => Promise<void>;
+  /** Moves a channel or DM in its sidebar section right away and asks the server; reloads the list if it refuses. */
+  moveConversation: (id: string, index: number) => Promise<void>;
   /** The user's display name and avatar; a placeholder until load() fetches it. */
   profile: UserProfile;
   saveProfile: (patch: { displayName?: string; avatar?: string }, imageDataUrl?: string | null) => Promise<void>;
@@ -153,7 +164,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   agentPage: null,
-  openAgent: (agentId) => set({ agentPage: agentId, view: 'chat', details: { ...get().details, open: false } }),
+  openAgent: (agentId) => set((s) => ({ agentPage: agentId, view: 'chat', ...withoutEditor(s) })),
   goHome: () => set({ activeId: null, agentPage: null, view: 'chat' }),
   select: async (id) => {
     set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null }));
@@ -274,7 +285,7 @@ export const useStore = create<State>((set, get) => ({
           return { messages: { ...s.messages, [e.message.conversationId]: list.map((m) => (m.id === e.message.id ? e.message : m)) } };
         }
         case 'turn.started':
-          return { liveTurns: { ...s.liveTurns, [e.turnId]: { turnId: e.turnId, conversationId: e.conversationId, agentId: e.agentId, blocks: [], liveText: '' } } };
+          return { liveTurns: { ...s.liveTurns, [e.turnId]: { turnId: e.turnId, conversationId: e.conversationId, agentId: e.agentId, blocks: [], liveText: '', startedAt: e.startedAt ?? new Date().toISOString() } } };
         case 'turn.delta': {
           const t = s.liveTurns[e.turnId];
           if (!t) return s;
@@ -362,15 +373,18 @@ export const useStore = create<State>((set, get) => ({
   details: { open: false, tab: 'about', conversationId: null },
   openDetails: (tab = 'about', conversationId) => set({ details: { open: true, tab, conversationId: conversationId ?? get().activeId } }),
   closeDetails: () => set((s) => ({ details: { ...s.details, open: false } })),
+  membersFor: null,
+  openMembers: (conversationId) => set((s) => ({ membersFor: conversationId, details: { ...s.details, open: false } })),
+  closeMembers: () => set({ membersFor: null }),
   openTask: async (taskId, workspaceId) => {
     if (workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(workspaceId);
-    set({ details: { ...get().details, open: false } });
+    set(withoutEditor);
     get().setView('task');
     await useTasks.getState().load(workspaceId);
     useTasks.getState().setOpen({ mode: 'edit', id: taskId });
   },
   openConversation: async (conversationId) => {
-    set({ details: { ...get().details, open: false } });
+    set(withoutEditor);
     get().setView('chat');
     await get().jumpToMessage(conversationId, null);
   },
@@ -457,6 +471,17 @@ export const useStore = create<State>((set, get) => ({
     if (patch.branch !== undefined || patch.cwdOverride !== undefined) void get().loadTarget(id);
   },
 
+  moveConversation: async (id, index) => {
+    set((s) => ({ conversations: applyConversationMove(s.conversations, id, index) }));
+    try {
+      const conv = await api.moveConversation(id, index);
+      set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
+    } catch (e) {
+      set({ error: e instanceof Error ? e.message : String(e) });
+      api.conversations().then((conversations) => set({ conversations })).catch(() => { /* kept until the next load */ });
+    }
+  },
+
   profile: { displayName: 'You', avatar: 'tpl:initials' },
   // An uploaded image replaces the avatar; the name/template patch goes first so a template pick can't undo the upload.
   saveProfile: async (patch, imageDataUrl) => {
@@ -482,6 +507,8 @@ export const useStore = create<State>((set, get) => ({
   panel: null,
   openPanel: (panel) => set({ panel }),
   closePanel: () => set({ panel: null }),
+  editorGuard: null,
+  leaveEditor: (action) => { const guard = get().editorGuard; if (guard) guard(action); else action(); },
 
   // Reload the conversation list after an agent is created/edited/deleted; keep the selection if it still exists.
   // With nothing open (the welcome page or home), nothing gets opened.
@@ -499,6 +526,20 @@ export const useStore = create<State>((set, get) => ({
 /** A reply (agent or system message) adds to its conversation's unread count. */
 function bump(unread: UnreadCounts, message: Message): UnreadCounts {
   return message.sender === 'user' ? unread : { ...unread, [message.conversationId]: (unread[message.conversationId] ?? 0) + 1 };
+}
+
+/** The page that fills the main area instead of the view: creating an agent, or a DM's settings (its agent's edit page).
+ *  A channel's settings stay a modal. */
+export function agentEditor(s: Pick<State, 'panel' | 'details' | 'conversations'>): 'new' | 'edit' | null {
+  if (s.panel?.kind === 'new') return 'new';
+  if (!s.details.open) return null;
+  const conv = s.conversations.find((c) => c.id === s.details.conversationId);
+  return conv?.kind === 'direct' && conv.members[0] ? 'edit' : null;
+}
+
+/** Closes the create and edit agent pages (and any Details modal) without asking: the caller is already navigating. */
+function withoutEditor(s: Pick<State, 'panel' | 'details'>): Pick<State, 'panel' | 'details'> {
+  return { panel: s.panel?.kind === 'new' ? null : s.panel, details: { ...s.details, open: false } };
 }
 
 /** The active conversation only counts as read while the chat view is on screen. */
@@ -520,6 +561,15 @@ export function badgeFor(conv: Pick<ConversationWithMembers, 'id' | 'kind'>, unr
 }
 
 /** The sidebar's channel sections: your own channels, and the ones made for tasks (each in creation order). */
+/** The list after moving a conversation to `index` of its sidebar section (counted without it), as the server does it. */
+export function applyConversationMove(conversations: ConversationWithMembers[], id: string, index: number): ConversationWithMembers[] {
+  const conv = conversations.find((c) => c.id === id);
+  const key = conv && sidebarColumn(conv);
+  if (!key) return conversations;
+  const position = positionAt(sidebarColumnOf(conversations, key, id), index);
+  return conversations.map((c) => (c.id === id ? { ...c, position } : c));
+}
+
 export function splitChannels(channels: ConversationWithMembers[]): { own: ConversationWithMembers[]; tasks: ConversationWithMembers[] } {
   return { own: channels.filter((c) => !c.taskId), tasks: channels.filter((c) => c.taskId) };
 }

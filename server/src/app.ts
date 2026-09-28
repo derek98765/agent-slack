@@ -6,12 +6,14 @@ import {
   AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, CLI_ENGINES, engineFacts, templateEngine,
+  ENGINES, CLI_ENGINES, engineFacts, templateEngine, sidebarColumn,
 } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
+import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
+import { inspectSkillFolder, isSkillPath, tildify } from './skills.ts';
 import { mindCognitions, readMindDetails } from './minds.ts';
 import type { Db } from './db.ts';
 import { listDirs, pickFolder, revealFolder } from './fs.ts';
@@ -62,13 +64,17 @@ export interface AppDeps {
   cognitions?: (mindIds: string[]) => Promise<Record<string, number | null>>;
   /** The data sync between laptops, when set up (sync.ts). */
   sync?: DataSync | null;
+  /** Portrait generation with Codex (tests pass one with a fake draw). Default: runs the codex CLI. */
+  portraitJobs?: PortraitJobs;
+  /** Whether Codex is installed and signed in, and installing / signing in (tests pass fakes). */
+  codex?: { setup: () => CodexSetup; install: () => Promise<{ ok: boolean; output: string }>; login: () => boolean };
 }
 
 type AgentBody = {
   name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown;
+  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 
@@ -142,6 +148,11 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
   if (b.mindId !== undefined) {
     if (b.mindId !== null && (typeof b.mindId !== 'string' || !b.mindId.trim())) return { error: 'mindId must be a string or null' };
     patch.mindId = b.mindId ? b.mindId.trim() : null;
+  }
+  if (b.skills !== undefined) {
+    const l = b.skills === null ? [] : strList(b.skills)?.map((x) => tildify(x.trim()));
+    if (!l || !l.every(isSkillPath)) return { error: 'skills must be a list of folder paths (absolute or ~/…)' };
+    patch.skills = [...new Set(l)];
   }
   return { patch };
 }
@@ -226,7 +237,7 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin } }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -636,12 +647,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as {
-      maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown; mode?: unknown; discussRounds?: unknown;
+      maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown; mode?: unknown; discussRounds?: unknown; starred?: unknown;
     };
     const patch: {
       maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
-      mode?: ConversationMode; discussRounds?: number;
+      mode?: ConversationMode; discussRounds?: number; starred?: boolean;
     } = {};
+    if (body.starred !== undefined) {
+      if (typeof body.starred !== 'boolean') return c.json({ error: 'starred must be a boolean' }, 400);
+      patch.starred = body.starred;
+    }
     // The mode applies from the next message: a discussion or work round already running finishes as it started.
     if (body.mode !== undefined) {
       if (!isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
@@ -699,6 +714,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const updated = (await db.getConversation(conv.id))!;
     bus.emit({ type: 'conversation.changed', conversation: updated });
     return c.json(updated);
+  });
+
+  /** Drag-to-reorder in the sidebar (stage 37): `{ index }` within the conversation's section, counted without it. */
+  app.post('/api/conversations/:id/move', async (c) => {
+    const conv = await db.getConversation(c.req.param('id'));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    if (!sidebarColumn(conv)) return c.json({ error: "the Assistant's DM stays first" }, 400);
+    const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
+    const changed = (await db.moveConversation(conv.id, index))!;
+    for (const conversation of changed) bus.emit({ type: 'conversation.changed', conversation });
+    return c.json(changed.find((x) => x.id === conv.id));
   });
 
   /** Where an agent would run right now (nothing is created). For a DM the first member's slug names the auto branch. */
@@ -779,8 +806,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const images = Array.isArray(body.images) ? body.images : [];
     if (!words && !images.length) return c.json({ error: 'text is required' }, 400);
     if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);
-    // Direct chats are one turn at a time; group posts queue and agents catch up in order.
-    if (conv.kind === 'direct' && busy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
     const paths: string[] = [];
     for (const img of images) {
       const saved = saveUpload(uploadsDir, img);
@@ -1297,12 +1322,44 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   app.get('/api/engines', async (c) => c.json(engines()));
 
+  // ---- generated portraits (portraitGen.ts): made by Codex, kept in <data>/portraits, picked like the built-ins
+  app.get('/api/portraits', async (c) => c.json(listGenerated(dataDir).map((id) => ({ id, url: `/api/portraits/${encodeURIComponent(id)}` }))));
+  app.get('/api/portraits/codex', async (c) => c.json(codex.setup()));
+  app.post('/api/portraits/codex/install', async (c) => {
+    const r = await codex.install();
+    return c.json({ ...r, setup: codex.setup() });
+  });
+  app.post('/api/portraits/codex/login', async (c) => (codex.login() ? c.body(null, 204) : c.json({ error: 'The Codex CLI is not installed.' }, 409)));
+  // 409 with what's missing when Codex can't run yet; the page offers to install it or sign in.
+  app.post('/api/portraits/generate', async (c) => {
+    const setup = codex.setup();
+    if (setup.needs) return c.json({ error: setup.reason, ...setup }, 409);
+    return c.json(portraitJobs.start(), 202);
+  });
+  app.get('/api/portraits/generate/:id', async (c) => {
+    const job = portraitJobs.get(c.req.param('id'));
+    return job ? c.json(job) : c.json({ error: 'no such job' }, 404);
+  });
+  app.delete('/api/portraits/generate/:id', async (c) => (portraitJobs.cancel(c.req.param('id')) ? c.body(null, 204) : c.json({ error: 'no running job with that id' }, 404)));
+  app.get('/api/portraits/:file', async (c) => {
+    const file = c.req.param('file');
+    if (!GENERATED_FILE.test(file) || !existsSync(join(portraitsDir(dataDir), file))) return c.json({ error: 'not found' }, 404);
+    return c.body(new Uint8Array(readFileSync(join(portraitsDir(dataDir), file))), 200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=31536000, immutable' });
+  });
+  // What each picked skill folder holds, for the agent form.
+  app.post('/api/skills/inspect', async (c) => {
+    const b = await c.req.json().catch(() => ({})) as { paths?: unknown };
+    const paths = strList(b.paths)?.map((p) => tildify(p.trim()));
+    if (!paths || !paths.every(isSkillPath)) return c.json({ error: 'paths must be a list of folder paths' }, 400);
+    return c.json(paths.map((p) => inspectSkillFolder(p)));
+  });
+
   // ---- folder browser (local app: the user's own disk)
   app.get('/api/fs/dirs', async (c) => c.json(listDirs(c.req.query('path') || undefined)));
   app.post('/api/fs/pick', async (c) => {
-    const b = await c.req.json<{ prompt?: string }>().catch(() => ({} as { prompt?: string }));
+    const b = await c.req.json<{ prompt?: string; showHidden?: boolean }>().catch(() => ({} as { prompt?: string; showHidden?: boolean }));
     try {
-      const path = await pickFolder(typeof b.prompt === 'string' && b.prompt ? b.prompt : undefined);
+      const path = await pickFolder(typeof b.prompt === 'string' && b.prompt ? b.prompt : undefined, b.showHidden === true);
       return c.json({ path, info: path ? listDirs(path) : null });
     } catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 501); }
   });

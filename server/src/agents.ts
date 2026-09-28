@@ -30,8 +30,10 @@ const strList = (v: unknown, fallback: string[]): string[] => {
   throw new Error('expected a list of strings');
 };
 /** A scalar as text; a list or map in a hand-edited file counts as blank rather than "[object Object]". */
-/** A portrait's file name: letters, digits, dot, dash, underscore; no folders. */
-export const isPortraitName = (v: unknown): v is string => typeof v === 'string' && /^[\w][\w.-]{0,99}$/.test(v);
+/** A portrait's file name: whatever a file in web/src/images/portraits is actually called (spaces included); no
+ *  folders, no path traversal. */
+export const isPortraitName = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= 100 && !/[/\\]/.test(v) && v !== '.' && v !== '..';
 const optStr = (v: unknown): string | null =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? (String(v) === '' ? null : String(v)) : null;
 
@@ -74,6 +76,8 @@ export function parseAgentFile(id: string, text: string): Agent {
     sandbox: sandbox as CodexSandbox,
     networkAccess: f.networkAccess === true,
     mindId: optStr(f.mindId),
+    // Only when the file picks skills, so an agent that has them all reads as before.
+    ...(f.skills === undefined || f.skills === null ? {} : { skills: strList(f.skills, []) }),
     disallowedTools: strList(f.disallowedTools, []),
     askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
     alwaysAllow: strList(f.alwaysAllow, []),
@@ -92,6 +96,8 @@ export function serializeAgent(a: Agent): string {
     // Sandbox settings are written only for the coding CLIs, so Claude agents' files stay as they were.
     ...(ENGINES[a.engine].sandbox ? { sandbox: a.sandbox, networkAccess: a.networkAccess } : {}),
     ...(a.engine === 'minds' ? { mindId: a.mindId } : {}),
+    // Written only when there are some, so other agents' files stay as they were.
+    ...(a.skills?.length ? { skills: a.skills } : {}),
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
@@ -142,7 +148,7 @@ export class AgentStore {
       description: input.description ?? '', persona: input.persona ?? '', language: input.language ?? null,
       replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
       sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false, mindId: input.mindId ?? null,
-      disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
+      ...(input.skills?.length ? { skills: input.skills } : {}), disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
     };
     this.put(agent);

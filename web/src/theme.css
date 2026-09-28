@@ -6,7 +6,7 @@
   --rail-grad: linear-gradient(180deg, #52185A 0%, #3A0D3F 100%);
   --sb-grad: linear-gradient(180deg, #34103A 0%, #230826 100%);
 
-  /* Two grey sets (design.md): neutral (a hint of purple) for the content area, purple for brand surfaces. Roles
+  /* Two grey sets (DESIGN.md): neutral (a hint of purple) for the content area, purple for brand surfaces. Roles
      point at a step. */
   --gray-0: #FFFFFF; --gray-50: #FBF9FB; --gray-100: #F4F0F5; --gray-200: #ECE6ED; --gray-300: #E2DBE4; --gray-400: #D2CAD5;
   --gray-500: #C2B8C6; --gray-600: #8A8190; --gray-700: #62596A; --gray-900: #1F1A21;
@@ -31,7 +31,7 @@
   --highlight: #FFF9E0; --highlight-flash: #FFE58A;
   --backdrop: rgba(30,10,32,.45);
 
-  /* Gradients (design.md says where each may go). White text only on --grad-primary, --grad-item and --grad-brand. */
+  /* Gradients (DESIGN.md says where each may go). White text only on --grad-primary, --grad-item and --grad-brand. */
   --grad-primary: linear-gradient(135deg, #0B7D65 0%, #0B6F80 100%);
   --grad-primary-hover: linear-gradient(135deg, #096A56 0%, #095E6D 100%);
   --grad-green: linear-gradient(135deg, #15874F 0%, #0B6B45 100%);
@@ -58,10 +58,10 @@
   --ring: 0 0 0 1px var(--accent);
   --focus-glow: 0 0 0 1px var(--accent), 0 0 0 4px rgba(122,62,133,.16);
 }
-.rail-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:64px; padding:6px 0 4px; border-radius:var(--r-md); color: rgba(255,255,255,.7); }
+.rail-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:58px; padding:6px 0 4px; border-radius:var(--r-md); color: rgba(255,255,255,.7); }
 .rail-item:hover { color:var(--white); }
 .rail-item.active { color:var(--white); }
-.rail-item .rail-icon { width:46px; height:46px; border-radius:var(--r-md); display:grid; place-items:center; font-size:19px; }
+.rail-item .rail-icon { width:42px; height:42px; border-radius:var(--r-md); display:grid; place-items:center; font-size:18px; }
 .rail-item:hover .rail-icon { background: rgba(255,255,255,.12); }
 .rail-item.active .rail-icon { background: rgba(255,255,255,.22); }
 .ws-menu { position:absolute; top:36px; left:0; width:320px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-pop); padding:6px; z-index:25; }
@@ -69,7 +69,7 @@
 .ws-menu-item:hover { background: var(--surface-muted); }
 body { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: var(--text-base); color: var(--ink); background: var(--surface); }
 button { cursor: pointer; }
-/* The focus ring (design.md): on everything clickable, unless a piece sets its own (white on the purple frame). */
+/* The focus ring (DESIGN.md): on everything clickable, unless a piece sets its own (white on the purple frame). */
 :where(a, button, input[type="checkbox"], input[type="radio"], summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 /* In the components layer so a text colour utility (text-danger, text-ink-muted) can recolour a link button. */
 @layer components {
@@ -105,6 +105,12 @@ button { cursor: pointer; }
 .tool-group { margin:2px 0; font-size:var(--text-ui); }
 .tool-group-head { display:flex; align-items:center; gap:6px; padding:2px 4px; border-radius:var(--r-sm); color: var(--ink-muted); max-width:100%; }
 .tool-group-head:hover { background: var(--surface-muted); color: var(--ink); }
+.tool-group-more { font-size:var(--text-xs); color:var(--ink-faint); opacity:0; transition:opacity .15s; }
+.tool-group-head:hover .tool-group-more, .tool-group-head:focus-visible .tool-group-more, .tool-group-head[aria-expanded="true"] .tool-group-more { opacity:1; }
+.tool-note { font-size:var(--text-ui); color:var(--ink-muted); padding:2px 4px; margin:4px 0; }
+.tool-note p { margin:0; }
+.update-done { display:flex; align-items:flex-start; gap:6px; }
+.update-done > svg { color:var(--success); flex:none; margin-top:3px; }
 .tool-row { border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); margin:4px 0; font-size:var(--text-ui); box-shadow:var(--shadow-rest); }
 .tool-row > button { width:100%; text-align:left; padding:6px 10px; display:flex; align-items:center; gap:8px; font-family: ui-monospace, Menlo, monospace; }
 .tool-row pre { font-size:var(--text-xs); white-space:pre-wrap; word-break:break-all; background:var(--surface-muted); border:1px solid var(--line); border-radius:var(--r-md); padding:8px; margin:0; max-height:16rem; overflow:auto; }
@@ -158,12 +164,20 @@ button { cursor: pointer; }
 .send-btn { margin-left:auto; height:28px; padding:0 12px; border-radius:var(--r-sm); background:var(--grad-primary); color:var(--white); font-weight:700; font-size:var(--text-ui); box-shadow:var(--shadow-primary); }
 .send-btn:hover:not(:disabled) { background:var(--grad-primary-hover); }
 .send-btn:disabled { background:var(--surface-pressed); color:var(--ink-faint); box-shadow:none; cursor:default; }
-.details-row { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; border-top:1px solid var(--line); font-weight:700; width:100%; text-align:left; }
+/* Details modal, like Slack's: a grey body with each section in its own white card. `.rows` is a card of clickable
+   rows (Manage members, Clear history, Delete…) split by lines. */
+.details-body { background: var(--surface-muted); }
+.details-stack { display:flex; flex-direction:column; gap:16px; padding:20px; }
+.details-stack[hidden] { display:none; }
+.details-card { background: var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:16px 20px; box-shadow:var(--shadow-rest); }
+.details-card.rows { padding:0; overflow:hidden; }
+.details-row { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; font-weight:700; width:100%; text-align:left; }
+.details-row + .details-row { border-top:1px solid var(--line); }
 .details-row:hover:not(:disabled) { background: var(--surface-muted); }
 .details-row:disabled { color: var(--ink-muted); cursor: not-allowed; }
 .field { width:100%; border:1px solid var(--line-strong); border-radius:var(--r-sm); padding:8px 10px; font:inherit; font-size:var(--text-sm); background:var(--surface); }
 .field:focus { outline:0; border-color: var(--accent); box-shadow:var(--focus-glow); }
-.btn { height:32px; padding:0 12px; border-radius:var(--r-sm); font-weight:700; font-size:var(--text-ui); border:1px solid var(--line-strong); background:var(--surface); color: var(--ink); box-shadow:var(--shadow-rest); }
+.btn { height:32px; padding:0 12px; border-radius:var(--r-md); font-weight:700; font-size:var(--text-ui); border:1px solid var(--line-strong); background:var(--surface); color: var(--ink); box-shadow:var(--shadow-rest); }
 .btn:hover:not(:disabled) { background:var(--surface-muted); }
 .btn.primary { background:var(--grad-primary); color:var(--white); border-color:transparent; box-shadow:var(--shadow-primary); } .btn.danger { color:var(--danger); }
 .btn.primary:hover:not(:disabled) { background:var(--grad-primary-hover); }
@@ -219,6 +233,11 @@ button { cursor: pointer; }
 .identity-fields > * + * { margin-top:12px; }
 .identity-photo { width:128px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:8px; }
 .identity-photo > .link-btn { align-self:center; text-align:center; }
+.identity-photo-label { align-self:flex-start; margin-bottom:-4px; }
+.identity-photo-frame { position:relative; display:inline-block; }
+/* Remove photo: a small × circle over the avatar's top-right corner, instead of a text button below it. */
+.identity-photo-remove { position:absolute; top:-6px; right:-6px; width:22px; height:22px; border-radius:var(--r-pill); display:grid; place-items:center; background:rgba(0,0,0,.65); color:var(--white); border:1.5px solid var(--white); }
+.identity-photo-remove:hover { background:var(--danger); }
 .msg-avatar.photo-face { border-radius:var(--r-lg); border:1px solid var(--line); }
 /* An avatar cut from a full-body portrait (Avatar.tsx): the head and shoulders, from the top middle of the image. */
 .portrait-face { background-color:var(--surface); background-repeat:no-repeat; background-size:250% auto; background-position:50% 0; }
@@ -232,7 +251,23 @@ button { cursor: pointer; }
 .engine-radio { flex-shrink:0; width:16px; height:16px; border:2px solid var(--line-strong); border-radius:var(--r-pill); background:var(--surface); }
 .engine-card[aria-checked="true"] .engine-radio { border:5px solid var(--accent); }
 .agent-section + .agent-section { border-top:1px solid var(--line); padding-top:24px; }
-.agent-section > h3 { font-size:var(--text-xs); font-weight:900; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-faint); margin-bottom:14px; }
+.agent-section > h3, .agent-section-head > h3 { font-size:var(--text-xs); font-weight:900; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-faint); margin-bottom:14px; }
+/* A section title with an action beside it (Skills' Add skill), instead of the plain title-only sections. */
+.agent-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.skill-list { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+.skill-row { display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r-md); color:var(--ink-muted); }
+.skill-row > svg { margin-top:2px; flex-shrink:0; }
+.skill-name { display:flex; align-items:center; font-size:var(--text-sm); font-weight:700; color:var(--ink); }
+.skill-desc { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:var(--text-xs); color:var(--ink-muted); }
+/* --surface-hover, not --surface-muted: this section can sit straight on the muted agent-editor page (index.css),
+   where --surface-muted would be invisible against its own background. */
+.skill-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:28px 16px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-hover); color:var(--ink-faint); font-size:var(--text-xs); font-weight:700; text-align:center; }
+.skill-empty-icon { width:36px; height:36px; border-radius:var(--r-pill); display:grid; place-items:center; background:var(--surface-pressed); color:var(--ink-faint); }
+@media (max-width: 560px) { .skill-list { grid-template-columns:1fr; } }
+.expand-modal { height:90vh; }
+.expand-body { flex:1; min-height:0; display:flex; padding:0 24px; }
+.expand-field { flex:1; resize:none; font-size:var(--text-sm); line-height:1.6; }
+.expand-foot { display:flex; align-items:center; justify-content:flex-end; gap:8px; padding:12px 24px 16px; margin-top:16px; border-top:1px solid var(--line); }
 .agent-form .hint, .hint { display:block; font-size:var(--text-xs); font-weight:400; color:var(--ink-muted); margin-top:4px; }
 .agent-form code { font-family: ui-monospace, Menlo, monospace; font-size:var(--text-xs); }
 .btn.small { height:28px; padding:0 10px; font-size:var(--text-xs); }
@@ -348,12 +383,12 @@ button { cursor: pointer; }
   .act-list-pane { border-right:0; border-bottom:1px solid var(--line); }
 }
 
-.ws-bar { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:12px; background:transparent; overflow-y:auto; border-right:1px solid var(--sb-border); }
+.ws-bar { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:12px; background:transparent; overflow-y:auto; }
 .ws-bar-item { width:46px; height:46px; border-radius:var(--r-lg); display:grid; place-items:center; flex-shrink:0; opacity:.75; }
 .ws-bar-item > span, .ws-bar-item > img { border-radius:var(--r-md); }
 .ws-bar-item:hover { opacity:1; }
 .ws-bar-item.active { opacity:1; box-shadow: 0 0 0 2px var(--top-bg), 0 0 0 4px var(--white); }
-.ws-bar-add { color: rgba(255,255,255,.7); font-size:29px; border:1px dashed rgba(255,255,255,.35); }
+.ws-bar-add { color: rgba(255,255,255,.7); font-size:29px; border:1px solid rgba(255,255,255,.35); }
 .ws-bar-add:hover { color:var(--white); background: rgba(255,255,255,.12); }
 .ws-bar-item:focus-visible, .rail-me:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
 .rail-me { border-radius:var(--r-md); line-height:0; margin:auto 0 14px; }
@@ -473,10 +508,11 @@ button { cursor: pointer; }
 .queue-name { display:inline-flex; align-items:center; gap:1px; }
 .queue-stop { width:18px; height:18px; border-radius:var(--r-sm); display:inline-grid; place-items:center; font-size:var(--text-sm); line-height:1; color: var(--ink-muted); }
 .queue-stop:hover, .queue-stop:focus-visible { background:var(--danger); color:var(--white); outline:0; }
-.member-row { display:flex; align-items:center; gap:8px; padding:4px 6px; margin:0 -6px; border-radius:var(--r-md); }
-.member-row:hover { background: var(--surface-muted); }
-.member-row .member-remove { flex-shrink:0; color: var(--ink-muted); }
-.member-row .member-remove:hover:not(:disabled) { color:var(--danger); border-color:var(--danger); }
+/* A member in the Members modal: its ⋯ (View details, Remove from channel) is always shown. */
+.member-item { display:flex; align-items:center; gap:16px; }
+.member-item > .more-btn, .member-item > .btn { flex-shrink:0; }
+/* A search result already in the channel: dimmed, with a disabled "Added". */
+.member-item.added > :not(.btn) { opacity:.5; }
 
 /* Card: a white box with a border. .pickable adds hover, focus and picked (aria-checked / data-picked). Page classes
    add only size and the layout inside. */
@@ -502,6 +538,7 @@ button { cursor: pointer; }
 .pill.danger { background:var(--danger-soft); color:var(--danger-ink); }
 .pill.warn { background:var(--warn-soft); color:var(--warn-ink); }
 .pill.dark { background:var(--ink); color:var(--white); }
+.pill.orchestrator { background:var(--grad-accent); color:var(--white); padding:2px 10px; }
 .pill.solid.danger { background:var(--danger); color:var(--white); }
 .pill.square { border-radius:var(--r-sm); padding:1px 6px; font-weight:400; }
 .pill.framed { font-size:var(--text-xs); font-weight:400; line-height:18px; background:var(--surface-muted); border:1px solid var(--line); }
@@ -539,6 +576,14 @@ button { cursor: pointer; }
 .msg-wrap > .more-btn { position:absolute; top:4px; right:16px; display:none; z-index:2; box-shadow:var(--shadow-card); }
 .msg-wrap:hover > .more-btn, .msg-wrap > .more-btn:focus-visible, .msg-wrap > .more-btn[aria-expanded="true"] { display:grid; }
 .sb-row { position:relative; }
+/* The Members modal's "Add agents" row, shaped like a member row. */
+.add-member-row { display:flex; align-items:center; gap:16px; width:100%; text-align:left; border-radius:var(--r-md); color:var(--accent); }
+.add-member-row:hover { color:var(--accent-hover); }
+.add-member-row:hover .add-member-icon { background:var(--accent-line); }
+.add-member-icon { width:44px; height:44px; border-radius:var(--r-md); display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); flex-shrink:0; }
+/* Drag-to-reorder: the row being dragged fades; the drop line is white, since --accent doesn't show on the dark sidebar. */
+.sb-row.dragging { opacity:.4; }
+.drop-line.on-dark { background: var(--sb-text-strong); margin:-2px 16px; }
 .sb-row > .more-btn { position:absolute; right:14px; top:50%; transform:translateY(-50%); width:22px; height:22px; border-radius:var(--r-sm); display:none; background:transparent; border:0; color: var(--sb-text-strong); }
 .sb-row > .more-btn:hover { background: rgba(255,255,255,.2); }
 .sb-row:hover > .more-btn, .sb-row > .more-btn:focus-visible { display:grid; }

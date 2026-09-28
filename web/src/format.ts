@@ -2,28 +2,54 @@ import type { Message, MessageBlock, MessageKind, Sender } from 'shared';
 import { liveSegments, splitParagraphs } from './segments.ts';
 import type { LiveTurn } from './store.ts';
 
-export interface GroupItem { id: string; kind: MessageKind; text: string; blocks: MessageBlock[]; createdAt: string; costUsd: number | null; liveText?: string }
+export interface GroupItem {
+  id: string; kind: MessageKind; text: string; blocks: MessageBlock[]; createdAt: string; costUsd: number | null; liveText?: string;
+  /** A later piece of a reply split around the user's message (groupMessages): the message's own id, for its actions. */
+  messageId?: string;
+  /** A later piece: text before its first tool call is thinking aloud too, not the reply's opening line. */
+  cont?: boolean;
+}
 
 type ToolUse = Extract<MessageBlock, { type: 'tool_use' }>;
 type ToolResult = Extract<MessageBlock, { type: 'tool_result' }>;
 
 export interface ToolCall { use: ToolUse; result?: ToolResult }
 
-/** One rendered row of a message: a paragraph bubble, or a run of back-to-back tool calls (shown collapsed as one row). */
-export type Part = { kind: 'text'; key: string; text: string } | { kind: 'tools'; key: string; calls: ToolCall[] };
+/** In an expanded tools row: a call, or thinking aloud the agent wrote between calls (folded, stage 38). */
+export type ToolStep = { kind: 'call'; call: ToolCall } | { kind: 'text'; text: string };
 
-/** A message's rows in order: each text block split into paragraph bubbles, consecutive tool calls grouped between
- *  them. While a turn is live, `liveText` (the text still streaming) contributes only the bubbles that are finished. */
-export function messageParts(blocks: MessageBlock[], liveText?: string): Part[] {
+/** One rendered row of a message: a paragraph bubble, a progress update, or a run of tool calls (shown collapsed as one
+ *  row; `steps` is the calls and the folded text between them, in order). */
+export type Part =
+  | { kind: 'text'; key: string; text: string }
+  | { kind: 'update'; key: string; update: 'plan' | 'done'; text: string }
+  | { kind: 'tools'; key: string; calls: ToolCall[]; steps: ToolStep[] };
+
+/** A message's rows in order: update blocks, text split into paragraph bubbles, and tool calls grouped between them.
+ *  In a turn with tool calls, only the text before the first call (the confirmation) and after the last one (the summary)
+ *  shows; text between calls is the agent thinking aloud and folds into the tools row next to it. A turn with no tool
+ *  calls shows all its text. While a turn is live, `liveText` (still streaming) adds only its finished bubbles.
+ *  `keepLead` false (a later piece of a split reply): text before the first call folds too. */
+export function messageParts(blocks: MessageBlock[], liveText?: string, keepLead = true): Part[] {
   const results = new Map(blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => [b.toolUseId, b]));
+  const callAt = blocks.flatMap((b, i) => (b.type === 'tool_use' ? [i] : []));
+  const firstCall = callAt[0] ?? -1;
+  const lastCall = callAt.at(-1) ?? -1;
   const parts: Part[] = [];
+  let folded: ToolStep[] = []; // waits for the next call's row (an update may sit between it and the previous row)
   blocks.forEach((b, i) => {
-    if (b.type === 'text') splitParagraphs(b.text).forEach((text, j) => parts.push({ kind: 'text', key: `${i}.${j}`, text }));
-    else if (b.type === 'tool_use') {
+    if (b.type === 'text') {
+      if (firstCall >= 0 && (keepLead ? i > firstCall : true) && i < lastCall) { if (b.text.trim()) folded.push({ kind: 'text', text: b.text.trim() }); return; }
+      splitParagraphs(b.text).forEach((text, j) => parts.push({ kind: 'text', key: `${i}.${j}`, text }));
+    } else if (b.type === 'update') {
+      parts.push({ kind: 'update', key: `${i}`, update: b.kind, text: b.text });
+    } else if (b.type === 'tool_use') {
       const call = { use: b, result: results.get(b.id) };
+      const steps: ToolStep[] = [...folded, { kind: 'call', call }];
+      folded = [];
       const prev = parts.at(-1);
-      if (prev?.kind === 'tools') prev.calls.push(call);
-      else parts.push({ kind: 'tools', key: `${i}`, calls: [call] });
+      if (prev?.kind === 'tools') { prev.calls.push(call); prev.steps.push(...steps); }
+      else parts.push({ kind: 'tools', key: `${i}`, calls: [call], steps });
     }
   });
   if (liveText) liveSegments(liveText).forEach((text, j) => parts.push({ kind: 'text', key: `live.${j}`, text }));
@@ -98,27 +124,71 @@ export function formatTime(iso: string): string {
 }
 
 /** Slack-style grouping: consecutive messages from one sender within 5 minutes share one avatar/name header.
- *  Every running turn that has something to show (a finished bubble or a tool call) is appended as a live item, joining
- *  a trailing group from the same agent when there is one. A turn with nothing yet shows only in the indicator rows. */
+ *  Everything is in time order. A saved reply is dated when its turn started (server turns.ts), and so is a running
+ *  turn (a live item; it shows once it has a finished bubble or a tool call, until then only the indicator rows do).
+ *  A reply the user wrote to while it was being written is split at each of their messages, by when each of its blocks
+ *  arrived: the work done before the message stays above it, the rest (the answer) comes below, as it happened. */
 export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn = []): MessageGroup[] {
-  const groups: MessageGroup[] = [];
-  for (const msg of messages) {
-    const last = groups.at(-1);
-    const item: GroupItem = { id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd };
-    const close = last && last.sender !== 'system' && msg.sender !== 'system' && last.sender === msg.sender && last.agentId === msg.agentId
-      && Date.parse(msg.createdAt) - Date.parse(last.items.at(-1)!.createdAt) < FIVE_MIN;
-    if (close) last.items.push(item);
-    else groups.push({ key: msg.id, sender: msg.sender, agentId: msg.agentId, items: [item] });
-  }
+  const now = new Date().toISOString();
+  const userTimes = messages.filter((m) => m.sender === 'user').map((m) => Date.parse(m.createdAt)).sort((a, b) => a - b);
+  type Entry = { sender: Sender; agentId: string | null; key: string; item: GroupItem; t: number; i: number };
+  const entries: Entry[] = [];
+  let order = 0;
+  const add = (sender: Sender, agentId: string | null, item: GroupItem) => {
+    const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question') ? splitAround(item, userTimes) : [item];
+    for (const p of pieces) entries.push({ sender, agentId, key: p.id, item: p, t: Date.parse(p.createdAt), i: order++ });
+  };
+  for (const msg of messages) add(msg.sender, msg.agentId, { id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd });
   for (const live of Array.isArray(lives) ? lives : [lives]) {
-    if (!messageParts(live.blocks, live.liveText).length) continue;
-    const now = new Date();
-    const item: GroupItem = { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: now.toISOString(), costUsd: null, liveText: live.liveText };
+    add('agent', live.agentId, { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: live.startedAt ?? now, costUsd: null, liveText: live.liveText });
+  }
+  // By time, stable: messages keep their stored order on a tie, and live items come after them.
+  entries.sort((a, b) => (a.t - b.t) || (a.i - b.i));
+  const groups: MessageGroup[] = [];
+  for (const { sender, agentId, key, item } of entries) {
+    if (!messageParts(item.blocks, item.liveText, !item.cont).length && item.liveText !== undefined) continue; // nothing to show yet
     const last = groups.at(-1);
-    if (last && last.sender === 'agent' && last.agentId === live.agentId && now.getTime() - Date.parse(last.items.at(-1)!.createdAt) < FIVE_MIN) last.items.push(item);
-    else groups.push({ key: `live:${live.turnId}`, sender: 'agent', agentId: live.agentId, items: [item] });
+    const close = last && last.sender !== 'system' && sender !== 'system' && last.sender === sender && last.agentId === agentId
+      && Date.parse(item.createdAt) - Date.parse(last.items.at(-1)!.createdAt) < FIVE_MIN;
+    if (close) last.items.push(item);
+    else groups.push({ key, sender, agentId, items: [item] });
   }
   return groups;
+}
+
+/** An agent's reply cut at each user message sent after it started, by when its blocks arrived (`at`). Tool results go
+ *  with every piece (a call and its result may land on either side); a block with no time counts as the end, and
+ *  a reply with no times at all (saved before they existed) stays whole. Later
+ *  pieces are dated by their first block, keep the message's id for its actions (`messageId`), and only the last one
+ *  shows the cost. The still-streaming text of a live turn belongs to the last piece. */
+function splitAround(item: GroupItem, userTimes: number[]): GroupItem[] {
+  const start = Date.parse(item.createdAt);
+  const live = item.liveText !== undefined;
+  // A saved reply ends at its last timed block; one saved before blocks had times is never split.
+  const times = item.blocks.flatMap((b) => (b.at ? [Date.parse(b.at)] : []));
+  const end = live ? Infinity : times.length ? Math.max(...times) : -Infinity;
+  const cuts = userTimes.filter((t) => t > start && t < end);
+  if (!cuts.length) return [item];
+  const results = item.blocks.filter((b) => b.type === 'tool_result');
+  const pieces: MessageBlock[][] = cuts.map(() => []).concat([[]]);
+  for (const b of item.blocks) {
+    if (b.type === 'tool_result') continue;
+    const t = b.at ? Date.parse(b.at) : Infinity;
+    pieces[cuts.filter((c) => c < t).length].push(b);
+  }
+  const lastPiece = live ? cuts.length : pieces.reduce((last, p, k) => (p.length ? k : last), -1);
+  if (lastPiece <= 0) return [item];
+  const out: GroupItem[] = [];
+  pieces.forEach((own, k) => {
+    if (k > lastPiece || (!own.length && k !== lastPiece)) return;
+    const blocks = [...own, ...results];
+    const createdAt = k === 0 ? item.createdAt : own[0]?.at ?? new Date(cuts[k - 1] + 1).toISOString();
+    out.push({
+      ...item, id: k === 0 ? item.id : `${item.id}#${k}`, messageId: item.id, blocks, createdAt, cont: k > 0,
+      costUsd: k === lastPiece ? item.costUsd : null, liveText: k === lastPiece ? item.liveText : live ? '' : undefined,
+    });
+  });
+  return out;
 }
 
 const VERBS: Record<string, [string, string]> = {

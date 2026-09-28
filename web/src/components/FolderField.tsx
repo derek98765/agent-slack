@@ -25,7 +25,7 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
 
   const shown = pending === undefined ? conv.cwdOverride : pending;
   return (
-    <div className="p-5 space-y-2 border-t border-line">
+    <div className="details-card space-y-2">
       <div className="text-ui font-black">Folder</div>
       {pending !== undefined ? (
         <div className="text-ui text-ink-muted">

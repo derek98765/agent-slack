@@ -54,9 +54,9 @@ describe('images from tool results', () => {
 
   it('passes the browser server to the SDK only when tools are given', async () => {
     const base = { agent, cwd: tmpdir(), prompt: 'x', sessionId: null, userName: 'D', memoryDir: tmp('m-'), onEvent: () => {} };
-    expect(buildOptions(base).mcpServers).toBeUndefined();
+    expect(Object.keys(buildOptions(base).mcpServers ?? {})).toEqual(['updates']); // post_update, every Claude turn (stage 38)
     const tools = createAgentTools({ cwd: tmpdir() });
-    expect(Object.keys(buildOptions({ ...base, tools }).mcpServers ?? {})).toEqual(['browser']);
+    expect(Object.keys(buildOptions({ ...base, tools }).mcpServers ?? {})).toEqual(['browser', 'updates']);
   });
 });
 

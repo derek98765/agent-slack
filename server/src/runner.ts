@@ -1,11 +1,13 @@
 import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { APP_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
+import { APP_SERVER, ENGINES, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
+import { expandHome } from './skills.ts';
 import { createPolicyHook } from './permissions.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
 import { readTeamIndex } from './memoryIndex.ts';
 import { saveToolImage } from './images.ts';
 import { BROWSER_SERVER, type AgentTools } from './browserTool.ts';
+import { createUpdateServer, updateBlock } from './updateTool.ts';
 
 export { memoryPath };
 
@@ -35,6 +37,8 @@ export interface RunTurnInput {
   /** The app tools (appTool.ts): the Assistant only. */
   appServer?: McpSdkServerConfigWithInstance;
   signal?: AbortSignal;
+  /** No tools this turn (a summary): the post_update tool is left out too. */
+  noTools?: boolean;
   /** The permission policy for this turn. Omitted = allow everything (tests, smoke). */
   canUseTool?: CanUseTool;
   onEvent: (e: RunnerEvent) => void;
@@ -83,7 +87,8 @@ export function buildOptions(input: RunTurnInput): Options {
   input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   const options: Options = {
     cwd: input.cwd,
-    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
+    // The skill folders too, so reading a SKILL.md never stops for approval.
+    additionalDirectories: [input.memoryDir, ...(agent.skills ?? []).map((p) => expandHome(p)), ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team) },
     includePartialMessages: true,
     permissionMode: 'default',
@@ -99,6 +104,7 @@ export function buildOptions(input: RunTurnInput): Options {
   if (input.sessionId) options.resume = input.sessionId;
   if (input.tools) options.mcpServers = { [BROWSER_SERVER]: input.tools.server };
   if (input.appServer) options.mcpServers = { ...options.mcpServers, [APP_SERVER]: input.appServer };
+  if (ENGINES[agent.engine].updateTool && !input.noTools) options.mcpServers = { ...options.mcpServers, [UPDATES_SERVER]: createUpdateServer() };
   return options;
 }
 
@@ -111,6 +117,8 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   let costUsd = 0;
   let error: string | null = null;
 
+  // post_update calls become update blocks; their "Posted." results are dropped.
+  const updateIds = new Set<string>();
   const push = (block: MessageBlock) => {
     blocks.push(block);
     input.onEvent({ type: 'block', block });
@@ -146,7 +154,10 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
         streamed = '';
         for (const c of msg.message.content as unknown as Array<Record<string, unknown>>) {
           if (c.type === 'text' && typeof c.text === 'string' && c.text.length) push({ type: 'text', text: c.text });
-          else if (c.type === 'tool_use') push({ type: 'tool_use', id: String(c.id), name: String(c.name), input: c.input });
+          else if (c.type === 'tool_use') {
+            const update = updateBlock(String(c.name), c.input);
+            if (update) { updateIds.add(String(c.id)); push(update); } else push({ type: 'tool_use', id: String(c.id), name: String(c.name), input: c.input });
+          }
         }
         break;
       }
@@ -154,7 +165,7 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
         const content = msg.message.content;
         if (Array.isArray(content)) {
           for (const c of content as unknown as Array<Record<string, unknown>>) {
-            if (c.type === 'tool_result') {
+            if (c.type === 'tool_result' && !updateIds.has(String(c.tool_use_id))) {
               const { text, images } = readToolContent(c.content, input.toolImagesDir);
               push({ type: 'tool_result', toolUseId: String(c.tool_use_id), content: text, isError: Boolean(c.is_error), ...(images.length ? { images } : {}) });
             }
@@ -191,7 +202,8 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   }
 
   if (input.signal?.aborted && streamed.trim()) push({ type: 'text', text: streamed.trimEnd() });
-  const text = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
+  // Updates count as the message's text too (search, @mentions, history), in the order they were written.
+  const text = blocks.flatMap((b) => (b.type === 'text' || b.type === 'update' ? [b.text] : [])).join('\n\n');
   // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over".
   const sessionNotFound = !!input.sessionId && !blocks.length && /no conversation found/i.test(error ?? '');
   return { text, blocks, sessionId, costUsd, usage, error, sessionNotFound };

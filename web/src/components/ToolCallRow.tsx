@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { summarizeCalls, type ToolCall } from '../format.ts';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { summarizeCalls, type ToolCall, type ToolStep } from '../format.ts';
 import Icon from './Icon.tsx';
 import { openMenuAt } from '../menu.tsx';
 import { toolMenu } from '../menus.ts';
@@ -32,8 +34,9 @@ function ToolCallRow({ call }: { call: ToolCall }) {
   );
 }
 
-/** A run of back-to-back tool calls, collapsed to one line ("Ran 3 commands, read 2 files"); expand to see each call. */
-export default function ToolCallGroup({ calls }: { calls: ToolCall[] }) {
+/** A run of tool calls, collapsed to one line ("Ran 3 commands, read 2 files"). "Show details" opens each call, with the
+ *  text the agent wrote between them (folded out of the chat, stage 38) in order. */
+export default function ToolCallGroup({ calls, steps = calls.map((call) => ({ kind: 'call', call })) }: { calls: ToolCall[]; steps?: ToolStep[] }) {
   const [open, setOpen] = useState(false);
   const running = calls.some((c) => !c.result);
   const failed = calls.filter((c) => c.result?.isError).length;
@@ -43,8 +46,15 @@ export default function ToolCallGroup({ calls }: { calls: ToolCall[] }) {
         <span><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarizeCalls(calls)}{running ? '…' : ''}</span>
         {failed > 0 && <span className="text-xs text-danger">{failed} failed</span>}
+        <span className="tool-group-more">{open ? 'Hide details' : 'Show details'}</span>
       </button>
-      {open && <div className="pl-4">{calls.map((c) => <ToolCallRow key={c.use.id} call={c} />)}</div>}
+      {open && (
+        <div className="pl-4">
+          {steps.map((s, i) => (s.kind === 'call'
+            ? <ToolCallRow key={s.call.use.id} call={s.call} />
+            : <div key={`t${i}`} className="tool-note"><ReactMarkdown remarkPlugins={[remarkGfm]}>{s.text}</ReactMarkdown></div>))}
+        </div>
+      )}
     </div>
   );
 }

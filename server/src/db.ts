@@ -6,6 +6,7 @@ import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationMode, ConversationWithMembers,
   Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
 } from 'shared';
+import { positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
 import { AgentStore, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 import { migrate, openSql, openTestSql, type Sql } from './pg.ts';
 import { UsageStore } from './usage.ts';
@@ -22,6 +23,8 @@ export interface NewMessage {
   text: string;
   blocks?: MessageBlock[];
   costUsd?: number | null;
+  /** ISO; defaults to now. An agent's reply is dated when its turn started, so it shows where it appeared while live. */
+  createdAt?: string;
 }
 
 /** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. `tips_seen` is
@@ -41,7 +44,7 @@ export function colorFor(id: string): string {
 type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
-  cwd_override: string | null; mode: ConversationMode; discuss_rounds: number; created_at: string;
+  cwd_override: string | null; mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number; created_at: string;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
@@ -63,7 +66,7 @@ type ApprovalRow = {
 const conversationFromRow = (r: ConversationRow): Conversation => ({
   id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
   maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, workspaceId: r.workspace_id, branch: r.branch,
-  cwdOverride: r.cwd_override, mode: r.mode, discussRounds: r.discuss_rounds, createdAt: r.created_at,
+  cwdOverride: r.cwd_override, mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position, createdAt: r.created_at,
 });
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
@@ -189,11 +192,39 @@ export class Db {
   }
 
   // ---- conversations
+  /** New conversations go to the end of their sidebar section: after every DM, or after every channel of the workspace
+   *  (a task channel isn't linked to its task yet here, and the end of all of them is the end of each section). */
   async createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode }): Promise<Conversation> {
-    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-    [randomUUID(), input.kind, input.title, input.workspaceId ?? null, input.branch ?? null, input.mode ?? 'work', now()]);
+    const workspaceId = input.workspaceId ?? null;
+    const last = await this.sql.one<{ p: number | null }>(
+      'SELECT MAX(position) AS p FROM conversations WHERE kind = $1 AND workspace_id IS NOT DISTINCT FROM $2', [input.kind, workspaceId]);
+    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+    [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now()]);
     return conversationFromRow({ ...r!, cwd_override: null });
+  }
+  /** Moves a channel or DM to `index` of its sidebar section (the index counts the section without it). Halving the gap
+   *  on every drop would run out of precision, so a section whose gap got too small is renumbered 1, 2, 3… first, as
+   *  the task board does. Returns every conversation whose position changed, or null when it's missing or can't move
+   *  (the Assistant's DM). */
+  async moveConversation(id: string, index: number): Promise<ConversationWithMembers[] | null> {
+    const conv = await this.getConversation(id);
+    const key = conv && sidebarColumn(conv);
+    if (!conv || !key) return null;
+    let col = sidebarColumnOf(await this.listConversations(), key, id);
+    const i = Math.max(0, Math.min(index, col.length));
+    const before = col[i - 1]?.position;
+    const after = col[i]?.position;
+    const renumber = before !== undefined && after !== undefined && after - before < 1e-6;
+    if (renumber) {
+      await this.sql.tx(async () => {
+        for (const [n, c] of col.entries()) await this.sql.run('UPDATE conversations SET position = $1 WHERE id = $2', [n + 1, c.id]);
+      });
+      col = sidebarColumnOf(await this.listConversations(), key, id);
+    }
+    await this.sql.run('UPDATE conversations SET position = $1 WHERE id = $2', [positionAt(col, i), id]);
+    const moved = (await this.getConversation(id))!;
+    return renumber ? [...col, moved] : [moved];
   }
   async addMember(conversationId: string, agentId: string): Promise<void> {
     await this.sql.run('INSERT INTO conversation_members (conversation_id, agent_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [conversationId, agentId]);
@@ -227,11 +258,11 @@ export class Db {
     });
   }
   listConversations(): Promise<ConversationWithMembers[]> {
-    return this.loadConversations('ORDER BY c.created_at');
+    return this.loadConversations('ORDER BY c.position, c.created_at');
   }
   async updateConversation(id: string, patch: {
     maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
-    mode?: ConversationMode; discussRounds?: number;
+    mode?: ConversationMode; discussRounds?: number; starred?: boolean;
   }): Promise<Conversation | null> {
     const cur = await this.getConversation(id);
     if (!cur) return null;
@@ -244,9 +275,9 @@ export class Db {
           ON CONFLICT (conversation_id, machine_id) DO UPDATE SET path = EXCLUDED.path`, [id, this.machineId, cwdOverride]);
       }
       return this.sql.one<ConversationRow>(`UPDATE conversations SET max_agent_turns = $1, max_cost_usd = $2, orchestrator_id = $3, branch = $4,
-        mode = $5, discuss_rounds = $6 WHERE id = $7 RETURNING *`, [
+        mode = $5, discuss_rounds = $6, starred = $7 WHERE id = $8 RETURNING *`, [
         patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
-        pick(patch.branch, cur.branch), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, id,
+        pick(patch.branch, cur.branch), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, pick(patch.starred, cur.starred), id,
       ]);
     });
     return r ? conversationFromRow({ ...r, cwd_override: cwdOverride }) : null;
@@ -266,7 +297,7 @@ export class Db {
     const r = await this.sql.one<MessageRow>(`INSERT INTO messages (id, conversation_id, sender, agent_id, kind, text, blocks, cost_usd, created_at, origin_machine)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${MESSAGE_COLUMNS}`,
     [randomUUID(), input.conversationId, input.sender, input.agentId ?? null, input.kind ?? 'chat', input.text,
-      JSON.stringify(blocks), input.costUsd ?? null, now(), this.machineId]);
+      JSON.stringify(blocks), input.costUsd ?? null, input.createdAt ?? now(), this.machineId]);
     return messageFromRow(r!);
   }
   async getMessage(id: string): Promise<Message | null> {

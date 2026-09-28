@@ -279,8 +279,8 @@ describe('stage 31: app tools', () => {
     expect(Object.entries(seen).filter(([, v]) => v).map(([k]) => k)).toEqual([ASSISTANT_ID]);
     // And the SDK options carry the `app` server only when given one.
     const base = { agent: s.db.getAgent(ASSISTANT_ID)!, cwd: '/tmp', prompt: 'x', sessionId: null, userName: 'D', memoryDir: '/tmp', onEvent: () => {} } as RunTurnInput;
-    expect(buildOptions(base).mcpServers).toBeUndefined();
-    expect(Object.keys(buildOptions({ ...base, appServer: s.appTools().server }).mcpServers ?? {})).toEqual(['app']);
+    expect(Object.keys(buildOptions(base).mcpServers ?? {})).toEqual(['updates']); // post_update, every Claude turn (stage 38)
+    expect(Object.keys(buildOptions({ ...base, appServer: s.appTools().server }).mcpServers ?? {})).toEqual(['app', 'updates']);
   });
 
   it("an Assistant post reads as the user's in a catch-up; its own replies as a member keep its name", () => {

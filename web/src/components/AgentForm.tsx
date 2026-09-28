@@ -1,6 +1,7 @@
+import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AGENT_ENGINES, ASSISTANT_ID, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, ASSISTANT_ID, CLAUDE_MODELS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
@@ -8,6 +9,9 @@ import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { portraitUrl } from '../portraits.ts';
+import Icon from './Icon.tsx';
+import Modal from './Modal.tsx';
+import SkillsField from './SkillsField.tsx';
 
 /** The coding CLIs whose probe sits in EnginesInfo under their own name. */
 type CliEngine = 'codex' | 'gemini' | 'grok';
@@ -21,6 +25,7 @@ const CLI_READS: Partial<Record<AgentEngine, React.ReactNode>> = {
 const lines = (s: string) => s.split('\n').map((l) => l.trim()).filter(Boolean);
 const SAME = '';
 const CUSTOM = '__custom';
+const INSTRUCTIONS_HINT = 'What this agent does and how it works: its job, steps to follow, what to check, what to avoid';
 const LENGTH_HINT: Record<ReplyLength, string> = {
   concise: 'A few sentences, only what you need.',
   medium: 'Enough detail to be useful, no padding.',
@@ -35,6 +40,40 @@ function splitPreset(value: string | null, presets: string[]): { choice: string;
 }
 const joinPreset = (choice: string, custom: string): string | null => (choice === CUSTOM ? custom.trim() || null : choice || null);
 
+/** The model picker: Auto (the engine's own default) first, then `models`, plus the stored model when it isn't one of them. */
+function ModelSelect({ value, models, onChange }: { value: string; models: ReadonlyArray<{ id: string; label: string }>; onChange: (m: string) => void }) {
+  return (
+    <select className="field mt-1" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Auto</option>
+      {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+      {value && !models.some((m) => m.id === value) && <option value={value}>{value}</option>}
+    </select>
+  );
+}
+
+/** Instructions in a big box, for long text. Edits the same value as the form's field. */
+function ExpandedText({ title, value, placeholder, onChange, onClose }: {
+  title: string; value: string; placeholder: string; onChange: (v: string) => void; onClose: () => void;
+}) {
+  const id = useId();
+  return (
+    <Modal labelledBy={id} onClose={onClose} top className="w-[1120px] expand-modal">
+      {/* A step inside the form, not a separate dialog: ← goes back to it. */}
+      <div className="modal-head px-5 pt-5 pb-3">
+        <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label="Back to the form" title="Back"><Icon name="arrow-left" size={18} /></button>
+        <h2 id={id} className="modal-title text-title">{title}</h2>
+      </div>
+      <div className="expand-body">
+        <textarea className="field expand-field" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} autoFocus aria-label={title} />
+      </div>
+      <div className="expand-foot">
+        <span className="text-ui mr-auto text-ink-muted">{value.length.toLocaleString()} characters</span>
+        <button type="button" className="btn primary" onClick={onClose}>Done</button>
+      </div>
+    </Modal>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="agent-section">
@@ -44,10 +83,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** Edits `agent`, or makes a new one, starting from `template` when one was picked. `portrait`: the create modal's pick,
+/** Edits `agent`, or makes a new one, starting from `template` when one was picked. `portrait`: the page's pick,
  *  which it shows beside the form and this form saves. */
-export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel', onTyped, portrait }: {
+export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel', onTyped, portrait, actionsIn }: {
   agent?: Agent; template?: AgentTemplate; onCancel?: () => void; cancelLabel?: string; portrait?: string | null;
+  /** Where the Cancel / Create buttons go (under the page's portrait); rendered nowhere until it exists. Omitted: under the form. */
+  actionsIn?: HTMLElement | null;
   /** New agent only: told whether the user has typed or picked anything since the form opened. */
   onTyped?: (typed: boolean) => void;
 }) {
@@ -70,8 +111,9 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (src?.disallowedTools ?? []).join('\n'), maxBudgetUsd: src?.maxBudgetUsd?.toString() ?? '',
     engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
-    mindId: agent?.mindId ?? '',
+    mindId: agent?.mindId ?? '', skills: agent?.skills ?? ([] as string[]),
   });
+  const [expanded, setExpanded] = useState(false);
   /** The portrait to save and to crop the photo from: the create modal's pick, or the agent's own. */
   const shownPortrait = portrait === undefined ? f.portrait : portrait;
   // The create modal can hold two forms at once (From scratch and a template), so element ids are per form.
@@ -97,7 +139,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
   const [saving, setSaving] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   // Text the user typed (not the engine fallback above), so a template pick can ask before replacing it.
-  const typed = !!upload || (['name', 'avatar', 'description', 'persona', 'languageCustom', 'toneCustom', 'maxBudgetUsd', 'askPatterns', 'disallowedTools'] as const)
+  const typed = !!upload || (['name', 'avatar', 'description', 'persona', 'languageCustom', 'toneCustom', 'maxBudgetUsd', 'askPatterns', 'disallowedTools', 'skills'] as const)
     .some((k) => f[k] !== saved[k]);
   useEffect(() => { onTyped?.(typed); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -109,6 +151,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     catch { setError('That image could not be read. Try a PNG or JPEG.'); }
   };
   const removePhoto = () => { setUpload(null); setF({ ...f, avatar: '' }); };
+  const useDefault = () => { setUpload(null); setF({ ...f, avatar: PORTRAIT_AVATAR }); };
 
   /** An error to show, or null when the form can be saved. */
   const validate = (): string | null => {
@@ -127,6 +170,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
     engine: f.engine, sandbox: f.sandbox, networkAccess: f.networkAccess,
     ...(f.engine === 'minds' ? { mindId: f.mindId || null } : {}),
+    skills: f.skills,
   });
   /** Edit mode: writes the agent (and a picked image), then refreshes. Throws on failure. */
   const saveEdit = async (a: Agent) => {
@@ -167,6 +211,8 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
   const face = { id: agent?.id ?? 'new', name: f.name, avatar: f.avatar, portrait: shownPortrait, updatedAt: agent?.updatedAt ?? '' };
   // The initial shows when there's no uploaded image, no portrait crop and no (older) emoji; its colour comes from the name.
   const initial = !upload && (!f.avatar || (f.avatar === PORTRAIT_AVATAR && !portraitUrl(shownPortrait)));
+  // Already the default (the selected portrait's crop, or the initial when there's no portrait): nothing to reset to.
+  const isDefault = !upload && f.avatar === PORTRAIT_AVATAR;
 
   const main = (
     <div className="agent-form-main">
@@ -180,9 +226,13 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
               <span className="hint">The orchestrator assigns work by this line.</span></label>
           </div>
           <div className="identity-photo">
-            <AgentAvatar agent={face} size={128} className="msg-avatar photo-face" preview={upload} />
+            <span className="identity-photo-label text-ui font-bold">Avatar</span>
+            <div className="identity-photo-frame">
+              <AgentAvatar agent={face} size={128} className="msg-avatar photo-face" preview={upload} />
+              {!initial && <button type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" title="Remove photo"><Icon name="x" size={12} /></button>}
+            </div>
             <button type="button" className="btn w-full" onClick={() => file.current?.click()}>Upload photo</button>
-            {!initial && <button type="button" className="link-btn text-ui" onClick={removePhoto}>Remove photo</button>}
+            {!isDefault && <button type="button" className="link-btn text-ui" onClick={useDefault}>Reset to default</button>}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
         </div>
@@ -237,8 +287,16 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
                 : 'The Mind keeps its own personality. It is told its role here (the description) and the style below.'}
             </span></label>
         ) : (
-        <label className="block text-ui font-bold">Persona
-          <textarea className="field mt-1" rows={16} placeholder="Who this agent is and how it works" value={f.persona} onChange={set('persona')} /></label>
+        <div>
+          <div className="flex items-center justify-between">
+            <label className="text-ui font-bold" htmlFor={`${uid}-instructions`}>Instructions</label>
+            <button type="button" className="icon-btn" onClick={() => setExpanded(true)} aria-label="Expand instructions" title="Expand to full view"><Icon name="maximize" size={16} /></button>
+          </div>
+          <textarea id={`${uid}-instructions`} className="field mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} />
+          <span className="hint">Its main prompt: what it does, how it works, what to avoid. Style below sets how it talks.</span>
+          {expanded && <ExpandedText title="Instructions" value={f.persona} placeholder={INSTRUCTIONS_HINT}
+            onChange={(v) => setF((cur) => ({ ...cur, persona: v }))} onClose={() => setExpanded(false)} />}
+        </div>
         )}
       </Section>
 
@@ -274,6 +332,10 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
         </div>
         <p className="hint">Applies to conversation. Routing lines, code and commit messages keep their own format.</p>
       </Section>
+
+      {f.engine !== 'minds' && (
+        <SkillsField folders={f.skills} engine={f.engine} onChange={(skills) => setF((cur) => ({ ...cur, skills }))} />
+      )}
 
       {f.engine === 'minds' ? (
       <Section title="Permissions">
@@ -314,16 +376,15 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
       ) : facts.sandbox ? (
       <Section title="Model">
         <label className="block text-ui font-bold">Model
-          <input className="field mt-1" placeholder={facts.defaultModel} value={f.model} onChange={set('model')} list={`${uid}-${f.engine}-models`} spellCheck={false} />
-          <datalist id={`${uid}-${f.engine}-models`}>{cli?.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
-          <span className="hint">Any {facts.provider} model {facts.short} supports. Usage is billed to {cli?.authMode === 'api-key' ? `your ${facts.provider} API key` : facts.billing}, so no $ limit applies.</span></label>
+          <ModelSelect value={f.model} models={cli?.models ?? []} onChange={(model) => setF((cur) => ({ ...cur, model }))} />
+          <span className="hint">Auto: {facts.defaultModel.replace(/^Default \((.*)\)$/, '$1')}. Usage is billed to {cli?.authMode === 'api-key' ? `your ${facts.provider} API key` : facts.billing}, so no $ limit applies.</span></label>
       </Section>
       ) : (
       <Section title="Model & budget">
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-ui font-bold">Model
-            <input className="field mt-1" placeholder="Default" value={f.model} onChange={set('model')} />
-            <span className="hint">e.g. sonnet, opus</span></label>
+            <ModelSelect value={f.model} models={CLAUDE_MODELS} onChange={(model) => setF((cur) => ({ ...cur, model }))} />
+            <span className="hint">Auto uses Claude Code's default model.</span></label>
           <label className="block text-ui font-bold">Max $ per turn
             <input className="field mt-1" placeholder="No limit" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} inputMode="decimal" /></label>
         </div>
@@ -339,14 +400,18 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
     </div>
   );
 
+  const actions = (
+    <div className="form-actions flex gap-2 justify-end items-center">
+      <span className="text-ui mr-auto text-ink-muted" role="status">{status}</span>
+      {onCancel && <button onClick={onCancel} className="btn">{cancelLabel}</button>}
+      <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>
+    </div>
+  );
+
   return (
     <div className="agent-form">
       {main}
-      {!grouped && <div className="form-actions flex gap-2 justify-end items-center">
-        <span className="text-ui mr-auto text-ink-muted" role="status">{status}</span>
-        {onCancel && <button onClick={onCancel} className="btn">{cancelLabel}</button>}
-        <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>
-      </div>}
+      {!grouped && (actionsIn === undefined ? actions : actionsIn && createPortal(actions, actionsIn))}
     </div>
   );
 }

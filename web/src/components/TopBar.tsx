@@ -32,9 +32,10 @@ export default function TopBar() {
     if (e.key === 'Escape') setSearchQuery('');
     else if (e.key === 'ArrowDown' && searchHits.length) { e.preventDefault(); setActive((i) => (i + 1) % searchHits.length); }
     else if (e.key === 'ArrowUp' && searchHits.length) { e.preventDefault(); setActive((i) => (i <= 0 ? searchHits.length - 1 : i - 1)); }
-    else if (e.key === 'Enter' && searchHits[active]) { e.preventDefault(); void jumpTo(searchHits[active]); }
+    else if (e.key === 'Enter' && searchHits[active]) { e.preventDefault(); leaveEditor(() => void jumpTo(searchHits[active])); }
   };
   const { index, places, back, forward } = useNav();
+  const leaveEditor = useStore((s) => s.leaveEditor);
   // Click anywhere outside the search area dismisses the results.
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setSearchQuery(''); };
@@ -45,8 +46,8 @@ export default function TopBar() {
     <header ref={root} className="relative flex items-center justify-center col-span-full">
       <div className="top-nav">
         <img src={snackLogo} alt="Snack" className="top-nav-logo" />
-        <button onClick={back} disabled={index <= 0} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
-        <button onClick={forward} disabled={index >= places.length - 1} aria-label="Forward" title="Forward"><Icon name="arrow-right" size={18} /></button>
+        <button onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
+        <button onClick={() => leaveEditor(forward)} disabled={index >= places.length - 1} aria-label="Forward" title="Forward"><Icon name="arrow-right" size={18} /></button>
       </div>
       <div className="search-wrap">
       <Icon name="search" size={15} className="search-icon" />
@@ -68,7 +69,7 @@ export default function TopBar() {
           {searchHits.length === 0 && <div className="px-4 py-3 text-ui text-ink-muted">No messages match “{searchQuery}”</div>}
           {searchHits.map((h, i) => (
             <button key={h.message.id} id={`hit-${h.message.id}`} role="option" aria-selected={i === active}
-              className={`search-hit ${i === active ? 'active' : ''}`} onClick={() => void jumpTo(h)} onMouseEnter={() => setActive(i)}
+              className={`search-hit ${i === active ? 'active' : ''}`} onClick={() => leaveEditor(() => void jumpTo(h))} onMouseEnter={() => setActive(i)}
               ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
               <div className="flex items-baseline gap-2 text-ui">
                 <span className="font-black">{h.conversationTitle}</span>

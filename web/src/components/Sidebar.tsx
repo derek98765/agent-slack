@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ASSISTANT_ID, type ConversationWithMembers } from 'shared';
+import { useState, type DragEvent } from 'react';
+import { ASSISTANT_ID, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, liveTurnsFor, splitChannels, useStore, visibleConversations } from '../store.ts';
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
@@ -54,28 +54,113 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
   );
 }
 
+/** Where in a section the pointer is: the number of other draggable rows whose middle is above it. */
+function dropIndex(e: DragEvent<HTMLElement>, dragId: string): number {
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-conv-id]')].filter((el) => el.dataset.convId !== dragId);
+  const i = rows.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+  return i === -1 ? rows.length : i;
+}
+
+/** Drag-to-reorder within a sidebar section (stage 37), the same native drag events as the task board. A row only drops
+ *  into its own section; the drop line shows where it will land. Mouse only for now. */
+function useRowDrag(move: (id: string, index: number) => Promise<void>) {
+  const [drag, setDrag] = useState<{ id: string; key: string } | null>(null);
+  const [drop, setDrop] = useState<{ key: string; index: number } | null>(null);
+  const end = () => { setDrag(null); setDrop(null); };
+  /** Props for a draggable row. */
+  const row = (c: ConversationWithMembers) => ({
+    draggable: true,
+    'data-conv-id': c.id,
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      const key = sidebarColumn(c);
+      if (!key) return;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', c.id);
+      setDrag({ id: c.id, key });
+    },
+    onDragEnd: end,
+  });
+  /** Props for the element around a section's rows. */
+  const zone = (key: string) => ({
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      if (drag?.key !== key) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDrop({ key, index: dropIndex(e, drag.id) });
+    },
+    onDragLeave: (e: DragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.key === key ? null : d));
+    },
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      if (drag && drop?.key === key) void move(drag.id, drop.index);
+      end();
+    },
+  });
+  /** The rows of a section with the drop line where the dragged row would land. */
+  const rows = (list: ConversationWithMembers[], key: string, render: (c: ConversationWithMembers) => React.ReactNode) => {
+    const at = drop?.key === key ? drop.index : -1;
+    const shown = list.filter((c) => c.id !== drag?.id);
+    return (
+      <>
+        {list.map((c) => (
+          <div key={c.id}>
+            {c.id !== drag?.id && shown.indexOf(c) === at && <div className="drop-line on-dark" />}
+            {render(c)}
+          </div>
+        ))}
+        {at === shown.length && <div className="drop-line on-dark" />}
+      </>
+    );
+  };
+  return { dragId: drag?.id ?? null, row, zone, rows };
+}
+
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, goHome, agentPage } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, goHome, agentPage, moveConversation } = useStore();
+  const drag = useRowDrag(moveConversation);
   const items = useActivity((s) => s.items);
+  const [showStarred, setShowStarred] = useState(true);
   const [showChannels, setShowChannels] = useState(true);
   const [showTasks, setShowTasks] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
   const visible = visibleConversations(conversations, selectedWorkspaceId);
-  const { own: channels, tasks: taskChannels } = splitChannels(visible.filter((c) => c.kind === 'group'));
-  // The Assistant is always the first row.
-  const dms = visible.filter((c) => c.kind === 'direct').sort((x, y) => Number(y.members[0]?.id === ASSISTANT_ID) - Number(x.members[0]?.id === ASSISTANT_ID));
+  const groupChannels = visible.filter((c) => c.kind === 'group');
+  // Channels, starred channels and DMs are in the order they were dragged to; task channels in creation order.
+  const starKey = `${selectedWorkspaceId}:starred`;
+  const channelKey = `${selectedWorkspaceId}:own`;
+  const starredChannels = sidebarColumnOf(groupChannels, starKey);
+  const channels = sidebarColumnOf(groupChannels, channelKey);
+  const { tasks: taskChannels } = splitChannels(groupChannels.filter((c) => !c.starred));
+  // The Assistant is always the first row and doesn't move.
+  const assistantDm = visible.find((c) => c.kind === 'direct' && c.members[0]?.id === ASSISTANT_ID);
+  const movableDms = sidebarColumnOf(visible, 'dm');
+  const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
   const hints = sidebarHints({ hasWorkspace: !!selectedWorkspaceId, channelCount: channels.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
   // Slack-style: any unread reply makes the row bold; the badge counts what is for the user.
   const rowClass = (c: ConversationWithMembers) =>
     `sb-item ${activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || badgeFor(c, unread, waiting) > 0 ? 'unread' : ''}`;
-  const channelRow = (c: ConversationWithMembers) => (
-    <div key={c.id} className="sb-row" onContextMenu={(e) => openMenuAt(e, channelMenu(c))}>
+  const channelRow = (c: ConversationWithMembers, draggable = true) => (
+    <div key={c.id} className={`sb-row ${drag.dragId === c.id ? 'dragging' : ''}`} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
+      {...(draggable ? drag.row(c) : {})}>
       <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
         <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
       </button>
       <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
+    </div>
+  );
+  const dmRow = (c: ConversationWithMembers) => (
+    <div key={c.id} className={`sb-row ${drag.dragId === c.id ? 'dragging' : ''}`} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
+      {...(c.id === assistantDm?.id ? {} : drag.row(c))}>
+      <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
+        <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+        <span className="truncate">{c.title}</span>
+        {c.members[0]?.id === ASSISTANT_ID && <span className="app-badge" title="Can set up the app for you">app</span>}
+        <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
+      </button>
+      {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
     </div>
   );
   return (
@@ -87,43 +172,41 @@ export default function Sidebar() {
         <button className={`sb-item ${!activeId && !agentPage ? 'active' : ''}`} onClick={goHome}>
           <span className="w-5 inline-flex justify-center shrink-0"><Icon name="home" size={16} /></span><span>Home</span>
         </button>
+        {starredChannels.length > 0 && (
+          <Section title="Starred" open={showStarred} onToggle={() => setShowStarred(!showStarred)}>
+            <div {...drag.zone(starKey)}>{drag.rows(starredChannels, starKey, (c) => channelRow(c))}</div>
+          </Section>
+        )}
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}
           actions={[selectedWorkspaceId
             ? { icon: 'plus', label: 'Add channel', onClick: () => openPanel({ kind: 'newChannel' }) }
             : { icon: 'plus', label: 'Add workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
           {hints.channels ? <SectionHint hint={hints.channels} /> : (
-            <>
-              {channels.map((c) => channelRow(c))}
+            <div {...drag.zone(channelKey)}>
+              {drag.rows(channels, channelKey, (c) => channelRow(c))}
               <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
                 <span className="w-5 h-5 rounded-sm bg-white/20 grid place-items-center text-ui shrink-0">+</span>
                 <span>Add channel</span>
               </button>
-            </>
+            </div>
           )}
         </Section>
         {taskChannels.length > 0 && (
           <Section title="Task channels" open={showTasks} onToggle={() => setShowTasks(!showTasks)}>
-            {taskChannels.map((c) => channelRow(c))}
+            {taskChannels.map((c) => channelRow(c, false))}
           </Section>
         )}
         <Section title="My Agents" open={showDMs} onToggle={() => setShowDMs(!showDMs)}
           actions={[{ icon: 'plus', label: 'Add agent', onClick: () => openPanel({ kind: 'new' }) }]}>
-          {dms.map((c) => (
-            <div key={c.id} className="sb-row" onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}>
-              <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
-                <AgentAvatar agent={c.members[0]} size={24} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
-                <span className="truncate">{c.title}</span>
-                {c.members[0]?.id === ASSISTANT_ID && <span className="app-badge" title="Can set up the app for you">app</span>}
-                <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
-              </button>
-              {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
-            </div>
-          ))}
-          {hints.agents && <SectionHint hint={hints.agents} />}
-          <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
-            <span className="w-5 h-5 rounded-sm bg-white/20 grid place-items-center text-ui shrink-0">+</span>
-            <span>Add agent</span>
-          </button>
+          <div {...drag.zone('dm')}>
+            {assistantDm && dmRow(assistantDm)}
+            {drag.rows(movableDms, 'dm', dmRow)}
+            {hints.agents && <SectionHint hint={hints.agents} />}
+            <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
+              <span className="w-5 h-5 rounded-sm bg-white/20 grid place-items-center text-ui shrink-0">+</span>
+              <span>Add agent</span>
+            </button>
+          </div>
         </Section>
       </nav>
     </aside>

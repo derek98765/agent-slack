@@ -1,39 +1,31 @@
-import { useEffect, useState } from 'react';
-import { ENGINES, keepsNotes } from 'shared';
-import { api } from '../api.ts';
+import { useRef, useState } from 'react';
 import { useSaveGroup } from '../saveGroup.tsx';
 import { isWorking, useStore } from '../store.ts';
-import AgentForm from './AgentForm.tsx';
 import ChangesPanel from './ChangesPanel.tsx';
-import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
-import MembersEditor from './MembersEditor.tsx';
-import MemoryEditor from './MemoryEditor.tsx';
 import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
-import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
-import PortraitPanel from './PortraitPanel.tsx';
-import { permanent } from '../menus.ts';
 
-/** Settings for one conversation, as a modal: for a DM its agent (profile, memory, folder, limits); for a channel its
- *  members and limits. Every section's edits are saved together by the one "Save changes" button. */
+/** A channel's settings, as a modal: its limits, summary and usage (members are added and removed in the Members modal,
+ *  from the header's member count). A DM's settings are the Edit agent page instead. Every section's edits are saved
+ *  together by the one "Save changes" button. */
 export default function DetailsModal() {
-  const { details, closeDetails, openDetails, conversations, refresh, clearHistory, deleteChannel, select, activeId, openAgent, workspaces } = useStore();
+  const { details, closeDetails, openDetails, openMembers, conversations, clearHistory, deleteChannel, select, activeId, workspaces } = useStore();
   const conv = conversations.find((c) => c.id === details.conversationId);
-  const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
   const working = useStore((s) => !!conv && isWorking(s, conv.id));
   // A channel in a git workspace works on a branch: its changes can be reviewed and merged here.
   const onBranch = conv?.kind === 'group' && !!workspaces.find((w) => w.id === conv.workspaceId)?.isGit;
-  const tab = details.tab === 'memory' && !agent ? 'about' : details.tab === 'changes' && !onBranch ? 'about' : details.tab;
+  const tab = details.tab === 'changes' && onBranch ? 'changes' : 'about';
   const { Provider, dirty, saveAll } = useSaveGroup();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // The agent's portrait, picked in the left panel and saved with the rest of the About form.
-  const [portrait, setPortrait] = useState<string | null>(agent?.portrait ?? null);
-  useEffect(() => { setPortrait(agent?.portrait ?? null); }, [agent?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An action that would abandon unsaved edits: run right away when nothing's dirty, otherwise held for the discard modal.
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const guarded = (action: () => void) => { if (dirty) setPending(() => action); else action(); };
+  const downOnOverlay = useRef(false);
 
-  const close = () => { if (dirty && !confirm('Discard your unsaved changes?')) return; closeDetails(); };
+  const close = () => guarded(closeDetails);
 
   const save = async () => {
     setSaving(true); setError(null);
@@ -55,71 +47,69 @@ export default function DetailsModal() {
     if (!confirm(ask)) return;
     try { await deleteChannel(conv.id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
   };
-  const remove = async () => {
-    if (!agent || !confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
-    try { await api.deleteAgent(agent.id); closeDetails(); await refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
-  };
 
   if (!conv) return null;
-  const title = conv.kind === 'group' ? `#${conv.title}` : agent ? agent.name : conv.title;
+  const title = conv.kind === 'group' ? `#${conv.title}` : conv.title;
 
   return (
-    <Modal label={`${title} settings`} onClose={close} className={`w-[620px] h-[min(90vh,820px)]${agent ? ' details-modal-agent' : ''}`}>
-      {agent && <PortraitPanel value={portrait} onChange={setPortrait} />}
-      <div className="flex-1 min-w-0 flex flex-col min-h-0">
-        <ModalHead onClose={close} className="px-5 pt-5 pb-3 gap-3" lead={agent && <AgentAvatar agent={agent} size={36} />}
-          title={<>{agent ? `Edit ${agent.name}` : `${title} settings`}
-            {agent && agent.engine !== 'claude' && <span className="pill framed ml-2 align-middle">{ENGINES[agent.engine].label}</span>}</>}>
-          {agent && <button className="btn small" onClick={() => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(agent.id); }}>View page</button>}
-        </ModalHead>
-        {(agent || onBranch) && (
+    <Modal label={pending ? 'Discard your unsaved changes?' : `${title} settings`} onClose={pending ? () => setPending(null) : close}
+      className="w-[620px] h-[min(90vh,820px)]">
+      {/* Kept mounted (not swapped out) so a stray edit never gets lost: `hidden` only covers it while the discard question is up. */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-0" hidden={!!pending}>
+        <ModalHead onClose={close} className="px-5 pt-5 pb-3 gap-3" title={`${title} settings`} />
+        {onBranch && (
           <div className="px-5 flex shrink-0 border-b border-line">
             <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
-            {agent && <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory</button>}
-            {onBranch && <button className={`tab ${tab === 'changes' ? 'active' : ''}`} onClick={() => openDetails('changes', conv.id)}>Changes</button>}
+            <button className={`tab ${tab === 'changes' ? 'active' : ''}`} onClick={() => openDetails('changes', conv.id)}>Changes</button>
           </div>
         )}
         <Provider>
-          <div className={`flex-1 overflow-y-auto min-h-0${agent || onBranch ? '' : ' border-t border-line'}`}>
-            {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}
-            <div hidden={tab !== 'about'}>
-              {agent ? (
-                <div className="p-5"><AgentForm key={agent.id} agent={agent} portrait={portrait} /></div>
-              ) : conv.kind === 'direct' ? (
-                <div className="p-5 text-ui text-ink-muted">
+          <div className={`flex-1 overflow-y-auto min-h-0 details-body${onBranch ? '' : ' border-t border-line'}`}>
+            <div className="details-stack" hidden={tab !== 'about'}>
+              {conv.kind === 'direct' ? (
+                <div className="details-card text-ui text-ink-muted">
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
                 </div>
               ) : (
-                <MembersEditor conv={conv} onOpenAgent={(id) => { if (!dirty || confirm('Discard your unsaved changes?')) openAgent(id); }} />
+                <div className="details-card rows">
+                  <button className="details-row" onClick={() => guarded(() => openMembers(conv.id))}>
+                    <span>Manage members ({conv.members.length})</span><span aria-hidden>›</span>
+                  </button>
+                </div>
               )}
-              {agent && ENGINES[agent.engine].localFiles && <FolderField key={`folder-${conv.id}`} conv={conv} />}
-              {/* A change from another tab (or from Members above) updates the untouched fields; unsaved edits stay. */}
+              {/* A change from another tab updates the untouched fields; unsaved edits stay. */}
               <LimitsForm key={conv.id} conv={conv} />
               <SummaryPanel key={`summary-${conv.id}`} conv={conv} />
               <UsagePanel conv={conv} />
+              <div className="details-card rows">
               <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
                 <span>Clear history{working ? ' (agents are working)' : ''}</span><span>›</span>
               </button>
-              {agent && !permanent(agent.id) && (
-                <button className="details-row text-danger" onClick={() => void remove()}>
-                  <span>Delete agent</span><span>›</span>
-                </button>
-              )}
               {(conv.kind === 'group' || conv.members.length === 0) && (
                 <button className="details-row text-danger" onClick={() => void removeChannel()}>
                   <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><span>›</span>
                 </button>
               )}
+              </div>
             </div>
-            {agent && (
-              <div className="p-5" hidden={tab !== 'memory'}><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={!keepsNotes(agent) ? undefined : () => api.tidyMemory(agent.id)} /></div>
-            )}
             {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>
         </Provider>
         <div className="flex items-center gap-2 px-5 py-3 shrink-0 border-t border-line" hidden={tab === 'changes'}>
           <span className="text-ui mr-auto min-w-0 text-danger" role="alert">{error}</span>
           <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </div>
+      {/* Swaps in over the same box (one dim layer, not a modal stacked on another) instead of a separate confirm(). */}
+      <div className="discard-overlay" hidden={!pending}
+        onMouseDown={(e) => { downOnOverlay.current = e.target === e.currentTarget; }}
+        onMouseUp={(e) => { if (downOnOverlay.current && e.target === e.currentTarget) setPending(null); downOnOverlay.current = false; }}>
+        <div className="discard-card" role="alertdialog" aria-label="Discard your unsaved changes?">
+          <ModalHead title="Discard your unsaved changes?" onClose={() => setPending(null)} small className="px-5 pt-5 pb-4" />
+          <div className="flex gap-2 justify-end px-5 pb-5">
+            <button className="btn" onClick={() => setPending(null)}>Continue Editing</button>
+            <button className="btn danger" onClick={() => { const action = pending; setPending(null); action?.(); }}>Discard Changes</button>
+          </div>
         </div>
       </div>
     </Modal>

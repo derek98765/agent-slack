@@ -38,5 +38,5 @@ data sync (server/src/sync.ts) to my private repo:
 
 # Designing UI
 
-Read `design.md` before designing or changing any UI, and follow it. If something you need isn't covered there, add
-it to `design.md` in the same change.
+Read `DESIGN.md` before designing or changing any UI, and follow it. If something you need isn't covered there, add
+it to `DESIGN.md` in the same change.

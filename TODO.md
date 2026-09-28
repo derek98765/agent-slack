@@ -692,7 +692,7 @@ The app has no component library, and that stays: we keep our own CSS classes (`
 The look should stay the same except where two near-copies are merged into one; call out every visible change in
 the notes.
 
-- [x] **Write `design.md`** (repo root) first, as the target for the rest of the stage. Keep it short and plain:
+- [x] **Write `DESIGN.md`** (repo root) first, as the target for the rest of the stage. Keep it short and plain:
   - How styling works: Tailwind for layout only, our own CSS classes for looks, tokens for every colour, radius and
     shadow. No shadcn or other component library.
   - Rules: no raw colours (use a token); no inline styles for looks (only runtime values); reuse or add a variant
@@ -707,14 +707,14 @@ the notes.
   - States (hover, focus, picked, disabled, loading, done), layout rules (padding, max widths, only the overflowing
     list scrolls, works at 1024px), and how to check a UI change.
   Show me the draft before the code changes start.
-- [x] **Point `CLAUDE.md` at it.** A short "Designing UI" section: read `design.md` before designing or changing any
+- [x] **Point `CLAUDE.md` at it.** A short "Designing UI" section: read `DESIGN.md` before designing or changing any
   UI, follow it, and add to it in the same change when something isn't covered.
 
 - [x] **Audit first, then fix.** Go through every screen and component and write `docs/design-audit.md`: each
   hard-coded colour, size, radius and shadow, each inline style, and each class or component used only once, with
   the file and line and what it should become (a token, a shared class, a variant, or "keep: runtime value").
   Group it by screen. Show me the list before changing code, and flag anything where merging would change the look.
-- [x] **Tokens.** Add the new tokens from `design.md` to `:root` (colours, radius, shadow). Replace every raw hex
+- [x] **Tokens.** Add the new tokens from `DESIGN.md` to `:root` (colours, radius, shadow). Replace every raw hex
   in CSS and TSX with a token. Values that are really the same colour a shade apart (`#EDEDED`, `#EEEDEE`,
   `#EDEBED`, `#EFEFEF`) become one token.
 - [x] **Type scale.** Add `text-title`, `text-heading`, `text-lead`, `text-ui`, `text-2xs` to the `@theme` block
@@ -738,7 +738,7 @@ the notes.
 - [x] **Keep it from drifting.** A test (`web/test/design.test.ts`) that fails when a hex colour appears outside
   `:root`, or a `text-[Npx]` appears in a component. A short allowlist covers the real exceptions (the provider
   logos, the user's own colours).
-- [x] **Update `design.md`** at the end so the component list matches what was built.
+- [x] **Update `DESIGN.md`** at the end so the component list matches what was built.
 - [x] **Check.** Screenshot every screen before starting (Welcome, a DM, a channel with a question and an approval,
   Agents page, agent page, Task board and list, task detail, Activity, every modal, the import list, the sidebar
   menus) at 1024px and 1600px wide. Take the same shots after and compare them side by side. Use every modal with
@@ -836,14 +836,14 @@ Stage 34 made the styles consistent. They still feel flat and dated: plain greys
 green primary button, hard 1px borders everywhere, and almost no motion. On 2026-09-27 the CSS has 4 `@keyframes` and
 5 `transition` rules; pages, modals, menus and popovers appear and vanish in one frame. This stage adds motion
 everywhere it helps and moves the colours to a modern look with gradients, while keeping the stage 34 rules
-(tokens only, shared classes, `design.md` first).
+(tokens only, shared classes, `DESIGN.md` first).
 
 - [x] **Pick a direction first.** Picked **B, plum and teal** (2026-09-27), from `docs/design-directions.html`. Then: teal only for the primary button and Send; accent, picked and selected states are purple. Make one page (an Artifact or `docs/design-directions.html`) that shows 2–3 colour
   directions side by side, each applied to the same pieces: the purple frame, a DM with a tool call and an approval
   card, a primary and a plain button, a picked card, pills, a modal, a menu, the task board, Welcome. Each direction
   lists its tokens. Also show the motion on the same page (modal open/close, menu open, page switch, button press)
   so I can feel the timing. Show me before any code changes, and wait for my pick.
-- [ ] **Update `design.md` first**, as the target for the rest of the stage:
+- [ ] **Update `DESIGN.md` first**, as the target for the rest of the stage:
   - New colour tokens for the chosen direction: accent, primary button, neutrals, surfaces, lines, success, danger,
     warn. Neutrals can be tinted (slightly cool or slightly purple) instead of pure grey.
   - Gradient tokens (`--grad-accent`, `--grad-primary`, `--grad-surface`, `--grad-brand`, …) and where each one may
@@ -883,7 +883,7 @@ everywhere it helps and moves the colours to a modern look with gradients, while
   which and why before adding it.
 - [ ] **Keep it from drifting.** Extend `web/test/design.test.ts`: fails on a raw duration or easing in a
   `transition` / `animation` outside `:root` (use the tokens), and on a raw gradient outside `:root`.
-- [ ] **Update `design.md`** at the end so the tokens, gradients and motion rules match what was built.
+- [ ] **Update `DESIGN.md`** at the end so the tokens, gradients and motion rules match what was built.
 - [ ] **Check.** Screenshot every screen before and after (the same list as stage 34) at 1024px and 1600px and
   compare side by side. Record short clips (or a GIF) of: rail page switches, a modal open/close, a menu, a new
   message arriving, a task moving columns. Turn on "reduce motion" in macOS and check nothing slides. Check contrast
@@ -897,6 +897,145 @@ Assumptions (say if any is wrong):
 - Motion is quick and quiet (mostly 120–260ms). Nothing loops except the thinking bubble and loading shimmers.
 - No dark mode in this stage, but the new tokens are set up so a dark set can be added later.
 - Colour changes are bigger than stage 34's, so I pick the direction up front instead of approving changes one by one.
+
+## Sidebar reordering (planned 2026-09-28)
+
+### Stage 37: drag-to-reorder the sidebar, and Enter in a list sends
+
+Today channels and DMs list in creation order with no way to change it. This stage adds drag-to-reorder for the
+"Channels" and "My Agents" sidebar sections, synced between your two laptops like everything else (agreed
+2026-09-28: synced, not a local-only preference; the Assistant stays pinned first; Task channels stay in creation
+order for now).
+
+- [x] **`position` field.** (Migration is `004_conversation_position.sql`: 003 was taken by starred channels. The helpers `sidebarColumn` / `sidebarColumnOf` are in `shared`, so client and server agree on what a section is; starred channels are their own section.) Add `position: number` to `Conversation` (`shared/src/index.ts`), reusing the
+  `positionBetween` / `positionAt` fractional-ordering helpers already built for the task board. A migration
+  (`server/migrations/003_conversation_position.sql`) adds the column and backfills it from `created_at`.
+- [x] **Server.** `Db` gets a `placeAt` / `column` helper shaped like `TaskStore`'s (a workspace's own channels, its
+  task channels, and every DM but the Assistant are each their own "column"; a gap renumbers itself the same way
+  tasks already do). New conversations are placed at the end of their column. `POST /api/conversations/:id/move`
+  with `{ index }` moves a channel or DM; refused for the Assistant's DM.
+- [x] **Client.** `api.ts` + `store.ts` get a `moveConversation` action with an optimistic local reorder (same shape
+  as `tasks.ts`'s `move`), so a row snaps into place immediately and reconciles with the server's answer.
+- [x] **Sidebar drag-and-drop.** Native HTML5 drag events on the Channels and My Agents rows, the same mechanism as
+  the task board's Kanban cards (draggable rows, a drop-line indicator) — no new library. The Assistant's row is not
+  draggable and nothing can drop above it.
+- [x] **Scope.** Reordering is mouse-only for now (like the task board). Task channels are not draggable and keep
+  today's creation order.
+- [x] **`DESIGN.md`.** (`.drop-line.on-dark`, white, in the Shared pieces table.) Document the drop-line look: the task board's `.drop-line` uses `--accent`, which won't show
+  on the sidebar's dark purple background, so the sidebar gets a lighter variant.
+- [x] **Tests.** (`addableAgents` in `web/test/stage37.test.ts`. Live: the row opens the picker; I didn't add an agent to a real channel.) (In `web/test/composer.test.ts`: bullets and numbers, empty item, nested list.) (`server/test/stage37.test.ts`, `web/test/stage37.test.ts`. Live: dragged vanc above Reviewer, reloaded, order stuck; then put it back.) Server: position assignment on create and move, the too-small-gap renumbering, the Assistant-move
+  refusal, a workspace's channels never mixing order with another workspace's. Live check: drag a channel and a DM
+  to a new spot, reload, and confirm the order stuck.
+
+Also in this stage: the composer's Enter key inside a bullet or numbered list (requested 2026-09-28). Today, inside
+a list, Enter adds a new item and only Cmd+Enter sends (`inList` in `web/src/editor.ts`'s `Enter` handler falls
+through to Tiptap's default `splitListItem`; `Shift-Enter` there does `setHardBreak`, a line inside the same item).
+This flips it to match plain paragraphs: Enter always sends, Shift+Enter makes the new line.
+
+- [x] **Enter sends from a list too.** Drop the `inList(editor)` case from the `Enter` handler in `composerKeys()`
+  (`web/src/editor.ts`), so Enter submits the message from inside a bullet or numbered list exactly as it does
+  outside one. `Mod-Enter` keeps working everywhere as today.
+- [x] **Shift+Enter makes the new bullet/line.** (Empty item: `splitListItem` gives up there, so it falls back to `liftListItem`, which leaves the list.) In list, `Shift-Enter` moves from `setHardBreak()` (today: a soft
+  line break inside the same item) to `splitListItem('listItem')` (a new item) — so it does inside a list what plain
+  Enter did before this change. Check the empty-item case: Tiptap's default `splitListItem` also lifts out of the
+  list when pressed on an empty item (the old way to leave a list); confirm Shift+Enter on an empty bullet still
+  exits the list, the same way Enter on an empty blockquote line already steps out of the quote just above this in
+  the same handler.
+- [x] **Code blocks are unchanged.** This is about lists only; Enter inside a code block still adds a line
+  (`inCode` keeps its own branch), matching the assumption that already held for lists before this change.
+- [x] **Tests.** Extend the Composer formatting stage's Enter/Shift+Enter tests in `web/test` for: Enter inside a
+  bullet and a numbered list sends the message; Shift+Enter inside a list adds a new item, not a soft line break;
+  Shift+Enter on an empty list item exits the list; typing `- ` / `1. ` still turns into a list as today. Live
+  check: type a few bullets, press Enter mid-list and confirm it sends, then redo it with Shift+Enter to add a
+  bullet instead.
+
+Also in this stage: an "Add agents" button in the Members modal (requested 2026-09-28), like Slack's "Add people or
+agents" row at the top of its Members panel. Today `MembersModal.tsx` (opened from the header's member-count
+button, channels only) is read-only, as stage 15 originally scoped it; adding and removing an agent only exists in
+Details' Members tab (`MembersEditor.tsx`, stage 17), which has its own picker (`<select>` of agents not yet in the
+channel + Add) and Remove buttons, and handles the orchestrator-leaving case (pick an heir, or turn orchestration
+off).
+
+- [x] **Add button in the Members modal.** (`AddAgentPicker.tsx`, used by the modal and `MembersEditor.tsx`.) An "Add agents" row or button at the top of `MembersModal.tsx`'s list
+  (matching Slack's placement in the screenshot), opening the same add-agent picker `MembersEditor.tsx` already has
+  — pull that picker (and the `addMember` call from `store.ts`, which posts the "X added Y to the channel." note) out
+  of `MembersEditor.tsx` into a piece both components use, rather than duplicating the `<select>` + Add button and
+  its error handling.
+- [x] **Remove moves into the Members modal too** (Derek, 2026-09-28). Each member has a `⋯` with View details and
+  Remove from channel (red); the orchestrator-heir question shows inside the modal. Details no longer has a members
+  section: it shows a "Manage members (n)" row that opens the Members modal (its open state moved to the store,
+  `membersFor` / `openMembers`). `MembersEditor.tsx` is gone.
+- [x] **Members modal polish** (Derek, 2026-09-28): purple "Add agents"; a solid purple Orchestrator pill; "Add agents"
+  turns into a search that lists every matching agent, added ones dimmed with a disabled "✓ Added", the rest with
+  "+ Add" (`searchAgents` in `web/src/members.ts`; `AddAgentPicker.tsx` is gone).
+- [x] **Details modal styled like Slack's** (Derek, 2026-09-28): grey body, each section in a white card
+  (`.details-card`), the action rows in one `.rows` card. In `DESIGN.md`.
+## Live replies and progress updates (planned 2026-09-28)
+
+### Stage 38: a live reply keeps its time and place, and agents stop thinking aloud (done)
+
+A live turn's time used to be "now" on every render, so it crept forward while the agent worked, and a message sent
+mid-turn showed above the reply still being written. Now the live row is timed and placed by when the turn started
+(`startedAt` on `turn.started` and `LiveTurn`; `groupMessages` in `web/src/format.ts`).
+
+- [x] **The saved reply stays put too** (Derek, 2026-09-28: a message sent mid-turn jumped back up under his first one
+  when the reply was saved). An agent's reply is now dated when its turn started (`createdAt` on `insertMessage`, from
+  `turns.ts`), and the chat sorts messages by time (seq breaks ties), so the reply keeps the spot it had while live.
+  Stored order (seq) is unchanged, so agents still read the transcript in the order things were saved.
+- [x] **A reply is split around a message sent while it was written** (Derek, 2026-09-28: keep the real order). The
+  server stamps each block with when it arrived (`at`, in `turns.ts`, kept in the saved reply). The chat cuts an agent's
+  reply at each user message sent between its start and its last block: the work done before stays above the message,
+  the rest (the answer) shows below it, then the queued turn answers the new message. Tool results go with every piece;
+  only the last piece shows the cost; later pieces keep the message's id for its menu. Replies saved before blocks had
+  times are never split. Live: in the vanc DM, "Ran 1 command" stayed above the mid-turn question and the answer came below.
+- [x] **You can send in a DM while the agent works** (Derek, 2026-09-28). The DM lock is gone (server 409 and the
+  composer's "Wait for X to finish…"); a message sent mid-turn queues and the agent answers it next, like a channel.
+  Live: sent a second question mid-turn in the Reviewer DM; the first reply stayed above it and the second came after.
+
+- [x] **Tests.** (`web/test/format.test.ts`, "keeps a live turn in place". Live: the reply kept 15:35 through a turn of a minute or more; a DM's message box is locked while the agent runs, so the mid-turn message is covered by the unit test only.) Unit tests for `groupMessages` in `web/test`: a live turn's time stays the same over several calls
+  a few minutes apart; a user message posted after a live turn started lands after it, in a new group with its own
+  time; two user messages with no agent turn between them still group as today. Live check: send a message to an
+  agent with a long task, wait a few minutes and confirm the reply's time stays put, then send a second message
+  and confirm it shows at the bottom with its own time.
+
+Agents stop thinking aloud in the chat (requested 2026-09-28). Today every bit of text an agent
+writes between tool calls shows as a paragraph in the channel ("Now let me look at where the primary Equip button
+is rendered…", "That DESIGN.md instruction is from…"). Derek wants short, structured updates instead:
+1. A short, natural confirmation that it understood (worded differently each time, never a stock "Got it") plus
+   what it will do (a short list of steps for a big job).
+2. After each step, one line saying what was done.
+3. A final summary when everything is done.
+
+Why prompting alone isn't enough: Claude Code (and Codex) narrate between tool calls out of habit, and a prompt rule
+only reduces that. So this has two parts: the prompt asks for the right shape, and the app folds away whatever
+narration still slips through. Nothing is deleted; it's one click away.
+
+- [x] **Prompt: a "# Progress updates" section** (`progressLines` in `prompt.ts`. Not for Minds, which never use tools here.) in `buildPersonaAppend` (`server/src/prompt.ts`), for every engine:
+  start with a one-line confirmation in its own words, natural and varied, that fits the request and the agent's
+  persona (no stock opener like "Got it" every time), then the plan (numbered steps if more than one); after each
+  step, one line saying what's done; end with a short summary of what changed and anything for the user (@name) to check. No commentary
+  between tool calls. Discuss mode and plain questions are unchanged: a normal answer is still just the answer.
+- [x] **A `post_update` tool for Claude agents.** (`server/src/updateTool.ts`, engine flag `updateTool`. It's `alwaysLoad`: with the user's own MCP servers, Claude Code otherwise defers it behind tool search and agents skip it. The runner turns each call into an `update` block and drops its result; update text is part of the message's text. Left out of no-tools turns.) An MCP tool shaped like the ask-a-question tool (stage 32, the
+  engines with `askTool: true`): `post_update({ text, kind: 'plan' | 'done' })`. It gives each update a block type
+  of its own (`{ type: 'update'; kind; text }` in `MessageBlock`), so the app knows for sure which text is an update
+  and which is narration. Codex/Gemini/Grok have no tools, so they get the prompt rule only, and the fold below
+  treats their first and last text as the updates.
+- [x] **Fold the narration (web).** (The tools row's head says "Show details" on hover; text before the first call stays visible too, as the confirmation.) In `messageParts` (`web/src/format.ts`), a working turn shows: update blocks
+  (the plan as a list, "done" lines with a check), the turn's final text (the summary), and the tool rows. Any other
+  text between tool calls goes into the existing collapsed "Read 1 file, ran 3 commands" row, which gets a
+  "Show details" expander showing the tool calls and the folded text in order. This applies to live and saved
+  messages alike.
+- [x] **`DESIGN.md`.** (Progress updates row in Shared pieces.) Document the update line (check icon + one line), the plan list, and the folded-details row.
+- [x] **Tests.** (`server/test/stage38.test.ts`, `web/test/format.test.ts`. Live: Reviewer posted a plan update, a "done" line and a summary; the Assistant's older resumed session still saw the tool as deferred and wrote plain text.) Prompt test: the section is present for every engine. `messageParts` tests: narration between tool
+  calls is folded into the tools row, update blocks and the final text stay visible, a turn with no tool calls (a
+  plain answer) shows all its text as today. Live check: give an agent a multi-step job and confirm the channel shows
+  the plan, one "done" line per step and a summary, with the thinking aloud behind "Show details".
+
+Assumptions (say if any is wrong):
+- Saved messages keep today's `seq` order in the database and today's 5-minute grouping; the chat shows them by time.
+- A finished reply is placed by when its turn started, where it showed while live (changed 2026-09-28 at Derek's request).
+- Folded narration stays in the saved message (expandable), not deleted.
+- Messages saved before this stage get the same fold, since it's done when the message is drawn.
 
 ## Later / ideas
 

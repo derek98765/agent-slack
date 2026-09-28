@@ -18,7 +18,7 @@ export default function UsagePanel({ conv }: { conv: ConversationWithMembers }) 
   const t = data.totals;
   const name = (id: string) => conv.members.find((m) => m.id === id)?.name ?? 'Former member';
   return (
-    <div className="p-5 space-y-2 border-t border-line">
+    <div className="details-card space-y-2">
       <div className="text-ui font-black">Usage</div>
       <div className="text-xs text-ink-muted">
         {t.turns} measured {t.turns === 1 ? 'turn' : 'turns'} · {formatTokens(t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens)} input tokens, {cacheShareLabel(t)} from the cache · {formatTokens(t.outputTokens)} output

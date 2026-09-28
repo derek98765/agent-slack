@@ -2,7 +2,7 @@
 @import "highlight.js/styles/github.css";
 @import "./theme.css";
 
-/* The type scale (design.md). Sizes only from here: no text-[Npx]. */
+/* The type scale (DESIGN.md). Sizes only from here: no text-[Npx]. */
 @theme {
   --text-title: 25px;
   --text-title--line-height: 1.5;
@@ -50,39 +50,81 @@
 .modal-title { flex:1; min-width:0; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .modal-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
 
-/* Create agent modal: side tabs on the left, the tab on the right */
-.new-agent-modal { flex-direction:row; width:860px; max-width:calc(100vw - 32px); height:min(90vh, 760px); }
-.new-agent-modal.form { width:1320px; height:min(90vh, 860px); }
-.new-agent-modal.bare { width:1120px; }
-/* The create modal's portrait: a full-height panel between the side tabs and the form, the figure filling it. */
-.portrait-panel { position:relative; flex:0 0 clamp(260px, 30%, 400px); display:grid; place-items:center; overflow:hidden; background:var(--surface); border-right:1px solid var(--line); }
-.portrait-panel img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 30%; }
-.portrait-panel:has(.portrait-none) { background:var(--grad-surface); }
+/* Create and Edit agent pages (NewAgentPage, EditAgentPage): they replace the view and the sidebar, on --surface-muted,
+   with the content capped at the usual 1180px and side padding, never stretched to the window. */
+.app-body > main.agent-editor { background:var(--surface-muted); }
+.agent-editor { overflow-y:auto; min-height:0; min-width:0; }
+.agent-editor-inner { max-width:1180px; margin:0 auto; padding:20px 32px 0; }
+.agent-editor-head { display:flex; align-items:center; gap:12px; margin-bottom:20px; }
+.agent-editor-title { min-width:0; font-size:var(--text-title); font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agent-editor-body { display:flex; align-items:flex-start; gap:24px; padding-bottom:32px; }
+/* The tab's content (a form, the template grid, the import list) sits straight on the page background, no card; its
+   action row sticks to the bottom of the window. */
+.agent-editor-card { flex:1; min-width:0; }
+.agent-editor .form-actions { margin-inline:0; padding-inline:0; background:var(--surface-muted); }
+.agent-editor-foot { position:sticky; bottom:0; z-index:2; background:var(--surface-muted); }
+.agent-editor .details-stack { padding:16px 0 0; gap:0; }
+/* On the edit page the sections are no cards either, just split by a line; only the Clear history / Delete list stays a card. */
+.agent-editor .details-card:not(.rows) { background:none; border:0; border-radius:0; box-shadow:none; padding:24px 0; }
+.agent-editor .details-stack > :first-child { padding-top:8px; }
+.agent-editor .details-card:not(.rows) + .details-card:not(.rows) { border-top:1px solid var(--line); }
+.agent-editor .details-card.rows { margin-top:8px; }
+/* The right column: the portrait, then Cancel and Create / Save changes under it, together staying in view while the
+   form scrolls. Under 900px the portrait hides and the buttons drop to a sticky row under the form. */
+.agent-editor-side { position:sticky; top:20px; flex:0 0 clamp(280px, min(38%, calc((100vh - 240px) * 2 / 3)), 440px); display:flex; flex-direction:column; gap:12px; }
+.agent-editor-side .form-actions { position:static; margin:0; padding:0; border:0; background:none; }
+.agent-editor-side .form-actions .btn { flex:1; }
+.agent-editor-side .form-actions [role="status"]:empty { display:none; }
+@media (max-width: 900px) {
+  .agent-editor-body { flex-wrap:wrap; }
+  .agent-editor-side { position:sticky; top:auto; bottom:0; z-index:2; flex:1 1 100%; padding:12px 0 16px; background:var(--surface-muted); border-top:1px solid var(--line); }
+}
+/* The portrait: a card beside the form that stays in view while the form scrolls. The image is shown whole at the
+   card's full width, never cropped, in a 2:3 frame like the portraits (so "None" keeps the same size); the arrows sit
+   under it, not over it. */
+.portrait-panel { display:flex; flex-direction:column; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-rest); }
+.portrait-frame { aspect-ratio:2 / 3; display:grid; place-items:center; }
+.portrait-frame:has(.portrait-none) { background:var(--grad-surface); }
+.portrait-frame img { display:block; width:100%; height:100%; }
 .portrait-none { display:flex; flex-direction:column; align-items:center; gap:8px; padding:24px; color:var(--ink-faint); font-size:var(--text-ui); font-weight:700; }
-.portrait-nav { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:4px 8px; white-space:nowrap; font-size:var(--text-xs); font-weight:700; color:var(--ink-muted); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-pill); box-shadow:var(--shadow-pop); }
+.portrait-nav { display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; white-space:nowrap; font-size:var(--text-xs); font-weight:700; color:var(--ink-muted); border-top:1px solid var(--line); }
 .portrait-nav .link-btn { margin-left:4px; padding-left:8px; border-left:1px solid var(--line); }
+/* Generate (Codex draws a new portrait) takes the row; Randomize is a round dice button beside it. While Codex works,
+   the current portrait dims under a spinner and the form stays editable. */
+.portrait-frame { position:relative; }
+.portrait-frame.busy img { opacity:.35; filter:grayscale(.4); }
+.portrait-busy { position:absolute; inset:0; display:grid; place-items:center; padding:16px; }
+.portrait-busy > span { display:flex; flex-direction:column; align-items:center; gap:6px; padding:16px 20px; text-align:center; font-size:var(--text-ui); font-weight:700; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-rest); }
+.portrait-actions { display:flex; gap:8px; padding:0 12px 12px; }
+.portrait-actions .btn:first-child { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.btn.round-btn { width:32px; padding:0; flex-shrink:0; display:grid; place-items:center; border-radius:999px; }
+.portrait-error { padding:0 12px 12px; font-size:var(--text-xs); color:var(--danger); }
+.spinner { width:24px; height:24px; border-radius:50%; border:3px solid var(--accent-line); border-top-color:var(--accent); animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration:2.4s; } }
 @media (max-width: 900px) { .portrait-panel { display:none; } }
-/* Edit agent modal: the same portrait panel on the left, the tabs and form on the right. */
-.modal-box.details-modal-agent { flex-direction:row; width:1120px; }
-.new-agent-modal.wide { width:1120px; height:min(90vh, 820px); }
+/* The Details modal's discard-changes question, swapped in over the same modal box instead of stacking a second one
+   on top of it (which doubled up the dimming behind it). The agent pages use DiscardChangesModal instead. */
+.discard-overlay { position:absolute; inset:0; z-index:5; display:grid; place-items:center; background:var(--backdrop); }
+.discard-card { width:440px; max-width:calc(100% - 32px); background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); }
 .form-actions { position:sticky; bottom:0; z-index:2; background:var(--surface); margin-inline:-24px; padding:12px 24px 16px; border-top:1px solid var(--line); }
-.new-agent-tabs { width:200px; flex-shrink:0; padding:18px 10px; background:var(--surface-muted); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:2px; }
-.new-agent-tabs-title { font-size:var(--text-xs); font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); padding:0 10px 8px; }
+/* The create page's side tabs: where you start. */
+.new-agent-tabs { position:sticky; top:20px; width:160px; flex-shrink:0; display:flex; flex-direction:column; gap:2px; }
 .new-agent-tab { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:8px 10px; border-radius:var(--r-md); font-size:var(--text-sm); color:var(--ink); }
 .new-agent-tab:hover { background:var(--surface-pressed); }
 .new-agent-tab[aria-current="page"] { background:var(--grad-item); color:var(--white); font-weight:700; box-shadow:var(--shadow-item); }
 .new-agent-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 @media (max-width: 640px) {
-  .new-agent-modal { flex-direction:column; }
-  .new-agent-tabs { width:auto; flex-direction:row; padding:8px; border-right:0; border-bottom:1px solid var(--line); overflow-x:auto; }
-  .new-agent-tabs-title { display:none; }
+  .agent-editor-inner { padding:16px 16px 0; }
+  .agent-editor-body { flex-direction:column; align-items:stretch; gap:12px; }
+  .new-agent-tabs { position:static; width:auto; flex-direction:row; overflow-x:auto; }
   .new-agent-tab { width:auto; white-space:nowrap; }
 }
 .search-field { display:flex; align-items:center; gap:8px; height:34px; padding:0 10px; border:1px solid var(--line-strong); border-radius:var(--r-md); color:var(--ink-muted); background:var(--surface); }
 .search-field:focus-within { border-color:var(--accent); box-shadow:var(--focus-glow); }
 .search-field input { flex:1; min-width:0; border:0; outline:0; font:inherit; font-size:var(--text-sm); color:var(--ink); background:transparent; }
 
-/* Templates: compact list (modal) and cards (Agents page) */
+/* Templates: compact list (create page) and cards (Agents page) */
 .tpl-sub { font-size:var(--text-2xs); font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); margin:12px 0 8px; }
 .tpl-face { width:40px; height:40px; flex-shrink:0; border-radius:var(--r-md); background:var(--surface-hover); display:grid; place-items:center; font-size:22px; font-weight:900; }
 .tpl-face.small { width:30px; height:30px; font-size:17px; border-radius:var(--r-md); }
@@ -158,11 +200,11 @@
 .agents-sec-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
 .agents-sec-head h2 { font-size:var(--text-heading); font-weight:900; }
 /* Only the first row shows: later rows are 0 tall and clipped. The row gap is 0 so hidden rows add no space. */
-.agent-row { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); grid-template-rows:auto; grid-auto-rows:0; column-gap:12px; row-gap:0; overflow:hidden; padding:2px; margin:-2px; }
+.agent-row { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); grid-template-rows:auto; grid-auto-rows:0; column-gap:12px; row-gap:0; overflow:hidden; padding:2px 2px 0; margin:-2px -2px 0; }
 .agent-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; margin-top:4px; }
 .agent-card-wrap { position:relative; min-width:0; }
 .agent-card { display:flex; flex-direction:column; align-items:center; gap:6px; width:100%; height:100%; min-height:150px; padding:16px 12px 14px; text-align:center; }
-.agent-card.new { justify-content:center; border-style:dashed; color:var(--ink-muted); }
+.agent-card.new { justify-content:center; color:var(--ink-muted); }
 .agent-card.new:hover { color:var(--accent-bright); }
 .agent-card.new:hover .agent-card-plus { background:var(--accent-bright-soft); }
 .agent-card-plus { width:44px; height:44px; border-radius:var(--r-md); display:grid; place-items:center; background:var(--surface-hover); }
@@ -223,3 +265,19 @@
 .act-empty-list { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:8px; }
 .act-empty-list li { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--r-md); background:rgba(255,255,255,.7); border:1px solid var(--purple-200); font-size:var(--text-ui); }
 .act-empty-list .act-empty-icon { width:28px; height:28px; flex-shrink:0; border-radius:var(--r-md); display:grid; place-items:center; background:var(--purple-100); font-size:var(--text-sm); }
+
+/* Codex setup (CodexSetupModal.tsx): two numbered steps, install then sign in; the one to do now is purple, a done one
+   shows a check. Each has a button that does it for you and the command to copy. */
+.codex-steps { display:flex; flex-direction:column; gap:16px; margin:20px 0 4px; }
+.codex-steps li { display:flex; gap:12px; }
+.codex-steps li > div { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.codex-steps strong { color:var(--ink); }
+.codex-step-mark { width:24px; height:24px; flex-shrink:0; border-radius:999px; display:grid; place-items:center; font-size:var(--text-xs); font-weight:700; border:1px solid var(--line-strong); color:var(--ink-muted); }
+.codex-steps li.current .codex-step-mark { background:var(--accent); border-color:var(--accent); color:var(--white); }
+.codex-steps li.done .codex-step-mark { background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent); }
+.codex-steps .btn { display:inline-flex; align-items:center; gap:8px; }
+.codex-output { width:100%; max-height:160px; overflow:auto; padding:8px 10px; border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-xs); white-space:pre-wrap; }
+.copy-code { display:inline-flex; align-items:center; gap:2px; vertical-align:middle; }
+.copy-code code { padding:1px 6px; border-radius:var(--r-sm); background:var(--surface-muted); color:var(--ink); }
+.copy-code .icon-btn { width:22px; height:22px; }
+.spinner.small { width:14px; height:14px; border-width:2px; border-color:rgba(255,255,255,.4); border-top-color:var(--white); }

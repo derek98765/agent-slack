@@ -6,15 +6,12 @@ import TaskBoard from './TaskBoard.tsx';
 import TaskDetail from './TaskDetail.tsx';
 import TaskList from './TaskList.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
-import { runAction, taskBoardHint } from '../onboarding.ts';
 
 /** The Task rail item: the selected workspace's board (kanban or list) with a detail panel on the right. */
 export default function TaskPage() {
   const { workspaces, selectedWorkspaceId, openPanel } = useStore();
   const { view, setView, load, open, setOpen, error, tasks } = useTasks();
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
-  const firstChannelId = useStore((s) => s.conversations.find((c) => c.kind === 'group' && c.workspaceId === s.selectedWorkspaceId && !c.taskId)?.id ?? null);
-  const hint = taskBoardHint({ firstChannelId });
 
   useEffect(() => { void load(selectedWorkspaceId); }, [load, selectedWorkspaceId]);
 
@@ -49,15 +46,6 @@ export default function TaskPage() {
           <button className="btn primary ml-auto" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</button>
         </div>
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
-        {tasks.length === 0 && !error && (
-          <div className="empty mx-(--task-gutter) mb-3" role="note">
-            <div className="min-w-0 flex-1">
-              <div className="empty-title">{hint.title}</div>
-              <div className="empty-text">{hint.text}</div>
-            </div>
-            {hint.actions.map((a, i) => <button key={a.label} className={`btn small ${i === 0 ? 'primary' : ''}`} onClick={() => runAction(a)}>{a.label}</button>)}
-          </div>
-        )}
         {view === 'board' ? <TaskBoard /> : <TaskList />}
       </div>
       {open && <TaskDetail />}

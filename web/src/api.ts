@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, SkillFolder } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -9,12 +9,12 @@ export interface AgentBody {
   name?: string; avatar?: string; portrait?: string | null; description?: string; persona?: string; model?: string | null;
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
-  engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null;
+  engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {
   maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
-  mode?: ConversationMode; discussRounds?: number;
+  mode?: ConversationMode; discussRounds?: number; starred?: boolean;
 }
 export interface WorkspaceList { workspaces: WorkspaceInfo[]; selectedId: string | null; legacyWorktrees: string[] }
 export interface DirListing {
@@ -25,6 +25,16 @@ export interface TaskBody {
   title?: string; description?: string; status?: TaskStatus; assignee?: string | null; priority?: TaskPriority;
   branch?: string | null; conversationId?: string | null; index?: number;
 }
+/** What Codex still needs before it can draw a portrait (server/src/portraitGen.ts). */
+export interface CodexSetup { needs: 'install' | 'login' | null; reason: string | null; installCommand: string }
+export class CodexSetupError extends Error {
+  constructor(readonly setup: CodexSetup) { super(setup.reason ?? 'Codex is not ready'); }
+}
+export type PortraitJob =
+  | { id: string; status: 'running'; startedAt: string }
+  | { id: string; status: 'done'; portrait: string }
+  | { id: string; status: 'error'; error: string }
+  | { id: string; status: 'cancelled' };
 /** Agent files to import: Claude Code subagents or Codex custom agents. */
 export type ImportSource = 'claude' | 'codex' | 'gemini' | 'grok';
 
@@ -63,6 +73,8 @@ export const api = {
   fileInfos: (conversationId: string, paths: string[]) => post(`/api/conversations/${conversationId}/files`, 'POST', { paths }).then((r) => json<AgentFileInfo[]>(r)),
   createConversation: (b: { title: string; memberIds: string[]; orchestratorId: string | null; workspaceId: string; branch: string | null; mode: ConversationMode }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
   updateConversation: (id: string, b: LimitsBody) => post(`/api/conversations/${id}`, 'PUT', b).then((r) => json<ConversationWithMembers>(r)),
+  /** Drag-to-reorder in the sidebar: `index` within the conversation's section, counted without it. */
+  moveConversation: (id: string, index: number) => post(`/api/conversations/${id}/move`, 'POST', { index }).then((r) => json<ConversationWithMembers>(r)),
   deleteConversation: (id: string) => post(`/api/conversations/${id}`, 'DELETE').then(noBody),
   stop: (id: string) => post(`/api/conversations/${id}/stop`, 'POST').then(noBody),
   /** Stops one agent in a channel: its running turn and its queued work (the orchestrator: everything). */
@@ -112,13 +124,26 @@ export const api = {
   tipSeen: (kind: TipKind | null) => post('/api/settings', 'PUT', kind ? { tipSeen: kind } : { tipsSeen: [] }).then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   onboarding: () => fetch('/api/onboarding').then((r) => json<OnboardingState>(r)),
   updateOnboarding: (b: { dismissed?: boolean; agentsPageSeen?: true }) => post('/api/onboarding', 'PUT', b).then((r) => json<OnboardingState>(r)),
-  pickFolder: (prompt?: string) => post('/api/fs/pick', 'POST', { prompt }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
+  pickFolder: (prompt?: string, showHidden?: boolean) => post('/api/fs/pick', 'POST', { prompt, showHidden }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
   dirs: (path?: string) => fetch(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`).then((r) => json<DirListing>(r)),
   uploadAgentAvatar: (id: string, dataUrl: string) => post(`/api/agents/${id}/avatar`, 'PUT', { dataUrl }).then((r) => json<Agent>(r)),
   updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
   clearHistory: (id: string) => post(`/api/conversations/${id}/messages`, 'DELETE').then(noBody),
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
+  portraits: () => fetch('/api/portraits').then((r) => json<{ id: string; url: string }[]>(r)),
+  /** Starts a Codex portrait; a CodexSetupError when Codex isn't installed or signed in yet. */
+  generatePortrait: async () => {
+    const r = await post('/api/portraits/generate', 'POST');
+    if (r.status === 409) { const b = await r.json() as CodexSetup; throw new CodexSetupError(b); }
+    return json<PortraitJob>(r);
+  },
+  portraitJob: (id: string) => fetch(`/api/portraits/generate/${id}`).then((r) => json<PortraitJob>(r)),
+  cancelPortraitJob: (id: string) => post(`/api/portraits/generate/${id}`, 'DELETE').then(noBody),
+  codexSetup: () => fetch('/api/portraits/codex').then((r) => json<CodexSetup>(r)),
+  installCodex: () => post('/api/portraits/codex/install', 'POST').then((r) => json<{ ok: boolean; output: string; setup: CodexSetup }>(r)),
+  loginCodex: () => post('/api/portraits/codex/login', 'POST').then(noBody),
+  inspectSkills: (paths: string[]) => post('/api/skills/inspect', 'POST', { paths }).then((r) => json<SkillFolder[]>(r)),
   mindDetails: (id: string) => fetch(`/api/agents/${id}/mind`).then((r) => json<MindDetails>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
   getMemory: (id: string) => memoryApi(`/api/agents/${id}/memory`).get(),

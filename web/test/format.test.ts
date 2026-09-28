@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime, groupMessages } from '../src/format.ts';
+import { formatTime, groupMessages, messageParts } from '../src/format.ts';
 import type { Message } from 'shared';
 
 const m = (id: string, sender: Message['sender'], agentId: string | null, minute: number): Message => ({
@@ -95,8 +95,9 @@ describe('tool call grouping', () => {
   it('merges back-to-back tool calls into one collapsed part and summarizes them', async () => {
     const { messageParts, summarizeCalls } = await import('../src/format.ts');
     const use = (id: string, name: string) => ({ type: 'tool_use' as const, id, name, input: {} });
-    const parts = messageParts([use('a', 'Bash'), use('b', 'Bash'), use('c', 'Read'), { type: 'text', text: 'Found it.' }, use('d', 'Edit'), use('e', 'MultiEdit')]);
-    expect(parts.map((p) => p.kind)).toEqual(['tools', 'text', 'tools']);
+    // A plan update between the runs keeps them apart (text between calls would fold into one row, stage 38).
+    const parts = messageParts([use('a', 'Bash'), use('b', 'Bash'), use('c', 'Read'), { type: 'update', kind: 'done', text: 'Found it.' }, use('d', 'Edit'), use('e', 'MultiEdit')]);
+    expect(parts.map((p) => p.kind)).toEqual(['tools', 'update', 'tools']);
     const [first, , last] = parts as Extract<(typeof parts)[number], { kind: 'tools' }>[];
     expect(summarizeCalls(first.calls)).toBe('Ran 2 commands, read 1 file');
     expect(summarizeCalls(last.calls)).toBe('Edited 2 files');
@@ -132,5 +133,98 @@ describe('imagePaths with a Codex copy', () => {
       { type: 'tool_use', id: '1', name: 'Bash', input: { command: 'cp /Users/me/.codex/generated_images/x/exec-1.png assets/generated/hero.png' } },
     ], '/work');
     expect(paths).toEqual(['/work/assets/generated/hero.png']);
+  });
+});
+
+describe('groupMessages keeps a live turn in place (stage 38)', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString();
+  const live = { turnId: 't', conversationId: 'c', agentId: 'A', blocks: [{ type: 'text' as const, text: 'On it.', at: at(2) }], liveText: '', startedAt: at(1) };
+  const liveItem = (groups: ReturnType<typeof groupMessages>) => groups.flatMap((g) => g.items).find((i) => i.id === 'live:t');
+
+  it("times the live item by when the turn started, the same on every call", () => {
+    const first = liveItem(groupMessages([m('u1', 'user', null, 0)], live));
+    const later = liveItem(groupMessages([m('u1', 'user', null, 0)], live));
+    expect(first?.createdAt).toBe(at(1));
+    expect(later?.createdAt).toBe(first?.createdAt);
+  });
+  it('puts a user message sent after the turn started below the live item, in its own group', () => {
+    const groups = groupMessages([m('u1', 'user', null, 0), m('u2', 'user', null, 4)], live);
+    expect(groups.map((g) => g.items.map((i) => i.id))).toEqual([['u1'], ['live:t'], ['u2']]);
+    expect(groups.at(-1)?.items[0].createdAt).toBe(at(4));
+  });
+  it('still groups two user messages with no agent turn between them', () => {
+    const groups = groupMessages([m('u1', 'user', null, 0), m('u2', 'user', null, 2)], { ...live, startedAt: at(5) });
+    expect(groups.map((g) => g.items.map((i) => i.id))).toEqual([['u1', 'u2'], ['live:t']]);
+  });
+});
+
+describe('messageParts folds thinking aloud (stage 38)', () => {
+  const use = (id: string, name = 'Read') => ({ type: 'tool_use' as const, id, name, input: {} });
+  const text = (t: string) => ({ type: 'text' as const, text: t });
+  const shape = (parts: ReturnType<typeof messageParts>) => parts.map((p) => (p.kind === 'tools'
+    ? `tools[${p.steps.map((s) => (s.kind === 'call' ? s.call.use.id : `"${s.text}"`)).join(',')}]`
+    : p.kind === 'update' ? `${p.update}:${p.text}` : p.text));
+
+  it('keeps updates, the opening line and the final text, and folds text between tool calls into the tools row', () => {
+    const parts = messageParts([
+      { type: 'update', kind: 'plan', text: '1. Look\n2. Fix' }, text('Sure.'), use('a'), text('Now let me look at X.'), use('b', 'Bash'),
+      { type: 'update', kind: 'done', text: 'Looked.' }, text('That file is odd.'), use('c', 'Edit'), text('Fixed it, @Derek.'),
+    ]);
+    expect(shape(parts)).toEqual(['plan:1. Look\n2. Fix', 'Sure.', 'tools[a,"Now let me look at X.",b]', 'done:Looked.', 'tools["That file is odd.",c]', 'Fixed it, @Derek.']);
+    const tools = parts.filter((p) => p.kind === 'tools');
+    expect(tools.map((p) => p.calls.length)).toEqual([2, 1]); // the summary still counts only calls
+  });
+  it('shows all text for a plain answer with no tool calls', () => {
+    expect(shape(messageParts([text('One.\n\nTwo.'), text('Three.')]))).toEqual(['One.', 'Two.', 'Three.']);
+  });
+  it('treats the first and last text as the updates for an engine with no update tool', () => {
+    expect(shape(messageParts([text('On it.'), use('a'), text('hmm'), use('b'), text('Done.')]))).toEqual(['On it.', 'tools[a,"hmm",b]', 'Done.']);
+  });
+});
+
+describe('a saved reply stays where it showed while live (stage 38)', () => {
+  it('sorts by time, so a reply dated by its turn start stays above a message sent while it was written', () => {
+    // Stored order (seq): u1, u2 (sent mid-turn), then the reply saved at the end but dated when its turn started.
+    const reply = { ...m('a1', 'agent', 'A', 0), createdAt: new Date(Date.UTC(2026, 0, 1, 12, 1)).toISOString() };
+    const groups = groupMessages([m('u1', 'user', null, 0), m('u2', 'user', null, 3), reply]);
+    expect(groups.map((g) => g.items.map((i) => i.id))).toEqual([['u1'], ['a1'], ['u2']]);
+  });
+});
+
+describe('a reply split around a message sent while it was written (stage 38)', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString();
+  const ids = (groups: ReturnType<typeof groupMessages>) => groups.map((g) => g.items.map((i) => i.id));
+  const reply: Message = {
+    ...m('a1', 'agent', 'A', 1), kind: 'chat', costUsd: 0.5, text: 'Found it.',
+    blocks: [
+      { type: 'tool_use', id: 'u1', name: 'Bash', input: {}, at: at(1) },
+      { type: 'tool_result', toolUseId: 'u1', content: 'ok', isError: false, at: at(4) },
+      { type: 'text', text: 'Found it.', at: at(4) },
+    ],
+  };
+
+  it('keeps the work done before the message above it and the rest below, as it happened', () => {
+    const groups = groupMessages([m('u1', 'user', null, 0), m('u2', 'user', null, 3), reply]);
+    expect(ids(groups)).toEqual([['u1'], ['a1'], ['u2'], ['a1#1']]);
+    const [before, after] = [groups[1].items[0], groups[3].items[0]];
+    expect(messageParts(before.blocks).map((p) => p.kind)).toEqual(['tools']);
+    expect(messageParts(before.blocks)[0]).toMatchObject({ calls: [{ result: { content: 'ok' } }] }); // its result, though it came later
+    expect(messageParts(after.blocks, undefined, !after.cont).map((p) => p.kind === 'text' && p.text)).toEqual(['Found it.']);
+    expect([before.costUsd, after.costUsd]).toEqual([null, 0.5]);
+    expect(after).toMatchObject({ messageId: 'a1', createdAt: at(4) });
+  });
+  it("doesn't split a reply when nothing was sent while it was written, or a block has no time", () => {
+    expect(ids(groupMessages([m('u1', 'user', null, 0), reply]))).toEqual([['u1'], ['a1']]);
+    const untimed = { ...reply, blocks: reply.blocks.map(({ at: _at, ...b }) => b) } as Message;
+    // Saved before blocks had times: stays whole, at its own time.
+    expect(ids(groupMessages([m('u1', 'user', null, 0), m('u2', 'user', null, 3), untimed]))).toEqual([['u1'], ['a1'], ['u2']]);
+    // Only messages sent before its last block cut a reply, never later ones.
+    expect(ids(groupMessages([m('u1', 'user', null, 0), reply, m('u9', 'user', null, 9)]))).toEqual([['u1'], ['a1'], ['u9']]);
+  });
+  it('splits a live turn the same way; the text still streaming goes below the message', () => {
+    const live = { turnId: 't', conversationId: 'c', agentId: 'A', startedAt: at(1), liveText: 'Here is.\n\nMore\n', blocks: [
+      { type: 'tool_use' as const, id: 'u1', name: 'Bash', input: {}, at: at(1) },
+    ] };
+    expect(ids(groupMessages([m('u1', 'user', null, 0), m('u2', 'user', null, 3)], live))).toEqual([['u1'], ['live:t'], ['u2'], ['live:t#1']]);
   });
 });

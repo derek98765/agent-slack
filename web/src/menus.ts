@@ -65,6 +65,7 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
   return [
     { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
     conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
+    { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),
     { icon: 'info', label: 'Details', onSelect: () => st().openDetails('about', conv.id) },

@@ -16,6 +16,7 @@ const ITEMS: { view: View; icon: string; label: string }[] = [
 export default function Rail() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
+  const leaveEditor = useStore((s) => s.leaveEditor);
   const conversations = useStore((s) => s.conversations);
   const unread = useStore((s) => s.unread);
   const items = useActivity((s) => s.items);
@@ -33,9 +34,9 @@ export default function Rail() {
       {ITEMS.map((it) => {
         const n = counts[it.view];
         return (
-          <button key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => setView(it.view)}
+          <button key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => setView(it.view))}
             aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
-            <span className="rail-icon"><Icon name={it.icon} size={26} filled={view === it.view} stroke={1.6} />{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
+            <span className="rail-icon"><Icon name={it.icon} size={24} filled={view === it.view} stroke={1.6} />{n > 0 && <span className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
             <span className="text-2xs font-bold">{it.label}</span>
           </button>
         );
@@ -67,7 +68,7 @@ function MeMenu() {
   return (
     <div ref={root} className="mt-auto">
       <button className="rail-me" onClick={() => setOpen(!open)} title={profile.displayName} aria-label="Profile and settings" aria-haspopup="menu" aria-expanded={open}>
-        <UserAvatar profile={profile} size={46} />
+        <UserAvatar profile={profile} size={42} />
       </button>
       {open && (
         <div className="me-menu" role="menu">

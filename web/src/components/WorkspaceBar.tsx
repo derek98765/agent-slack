@@ -5,7 +5,7 @@ import { workspaceMenu } from '../menus.ts';
 
 /** The far-left strip, like Slack's old workspace switcher: every workspace's logo stacked, one click to switch. */
 export default function WorkspaceBar() {
-  const { workspaces, selectedWorkspaceId, selectWorkspace, openPanel } = useStore();
+  const { workspaces, selectedWorkspaceId, selectWorkspace, openPanel, leaveEditor } = useStore();
   const pick = async (id: string) => {
     if (id === selectedWorkspaceId) return;
     try { await selectWorkspace(id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
@@ -13,7 +13,7 @@ export default function WorkspaceBar() {
   return (
     <nav className="ws-bar" aria-label="Workspaces">
       {workspaces.map((w) => (
-        <button key={w.id} className={`ws-bar-item ${w.id === selectedWorkspaceId ? 'active' : ''}`} onClick={() => void pick(w.id)} onContextMenu={(e) => openMenuAt(e, workspaceMenu(w))}
+        <button key={w.id} className={`ws-bar-item ${w.id === selectedWorkspaceId ? 'active' : ''}`} onClick={() => leaveEditor(() => void pick(w.id))} onContextMenu={(e) => openMenuAt(e, workspaceMenu(w))}
           title={`${w.name}\n${w.path ?? 'Folder not set on this laptop'}`} aria-label={w.name} aria-current={w.id === selectedWorkspaceId ? 'true' : undefined}>
           <WorkspaceAvatar ws={w} size={42} />
         </button>

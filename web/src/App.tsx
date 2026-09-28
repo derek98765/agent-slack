@@ -4,8 +4,10 @@ import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
 import AgentPage from './components/AgentPage.tsx';
 import AgentsPage from './components/AgentsPage.tsx';
 import DetailsModal from './components/DetailsModal.tsx';
+import MembersModal from './components/MembersModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
-import NewAgentModal from './components/NewAgentModal.tsx';
+import NewAgentPage from './components/NewAgentPage.tsx';
+import EditAgentPage from './components/EditAgentPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
 import WorkspaceBar from './components/WorkspaceBar.tsx';
@@ -17,7 +19,7 @@ import TaskPage from './components/TaskPage.tsx';
 import TeamModal from './components/TeamModal.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
-import { connectWebSocket, useStore } from './store.ts';
+import { agentEditor, connectWebSocket, useStore } from './store.ts';
 import { followHash, trackNav } from './nav.ts';
 import { ContextMenu } from './menu.tsx';
 import Viewer from './components/Viewer.tsx';
@@ -50,9 +52,13 @@ export default function App() {
   };
   const load = useStore((s) => s.load);
   const detailsOpen = useStore((s) => s.details.open);
+  const membersConv = useStore((s) => s.conversations.find((c) => c.id === s.membersFor));
+  const closeMembers = useStore((s) => s.closeMembers);
   const agentPage = useStore((s) => s.agentPage);
   const panel = useStore((s) => s.panel);
   const view = useStore((s) => s.view);
+  // Creating or editing an agent is a page of its own: it replaces the view (and the sidebar) until you leave it.
+  const editor = useStore(agentEditor);
   useEffect(() => {
     void load().then(followHash);
     const onHash = () => void followHash();
@@ -68,7 +74,7 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
-  const chat = view === 'chat';
+  const chat = view === 'chat' && !editor;
   const columns = chat ? `72px ${sbWidth}px minmax(0,1fr)` : '72px minmax(0,1fr)';
   return (
     <div className="h-screen grid grid-rows-[46px_1fr] grid-cols-[80px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
@@ -79,17 +85,19 @@ export default function App() {
         {chat && <Sidebar />}
         {chat && <div className="sb-resizer" style={{ left: 72 + sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={() => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } }} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
         {chat && (agentPage ? <AgentPage /> : <MessagePane />)}
-        {view === 'task' && <TaskPage />}
-        {view === 'activity' && <ActivityPage />}
-        {view === 'agents' && <AgentsPage />}
+        {editor === 'new' && <NewAgentPage />}
+        {editor === 'edit' && <EditAgentPage />}
+        {!editor && view === 'task' && <TaskPage />}
+        {!editor && view === 'activity' && <ActivityPage />}
+        {!editor && view === 'agents' && <AgentsPage />}
       </div>
-      {panel?.kind === 'new' && <NewAgentModal />}
       {panel?.kind === 'newChannel' && <NewChannelModal />}
       {panel?.kind === 'team' && <TeamModal />}
       {panel?.kind === 'addWorkspace' && <AddWorkspaceModal />}
       {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal />}
       {panel?.kind === 'profile' && <ProfileModal />}
-      {detailsOpen && <DetailsModal />}
+      {detailsOpen && !editor && <DetailsModal />}
+      {membersConv && <MembersModal conv={membersConv} onClose={closeMembers} />}
       <div className="banner-stack"><LaptopBanners /><NotificationBanner /></div>
       <Viewer />
       <ContextMenu />

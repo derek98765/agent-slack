@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ASSISTANT_ID, PM_ID, type Agent, type ConversationWithMembers, type OnboardingState } from 'shared';
-import { checklistSteps, onboardingOver, ownAgents, runAction, sidebarHints, taskBoardHint, tipFor, useOnboarding } from '../src/onboarding.ts';
+import { checklistSteps, onboardingOver, ownAgents, runAction, sidebarHints, tipFor, useOnboarding } from '../src/onboarding.ts';
 import { permanent } from '../src/menus.ts';
 import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
@@ -108,12 +108,9 @@ describe('stage 31: empty states', () => {
     expect(useStore.getState().panel).toEqual({ kind: 'newChannel' });
     runAction(hints.agents!.action);
     expect(useStore.getState().view).toBe('agents');
-    const board = taskBoardHint({ firstChannelId: 'c1' });
-    expect(board.actions.map((a) => a.label)).toEqual(['New task', 'Go to a channel']);
-    runAction(board.actions[0]);
+    runAction({ label: 'New task', newTask: true });
     expect(useStore.getState().view).toBe('task');
     expect(useTasks.getState().open).toEqual({ mode: 'new', status: 'backlog' });
-    expect(taskBoardHint({ firstChannelId: null }).actions.map((a) => a.label)).toEqual(['New task']);
   });
 
   it('renders the sidebar hints in place of greyed-out rows, and the Assistant first with its badge', () => {
