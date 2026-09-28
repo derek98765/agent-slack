@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import {
-  AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
+  AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
   ENGINES, CLI_ENGINES, PORTRAIT_AVATAR, engineFacts, templateEngine, sidebarColumn,
@@ -75,7 +75,7 @@ type AgentBody = {
   name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown;
+  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 
@@ -154,6 +154,10 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     const l = b.skills === null ? [] : strList(b.skills)?.map((x) => tildify(x.trim()));
     if (!l || !l.every(isSkillPath)) return { error: 'skills must be a list of folder paths (absolute or ~/…)' };
     patch.skills = [...new Set(l)];
+  }
+  if (b.status !== undefined) {
+    if (!AGENT_STATUSES.some((x) => x.id === b.status)) return { error: `status must be one of ${AGENT_STATUSES.map((x) => x.id).join(', ')}` };
+    patch.status = b.status;
   }
   return { patch };
 }
@@ -360,6 +364,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (agent.engine !== cur.engine || (agent.engine === 'minds' && agent.mindId !== cur.mindId)) (await db.resetAgentSessions(agent.id));
     if (cur.avatar.startsWith('file:') && !agent.avatar.startsWith('file:')) removeAvatarFiles(agentDir(cur.id));
     if (parsed.patch.name) (await db.renameDirectConversations(agent.id, agent.name));
+    // Off on vacation: whatever it is running or queued for stops now.
+    if (onVacation(agent) && !onVacation(cur)) {
+      for (const cv of await db.conversationsForAgent(agent.id)) {
+        if (turns.isAgentBusyIn(cv.id, agent.id) || orchestrator.queued(cv.id).some((w) => w.includes(agent.id))) await orchestrator.stopAgent(cv.id, agent.id);
+      }
+    }
     bus.emit({ type: 'agents.changed' });
     return c.json(agent);
   });

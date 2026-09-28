@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useSaveGroup } from '../saveGroup.tsx';
-import { isWorking, useStore } from '../store.ts';
+import { isWorking, useStore, type DetailsTab } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import ChangesPanel from './ChangesPanel.tsx';
 import Icon from './Icon.tsx';
@@ -9,16 +9,18 @@ import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
-/** A channel's settings, as a modal: its limits, summary and usage (members are added and removed in the Members modal,
- *  opened from the "Members (N)" button on the top row). A DM's settings are the Edit agent page instead. Every
- *  section's edits are saved together by the one "Save changes" button. */
+/** A channel's settings, as a modal. Tabs: About (branch, orchestrator, limits, usage), Summary (read-only) and, for a
+ *  channel on a git branch, Code changes (review and merge the branch). Members are added and removed in the Members
+ *  modal, opened from "Members (N)" on the tab row. A DM's settings are the Edit agent page instead. Every section's
+ *  edits are saved together by the one "Save changes" button. */
 export default function DetailsModal() {
   const { details, closeDetails, openDetails, openMembers, conversations, clearHistory, deleteChannel, select, activeId, workspaces } = useStore();
   const conv = conversations.find((c) => c.id === details.conversationId);
   const working = useStore((s) => !!conv && isWorking(s, conv.id));
   // A channel in a git workspace works on a branch: its changes can be reviewed and merged here.
   const onBranch = conv?.kind === 'group' && !!workspaces.find((w) => w.id === conv.workspaceId)?.isGit;
-  const tab = details.tab === 'changes' && onBranch ? 'changes' : 'about';
+  const tab = details.tab === 'changes' && onBranch ? 'changes' : details.tab === 'summary' ? 'summary' : 'about';
+  const tabs: [DetailsTab, string][] = [['about', 'About'], ['summary', 'Summary'], ...(onBranch ? [['changes', 'Code changes'] as [DetailsTab, string]] : [])];
   const { Provider, dirty, saveAll } = useSaveGroup();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,23 +57,23 @@ export default function DetailsModal() {
 
   return (
     <Modal label={pending ? 'Discard your unsaved changes?' : `${title} settings`} onClose={pending ? () => setPending(null) : close}
-      className="w-[620px] h-[min(90vh,820px)]">
+      className="w-[760px] h-[min(90vh,860px)]">
       {/* Kept mounted (not swapped out) so a stray edit never gets lost: `hidden` only covers it while the discard question is up. */}
       <div className="flex-1 min-w-0 flex flex-col min-h-0" hidden={!!pending}>
-        <ModalHead onClose={close} className="px-5 pt-5 pb-3 gap-3" title={`${title} settings`} />
+        <ModalHead onClose={close} className="px-6 pt-6 pb-2 gap-3" title={`${title} settings`} />
         {conv.kind === 'group' && (
-          <div className="px-5 flex items-center shrink-0 border-b border-line">
-            {onBranch && (
-              <div className="flex">
-                <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
-                <button className={`tab ${tab === 'changes' ? 'active' : ''}`} onClick={() => openDetails('changes', conv.id)}>Changes</button>
-              </div>
-            )}
-            <button className="details-members ml-auto" onClick={() => guarded(() => openMembers(conv.id))}>
+          <div className="details-tabs">
+            <div className="flex" role="tablist">
+              {tabs.map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => openDetails(id, conv.id)}>{label}</button>
+              ))}
+            </div>
+            <button className="details-members" onClick={() => guarded(() => openMembers(conv.id))}>
               <span className="avatar-stack" aria-hidden>
-                {conv.members.slice(0, 5).map((m, i) => <div key={m.id} style={{ zIndex: 10 - i }}><AgentAvatar agent={m} size={28} /></div>)}
+                {conv.members.slice(0, 3).map((m, i) => <div key={m.id} style={{ zIndex: 10 - i }}><AgentAvatar agent={m} size={28} /></div>)}
+                {conv.members.length > 3 && <div className="avatar-more">+{conv.members.length - 3}</div>}
               </span>
-              <span className="link-btn">Members ({conv.members.length}) <Icon name="chevron-right" size={16} /></span>
+              <span className="link-btn">Members ({conv.members.length})<Icon name="chevron-right" size={16} /></span>
             </button>
           </div>
         )}
@@ -85,23 +87,23 @@ export default function DetailsModal() {
               )}
               {/* A change from another tab updates the untouched fields; unsaved edits stay. */}
               <LimitsForm key={conv.id} conv={conv} />
-              <SummaryPanel key={`summary-${conv.id}`} conv={conv} />
               <UsagePanel conv={conv} />
               <div className="details-card rows">
-              <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
-                <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
-              </button>
-              {(conv.kind === 'group' || conv.members.length === 0) && (
-                <button className="details-row text-danger" onClick={() => void removeChannel()}>
-                  <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={16} />
+                <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
+                  <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
                 </button>
-              )}
+                {(conv.kind === 'group' || conv.members.length === 0) && (
+                  <button className="details-row text-danger" onClick={() => void removeChannel()}>
+                    <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={16} />
+                  </button>
+                )}
               </div>
             </div>
-            {onBranch && tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
+            {tab === 'summary' && <SummaryPanel key={`summary-${conv.id}`} conv={conv} />}
+            {tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>
         </Provider>
-        <div className="flex items-center gap-2 px-5 py-3 shrink-0 border-t border-line" hidden={tab === 'changes'}>
+        <div className="flex items-center gap-2 px-6 py-4 shrink-0 border-t border-line" hidden={tab !== 'about'}>
           <span className="text-ui mr-auto min-w-0 text-danger" role="alert">{error}</span>
           <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>

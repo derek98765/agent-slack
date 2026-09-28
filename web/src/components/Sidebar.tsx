@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react';
-import { ASSISTANT_ID, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
+import { ASSISTANT_ID, onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, liveTurnsFor, splitChannels, useStore, visibleConversations } from '../store.ts';
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
@@ -157,6 +157,7 @@ export default function Sidebar() {
       <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
         <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
+        {onVacation(c.members[0]) && <span className="shrink-0" title="On vacation: won't reply" aria-label="On vacation">🌴</span>}
         {c.members[0]?.id === ASSISTANT_ID && <span className="app-badge" title="Can set up the app for you">app</span>}
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
       </button>

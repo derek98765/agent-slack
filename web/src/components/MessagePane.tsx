@@ -156,7 +156,7 @@ export default function MessagePane() {
               {g.items.map((i) => i.kind === 'summary' ? (
                 <div key={i.id} id={`msg-${i.id}`} className="summary-divider" role="separator">
                   <span className="summary-line" />
-                  <button className="summary-label" onClick={() => openDetails('about')} title={i.text}>Summarized up to here · View summary</button>
+                  <button className="summary-label" onClick={() => openDetails('summary')} title={i.text}>Summarized up to here · View summary</button>
                   <span className="summary-line" />
                 </div>
               ) : (

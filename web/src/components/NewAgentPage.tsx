@@ -3,14 +3,14 @@ import { ENGINES, engineStatus, nextFreeName, type Agent, type AgentEngine, type
 import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel, useAgentsPage } from '../agentsPage.ts';
 import { copyText } from '../menu.tsx';
-import { TemplateFace, placeholderColor } from './Avatar.tsx';
+import { TemplateFace } from './Avatar.tsx';
 import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
 import PortraitPanel from './PortraitPanel.tsx';
 import { useLeaveGuard } from './DiscardChangesModal.tsx';
-import { startingPortrait } from '../portraits.ts';
+import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, startingPortrait } from '../portraits.ts';
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
   { id: 'custom', label: 'From scratch', icon: 'edit', title: 'Create new agent' },
@@ -303,10 +303,12 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
     void copyText(c.key, 'Mind id copied').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); });
   };
   const level = cognition == null ? 'none' : cognition <= 0 ? 'out' : 'ok';
+  const mindsFace = c.mind && MINDS_PORTRAIT_URL;
+  const avatarUrl = mindsFace || NONE_PORTRAIT_URL;
   return (
     <label className="card pickable imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
       <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
-      <span className="imp-avatar" style={{ background: placeholderColor(c.key) }} aria-hidden>{(c.name.trim()[0] ?? '?').toUpperCase()}</span>
+      {avatarUrl && <span className={`imp-avatar portrait-face${mindsFace ? ' minds-face' : ''}`} style={{ backgroundImage: `url("${avatarUrl}")` }} aria-hidden />}
       <span className="imp-body">
         <span className="imp-name" title={c.name}>{c.name}</span>
         <span className="imp-facts">

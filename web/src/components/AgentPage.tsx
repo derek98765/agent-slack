@@ -6,7 +6,7 @@ import { formatWhen, useTasks } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge } from './TaskBits.tsx';
 import Icon from './Icon.tsx';
-import { NONE_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
+import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
 import { PortraitNone } from './PortraitPanel.tsx';
 
 const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
@@ -129,7 +129,8 @@ export default function AgentPage() {
   const measure = (c: AgentOverview['cost']['byConversation'][number]) => (byReplies ? c.replies : c.usd);
   const maxConv = Math.max(0, ...(data?.cost.byConversation.map(measure) ?? []));
 
-  const portrait = portraitUrl(agent.portrait);
+  // A Mind that hasn't picked its own portrait shows the Minds one, like a real portrait (not the "no portrait" ghost).
+  const portrait = portraitUrl(agent.portrait) ?? (agent.engine === 'minds' ? MINDS_PORTRAIT_URL : null);
   const edit = dm ? () => openDetails('about', dm.id) : undefined;
 
   return (

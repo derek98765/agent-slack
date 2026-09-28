@@ -1,4 +1,4 @@
-import { ASSISTANT_ID, PM_ID, TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
+import { AGENT_STATUSES, ASSISTANT_ID, PM_ID, TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type AgentStatus, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
 import { api } from './api.ts';
 import { composer } from './composer.ts';
@@ -33,6 +33,14 @@ async function deleteAgent(agent: Agent): Promise<void> {
   await st().refresh();
 }
 
+/** Vacationing pauses the agent: the server skips its turns until it is back at work. */
+async function setStatus(agent: Agent, status: AgentStatus): Promise<void> {
+  if ((agent.status ?? 'working') === status) return;
+  await api.updateAgent(agent.id, { status });
+  await st().refresh();
+  useMenu.getState().showToast(status === 'vacation' ? `${agent.name} is on vacation 🌴` : `${agent.name} is back at work`);
+}
+
 /** An agent: a sidebar DM row, an avatar or name on a message, or an @mention. */
 export function agentMenu(agent: Agent): MenuSpec {
   const dm = dmOf(agent.id);
@@ -51,6 +59,12 @@ export function agentMenu(agent: Agent): MenuSpec {
     { icon: 'user', label: 'View profile', onSelect: () => st().openAgent(agent.id) },
     dm && { icon: 'sliders', label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
     canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
+    {
+      icon: 'smile', label: 'Status', submenu: AGENT_STATUSES.map((s) => ({
+        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: s.hint, checked: (agent.status ?? 'working') === s.id,
+        onSelect: () => setStatus(agent, s.id),
+      })),
+    },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },

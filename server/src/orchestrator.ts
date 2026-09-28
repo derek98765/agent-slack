@@ -1,4 +1,4 @@
-import { ASSISTANT_ID, ROUTER_ID, runsReadOnly, type Agent, type ConversationWithMembers, type Message } from 'shared';
+import { ASSISTANT_ID, onVacation, ROUTER_ID, runsReadOnly, type Agent, type ConversationWithMembers, type Message } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import {
@@ -73,6 +73,8 @@ interface Discussion { id: number; speakers: string[]; round: number; rounds: nu
  *  discussion, if any. */
 interface ConvState {
   chained: number; capNoted: boolean; costNoted: boolean; gen: number; ran: Set<string>; stopped: Set<string>;
+  /** Agents on vacation already named in a note this round. */
+  awayNoted: Set<string>;
   discussion: Discussion | null;
 }
 
@@ -123,7 +125,7 @@ export class Orchestrator {
   /** A fresh round: caps and the "who replied" set start over. */
   private resetRound(conversationId: string): ConvState {
     const st = this.state(conversationId);
-    st.chained = 0; st.capNoted = false; st.costNoted = false; st.ran = new Set(); st.stopped = new Set();
+    st.chained = 0; st.capNoted = false; st.costNoted = false; st.ran = new Set(); st.stopped = new Set(); st.awayNoted = new Set();
     return st;
   }
 
@@ -167,7 +169,7 @@ export class Orchestrator {
     const nameOf = this.namer(conv.members);
     const recent = messages.slice(0, at < 0 ? messages.length : at).filter((m) => m.sender !== 'system')
       .slice(-ROUTER_CONTEXT_MESSAGES).map((m) => `[${nameOf(m)}]: ${m.text}`);
-    const routed = await this.deps.route({ title: conv.title, userName: this.userName, members: conv.members, recent, message: message.text });
+    const routed = await this.deps.route({ title: conv.title, userName: this.userName, members: conv.members.filter((a) => !onVacation(a)), recent, message: message.text });
     if (st.gen !== gen) return [];
     const picked = routed.error ? [] : routed.agents.filter((a) => !st.stopped.has(a.id));
     const names = picked.map((a) => a.name);
@@ -188,7 +190,7 @@ export class Orchestrator {
     if (st.discussion) return;
     this.resetRound(conv.id);
     const mentioned = parseMentions(message.text, conv.members, true);
-    const speakers = mentioned.length ? mentioned : conv.members.filter((a) => a.id !== conv.orchestratorId);
+    const speakers = mentioned.length ? mentioned : conv.members.filter((a) => a.id !== conv.orchestratorId && !onVacation(a));
     if (speakers.length) { this.startRounds(conv, speakers.map((a) => a.id)); return; }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId);
     if (!pm || !conv.taskId) return;
@@ -257,6 +259,7 @@ export class Orchestrator {
     if (!agent || !dm) throw new Error('this agent has no direct chat');
     if (runsReadOnly(agent)) throw new Error('this agent runs read-only and cannot change its notes');
     if (agent.engine === 'minds') throw new Error('a Mind keeps its own memory on HelloMinds');
+    if (onVacation(agent)) throw new Error(`${agent.name} is on vacation; set their status back to At work first`);
     await this.note(dm.id, `Asked ${agent.name} to tidy its memory.`);
     const status = memoryStatus(agentMemory(this.deps.turns.agentMemoryDir(agentId)));
     const prompt = buildTidyPrompt(status);
@@ -338,7 +341,7 @@ export class Orchestrator {
   private state(conversationId: string): ConvState {
     let st = this.states.get(conversationId);
     if (!st) {
-      st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set(), stopped: new Set(), discussion: null };
+      st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set(), stopped: new Set(), awayNoted: new Set(), discussion: null };
       this.states.set(conversationId, st);
     }
     return st;
@@ -357,7 +360,14 @@ export class Orchestrator {
   /** Runs the jobs together after the previous wave, then queues the mentions they produced as the next (chained) wave. */
   private enqueueWave(conversationId: string, all: Job[], tag?: string): void {
     const st = this.state(conversationId);
-    const jobs = all.filter((j) => !st.stopped.has(j.agentId));
+    // An agent on vacation takes no turns: its job is dropped, with one note per round saying so.
+    for (const j of all) {
+      const agent = this.deps.db.getAgent(j.agentId);
+      if (!onVacation(agent) || st.awayNoted.has(j.agentId)) continue;
+      st.awayNoted.add(j.agentId);
+      void this.note(conversationId, `${agent!.name} is on vacation 🌴 and won't reply. Set their status back to At work to continue.`).catch(() => {});
+    }
+    const jobs = all.filter((j) => !st.stopped.has(j.agentId) && !onVacation(this.deps.db.getAgent(j.agentId)));
     if (!jobs.length) return;
     const gen = st.gen;
     this.pending.set(conversationId, (this.pending.get(conversationId) ?? 0) + 1);
@@ -470,7 +480,8 @@ export class Orchestrator {
     const summary = await db.summaries.get(conversationId);
     // In a task channel the PM staffs the task: it may assign any agent, and whoever it picks joins the channel.
     // A wrap-up assigns nobody, so no line can parse as an assignment.
-    const pool = purpose === 'wrapup' ? [] : conv.taskId ? db.listAgents() : conv.members;
+    // Agents on vacation aren't offered.
+    const pool = (purpose === 'wrapup' ? [] : conv.taskId ? db.listAgents() : conv.members).filter((a) => !onVacation(a));
     const build = (resumed: boolean, lastSeen: string | null) => {
       const fresh = resumed ? null : this.freshStart(summary, messages, lastSeen, this.namer(conv.members));
       const since = fresh?.context ? messages[fresh.from - 1]?.id ?? null : lastSeen;

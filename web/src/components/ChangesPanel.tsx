@@ -101,13 +101,30 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
 
   if (error) {
     return (
-      <div className="p-5 space-y-3">
-        <p className="text-ui text-ink-muted">{error}</p>
-        <button className="btn" onClick={() => void load()}>Refresh</button>
+      <div className="details-stack">
+        <div className="empty col">
+          <div className="empty-title">Couldn't load the code changes</div>
+          <div className="empty-text">{error}</div>
+          <button className="btn mt-2" onClick={() => void load()}>Try again</button>
+        </div>
       </div>
     );
   }
-  if (!data) return <div className="p-5 text-ui text-ink-muted">Loading changes…</div>;
+  if (!data) return <div className="details-stack text-ui text-ink-muted">Loading changes…</div>;
+  const nothing = data.commits.length === 0 && data.files.length === 0 && data.uncommitted.length === 0;
+  if (nothing && !notice) {
+    return (
+      <div className="details-stack">
+        <div className="empty col">
+          <div className="empty-title">No code changes yet</div>
+          <div className="empty-text">
+            The agents in this channel work on their own branch, <b>{data.branch}</b>. When they commit changes there, you can review them here and merge them into <b>{data.base}</b> or open a pull request.
+          </div>
+          <button className="btn mt-2" onClick={() => void load()}>Refresh</button>
+        </div>
+      </div>
+    );
+  }
 
   const pieces = splitPatch(data.patch);
   const added = data.files.reduce((n, f) => n + Math.max(0, f.added), 0);
@@ -115,7 +132,8 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
   const toggle = (p: string) => setOpenFiles((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; });
 
   return (
-    <div className="p-5 space-y-4">
+    <div className="details-stack">
+      <p className="text-ui text-ink-muted">What the agents changed on <b>{data.branch}</b>, compared with <b>{data.base}</b>. Review it, then merge it or open a pull request.</p>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="font-black text-sm flex items-center gap-1.5 flex-wrap">

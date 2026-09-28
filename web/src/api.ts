@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, SkillFolder } from 'shared';
+import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, SkillFolder } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -10,6 +10,7 @@ export interface AgentBody {
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
   engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
+  status?: AgentStatus;
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {

@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { DISCUSS_ROUNDS_MAX, ENGINES, type ConversationMode, type ConversationWithMembers } from 'shared';
+import { DISCUSS_ROUNDS_MAX, ENGINES, type ConversationWithMembers } from 'shared';
 import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { avatarText } from './Avatar.tsx';
-import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
 import Select from './Select.tsx';
 
 const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
-/** Per-conversation settings. Channels get their branch, mode, orchestrator, the agent-to-agent turn cap and the
- *  discussion rounds; every conversation gets the cost cap. */
+/** Per-conversation settings. Channels get their branch, orchestrator, the agent-to-agent turn cap and the
+ *  discussion rounds; every conversation gets the cost cap. The mode is switched from the composer, not here. */
 export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) {
   const updateLimits = useStore((s) => s.updateLimits);
   const spent = useStore((s) => (s.messages[conv.id] ?? []).reduce((sum, m) => sum + (m.costUsd ?? 0), 0));
@@ -18,14 +17,13 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   const [cost, setCost] = useState(conv.maxCostUsd?.toString() ?? '');
   const [orchestrator, setOrchestrator] = useState(conv.orchestratorId ?? '');
   const [branch, setBranch] = useState(conv.branch ?? '');
-  const [mode, setMode] = useState<ConversationMode>(conv.mode);
   const [rounds, setRounds] = useState(String(conv.discussRounds));
   const ws = useStore((s) => s.workspaces.find((w) => w.id === conv.workspaceId));
   const target = useStore((s) => s.targets[conv.id]);
   // A change from another tab (or from Members) updates the fields the user hasn't touched here; their own edits stay.
   const shown = {
     turns: String(conv.maxAgentTurns), cost: conv.maxCostUsd?.toString() ?? '', orchestrator: conv.orchestratorId ?? '', branch: conv.branch ?? '',
-    mode: conv.mode, rounds: String(conv.discussRounds),
+    rounds: String(conv.discussRounds),
   };
   const seen = useRef(shown);
   useEffect(() => {
@@ -34,17 +32,16 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     setCost((v) => (v === prev.cost ? shown.cost : v));
     setOrchestrator((v) => (v === prev.orchestrator ? shown.orchestrator : v));
     setBranch((v) => (v === prev.branch ? shown.branch : v));
-    setMode((v) => (v === prev.mode ? shown.mode : v));
     setRounds((v) => (v === prev.rounds ? shown.rounds : v));
     seen.current = shown;
-  }, [shown.turns, shown.cost, shown.orchestrator, shown.branch, shown.mode, shown.rounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown.turns, shown.cost, shown.orchestrator, shown.branch, shown.rounds]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
 
   const branchChanged = conv.kind === 'group' && (branch.trim() || null) !== conv.branch;
   const dirty = turns !== String(conv.maxAgentTurns) || cost !== (conv.maxCostUsd?.toString() ?? '')
-    || orchestrator !== (conv.orchestratorId ?? '') || branchChanged || mode !== conv.mode || rounds !== String(conv.discussRounds);
+    || orchestrator !== (conv.orchestratorId ?? '') || branchChanged || rounds !== String(conv.discussRounds);
 
   /** An error to show, '' if the user backed out of the branch change, or null to go ahead. */
   const check = (): string | null => {
@@ -62,7 +59,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     await updateLimits(conv.id, conv.kind === 'group'
       ? {
         maxAgentTurns: Number(turns.trim()), maxCostUsd: budget.value, orchestratorId: orchestrator || null, discussRounds: Number(rounds.trim()),
-        ...(mode !== conv.mode ? { mode } : {}), ...(branchChanged ? { branch: branch.trim() || null } : {}),
+        ...(branchChanged ? { branch: branch.trim() || null } : {}),
       }
       : { maxCostUsd: budget.value });
   };
@@ -78,51 +75,73 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     finally { setSaving(false); }
   };
 
+  const billingNote = [
+    ...[...new Set(conv.members.map((m) => ENGINES[m.engine]).filter((f) => f.billing))].map((f) => `${f.short} agents bill ${f.billing} and aren't counted.`),
+    ...(conv.members.some((m) => m.engine === 'minds') ? ['Minds use their own cognition and aren\'t counted.'] : []),
+  ].join(' ');
+
   return (
-    <div className="details-card space-y-2">
-      <div className="text-ui font-black">{conv.kind === 'group' ? 'Branch, mode, orchestrator and limits' : 'Limits'}</div>
-      {conv.kind === 'group' && ws && (
-        <label className="block text-xs text-ink-muted">
-          {ws.isGit ? <>Branch in <b>{ws.name}</b> (blank = <code>chat/{slugOf(conv.title)}</code>; never {ws.branch === 'master' ? 'master' : 'main'})</> : <>Workspace <b>{ws.name}</b> is not a git repo: agents work in <code>{ws.path}</code></>}
-          {ws.isGit && <input className="field font-mono text-ui" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />}
-          {ws.isGit && target?.mode === 'worktree' && <span className="block mt-1 font-mono text-2xs truncate" title={target.cwd}>{target.warning ? <span className="text-danger">{target.warning}</span> : `worktree: ${target.cwd}`}</span>}
+    <>
+      {conv.kind === 'group' && (
+        <div className="details-card">
+          <div className="details-card-title">Branch</div>
+          {ws?.isGit && (
+            <label className="details-field">
+              <span className="details-label">Branch in {ws.name}</span>
+              <input className="field mono" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />
+              <span className="hint">Agents work here, never on {ws.branch === 'master' ? 'master' : 'main'}. Leave blank for <code>chat/{slugOf(conv.title)}</code>.</span>
+              {target?.mode === 'worktree' && (target.warning
+                ? <span className="hint text-danger">{target.warning}</span>
+                : <span className="hint mono truncate" title={target.cwd}>Worktree: {target.cwd}</span>)}
+            </label>
+          )}
+          {ws && !ws.isGit && <div className="text-ui text-ink-muted"><b className="text-ink">{ws.name}</b> is not a git repo, so agents work straight in <code>{ws.path}</code>.</div>}
+          {!ws && <div className="text-ui text-danger">This channel's workspace no longer exists; agents run in the fallback folder.</div>}
+        </div>
+      )}
+      {conv.kind === 'group' && (
+        <div className="details-card">
+          <div className="details-card-title">Agents</div>
+          <label className="details-field">
+            <span className="details-label">Orchestrator</span>
+            <Select aria-label="Orchestrator" value={orchestrator} onChange={setOrchestrator} placeholder="None" options={[
+              { value: '', label: 'None' },
+              ...conv.members.filter((m) => ENGINES[m.engine].orchestrate).map((m) => ({ value: m.id, label: `${avatarText(m)} ${m.name}`.trim() })),
+            ]} />
+            <span className="hint">Answers messages that don't @mention anyone.</span>
+          </label>
+          <div className="details-grid">
+            <label className="details-field">
+              <span className="details-label">Discussion rounds</span>
+              <input className="field" value={rounds} onChange={(e) => setRounds(e.target.value)} inputMode="numeric" aria-label="Discussion rounds" />
+              <span className="hint">Turns each agent takes in Discuss mode, 1–{DISCUSS_ROUNDS_MAX}.</span>
+            </label>
+            <label className="details-field">
+              <span className="details-label">Max turns per message</span>
+              <input className="field" value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" aria-label="Max turns per message" />
+              <span className="hint">Agent-to-agent replies in Work mode.</span>
+            </label>
+          </div>
+        </div>
+      )}
+      <div className="details-card">
+        <div className="details-card-title">
+          <span>Cost</span>
+          <span className="pill num">${spent.toFixed(2)} spent</span>
+        </div>
+        <label className="details-field">
+          <span className="details-label">Cost cap (USD)</span>
+          <input className="field details-short" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" placeholder="No cap" aria-label="Cost cap (USD)" />
+          <span className="hint">Agents stop when this conversation reaches it.{billingNote ? ` ${billingNote}` : ''}</span>
         </label>
-      )}
-      {conv.kind === 'group' && !ws && (
-        <div className="text-xs text-danger">This channel's workspace no longer exists; agents run in the fallback folder.</div>
-      )}
-      {conv.kind === 'group' && (
-        <label className="block text-xs text-ink-muted">Orchestrator (handles messages with no @mention)
-          <Select aria-label="Orchestrator" value={orchestrator} onChange={setOrchestrator} placeholder="None" options={[
-            { value: '', label: 'None' },
-            ...conv.members.filter((m) => ENGINES[m.engine].orchestrate).map((m) => ({ value: m.id, label: `${avatarText(m)} ${m.name}`.trim() })),
-          ]} /></label>
-      )}
-      {conv.kind === 'group' && (
-        <div className="text-xs text-ink-muted">
-          <div className="mb-1">Mode (applies from the next message)</div>
-          <ModeSwitch small value={mode} onChange={setMode} />
-          <span className="block mt-1">{MODE_HINTS[mode]}</span>
-        </div>
-      )}
-      {conv.kind === 'group' && (
-        <label className="block text-xs text-ink-muted">Discussion rounds: how many times each agent speaks in Discuss mode (1 to {DISCUSS_ROUNDS_MAX})
-          <input className="field" value={rounds} onChange={(e) => setRounds(e.target.value)} inputMode="numeric" aria-label="Discussion rounds" /></label>
-      )}
-      {conv.kind === 'group' && (
-        <label className="block text-xs text-ink-muted">Max agent-to-agent turns per message (Work mode)
-          <input className="field" value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" /></label>
-      )}
-      <label className="block text-xs text-ink-muted">Max cost USD for this conversation (blank = none{[...new Set(conv.members.map((m) => ENGINES[m.engine]).filter((f) => f.billing))].map((f) => `; ${f.short} agents bill ${f.billing} and are not counted`).join('')}{conv.members.some((m) => m.engine === 'minds') ? '; Minds use their own cognition and are not counted' : ''})
-        <input className="field" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" /></label>
-      <div className="text-xs text-ink-muted">Spent so far: ${spent.toFixed(3)}</div>
-      {error && <div className="text-xs text-danger">{error}</div>}
-      {!grouped && (
-        <div className="flex gap-2 justify-end items-center">
-          <span className="text-xs mr-auto text-ink-muted">{status}</span>
-          <button onClick={() => void save()} disabled={saving} className="btn primary">Save</button>
-        </div>
-      )}
-    </div>
+        {error && <div className="text-xs text-danger mt-3">{error}</div>}
+        {!grouped && (
+          <div className="flex gap-2 justify-end items-center mt-4">
+            <span className="text-xs mr-auto text-ink-muted">{status}</span>
+            <button onClick={() => void save()} disabled={saving} className="btn primary">Save</button>
+          </div>
+        )}
+      </div>
+    </>
   );
 }

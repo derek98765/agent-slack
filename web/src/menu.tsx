@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import Icon from './components/Icon.tsx';
 
-/** One row of a menu. `submenu` opens to the side ("Move to →"); `danger` is red; `checked` marks the current choice;
+/** One row of a menu. `submenu` opens to the side ("Move to →"); `danger` is red; `checked` marks the current choice; `hint` explains it;
  *  `icon` is an Icon name shown before the label (optional, like Slack's menus, where not every row has one). */
 export interface MenuAction {
   label: string;
@@ -12,6 +12,8 @@ export interface MenuAction {
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  /** A short line under the label saying what the option does. */
+  hint?: string;
 }
 export type MenuItem = MenuAction | 'sep';
 /** What menu builders return: `false` / `null` / `''` entries are dropped, so optional items can be written inline. */
@@ -143,7 +145,9 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
             onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
             {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>}
             {hasIcons && <span className="ctx-icon">{it.icon ? <Icon name={it.icon} size={16} /> : null}</span>}
-            <span className="truncate">{it.label}</span>
+            {it.hint
+              ? <span className="ctx-text"><span className="truncate">{it.label}</span><span className="ctx-hint">{it.hint}</span></span>
+              : <span className="truncate">{it.label}</span>}
             {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={13} /></span>}
           </button>
         ))}

@@ -22,9 +22,20 @@ export class MergeRefused extends Error {
 
 const SEP = '\x1f';
 
+function branchExists(repo: string, branch: string): boolean {
+  try { git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]); return true; } catch { return false; }
+}
+
 /** What the branch has that base doesn't: commits, changed files and the patch (both against the merge base), plus the
  *  uncommitted edits in its worktree when it has one. */
 export function branchChanges(a: { repo: string; worktree: string | null; base: string; branch: string }): Omit<BranchChanges, 'canPr'> {
+  // The branch is made on the first agent turn that needs it: until then there is simply nothing to show.
+  if (!branchExists(a.repo, a.branch)) {
+    return {
+      base: a.base, branch: a.branch, repoPath: a.repo, worktreePath: a.worktree,
+      commits: [], files: [], patch: '', truncated: false, uncommitted: [], ahead: 0, behind: 0, merged: true,
+    };
+  }
   const range = `${a.base}...${a.branch}`;
   const commits = git(a.repo, ['log', `--format=%H${SEP}%s${SEP}%an${SEP}%aI`, `${a.base}..${a.branch}`]).split('\n').filter(Boolean).map((l) => {
     const [hash, subject, author, date] = l.split(SEP);

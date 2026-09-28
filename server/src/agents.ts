@@ -90,6 +90,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
     alwaysAllow: strList(f.alwaysAllow, []),
     maxBudgetUsd: budget === undefined ? null : (budget as number | null),
+    ...(f.status === 'vacation' ? { status: 'vacation' as const } : {}),
     createdAt: created,
     updatedAt: optStr(f.updatedAt) ?? created,
   };
@@ -107,7 +108,10 @@ export function serializeAgent(a: Agent): string {
     // Written only when there are some, so other agents' files stay as they were.
     ...(a.skills?.length ? { skills: a.skills } : {}),
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
-    alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd, createdAt: a.createdAt, updatedAt: a.updatedAt,
+    alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd,
+    // Written only while on vacation, so working agents' files stay as they were.
+    ...(a.status === 'vacation' ? { status: a.status } : {}),
+    createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
   return `---\n${YAML.stringify(front)}---\n${a.persona}${a.persona ? '\n' : ''}`;
 }

@@ -22,7 +22,7 @@ export default function EditAgentPage() {
   const conv = conversations.find((c) => c.id === details.conversationId);
   const agent = conv?.kind === 'direct' ? conv.members[0] : undefined;
   const working = useStore((s) => !!conv && isWorking(s, conv.id));
-  const tab = details.tab === 'memory' ? 'memory' : 'about';
+  const tab = details.tab === 'memory' || details.tab === 'summary' ? details.tab : 'about';
   const { Provider, dirty, saveAll } = useSaveGroup();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -67,6 +67,7 @@ export default function EditAgentPage() {
             <div className="flex border-b border-line">
               <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
               <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory</button>
+              <button className={`tab ${tab === 'summary' ? 'active' : ''}`} onClick={() => openDetails('summary', conv.id)}>Summary</button>
             </div>
             <Provider>
               {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}
@@ -75,7 +76,6 @@ export default function EditAgentPage() {
                 {ENGINES[agent.engine].localFiles && <FolderField key={`folder-${conv.id}`} conv={conv} />}
                 {/* A change from another tab updates the untouched fields; unsaved edits stay. */}
                 <LimitsForm key={conv.id} conv={conv} />
-                <SummaryPanel key={`summary-${conv.id}`} conv={conv} />
                 <UsagePanel conv={conv} />
                 <div className="details-card rows">
                   <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
@@ -88,6 +88,7 @@ export default function EditAgentPage() {
                   )}
                 </div>
               </div>
+              {tab === 'summary' && <SummaryPanel key={`summary-${conv.id}`} conv={conv} />}
               <div className="details-stack" hidden={tab !== 'memory'}><div className="details-card"><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={!keepsNotes(agent) ? undefined : () => api.tidyMemory(agent.id)} /></div></div>
             </Provider>
           </section>

@@ -170,14 +170,27 @@ button { cursor: pointer; }
 /* Details modal, like Slack's: a grey body with each section in its own white card. `.rows` is a card of clickable
    rows (Manage members, Clear history, Delete…) split by lines. */
 .details-body { background: var(--surface-muted); }
-.details-stack { display:flex; flex-direction:column; gap:16px; padding:20px; }
+.details-stack { display:flex; flex-direction:column; gap:16px; padding:20px 24px 24px; }
 .details-stack[hidden] { display:none; }
-.details-card { background: var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:16px 20px; box-shadow:var(--shadow-rest); }
+.details-card { background: var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:20px 24px; box-shadow:var(--shadow-rest); }
 .details-card.rows { padding:0; overflow:hidden; }
-.details-row { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; font-weight:700; width:100%; text-align:left; }
+.details-row { display:flex; align-items:center; justify-content:space-between; padding:14px 24px; font-weight:700; width:100%; text-align:left; }
 .details-row + .details-row { border-top:1px solid var(--line); }
 .details-row:hover:not(:disabled) { background: var(--surface-muted); }
 .details-row:disabled { color: var(--ink-muted); cursor: not-allowed; }
+/* Inside a card: a title row (a pill can sit at its right), then fields 20px apart, each a bold label, the input and a hint. */
+.details-card-title { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:16px; font-size:var(--text-sm); font-weight:900; }
+.details-field { display:block; min-width:0; }
+.details-field + .details-field, .details-field + .details-grid { margin-top:20px; }
+.details-label { display:block; margin-bottom:6px; font-size:var(--text-ui); font-weight:700; color:var(--ink); }
+.details-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px; }
+.details-grid > .details-field { margin-top:0; }
+.details-short { max-width:200px; }
+.details-summary { font-size:var(--text-sm); line-height:1.6; }
+.details-summary :is(h1, h2, h3, h4) { font-size:var(--text-sm); font-weight:900; margin:16px 0 4px; }
+.details-summary > :first-child { margin-top:0; }
+.field.mono, .hint.mono { font-family: ui-monospace, Menlo, monospace; }
+.field.mono { font-size:var(--text-ui); }
 .field { width:100%; border:1px solid var(--line-strong); border-radius:var(--r-sm); padding:8px 10px; font:inherit; font-size:var(--text-sm); background:var(--surface); }
 .field:focus { outline:0; border-color: var(--accent); box-shadow:var(--focus-glow); }
 /* Our own chevron, 12px in from the right edge (the browser's sits too close to it). Its stroke is --gray-700. */
@@ -195,8 +208,16 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .tab { padding:13px 0; margin-right:24px; font-weight:700; font-size:var(--text-sm); color: var(--ink-muted); border-bottom:2px solid transparent; }
 .tab.active { color: var(--accent); border-color: var(--accent); }
 /* The Details modal's top-row member summary: stacked avatars + a "Members (N)" chevron link, right of the tabs. */
-.details-members { display:flex; align-items:center; gap:8px; padding:10px 0; }
+.details-tabs { display:flex; align-items:center; gap:16px; padding:0 24px; border-bottom:1px solid var(--line); flex-shrink:0; }
+.details-members { display:flex; align-items:center; gap:8px; margin-left:auto; padding:8px 0; white-space:nowrap; }
+.details-members .link-btn { display:inline-flex; align-items:center; gap:2px; }
 .details-members .avatar-stack { min-width:0; }
+/* A light --line border right around each avatar, so white portraits don't melt into the white modal, then a 3px white
+   halo so one avatar's border never touches the next one's. After the
+   third avatar, the rest are a "+N" chip. */
+.details-members .avatar-stack > * { border:1px solid var(--line); box-shadow:0 0 0 3px var(--white); }
+.details-members .avatar-stack > * + * { margin-left:-6px; }
+.avatar-more { display:grid; place-items:center; background:var(--surface-hover); color:var(--ink-muted); font-size:var(--text-2xs); font-weight:700; }
 @keyframes flash { from { background: var(--highlight-flash); } to { background: var(--highlight); } }
 .highlight > .msg-row { background: var(--highlight); animation: flash 1.2s ease-out; }
 /* Live indicator rows under the last message: stacked avatars + a thinking / typing bubble. */
@@ -254,6 +275,10 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .msg-avatar.photo-face { border-radius:var(--r-lg); border:1px solid var(--line); }
 /* An avatar cut from a full-body portrait (Avatar.tsx): the head and shoulders, from the top middle of the image. */
 .portrait-face { background-color:var(--surface); background-repeat:no-repeat; background-size:250% auto; background-position:50% 0; }
+/* The Minds mascot sits lower in its portrait than the human ones (more headroom above it) and is wider, so its
+ *  avatar crop needs less zoom and a lower vertical anchor to keep the whole head in frame. Only the avatar crop
+ *  changes; the full portrait (an <img>, not this background) is untouched. */
+.portrait-face.minds-face { background-size:150% auto; background-position:50% 41%; }
 @media (max-width: 560px) { .identity-row { flex-direction:column-reverse; } }
 /* "Runs on": a 2x2 grid of radio cards. */
 .engine-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
@@ -558,6 +583,7 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .empty { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:14px 16px; border:1px dashed var(--line-dashed); border-radius:var(--r-md); background:var(--grad-surface); }
 .empty-title { font-weight:700; font-size:var(--text-sm); }
 .empty-text { font-size:var(--text-ui); color:var(--ink-muted); }
+.empty.col { flex-direction:column; align-items:flex-start; gap:4px; padding:20px; }
 
 /* Pill: a small rounded label. Tones set the colour; .framed adds a border (header chips), .square is a tag. */
 .pill { display:inline-flex; align-items:center; gap:4px; min-width:0; padding:1px 8px; border-radius:var(--r-pill); font-size:var(--text-2xs); font-weight:700; line-height:16px; white-space:nowrap; background:var(--surface-hover); color:var(--ink-muted); }
@@ -596,6 +622,9 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .ctx-item.active .ctx-icon, .ctx-item.danger .ctx-icon { color:inherit; }
 .ctx-menu { padding:6px; } .ctx-item { border-radius:var(--r-md); }
 .ctx-item:disabled .ctx-icon { opacity:.6; }
+.ctx-text { display:flex; flex-direction:column; min-width:0; padding:3px 0; }
+.ctx-hint { font-size:13px; line-height:1.35; color:var(--ink-muted); max-width:240px; white-space:normal; }
+.ctx-item.active .ctx-hint { color:inherit; opacity:.8; }
 .ctx-sep { height:1px; background: var(--line); margin:6px 0; }
 .ctx-toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:70; background:var(--ink); color:var(--white); font-size:var(--text-ui); font-weight:700; padding:8px 14px; border-radius:var(--r-md); box-shadow:var(--shadow-pop); pointer-events:none; }
 .more-btn { width:28px; height:28px; border-radius:var(--r-md); display:grid; place-items:center; color: var(--ink-muted); background:var(--surface); border:1px solid var(--line); }

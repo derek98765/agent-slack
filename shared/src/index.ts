@@ -100,9 +100,18 @@ export interface Agent {
   askPatterns: string[];
   alwaysAllow: string[];
   maxBudgetUsd: number | null;
+  /** 'vacation' pauses the agent: it takes no turns anywhere until it is back at work. Missing = at work. */
+  status?: AgentStatus;
   createdAt: string;
   updatedAt: string;
 }
+
+export type AgentStatus = 'working' | 'vacation';
+export const AGENT_STATUSES: ReadonlyArray<{ id: AgentStatus; label: string; emoji: string; hint: string }> = [
+  { id: 'working', label: 'At work', emoji: '', hint: 'Replies to messages and takes on work as usual.' },
+  { id: 'vacation', label: 'Vacationing', emoji: '🌴', hint: "Paused: won't reply or work until set back to At work." },
+];
+export const onVacation = (a: Pick<Agent, 'status'> | null | undefined): boolean => a?.status === 'vacation';
 
 export type ConversationKind = 'direct' | 'group';
 

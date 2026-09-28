@@ -1,6 +1,6 @@
 import ProviderLogo from './ProviderLogo.tsx';
 import { AVATAR_TEMPLATES, PORTRAIT_AVATAR, engineFacts, type Agent, type UserProfile } from 'shared';
-import { NONE_PORTRAIT_URL, portraitUrl, startingPortrait } from '../portraits.ts';
+import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, portraitUrl, startingPortrait } from '../portraits.ts';
 import Icon from './Icon.tsx';
 
 /** Where an `img:<version>` avatar is served; the version changes on every upload so the browser refetches. */
@@ -76,10 +76,15 @@ function AgentFaceOnly({ agent, size, className, preview }: { agent: AgentFace |
   if (!agent) return <div className={className} style={style} aria-hidden><Icon name="bot" size={Math.round(size * 0.6)} /></div>;
   const url = preview ?? agentImageUrl(agent);
   if (url) return <img className={`${className} object-cover`} style={style} src={url} alt="" />;
-  // A head-and-shoulders crop of the portrait; with None picked, of the faceless figure. Only a removed photo (avatar
-  // '') falls through to the initial.
-  const portrait = agent.avatar === PORTRAIT_AVATAR ? portraitUrl(agent.portrait) ?? NONE_PORTRAIT_URL : null;
-  if (portrait) return <div className={`${className} portrait-face`} style={{ ...style, backgroundImage: `url("${portrait}")` }} aria-hidden />;
+  // A head-and-shoulders crop of the portrait; with none picked, a Mind falls back to the Minds portrait, anyone
+  // else to the faceless figure. Only a removed photo (avatar '') falls through to the initial.
+  const picked = agent.avatar === PORTRAIT_AVATAR ? portraitUrl(agent.portrait) : null;
+  const mindsFallback = !picked && agent.avatar === PORTRAIT_AVATAR && agent.engine === 'minds' ? MINDS_PORTRAIT_URL : null;
+  const portrait = picked ?? mindsFallback ?? (agent.avatar === PORTRAIT_AVATAR ? NONE_PORTRAIT_URL : null);
+  if (portrait) {
+    // The Minds mascot is wider/shorter than the human portraits, so its avatar crop needs its own zoom.
+    return <div className={`${className} portrait-face${mindsFallback ? ' minds-face' : ''}`} style={{ ...style, backgroundImage: `url("${portrait}")` }} aria-hidden />;
+  }
   if (agent.avatar && agent.avatar !== PORTRAIT_AVATAR) return <div className={className} style={style} aria-hidden>{agent.avatar}</div>;
   return (
     <div className={className} style={{ ...style, background: placeholderColor(agent.name.trim()), color: 'var(--white)', fontWeight: 900, fontSize: Math.round(size * 0.5) }} aria-hidden>

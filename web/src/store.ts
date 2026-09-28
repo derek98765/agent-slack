@@ -26,7 +26,7 @@ export type NewAgentTab = 'custom' | 'templates' | 'import';
 export type View = 'chat' | 'task' | 'activity' | 'agents';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
-export type DetailsTab = 'about' | 'memory' | 'changes';
+export type DetailsTab = 'about' | 'memory' | 'changes' | 'summary';
 
 interface State {
   conversations: ConversationWithMembers[];

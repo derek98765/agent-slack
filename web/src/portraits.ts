@@ -10,12 +10,16 @@ export interface Portrait { id: string; url: string }
 
 const all = Object.entries(files).map(([path, url]) => ({ id: path.slice(path.lastIndexOf('/') + 1), url }));
 const isNone = (p: Portrait) => /^none\./.test(p.id);
+const isMinds = (p: Portrait) => /^minds\./.test(p.id);
 
-export const PORTRAITS: Portrait[] = all.filter((p) => !isNone(p)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+export const PORTRAITS: Portrait[] = all.filter((p) => !isNone(p) && !isMinds(p)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 
 /** `none.*` in the same folder: a faceless figure shown for "no portrait" and while a new one is being drawn. Never
  *  picked itself. */
 export const NONE_PORTRAIT_URL: string | null = all.find(isNone)?.url ?? null;
+
+/** `minds.*` in the same folder: shown for a Mind that hasn't picked its own portrait. Never picked itself. */
+export const MINDS_PORTRAIT_URL: string | null = all.find(isMinds)?.url ?? null;
 
 /** A portrait made with Generate (server/src/portraitGen.ts): kept in the data folder and served by the API. */
 const GENERATED = /^gen-[0-9a-z-]+\.(png|webp)$/;
