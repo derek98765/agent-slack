@@ -13,7 +13,7 @@ data sync (server/src/sync.ts) to my private repo:
 
     https://github.com/derek98765/agent-slack-data.git
 
-## "send data": I'm about to leave this laptop
+## "upload data": I'm about to leave this laptop
 
 1. Push code: if `main` is ahead of `origin/main`, run `git push origin main`.
 2. If `data/sync` doesn't exist yet (sync never set up here): ask me to stop the server on 3001, then run
