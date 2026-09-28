@@ -3,7 +3,7 @@ import { api, type CodexSetup } from '../api.ts';
 import Icon from './Icon.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
-/** Shown when Generate is clicked without Codex ready: install it (brew or npm, run by the server) and sign in (the
+/** Shown when Generate Image is clicked without Codex ready: install it (brew or npm, run by the server) and sign in (the
  *  browser opens), each also as a command to copy. Once Codex is signed in, "Generate portrait" carries on. */
 export default function CodexSetupModal({ setup: first, onClose, onReady }: { setup: CodexSetup; onClose: () => void; onReady: () => void }) {
   const [setup, setSetup] = useState(first);
@@ -33,7 +33,7 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
     <Modal label="Set up Codex to generate portraits" onClose={onClose} busy={installing} top className="w-[560px]">
       <ModalHead title="Set up Codex to generate portraits" onClose={onClose} className="px-7 pt-7 pb-2" />
       <div className="px-7 text-sm text-ink-muted">
-        <p>Generate draws a new portrait with the Codex CLI from OpenAI, using your ChatGPT sign-in. It's a one-time setup on this laptop.</p>
+        <p>New portraits are drawn by the Codex CLI from OpenAI, using your ChatGPT sign-in. It's a one-time setup on this laptop.</p>
         <ol className="codex-steps">
           <li className={installed ? 'done' : 'current'}>
             <span className="codex-step-mark">{installed ? <Icon name="check" size={14} /> : '1'}</span>
@@ -71,7 +71,7 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
       </div>
       <div className="flex gap-3 justify-end px-7 pt-6 pb-7">
         <button type="button" className="btn" onClick={onClose} disabled={installing}>{ready ? 'Close' : 'Not now'}</button>
-        <button type="button" className="btn primary inline-flex items-center gap-1.5" onClick={onReady} disabled={!ready}><Icon name="sparkle" size={14} />Generate portrait</button>
+        <button type="button" className="btn primary inline-flex items-center gap-1.5" onClick={onReady} disabled={!ready}><Icon name="sparkle" size={14} />Generate Image</button>
       </div>
     </Modal>
   );

@@ -7,6 +7,7 @@ import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { avatarText } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import Select from './Select.tsx';
 import { ChannelLink, formatCost, StartError, TaskWork } from './TaskBits.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -101,19 +102,17 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
         <div className="task-fields">
           <label>Status</label>
-          <select className="field" value={status} onChange={(e) => pick(setStatus, 'status')(e.target.value as TaskStatus)} aria-label="Status">
-            {TASK_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
+          <Select aria-label="Status" value={status} onChange={(v) => pick(setStatus, 'status')(v as TaskStatus)}
+            options={TASK_STATUSES.map((s) => ({ value: s.id, label: s.label }))} />
           <label>Assignee</label>
-          <select className="field" value={assignee ?? ''} onChange={(e) => pick(setAssignee, 'assignee')(e.target.value || null)} aria-label="Assignee">
-            <option value="">Unassigned</option>
-            <option value="user">{profile.displayName} (you)</option>
-            {agents.map((a) => <option key={a.id} value={a.id}>{avatarText(a) ? `${avatarText(a)} ` : ''}{a.name}</option>)}
-          </select>
+          <Select aria-label="Assignee" value={assignee ?? ''} onChange={(v) => pick(setAssignee, 'assignee')(v || null)} options={[
+            { value: '', label: 'Unassigned' },
+            { value: 'user', label: `${profile.displayName} (you)` },
+            ...agents.map((a) => ({ value: a.id, label: `${avatarText(a) ? `${avatarText(a)} ` : ''}${a.name}` })),
+          ]} />
           <label>Priority</label>
-          <select className="field" value={priority} onChange={(e) => pick(setPriority, 'priority')(e.target.value as TaskPriority)} aria-label="Priority">
-            {TASK_PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-          </select>
+          <Select aria-label="Priority" value={priority} onChange={(v) => pick(setPriority, 'priority')(v as TaskPriority)}
+            options={TASK_PRIORITIES.map((p) => ({ value: p.id, label: p.label }))} />
           {(ws?.isGit || branch) && <>
             <label>Branch</label>
             <div>

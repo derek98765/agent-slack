@@ -1,9 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, platform, tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { cliBinary, runCli } from './cliProcess.ts';
 import { codexBinary } from './codexRunner.ts';
 import { pickTraits, portraitPrompt, type PortraitTraits } from './portraitTraits.ts';
@@ -11,7 +12,7 @@ import { pickTraits, portraitPrompt, type PortraitTraits } from './portraitTrait
 /** Generated portraits live in <data>/portraits (synced), next to a .json of the traits they were drawn from. */
 export const portraitsDir = (dataDir: string) => join(dataDir, 'portraits');
 /** The only names a generated portrait may have, so a request can never reach outside the folder. */
-export const GENERATED_FILE = /^gen-[0-9a-z-]+\.png$/;
+export const GENERATED_FILE = /^gen-[0-9a-z-]+\.(png|webp)$/;
 /** The built-in portraits, used as style references. */
 export const BUILT_IN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'src', 'images', 'portraits');
 const TIMEOUT_MS = 4 * 60_000;
@@ -47,13 +48,9 @@ export const codexDraw: DrawFn = async (prompt, refs, signal) => {
   return pngs.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 };
 
-/** Resizes to the built-ins' 1024×1536 on macOS (sips); elsewhere the image is kept as it came. */
-function saveAs1024x1536(src: string, dest: string) {
-  if (platform() === 'darwin') {
-    const r = spawnSync('sips', ['-z', '1536', '1024', src, '--out', dest], { stdio: 'ignore', timeout: 20_000 });
-    if (r.status === 0 && existsSync(dest)) return;
-  }
-  copyFileSync(src, dest);
+/** Scales to the built-ins' 1024×1536 and saves it as WebP at quality 100. */
+async function saveAs1024x1536(src: string, dest: string) {
+  await sharp(src).resize(1024, 1536, { fit: 'cover' }).webp({ quality: 100 }).toFile(dest);
 }
 
 export type JobState =
@@ -81,18 +78,18 @@ export class PortraitJobs {
 
   get(id: string): JobState | null { return this.job?.id === id ? this.job : null; }
 
-  /** Starts a job, or returns the one already running. */
-  start(): JobState {
+  /** Starts a job, or returns the one already running. Without `custom`, the prompt is a fresh random character. */
+  start(custom?: string): JobState {
     if (this.job?.status === 'running') return this.job;
     const id = randomUUID();
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
     this.abort = abort;
     this.job = { id, status: 'running', startedAt: new Date().toISOString() };
-    const traits = pickTraits(this.deps.rand);
-    const prompt = portraitPrompt(traits);
+    const traits = custom ? null : pickTraits(this.deps.rand);
+    const prompt = custom ?? portraitPrompt(traits!);
     void (this.deps.draw ?? codexDraw)(prompt, this.refs(), abort.signal)
-      .then((src) => ({ id, status: 'done' as const, portrait: this.save(src, traits, prompt) }))
+      .then(async (src) => ({ id, status: 'done' as const, portrait: await this.save(src, traits, prompt) }))
       .catch((e: unknown) => (abort.signal.aborted && this.job?.status === 'cancelled' ? this.job
         : { id, status: 'error' as const, error: abort.signal.aborted ? 'Codex took too long. Try again.' : e instanceof Error ? e.message : String(e) }))
       .then((next) => { clearTimeout(timer); if (this.job?.id === id) this.job = next; });
@@ -106,14 +103,14 @@ export class PortraitJobs {
     return true;
   }
 
-  private save(src: string, traits: PortraitTraits, prompt: string): string {
+  private async save(src: string, traits: PortraitTraits | null, prompt: string): Promise<string> {
     const dir = portraitsDir(this.deps.dataDir);
     mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15).toLowerCase();
     const name = `gen-${stamp}-${randomBytes(3).toString('hex')}`;
-    saveAs1024x1536(src, join(dir, `${name}.png`));
+    await saveAs1024x1536(src, join(dir, `${name}.webp`));
     writeFileSync(join(dir, `${name}.json`), `${JSON.stringify({ traits, prompt, createdAt: new Date().toISOString() }, null, 2)}\n`);
-    return `${name}.png`;
+    return `${name}.webp`;
   }
 }
 

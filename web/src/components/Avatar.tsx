@@ -1,6 +1,6 @@
 import ProviderLogo from './ProviderLogo.tsx';
 import { AVATAR_TEMPLATES, PORTRAIT_AVATAR, engineFacts, type Agent, type UserProfile } from 'shared';
-import { portraitUrl, startingPortrait } from '../portraits.ts';
+import { NONE_PORTRAIT_URL, portraitUrl, startingPortrait } from '../portraits.ts';
 import Icon from './Icon.tsx';
 
 /** Where an `img:<version>` avatar is served; the version changes on every upload so the browser refetches. */
@@ -76,8 +76,9 @@ function AgentFaceOnly({ agent, size, className, preview }: { agent: AgentFace |
   if (!agent) return <div className={className} style={style} aria-hidden><Icon name="bot" size={Math.round(size * 0.6)} /></div>;
   const url = preview ?? agentImageUrl(agent);
   if (url) return <img className={`${className} object-cover`} style={style} src={url} alt="" />;
-  // A head-and-shoulders crop of the portrait; with no portrait picked, the initial.
-  const portrait = agent.avatar === PORTRAIT_AVATAR ? portraitUrl(agent.portrait) : null;
+  // A head-and-shoulders crop of the portrait; with None picked, of the faceless figure. Only a removed photo (avatar
+  // '') falls through to the initial.
+  const portrait = agent.avatar === PORTRAIT_AVATAR ? portraitUrl(agent.portrait) ?? NONE_PORTRAIT_URL : null;
   if (portrait) return <div className={`${className} portrait-face`} style={{ ...style, backgroundImage: `url("${portrait}")` }} aria-hidden />;
   if (agent.avatar && agent.avatar !== PORTRAIT_AVATAR) return <div className={className} style={style} aria-hidden>{agent.avatar}</div>;
   return (

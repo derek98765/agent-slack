@@ -1,15 +1,17 @@
 import { useRef, useState } from 'react';
 import { useSaveGroup } from '../saveGroup.tsx';
 import { isWorking, useStore } from '../store.ts';
+import { AgentAvatar } from './Avatar.tsx';
 import ChangesPanel from './ChangesPanel.tsx';
+import Icon from './Icon.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
 /** A channel's settings, as a modal: its limits, summary and usage (members are added and removed in the Members modal,
- *  from the header's member count). A DM's settings are the Edit agent page instead. Every section's edits are saved
- *  together by the one "Save changes" button. */
+ *  opened from the "Members (N)" button on the top row). A DM's settings are the Edit agent page instead. Every
+ *  section's edits are saved together by the one "Save changes" button. */
 export default function DetailsModal() {
   const { details, closeDetails, openDetails, openMembers, conversations, clearHistory, deleteChannel, select, activeId, workspaces } = useStore();
   const conv = conversations.find((c) => c.id === details.conversationId);
@@ -57,24 +59,28 @@ export default function DetailsModal() {
       {/* Kept mounted (not swapped out) so a stray edit never gets lost: `hidden` only covers it while the discard question is up. */}
       <div className="flex-1 min-w-0 flex flex-col min-h-0" hidden={!!pending}>
         <ModalHead onClose={close} className="px-5 pt-5 pb-3 gap-3" title={`${title} settings`} />
-        {onBranch && (
-          <div className="px-5 flex shrink-0 border-b border-line">
-            <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
-            <button className={`tab ${tab === 'changes' ? 'active' : ''}`} onClick={() => openDetails('changes', conv.id)}>Changes</button>
+        {conv.kind === 'group' && (
+          <div className="px-5 flex items-center shrink-0 border-b border-line">
+            {onBranch && (
+              <div className="flex">
+                <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About</button>
+                <button className={`tab ${tab === 'changes' ? 'active' : ''}`} onClick={() => openDetails('changes', conv.id)}>Changes</button>
+              </div>
+            )}
+            <button className="details-members ml-auto" onClick={() => guarded(() => openMembers(conv.id))}>
+              <span className="avatar-stack" aria-hidden>
+                {conv.members.slice(0, 5).map((m, i) => <div key={m.id} style={{ zIndex: 10 - i }}><AgentAvatar agent={m} size={28} /></div>)}
+              </span>
+              <span className="link-btn">Members ({conv.members.length}) <Icon name="chevron-right" size={16} /></span>
+            </button>
           </div>
         )}
         <Provider>
-          <div className={`flex-1 overflow-y-auto min-h-0 details-body${onBranch ? '' : ' border-t border-line'}`}>
+          <div className={`flex-1 overflow-y-auto min-h-0 details-body${conv.kind === 'group' ? '' : ' border-t border-line'}`}>
             <div className="details-stack" hidden={tab !== 'about'}>
-              {conv.kind === 'direct' ? (
+              {conv.kind === 'direct' && (
                 <div className="details-card text-ui text-ink-muted">
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
-                </div>
-              ) : (
-                <div className="details-card rows">
-                  <button className="details-row" onClick={() => guarded(() => openMembers(conv.id))}>
-                    <span>Manage members ({conv.members.length})</span><span aria-hidden>›</span>
-                  </button>
                 </div>
               )}
               {/* A change from another tab updates the untouched fields; unsaved edits stay. */}
@@ -83,11 +89,11 @@ export default function DetailsModal() {
               <UsagePanel conv={conv} />
               <div className="details-card rows">
               <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
-                <span>Clear history{working ? ' (agents are working)' : ''}</span><span>›</span>
+                <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
               </button>
               {(conv.kind === 'group' || conv.members.length === 0) && (
                 <button className="details-row text-danger" onClick={() => void removeChannel()}>
-                  <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><span>›</span>
+                  <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={16} />
                 </button>
               )}
               </div>

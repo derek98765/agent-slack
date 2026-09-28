@@ -1,9 +1,9 @@
 import type { AgentEngine } from 'shared';
-import anthropic from '../images/logo/anthropic.png';
-import gemini from '../images/logo/gemini.png';
-import grok from '../images/logo/grok.png';
-import minds from '../images/logo/minds.png';
-import openai from '../images/logo/openai.png';
+import anthropic from '../images/logo/anthropic.webp';
+import gemini from '../images/logo/gemini.webp';
+import grok from '../images/logo/grok.webp';
+import minds from '../images/logo/minds.webp';
+import openai from '../images/logo/openai.webp';
 
 const LOGOS: Record<AgentEngine, string> = { claude: anthropic, codex: openai, gemini, grok, minds };
 

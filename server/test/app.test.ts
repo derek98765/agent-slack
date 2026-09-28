@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
@@ -15,6 +16,9 @@ import { ensurePm } from '../src/seed.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { tempRepo } from './helpers.ts';
 import type { ServerEvent } from 'shared';
+
+/** A real 1×1 PNG: uploads are decoded and re-encoded as WebP, so fake bytes are refused. */
+const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 async function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const db = (await openTestDb());
@@ -79,20 +83,22 @@ describe('REST', () => {
   it('saves pasted images, references them in the text the agent gets, and serves them back', async () => {
     const prompts: RunTurnInput[] = [];
     const { app, conv, db, dataDir } = (await setup(async (i) => { prompts.push(i); return { text: 'ok', blocks: [], sessionId: 's', costUsd: 0, error: null }; }));
-    const png = `data:image/png;base64,${Buffer.from('fake-png').toString('base64')}`;
+    // A 3000×1000 PNG: saved as WebP, scaled to fit 2048px.
+    const big = await sharp({ create: { width: 3000, height: 1000, channels: 3, background: '#c33' } }).png().toBuffer();
+    const png = `data:image/png;base64,${big.toString('base64')}`;
     const res = await app.request(`/api/conversations/${conv.id}/messages`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '', images: [png] }),
     });
     expect(res.status).toBe(201);
     await flush();
     const text = (await db.listMessages(conv.id))[0].text;
-    const m = /^\[Attached image: (.+\/uploads\/([0-9a-f-]+\.png))\]$/.exec(text);
+    const m = /^\[Attached image: (.+\/uploads\/([0-9a-f-]+\.webp))\]$/.exec(text);
     expect(m?.[1].startsWith(dataDir)).toBe(true);
     expect(prompts[0].prompt).toContain(m![1]);
     expect(prompts[0].uploadsDir).toBe(join(dataDir, 'uploads'));
     const img = await app.request(`/api/uploads/${m![2]}`);
-    expect(img.headers.get('content-type')).toBe('image/png');
-    expect(Buffer.from(await img.arrayBuffer()).toString()).toBe('fake-png');
+    expect(img.headers.get('content-type')).toBe('image/webp');
+    expect(await sharp(Buffer.from(await img.arrayBuffer())).metadata()).toMatchObject({ format: 'webp', width: 2048, height: 683 });
     expect((await app.request('/api/uploads/..%2Fapp.db')).status).toBe(404);
   });
 
@@ -644,7 +650,7 @@ describe('REST', () => {
 });
 
 describe('profile', () => {
-  const PNG = 'data:image/png;base64,' + Buffer.from('\x89PNG fake').toString('base64');
+  const PNG = 'data:image/png;base64,' + TINY_PNG;
 
   it('defaults to the OS name and initials, and renames with a profile.changed event', async () => {
     const { call, events } = (await setup());
@@ -671,8 +677,8 @@ describe('profile', () => {
     expect(up.avatar).toMatch(/^img:\d+$/);
     const img = await app.request('/api/profile/avatar');
     expect(img.status).toBe(200);
-    expect(img.headers.get('content-type')).toBe('image/png');
-    expect(Buffer.from(await img.arrayBuffer()).toString()).toBe('\x89PNG fake');
+    expect(img.headers.get('content-type')).toBe('image/webp');
+    expect(await sharp(Buffer.from(await img.arrayBuffer())).metadata()).toMatchObject({ format: 'webp', width: 256, height: 256 });
     await call('PUT', '/api/profile', { avatar: 'tpl:owl' });
     expect((await app.request('/api/profile/avatar')).status).toBe(404);
   });
@@ -682,6 +688,7 @@ describe('profile', () => {
     expect((await call('PUT', '/api/profile/avatar', { dataUrl: 'data:text/plain;base64,aGk=' })).status).toBe(400);
     expect((await call('PUT', '/api/profile/avatar', { dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' })).status).toBe(400);
     expect((await call('PUT', '/api/profile/avatar', { dataUrl: 'not a url' })).status).toBe(400);
+    expect((await call('PUT', '/api/profile/avatar', { dataUrl: 'data:image/png;base64,' + Buffer.from('\x89PNG fake').toString('base64') })).status).toBe(400);
     const big = 'data:image/png;base64,' + Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64');
     expect((await call('PUT', '/api/profile/avatar', { dataUrl: big })).status).toBe(400);
   });
@@ -702,7 +709,7 @@ describe('profile', () => {
 });
 
 describe('agent style and avatar', () => {
-  const PNG = 'data:image/png;base64,' + Buffer.from('\x89PNG agent').toString('base64');
+  const PNG = 'data:image/png;base64,' + TINY_PNG;
 
   it('creates with a placeholder avatar and default style, and saves style settings', async () => {
     const { call } = (await setup());
@@ -728,14 +735,14 @@ describe('agent style and avatar', () => {
     expect((await app.request(`/api/agents/${agent.id}/avatar`)).status).toBe(404);
     expect((await call('PUT', `/api/agents/${agent.id}/avatar`, { dataUrl: 'data:text/plain;base64,aGk=' })).status).toBe(400);
     const up = await (await call('PUT', `/api/agents/${agent.id}/avatar`, { dataUrl: PNG })).json();
-    expect(up.avatar).toBe('file:avatar.png');
+    expect(up.avatar).toBe('file:avatar.webp');
     const img = await app.request(`/api/agents/${agent.id}/avatar`);
-    expect(img.headers.get('content-type')).toBe('image/png');
-    expect(Buffer.from(await img.arrayBuffer()).toString()).toBe('\x89PNG agent');
-    expect((await call('PUT', `/api/agents/${agent.id}`, { avatar: 'file:avatar.png', name: 'Bot 2' })).status).toBe(200);
-    expect(existsSync(join(db.agents.dir, agent.id, 'avatar.png'))).toBe(true);
+    expect(img.headers.get('content-type')).toBe('image/webp');
+    expect((await sharp(Buffer.from(await img.arrayBuffer())).metadata()).format).toBe('webp');
+    expect((await call('PUT', `/api/agents/${agent.id}`, { avatar: 'file:avatar.webp', name: 'Bot 2' })).status).toBe(200);
+    expect(existsSync(join(db.agents.dir, agent.id, 'avatar.webp'))).toBe(true);
     await call('PUT', `/api/agents/${agent.id}`, { avatar: '' });
-    expect(existsSync(join(db.agents.dir, agent.id, 'avatar.png'))).toBe(false);
+    expect(existsSync(join(db.agents.dir, agent.id, 'avatar.webp'))).toBe(false);
     expect((await app.request(`/api/agents/${agent.id}/avatar`)).status).toBe(404);
   });
 

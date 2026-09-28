@@ -7,6 +7,7 @@ import { MoreButton, type MenuSpec } from '../menu.tsx';
 import { AgentAvatar, avatarText } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import Icon from './Icon.tsx';
+import Select from './Select.tsx';
 
 /** A channel's agents, opened from the members count in the header or Details: the one place to add and remove them.
  *  "Add agents" at the top (like Slack's "Add people") turns into a search: typing lists every matching agent, the
@@ -109,10 +110,10 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
           {leaving && (
             <li className="p-3 rounded-md text-ui border border-line bg-surface-muted" role="group" aria-label="Pick a new orchestrator">
               <div className="mb-2"><b>{leaving.name}</b> is the orchestrator: it handles messages with no @mention. Who takes over?</div>
-              <select className="field" value={heir} onChange={(e) => setHeir(e.target.value)} aria-label="New orchestrator" autoFocus>
-                {heirs.map((h) => <option key={h.id} value={h.id}>{`${avatarText(h)} ${h.name}`.trim()}</option>)}
-                <option value="">Nobody: turn orchestration off</option>
-              </select>
+              <Select aria-label="New orchestrator" value={heir} onChange={setHeir} options={[
+                ...heirs.map((h) => ({ value: h.id, label: `${avatarText(h)} ${h.name}`.trim() })),
+                { value: '', label: 'Nobody: turn orchestration off' },
+              ]} />
               <div className="flex gap-2 justify-end mt-2">
                 <button className="btn small" onClick={() => setRemoving(null)} disabled={busy}>Cancel</button>
                 <button className="btn small danger" onClick={() => void confirmOrchestrator()} disabled={busy}>Remove {leaving.name}</button>

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import { parse as parseToml } from 'smol-toml';
-import { CODEX_SANDBOXES, type Agent, type CodexSandbox } from 'shared';
+import { CODEX_SANDBOXES, PORTRAIT_AVATAR, type Agent, type CodexSandbox } from 'shared';
 import { DEFAULT_ASK_PATTERNS, slugify, splitFrontmatter, type NewAgent } from './agents.ts';
 import type { Db } from './db.ts';
 
@@ -99,7 +99,8 @@ export async function importAgents(db: Db, dir: string, files: string[], source:
     if (!existsSync(p)) { skipped.push(file); continue; }
     const fields = mapFile(source, readFileSync(p, 'utf8'), basename(file, ext));
     if (db.listAgents().some((a) => sameName(a.name, fields.name))) { skipped.push(file); continue; }
-    const agent = db.createAgent(fields);
+    // No portrait picked: the avatar is a crop of the faceless "none" figure until the user picks one.
+    const agent = db.createAgent({ ...fields, avatar: PORTRAIT_AVATAR, portrait: null });
     const conv = await db.createConversation({ kind: 'direct', title: agent.name });
     await db.addMember(conv.id, agent.id);
     created.push(agent);

@@ -3,7 +3,7 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { AVATAR_TEMPLATES, type UserProfile } from 'shared';
 import type { Db } from './db.ts';
-import { avatarFiles, decodeImage, readAvatarFile, removeAvatarFiles, writeAvatarFile } from './images.ts';
+import { avatarFiles, decodeAvatar, readAvatarFile, removeAvatarFiles, writeAvatarFile } from './images.ts';
 
 export const MAX_DISPLAY_NAME = 40;
 
@@ -59,9 +59,9 @@ export class ProfileStore {
     return { profile: this.get() };
   }
 
-  /** Saves a `data:image/...;base64,` URL as the avatar (PNG, JPEG, WebP or GIF, up to 2 MB). */
+  /** Saves a `data:image/...;base64,` URL (PNG, JPEG, WebP or GIF, up to 2 MB) as the avatar, a square WebP. */
   async saveImage(dataUrl: unknown): Promise<{ error: string } | { profile: UserProfile }> {
-    const img = decodeImage(dataUrl);
+    const img = await decodeAvatar(dataUrl);
     if ('error' in img) return img;
     mkdirSync(this.dir, { recursive: true });
     writeAvatarFile(this.dir, img);

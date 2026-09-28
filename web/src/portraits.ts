@@ -8,12 +8,17 @@ const files = import.meta.glob('./images/portraits/*.{png,jpg,jpeg,webp,avif}', 
 
 export interface Portrait { id: string; url: string }
 
-export const PORTRAITS: Portrait[] = Object.entries(files)
-  .map(([path, url]) => ({ id: path.slice(path.lastIndexOf('/') + 1), url }))
-  .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+const all = Object.entries(files).map(([path, url]) => ({ id: path.slice(path.lastIndexOf('/') + 1), url }));
+const isNone = (p: Portrait) => /^none\./.test(p.id);
+
+export const PORTRAITS: Portrait[] = all.filter((p) => !isNone(p)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+
+/** `none.*` in the same folder: a faceless figure shown for "no portrait" and while a new one is being drawn. Never
+ *  picked itself. */
+export const NONE_PORTRAIT_URL: string | null = all.find(isNone)?.url ?? null;
 
 /** A portrait made with Generate (server/src/portraitGen.ts): kept in the data folder and served by the API. */
-const GENERATED = /^gen-[0-9a-z-]+\.png$/;
+const GENERATED = /^gen-[0-9a-z-]+\.(png|webp)$/;
 const generatedUrl = (id: string) => `/api/portraits/${encodeURIComponent(id)}`;
 
 export const portraitUrl = (id: string | null | undefined): string | null =>

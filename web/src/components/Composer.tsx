@@ -9,6 +9,7 @@ import Icon from './Icon.tsx';
 import EmojiPicker from './EmojiPicker.tsx';
 import { composer, quoteText } from '../composer.ts';
 import { composerExtensions, normalizeHref, shortcutLabel, toMarkdown } from '../editor.ts';
+import { toMessageDataUrl } from '../image.ts';
 import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
 import { ModeMenu } from './ModeSwitch.tsx';
@@ -69,9 +70,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
 
   const addImages = (files: File[]) => {
     for (const f of files.filter((f) => f.type.startsWith('image/'))) {
-      const r = new FileReader();
-      r.onload = () => { if (typeof r.result === 'string') setImages((prev) => [...prev, r.result as string]); };
-      r.readAsDataURL(f);
+      toMessageDataUrl(f).then((url) => setImages((prev) => [...prev, url])).catch(() => { /* not a readable image */ });
     }
   };
 

@@ -5,6 +5,7 @@ import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { avatarText } from './Avatar.tsx';
 import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
+import Select from './Select.tsx';
 
 const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
@@ -92,10 +93,10 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
       )}
       {conv.kind === 'group' && (
         <label className="block text-xs text-ink-muted">Orchestrator (handles messages with no @mention)
-          <select className="field" value={orchestrator} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
-            <option value="">None</option>
-            {conv.members.filter((m) => ENGINES[m.engine].orchestrate).map((m) => <option key={m.id} value={m.id}>{`${avatarText(m)} ${m.name}`.trim()}</option>)}
-          </select></label>
+          <Select aria-label="Orchestrator" value={orchestrator} onChange={setOrchestrator} placeholder="None" options={[
+            { value: '', label: 'None' },
+            ...conv.members.filter((m) => ENGINES[m.engine].orchestrate).map((m) => ({ value: m.id, label: `${avatarText(m)} ${m.name}`.trim() })),
+          ]} /></label>
       )}
       {conv.kind === 'group' && (
         <div className="text-xs text-ink-muted">

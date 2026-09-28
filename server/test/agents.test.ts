@@ -27,6 +27,8 @@ describe('AGENT.md format', () => {
     const styled = { ...a, avatar: 'portrait', portrait: 'robot-02.png' };
     expect(parseAgentFile('abc', serializeAgent(styled))).toEqual(styled);
     expect(parseAgentFile('abc', '---\nname: A\nportrait: ../x.png\n---\n')).toMatchObject({ portrait: null });
+    // The built-ins moved from PNG to WebP: an old name finds the new file.
+    expect(parseAgentFile('abc', '---\nname: A\nportrait: image 160.png\n---\n')).toMatchObject({ portrait: 'image 160.webp' });
     const described = serializeAgent({ ...a, description: 'QA: tests features, finds bugs' });
     expect(described).toContain('description: "QA: tests features, finds bugs"');
     expect(parseAgentFile('abc', described).description).toBe('QA: tests features, finds bugs');

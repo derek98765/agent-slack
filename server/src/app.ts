@@ -6,13 +6,14 @@ import {
   AGENT_ENGINES, attachmentLine, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, CLI_ENGINES, engineFacts, templateEngine, sidebarColumn,
+  ENGINES, CLI_ENGINES, PORTRAIT_AVATAR, engineFacts, templateEngine, sidebarColumn,
 } from 'shared';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
+import { pickTraits, portraitPrompt } from './portraitTraits.ts';
 import { inspectSkillFolder, isSkillPath, tildify } from './skills.ts';
 import { mindCognitions, readMindDetails } from './minds.ts';
 import type { Db } from './db.ts';
@@ -28,7 +29,7 @@ import { IMPORT_SOURCES, ImportError, importAgents, listCandidates, type ImportS
 import { ASSISTANT_ID, PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
-import { avatarFiles, decodeImage, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
+import { avatarFiles, decodeAvatar, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
 import { checkedOutAt, defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 import { needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
@@ -367,7 +368,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.put('/api/agents/:id/avatar', async (c) => {
     const cur = db.getAgent(c.req.param('id'));
     if (!cur) return c.json({ error: 'not found' }, 404);
-    const img = decodeImage(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
+    const img = await decodeAvatar(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
     if ('error' in img) return c.json({ error: img.error }, 400);
     const file = writeAvatarFile(agentDir(cur.id), img);
     const agent = db.updateAgent(cur.id, { avatar: `file:${file}` })!;
@@ -453,7 +454,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     for (const id of ids) {
       const mind = engines().minds!.minds.find((x) => x.mindId === id)!;
       if (db.listAgents().some((a) => a.engine === 'minds' && a.mindId === id)) { skipped.push(mind.name); continue; }
-      const agent = db.createAgent({ name: nextFreeName(mind.name, db.listAgents().map((a) => a.name)), engine: 'minds', mindId: id, model: null });
+      const agent = db.createAgent({ name: nextFreeName(mind.name, db.listAgents().map((a) => a.name)), engine: 'minds', mindId: id, model: null, avatar: PORTRAIT_AVATAR, portrait: null });
       const dm = await db.createConversation({ kind: 'direct', title: agent.name });
       await db.addMember(dm.id, agent.id);
       created.push(agent);
@@ -808,7 +809,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);
     const paths: string[] = [];
     for (const img of images) {
-      const saved = saveUpload(uploadsDir, img);
+      const saved = await saveUpload(uploadsDir, img);
       if ('error' in saved) return c.json({ error: saved.error }, 400);
       paths.push(saved.path);
     }
@@ -1018,7 +1019,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.put('/api/workspaces/:id/logo', async (c) => {
     const ws = (await db.getWorkspace(c.req.param('id')));
     if (!ws) return c.json({ error: 'not found' }, 404);
-    const img = decodeImage(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
+    const img = await decodeAvatar(((await c.req.json().catch(() => ({}))) as { dataUrl?: unknown }).dataUrl);
     if ('error' in img) return c.json({ error: img.error }, 400);
     mkdirSync(logoDir(ws.id), { recursive: true });
     writeAvatarFile(logoDir(ws.id), img);
@@ -1330,11 +1331,21 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ ...r, setup: codex.setup() });
   });
   app.post('/api/portraits/codex/login', async (c) => (codex.login() ? c.body(null, 204) : c.json({ error: 'The Codex CLI is not installed.' }, 409)));
+  // A fresh random character's prompt (a man or a woman with ?gender=), shown for editing before Generate Image.
+  app.get('/api/portraits/prompt', async (c) => {
+    const g = c.req.query('gender');
+    const traits = pickTraits(Math.random, g === 'man' || g === 'woman' ? g : undefined);
+    return c.json({ prompt: portraitPrompt(traits), gender: traits.gender });
+  });
   // 409 with what's missing when Codex can't run yet; the page offers to install it or sign in.
   app.post('/api/portraits/generate', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { prompt?: unknown };
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : undefined;
+    if (prompt !== undefined && !prompt) return c.json({ error: 'The prompt is empty.' }, 400);
+    if (prompt && prompt.length > 8000) return c.json({ error: 'The prompt is too long (8,000 characters at most).' }, 400);
     const setup = codex.setup();
     if (setup.needs) return c.json({ error: setup.reason, ...setup }, 409);
-    return c.json(portraitJobs.start(), 202);
+    return c.json(portraitJobs.start(prompt), 202);
   });
   app.get('/api/portraits/generate/:id', async (c) => {
     const job = portraitJobs.get(c.req.param('id'));
@@ -1344,7 +1355,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.get('/api/portraits/:file', async (c) => {
     const file = c.req.param('file');
     if (!GENERATED_FILE.test(file) || !existsSync(join(portraitsDir(dataDir), file))) return c.json({ error: 'not found' }, 404);
-    return c.body(new Uint8Array(readFileSync(join(portraitsDir(dataDir), file))), 200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=31536000, immutable' });
+    return c.body(new Uint8Array(readFileSync(join(portraitsDir(dataDir), file))), 200, { 'content-type': imageTypeOf(file)!, 'cache-control': 'private, max-age=31536000, immutable' });
   });
   // What each picked skill folder holds, for the agent form.
   app.post('/api/skills/inspect', async (c) => {

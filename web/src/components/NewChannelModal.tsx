@@ -6,6 +6,7 @@ import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { AgentAvatar, avatarText } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
+import Select from './Select.tsx';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
@@ -73,11 +74,11 @@ export default function NewChannelModal() {
             </label>
           )}
           <label className="block text-ui font-black">Orchestrator
-            <select className="field mt-1" value={orchestratorId ?? ''} onChange={(e) => setOrchestrator(e.target.value)} aria-label="Orchestrator">
-              <option value="">None (only @mentioned agents reply)</option>
-              {/* Orchestrators run on Claude: the coding CLIs and Minds can be members, not the router. */}
-              {agents.filter((a) => picked.has(a.id) && ENGINES[a.engine].orchestrate).map((a) => <option key={a.id} value={a.id}>{`${avatarText(a)} ${a.name}`.trim()}</option>)}
-            </select>
+            <Select aria-label="Orchestrator" className="mt-1" value={orchestratorId ?? ''} onChange={setOrchestrator} options={[
+              { value: '', label: 'None (only @mentioned agents reply)' },
+              // Orchestrators run on Claude: the coding CLIs and Minds can be members, not the router.
+              ...agents.filter((a) => picked.has(a.id) && ENGINES[a.engine].orchestrate).map((a) => ({ value: a.id, label: `${avatarText(a)} ${a.name}`.trim() })),
+            ]} />
             <span className="block text-xs font-normal mt-1 text-ink-muted">
               Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
             </span>

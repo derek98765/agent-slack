@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { createApp } from '../src/app.ts';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
@@ -60,14 +61,14 @@ async function setup(opts: { setup?: CodexSetup; draw?: DrawFn } = {}) {
   const draw: DrawFn = opts.draw ?? (async (prompt, refs) => {
     drawn.push({ prompt, refs });
     const out = join(dataDir, 'codex-out.png');
-    writeFileSync(out, 'png-bytes');
+    writeFileSync(out, await sharp({ create: { width: 512, height: 512, channels: 3, background: '#888' } }).png().toBuffer());
     return out;
   });
   const portraitJobs = new PortraitJobs({ dataDir, draw, refsDir });
   const codex = { setup: () => opts.setup ?? { needs: null, reason: null, installCommand: 'brew install codex' }, install: async () => ({ ok: true, output: '' }), login: () => true };
   const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: join(dataDir, 'imp'), profile, portraitJobs, codex });
-  const call = async (method: string, url: string) => {
-    const res = await app.request(url, { method, headers: { 'content-type': 'application/json' } });
+  const call = async (method: string, url: string, body?: unknown) => {
+    const res = await app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: res.status === 204 ? null : res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text() };
   };
   return { call, dataDir, drawn };
@@ -88,15 +89,35 @@ describe('portrait routes', () => {
     const id = (start.body as { id: string }).id;
     const job = await settle(call, id);
     expect(job.status).toBe('done');
-    expect(job.portrait).toMatch(/^gen-[0-9a-z-]+\.png$/);
+    expect(job.portrait).toMatch(/^gen-[0-9a-z-]+\.webp$/);
     expect(drawn[0].refs).toHaveLength(2);
     expect(drawn[0].prompt).toContain(STYLE_PROMPT);
-    const sidecar = JSON.parse(readFileSync(join(dataDir, 'portraits', job.portrait.replace('.png', '.json')), 'utf8'));
+    const sidecar = JSON.parse(readFileSync(join(dataDir, 'portraits', job.portrait.replace('.webp', '.json')), 'utf8'));
     expect(sidecar.traits.hairstyle).toBeTruthy();
     const list = await call('GET', '/api/portraits');
     expect(list.body).toEqual([{ id: job.portrait, url: `/api/portraits/${job.portrait}` }]);
     const img = await call('GET', `/api/portraits/${job.portrait}`);
     expect(img.status).toBe(200);
+    expect(await sharp(join(dataDir, 'portraits', job.portrait)).metadata()).toMatchObject({ format: 'webp', width: 1024, height: 1536 });
+  });
+
+  it('offer a prompt to edit, and draw from the edited one', async () => {
+    const { call, dataDir, drawn } = await setup();
+    const offered = (await call('GET', '/api/portraits/prompt')).body as { prompt: string };
+    expect(offered.prompt).toContain(STYLE_PROMPT);
+    for (const gender of ['man', 'woman'] as const) {
+      const r = (await call('GET', `/api/portraits/prompt?gender=${gender}`)).body as { prompt: string; gender: string };
+      expect(r.gender).toBe(gender);
+      expect(r.prompt).toContain(`Character: a ${gender} `);
+    }
+    expect((await call('POST', '/api/portraits/generate', { prompt: '   ' })).status).toBe(400);
+    const start = await call('POST', '/api/portraits/generate', { prompt: '  A pirate with a parrot.  ' });
+    expect(start.status).toBe(202);
+    const job = await settle(call, (start.body as { id: string }).id);
+    expect(job.status).toBe('done');
+    expect(drawn[0].prompt).toBe('A pirate with a parrot.');
+    const sidecar = JSON.parse(readFileSync(join(dataDir, 'portraits', job.portrait.replace('.webp', '.json')), 'utf8'));
+    expect(sidecar).toMatchObject({ traits: null, prompt: 'A pirate with a parrot.' });
   });
 
   it('only serve generated file names', async () => {

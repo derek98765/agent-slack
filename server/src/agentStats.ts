@@ -3,8 +3,8 @@ import type { Sql } from './pg.ts';
 import type { TaskStore } from './tasks.ts';
 import type { UsageStore } from './usage.ts';
 
-const RECENT = 15;
-const DONE = 20;
+const RECENT = 100;
+const DONE = 100;
 
 /** Cost, recent replies and tasks for one agent, across every conversation and workspace. */
 export async function agentOverview(sql: Sql, tasks: TaskStore, usage: UsageStore, agentId: string, now = new Date()): Promise<AgentOverview> {

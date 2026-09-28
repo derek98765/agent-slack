@@ -11,11 +11,11 @@ export const STYLE_PROMPT = [
   'Match the style of the attached reference images, but make a new, different person.',
 ].join(' ');
 
-type Gender = 'woman' | 'man' | 'person';
+export type Gender = 'woman' | 'man' | 'person';
 
 export const TRAITS = {
   gender: ['woman', 'man', 'person'] as Gender[],
-  age: ['early 20s', 'late 20s', '30s', '40s', '50s', '60s'],
+  age: ['early 20s', 'mid-20s', 'late 20s', 'early 30s', 'mid-30s', 'late 30s'],
   skin: ['fair', 'light', 'olive', 'tan', 'golden-brown', 'brown', 'deep brown', 'dark'],
   face: ['freckles', 'dimples', 'rosy cheeks', 'a gap-toothed grin', 'a beauty mark', 'thick eyebrows', 'laugh lines'],
   facialHair: ['a neat beard', 'light stubble', 'a moustache', 'a goatee', 'a full beard'],
@@ -55,9 +55,9 @@ type Rand = () => number;
 const pick = <T>(list: readonly T[], rand: Rand): T => list[Math.floor(rand() * list.length) % list.length];
 const maybe = <T>(list: readonly T[], chance: number, rand: Rand): T | null => (rand() < chance ? pick(list, rand) : null);
 
-/** One random character. `rand` is Math.random unless a test passes its own. */
-export function pickTraits(rand: Rand = Math.random): PortraitTraits {
-  const gender = pick(TRAITS.gender, rand);
+/** One random character, of `gender` when given. `rand` is Math.random unless a test passes its own. */
+export function pickTraits(rand: Rand = Math.random, only?: Gender): PortraitTraits {
+  const gender = only ?? pick(TRAITS.gender, rand);
   const hairstyle = pick(TRAITS.hairstyle, rand);
   const extras = TRAITS.extra.filter((x) => !(HATS.has(x) && NO_HAT_HAIR.has(hairstyle)));
   const skirtOk = gender !== 'man';

@@ -61,7 +61,7 @@ interface State {
   /** Opens a conversation in the chat view (switching workspace for a channel of another one). */
   openConversation: (conversationId: string) => Promise<void>;
   closeDetails: () => void;
-  /** The channel whose Members modal is open (from the header's member count, or Details' Manage members). */
+  /** The channel whose Members modal is open (from the header's member count, or Details' Members button). */
   membersFor: string | null;
   openMembers: (conversationId: string) => void;
   closeMembers: () => void;

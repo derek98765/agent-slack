@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, watch, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { AGENT_ENGINES, CODEX_SANDBOXES, ENGINES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
 
@@ -34,6 +35,13 @@ const strList = (v: unknown, fallback: string[]): string[] => {
  *  folders, no path traversal. */
 export const isPortraitName = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= 100 && !/[/\\]/.test(v) && v !== '.' && v !== '..';
+const BUILT_IN_PORTRAITS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'src', 'images', 'portraits');
+/** The built-in portraits were PNG and are now WebP: an agent saved with `x.png` gets `x.webp` when only that is left. */
+const currentPortrait = (name: string): string => {
+  if (!name.endsWith('.png') || name.startsWith('gen-') || existsSync(join(BUILT_IN_PORTRAITS, name))) return name;
+  const webp = `${name.slice(0, -4)}.webp`;
+  return existsSync(join(BUILT_IN_PORTRAITS, webp)) ? webp : name;
+};
 const optStr = (v: unknown): string | null =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? (String(v) === '' ? null : String(v)) : null;
 
@@ -65,7 +73,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     name: f.name.trim(),
     slug: slugify(f.name),
     avatar: optStr(f.avatar) ?? '',
-    portrait: isPortraitName(f.portrait) ? f.portrait : null,
+    portrait: isPortraitName(f.portrait) ? currentPortrait(f.portrait) : null,
     description: optStr(f.description) ?? '',
     persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
     language: clip(optStr(f.language), MAX_LANGUAGE),

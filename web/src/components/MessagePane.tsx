@@ -12,6 +12,7 @@ import MessageRow from './MessageRow.tsx';
 import QueueStrip from './QueueStrip.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import { openMenuUnder } from '../menu.tsx';
 import TipCard from './TipCard.tsx';
 import Welcome from './Welcome.tsx';
 import { ASSISTANT_ID } from 'shared';
@@ -115,7 +116,15 @@ export default function MessagePane() {
             <button className="btn danger" onClick={() => void stopAll()} title={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, use the × next to its name above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</button>
           )}
           {conv.kind === 'group' && <button className="btn inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} title="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
-          <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>
+          {primary ? (
+            <button className="btn inline-flex items-center gap-1" aria-haspopup="menu"
+              onClick={(e) => openMenuUnder(e.currentTarget, [
+                { icon: 'user', label: 'View Profile', onSelect: () => openAgent(primary.id) },
+                { icon: 'sliders', label: 'Edit Settings', onSelect: () => openDetails('about') },
+              ])}>More<Icon name="chevron-down" size={16} /></button>
+          ) : (
+            <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>
+          )}
         </div>
       </header>
 

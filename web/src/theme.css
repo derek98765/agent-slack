@@ -26,6 +26,7 @@
   --success: #0E7A56; --success-soft: #E5F4EC; --success-faint: #F2F9F5; --success-line: #C9E6D6; --success-ink: #0C6A4A;
   --green: #2BAC76;
   --danger: #D2335F; --danger-soft: #FCEDF2; --danger-line: #F2C2D1; --danger-ink: #A1183F;
+  --male: #2F6FDB; --female: #D63F8C;
   --warn: #E8912D; --warn-soft: #FFF1DB; --warn-faint: #FFF9F0; --warn-line: #F3D29A; --warn-ink: #8A4B00;
   --yellow: #ECB22E;
   --highlight: #FFF9E0; --highlight-flash: #FFE58A;
@@ -181,13 +182,21 @@ button { cursor: pointer; }
 .field:focus { outline:0; border-color: var(--accent); box-shadow:var(--focus-glow); }
 /* Our own chevron, 12px in from the right edge (the browser's sits too close to it). Its stroke is --gray-700. */
 select.field { appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362596A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px; }
+/* `Select.tsx`: a `.field` button that opens our own `ctx-menu` instead of the browser's native dropdown. */
+.select-field { display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; cursor:pointer; }
+.select-field .select-chevron { color:var(--ink-muted); }
 .btn { height:32px; padding:0 12px; border-radius:var(--r-md); font-weight:700; font-size:var(--text-ui); border:1px solid var(--line-strong); background:var(--surface); color: var(--ink); box-shadow:var(--shadow-rest); }
 .btn:hover:not(:disabled) { background:var(--surface-muted); }
 .btn.primary { background:var(--grad-primary); color:var(--white); border-color:transparent; box-shadow:var(--shadow-primary); } .btn.danger { color:var(--danger); }
 .btn.primary:hover:not(:disabled) { background:var(--grad-primary-hover); }
+.btn.accent { display:inline-flex; align-items:center; gap:6px; background:var(--grad-item); color:var(--white); border-color:transparent; box-shadow:var(--shadow-item); }
+.btn.accent:hover:not(:disabled) { background:var(--accent-hover); }
 .btn:disabled { opacity:.5; cursor:default; }
-.tab { padding:10px 0; margin-right:16px; font-weight:700; font-size:var(--text-ui); color: var(--ink-muted); border-bottom:2px solid transparent; }
+.tab { padding:13px 0; margin-right:24px; font-weight:700; font-size:var(--text-sm); color: var(--ink-muted); border-bottom:2px solid transparent; }
 .tab.active { color: var(--accent); border-color: var(--accent); }
+/* The Details modal's top-row member summary: stacked avatars + a "Members (N)" chevron link, right of the tabs. */
+.details-members { display:flex; align-items:center; gap:8px; padding:10px 0; }
+.details-members .avatar-stack { min-width:0; }
 @keyframes flash { from { background: var(--highlight-flash); } to { background: var(--highlight); } }
 .highlight > .msg-row { background: var(--highlight); animation: flash 1.2s ease-out; }
 /* Live indicator rows under the last message: stacked avatars + a thinking / typing bubble. */
@@ -284,6 +293,12 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .seg.small button { height:26px; padding:0 10px; font-size:var(--text-xs); }
 .seg.wide button { min-width:96px; height:36px; }
 .seg button:disabled { opacity:.5; cursor:default; }
+.seg.gender button { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.seg.gender .male svg { color:var(--male); }
+.seg.gender .female svg { color:var(--female); }
+.seg.gender .male[aria-pressed="true"] { background:var(--male); }
+.seg.gender .female[aria-pressed="true"] { background:var(--female); }
+.seg.gender button[aria-pressed="true"] svg { color:var(--white); }
 .agent-form .field { font-weight:400; }
 .agent-form .field.mono { font-family: ui-monospace, Menlo, monospace; font-size:var(--text-ui); }
 
@@ -403,13 +418,18 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .rail-me .msg-avatar { border-radius:var(--r-md); }
 .me-menu { position:absolute; left:calc(100% + 6px); bottom:10px; width:240px; background:var(--surface); color: var(--ink); border-radius:var(--r-md); box-shadow:var(--shadow-pop); padding:6px; z-index:40; }
 
-.stat-grid { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:12px; }
-@media (max-width: 900px) { .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
-.stat-tile { padding:12px 14px; }
-.cost-row { display:grid; grid-template-columns: minmax(0,180px) minmax(0,1fr) 64px 72px; align-items:center; gap:12px; }
-.cost-track { height:10px; }
-.cost-bar { height:100%; background: var(--grad-accent); border-radius:0 4px 4px 0; }
+.cost-row { display:grid; grid-template-columns: minmax(0,180px) minmax(0,1fr) 64px 80px; align-items:center; gap:12px; }
+.cost-track { height:8px; border-radius:var(--r-pill); background:var(--surface-hover); overflow:hidden; }
+.cost-bar { height:100%; background: var(--grad-accent); border-radius:var(--r-pill); }
 .cost-row:hover .cost-bar { opacity:.85; }
+.pager { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line-soft); }
+.pager-range { font-size:var(--text-xs); color:var(--ink-muted); font-variant-numeric:tabular-nums; }
+.pager-pages { display:flex; align-items:center; gap:2px; }
+.pager-pages .icon-btn:disabled { opacity:.4; cursor:default; background:none; }
+.pager-num { min-width:32px; height:32px; padding:0 6px; border-radius:var(--r-md); font-size:var(--text-ui); font-weight:700; color:var(--ink-muted); font-variant-numeric:tabular-nums; }
+.pager-num:hover { background:var(--surface-hover); color:var(--ink); }
+.pager-num[aria-current="page"] { background:var(--accent-soft); color:var(--accent-ink); }
+.pager-gap { padding:0 4px; color:var(--ink-faint); }
 .agent-activity { display:block; width:100%; text-align:left; padding:6px 8px; border-radius:var(--r-md); }
 .agent-activity.flex { display:flex; }
 .agent-activity:hover { background: var(--surface-muted); }

@@ -29,7 +29,11 @@ export function cleanItems(spec: MenuSpec): MenuItem[] {
   return out;
 }
 
-interface OpenMenu { x: number; y: number; items: MenuItem[]; /** Opened from a ⋯ button: x/y is its bottom-left. */ fromButton: boolean }
+interface OpenMenu {
+  x: number; y: number; items: MenuItem[]; /** Opened from a ⋯ button: x/y is its bottom-left. */ fromButton: boolean;
+  /** A `Select`'s popup: at least as wide as the trigger, so it reads as its dropdown rather than a context menu. */
+  minWidth?: number;
+}
 interface MenuState {
   menu: OpenMenu | null;
   toast: string | null;
@@ -71,6 +75,15 @@ export function openMenuUnder(el: HTMLElement, spec: MenuSpec): void {
   if (!items.length) return;
   const r = el.getBoundingClientRect();
   useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, items, fromButton: true } });
+}
+
+/** Opens a `Select`'s dropdown under its trigger, left-aligned and at least as wide as it (unlike a ⋯ menu, which
+ *  hugs its own content and lines up with the button's right edge). */
+export function openSelectMenu(el: HTMLElement, spec: MenuSpec): void {
+  const items = cleanItems(spec);
+  if (!items.length) return;
+  const r = el.getBoundingClientRect();
+  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, items, fromButton: false, minWidth: r.width } });
 }
 
 /** The ⋯ that shows on hover. It never triggers the row it sits on. */
@@ -262,10 +275,11 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   });
 
   const hidden: React.CSSProperties = { visibility: 'hidden', left: 0, top: 0 };
+  const rootStyle = { ...(pos ?? hidden), ...(menu.minWidth ? { minWidth: menu.minWidth } : {}) };
   return (
     <>
       <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions"
-        style={pos ?? hidden}
+        style={rootStyle}
         onHover={hoverRoot}
         onPick={(i) => pick(items, i, true)} />
       {subOpen >= 0 && (

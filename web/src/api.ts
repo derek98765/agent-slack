@@ -133,8 +133,11 @@ export const api = {
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
   portraits: () => fetch('/api/portraits').then((r) => json<{ id: string; url: string }[]>(r)),
   /** Starts a Codex portrait; a CodexSetupError when Codex isn't installed or signed in yet. */
-  generatePortrait: async () => {
-    const r = await post('/api/portraits/generate', 'POST');
+  /** A random character's prompt to edit before generating; `gender` picks a man or a woman. */
+  portraitPrompt: (gender?: 'man' | 'woman') => fetch(`/api/portraits/prompt${gender ? `?gender=${gender}` : ''}`)
+    .then((r) => json<{ prompt: string; gender: 'man' | 'woman' | 'person' }>(r)),
+  generatePortrait: async (prompt: string) => {
+    const r = await post('/api/portraits/generate', 'POST', { prompt });
     if (r.status === 409) { const b = await r.json() as CodexSetup; throw new CodexSetupError(b); }
     return json<PortraitJob>(r);
   },

@@ -19,6 +19,8 @@ const OUTLINE: Record<string, ReactNode> = {
   warning: <><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
   user: <><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>,
+  male: <><circle cx="10" cy="14" r="6" /><path d="M14.2 9.8 21 3M15 3h6v6" /></>,
+  female: <><circle cx="12" cy="9" r="6" /><path d="M12 15v7M9 19h6" /></>,
   info: <><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></>,
   'code-block': <><path d="M9 8 5 12l4 4M15 8l4 4-4 4" /><path d="M3 4h18M3 20h18" /></>,
   code: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
@@ -72,6 +74,10 @@ const OUTLINE: Record<string, ReactNode> = {
   dice: <><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" strokeWidth="3" /></>,
   // Generate: a big four-point spark with a small one.
   sparkle: <><path d="M10 3.5 11.6 8.4a2 2 0 0 0 1.3 1.3L17.8 11.3 12.9 12.9a2 2 0 0 0-1.3 1.3L10 19.1 8.4 14.2a2 2 0 0 0-1.3-1.3L2.2 11.3 7.1 9.7a2 2 0 0 0 1.3-1.3z" /><path d="M19 3v4M17 5h4" /></>,
+  // Sort: an up arrow and a down arrow, on their own vertical lines.
+  sort: <><path d="m21 16-4 4-4-4M17 20V4" /><path d="m3 8 4-4 4 4M7 4v16" /></>,
+  // Refresh: two arrows chasing each other in a circle.
+  refresh: <><path d="M23 4v6h-6M1 20v-6h6" /><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M3.51 15a9 9 0 0 0 14.85 3.36L23 14" /></>,
 };
 
 const FILLED: Record<string, ReactNode> = {

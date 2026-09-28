@@ -8,9 +8,10 @@ import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { AgentAvatar } from './Avatar.tsx';
-import { portraitUrl } from '../portraits.ts';
+import { NONE_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
 import Icon from './Icon.tsx';
 import Modal from './Modal.tsx';
+import Select from './Select.tsx';
 import SkillsField from './SkillsField.tsx';
 
 /** The coding CLIs whose probe sits in EnginesInfo under their own name. */
@@ -43,11 +44,11 @@ const joinPreset = (choice: string, custom: string): string | null => (choice ==
 /** The model picker: Auto (the engine's own default) first, then `models`, plus the stored model when it isn't one of them. */
 function ModelSelect({ value, models, onChange }: { value: string; models: ReadonlyArray<{ id: string; label: string }>; onChange: (m: string) => void }) {
   return (
-    <select className="field mt-1 max-w-[280px]" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">Auto</option>
-      {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-      {value && !models.some((m) => m.id === value) && <option value={value}>{value}</option>}
-    </select>
+    <Select aria-label="Model" className="mt-1 max-w-[280px]" value={value} onChange={onChange} options={[
+      { value: '', label: 'Auto' },
+      ...models.map((m) => ({ value: m.id, label: m.label })),
+      ...(value && !models.some((m) => m.id === value) ? [{ value, label: value }] : []),
+    ]} />
   );
 }
 
@@ -209,8 +210,8 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   };
 
   const face = { id: agent?.id ?? 'new', name: f.name, avatar: f.avatar, portrait: shownPortrait, updatedAt: agent?.updatedAt ?? '' };
-  // The initial shows when there's no uploaded image, no portrait crop and no (older) emoji; its colour comes from the name.
-  const initial = !upload && (!f.avatar || (f.avatar === PORTRAIT_AVATAR && !portraitUrl(shownPortrait)));
+  // The initial shows only after Remove photo (or for an older agent with no avatar): None still shows the faceless figure.
+  const initial = !upload && (!f.avatar || (f.avatar === PORTRAIT_AVATAR && !portraitUrl(shownPortrait) && !NONE_PORTRAIT_URL));
   // Already the default (the selected portrait's crop, or the initial when there's no portrait): nothing to reset to.
   const isDefault = !upload && f.avatar === PORTRAIT_AVATAR;
 
@@ -277,10 +278,10 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         </div>
         {f.engine === 'minds' ? (
           <label className="block text-ui font-bold">Mind
-            <select className="field mt-1" value={f.mindId} onChange={set('mindId')}>
-              {!mind && <option value={f.mindId}>{f.mindId ? 'A Mind not on your account' : 'Pick a Mind…'}</option>}
-              {minds?.minds.map((m) => <option key={m.mindId} value={m.mindId}>{`${m.name}${m.model ? ` · ${m.model}` : ''}${m.isEnabled ? '' : ' (turned off)'}`}</option>)}
-            </select>
+            <Select aria-label="Mind" className="mt-1" value={f.mindId} onChange={(v) => setF({ ...f, mindId: v })} options={[
+              ...(!mind ? [{ value: f.mindId, label: f.mindId ? 'A Mind not on your account' : 'Pick a Mind…' }] : []),
+              ...(minds?.minds.map((m) => ({ value: m.mindId, label: `${m.name}${m.model ? ` · ${m.model}` : ''}${m.isEnabled ? '' : ' (turned off)'}` })) ?? []),
+            ]} />
             <span className={`hint${mind && !mind.isEnabled ? ' text-danger' : ''}`}>
               {mind && !mind.isEnabled ? 'This Mind is turned off on HelloMinds, so it won\'t reply until you turn it on there.'
                 : agent?.engine === 'minds' && agent.mindId && f.mindId !== agent.mindId ? 'Switching the Mind starts new conversations with it; it reads the chat history again.'
@@ -304,11 +305,11 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         <div className="flex flex-wrap gap-x-6 gap-y-4 items-start">
         <div className="flex-[1_1_180px] max-w-[240px]">
           <label className="block text-ui font-bold">Language
-            <select className="field mt-1" value={f.language} onChange={set('language')}>
-              <option value={SAME}>Same as the user</option>
-              {LANGUAGE_PRESETS.map((l) => <option key={l} value={l}>{l}</option>)}
-              <option value={CUSTOM}>Custom…</option>
-            </select></label>
+            <Select aria-label="Language" className="mt-1" value={f.language} onChange={(v) => setF({ ...f, language: v })} options={[
+              { value: SAME, label: 'Same as the user' },
+              ...LANGUAGE_PRESETS.map((l) => ({ value: l, label: l })),
+              { value: CUSTOM, label: 'Custom…' },
+            ]} /></label>
           {f.language === CUSTOM && <input className="field mt-2" placeholder="e.g. Portuguese (Brazil)" value={f.languageCustom} onChange={set('languageCustom')} aria-label="Custom language" maxLength={60} />}
         </div>
         <div>
@@ -323,11 +324,11 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         </div>
         <div className="max-w-[320px]">
           <label className="block text-ui font-bold">Tone
-            <select className="field mt-1" value={f.tone} onChange={set('tone')}>
-              <option value={SAME}>No preference</option>
-              {TONE_PRESETS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-              <option value={CUSTOM}>Custom…</option>
-            </select></label>
+            <Select aria-label="Tone" className="mt-1" value={f.tone} onChange={(v) => setF({ ...f, tone: v })} options={[
+              { value: SAME, label: 'No preference' },
+              ...TONE_PRESETS.map((t) => ({ value: t.id, label: t.label })),
+              { value: CUSTOM, label: 'Custom…' },
+            ]} /></label>
           {f.tone === CUSTOM && <textarea className="field mt-2" rows={2} placeholder="e.g. Dry British humor, never uses exclamation marks" value={f.toneCustom} onChange={set('toneCustom')} aria-label="Custom tone" maxLength={300} />}
         </div>
         <p className="hint">Applies to conversation. Routing lines, code and commit messages keep their own format.</p>
@@ -344,9 +345,8 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
       ) : facts.sandbox ? (
       <Section title="Permissions">
         <label className="block text-ui font-bold">Sandbox
-          <select className="field mt-1" value={f.sandbox} onChange={set('sandbox')}>
-            {sandboxOptions(f.engine).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-          </select>
+          <Select aria-label="Sandbox" className="mt-1" value={f.sandbox} onChange={(v) => setF({ ...f, sandbox: v as typeof f.sandbox })}
+            options={sandboxOptions(f.engine).map((x) => ({ value: x.id, label: x.label }))} />
           <span className={`hint${f.sandbox === 'danger-full-access' ? ' text-danger' : ''}`}>
             {sandboxOptions(f.engine).find((x) => x.id === f.sandbox)?.hint} {facts.short} never stops to ask; this is its guardrail.
           </span></label>

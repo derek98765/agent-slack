@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import sharp from 'sharp';
 
 const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -28,6 +29,30 @@ export function decodeImage(dataUrl: unknown, maxBytes = MAX_IMAGE_BYTES): { err
   return { bytes, ext };
 }
 
+/** Avatars and logos are squares this size; a chat image fits inside `UPLOAD_MAX_SIDE` on its longer side. */
+export const AVATAR_SIZE = 256;
+export const UPLOAD_MAX_SIDE = 2048;
+
+/** Re-encodes an image as WebP at quality 100, never scaled up. `square` center-crops to that size (avatars);
+ *  `max` fits the longer side inside it (chat images, portraits). A GIF keeps its animation. */
+export async function toWebp(bytes: Buffer, size: { square: number } | { max: number }): Promise<{ error: string } | { bytes: Buffer; ext: 'webp' }> {
+  try {
+    const resize = 'square' in size
+      ? { width: size.square, height: size.square, fit: 'cover' as const }
+      : { width: size.max, height: size.max, fit: 'inside' as const, withoutEnlargement: true };
+    const out = await sharp(bytes, { animated: true }).rotate().resize(resize).webp({ quality: 100 }).toBuffer();
+    return { bytes: out, ext: 'webp' };
+  } catch {
+    return { error: 'the image could not be read' };
+  }
+}
+
+/** Decodes an avatar or logo `data:` URL and re-encodes it as a square WebP. */
+export async function decodeAvatar(dataUrl: unknown): Promise<{ error: string } | { bytes: Buffer; ext: string }> {
+  const img = decodeImage(dataUrl);
+  return 'error' in img ? img : toWebp(img.bytes, { square: AVATAR_SIZE });
+}
+
 export function avatarFiles(dir: string): string[] {
   try { return readdirSync(dir).filter((f) => AVATAR_FILE.test(f)); } catch { return []; }
 }
@@ -53,9 +78,11 @@ export function readAvatarFile(dir: string, name: string): { bytes: Buffer; type
   } catch { return null; }
 }
 
-/** Saves an image pasted into a message (up to 10 MB) under `dir` and returns its absolute path. */
-export function saveUpload(dir: string, dataUrl: unknown): { error: string } | { path: string } {
-  const img = decodeImage(dataUrl, MAX_UPLOAD_BYTES);
+/** Saves an image pasted into a message (up to 10 MB) under `dir` as WebP and returns its absolute path. */
+export async function saveUpload(dir: string, dataUrl: unknown): Promise<{ error: string } | { path: string }> {
+  const raw = decodeImage(dataUrl, MAX_UPLOAD_BYTES);
+  if ('error' in raw) return raw;
+  const img = await toWebp(raw.bytes, { max: UPLOAD_MAX_SIDE });
   if ('error' in img) return img;
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${randomUUID()}.${img.ext}`);

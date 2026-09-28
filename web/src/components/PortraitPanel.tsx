@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, CodexSetupError, type CodexSetup } from '../api.ts';
-import { portraitUrl, randomPortrait, useGeneratedPortraits, usePortraitList, type Portrait } from '../portraits.ts';
+import { NONE_PORTRAIT_URL, portraitUrl, randomPortrait, useGeneratedPortraits, usePortraitList, type Portrait } from '../portraits.ts';
 import CodexSetupModal from './CodexSetupModal.tsx';
 import Icon from './Icon.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
-/** The agent pages' portrait card: the agent's full-body portrait, whole, with Generate (a new one drawn by Codex) and
+/** The agent pages' portrait card: the agent's full-body portrait, whole, with Customize (a new one drawn by Codex from a prompt you can edit) and
  *  Random in its top-right corner, and a pill under it to step through them or open the full list (Select). */
 export default function PortraitPanel({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
   const list = usePortraitList();
@@ -15,10 +15,14 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
   const step = (d: number) => { if (n) onChange(list[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n].id); };
   const gen = useGenerate((id) => { useGeneratedPortraits.getState().add(id); onChange(id); });
   const [picking, setPicking] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
   return (
     <aside className="portrait-panel" aria-label="Portrait">
       <div className={`portrait-frame${gen.jobId ? ' busy' : ''}`} aria-busy={!!gen.jobId}>
-        {url ? <img src={url} alt={`Portrait ${i + 1} of ${n}`} />
+        {/* While a new one is drawn, the faceless figure stands in for it, shimmering. */}
+        {gen.jobId && NONE_PORTRAIT_URL ? <PortraitNone generating />
+          : url ? <img src={url} alt={`Portrait ${i + 1} of ${n}`} />
+          : n && NONE_PORTRAIT_URL ? <PortraitNone />
           : (
             <span className="portrait-none">
               <Icon name="user" size={56} stroke={1.5} />
@@ -29,16 +33,14 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
         {gen.jobId && (
           <span className="portrait-busy" role="status">
             <span>
-              <span className="spinner" aria-hidden />
               <span>Generating a new portrait…</span>
               <span className="hint">Usually 1–2 minutes · {gen.seconds}s</span>
+              <button type="button" className="btn accent small" onClick={gen.cancel}><Icon name="stop" size={14} />Stop</button>
             </span>
           </span>
         )}
         <div className="portrait-tools">
-          {gen.jobId
-            ? <Tool icon="stop" label="Stop" onClick={gen.cancel} />
-            : <Tool icon="sparkle" label="Generate" title="Draw a new portrait with Codex" onClick={gen.start} />}
+          <Tool icon="sparkle" label="Customize" title="Describe a new portrait for Codex to draw" onClick={() => setCustomizing(true)} disabled={!!gen.jobId} />
           <Tool icon="dice" label="Random" title="Jump to a random portrait" onClick={() => onChange(randomPortrait(list, value))} disabled={!n} />
         </div>
       </div>
@@ -50,10 +52,22 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
           <button type="button" className="link-btn" onClick={() => setPicking(true)}>Select</button>
         </div>
       )}
-      {gen.error && <p className="portrait-error" role="alert">{gen.error} <button type="button" className="link-btn" onClick={gen.start}>Try again</button></p>}
-      {gen.setup && <CodexSetupModal setup={gen.setup} onClose={() => gen.setSetup(null)} onReady={() => { gen.setSetup(null); gen.start(); }} />}
+      {gen.error && <p className="portrait-error" role="alert">{gen.error} <button type="button" className="link-btn" onClick={gen.retry}>Try again</button></p>}
+      {gen.setup && <CodexSetupModal setup={gen.setup} onClose={() => gen.setSetup(null)} onReady={() => { gen.setSetup(null); gen.retry(); }} />}
+      {customizing && <PromptModal onClose={() => setCustomizing(false)} onGenerate={(prompt) => { setCustomizing(false); gen.start(prompt); }} />}
       {picking && <PortraitPicker list={list} value={value} onClose={() => setPicking(false)} onPick={(id) => { onChange(id); setPicking(false); }} />}
     </aside>
+  );
+}
+
+/** The faceless figure for "no portrait". `generating` adds a band of light sweeping across the figure and a slow fade in and out. */
+export function PortraitNone({ generating = false }: { generating?: boolean }) {
+  if (!NONE_PORTRAIT_URL) return null;
+  return (
+    <span className={`portrait-none-img${generating ? ' generating' : ''}`}>
+      <img src={NONE_PORTRAIT_URL} alt={generating ? '' : 'No portrait'} />
+      {generating && <img className="portrait-shine" src={NONE_PORTRAIT_URL} alt="" aria-hidden />}
+    </span>
   );
 }
 
@@ -70,12 +84,13 @@ function Tool({ icon, label, title, onClick, disabled }: { icon: string; label: 
 function PortraitPicker({ list, value, onPick, onClose }: { list: Portrait[]; value: string | null; onPick: (id: string | null) => void; onClose: () => void }) {
   const picked = (id: string | null) => (value === id || (id === null && !portraitUrl(value)) ? 'true' : 'false');
   return (
-    <Modal label="Choose a character" onClose={onClose} className="w-[640px]">
-      <ModalHead title="Choose a character" onClose={onClose} />
+    <Modal label="Choose an appearance" onClose={onClose} className="w-[640px]">
+      <ModalHead title="Choose an appearance" onClose={onClose} />
       <div className="modal-body">
         <div className="portrait-grid" role="radiogroup" aria-label="Portraits">
           <button type="button" role="radio" aria-checked={picked(null)} className="card pickable portrait-option none" onClick={() => onPick(null)}>
-            <Icon name="user" size={32} stroke={1.5} />None
+            {NONE_PORTRAIT_URL ? <img src={NONE_PORTRAIT_URL} alt="" /> : <Icon name="user" size={32} stroke={1.5} />}
+            <span className="portrait-option-label">None</span>
             {picked(null) === 'true' && <span className="portrait-option-check"><Icon name="check" size={12} /></span>}
           </button>
           {list.map((p, k) => (
@@ -90,6 +105,51 @@ function PortraitPicker({ list, value, onPick, onClose }: { list: Portrait[]; va
   );
 }
 
+/** Customize: a fresh random character's prompt to read or rewrite before Codex draws it. Male / Female swap in a new one. */
+function PromptModal({ onGenerate, onClose }: { onGenerate: (prompt: string) => void; onClose: () => void }) {
+  const id = useId();
+  const [prompt, setPrompt] = useState<string | null>(null);
+  const [gender, setGender] = useState<'man' | 'woman' | 'person'>('man');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const ask = useRef(0);
+  const load = (g?: 'man' | 'woman') => {
+    const n = ++ask.current;
+    if (g) setGender(g);
+    setLoading(true); setError(null);
+    api.portraitPrompt(g).then((r) => { if (n === ask.current) { setPrompt(r.prompt); setGender(r.gender); } })
+      .catch((e: unknown) => { if (n === ask.current) setError(e instanceof Error ? e.message : String(e)); })
+      .finally(() => { if (n === ask.current) setLoading(false); });
+  };
+  useEffect(() => { load('man'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const text = prompt ?? '';
+  return (
+    <Modal labelledBy={id} onClose={onClose} className="w-[640px]">
+      <ModalHead id={id} title="Customize appearance" onClose={onClose} />
+      <div className="px-5">
+        <p className="text-sm text-ink-muted mb-3">This is the prompt Codex will draw from. Edit it to change the character, then generate.</p>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="seg wide gender" role="group" aria-label="Gender">
+            <button type="button" className="male" aria-pressed={gender === 'man'} onClick={() => load('man')}><Icon name="male" size={16} />Male</button>
+            <button type="button" className="female" aria-pressed={gender === 'woman'} onClick={() => load('woman')}><Icon name="female" size={16} />Female</button>
+          </div>
+          <button type="button" className="icon-btn" onClick={() => load(gender === 'person' ? undefined : gender)} disabled={loading} aria-label="Use another prompt" title="Use another prompt">
+            <Icon name="refresh" size={16} />
+          </button>
+        </div>
+        {error ? <p className="portrait-error" role="alert">{error}</p>
+          : prompt === null ? <p className="text-sm text-ink-muted flex items-center gap-2"><span className="spinner small" aria-hidden />Writing a prompt…</p>
+          : <textarea className="field prompt-field" rows={12} value={text} onChange={(e) => setPrompt(e.target.value)} aria-label="Prompt" aria-busy={loading} autoFocus />}
+      </div>
+      <div className="expand-foot">
+        <span className="text-ui mr-auto text-ink-muted">{text.length.toLocaleString()} characters</span>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn primary" onClick={() => onGenerate(text.trim())} disabled={loading || !text.trim() || text.length > 8000}>Generate Image</button>
+      </div>
+    </Modal>
+  );
+}
+
 /** Starts a Codex portrait and polls it until it's done. With Codex not installed or signed in, `setup` says what's missing. */
 function useGenerate(onDone: (id: string) => void) {
   const [jobId, setJobId] = useState<string | null>(null);
@@ -97,6 +157,7 @@ function useGenerate(onDone: (id: string) => void) {
   const [error, setError] = useState<string | null>(null);
   const [setup, setSetup] = useState<CodexSetup | null>(null);
   const done = useRef(onDone); done.current = onDone;
+  const lastPrompt = useRef('');
 
   useEffect(() => {
     if (!jobId) return;
@@ -114,13 +175,15 @@ function useGenerate(onDone: (id: string) => void) {
     return () => { clearInterval(tick); clearInterval(poll); };
   }, [jobId]);
 
-  const start = () => {
+  const start = (prompt: string) => {
+    lastPrompt.current = prompt;
     setError(null);
-    api.generatePortrait().then((job) => setJobId(job.id)).catch((e: unknown) => {
+    api.generatePortrait(prompt).then((job) => setJobId(job.id)).catch((e: unknown) => {
       if (e instanceof CodexSetupError) setSetup(e.setup);
       else setError(e instanceof Error ? e.message : String(e));
     });
   };
+  const retry = () => start(lastPrompt.current);
   const cancel = () => { if (jobId) { void api.cancelPortraitJob(jobId).catch(() => {}); setJobId(null); } };
-  return { jobId, seconds, error, setup, setSetup, start, cancel };
+  return { jobId, seconds, error, setup, setSetup, start, retry, cancel };
 }

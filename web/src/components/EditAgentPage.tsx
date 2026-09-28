@@ -60,7 +60,7 @@ export default function EditAgentPage() {
             Edit {agent.name}
             {agent.engine !== 'claude' && <span className="pill framed ml-2 align-middle">{ENGINES[agent.engine].label}</span>}
           </h1>
-          <button className="btn small" onClick={() => leave(() => openAgent(agent.id))}>View page</button>
+          <button className="btn agent-editor-profile" onClick={() => leave(() => openAgent(agent.id))}><Icon name="user" size={16} />View Profile</button>
         </header>
         <div className="agent-editor-body">
           <section className="flex-1 min-w-0">
@@ -79,11 +79,11 @@ export default function EditAgentPage() {
                 <UsagePanel conv={conv} />
                 <div className="details-card rows">
                   <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
-                    <span>Clear history{working ? ' (agents are working)' : ''}</span><span>›</span>
+                    <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
                   </button>
                   {!permanent(agent.id) && (
                     <button className="details-row text-danger" onClick={() => void remove()}>
-                      <span>Delete agent</span><span>›</span>
+                      <span>Delete agent</span><Icon name="chevron-right" size={16} />
                     </button>
                   )}
                 </div>

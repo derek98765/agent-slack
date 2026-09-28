@@ -7,6 +7,7 @@ import { agentMenu, dmOf } from '../menus.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, TemplateFace } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import Select from './Select.tsx';
 import { ownAgents, useOnboarding } from '../onboarding.ts';
 
 
@@ -90,12 +91,15 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
       </button>
       <div className="agents-sec-head mt-1">
         <h1 className="agents-title !m-0">Your agents <span className="agents-count">{agents.length}</span></h1>
-        <label className="ml-auto flex items-center gap-2 text-ui text-ink-muted">Sort
-          <select className="field !w-auto !py-1" value={sort} onChange={(e) => set({ sort: e.target.value as AgentSort })}>
-            {AGENT_SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        </label>
-        <button className="btn small primary" onClick={() => openPanel({ kind: 'new' })}>New agent</button>
+        <div className="ml-auto flex items-center gap-2 text-ui text-ink-muted">
+          <Icon name="sort" size={16} />
+          <span>Sort</span>
+          <Select aria-label="Sort" className="!w-auto agents-sort-select" value={sort} onChange={(v) => set({ sort: v as AgentSort })}
+            options={AGENT_SORTS.map((s) => ({ value: s.id, label: s.label }))} />
+        </div>
+        <button className="btn agents-new primary inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new' })}>
+          <Icon name="plus" size={18} />New agent
+        </button>
       </div>
       <div className="agent-grid">
         {sorted.map((a) => <AgentCard key={a.id} agent={a} />)}
