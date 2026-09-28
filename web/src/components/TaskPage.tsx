@@ -41,9 +41,9 @@ export default function TaskPage() {
         <div className="task-tabs" role="tablist" aria-label="View">
           {([['board', 'Board', 'kanban'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
             const on = view === id;
-            return <button key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={16} filled={on} stroke={1.6} />{label}</button>;
+            return <button key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}</button>;
           })}
-          <button className="btn primary ml-auto" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</button>
+          <button className="btn primary task-new ml-auto" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</button>
         </div>
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
         {view === 'board' ? <TaskBoard /> : <TaskList />}

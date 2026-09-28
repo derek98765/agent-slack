@@ -3,6 +3,7 @@ import { useStore } from '../store.ts';
 import { columnOf, formatWhen, useTasks } from '../tasks.ts';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { taskMenu } from '../menus.ts';
+import Icon from './Icon.tsx';
 import { AssigneeFace, assigneeName, ChannelLink, PriorityBadge, TaskWork } from './TaskBits.tsx';
 
 /** The same tasks as the board, as rows grouped by status in board order. Branch and Updated drop out when narrow. */
@@ -22,7 +23,7 @@ export default function TaskList() {
             <div className="task-group-row" role="row">
               <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
               <span className="font-normal text-ink-muted">{rows.length}</span>
-              <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task">+</button>
+              <button className="icon-btn task-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task"><Icon name="plus" size={20} /></button>
             </div>
             {rows.map((t) => (
               <div key={t.id} role="row" className={`task-grid task-row ${open?.mode === 'edit' && open.id === t.id ? 'active' : ''}`} tabIndex={0}

@@ -89,9 +89,9 @@ function AgentFaceOnly({ agent, size, className, preview }: { agent: AgentFace |
 
 /** A template's face on its card: a head crop of the portrait the template starts with (picked from its id, so it's
  *  the same every time and matches the create form), or its emoji when there are no portraits. */
-export function TemplateFace({ template, small }: { template: { id: string; avatar: string }; small?: boolean }) {
+export function TemplateFace({ template, size }: { template: { id: string; avatar: string }; size: 'medium' | 'large' }) {
   const url = portraitUrl(startingPortrait(template.id));
-  const cls = `tpl-face${small ? ' small' : ''}`;
+  const cls = `tpl-face ${size}`;
   if (url) return <span className={`${cls} portrait-face`} style={{ backgroundImage: `url("${url}")` }} aria-hidden />;
   return <span className={cls}>{template.avatar}</span>;
 }

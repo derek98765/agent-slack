@@ -63,7 +63,8 @@ const OUTLINE: Record<string, ReactNode> = {
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" /></>,
   bot: <><rect x="3" y="8" width="18" height="12" rx="3" /><path d="M12 8V4M9 14h.01M15 14h.01" /></>,
   users: <><circle cx="12" cy="9" r="3" /><path d="M6.5 19.5a5.5 5.5 0 0 1 11 0" /><circle cx="5.5" cy="7.5" r="2.25" /><path d="M1.5 15.5a4 4 0 0 1 5-3.9" /><circle cx="18.5" cy="7.5" r="2.25" /><path d="M22.5 15.5a4 4 0 0 0-5-3.9" /></>,
-  kanban: <><rect x="3.5" y="4" width="4.5" height="16" rx="1.2" /><rect x="9.75" y="4" width="4.5" height="11" rx="1.2" /><rect x="16" y="4" width="4.5" height="7" rx="1.2" /></>,
+  // A board like Notion's: columns of stacked cards, a different number in each (solid, the same picked or not).
+  kanban: <g fill="currentColor" stroke="none"><rect x="3" y="3" width="4.67" height="4.67" rx="1.2" /><rect x="3" y="9.67" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="3" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="9.67" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="16.33" width="4.67" height="4.67" rx="1.2" /><rect x="16.33" y="3" width="4.67" height="4.67" rx="1.2" /></g>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" /></>,
   clipboard: <><rect x="5" y="4" width="14" height="17" rx="2" /><rect x="9" y="2.5" width="6" height="3.5" rx="1" /><path d="M9 11h6M9 15h4" /></>,
   star: <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" />,
@@ -80,7 +81,6 @@ const FILLED: Record<string, ReactNode> = {
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
   users: <><circle cx="12" cy="9" r="3" fill="currentColor" /><path d="M6.5 19.5a5.5 5.5 0 0 1 11 0z" fill="currentColor" /><circle cx="5.5" cy="7.5" r="2.25" fill="currentColor" /><path d="M1.5 15.5a4 4 0 0 1 5-3.9" /><circle cx="18.5" cy="7.5" r="2.25" fill="currentColor" /><path d="M22.5 15.5a4 4 0 0 0-5-3.9" /></>,
-  kanban: <><rect x="3.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor" /><rect x="9.75" y="4" width="4.5" height="11" rx="1.2" fill="currentColor" /><rect x="16" y="4" width="4.5" height="7" rx="1.2" fill="currentColor" /></>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" fill="currentColor" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" fill="currentColor" /></>,
   star: <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" fill="currentColor" />,
 };

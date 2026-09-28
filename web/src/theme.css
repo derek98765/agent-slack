@@ -41,7 +41,7 @@
   --grad-accent: linear-gradient(90deg, #B569C2 0%, #7A3E85 100%);
   --grad-warn: linear-gradient(90deg, #F2A33C 0%, #E8742D 100%);
   --grad-brand: radial-gradient(120% 140% at 100% 0%, #9B4FA8 0%, transparent 50%), linear-gradient(135deg, #5A1A61 0%, #2A0A2E 100%);
-  --grad-picked: linear-gradient(180deg, #FAF6FB 0%, #F1E6F4 100%);
+  --grad-picked: linear-gradient(180deg, #FCFAFC 0%, #F6EFF7 100%);
   --grad-surface: linear-gradient(180deg, #FCFAFC 0%, #F6F2F6 100%);
   --assistant-grad: linear-gradient(160deg, var(--purple-50) 0%, var(--purple-100) 100%);
 
@@ -75,6 +75,8 @@ button { cursor: pointer; }
 @layer components {
   .link-btn { color:var(--accent); font-weight:700; }
   .link-btn:hover { text-decoration:underline; }
+  /* With an icon, the underline runs under the icon too (text-decoration skips it). */
+  .link-btn:has(svg):hover:not(:disabled) { text-decoration:none; background:linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat; }
   .link-btn.quiet { color:inherit; font-weight:inherit; }
 }
 .sb-item { display:flex; align-items:center; gap:8px; padding:0 12px 0 20px; height:28px; border-radius:var(--r-md); margin:0 8px 4px; color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 16px); text-align:left; }
@@ -177,6 +179,8 @@ button { cursor: pointer; }
 .details-row:disabled { color: var(--ink-muted); cursor: not-allowed; }
 .field { width:100%; border:1px solid var(--line-strong); border-radius:var(--r-sm); padding:8px 10px; font:inherit; font-size:var(--text-sm); background:var(--surface); }
 .field:focus { outline:0; border-color: var(--accent); box-shadow:var(--focus-glow); }
+/* Our own chevron, 12px in from the right edge (the browser's sits too close to it). Its stroke is --gray-700. */
+select.field { appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362596A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px; }
 .btn { height:32px; padding:0 12px; border-radius:var(--r-md); font-weight:700; font-size:var(--text-ui); border:1px solid var(--line-strong); background:var(--surface); color: var(--ink); box-shadow:var(--shadow-rest); }
 .btn:hover:not(:disabled) { background:var(--surface-muted); }
 .btn.primary { background:var(--grad-primary); color:var(--white); border-color:transparent; box-shadow:var(--shadow-primary); } .btn.danger { color:var(--danger); }
@@ -278,6 +282,7 @@ button { cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--grad-item); color:var(--white); }
 .seg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .seg.small button { height:26px; padding:0 10px; font-size:var(--text-xs); }
+.seg.wide button { min-width:96px; height:36px; }
 .seg button:disabled { opacity:.5; cursor:default; }
 .agent-form .field { font-weight:400; }
 .agent-form .field.mono { font-family: ui-monospace, Menlo, monospace; font-size:var(--text-ui); }
@@ -287,10 +292,11 @@ button { cursor: pointer; }
 .task-head .agents-title { margin-bottom:4px; }
 .task-sub { display:flex; align-items:center; gap:6px; font-size:var(--text-ui); color:var(--ink-muted); min-width:0; }
 .task-tabs { display:flex; align-items:center; gap:4px; padding:6px var(--task-gutter); flex-shrink:0; }
-.task-tab { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 10px; border-radius:var(--r-md); font-size:var(--text-ui); font-weight:700; color:var(--ink-muted); }
+.task-tab { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; border-radius:var(--r-md); font-size:var(--text-sm); font-weight:700; color:var(--ink-muted); }
 .task-tab:hover { background:var(--surface-hover); color:var(--ink); }
 .task-tab[aria-selected="true"] { background:var(--surface-pressed); color:var(--ink); }
 .task-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.btn.task-new { height:40px; padding:0 20px; font-size:var(--text-sm); border-radius:var(--r-lg); }
 .task-main { container-type: inline-size; --task-gutter: max(32px, calc((100% - 1180px) / 2 + 32px)); }
 @media (max-width: 640px) { .task-main { --task-gutter: 16px; } }
 .task-board { flex:1; min-height:0; display:grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap:16px; padding:8px var(--task-gutter) 32px; overflow:auto; background:var(--surface); align-items:start; }
@@ -327,8 +333,10 @@ button { cursor: pointer; }
 .task-grid { display:grid; grid-template-columns: minmax(0,1fr) 96px 170px 170px 96px; gap:0 12px; align-items:center; padding:0 8px; }
 @container (max-width: 720px) { .task-grid { grid-template-columns: minmax(0,1fr) 84px 150px; } .task-list .opt { display:none; } }
 .task-list-head { position:sticky; top:0; background:var(--surface); font-size:var(--text-xs); color: var(--ink-muted); font-weight:700; height:38px; border-bottom:1px solid var(--line); z-index:1; }
+.icon-btn.task-add { width:32px; height:32px; color:var(--accent); }
+.icon-btn.task-add:hover { background:var(--accent-soft); color:var(--accent); }
 .task-group-row { display:flex; align-items:center; gap:8px; padding:14px 8px 6px; font-size:var(--text-ui); font-weight:900; border-bottom:1px solid var(--line); }
-.task-row { cursor:pointer; height:38px; border-bottom:1px solid var(--line-soft); white-space:nowrap; } .task-row:hover { background: var(--surface-muted); } .task-row.active { background:var(--accent-soft); }
+.task-row { cursor:pointer; height:48px; border-bottom:1px solid var(--line-soft); white-space:nowrap; } .task-row:hover { background: var(--surface-muted); } .task-row.active { background:var(--accent-soft); }
 .task-detail { width:400px; flex-shrink:0; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--surface); }
 .task-title-input { width:100%; font-size:var(--text-heading); font-weight:900; border:1px solid transparent; border-radius:var(--r-sm); padding:4px 6px; margin-left:-6px; }
 .task-title-input:hover { border-color: var(--line); } .task-title-input:focus { outline:0; border-color: var(--accent); box-shadow:var(--focus-glow); }

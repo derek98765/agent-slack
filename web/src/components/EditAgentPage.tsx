@@ -53,8 +53,8 @@ export default function EditAgentPage() {
   return (
     <main className="agent-editor col-[2/-1]">
       <div className="agent-editor-inner">
+        <button className="link-btn agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={16} />Back</button>
         <header className="agent-editor-head">
-          <button className="icon-btn shrink-0" onClick={() => leave()} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
           <AgentAvatar agent={agent} size={36} />
           <h1 className="agent-editor-title flex-1">
             Edit {agent.name}
@@ -94,7 +94,6 @@ export default function EditAgentPage() {
           <aside className="agent-editor-side">
             <PortraitPanel value={portrait} onChange={setPortrait} />
             <div className="form-actions flex gap-2 justify-end items-center">
-              <button className="btn" onClick={() => leave()}>Cancel</button>
               <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
             </div>
             {error && <div className="text-ui text-danger" role="alert">{error}</div>}

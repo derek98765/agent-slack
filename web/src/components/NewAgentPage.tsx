@@ -72,17 +72,10 @@ export default function NewAgentPage() {
   return (
     <main className="agent-editor col-[2/-1]">
       <div className="agent-editor-inner">
+        {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
+        <button className="link-btn agent-editor-back" onClick={() => (onTemplateForm && !bare ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</button>
         <header className="agent-editor-head">
-          <button className="icon-btn shrink-0" onClick={() => leave()} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
-          <div className="min-w-0 flex-1">
-            {onTemplateForm && !bare && (
-              <button className="link-btn text-xs flex items-center gap-1" onClick={() => setBrowsing(true)}>
-                <Icon name="arrow-left" size={12} />All templates
-              </button>
-            )}
-            <h1 className="agent-editor-title">{onTemplateForm ? tpl.template.name : current.title}</h1>
-            {onTemplateForm && <p className="text-xs text-ink-muted">From the {tpl.template.avatar} template. Everything stays editable.</p>}
-          </div>
+          <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
         <div className="agent-editor-body">
           {!bare && <nav className="new-agent-tabs" aria-label="How to start">
@@ -95,11 +88,11 @@ export default function NewAgentPage() {
           <section className="agent-editor-card">
             {/* Both forms stay mounted while hidden, so switching tabs keeps what was typed. */}
             <div hidden={tab !== 'custom'}>
-              <AgentForm portrait={scratchPortrait} actionsIn={scratchActions} onCancel={() => leave()} onTyped={(v) => { scratchTyped.current = v; }} />
+              <AgentForm portrait={scratchPortrait} actionsIn={scratchActions} onTyped={(v) => { scratchTyped.current = v; }} />
             </div>
             {tpl && (
               <div hidden={!onTemplateForm}>
-                <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} actionsIn={tplActions} onCancel={() => leave()} onTyped={(v) => { tplTyped.current = v; }} />
+                <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} actionsIn={tplActions} onTyped={(v) => { tplTyped.current = v; }} />
               </div>
             )}
             {tab === 'templates' && !onTemplateForm && (
@@ -137,7 +130,7 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
   return (
     <>
       <div className="pb-3">
-        <label className="search-field">
+        <label className="search-field max-w-[360px]">
           <Icon name="search" size={15} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" autoFocus />
         </label>
@@ -149,15 +142,17 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
         <div className="tpl-grid-sm">
           {shown.map((t) => (
             <button key={t.id} className="card pickable tpl-small" onClick={() => onPick(t)}>
-              <span className="flex items-center gap-2.5 min-w-0">
-                <TemplateFace template={t} small />
-                <span className="tpl-name truncate">{t.name}</span>
-                {t.id === current && <span className="pill accent ml-auto flex-none">Editing</span>}
-              </span>
-              <span className="tpl-desc">{blurb(t.description)}</span>
-              <span className="flex gap-1.5 mt-auto pt-1">
-                <span className="pill square">{modelLabel(t, engines)}</span>
-                {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
+              <TemplateFace template={t} size="large" />
+              <span className="tpl-small-body">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="tpl-name truncate">{t.name}</span>
+                  {t.id === current && <span className="pill accent ml-auto flex-none">Editing</span>}
+                </span>
+                <span className="tpl-desc">{blurb(t.description)}</span>
+                <span className="flex gap-1.5 mt-auto pt-1">
+                  <span className="pill square">{modelLabel(t, engines)}</span>
+                  {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
+                </span>
               </span>
             </button>
           ))}
@@ -268,9 +263,9 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
               </label>
             )}
             <span className="imp-count" aria-live="polite">{picked.size} of {addable} selected</span>
-            <span className="ml-auto flex gap-3">
-              <button className="link-btn text-xs" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
-              <button className="link-btn text-xs" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
+            <span className="ml-auto flex gap-4">
+              <button className="link-btn text-ui" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
+              <button className="link-btn text-ui" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
             </span>
           </div>
         )}
@@ -285,7 +280,6 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
       <div className="agent-editor-foot pb-5 pt-3 space-y-3 border-t border-line">
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex gap-2 justify-end">
-          <button onClick={closePanel} className="btn">Cancel</button>
           <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || !!blocked}>
             Import {picked.size > 0 ? `${picked.size} ${source === 'minds' ? 'Mind' : 'agent'}${picked.size === 1 ? '' : 's'}` : ''}
           </button>

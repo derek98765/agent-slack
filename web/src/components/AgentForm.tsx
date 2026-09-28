@@ -43,7 +43,7 @@ const joinPreset = (choice: string, custom: string): string | null => (choice ==
 /** The model picker: Auto (the engine's own default) first, then `models`, plus the stored model when it isn't one of them. */
 function ModelSelect({ value, models, onChange }: { value: string; models: ReadonlyArray<{ id: string; label: string }>; onChange: (m: string) => void }) {
   return (
-    <select className="field mt-1" value={value} onChange={(e) => onChange(e.target.value)}>
+    <select className="field mt-1 max-w-[280px]" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Auto</option>
       {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
       {value && !models.some((m) => m.id === value) && <option value={value}>{value}</option>}
@@ -85,9 +85,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 /** Edits `agent`, or makes a new one, starting from `template` when one was picked. `portrait`: the page's pick,
  *  which it shows beside the form and this form saves. */
-export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Cancel', onTyped, portrait, actionsIn }: {
-  agent?: Agent; template?: AgentTemplate; onCancel?: () => void; cancelLabel?: string; portrait?: string | null;
-  /** Where the Cancel / Create buttons go (under the page's portrait); rendered nowhere until it exists. Omitted: under the form. */
+export default function AgentForm({ agent, template, onTyped, portrait, actionsIn }: {
+  agent?: Agent; template?: AgentTemplate; portrait?: string | null;
+  /** Where the Create button goes (under the page's portrait); rendered nowhere until it exists. Omitted: under the form. */
   actionsIn?: HTMLElement | null;
   /** New agent only: told whether the user has typed or picked anything since the form opened. */
   onTyped?: (typed: boolean) => void;
@@ -301,8 +301,8 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
       </Section>
 
       <Section title="Style">
-        <div className="grid grid-cols-2 gap-4 items-start">
-        <div>
+        <div className="flex flex-wrap gap-x-6 gap-y-4 items-start">
+        <div className="flex-[1_1_180px] max-w-[240px]">
           <label className="block text-ui font-bold">Language
             <select className="field mt-1" value={f.language} onChange={set('language')}>
               <option value={SAME}>Same as the user</option>
@@ -313,7 +313,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
         </div>
         <div>
           <div className="text-ui font-bold" id={`${uid}-length`}>Reply length</div>
-          <div className="seg mt-1" role="group" aria-labelledby={`${uid}-length`}>
+          <div className="seg wide mt-1" role="group" aria-labelledby={`${uid}-length`}>
             {REPLY_LENGTHS.map((l) => (
               <button key={l} type="button" aria-pressed={f.replyLength === l} onClick={() => setF({ ...f, replyLength: l })}>{l[0].toUpperCase() + l.slice(1)}</button>
             ))}
@@ -321,7 +321,7 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
           <span className="hint">{LENGTH_HINT[f.replyLength]}</span>
         </div>
         </div>
-        <div>
+        <div className="max-w-[320px]">
           <label className="block text-ui font-bold">Tone
             <select className="field mt-1" value={f.tone} onChange={set('tone')}>
               <option value={SAME}>No preference</option>
@@ -360,10 +360,10 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
       ) : (
       <Section title="Permissions">
         <label className="block text-ui font-bold">Ask before running
-          <textarea className="field mono mt-1" rows={2} value={f.askPatterns} onChange={set('askPatterns')} spellCheck={false} />
+          <textarea className="field mono mt-1" rows={4} value={f.askPatterns} onChange={set('askPatterns')} spellCheck={false} />
           <span className="hint">One pattern per line, like <code>Bash(rm *)</code>. A match pauses for your approval.</span></label>
         <label className="block text-ui font-bold">Disallowed tools
-          <textarea className="field mono mt-1" rows={2} value={f.disallowedTools} onChange={set('disallowedTools')} spellCheck={false} />
+          <textarea className="field mono mt-1" rows={4} value={f.disallowedTools} onChange={set('disallowedTools')} spellCheck={false} />
           <span className="hint">One per line, like <code>WebSearch</code>.</span></label>
       </Section>
       )}
@@ -381,11 +381,11 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
       </Section>
       ) : (
       <Section title="Model & budget">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block text-ui font-bold">Model
+        <div className="flex flex-wrap gap-x-6 gap-y-3 items-start">
+          <label className="block w-[280px] text-ui font-bold">Model
             <ModelSelect value={f.model} models={CLAUDE_MODELS} onChange={(model) => setF((cur) => ({ ...cur, model }))} />
             <span className="hint">Auto uses Claude Code's default model.</span></label>
-          <label className="block text-ui font-bold">Max $ per turn
+          <label className="block w-[160px] text-ui font-bold">Max $ per turn
             <input className="field mt-1" placeholder="No limit" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} inputMode="decimal" /></label>
         </div>
       </Section>
@@ -403,7 +403,6 @@ export default function AgentForm({ agent, template, onCancel, cancelLabel = 'Ca
   const actions = (
     <div className="form-actions flex gap-2 justify-end items-center">
       <span className="text-ui mr-auto text-ink-muted" role="status">{status}</span>
-      {onCancel && <button onClick={onCancel} className="btn">{cancelLabel}</button>}
       <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>
     </div>
   );

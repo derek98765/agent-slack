@@ -167,8 +167,8 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
           {templates.map((t) => (
             <div key={t.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(t); } }}>
-              <div className="flex items-start gap-3">
-                <TemplateFace template={t} />
+              <div className="flex items-center gap-3">
+                <TemplateFace template={t} size="medium" />
                 <span className="min-w-0 flex-1">
                   <span className="tpl-name">{t.name}</span>
                   <span className="tpl-cat">{t.category}</span>
@@ -193,8 +193,8 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
               return (
                 <div key={p.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => openPanel({ kind: 'team', packId: p.id })}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ kind: 'team', packId: p.id }); } }}>
-                  <div className="flex items-start gap-3">
-                    <span className="tpl-face">{p.avatar}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="tpl-face medium">{p.avatar}</span>
                     <span className="min-w-0 flex-1">
                       <span className="tpl-name">{p.name}</span>
                       <span className="tpl-cat">{members.length} agents + PM</span>

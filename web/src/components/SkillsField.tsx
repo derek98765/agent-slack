@@ -40,7 +40,7 @@ export default function SkillsField({ folders, onChange, engine }: { folders: st
       <div className="agent-section-head">
         <h3>Skills</h3>
         <button type="button" className="link-btn text-ui inline-flex items-center gap-1" disabled={waiting} onClick={() => void add()}>
-          <Icon name="plus" size={14} />{waiting ? 'Choosing…' : 'Add skill'}
+          <Icon name="plus" size={14} />Add skill
         </button>
       </div>
       <div className="space-y-2">
