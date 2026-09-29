@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type QuestionReply, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
+import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type PlanReply, type QuestionReply, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, BusyError, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -132,6 +132,8 @@ interface State {
   decide: (approvalId: string, decision: Decision) => Promise<void>;
   /** Answers an agent's question card. False (and the error shown) when the server refused. */
   answerQuestion: (messageId: string, reply: QuestionReply) => Promise<boolean>;
+  /** Approves an agent's plan or sends it back. False (and the error shown) when the server refused. */
+  answerPlan: (messageId: string, reply: PlanReply) => Promise<boolean>;
   stopAll: () => Promise<void>;
   /** Stops one agent in a conversation (default: the open one); the others keep working. */
   stopAgent: (agentId: string, conversationId?: string) => Promise<void>;
@@ -483,6 +485,10 @@ export const useStore = create<State>((set, get) => ({
   // The card turns into the answered summary on the server's message.updated event.
   answerQuestion: async (messageId, reply) => {
     try { await api.answerQuestion(messageId, reply); set({ error: null }); return true; }
+    catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); return false; }
+  },
+  answerPlan: async (messageId, reply) => {
+    try { await api.answerPlan(messageId, reply); set({ error: null }); return true; }
     catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); return false; }
   },
   stopAll: async () => {

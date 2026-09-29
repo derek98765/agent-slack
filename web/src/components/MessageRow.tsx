@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, questionOf, splitAttachments, type Agent } from 'shared';
+import { cleanupOf, planOf, questionOf, splitAttachments, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
@@ -13,6 +13,7 @@ import FileCards from './FileCards.tsx';
 import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
 import QuestionCard from './QuestionCard.tsx';
+import PlanCard from './PlanCard.tsx';
 import { MoreButton, openMenuAt, type MenuSpec } from '../menu.tsx';
 import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
 
@@ -133,7 +134,7 @@ interface Props {
   group: MessageGroup; item: GroupItem; first: boolean; agent?: Agent; highlighted: boolean; memberNames?: string[];
   /** For a PM question: nothing from the user has come after it yet. */
   waiting?: boolean;
-  /** For a question with options: the card is pinned above the message box, so this copy only shows the questions. */
+  /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
 }
 
@@ -150,14 +151,16 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const name = mine ? profile.displayName : agent?.name ?? 'Agent';
   const cost = item.costUsd != null ? <span className="msg-time">${item.costUsd.toFixed(3)}</span> : null;
   const attached = mine ? splitAttachments(item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n')) : null;
-  // A question with options: what the agent wrote around it, then the card (a Claude question has no text of its own).
+  // A question with options (or a plan): what the agent wrote around it, then the card (a Claude question or plan
+  // has no text of its own).
   const question = questionOf(item);
+  const plan = planOf(item);
   const cleanup = cleanupOf(item);
-  const qParts = question ? messageParts(item.blocks) : [];
+  const qParts = question || plan ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const parts: Part[] = attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
-    : question ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
+    : question || plan ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
       : messageParts(item.blocks, item.liveText, !item.cont);
@@ -208,12 +211,13 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               )}
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
-                : item.kind === 'ask' && !question
+                : item.kind === 'ask' && !question && !plan
                   ? <AskCard text={item.text} waiting={waiting} memberNames={memberNames} />
                   : item.kind === 'task'
                     ? <TaskBrief text={item.text} memberNames={memberNames} />
                     : <PartView part={part} memberNames={memberNames} />}
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
+              {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
               {last && cleanup && <CleanupCard messageId={messageId} block={cleanup} />}
               {last && attached && attached.images.length > 0 && (() => {
                 const imgs = attached.images.map((p) => ({ path: p, src: `/api/uploads/${p.split('/').pop()}`, name: 'Attached image' }));

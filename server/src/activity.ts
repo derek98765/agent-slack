@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { questionOf, type ActivityItem, type ActivityKind, type Message, type Task, type UnreadCounts } from 'shared';
+import { planOf, questionOf, type ActivityItem, type ActivityKind, type Message, type Task, type UnreadCounts } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { primaryInput } from './permissions.ts';
@@ -52,7 +52,7 @@ export class ActivityStore {
         }));
       } else if (e.type === 'approval.resolved') {
         later(async () => this.markRead(await this.ids('approval_id = $1 AND read = FALSE', e.approval.id)));
-      } else if (e.type === 'message.updated' && ['answered', 'cancelled'].includes(questionOf(e.message)?.status ?? '')) {
+      } else if (e.type === 'message.updated' && ['answered', 'cancelled'].includes((questionOf(e.message) ?? planOf(e.message))?.status ?? '')) {
         // An answered (or stopped) question needs nothing more, like a resolved approval.
         later(async () => this.markRead(await this.ids('message_id = $1 AND read = FALSE', e.message.id)));
       }
@@ -166,8 +166,8 @@ export class ActivityStore {
   // ---- producers
   /** A PM question is an item wherever it is, and so is an @mention of the user. Any other reply in a DM is an item too
    *  (an agent finished and has something to say); it is read as soon as the user opens that DM. */
-  private kindOf(message: Pick<Message, 'kind' | 'text'>, convKind: 'direct' | 'group'): ActivityKind | null {
-    if (message.kind === 'ask') return 'ask';
+  private kindOf(message: Pick<Message, 'kind' | 'text'> & { blocks?: Message['blocks'] }, convKind: 'direct' | 'group'): ActivityKind | null {
+    if (message.kind === 'ask') return message.blocks && planOf(message as { blocks: Message['blocks'] }) ? 'plan' : 'ask';
     if (message.kind === 'cleanup') return 'cleanup';
     if (mentionsUser(message.text, this.userName())) return 'mention';
     return convKind === 'direct' ? 'reply' : null;
@@ -205,7 +205,7 @@ export class ActivityStore {
     const out: ActivityItem[] = [];
     for (const m of rows) {
       const kind = this.kindOf(m, m.conv_kind);
-      if (kind !== 'mention' && kind !== 'ask') continue;
+      if (kind !== 'mention' && kind !== 'ask' && kind !== 'plan') continue;
       const item = await this.add({
         kind, conversationId: m.conversation_id, messageId: m.id, approvalId: null, taskId: null, workspaceId: m.workspace_id,
         agentId: m.agent_id, text: snippet(m.text),

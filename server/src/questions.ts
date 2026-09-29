@@ -1,6 +1,6 @@
 import {
-  answerLines, checkReply, DECIDE_TEXT, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS, questionMessageText, questionOf,
-  type Message, type MessageBlock, type QuestionBlock, type QuestionItem, type QuestionReply, type QuestionStatus,
+  answerLines, checkPlanReply, checkReply, DECIDE_TEXT, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS, planMessageText, planOf, questionMessageText, questionOf,
+  type Message, type MessageBlock, type PlanBlock, type PlanReply, type QuestionBlock, type QuestionItem, type QuestionReply, type QuestionStatus,
 } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -95,6 +95,31 @@ export function questionMessage(parsed: ParsedQuestions, status: QuestionStatus,
   };
 }
 
+// ---- the PLAN block in a reply's text (Plan mode for Codex, Gemini, Grok and Minds)
+
+const PLAN_START = /^\s*(?:#+\s*)?\**PLAN\**\s*:\s*\**\s*(.*?)\s*$/i;
+
+/** A reply's plan: everything from its "PLAN:" line to the end (text on that line starts the plan). The text before
+ *  it is the prose. Null without a PLAN line, or when the plan is empty. */
+export function parsePlanBlock(text: string): { prose: string; plan: string } | null {
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => PLAN_START.test(l));
+  if (at < 0) return null;
+  const first = PLAN_START.exec(lines[at])![1];
+  const plan = [first, ...lines.slice(at + 1)].join('\n').trim();
+  return plan ? { prose: lines.slice(0, at).join('\n').trim(), plan } : null;
+}
+
+/** The message a plan is stored as: kind 'ask', the prose as text, and the plan block. */
+export function planMessage(parsed: { prose: string; plan: string }, status: QuestionStatus, otherBlocks: MessageBlock[] = []): { kind: 'ask'; text: string; blocks: MessageBlock[] } {
+  const block: PlanBlock = { type: 'plan', plan: parsed.plan, status, reply: null };
+  return {
+    kind: 'ask',
+    text: planMessageText(parsed.prose, block),
+    blocks: [...otherBlocks, ...(parsed.prose ? [{ type: 'text' as const, text: parsed.prose }] : []), block],
+  };
+}
+
 /** The prose of a question message: its text blocks. */
 const proseOf = (m: Message) => m.blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
 
@@ -109,17 +134,29 @@ export class QuestionError extends Error {
   constructor(message: string, readonly status: 400 | 404 | 409) { super(message); }
 }
 
-/** Posts an agent's questions and holds a paused Claude turn until the user answers; answers the text-block kind too.
- *  A question lives in its message (see QuestionBlock); only the waiting turns' callbacks are kept here. */
+/** The question or plan block a message waits on, if any. */
+const pendingOf = (m: Message): QuestionBlock | PlanBlock | null => questionOf(m) ?? planOf(m);
+
+/** Posts an agent's questions (and, in Plan mode, its plan) and holds a paused Claude turn until the user answers;
+ *  answers the text-block kind too. A question or plan lives in its message (see QuestionBlock, PlanBlock); only the
+ *  waiting turns' callbacks are kept here. */
 export class QuestionBroker {
-  private waiting = new Map<string, { conversationId: string; agentId: string; wake: (reply: QuestionReply | null) => void }>();
+  private waiting = new Map<string, { conversationId: string; agentId: string; wake: (reply: unknown) => void }>();
 
   constructor(private readonly deps: { db: Db; bus: EventBus }) {}
 
   /** Posts the questions as the agent's message and waits for the reply. Null when the turn is stopped first. */
   async ask(a: { conversationId: string; agentId: string; questions: QuestionItem[]; signal?: AbortSignal }): Promise<QuestionReply | null> {
-    const { kind, text, blocks } = questionMessage({ prose: '', questions: a.questions }, 'waiting');
-    const message = await this.deps.db.insertMessage({ conversationId: a.conversationId, sender: 'agent', agentId: a.agentId, kind, text, blocks });
+    return this.post(a, questionMessage({ prose: '', questions: a.questions }, 'waiting')) as Promise<QuestionReply | null>;
+  }
+
+  /** Posts a Claude agent's plan (from ExitPlanMode) and waits for approval. Null when the turn is stopped first. */
+  async askPlan(a: { conversationId: string; agentId: string; plan: string; signal?: AbortSignal }): Promise<PlanReply | null> {
+    return this.post(a, planMessage({ prose: '', plan: a.plan }, 'waiting')) as Promise<PlanReply | null>;
+  }
+
+  private async post(a: { conversationId: string; agentId: string; signal?: AbortSignal }, m: { kind: 'ask'; text: string; blocks: MessageBlock[] }): Promise<unknown> {
+    const message = await this.deps.db.insertMessage({ conversationId: a.conversationId, sender: 'agent', agentId: a.agentId, ...m });
     this.deps.bus.emit({ type: 'message.created', message });
     return new Promise((resolve) => {
       this.waiting.set(message.id, { conversationId: a.conversationId, agentId: a.agentId, wake: resolve });
@@ -146,6 +183,23 @@ export class QuestionBroker {
     return { message, questions: block.questions, live: !!waiter };
   }
 
+  /** The user approved the plan or sent it back. `live` as for answer(). */
+  async answerPlan(messageId: string, reply: PlanReply): Promise<{ message: Message; live: boolean }> {
+    const cur = await this.deps.db.getMessage(messageId);
+    const block = cur ? planOf(cur) : null;
+    if (!cur || !block) throw new QuestionError('not found', 404);
+    if (block.status === 'answered' || block.status === 'cancelled') throw new QuestionError('already answered', 409);
+    const bad = checkPlanReply(reply);
+    if (bad) throw new QuestionError(bad, 400);
+    const clean: PlanReply = reply.approve ? { approve: true, edits: reply.edits } : { approve: false, feedback: reply.feedback.trim() };
+    const waiter = this.waiting.get(messageId);
+    const message = await this.settle(cur, 'answered', clean);
+    if (!message) throw new QuestionError('already answered', 409);
+    this.waiting.delete(messageId);
+    waiter?.wake(clean);
+    return { message, live: !!waiter };
+  }
+
   /** Stop: the questions the conversation's paused turns (or one agent's) wait on are cancelled with them. */
   async cancelAll(conversationId: string, agentId?: string): Promise<void> {
     for (const [id, w] of [...this.waiting]) {
@@ -162,11 +216,11 @@ export class QuestionBroker {
    *  the answer is then sent as a message. Only this laptop's questions: the other one's may still be live there. */
   async orphanStale(): Promise<number> {
     const rows = await this.deps.db.sql.many<{ id: string }>(`SELECT id FROM messages WHERE kind = 'ask' AND origin_machine = $1
-      AND blocks LIKE '%"type":"question"%' AND blocks LIKE '%"status":"waiting"%'`, [this.deps.db.machineId]);
+      AND (blocks LIKE '%"type":"question"%' OR blocks LIKE '%"type":"plan"%') AND blocks LIKE '%"status":"waiting"%'`, [this.deps.db.machineId]);
     let n = 0;
     for (const { id } of rows) {
       const m = await this.deps.db.getMessage(id);
-      if (m && questionOf(m)?.status === 'waiting' && await this.settle(m, 'orphaned', null)) n++;
+      if (m && pendingOf(m)?.status === 'waiting' && await this.settle(m, 'orphaned', null)) n++;
     }
     return n;
   }
@@ -175,16 +229,17 @@ export class QuestionBroker {
     const w = this.waiting.get(messageId);
     this.waiting.delete(messageId);
     const cur = await this.deps.db.getMessage(messageId);
-    if (cur && questionOf(cur)?.status === 'waiting') await this.settle(cur, 'cancelled', null);
+    if (cur && pendingOf(cur)?.status === 'waiting') await this.settle(cur, 'cancelled', null);
     w?.wake(null);
   }
 
   /** Writes the new status (and reply) into the message, only if nobody changed it meanwhile. Null when someone did. */
-  private async settle(cur: Message, status: QuestionStatus, reply: QuestionReply | null): Promise<Message | null> {
-    const block = questionOf(cur)!;
-    const next: QuestionBlock = { ...block, status, reply };
-    const blocks = cur.blocks.map((b) => (b.type === 'question' ? next : b));
-    const message = await this.deps.db.updateMessage(cur.id, { text: questionMessageText(proseOf(cur), next), blocks }, cur.blocks);
+  private async settle(cur: Message, status: QuestionStatus, reply: QuestionReply | PlanReply | null): Promise<Message | null> {
+    const block = pendingOf(cur)!;
+    const next = { ...block, status, reply } as QuestionBlock | PlanBlock;
+    const blocks = cur.blocks.map((b) => (b.type === next.type ? next : b));
+    const text = next.type === 'plan' ? planMessageText(proseOf(cur), next) : questionMessageText(proseOf(cur), next);
+    const message = await this.deps.db.updateMessage(cur.id, { text, blocks }, cur.blocks);
     if (message) this.deps.bus.emit({ type: 'message.updated', message });
     return message;
   }

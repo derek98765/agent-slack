@@ -1,4 +1,4 @@
-import { onVacation, runsReadOnly, type Agent, type ConversationWithMembers, type Message } from 'shared';
+import { onVacation, runsReadOnly, type Agent, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -73,6 +73,8 @@ interface ConvState {
   /** Agents on vacation already named in a note this round. */
   awayNoted: Set<string>;
   discussion: Discussion | null;
+  /** How file edits are handled this round, after the user approved a plan (stage 40); null otherwise. */
+  edits: EditsMode | null;
 }
 
 /** Called when a conversation's queue drains, with the agents (not the orchestrator) that replied in that round. */
@@ -123,14 +125,25 @@ export class Orchestrator {
   private resetRound(conversationId: string): ConvState {
     const st = this.state(conversationId);
     st.chained = 0; st.capNoted = false; st.costNoted = false; st.ran = new Set(); st.stopped = new Set(); st.awayNoted = new Set();
+    st.edits = null;
     return st;
+  }
+
+  /** The user approved a plan and the round that carries it out has been queued: its turns handle file edits this way. */
+  setRoundEdits(conversationId: string, edits: EditsMode): void {
+    this.state(conversationId).edits = edits;
+  }
+
+  /** Plan mode in a channel: the admin plans alone (read-only, on Opus) and assigns nobody. */
+  private planJob(conversationId: string, pmId: string): Job {
+    return { agentId: pmId, run: () => this.runCatchUp(conversationId, pmId, false, undefined, true) };
   }
 
   /** A task brief the app posted for the user: the orchestrator always handles it, even if the text has an @Name. */
   handleTaskBrief(conv: ConversationWithMembers): void {
     this.resetRound(conv.id);
     const pm = conv.members.find((a) => a.id === conv.orchestratorId);
-    if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
+    if (pm) this.enqueueWave(conv.id, [conv.mode === 'plan' ? this.planJob(conv.id, pm.id) : this.pmJob(conv.id, pm.id, false)]);
   }
 
   /** Queues the first wave synchronously (so isActive() is true on return); the turns themselves run later. */
@@ -138,11 +151,17 @@ export class Orchestrator {
     this.resetRound(conv.id);
     if (conv.kind === 'direct') {
       const agent = conv.members[0];
-      if (agent) this.enqueueWave(conv.id, [{ agentId: agent.id, run: () => this.runDirect(conv.id, agent.id, message.text) }]);
+      if (agent) this.enqueueWave(conv.id, [{ agentId: agent.id, run: () => this.runDirect(conv.id, agent.id, message.text, conv.mode === 'plan') }]);
       return;
     }
     if (conv.mode === 'discuss') { this.discuss(conv, message); return; }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId) ?? null;
+    // Plan mode: the admin plans, even when the message mentions agents (they carry the plan out once it's approved).
+    if (conv.mode === 'plan') {
+      if (pm) this.enqueueWave(conv.id, [this.planJob(conv.id, pm.id)]);
+      else void this.note(conv.id, 'This channel has no admin to plan with. Switch to Work mode.').catch(() => {});
+      return;
+    }
     const mentioned = parseMentions(message.text, conv.members, true);
     // Mentions win; the admin stays out of it unless it was mentioned itself, in which case it orchestrates.
     if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false, conv.orchestratorId)));
@@ -309,7 +328,7 @@ export class Orchestrator {
   private state(conversationId: string): ConvState {
     let st = this.states.get(conversationId);
     if (!st) {
-      st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set(), stopped: new Set(), awayNoted: new Set(), discussion: null };
+      st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set(), stopped: new Set(), awayNoted: new Set(), discussion: null, edits: null };
       this.states.set(conversationId, st);
     }
     return st;
@@ -402,7 +421,7 @@ export class Orchestrator {
 
   /** A DM turn. One Claude session per workspace: the first turn in a new workspace gets the earlier transcript as a
    *  catch-up bundle (both sides, since that session never saw any of it), then every turn is just the user's text. */
-  private async runDirect(conversationId: string, agentId: string, text: string): Promise<Agent[]> {
+  private async runDirect(conversationId: string, agentId: string, text: string, plan = false): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
@@ -424,7 +443,7 @@ export class Orchestrator {
       return text;
     };
     const prompt = build(!!session?.claudeSessionId, session?.lastSeenMessageId ?? null);
-    const result = await turns.startTurn(conversationId, agentId, prompt, { freshPrompt: () => build(false, null) }).done;
+    const result = await turns.startTurn(conversationId, agentId, prompt, { freshPrompt: () => build(false, null), plan, edits: this.state(conversationId).edits }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
     await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
     return [];
@@ -543,7 +562,7 @@ export class Orchestrator {
 
   /** An agent reads what's new and replies. In a discussion (`turn` set) its reply ends with the discussion note, a PASS
    *  is dropped, the turn counts toward neither the turn cap nor "who worked this round", and its mentions start no one. */
-  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn): Promise<Agent[]> {
+  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn, plan = false): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
@@ -571,6 +590,7 @@ export class Orchestrator {
     // If the stored session is gone, the fresh one gets the header and everything from the start (or the summary).
     const result = await turns.startTurn(conversationId, agentId, bundle, {
       freshPrompt: () => build(false, null).bundle,
+      plan, edits: st.edits,
       ...(turn ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
     }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
@@ -579,6 +599,7 @@ export class Orchestrator {
       if (result && !result.error && !result.stopped && result.text.trim() && !isPass(result.text)) turn.onSaid();
       return [];
     }
+    if (plan) return [];
     if (result && !result.error && !result.stopped) st.ran.add(agentId);
     // A stopped reply is kept but starts no one: its @mentions don't chain.
     if (st.gen !== gen || !result?.text || result.stopped) return [];

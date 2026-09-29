@@ -6,7 +6,7 @@ import { api } from './api.ts';
 export type ActivityFilter = 'all' | 'mentions' | 'dms' | 'approvals' | 'tasks';
 
 const FILTER_KINDS: Record<Exclude<ActivityFilter, 'all'>, ReadonlySet<ActivityKind>> = {
-  mentions: new Set(['mention', 'ask']),
+  mentions: new Set(['mention', 'ask', 'plan']),
   dms: new Set(['reply']),
   approvals: new Set(['approval']),
   tasks: new Set(['task_assigned', 'task_review', 'task_ready']),
@@ -90,6 +90,7 @@ export function placeLine(item: ActivityItem, where: string | null): string {
     case 'mention': return where ? `Mention${at}` : 'Mention in a direct message';
     case 'reply': return 'Direct message';
     case 'ask': return `Question${at}`;
+    case 'plan': return `Plan${at}`;
     case 'approval': return `Approval${at}`;
     case 'task_assigned': return 'Task assigned to you';
     case 'task_review': return 'Task moved to Review';
@@ -114,6 +115,7 @@ export function headline(item: ActivityItem, who: string, where: string | null):
     case 'mention': return `${who} mentioned you${at}`;
     case 'reply': return `${who} replied to you`;
     case 'ask': return `${who} has a question${at}`;
+    case 'plan': return `${who} has a plan for you${at}`;
     case 'approval': return `${who} is waiting for an approval${at}`;
     case 'task_assigned': return 'A task was assigned to you';
     case 'task_review': return 'A task moved to Review';

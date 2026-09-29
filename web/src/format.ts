@@ -135,7 +135,7 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
   const entries: Entry[] = [];
   let order = 0;
   const add = (sender: Sender, agentId: string | null, item: GroupItem) => {
-    const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question') ? splitAround(item, userTimes) : [item];
+    const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question' || b.type === 'plan') ? splitAround(item, userTimes) : [item];
     for (const p of pieces) entries.push({ sender, agentId, key: p.id, item: p, t: Date.parse(p.createdAt), i: order++ });
   };
   for (const msg of messages) add(msg.sender, msg.agentId, { id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd });

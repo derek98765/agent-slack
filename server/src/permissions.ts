@@ -1,5 +1,7 @@
+import { homedir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import type { CanUseTool, HookCallbackMatcher, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import { APP_ASK_TOOLS, type Agent, type Approval, type ApprovalStatus } from 'shared';
+import { APP_ASK_TOOLS, keepPlanningText, type Agent, type Approval, type ApprovalStatus, type EditsMode } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { questionsFromTool, toolAnswers, type QuestionBroker } from './questions.ts';
@@ -53,12 +55,31 @@ export function editsAgentFile(toolName: string, input: Record<string, unknown>)
   return /AGENT\.md/.test(command) && !READ_ONLY_BASH.test(command);
 }
 
+/** Where Claude Code writes a plan in plan mode (checked with a real turn: ~/.claude/plans/<name>.md). */
+export const PLANS_DIR = join(homedir(), '.claude', 'plans');
+
+/** A file tool writing a plan file: allowed in Plan mode without asking. */
+export function writesPlanFile(toolName: string, input: Record<string, unknown>, plansDir = PLANS_DIR): boolean {
+  if (!FILE_EDIT_TOOLS.has(toolName)) return false;
+  const path = primaryInput(toolName, input);
+  return resolve(path).startsWith(resolve(plansDir) + sep);
+}
+
+/** One turn's extra rules (stage 40). `edits`: after a plan is approved, file edits skip ask patterns ('auto') or
+ *  always ask ('ask'). `planning`: a Plan mode turn, which may write its plan file even when the agent can't normally
+ *  write. `plansOnly`: no other file edits. `readOnly`: the agent can't normally edit files, so plansOnly stays on after
+ *  approval. Mutable: approving a plan mid-turn changes it for the rest of that turn (see createCanUseTool). */
+export interface TurnPolicy { edits: EditsMode | null; planning?: boolean; plansOnly?: boolean; readOnly?: boolean; plansDir?: string }
+
 /** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit, or an ask-first app tool) → ask;
- *  anything else is hands-off. */
-export function decide(agent: Agent, toolName: string, input: Record<string, unknown>): Decision {
+ *  anything else is hands-off. A plan file is always allowed; the turn's policy decides other file edits first. */
+export function decide(agent: Agent, toolName: string, input: Record<string, unknown>, policy?: TurnPolicy | null): Decision {
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
+  if (policy?.planning && writesPlanFile(toolName, input, policy.plansDir)) return 'allow';
   if (hit(agent.disallowedTools)) return 'deny';
+  if (policy?.plansOnly && FILE_EDIT_TOOLS.has(toolName)) return 'deny';
   if (editsAgentFile(toolName, input)) return 'ask';
+  if (policy?.edits && FILE_EDIT_TOOLS.has(toolName)) return policy.edits === 'auto' ? 'allow' : 'ask';
   if (hit(agent.alwaysAllow)) return 'allow';
   if (hit(agent.askPatterns) || APP_ASK_TOOLS.has(toolName)) return 'ask';
   return 'allow';
@@ -67,12 +88,12 @@ export function decide(agent: Agent, toolName: string, input: Record<string, unk
 /** PreToolUse hook carrying the agent's policy. The CLI applies its own allow rules (including the user's ~/.claude
  *  settings, often `Bash(*)`) before it would ever call canUseTool, which would silently skip ask patterns. A hook
  *  decision runs ahead of those rules: "ask" routes the call to canUseTool, "deny" blocks it, no decision = hands-off. */
-export function createPolicyHook(agent: Agent): HookCallbackMatcher {
+export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null): HookCallbackMatcher {
   return {
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreToolUse') return {};
       const toolInput = (input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {}) as Record<string, unknown>;
-      const verdict = decide(agent, input.tool_name, toolInput);
+      const verdict = decide(agent, input.tool_name, toolInput, policy);
       if (verdict === 'allow') return {};
       return {
         hookSpecificOutput: {
@@ -158,11 +179,15 @@ export class ApprovalBroker {
   }
 }
 
-/** The SDK callback for one turn. Re-reads the agent each call so an "always allow" earlier in the turn already counts. */
-export function createCanUseTool(a: { agent: Agent; conversationId: string; broker: ApprovalBroker; db: Db; questions?: QuestionBroker }): CanUseTool {
+/** What the admin is told when you approve its plan in a channel: the team carries it out, not the admin. */
+export const HAND_OFF_TEXT = 'The user approved the plan. Do not carry it out yourself: reply with one short line saying the plan is approved, then end your turn. You will assign the agents next.';
+
+/** The SDK callback for one turn. Re-reads the agent each call so an "always allow" earlier in the turn already counts.
+ *  `handOff`: the admin in a channel, which plans but never carries a plan out itself. */
+export function createCanUseTool(a: { agent: Agent; conversationId: string; broker: ApprovalBroker; db: Db; questions?: QuestionBroker; policy?: TurnPolicy; handOff?: boolean }): CanUseTool {
   return async (toolName, input, options) => {
     const agent = a.db.getAgent(a.agent.id) ?? a.agent;
-    const verdict = decide(agent, toolName, input);
+    const verdict = decide(agent, toolName, input, a.policy);
     if (verdict === 'deny') return { behavior: 'deny', message: `${toolName} is disallowed for ${agent.name}.` };
     // AskUserQuestion: the app shows the question card and the turn waits here; the answers go back as the tool's input.
     if (toolName === 'AskUserQuestion' && a.questions) {
@@ -171,6 +196,21 @@ export function createCanUseTool(a: { agent: Agent; conversationId: string; brok
       const reply = await a.questions.ask({ conversationId: a.conversationId, agentId: agent.id, questions, signal: options.signal });
       if (!reply) return { behavior: 'deny', message: 'The user stopped this turn before answering.', interrupt: true };
       return { behavior: 'allow', updatedInput: { ...input, ...toolAnswers(questions, reply) } };
+    }
+    // ExitPlanMode (Plan mode): the app shows the plan card and the turn waits here. Approving carries on in the same
+    // turn with edits auto-accepted or asked; sending it back returns the note and the agent keeps planning.
+    if (toolName === 'ExitPlanMode' && a.questions) {
+      const plan = typeof input.plan === 'string' ? input.plan.trim() : '';
+      if (!plan) return { behavior: 'deny', message: 'Write the plan first, then present it again.' };
+      const reply = await a.questions.askPlan({ conversationId: a.conversationId, agentId: agent.id, plan, signal: options.signal });
+      if (!reply) return { behavior: 'deny', message: 'The user stopped this turn before answering.', interrupt: true };
+      if (!reply.approve) return { behavior: 'deny', message: keepPlanningText(reply.feedback) };
+      if (a.handOff) return { behavior: 'deny', message: HAND_OFF_TEXT };
+      if (a.policy) Object.assign(a.policy, { edits: reply.edits, planning: false, plansOnly: !!a.policy.readOnly });
+      return {
+        behavior: 'allow', updatedInput: input,
+        updatedPermissions: [{ type: 'setMode', mode: reply.edits === 'auto' ? 'acceptEdits' : 'default', destination: 'session' }],
+      };
     }
     if (verdict === 'allow') return { behavior: 'allow' };
 

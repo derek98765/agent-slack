@@ -1,4 +1,4 @@
-import type { ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, WorkspaceCost, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, SkillFolder } from 'shared';
+import type { ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, WorkspaceCost, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, PlanReply, SkillFolder } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -114,6 +114,8 @@ export const api = {
   decide: (approvalId: string, decision: Decision) => post(`/api/approvals/${approvalId}`, 'POST', { decision }).then((r) => json<Approval>(r)),
   /** Answers an agent's question card (by its message id). */
   answerQuestion: (messageId: string, reply: QuestionReply) => post(`/api/questions/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
+  /** Approves an agent's plan or sends it back (Plan mode, by its message id). */
+  answerPlan: (messageId: string, reply: PlanReply) => post(`/api/plans/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),

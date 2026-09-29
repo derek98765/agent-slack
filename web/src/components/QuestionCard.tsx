@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { answerParts, optionLabel, type Agent, type QuestionBlock } from 'shared';
+import { answerParts, optionLabel, type Agent, type PlanBlock, type QuestionBlock } from 'shared';
 import { emptyDraft, isAnswered, pick, replyFrom, skip, typeOther, type DraftAnswer } from '../questions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import PlanCard from './PlanCard.tsx';
 
 const STATE: Record<QuestionBlock['status'], { label: string; done: boolean }> = {
   waiting: { label: 'Waiting for you', done: false },
@@ -163,18 +164,20 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
   );
 }
 
-/** The open questions pinned above the message box, each with who is asking. */
-export function PinnedQuestions({ items }: { items: { id: string; block: QuestionBlock; agent?: Agent }[] }) {
+/** The open questions and plans pinned above the message box, each with who is asking. `askable`: whether a plan's
+ *  card offers "Approve, ask before edits" (the agents doing the work can ask for approval). */
+export function PinnedQuestions({ items, askable = true }: { items: { id: string; block: QuestionBlock | PlanBlock; agent?: Agent }[]; askable?: boolean }) {
   if (!items.length) return null;
+  const top = (i: (typeof items)[number], what: string) => <>
+    <AgentAvatar agent={i.agent} size={18} />
+    <b>{i.agent?.name ?? 'An agent'}</b><span>{what}</span>
+    <button className="link-btn quiet ml-auto" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</button>
+  </>;
   return (
     <div className="q-pinned" aria-label="Questions waiting for you">
-      {items.map((i) => (
-        <QuestionCard key={i.id} messageId={i.id} block={i.block} top={<>
-          <AgentAvatar agent={i.agent} size={18} />
-          <b>{i.agent?.name ?? 'An agent'}</b><span>has a question</span>
-          <button className="link-btn quiet ml-auto" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</button>
-        </>} />
-      ))}
+      {items.map((i) => (i.block.type === 'plan'
+        ? <PlanCard key={i.id} messageId={i.id} block={i.block} askable={askable} top={top(i, 'has a plan for you')} />
+        : <QuestionCard key={i.id} messageId={i.id} block={i.block} top={top(i, 'has a question')} />))}
     </div>
   );
 }

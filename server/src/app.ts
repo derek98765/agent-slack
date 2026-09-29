@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
-  isDiscussionChannel,
+  isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
   ENGINES, CLI_ENGINES, PORTRAIT_AVATAR, templateEngine, sidebarColumn,
@@ -223,7 +223,8 @@ async function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: st
 }
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
-const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
+const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss' || v === 'plan';
+const MODE_NAMES: Record<ConversationMode, string> = { work: 'Work', discuss: 'Discuss', plan: 'Plan' };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
 /** A refused channel change as a response; anything else is rethrown. */
@@ -478,7 +479,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   /** A channel kind from a body: `kind`, or the older `mode` ('discuss' made a discussion). Default: a work channel. */
   const kindOf = (b: { kind?: unknown; mode?: unknown }): ChannelKind | { error: string } => {
     if (b.kind !== undefined) return b.kind === 'work' || b.kind === 'discuss' ? b.kind : { error: "kind must be 'work' or 'discuss'" };
-    if (b.mode !== undefined && !isMode(b.mode)) return { error: "mode must be 'work' or 'discuss'" };
+    if (b.mode !== undefined && !isMode(b.mode)) return { error: "mode must be 'work', 'discuss' or 'plan'" };
     return b.mode === 'discuss' ? 'discuss' : 'work';
   };
 
@@ -669,9 +670,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     // The mode applies from the next message: a discussion or work round already running finishes as it started.
     if (body.mode !== undefined) {
-      if (!isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
-      if (conv.kind !== 'group') return c.json({ error: 'only channels have a mode' }, 400);
-      if (body.mode === 'work' && isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel stays in Discuss mode: make it a task to put agents to work' }, 400);
+      if (!isMode(body.mode)) return c.json({ error: "mode must be 'work', 'discuss' or 'plan'" }, 400);
+      if (conv.kind !== 'group' && body.mode === 'discuss') return c.json({ error: "a DM's mode is 'work' or 'plan'" }, 400);
+      if (body.mode !== 'discuss' && isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel stays in Discuss mode: make it a task to put agents to work' }, 400);
       patch.mode = body.mode;
     }
     if (body.discussRounds !== undefined) {
@@ -713,7 +714,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (patch.branch !== undefined && patch.branch !== conv.branch) (await db.resetSessions(conv.id));
     (await db.updateConversation(conv.id, patch));
     if (patch.mode && patch.mode !== conv.mode) {
-      const note = (await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${patch.mode === 'discuss' ? 'Discuss' : 'Work'} mode.` }));
+      const note = (await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${MODE_NAMES[patch.mode]} mode.` }));
       bus.emit({ type: 'message.created', message: note });
     }
     const updated = (await db.getConversation(conv.id))!;
@@ -995,6 +996,44 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
         const posted = (await db.insertMessage({ conversationId: conv.id, sender: 'user', text: `${to}${answerMessageText(qs, reply)}` }));
         bus.emit({ type: 'message.created', message: posted });
         orchestrator.handleUserMessage(conv, posted);
+      }
+      return c.json({ message });
+    } catch (e) {
+      if (e instanceof QuestionError) return c.json({ error: e.message }, e.status);
+      throw e;
+    }
+  });
+
+  /** Answers an agent's plan (Plan mode, stage 40): `{ approve: true, edits: 'auto' | 'ask' }` or `{ approve: false,
+   *  feedback }`. Approving switches the conversation to Work mode. A Claude turn paused on the plan gets the answer and
+   *  carries on (in a channel the admin hands off, and the approval is posted for it to assign the work). Otherwise the
+   *  answer is posted as the user's message, like typing it. The edits choice holds for the round that carries it out. */
+  app.post('/api/plans/:id', async (c) => {
+    const reply = (await c.req.json().catch(() => null)) as PlanReply | null;
+    const bad = checkPlanReply(reply);
+    if (bad) return c.json({ error: bad }, 400);
+    const asked = await db.getMessage(c.req.param('id'));
+    const conv = asked ? await db.getConversation(asked.conversationId) : null;
+    if (!asked || !conv) return c.json({ error: 'not found' }, 404);
+    const live = questions.isLive(asked.id);
+    if (!live && conv.kind === 'direct' && busy(conv.id)) return c.json({ error: 'a turn is already running: answer when it finishes' }, 409);
+    try {
+      const { message } = await questions.answerPlan(asked.id, reply!);
+      if (reply!.approve && conv.mode === 'plan') {
+        await db.updateConversation(conv.id, { mode: 'work' });
+        const note = await db.insertMessage({ conversationId: conv.id, sender: 'system', text: 'Plan approved. Switched to Work mode.' });
+        bus.emit({ type: 'message.created', message: note });
+        bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(conv.id))! });
+      }
+      // A paused DM turn carries on by itself. The channel admin hands off, so the approval is posted like a
+      // non-live answer; that message starts the Work round.
+      if (!live || (reply!.approve && conv.kind === 'group')) {
+        const agent = conv.members.find((m) => m.id === asked.agentId);
+        const to = conv.kind === 'group' && agent && agent.id !== conv.orchestratorId ? `@${agent.name} ` : '';
+        const posted = await db.insertMessage({ conversationId: conv.id, sender: 'user', text: `${to}${planAnswerMessageText(reply!)}` });
+        bus.emit({ type: 'message.created', message: posted });
+        orchestrator.handleUserMessage((await db.getConversation(conv.id))!, posted);
+        if (reply!.approve) orchestrator.setRoundEdits(conv.id, reply!.edits);
       }
       return c.json({ message });
     } catch (e) {

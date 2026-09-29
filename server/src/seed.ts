@@ -34,8 +34,8 @@ export async function ensureDm(db: Db, agent: Agent): Promise<void> {
   await db.addMember(conv.id, agent.id);
 }
 
-/** The built-in PM, made on a fresh install (or when the admin badge has nobody to go to) as the admin. Sonnet: besides
- *  orchestrating every channel it sets up the app from its DM. */
+/** The built-in PM, made on a fresh install (or when the admin badge has nobody to go to) as the admin. The Auto model
+ *  (Claude's default): besides orchestrating every channel it sets up the app from its DM. It plans on Opus (stage 40). */
 export function createPm(db: Db): Agent {
   const ts = new Date().toISOString();
   const pm: Agent = {
@@ -47,7 +47,7 @@ export function createPm(db: Db): Agent {
       'Keep assignments concrete and short. Split a task into steps when different agents own different parts.',
       'Speak up only to ask the user for a decision, report a disagreement between agents, or wrap up a multi-step task.',
     ].join('\n'),
-    language: null, replyLength: 'concise', tone: null, engine: 'claude', model: 'sonnet', sandbox: 'workspace-write', networkAccess: false, mindId: null,
+    language: null, replyLength: 'concise', tone: null, engine: 'claude', model: null, sandbox: 'workspace-write', networkAccess: false, mindId: null,
     disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'], askPatterns: [], alwaysAllow: [], maxBudgetUsd: null,
     createdAt: ts, updatedAt: ts,
   };

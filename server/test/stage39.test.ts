@@ -52,7 +52,7 @@ async function setup(opts: { run?: (i: RunTurnInput) => Promise<RunTurnResult>; 
 }
 
 describe('stage 39: the admin badge', () => {
-  it('there is always exactly one admin; on upgrade the PM gets it on Sonnet and joins every channel', async () => {
+  it('there is always exactly one admin; on upgrade the PM gets it on the Auto model and joins every channel', async () => {
     const db = await openTestDb();
     const pm = db.createAgent({ name: 'oscary', model: 'haiku' });
     db.agents.put({ ...pm, id: PM_ID });
@@ -61,7 +61,7 @@ describe('stage 39: the admin badge', () => {
     const ch = await db.createConversation({ kind: 'group', title: 'old' });
     await db.addMember(ch.id, other.id);
     const admin = await ensureAdmin(db);
-    expect(admin).toMatchObject({ id: PM_ID, model: 'sonnet', admin: true });
+    expect(admin).toMatchObject({ id: PM_ID, model: null, admin: true });
     expect(db.listAgents().filter((a) => a.admin)).toHaveLength(1);
     expect((await db.getConversation(ch.id))!.orchestratorId).toBe(PM_ID);
     // A second start changes nothing.

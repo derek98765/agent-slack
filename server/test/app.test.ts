@@ -597,10 +597,10 @@ describe('REST', () => {
     expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: b.id })).json()).orchestratorId).toBe(admin.id);
   });
 
-  it('the PM is the first admin, on Sonnet; the admin cannot be deleted, put on vacation or moved off Claude', async () => {
+  it('the PM is the first admin, on the Auto model; the admin cannot be deleted, put on vacation or moved off Claude', async () => {
     const { call, db } = (await setup());
     const pm = (await ensureAdmin(db));
-    expect(pm).toMatchObject({ id: 'pm', name: 'PM', model: 'sonnet', admin: true });
+    expect(pm).toMatchObject({ id: 'pm', name: 'PM', model: null, admin: true });
     expect(pm.description).toMatch(/project manager/i);
     expect(pm.disallowedTools).toContain('Bash');
     expect((await ensureAdmin(db)).id).toBe('pm');

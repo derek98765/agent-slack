@@ -2,7 +2,7 @@ import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance
 import { APP_SERVER, ENGINES, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { expandHome } from './skills.ts';
-import { createPolicyHook } from './permissions.ts';
+import { createPolicyHook, type TurnPolicy } from './permissions.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
 import { readTeamIndex } from './memoryIndex.ts';
 import { saveToolImage } from './images.ts';
@@ -41,6 +41,11 @@ export interface RunTurnInput {
   noTools?: boolean;
   /** The permission policy for this turn. Omitted = allow everything (tests, smoke). */
   canUseTool?: CanUseTool;
+  /** Plan mode (stage 40): Claude runs read-only in the SDK's plan mode and presents its plan with ExitPlanMode. The
+   *  other engines get a read-only sandbox and write a PLAN block (see turns.ts). */
+  plan?: boolean;
+  /** The turn's extra rules (edits after a plan is approved, plan-file-only writes), shared with canUseTool. */
+  policy?: TurnPolicy;
   onEvent: (e: RunnerEvent) => void;
 }
 
@@ -91,10 +96,10 @@ export function buildOptions(input: RunTurnInput): Options {
     additionalDirectories: [input.memoryDir, ...(agent.skills ?? []).map((p) => expandHome(p)), ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team) },
     includePartialMessages: true,
-    permissionMode: 'default',
+    permissionMode: input.plan ? 'plan' : 'default',
     disallowedTools: agent.disallowedTools,
     canUseTool: input.canUseTool ?? (async () => ({ behavior: 'allow' as const })),
-    hooks: { PreToolUse: [createPolicyHook(agent)] },
+    hooks: { PreToolUse: [createPolicyHook(agent, input.policy)] },
     abortController,
   };
   // Rules the user answered "Always allow" to: the SDK skips the callback for these entirely.

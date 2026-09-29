@@ -8,14 +8,15 @@ import type { EventBus } from './events.ts';
 
 /** Makes sure one agent holds the admin badge (stage 39), has its DM, and is in every channel. With no valid holder
  *  (the first start after stage 39, a fresh install, or the holder's file is gone), the badge goes to the built-in PM,
- *  which moves from Haiku to Sonnet: it now also sets up the app. Run on every boot, after the seed. */
+ *  which moves from Haiku to the Auto model (stage 40; it plans on Opus): it now also sets up the app. Run on every
+ *  boot, after the seed. */
 export async function ensureAdmin(db: Db): Promise<Agent> {
   await db.loadAdmin();
   let admin = db.admin();
   if (!admin || adminBlocker(admin)) {
     let pm = db.getAgent(PM_ID) ?? createPm(db);
-    if (!ENGINES[pm.engine].assistant) pm = db.updateAgent(pm.id, { engine: 'claude', model: 'sonnet' })!;
-    if (pm.model === 'haiku') pm = db.updateAgent(pm.id, { model: 'sonnet' })!;
+    if (!ENGINES[pm.engine].assistant) pm = db.updateAgent(pm.id, { engine: 'claude', model: null })!;
+    if (pm.model === 'haiku') pm = db.updateAgent(pm.id, { model: null })!;
     if (pm.status === 'vacation') pm = db.updateAgent(pm.id, { status: 'working' })!;
     // A holder that can't be admin any more (an engine switch by hand) hands the badge to the PM properly.
     if (admin && admin.id !== pm.id) for (const c of await db.listConversations()) if (c.kind === 'group') await db.removeMember(c.id, admin.id);

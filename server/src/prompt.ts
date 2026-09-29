@@ -147,6 +147,22 @@ export function buildMindsIntro(agent: Agent, userName: string): string {
   ].join('\n');
 }
 
+/** Put before the user's message in a Plan mode turn (stage 40), like Claude Code's plan mode. A Claude agent is in the
+ *  SDK's plan mode and presents the plan with ExitPlanMode; the others end the reply with a PLAN block. The admin in a
+ *  channel plans for the team: someone else carries the plan out. */
+export function planModeNote(how: 'tool' | 'block', inChannel: boolean): string {
+  return [
+    `(Plan mode: the user wants a plan before anything changes. Don't edit files, commit, or run commands that change`,
+    `anything. Read and search what you need. If something that matters is unclear, ask first, with options.`,
+    inChannel
+      ? `You are planning for the team in this channel: write a plan the agents can carry out, step by step, naming which kind of agent does each step.`
+      : `Then write a short, concrete plan: what changes, in which files, in what order, and how you'll check it.`,
+    how === 'tool'
+      ? `When it's ready, present it with ExitPlanMode. The user approves it or sends it back with changes.)`
+      : `When it's ready, end your reply with a line "PLAN:" and the plan under it in markdown, then stop. The user approves it or sends it back with changes; keep the word PLAN in English.)`,
+  ].join('\n');
+}
+
 /** When and how to ask the user a question with options (stage 32). Claude agents pause on the AskUserQuestion tool;
  *  the coding CLIs and Minds can't pause mid-turn, so they end the reply with QUESTION blocks the app shows as the same card. */
 export function askingLines(how: 'tool' | 'block'): string[] {

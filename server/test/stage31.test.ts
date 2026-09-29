@@ -69,7 +69,7 @@ describe('stage 31/39: the admin', () => {
     db.agents.put({ ...db.createAgent({ name: 'oscary', model: 'haiku' }), id: PM_ID });
     await setup({ db });
     expect(db.getAgent(mine.id)).toBeTruthy();
-    expect(db.admin()).toMatchObject({ id: PM_ID, name: 'oscary', model: 'sonnet' });
+    expect(db.admin()).toMatchObject({ id: PM_ID, name: 'oscary', model: null });
     expect(db.getAgent(ASSISTANT_ID)?.admin).toBeUndefined();
   });
 

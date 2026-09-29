@@ -8,7 +8,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, isDiscussionChannel, questionOf } from 'shared';
+import { adminOf, ENGINES, isDiscussionChannel, planOf, questionOf } from 'shared';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -84,7 +84,7 @@ export default function MessagePane() {
   const waitingAsks = waitingAskIds(list);
   // Open questions stay in the list and are also pinned above the message box until answered.
   const pinnedIds = new Set(pinnedQuestionIds(list));
-  const pinned = list.filter((m) => pinnedIds.has(m.id)).map((m) => ({ id: m.id, block: questionOf(m)!, agent: m.agentId ? agentById.get(m.agentId) : undefined }));
+  const pinned = list.filter((m) => pinnedIds.has(m.id)).map((m) => ({ id: m.id, block: (questionOf(m) ?? planOf(m))!, agent: m.agentId ? agentById.get(m.agentId) : undefined }));
   // The coding CLIs' turns bill the user's plan and carry no cost, so this is the Claude spend (the same sum the cost cap uses).
   const spent = list.reduce((sum, m) => sum + (m.costUsd ?? 0), 0);
   const level = costLevel(spent, conv.maxCostUsd);
@@ -157,6 +157,8 @@ export default function MessagePane() {
                 <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
               ) : conv.mode === 'discuss' ? (
                 <>This is the very beginning of <b>#{conv.title}</b>. It is in Discuss mode: say what's on your mind and every agent takes a turn on it, reading what the others said. Mention agents with @ to hear from just them.</>
+              ) : conv.mode === 'plan' ? (
+                <>This is the very beginning of <b>#{conv.title}</b>. It is in Plan mode: say what you need and <b>{adminOf(conv.members)?.name ?? 'the admin'}</b>, the admin, asks what's unclear and writes a plan. Once you approve it, the team carries it out.</>
               ) : (
                 <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{adminOf(conv.members)?.name ?? 'the admin'}</b>, the admin, will assign it, or mention an agent with @ to talk to it directly.</>
               )}
@@ -199,12 +201,13 @@ export default function MessagePane() {
           <button className="btn primary" onClick={() => void unarchiveItem({ conversationId: conv.id }, `#${conv.title}`)}>Unarchive to reply</button>
         </div>
       ) : <>
-        <PinnedQuestions items={pinned} />
+        <PinnedQuestions items={pinned} askable={!primary || ENGINES[primary.engine].approvals} />
         <QueueStrip conv={conv} />
         <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
-        {/* A discussion stays in Discuss mode: it has no mode switch (make it a task to put agents to work). */}
+        {/* A discussion stays in Discuss mode: it has no mode switch (make it a task to put agents to work). A DM picks
+            Work or Plan. */}
         <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
-          mode={conv.kind === 'group' && !talk ? conv.mode : undefined}
+          mode={!talk ? conv.mode : undefined}
           onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
       </>}
     </main>

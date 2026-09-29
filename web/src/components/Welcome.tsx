@@ -218,7 +218,7 @@ function NeedsYou({ conversations, workspaceId }: { conversations: ConversationW
 function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWithMembers | undefined; i: number }) {
   const agent = item.agentId ? conv?.members.find((m) => m.id === item.agentId) : undefined;
   const where = conv?.kind === 'group' ? `#${conv.title}` : null;
-  const icon = item.kind === 'approval' ? 'flag' : item.kind === 'ask' ? 'info' : item.taskId ? 'clipboard' : null;
+  const icon = item.kind === 'approval' ? 'flag' : item.kind === 'ask' || item.kind === 'plan' ? 'info' : item.taskId ? 'clipboard' : null;
   return (
     <motion.li variants={listItem} custom={i} initial="initial" animate="animate">
       <button className="home-row" onClick={() => void openActivityItem(item)}>
@@ -230,7 +230,7 @@ function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWith
           </span>
           {item.text && <span className="home-row-text">{plainText(item.text)}</span>}
         </span>
-        {icon && agent && <span className={`pill shrink-0 ${item.kind === 'approval' ? 'warn' : ''}`}>{item.kind === 'approval' ? 'Approval' : item.kind === 'ask' ? 'Question' : 'Task'}</span>}
+        {icon && agent && <span className={`pill shrink-0 ${item.kind === 'approval' ? 'warn' : ''}`}>{item.kind === 'approval' ? 'Approval' : item.kind === 'ask' ? 'Question' : item.kind === 'plan' ? 'Plan' : 'Task'}</span>}
       </button>
     </motion.li>
   );

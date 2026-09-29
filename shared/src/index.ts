@@ -1,6 +1,7 @@
 // Domain models. These mirror the SQLite rows in server/src/db.ts.
 import { ENGINES, type AgentEngine } from './engines.ts';
 import type { QuestionBlock } from './questions.ts';
+import type { PlanBlock } from './plans.ts';
 
 /** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
 export interface Workspace {
@@ -119,8 +120,10 @@ export const onVacation = (a: Pick<Agent, 'status'> | null | undefined): boolean
 export type ConversationKind = 'direct' | 'group';
 
 /** How a channel answers a message. 'work': the PM assigns tasks, agents run together or in steps, @mentions in
- *  replies chain. 'discuss': agents take turns on the topic, one at a time, for a few rounds; the PM sums up. */
-export type ConversationMode = 'work' | 'discuss';
+ *  replies chain. 'discuss': agents take turns on the topic, one at a time, for a few rounds; the PM sums up.
+ *  'plan' (stage 40, channels and DMs): the agent (in a channel, the admin) only reads, asks what's unclear and shows a
+ *  plan; approving it switches to 'work'. A DM is 'work' or 'plan'. */
+export type ConversationMode = 'work' | 'discuss' | 'plan';
 export const DISCUSS_ROUNDS_MAX = 5;
 
 /** The built-in project manager. A fresh install makes it the admin; otherwise it is an agent like any other. */
@@ -198,6 +201,8 @@ export type MessageBlock = { at?: string } & (
   | { type: 'update'; kind: UpdateKind; text: string }
   /** A question for the user with options (stage 32); see questions.ts. */
   | QuestionBlock
+  /** A plan for the user to approve (stage 40); see plans.ts. */
+  | PlanBlock
   /** The admin's cleanup reminder (stage 39): the Done channels nobody posted in for CLEANUP_DAYS, or, once cleaned
    *  up, the ones archived (`cleaned`) and the ones among them that kept their worktree for unmerged work (`kept`). */
   | { type: 'cleanup'; channelIds: string[]; cleaned?: string[]; kept?: string[] }
@@ -377,7 +382,7 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
   return positionBetween(column[i - 1]?.position, column[i]?.position);
 }
 
-export type ActivityKind = 'mention' | 'ask' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup';
+export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup';
 
 /** Something that needs the user's attention. The ids say where it points; `text` is a snippet captured when the item
  *  was made (the message, the tool call, or the task title), so the feed needs no joins. */
@@ -557,6 +562,7 @@ export interface AgentFileInfo {
 
 export * from './templates.ts';
 export * from './questions.ts';
+export * from './plans.ts';
 
 /** The Getting started checklist on the welcome page. Each step is worked out from real data (so a second laptop that
  *  joined the sync is already done), except `agents`, which also counts opening the Agents page. */

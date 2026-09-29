@@ -12,9 +12,10 @@ import { composerExtensions, normalizeHref, shortcutLabel, toMarkdown } from '..
 import { toMessageDataUrl } from '../image.ts';
 import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
-import { ModeMenu } from './ModeSwitch.tsx';
+import { ModeMenu, modesFor } from './ModeSwitch.tsx';
 
-/** `mode`/`onMode`: a channel's Work / Discuss mode, picked at the top right of the toolbar (DMs have none). */
+/** `mode`/`onMode`: the conversation's mode, picked at the top right of the toolbar: Work / Discuss / Plan in a work
+ *  channel, Work / Plan in a DM, none in a discussion. */
 interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void }
 
 /** The "@channel" row of the mention list: not a member, but it mentions all of them (the server expands it). */
@@ -200,7 +201,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
               <Icon name={f.icon} size={16} />
             </button>
           ))}
-          {mode && onMode && <ModeMenu value={mode} onChange={onMode} />}
+          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
         </div>
         <EditorContent editor={editor} className="composer-input" />
         {images.length > 0 && (

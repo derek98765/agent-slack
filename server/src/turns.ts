@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINES, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type MessageKind } from 'shared';
+import { ENGINES, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type EditsMode, type MessageKind } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
-import { createCanUseTool, type ApprovalBroker } from './permissions.ts';
+import { createCanUseTool, type ApprovalBroker, type TurnPolicy } from './permissions.ts';
 import { defaultDisplayName } from './profile.ts';
 import { runCodexTurn } from './codexRunner.ts';
 import { runGeminiTurn } from './geminiRunner.ts';
@@ -15,9 +15,9 @@ import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
-import type { RunAgent, TeamMemoryRef } from './prompt.ts';
+import { planModeNote, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
-import { parseQuestionBlocks, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
+import { parsePlanBlock, parseQuestionBlocks, planMessage, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
 import type { AppTools } from './appTool.ts';
 
 /** Each engine's runner. Session ids carry the engine's prefix (ENGINES[e].sessionPrefix), so a session is never
@@ -43,7 +43,14 @@ export interface StartTurnOptions {
   /** The prompt to send instead when the stored session turns out to be gone and the turn starts a fresh one: a
    *  catch-up that assumed the agent remembered earlier messages must now include them. Default: the same prompt. */
   freshPrompt?: () => string;
+  /** Plan mode (stage 40): the agent only reads, asks what's unclear and presents a plan to approve. */
+  plan?: boolean;
+  /** After a plan was approved: file edits skip ask patterns ('auto') or always ask ('ask'). */
+  edits?: EditsMode | null;
 }
+
+/** The model the admin plans with, whatever its own model is. */
+export const ADMIN_PLAN_MODEL = 'opus';
 
 export interface TurnCoordinatorDeps {
   db: Db;
@@ -170,9 +177,7 @@ export class TurnCoordinator {
     const memoryDir = this.agentMemoryDir(agentId);
     // The coding CLIs never ask: their sandbox is the guardrail, so the approval broker is for engines with approvals.
     const facts = ENGINES[agent.engine];
-    const canUseTool = opts.noTools
-      ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
-      : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions }) : undefined;
+    const plan = !!opts.plan && !opts.noTools;
     const turnId = randomUUID();
     const abort = new AbortController();
     if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
@@ -195,16 +200,31 @@ export class TurnCoordinator {
       // The browser tool is for engines with browserTools; a summary turn has no tools at all.
       const tools = this.deps.tools && facts.browserTools && !opts.noTools ? this.deps.tools(cwd) : undefined;
       // Only the admin can change the app. In a channel it reads and coordinates: no writing tools, only the channel's
-      // app tools (its members and tasks). Everything else is for its DM.
+      // app tools (its members and tasks). Everything else is for its DM. Planning, it may write its plan file (only
+      // that: plansOnly), and it plans on Opus. A sandboxed engine plans read-only.
+      // A planning turn needs Write/Edit for its plan file only (the policy refuses any other file edit), so they are
+      // lifted from the hard deny list; an agent that can't normally write stays unable to after approval (readOnly).
       const inChannel = !!agent.admin && conv.kind === 'group';
-      const runAgent: RunAgent = inChannel ? { ...agent, inChannel, disallowedTools: [...new Set([...agent.disallowedTools, ...WRITE_TOOLS])] } : agent;
+      const disallowed = [...new Set([...agent.disallowedTools, ...(inChannel ? WRITE_TOOLS : [])])];
+      const readOnly = disallowed.includes('Write') || disallowed.includes('Edit');
+      const runAgent: RunAgent = {
+        ...agent,
+        disallowedTools: plan ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
+        ...(inChannel ? { inChannel } : {}),
+        ...(plan && agent.admin ? { model: ADMIN_PLAN_MODEL } : {}),
+        ...(plan && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
+      };
+      const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly };
+      const canUseTool = opts.noTools
+        ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
+        : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions, policy, handOff: inChannel }) : undefined;
       const appServer = this.deps.appTools && agent.admin && facts.assistant && !opts.noTools ? this.deps.appTools(inChannel ? conv.id : null).server : undefined;
       try {
         return await this.run({
           agent: runAgent,
           conversationId,
           cwd,
-          prompt: text,
+          prompt: plan ? `${planModeNote(facts.askTool ? 'tool' : 'block', inChannel)}\n\n${text}` : text,
           sessionId,
           userName: this.userName(),
           memoryDir,
@@ -216,6 +236,8 @@ export class TurnCoordinator {
           signal: abort.signal,
           noTools: opts.noTools,
           canUseTool,
+          plan,
+          policy,
           onEvent: (e) => {
             if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
             else {
@@ -263,8 +285,12 @@ export class TurnCoordinator {
           const text = shaped ? shaped.text : result.text;
           // Engines without an ask tool can't pause mid-turn: they ask in a QUESTION block, answered by a new message. The
           // PM's ASK may carry options too (its finalize parses them). Claude agents use AskUserQuestion instead.
-          const asked = shaped ? shaped.questions ?? null : !facts.askTool && !opts.noTools ? parseQuestionBlocks(text) : null;
-          const q = asked ? questionMessage(asked, 'open', result.blocks.filter((b) => b.type !== 'text')) : null;
+          // In Plan mode they present the plan in a PLAN block the same way (a Claude agent calls ExitPlanMode).
+          const textBlocks = !facts.askTool && !opts.noTools;
+          const planned = !shaped && textBlocks && plan ? parsePlanBlock(text) : null;
+          const asked = planned ? null : shaped ? shaped.questions ?? null : textBlocks ? parseQuestionBlocks(text) : null;
+          const others = result.blocks.filter((b) => b.type !== 'text');
+          const q = planned ? planMessage(planned, 'open', others) : asked ? questionMessage(asked, 'open', others) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
           const message = await db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text, blocks: q?.blocks ?? blocks, costUsd: turnCost,

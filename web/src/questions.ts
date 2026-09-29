@@ -1,4 +1,4 @@
-import { questionOf, type Message, type QuestionItem, type QuestionReply } from 'shared';
+import { planOf, questionOf, type Message, type QuestionItem, type QuestionReply } from 'shared';
 
 /** What the user has picked on a question card so far, per question: the options, the Other box, and whether they
  *  skipped it. */
@@ -57,7 +57,7 @@ export function pinnedQuestionIds(messages: ReadonlyArray<Pick<Message, 'id' | '
   let lastUser = -1;
   messages.forEach((m, i) => { if (m.sender === 'user') lastUser = i; });
   return messages.filter((m, i) => {
-    const q = questionOf(m);
+    const q = questionOf(m) ?? planOf(m);
     return q && (q.status === 'waiting' || (q.status === 'open' && i > lastUser));
   }).map((m) => m.id);
 }

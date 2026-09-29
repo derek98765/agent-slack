@@ -7,7 +7,7 @@ const ON_KEY = 'notifications'; // 'on' | 'off' in this browser
 const ASKED_KEY = 'notificationsAsked';
 
 /** The items worth interrupting for: approvals, PM questions, @mentions and tasks ready for review. */
-export const NOTIFY_KINDS: ReadonlySet<ActivityKind> = new Set(['approval', 'ask', 'mention', 'task_ready']);
+export const NOTIFY_KINDS: ReadonlySet<ActivityKind> = new Set(['approval', 'ask', 'plan', 'mention', 'task_ready']);
 
 const supported = () => typeof window !== 'undefined' && 'Notification' in window;
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
