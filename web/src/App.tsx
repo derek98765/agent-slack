@@ -29,6 +29,7 @@ import { ContextMenu } from './menu.tsx';
 import Viewer from './components/Viewer.tsx';
 import { startNotifications } from './notify.ts';
 import { stage, type StageMove } from './motion.ts';
+import { DialogHost } from './dialog.tsx';
 
 const SB_KEY = 'sidebarWidth';
 const SB_MIN = 200;
@@ -124,6 +125,7 @@ export default function App() {
       <div className="banner-stack"><LaptopBanners /><NotificationBanner /></div>
       <Viewer />
       <ContextMenu />
+      <DialogHost />
     </div>
     </MotionConfig>
   );

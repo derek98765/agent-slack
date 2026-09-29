@@ -7,6 +7,7 @@ import { formatWhen } from '../tasks.ts';
 import Icon from './Icon.tsx';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
+import { ask } from '../dialog.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -96,7 +97,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
     } catch (e) { setDialogError(errText(e)); } finally { setBusy(false); }
   };
   const dropWorktree = async () => {
-    if (!data || !workspace || !confirm(`Remove the worktree for ${data.branch}? The branch itself is kept.`)) return;
+    if (!data || !workspace || !(await ask({ title: 'Remove the worktree?', danger: true, confirmLabel: 'Remove worktree', body: `The worktree for ${data.branch} is removed. The branch itself is kept.` }))) return;
     try { await api.removeWorktree(workspace.id, data.branch); setNotice(<>Removed the worktree. The branch <b>{data.branch}</b> is kept.</>); await load(); }
     catch (e) { setError(errText(e)); }
   };

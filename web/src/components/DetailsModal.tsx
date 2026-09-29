@@ -9,6 +9,8 @@ import UsagePanel from './UsagePanel.tsx';
 import SummaryPanel from './SummaryPanel.tsx';
 import TabMark from './TabMark.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
+import { ask, errText, tell } from '../dialog.tsx';
+import { confirmClearDm } from '../menus.ts';
 
 /** A channel's settings, as a modal. Tabs: About (branch, orchestrator, limits, usage), Summary (read-only) and, for a
  *  channel on a git branch, Code changes (review and merge the branch). Members are added and removed in the Members
@@ -42,15 +44,20 @@ export default function DetailsModal() {
   const clear = async () => {
     if (!conv) return;
     const who = conv.kind === 'group' ? `#${conv.title}` : conv.title;
-    if (!confirm(`Clear all messages with ${who}? The agent starts a fresh session next time. MEMORY.md is kept.`)) return;
+    const ok = conv.kind === 'group'
+      ? await ask({ title: `Clear history in ${who}?`, danger: true, confirmLabel: 'Clear history', body: 'Every message in the channel is deleted. The agents start fresh sessions next time; their MEMORY.md is kept.' })
+      : await confirmClearDm(who);
+    if (!ok) return;
     if (activeId !== conv.id) await select(conv.id);
     await clearHistory();
   };
   const removeChannel = async () => {
     if (!conv) return;
-    const ask = conv.kind === 'group' ? `Delete #${conv.title} and its history? The agents themselves are kept.` : `Delete this conversation and its history? Its agent's AGENT.md is already gone.`;
-    if (!confirm(ask)) return;
-    try { await deleteChannel(conv.id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+    const ok = await ask(conv.kind === 'group'
+      ? { title: `Delete #${conv.title}?`, danger: true, confirmLabel: 'Delete', body: 'The channel and its history are deleted for good. The agents themselves are kept.' }
+      : { title: 'Delete this conversation?', danger: true, confirmLabel: 'Delete', body: "It and its history are deleted for good. Its agent's AGENT.md is already gone." });
+    if (!ok) return;
+    try { await deleteChannel(conv.id); } catch (e) { void tell(errText(e)); }
   };
 
   if (!conv) return null;

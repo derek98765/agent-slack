@@ -3,6 +3,7 @@ import type { WorkspaceInfo } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import Icon from './Icon.tsx';
+import { ask } from '../dialog.tsx';
 
 /** Asks for the workspace's folder on this laptop and saves it. Resolves to false when the user cancelled. */
 export async function chooseWorkspaceFolder(ws: WorkspaceInfo): Promise<boolean> {
@@ -47,8 +48,8 @@ function SyncBanner() {
   const keep = async (which: 'this' | 'other') => {
     const other = sync.otherMachine ?? 'the other laptop';
     const ok = which === 'this'
-      ? confirm(`Keep this laptop's data? What ${other} changed since the last sync is replaced (it's saved as a backup branch in git).`)
-      : confirm(`Keep ${other}'s data? What this laptop changed since the last sync is replaced (it's saved as a backup branch in git). The page reloads.`);
+      ? await ask({ title: "Keep this laptop's data?", confirmLabel: "Keep this laptop's", danger: true, body: `What ${other} changed since the last sync is replaced (it's saved as a backup branch in git).` })
+      : await ask({ title: `Keep ${other}'s data?`, confirmLabel: `Keep ${other}'s`, danger: true, body: "What this laptop changed since the last sync is replaced (it's saved as a backup branch in git). The page reloads." });
     if (!ok) return;
     setBusy(true); setError(null);
     try { useStore.setState({ sync: await api.resolveSync(which) }); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }

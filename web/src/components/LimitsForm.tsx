@@ -5,6 +5,7 @@ import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
 import { AgentAvatar } from './Avatar.tsx';
+import { ask } from '../dialog.tsx';
 
 const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
@@ -52,14 +53,14 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   };
 
   /** An error to show, '' if the user backed out of the branch change, or null to go ahead. */
-  const check = (): string | null => {
+  const check = async (): Promise<string | null> => {
     const budget = parseBudget(cost);
     if ('error' in budget) return budget.error.replace('Max budget', 'Max cost');
     const n = Number(turns.trim());
     if (conv.kind === 'group' && (!Number.isInteger(n) || n < 0 || n > 100)) return 'Max agent-to-agent turns must be a whole number from 0 to 100';
     const r = Number(rounds.trim());
     if (conv.kind === 'group' && (!Number.isInteger(r) || r < 1 || r > DISCUSS_ROUNDS_MAX)) return `Discussion rounds must be a whole number from 1 to ${DISCUSS_ROUNDS_MAX}`;
-    if (branchChanged && !confirm('Changing the branch moves the agents to another worktree and starts fresh Claude sessions (they re-read the channel history). Continue?')) return '';
+    if (branchChanged && !(await ask({ title: 'Change the branch?', confirmLabel: 'Change branch', body: 'The agents move to another worktree and start fresh Claude sessions (they re-read the channel history).' }))) return '';
     return null;
   };
   const persist = async () => {
@@ -75,7 +76,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
 
   const save = async () => {
     setError(null); setStatus('');
-    const problem = check();
+    const problem = await check();
     if (problem !== null) { if (problem) setError(problem); return; }
     setSaving(true);
     try { await persist(); setStatus('Saved'); }

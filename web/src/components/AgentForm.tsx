@@ -14,6 +14,7 @@ import Icon from './Icon.tsx';
 import Modal from './Modal.tsx';
 import Select from './Select.tsx';
 import SkillsField from './SkillsField.tsx';
+import { errText, tell } from '../dialog.tsx';
 
 /** The coding CLIs whose probe sits in EnginesInfo under their own name. */
 type CliEngine = 'codex' | 'gemini' | 'grok';
@@ -200,7 +201,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
       } else {
         const { agent: created, conversation } = await api.createAgent(body());
         // The agent exists either way; a failed upload is reported but doesn't undo the create.
-        if (upload) await api.uploadAgentAvatar(created.id, upload).catch((e) => alert(`The agent was created, but its image could not be saved: ${e instanceof Error ? e.message : String(e)}`));
+        if (upload) await api.uploadAgentAvatar(created.id, upload).catch((e) => tell(`The agent was created, but its image could not be saved: ${errText(e)}`, "Couldn't save the image"));
         // Once created, a failed refresh must not leave the form open inviting a second, duplicate create.
         closePanel();
         await refresh().catch(() => { /* the agents.changed event refreshes other tabs; this one shows it on the next load */ });

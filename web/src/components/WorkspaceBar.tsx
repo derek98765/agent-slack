@@ -3,13 +3,14 @@ import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { openMenuAt } from '../menu.tsx';
 import { workspaceMenu } from '../menus.ts';
+import { errText, tell } from '../dialog.tsx';
 
 /** The far-left strip, like Slack's old workspace switcher: every workspace's logo stacked, one click to switch. */
 export default function WorkspaceBar() {
   const { workspaces, selectedWorkspaceId, selectWorkspace, openPanel, leaveEditor, loaded } = useStore();
   const pick = async (id: string) => {
     if (id === selectedWorkspaceId) return;
-    try { await selectWorkspace(id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+    try { await selectWorkspace(id); } catch (e) { void tell(errText(e)); }
   };
   return (
     <nav className="ws-bar" aria-label="Workspaces" aria-busy={!loaded && !workspaces.length}>

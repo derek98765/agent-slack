@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Task, type TaskStatus } from 'shared';
+import { onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Task, type TaskStatus, type WorkspaceCost } from 'shared';
 import { api } from '../api.ts';
 import { checklistSteps, onboardingOver, runAction, useOnboarding, type Step } from '../onboarding.ts';
 import { adminDm, useStore, visibleConversations, type LiveTurn } from '../store.ts';
@@ -138,7 +138,7 @@ function since(iso: string | undefined, now: number): string {
 const OPEN_ORDER: TaskStatus[] = ['review', 'in_progress', 'backlog'];
 const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
 
-/** Home: an overview of the selected workspace. What needs you, its tasks and what each agent is doing, with the
+/** Home: an overview of the selected workspace. What needs you, its tasks, what it has cost and what each agent is doing, with the
  *  admin on the right. The sidebar is for going somewhere; this page is for seeing how things stand. */
 function Home() {
   const ws = useStore((s) => s.workspaces.find((w) => w.id === s.selectedWorkspaceId));
@@ -173,6 +173,7 @@ function Home() {
         <div className="home-main">
           <NeedsYou conversations={visible} workspaceId={ws?.id ?? null} />
           {ws && <Tasks workspaceId={ws.id} onNew={newTask} />}
+          {ws && <Cost workspaceId={ws.id} />}
           <Team conversations={visible} />
           {dismissed && <button className="link-btn text-xs self-start" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}
         </div>
@@ -232,6 +233,61 @@ function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWith
         {icon && agent && <span className={`pill shrink-0 ${item.kind === 'approval' ? 'warn' : ''}`}>{item.kind === 'approval' ? 'Approval' : item.kind === 'ask' ? 'Question' : 'Task'}</span>}
       </button>
     </motion.li>
+  );
+}
+
+const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
+const COST_ROWS = 5;
+
+/** What the agents' replies in this workspace's channels have cost (like the agent page's Spend): three figures, then
+ *  the costliest channels as bars. Refetched whenever a turn starts or ends. */
+function Cost({ workspaceId }: { workspaceId: string }) {
+  const running = useStore((s) => Object.keys(s.liveTurns).length);
+  const openConversation = useStore((s) => s.openConversation);
+  const [data, setData] = useState<WorkspaceCost | null>(null);
+  useEffect(() => { api.workspaceCost(workspaceId).then(setData).catch(() => setData({ totalUsd: 0, last7dUsd: 0, replies: 0, byChannel: [] })); }, [workspaceId, running]);
+  const rows = data?.byChannel.slice(0, COST_ROWS) ?? [];
+  const max = Math.max(0, ...rows.map((c) => c.usd));
+  const cells = data ? [
+    { label: 'Total cost', value: usd(data.totalUsd), sub: `${data.replies} ${data.replies === 1 ? 'reply' : 'replies'}` },
+    { label: 'Last 7 days', value: usd(data.last7dUsd), sub: 'spent' },
+    { label: 'Per reply', value: data.replies ? usd(data.totalUsd / data.replies) : '—', sub: 'average' },
+  ] : [];
+  return (
+    <section className="card lg home-card" aria-labelledby="cost">
+      <div className="home-card-head"><h2 id="cost">Cost</h2></div>
+      {!data ? <RowsSkeleton n={2} /> : (
+        <>
+          <div className="home-task-counts home-cost-stats">
+            {cells.map((c) => (
+              <div key={c.label} className="home-task-count">
+                <span className="home-task-count-label">{c.label}</span>
+                <span className="home-task-count-num">{c.value}</span>
+                <span className="home-stat-sub">{c.sub}</span>
+              </div>
+            ))}
+          </div>
+          {rows.length === 0 ? (
+            <p className="home-empty"><Icon name="info" size={18} />No replies in this workspace's channels yet, so nothing spent.</p>
+          ) : (
+            <>
+              <h3 className="home-sub">By channel</h3>
+              <ul className="cost-list">
+                {rows.map((c) => (
+                  <li key={c.conversationId} className="cost-row" title={`#${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
+                    <button className="link-btn quiet truncate text-left text-sm" onClick={() => void openConversation(c.conversationId)}>#{c.title}{c.archived && <span className="text-ink-muted font-normal"> · archived</span>}</button>
+                    <div className="cost-track"><div className="cost-bar" style={{ width: `${max ? Math.max(2, (c.usd / max) * 100) : 0}%` }} /></div>
+                    <span className="text-sm font-bold tabular-nums text-right">{usd(c.usd)}</span>
+                    <span className="text-xs tabular-nums text-right text-ink-muted">{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
+                  </li>
+                ))}
+              </ul>
+              {data.byChannel.length > COST_ROWS && <p className="text-xs text-ink-muted pt-2">and {data.byChannel.length - COST_ROWS} more channels</p>}
+            </>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

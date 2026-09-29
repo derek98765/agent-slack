@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 /** One section of a form that saves with a shared "Save changes" button. `check` runs before anything is saved:
- *  it returns an error to show, '' to cancel quietly (e.g. the user declined a confirm), or null to go ahead. */
+ *  it returns (or resolves with) an error to show, '' to cancel quietly (e.g. the user declined a confirm), or null to go ahead. */
 export interface Saver {
   dirty: boolean;
-  check?: () => string | null;
+  check?: () => string | null | Promise<string | null>;
   save: () => Promise<void>;
 }
 
@@ -27,7 +27,7 @@ export function useSaveGroup() {
   const saveAll = useCallback(async (): Promise<string | null> => {
     const dirty = [...savers.current.values()].filter((s) => s.dirty);
     for (const s of dirty) {
-      const problem = s.check?.() ?? null;
+      const problem = (await s.check?.()) ?? null;
       if (problem !== null) return problem;
     }
     for (const s of dirty) {
@@ -47,7 +47,7 @@ export function useSaver(key: string, saver: Saver): boolean {
   latest.current = saver;
   // The group always calls the latest closures; only a dirty change needs to re-render the footer.
   useEffect(() => {
-    reg?.set(key, { get dirty() { return latest.current.dirty; }, check: () => latest.current.check?.() ?? null, save: () => latest.current.save() });
+    reg?.set(key, { get dirty() { return latest.current.dirty; }, check: async () => (await latest.current.check?.()) ?? null, save: () => latest.current.save() });
   }, [reg, key, saver.dirty]);
   useEffect(() => () => reg?.set(key, null), [reg, key]);
   return !!reg;

@@ -15,6 +15,8 @@ import PortraitPanel from './PortraitPanel.tsx';
 import { useLeaveGuard } from './DiscardChangesModal.tsx';
 import TabMark from './TabMark.tsx';
 import { permanent } from '../menus.ts';
+import { errText, tell } from '../dialog.tsx';
+import { confirmClearDm, confirmDeleteAgent } from '../menus.ts';
 
 /** A DM's settings as a page: its agent's profile, memory, folder and limits. Every section's edits are saved together
  *  by the one "Save changes" button; leaving with unsaved edits asks first. */
@@ -40,13 +42,13 @@ export default function EditAgentPage() {
     else if (problem) setError(problem);
   };
   const clear = async () => {
-    if (!conv || !agent || !confirm(`Clear all messages with ${agent.name}? The agent starts a fresh session next time. MEMORY.md is kept.`)) return;
+    if (!conv || !agent || !(await confirmClearDm(agent.name))) return;
     if (activeId !== conv.id) await select(conv.id);
     await clearHistory();
   };
   const remove = async () => {
-    if (!agent || !confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
-    try { await api.deleteAgent(agent.id); closeDetails(); await refresh(); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+    if (!agent || !(await confirmDeleteAgent(agent))) return;
+    try { await api.deleteAgent(agent.id); closeDetails(); await refresh(); } catch (e) { void tell(errText(e)); }
   };
 
   if (!conv || !agent) return null;

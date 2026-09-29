@@ -38,5 +38,8 @@ data sync (server/src/sync.ts) to my private repo:
 
 # Designing UI
 
+Never use the browser's own dialogs (`confirm()`, `alert()`, `prompt()`). Use our modal instead: `ask`, `tell` and
+`promptText` in `web/src/dialog.tsx` (see Dialogs in `DESIGN.md`).
+
 Read `DESIGN.md` before designing or changing any UI, and follow it. If something you need isn't covered there, add
 it to `DESIGN.md` in the same change.

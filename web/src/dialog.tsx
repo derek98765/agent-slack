@@ -1,0 +1,82 @@
+import { useState } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { create } from 'zustand';
+import Modal, { ModalHead } from './components/Modal.tsx';
+
+// Our own confirm / alert / prompt, in the app's modal (never the browser's). Each returns a promise, so a call site
+// reads like the browser version: `if (!(await ask({ ... }))) return;`. `<DialogHost />` (in App.tsx) draws them.
+
+export interface AskOptions {
+  title: string;
+  /** The line(s) under the title: what happens and what is kept. Blank lines split paragraphs. */
+  body?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  /** Red confirm button, for deleting or clearing. */
+  danger?: boolean;
+}
+export interface PromptOptions extends Omit<AskOptions, 'danger'> {
+  value?: string;
+  placeholder?: string;
+}
+
+type Open =
+  | { id: number; kind: 'ask'; opts: AskOptions; done: (v: boolean) => void }
+  | { id: number; kind: 'tell'; opts: AskOptions; done: () => void }
+  | { id: number; kind: 'prompt'; opts: PromptOptions; done: (v: string | null) => void };
+
+const useDialogs = create<{ list: Open[] }>(() => ({ list: [] }));
+let nextId = 1;
+const push = (d: Open) => useDialogs.setState((s) => ({ list: [...s.list, d] }));
+const drop = (id: number) => useDialogs.setState((s) => ({ list: s.list.filter((d) => d.id !== id) }));
+
+/** Asks to confirm; true when the user presses the confirm button. Esc, × and the backdrop count as Cancel. */
+export function ask(opts: AskOptions): Promise<boolean> {
+  return new Promise((resolve) => { const id = nextId++; push({ id, kind: 'ask', opts, done: (v) => { drop(id); resolve(v); } }); });
+}
+
+/** Shows a message with one OK button (an error, usually). */
+export function tell(message: string, title = 'Something went wrong'): Promise<void> {
+  return new Promise((resolve) => { const id = nextId++; push({ id, kind: 'tell', opts: { title, body: message }, done: () => { drop(id); resolve(); } }); });
+}
+
+/** Asks for one line of text; null on Cancel. The value is trimmed. */
+export function promptText(opts: PromptOptions): Promise<string | null> {
+  return new Promise((resolve) => { const id = nextId++; push({ id, kind: 'prompt', opts, done: (v) => { drop(id); resolve(v); } }); });
+}
+
+/** The message of anything thrown, for `tell`. */
+export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function DialogHost() {
+  const list = useDialogs((s) => s.list);
+  return <AnimatePresence>{list.map((d) => <Dialog key={d.id} d={d} />)}</AnimatePresence>;
+}
+
+function Dialog({ d }: { d: Open }) {
+  const [value, setValue] = useState(d.kind === 'prompt' ? d.opts.value ?? '' : '');
+  const cancel = () => (d.kind === 'ask' ? d.done(false) : d.kind === 'prompt' ? d.done(null) : d.done());
+  const ok = () => {
+    if (d.kind === 'ask') d.done(true);
+    else if (d.kind === 'prompt') { const v = value.trim(); if (v) d.done(v); }
+    else d.done();
+  };
+  const danger = d.kind === 'ask' && d.opts.danger;
+  return (
+    <Modal label={d.opts.title} onClose={cancel} top className="w-[480px] dialog">
+      <ModalHead title={d.opts.title} onClose={cancel} small className="px-6 pt-6 pb-2" />
+      <form className="px-6 pb-6" onSubmit={(e) => { e.preventDefault(); ok(); }}>
+        {d.opts.body && <div className="dialog-body">{d.opts.body.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}
+        {d.kind === 'prompt' && (
+          <input className="field mt-3" value={value} onChange={(e) => setValue(e.target.value)} placeholder={d.opts.placeholder}
+            autoFocus onFocus={(e) => e.currentTarget.select()} aria-label={d.opts.title} />
+        )}
+        <div className="flex gap-3 justify-end pt-6">
+          {d.kind !== 'tell' && <button type="button" className="btn" onClick={cancel} autoFocus={danger}>{d.opts.cancelLabel ?? 'Cancel'}</button>}
+          <button type="submit" className={`btn ${danger ? 'danger' : 'primary'}`} autoFocus={d.kind !== 'prompt' && !danger}
+            disabled={d.kind === 'prompt' && !value.trim()}>{d.opts.confirmLabel ?? (d.kind === 'tell' ? 'OK' : 'Confirm')}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

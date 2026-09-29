@@ -479,6 +479,15 @@ export function splitAttachments(text: string): { text: string; images: string[]
   return { text: kept.join('\n').trim(), images };
 }
 
+/** What a workspace's Home shows under Cost: what its channels' agent replies cost (DMs aren't in a workspace). Replies
+ *  on a plan (the coding CLIs) or Minds count as replies with no $ figure. */
+export interface WorkspaceCost {
+  totalUsd: number;
+  last7dUsd: number;
+  replies: number;
+  byChannel: { conversationId: string; title: string; usd: number; replies: number; archived: boolean }[];
+}
+
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */
 export interface AgentOverview {
   /** Token totals over every turn the agent ran (recorded since stage 19). */

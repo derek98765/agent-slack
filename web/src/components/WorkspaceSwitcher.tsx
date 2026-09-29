@@ -3,6 +3,7 @@ import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import Icon from './Icon.tsx';
+import { errText, tell } from '../dialog.tsx';
 
 /** The dropdown at the top of the channel sidebar: the current workspace's name, the others, add, settings. Logos live
  *  in the far-left WorkspaceBar. */
@@ -23,7 +24,7 @@ export default function WorkspaceSwitcher() {
 
   const pick = async (id: string) => {
     setOpen(false);
-    try { await selectWorkspace(id); } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+    try { await selectWorkspace(id); } catch (e) { void tell(errText(e)); }
   };
 
   if (!loaded && !current) return <Skeleton dark h={18} w={140} />;

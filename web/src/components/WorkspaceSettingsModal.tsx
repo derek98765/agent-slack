@@ -9,6 +9,8 @@ import Modal from './Modal.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
+import { ask } from '../dialog.tsx';
+import { confirmDeleteWorkspace } from '../menus.ts';
 
 /** Rename, see and remove the workspace's worktrees, delete the workspace. */
 export default function WorkspaceSettingsModal() {
@@ -39,16 +41,16 @@ export default function WorkspaceSettingsModal() {
     try { await changeLogo(await toSquareDataUrl(f)); } catch { setError('That image could not be read. Try a PNG or JPEG.'); }
   };
   const removeWt = async (branch: string) => {
-    if (!confirm(`Remove the worktree for ${branch}? Uncommitted changes in it are lost; the branch itself is kept.`)) return;
+    if (!(await ask({ title: 'Remove the worktree?', danger: true, confirmLabel: 'Remove worktree', body: `The worktree for ${branch} is removed and uncommitted changes in it are lost. The branch itself is kept.` }))) return;
     try { await api.removeWorktree(ws.id, branch); loadWorktrees(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   const removeLegacy = async (path: string) => {
-    if (!confirm(`Remove ${path}? Uncommitted changes in it are lost; its branch is kept.`)) return;
+    if (!(await ask({ title: 'Remove this old worktree?', danger: true, confirmLabel: 'Remove worktree', body: `${path} is removed and uncommitted changes in it are lost. Its branch is kept.` }))) return;
     try { await api.removeLegacyWorktree(path); await loadWorkspaces(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   const remove = async () => {
     const what = channels.length ? ` and its ${channels.length} channel${channels.length === 1 ? '' : 's'} (with history)` : '';
-    if (!confirm(`Delete workspace "${ws.name}"${what}? ${ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.`)) return;
+    if (!(await confirmDeleteWorkspace(ws, what))) return;
     try { await deleteWorkspace(ws.id); closePanel(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 

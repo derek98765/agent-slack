@@ -3,6 +3,7 @@ import type { MemoryStatus } from 'shared';
 import { ChangedError, memoryApi } from '../api.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { useSaver } from '../saveGroup.tsx';
+import { ask, promptText } from '../dialog.tsx';
 
 interface Props {
   /** `/api/agents/<id>/memory` or `/api/workspaces/<id>/team`. */
@@ -54,7 +55,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
       const r = await mem.put(text, saved); setSaved(text); setStatus(r.status);
     } catch (e) {
       if (!(e instanceof ChangedError)) throw e;
-      if (confirm(`${indexName} changed since you opened it (the agent may have written to it). Overwrite it with your version?`)) {
+      if (await ask({ title: `${indexName} changed`, confirmLabel: 'Overwrite', danger: true, body: `${indexName} changed since you opened it (the agent may have written to it). Overwrite it with your version?` })) {
         const r = await mem.put(text); setSaved(text); setStatus(r.status);
       } else { setText(e.text); setSaved(e.text); }
     }
@@ -65,8 +66,9 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
   const flash = (s: string) => { setNote(s); setTimeout(() => setNote(''), 1500); };
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
+  const discardTopic = () => ask({ title: `Discard your changes to ${open}?`, danger: true, confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', body: "Your edits haven't been saved." });
   const openTopic = async (name: string | null) => {
-    if (topicDirty && !confirm(`Discard your changes to ${open}?`)) return;
+    if (topicDirty && !(await discardTopic())) return;
     setError(null);
     if (name === null) { setOpen(null); return; }
     try { const t = await mem.topic(name); setOpen(name); setTopicText(t.text); setTopicSaved(t.text); } catch (e) { fail(e); }
@@ -77,18 +79,18 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
       const r = await mem.putTopic(open, topicText, topicSaved); setTopicSaved(topicText); setStatus(r.status); flash('Saved');
     } catch (e) {
       if (!(e instanceof ChangedError)) { fail(e); return; }
-      if (confirm(`${open} changed since you opened it (the agent may have written to it). Overwrite it with your version?`)) {
+      if (await ask({ title: `${open} changed`, confirmLabel: 'Overwrite', danger: true, body: `${open} changed since you opened it (the agent may have written to it). Overwrite it with your version?` })) {
         try { const r = await mem.putTopic(open, topicText); setTopicSaved(topicText); setStatus(r.status); flash('Saved'); } catch (e2) { fail(e2); }
       } else { setTopicText(e.text); setTopicSaved(e.text); }
     }
   };
   const removeTopic = async () => {
-    if (open === null || !confirm(`Delete ${open}? Remove its line from ${indexName} too.`)) return;
+    if (open === null || !(await ask({ title: `Delete ${open}?`, danger: true, confirmLabel: 'Delete', body: `The file is deleted. Remove its line from ${indexName} too.` }))) return;
     try { const r = await mem.deleteTopic(open); setStatus(r.status); setOpen(null); } catch (e) { fail(e); }
   };
   const newTopic = async () => {
-    if (topicDirty && !confirm(`Discard your changes to ${open}?`)) return;
-    const raw = prompt('Name of the new topic file (for example "deploy" or "code-style")')?.trim().replace(/\.md$/, '');
+    if (topicDirty && !(await discardTopic())) return;
+    const raw = (await promptText({ title: 'New topic file', placeholder: 'deploy', confirmLabel: 'Create', body: 'A name for the file, for example "deploy" or "code-style".' }))?.replace(/\.md$/, '');
     if (!raw) return;
     if (!NEW_TOPIC.test(raw)) { setError('Use letters, digits, - _ and . only.'); return; }
     const name = `${raw}.md`;

@@ -4,6 +4,7 @@ import { api } from './api.ts';
 import { composer } from './composer.ts';
 import { openActivityItem } from './notify.ts';
 import { copyText, useMenu, type MenuSpec } from './menu.tsx';
+import { ask, errText, promptText, tell } from './dialog.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
 import { isAgentWorking, isWorking, useStore } from './store.ts';
@@ -11,7 +12,6 @@ import { chooseWorkspaceFolder } from './components/LaptopBanners.tsx';
 import { columnOf, useTasks } from './tasks.ts';
 
 const st = () => useStore.getState();
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Every item in these menus is built from what the app can already do; destructive ones still ask to confirm. */
 
@@ -52,42 +52,53 @@ export async function archiveItem(target: { conversationId?: string; taskId?: st
     const r = await st().archive(target);
     if (!r) return;
     useMenu.getState().showToast(r.warning ? `Archived ${name}. ${r.warning}` : `Archived ${name}`);
-  } catch (e) { alert(errText(e)); }
+  } catch (e) { void tell(errText(e)); }
 }
 
 export async function unarchiveItem(target: { conversationId?: string; taskId?: string }, name: string): Promise<void> {
-  try { await st().unarchive(target); useMenu.getState().showToast(`Unarchived ${name}`); } catch (e) { alert(errText(e)); }
+  try { await st().unarchive(target); useMenu.getState().showToast(`Unarchived ${name}`); } catch (e) { void tell(errText(e)); }
 }
 
 /** Deletes a channel and its card together, warning first when the branch has unmerged work. */
 export async function deleteChannelAndTask(conv: ConversationWithMembers | undefined, task: Pick<Task, 'id' | 'title'> | null): Promise<void> {
   const what = conv && task ? `#${conv.title} and its task card` : conv ? `#${conv.title}` : `the task "${task!.title}"`;
-  const extra = conv ? ' with its history' : '';
-  if (!confirm(`Delete ${what}${extra}? The agents themselves are kept, and so is the git branch.${await unmergedNote(conv?.id)}`)) return;
+  const extra = conv ? ', with its history,' : '';
+  const ok = await ask({ title: `Delete ${conv ? `#${conv.title}` : 'this task'}?`, danger: true, confirmLabel: 'Delete',
+    body: `This deletes ${what}${extra} for good. The agents themselves are kept, and so is the git branch.${await unmergedNote(conv?.id)}` });
+  if (!ok) return;
   try {
     if (conv) await st().deleteChannel(conv.id);
     else await useTasks.getState().remove(task!.id);
-  } catch (e) { alert(errText(e)); }
+  } catch (e) { void tell(errText(e)); }
 }
 
 async function renameChannel(conv: ConversationWithMembers): Promise<void> {
-  const title = prompt(`Rename #${conv.title}${conv.taskId ? ' (its task card is renamed too; the branch stays)' : ''}`, conv.title)?.trim();
+  const title = await promptText({ title: `Rename #${conv.title}`, value: conv.title, confirmLabel: 'Rename',
+    body: conv.taskId ? 'Its task card is renamed too; the branch stays.' : undefined });
   if (!title || title === conv.title) return;
-  try { await st().updateLimits(conv.id, { title }); } catch (e) { alert(errText(e)); }
+  try { await st().updateLimits(conv.id, { title }); } catch (e) { void tell(errText(e)); }
 }
 
 /** "Make this a task": a discussion gets its card and a branch in the same channel. */
 async function makeTask(conv: ConversationWithMembers): Promise<void> {
-  if (!confirm(`Make #${conv.title} a task? It gets a card in In progress and a branch, and switches to Work mode.`)) return;
+  if (!(await ask({ title: `Make #${conv.title} a task?`, confirmLabel: 'Make it a task', body: 'It gets a card in In progress and a branch, and switches to Work mode.' }))) return;
   try {
     const r = await api.makeTask(conv.id);
     await st().refresh();
     useMenu.getState().showToast(`#${conv.title} is a task now: ${r.task.title}`);
-  } catch (e) { alert(errText(e)); }
+  } catch (e) { void tell(errText(e)); }
 }
 
+/** The confirms shared with the agent and workspace settings pages. */
+export const confirmDeleteAgent = (agent: Pick<Agent, 'name'>) => ask({ title: `Delete ${agent.name}?`, danger: true, confirmLabel: 'Delete agent',
+  body: `${agent.name} and its chat history are deleted for good. Its MEMORY.md stays on disk.` });
+export const confirmClearDm = (name: string) => ask({ title: `Clear history with ${name}?`, danger: true, confirmLabel: 'Clear history',
+  body: 'Every message in this DM is deleted. The agent starts a fresh session next time; MEMORY.md is kept.' });
+export const confirmDeleteWorkspace = (ws: Pick<WorkspaceInfo, 'name' | 'path'>, what: string) => ask({ title: `Remove ${ws.name}?`, danger: true, confirmLabel: 'Remove workspace',
+  body: `This deletes the workspace${what}. ${ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.` });
+
 async function deleteAgent(agent: Agent): Promise<void> {
-  if (!confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
+  if (!(await confirmDeleteAgent(agent))) return;
   await api.deleteAgent(agent.id);
   await st().refresh();
 }
@@ -163,7 +174,8 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
     {
       icon: 'eraser',
       label: isWorking(st(), conv.id) ? 'Clear history (agents are working)' : 'Clear history', danger: true, disabled: isWorking(st(), conv.id), onSelect: async () => {
-        if (!confirm(`Clear all messages in #${conv.title}? The agents start fresh sessions next time. Their MEMORY.md is kept.`)) return;
+        if (!(await ask({ title: `Clear history in #${conv.title}?`, danger: true, confirmLabel: 'Clear history',
+          body: 'Every message in the channel is deleted. The agents start fresh sessions next time; their MEMORY.md is kept.' }))) return;
         await st().clearHistory(conv.id);
       },
     },
@@ -238,7 +250,7 @@ function saveImage(src: string, name: string): void {
 export function imageMenu(src: string, name: string, onRemove?: () => void): MenuSpec {
   return [
     { icon: 'maximize', label: 'Open full size', onSelect: () => window.open(src, '_blank', 'noopener') },
-    { icon: 'copy', label: 'Copy image', onSelect: () => copyImage(src).catch((e) => alert(`Couldn't copy the image: ${errText(e)}`)) },
+    { icon: 'copy', label: 'Copy image', onSelect: () => copyImage(src).catch((e) => tell(errText(e), "Couldn't copy the image")) },
     { icon: 'download', label: 'Save image', onSelect: () => saveImage(src, name) },
     onRemove && 'sep',
     onRemove && { icon: 'trash', label: 'Remove', danger: true, onSelect: onRemove },
@@ -332,7 +344,7 @@ export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
       label: 'Remove workspace', danger: true, onSelect: async () => {
         const channels = st().conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws.id).length;
         const what = channels ? ` and its ${channels} channel${channels === 1 ? '' : 's'} (with history)` : '';
-        if (!confirm(`Delete workspace "${ws.name}"${what}? ${ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.`)) return;
+        if (!(await confirmDeleteWorkspace(ws, what))) return;
         await st().deleteWorkspace(ws.id);
       },
     },

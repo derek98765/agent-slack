@@ -4,6 +4,7 @@ import { useActivity, waitingByConversation } from './activity.ts';
 import { api, BusyError, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
 import { onboardingOver, useOnboarding } from './onboarding.ts';
+import { ask } from './dialog.tsx';
 
 export interface LiveTurn {
   turnId: string;
@@ -440,7 +441,7 @@ export const useStore = create<State>((set, get) => ({
     try { r = await run(false); }
     catch (e) {
       if (!(e instanceof BusyError)) throw e;
-      if (!confirm(`${e.message}. Stop them and archive?`)) return null;
+      if (!(await ask({ title: 'Stop them and archive?', body: `${e.message}.`, confirmLabel: 'Stop and archive', danger: true }))) return null;
       r = await run(true);
     }
     if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));

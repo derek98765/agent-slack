@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { AnimatePresence, motion } from 'motion/react';
 import { toast as toastMotion, variants } from './motion.ts';
 import Icon from './components/Icon.tsx';
+import { errText, tell } from './dialog.tsx';
 
 /** One row of a menu. `submenu` opens to the side ("Move to →"); `danger` is red; `checked` marks the current choice; `hint` explains it;
  *  `icon` is an Icon name shown before the label (optional, like Slack's menus, where not every row has one). */
@@ -218,12 +219,12 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     if (!it || !actionable(it)) return;
     if (it.submenu) { if (isRoot) { setSubOpen(i); setSubActive(-1); } return; }
     close();
-    // After the menu is gone, so a confirm() it opens doesn't sit on top of it.
+    // After the menu is gone, so a dialog it opens doesn't sit on top of it.
     setTimeout(() => {
       try {
         const r = it.onSelect?.();
-        if (r instanceof Promise) r.catch((e: unknown) => alert(e instanceof Error ? e.message : String(e)));
-      } catch (e) { alert(e instanceof Error ? e.message : String(e)); }
+        if (r instanceof Promise) r.catch((e: unknown) => void tell(errText(e)));
+      } catch (e) { void tell(errText(e)); }
     }, 0);
   };
 

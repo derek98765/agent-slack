@@ -13,6 +13,7 @@ import { useLeaveGuard } from './DiscardChangesModal.tsx';
 import TabMark from './TabMark.tsx';
 import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, startingPortrait } from '../portraits.ts';
+import { ask } from '../dialog.tsx';
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
   { id: 'custom', label: 'From scratch', icon: 'edit', title: 'Create new agent' },
@@ -57,11 +58,11 @@ export default function NewAgentPage() {
   // Back, Cancel and leaving from the rail or top bar ask first when either form has something typed in it.
   const { leave, discard } = useLeaveGuard(() => scratchTyped.current || tplTyped.current, closePanel);
 
-  const pick = (t: AgentTemplate) => {
+  const pick = async (t: AgentTemplate) => {
     setBrowsing(false);
     // The template already open: back to it as it was left.
     if (tpl?.template.id === t.id) return;
-    if (tplTyped.current && !confirm(`Replace your edits to ${tpl?.template.name} with the ${t.name} template?`)) { setBrowsing(true); return; }
+    if (tplTyped.current && !(await ask({ title: `Switch to ${t.name}?`, danger: true, confirmLabel: 'Replace my edits', cancelLabel: 'Keep editing', body: `Your edits to ${tpl?.template.name} are replaced with the ${t.name} template.` }))) { setBrowsing(true); return; }
     // A name already in use gets a number, so the form opens ready to create.
     setTpl({ template: { ...t, name: nextFreeName(t.name, agents.map((a) => a.name)) }, key: (tpl?.key ?? 0) + 1 });
     tplTyped.current = false;
