@@ -302,9 +302,9 @@ function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
                         : `${channels ? `In ${channels} channel${channels === 1 ? '' : 's'}` : 'Admin'} · ${last ? `last replied ${formatWhen(last)}` : 'no replies yet'}`}
                     </span>
                   </span>
-                  {jobs.length > 0 ? <span className="pill warn shrink-0">{jobs.length > 1 ? `Working on ${jobs.length} tasks` : `Working ${since(jobs[0].turn.startedAt, now).replace(/^for /, '')}`}</span>
-                    : off ? <span className="pill shrink-0">On vacation 🌴</span>
-                    : <span className="pill success shrink-0">Idle</span>}
+                  {jobs.length > 0 ? <span className="pill lg team-status warn shrink-0">{jobs.length > 1 ? `Working on ${jobs.length} tasks` : `Working ${since(jobs[0].turn.startedAt, now).replace(/^for /, '')}`}</span>
+                    : off ? <span className="pill lg team-status shrink-0"><span className="team-status-emoji" aria-hidden>🌴</span>On vacation</span>
+                    : <span className="pill lg team-status success shrink-0">Idle</span>}
                 </button>
                 {jobs.length > 1 && (
                   <ul className="team-jobs">

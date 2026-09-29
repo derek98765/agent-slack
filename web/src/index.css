@@ -321,6 +321,8 @@
 .home-live-dot { position:absolute; right:-3px; bottom:-3px; width:12px; height:12px; border-radius:var(--r-pill); background:var(--warn); border:2px solid var(--surface); }
 /* Team: one row per agent; one working in several channels at once lists each job (channel, branch, last line) under it. */
 .team-row.off .home-row-name { color:var(--ink-muted); }
+.pill.team-status { padding:0 10px; }
+.team-status-emoji { font-size:16px; line-height:1; }
 .team-row.off .home-live { opacity:.55; }
 .team-jobs { margin:-6px 0 8px 60px; padding-left:12px; border-left:2px solid var(--warn-line); }
 .team-job { display:flex; align-items:center; gap:8px; width:100%; min-width:0; padding:6px 12px 6px 8px; text-align:left; border-radius:var(--r-md); font-size:var(--text-ui); color:var(--ink-muted); }
