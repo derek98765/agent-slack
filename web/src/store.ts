@@ -17,7 +17,7 @@ export interface LiveTurn {
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | { kind: 'archived' }
-  | { kind: 'cleanup'; messageId: string } | null;
+  | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';

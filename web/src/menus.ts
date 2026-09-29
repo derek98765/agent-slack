@@ -25,22 +25,14 @@ function readItems(conversationId: string): MenuSpec {
 /** The admin can't be deleted (or go on vacation) until the badge moves to someone else. */
 export const permanent = (agent: Pick<Agent, 'admin'>) => !!agent.admin;
 
-/** The confirm before moving the admin badge. An agent that can edit files or run commands gets a warning first: in
- *  channels the admin only reads. */
-export function adminConfirmText(agent: Agent, current: Agent | undefined): string {
-  const moves = current ? ` ${current.name} stops being the admin and leaves every channel (its messages stay).` : '';
-  const writes = canWrite(agent) ? '\n\nThe admin only reads in channels; it won\'t do hands-on work there. It keeps its normal permissions in its DM.' : '';
-  return `Make ${agent.name} the admin? It joins every channel and orchestrates it, and sets up the app from its DM.${moves}${writes}`;
-}
-
-async function makeAdmin(agent: Agent): Promise<void> {
-  const current = st().conversations.flatMap((c) => c.members).find((m) => m.admin);
-  if (!confirm(adminConfirmText(agent, current))) return;
-  try {
-    await api.setAdmin(agent.id);
-    await st().refresh();
-    useMenu.getState().showToast(`${agent.name} is the admin now`);
-  } catch (e) { alert(errText(e)); }
+/** What the Change admin modal says will happen. An agent that can edit files or run commands gets a second line:
+ *  in channels the admin only reads. */
+export function adminChangeNote(agent: Agent, current: Agent | undefined): string[] {
+  const lines = [current
+    ? `${current.name} will leave every channel, and ${agent.name} will join all of them to run the work. Messages already sent stay where they are.`
+    : `${agent.name} will join every channel to run the work. Messages already sent stay where they are.`];
+  if (canWrite(agent)) lines.push(`As admin, ${agent.name} only reads and hands out work in channels, so it won't edit files or run commands there. In its DM it keeps its usual permissions.`);
+  return lines;
 }
 
 export const dmOf = (agentId: string) => st().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
@@ -134,7 +126,7 @@ export function agentMenu(agent: Agent): MenuSpec {
       })),
     },
     // The admin gets neither row: the badge moves from another agent's menu, and it can't be deleted.
-    !agent.admin && { icon: 'shield', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => makeAdmin(agent) },
+    !agent.admin && { icon: 'shield', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },

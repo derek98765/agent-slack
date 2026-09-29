@@ -70,7 +70,7 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
             <span className="agent-card-name">New agent</span>
           </button>
           {!loaded && [0, 1, 2, 3].map((i) => <SkelCard key={i} center face={44} className="agent-card" />)}
-          {recent.map((a, i) => <AgentCard key={a.id} agent={a} index={i} />)}
+          {recent.map((a) => <AgentCard key={a.id} agent={a} still />)}
         </div>
         {loaded && ownAgents(agents).length === 0 && (
           <p className="hint-box mt-3" role="note">
@@ -114,14 +114,15 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
   );
 }
 
-/** Avatar, name, one line, and a green dot while it runs. Click opens the DM; ⋯ opens the agent menu. */
-function AgentCard({ agent, index = 0 }: { agent: Agent; index?: number }) {
+/** Avatar, name, one line, and a green dot while it runs. Click opens the DM; ⋯ opens the agent menu. `still` (the
+ *  Agents home row) skips the card's own enter and reorder motion: the row just comes in with the page's fade. */
+function AgentCard({ agent, index = 0, still = false }: { agent: Agent; index?: number; still?: boolean }) {
   const running = useStore((s) => Object.values(s.liveTurns).some((t) => t.agentId === agent.id));
   const openConversation = useStore((s) => s.openConversation);
   const openAgent = useStore((s) => s.openAgent);
   const open = () => { const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
-  return (
-    <motion.div className="agent-card-wrap" layout="position" transition={{ layout: spring }} variants={listItem} custom={index} initial="initial" animate="animate" exit="exit">
+  const body = (
+    <>
       <button className="card pickable agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
         <span className="relative inline-block leading-none">
           <AgentAvatar agent={agent} size={44} />
@@ -131,6 +132,12 @@ function AgentCard({ agent, index = 0 }: { agent: Agent; index?: number }) {
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </button>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
+    </>
+  );
+  if (still) return <div className="agent-card-wrap">{body}</div>;
+  return (
+    <motion.div className="agent-card-wrap" layout="position" transition={{ layout: spring }} variants={listItem} custom={index} initial="initial" animate="animate" exit="exit">
+      {body}
     </motion.div>
   );
 }

@@ -6,6 +6,7 @@ import { checklistSteps, onboardingOver, ownAgents, runAction, sidebarHints, tip
 import { permanent } from '../src/menus.ts';
 import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
+import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
 import Welcome from '../src/components/Welcome.tsx';
 
@@ -79,9 +80,14 @@ describe('stage 31: Getting started checklist', () => {
     expect(html).toContain('tell the admin what you&#x27;re building');
     expect(html).toContain('Message PM');
     ssrSet(useOnboarding, { state: state({}, true) });
+    ssrSet(useActivity, { loaded: true, items: [] });
     html = renderToStaticMarkup(createElement(Welcome));
     expect(html).not.toContain('Getting started</h2>');
-    expect(html).toContain('Needs you</h2>'); expect(html).toContain('Channels</h2>');
+    // Nothing waiting: the green banner, no Needs you title.
+    expect(html).toContain('You&#x27;re all caught up.'); expect(html).not.toContain('Needs you</h2>');
+    expect(html).toContain('Team</h2>');
+    expect(html).not.toContain('Channels</h2>'); expect(html).not.toContain('Working now</h2>');
+    expect(html).toContain('>Change</button>');
     expect(html).toContain('Show Getting started again');
   });
 });

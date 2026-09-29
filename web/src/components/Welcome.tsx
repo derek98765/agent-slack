@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { TASK_STATUSES, type ActivityItem, type ConversationWithMembers, type Message, type Task, type TaskStatus } from 'shared';
+import { onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Task, type TaskStatus } from 'shared';
 import { api } from '../api.ts';
 import { checklistSteps, onboardingOver, runAction, useOnboarding, type Step } from '../onboarding.ts';
 import { adminDm, useStore, visibleConversations, type LiveTurn } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { headline, useActivity } from '../activity.ts';
 import { openActivityItem } from '../notify.ts';
+import { dmOf } from '../menus.ts';
 import { plainText } from '../format.ts';
 import { MINDS_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -24,9 +25,9 @@ export default function Welcome() {
   useEffect(() => { void useOnboarding.getState().refresh(); }, []);
   return (
     <main className="welcome-page min-w-0 min-h-0 overflow-y-auto">
-      <div className="welcome-inner">
+      <div className={`welcome-inner ${state && onboardingOver(state) ? 'is-home' : ''}`}>
         {!state ? <WelcomeSkeleton /> : (
-          <motion.div key={onboardingOver(state) ? 'home' : 'start'} {...variants(fade)}>
+          <motion.div key={onboardingOver(state) ? 'home' : 'start'} className="welcome-body" {...variants(fade)}>
             {onboardingOver(state) ? <Home /> : <GettingStarted />}
           </motion.div>
         )}
@@ -103,9 +104,10 @@ function StepRow({ step, n, primary }: { step: Step; n: number; primary: boolean
 }
 
 /** The admin, on the right: its whole portrait (like the profile page), what it can do, and a way to message it. */
-function AssistantCard({ lead }: { lead: string }) {
+function AssistantCard({ lead, changeable = false }: { lead: string; changeable?: boolean }) {
   const dm = useStore((s) => adminDm(s.conversations));
   const openConversation = useStore((s) => s.openConversation);
+  const openPanel = useStore((s) => s.openPanel);
   const assistant = dm?.members[0];
   if (!dm || !assistant) return null;
   const portrait = portraitUrl(assistant.portrait) ?? (assistant.engine === 'minds' ? MINDS_PORTRAIT_URL : null);
@@ -117,9 +119,9 @@ function AssistantCard({ lead }: { lead: string }) {
           <span className="assistant-face shrink-0"><AgentAvatar agent={assistant} size={44} /></span>
           <h2 className="font-black text-lead truncate">{assistant.name}</h2>
           <span className="pill accent shrink-0">Admin</span>
+          {changeable && <button className="link-btn text-ui ml-auto shrink-0" onClick={() => openPanel({ kind: 'admin' })}>Change</button>}
         </div>
         <p className="mt-2 text-ui text-ink-muted">{lead}</p>
-        <p className="assistant-try">Try “Set me up for a web app in ~/Projects/shop.”</p>
         <button className="btn primary assistant-cta" onClick={() => void openConversation(dm.id)}><Icon name="chat" size={16} />Message {assistant.name}</button>
       </div>
     </section>
@@ -136,7 +138,7 @@ function since(iso: string | undefined, now: number): string {
 const OPEN_ORDER: TaskStatus[] = ['review', 'in_progress', 'backlog'];
 const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
 
-/** Home: an overview of the selected workspace. What needs you, who is working, its channels and its tasks, with the
+/** Home: an overview of the selected workspace. What needs you, its tasks and what each agent is doing, with the
  *  admin on the right. The sidebar is for going somewhere; this page is for seeing how things stand. */
 function Home() {
   const ws = useStore((s) => s.workspaces.find((w) => w.id === s.selectedWorkspaceId));
@@ -145,7 +147,6 @@ function Home() {
   const setView = useStore((s) => s.setView);
   const dismissed = useOnboarding((s) => s.state?.dismissed && !Object.values(s.state.steps).every(Boolean));
   const visible = visibleConversations(conversations, ws?.id ?? null);
-  const channels = visible.filter((c) => c.kind === 'group' && !c.taskId);
   const newTask = () => { setView('task'); useTasks.getState().setOpen({ mode: 'new', status: 'backlog' }); };
 
   return (
@@ -170,16 +171,13 @@ function Home() {
       </header>
       <div className="welcome-grid">
         <div className="home-main">
-          <div className="home-pair">
-            <NeedsYou conversations={visible} workspaceId={ws?.id ?? null} />
-            <WorkingNow conversations={visible} />
-          </div>
-          <Channels channels={channels} hasWorkspace={!!ws} />
+          <NeedsYou conversations={visible} workspaceId={ws?.id ?? null} />
           {ws && <Tasks workspaceId={ws.id} onNew={newTask} />}
+          <Team conversations={visible} />
           {dismissed && <button className="link-btn text-xs self-start" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}
         </div>
         <div className="home-side">
-          <AssistantCard lead="Tell the admin what you're working on: it can add workspaces, agents, teams, channels and tasks for you." />
+          <AssistantCard changeable lead="Tell the admin what you're working on: it can add workspaces, agents, teams, channels and tasks for you." />
         </div>
       </div>
     </>
@@ -203,16 +201,15 @@ function NeedsYou({ conversations, workspaceId }: { conversations: ConversationW
   const setView = useStore((s) => s.setView);
   const ids = new Set(conversations.map((c) => c.id));
   const waiting = items.filter((i) => !i.read && ((i.conversationId && ids.has(i.conversationId)) || (!i.conversationId && i.workspaceId === workspaceId)));
+  // Nothing waiting: a quiet green banner instead of an empty card. Nothing at all until Activity has loaded.
+  if (!loaded) return null;
+  if (waiting.length === 0) return <p className="home-clear" role="status"><span className="home-clear-mark" aria-hidden><Icon name="check" size={12} stroke={3} /></span>You're all caught up.</p>;
   return (
     <section className="card lg home-card" aria-labelledby="needs-you">
       <CardHead title="Needs you" count={waiting.length} tone="danger" action={waiting.length > 5 ? { label: 'View all', onClick: () => setView('activity') } : undefined} />
-      {!loaded ? <RowsSkeleton n={2} /> : waiting.length === 0 ? (
-        <p className="home-empty"><Icon name="check-circle" size={18} />You're all caught up.</p>
-      ) : (
-        <ul className="home-rows">
-          {waiting.slice(0, 5).map((item, i) => <NeedRow key={item.id} item={item} conv={conversations.find((c) => c.id === item.conversationId)} i={i} />)}
-        </ul>
-      )}
+      <ul className="home-rows">
+        {waiting.slice(0, 5).map((item, i) => <NeedRow key={item.id} item={item} conv={conversations.find((c) => c.id === item.conversationId)} i={i} />)}
+      </ul>
     </section>
   );
 }
@@ -238,97 +235,110 @@ function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWith
   );
 }
 
-/** The agents running right now in this workspace's conversations, one row per agent and conversation. */
-function WorkingNow({ conversations }: { conversations: ConversationWithMembers[] }) {
+type Job = { conv: ConversationWithMembers; turn: LiveTurn };
+type Member = { agent: Agent; jobs: Job[]; channels: number };
+
+/** Everyone on this workspace (in one of its channels, plus the admin): who is working and on what, who is idle and
+ *  who is on vacation. One agent can work in several channels at once, each on its own branch and worktree, so a
+ *  working agent lists every one of those jobs under its name. */
+function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
   const liveTurns = useStore((s) => s.liveTurns);
   const openConversation = useStore((s) => s.openConversation);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
-  const byKey = new Map<string, LiveTurn>();
-  for (const t of Object.values(liveTurns)) {
+  const running = Object.keys(liveTurns).length;
+  const [lastUsed, setLastUsed] = useState<Record<string, string> | null>(null);
+  useEffect(() => { api.lastUsed().then(setLastUsed).catch(() => setLastUsed({})); }, [running]);
+
+  const members = new Map<string, Member>();
+  const add = (agent: Agent) => members.get(agent.id) ?? members.set(agent.id, { agent, jobs: [], channels: 0 }).get(agent.id)!;
+  for (const c of conversations) if (c.kind === 'group') for (const a of c.members) add(a).channels++;
+  const admin = conversations.find((c) => c.kind === 'direct' && c.members[0]?.admin)?.members[0];
+  if (admin) add(admin);
+  // The oldest turn per agent and conversation (a second one there is queued work in the same place).
+  const seen = new Set<string>();
+  for (const t of [...Object.values(liveTurns)].sort((x, y) => (x.startedAt ?? '').localeCompare(y.startedAt ?? ''))) {
     const key = `${t.conversationId}:${t.agentId}`;
-    const had = byKey.get(key);
-    if (!had || (t.startedAt ?? '') < (had.startedAt ?? '')) byKey.set(key, t);
-  }
-  const rows = [...byKey.values()].flatMap((t) => {
     const conv = conversations.find((c) => c.id === t.conversationId);
     const agent = conv?.members.find((m) => m.id === t.agentId);
-    return conv && agent ? [{ t, conv, agent }] : [];
-  });
+    if (seen.has(key) || !conv || !agent) continue;
+    seen.add(key);
+    add(agent).jobs.push({ conv, turn: t });
+  }
+  const rank = (m: Member) => (m.jobs.length ? 0 : onVacation(m.agent) ? 2 : 1);
+  const list = [...members.values()].sort((x, y) => rank(x) - rank(y)
+    || (lastUsed?.[y.agent.id] ?? '').localeCompare(lastUsed?.[x.agent.id] ?? '') || x.agent.name.localeCompare(y.agent.name));
+  const working = list.filter((m) => rank(m) === 0).length;
+  const away = list.filter((m) => rank(m) === 2).length;
+  const summary = [working && `${working} working`, list.length - working - away && `${list.length - working - away} idle`, away && `${away} on vacation`].filter(Boolean).join(' · ');
+  const openDm = (a: Agent) => { const dm = dmOf(a.id); if (dm) void openConversation(dm.id); };
+
   return (
-    <section className="card lg home-card" aria-labelledby="working-now">
-      <CardHead title="Working now" count={rows.length} tone="success" />
-      {rows.length === 0 ? (
-        <p className="home-empty"><Icon name="smile" size={18} />No agents are working right now.</p>
+    <section className="card lg home-card" aria-labelledby="team">
+      <div className="home-card-head">
+        <h2 id="team">Team</h2>
+        {summary && <span className="text-ui text-ink-muted">{summary}</span>}
+      </div>
+      {!lastUsed ? <RowsSkeleton n={3} /> : list.length === 0 ? (
+        <p className="home-empty"><Icon name="users" size={18} />No agents in this workspace yet. Add some to a channel to put them to work.</p>
       ) : (
         <ul className="home-rows">
-          {rows.map(({ t, conv, agent }, i) => (
-            <motion.li key={`${conv.id}:${agent.id}`} variants={listItem} custom={i} initial="initial" animate="animate">
-              <button className="home-row" onClick={() => void openConversation(conv.id)}>
-                <span className="home-live"><AgentAvatar agent={agent} size={36} /><span className="home-live-dot" aria-hidden /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="home-row-top">
-                    <span className="home-row-name">{agent.name}<span className="font-normal text-ink-muted"> in {conv.kind === 'group' ? `#${conv.title}` : 'a direct message'}</span></span>
-                    <span className="home-row-when">{since(t.startedAt, now)}</span>
+          {list.map(({ agent, jobs, channels }) => {
+            const off = onVacation(agent);
+            const last = lastUsed[agent.id];
+            return (
+              <li key={agent.id} className={`team-row ${off ? 'off' : ''}`}>
+                <button className="home-row" onClick={() => (jobs.length === 1 ? void openConversation(jobs[0].conv.id) : openDm(agent))}
+                  title={jobs.length === 1 ? `Open #${jobs[0].conv.title}` : `Open DM with ${agent.name}`}>
+                  <span className="home-live"><AgentAvatar agent={agent} size={36} />{jobs.length > 0 && <span className="home-live-dot" aria-hidden />}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="home-row-top">
+                      <span className="home-row-name">{agent.name}{agent.description && <span className="font-normal text-ink-muted"> · {agent.description.split(/[.\n]/)[0]}</span>}</span>
+                    </span>
+                    <span className="home-row-text">
+                      {jobs.length === 1 ? <JobLine job={jobs[0]} />
+                        : jobs.length > 1 ? `In ${jobs.map((j) => jobWhere(j.conv)).join(', ')}`
+                        : off ? "Won't reply or work until set back to At work"
+                        : `${channels ? `In ${channels} channel${channels === 1 ? '' : 's'}` : 'Admin'} · ${last ? `last replied ${formatWhen(last)}` : 'no replies yet'}`}
+                    </span>
                   </span>
-                  <span className="home-row-text">{t.liveText ? plainText(t.liveText.split('\n').filter(Boolean).pop() ?? '') : 'Working…'}</span>
-                </span>
-              </button>
-            </motion.li>
-          ))}
+                  {jobs.length > 0 ? <span className="pill warn shrink-0">{jobs.length > 1 ? `Working on ${jobs.length} tasks` : `Working ${since(jobs[0].turn.startedAt, now).replace(/^for /, '')}`}</span>
+                    : off ? <span className="pill shrink-0">On vacation 🌴</span>
+                    : <span className="pill success shrink-0">Idle</span>}
+                </button>
+                {jobs.length > 1 && (
+                  <ul className="team-jobs">
+                    {jobs.map((j) => (
+                      <li key={j.conv.id}>
+                        <button className="team-job" onClick={() => void openConversation(j.conv.id)} title={`Open ${jobWhere(j.conv)}`}>
+                          <span className="min-w-0 flex-1 truncate"><JobLine job={j} /></span>
+                          <span className="home-row-when">{since(j.turn.startedAt, now).replace(/^for /, '')}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
   );
 }
 
-/** This workspace's channels (not task channels), the busiest first: last message, unread count, who is in it. */
-function Channels({ channels, hasWorkspace }: { channels: ConversationWithMembers[]; hasWorkspace: boolean }) {
-  const openConversation = useStore((s) => s.openConversation);
-  const openPanel = useStore((s) => s.openPanel);
-  const unread = useStore((s) => s.unread);
-  const messages = useStore((s) => s.messages);
-  const liveTurns = useStore((s) => s.liveTurns);
-  const [recent, setRecent] = useState<Message[] | null>(null);
-  useEffect(() => { api.recent().then(setRecent).catch(() => setRecent([])); }, [channels.length]);
-  const last = (c: ConversationWithMembers): Message | undefined => messages[c.id]?.at(-1) ?? recent?.find((m) => m.conversationId === c.id);
-  const when = (c: ConversationWithMembers) => last(c)?.createdAt ?? c.createdAt;
-  const sorted = [...channels].sort((a, b) => when(b).localeCompare(when(a)));
-  const working = new Set(Object.values(liveTurns).map((t) => t.conversationId));
+const jobWhere = (c: ConversationWithMembers) => (c.kind === 'group' ? `#${c.title}` : 'a DM');
+
+/** Where a job runs (the channel and its branch, which is its own worktree) and the last line it wrote. */
+function JobLine({ job }: { job: Job }) {
+  const { conv, turn } = job;
+  const said = turn.liveText ? plainText(turn.liveText.split('\n').filter(Boolean).pop() ?? '') : 'Working…';
   return (
-    <section className="card lg home-card" aria-labelledby="channels">
-      <CardHead title="Channels" count={channels.length} action={hasWorkspace ? { label: 'New channel', onClick: () => openPanel({ kind: 'newChannel' }) } : undefined} />
-      {!recent ? <RowsSkeleton n={3} /> : sorted.length === 0 ? (
-        <p className="home-empty"><Icon name="hash" size={18} />{hasWorkspace ? 'No channels yet. Make one to put agents to work together.' : 'Add a workspace to make channels.'}</p>
-      ) : (
-        <ul className="home-rows">
-          {sorted.map((c, i) => {
-            const m = last(c);
-            const n = unread[c.id] ?? 0;
-            return (
-              <motion.li key={c.id} variants={listItem} custom={i} initial="initial" animate="animate">
-                <button className="home-row" onClick={() => void openConversation(c.id)}>
-                  <span className="home-tile" aria-hidden><Icon name="hash" size={18} /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="home-row-top">
-                      <span className={`home-row-name ${n ? '' : 'quiet'}`}>{c.title}</span>
-                      {working.has(c.id) && <span className="pill success shrink-0">Working</span>}
-                      <span className="home-row-when">{m ? formatWhen(m.createdAt) : ''}</span>
-                    </span>
-                    <span className="home-row-text">{m ? plainText(m.text) || 'Tool calls only' : c.members.map((a) => a.name).join(', ')}</span>
-                  </span>
-                  <span className="avatar-stack framed shrink-0" aria-label={`${c.members.length} members`}>
-                    {c.members.slice(0, 3).map((a, k) => <div key={a.id} style={{ zIndex: 10 - k }}><AgentAvatar agent={a} size={24} badge={false} /></div>)}
-                    {c.members.length > 3 && <div className="avatar-more">+{c.members.length - 3}</div>}
-                  </span>
-                  {n > 0 && <span className="pill solid danger shrink-0" aria-label={`${n} unread`}>{n}</span>}
-                </button>
-              </motion.li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <>
+      <span className="font-bold text-ink">{jobWhere(conv)}</span>
+      {conv.branch && <span className="team-branch"><Icon name="branch" size={12} />{conv.branch}</span>}
+      <span> · {said}</span>
+    </>
   );
 }
 

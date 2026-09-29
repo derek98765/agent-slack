@@ -266,6 +266,17 @@
 .welcome-page { background:var(--surface-muted); }
 .welcome-inner { max-width:1180px; margin:0 auto; padding:40px 32px 64px; container-type:inline-size; }
 @media (max-width: 640px) { .welcome-inner { padding:24px 16px; } }
+/* Home: the head and the admin card stay put and only the left column scrolls. On one column (under 860px) the
+   whole page scrolls as usual. */
+.welcome-inner.is-home { height:100%; display:flex; flex-direction:column; padding-bottom:0; }
+.welcome-inner.is-home > .welcome-body { flex:1; min-height:0; display:flex; flex-direction:column; }
+@container (min-width: 861px) {
+  .is-home .welcome-grid { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); align-items:stretch; }
+  .is-home .home-main { overflow-y:auto; margin:0 -4px; padding:0 4px 40px; }
+  .is-home .home-side { overflow-y:auto; padding-bottom:40px; }
+  .is-home .assistant-card { position:static; }
+}
+@container (max-width: 860px) { .is-home > .welcome-body { flex:none; padding-bottom:64px; } }
 .welcome-title { font-size:var(--text-title); font-weight:900; line-height:1.15; }
 .welcome-lead { margin-top:8px; font-size:var(--text-base); line-height:1.5; color:var(--ink-muted); max-width:640px; }
 .welcome-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,320px); gap:24px; margin-top:28px; align-items:start; }
@@ -278,7 +289,6 @@
 .assistant-card-body { padding:4px 24px 24px; }
 .assistant-card .portrait-frame + .assistant-card-body { margin-top:-24px; position:relative; }
 .assistant-card:not(:has(.portrait-frame)) .assistant-card-body { padding-top:24px; }
-.assistant-try { margin-top:12px; padding:10px 12px; border-radius:var(--r-md); background:var(--info-soft); border:1px solid var(--accent-line); font-size:var(--text-xs); color:var(--ink); }
 .assistant-cta { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:40px; margin-top:16px; font-size:var(--text-sm); border-radius:var(--r-lg); }
 @container (max-width: 860px) { .assistant-card { position:static; } .assistant-card .portrait-frame { display:none; } .assistant-card .portrait-frame + .assistant-card-body { padding-top:24px; margin-top:0; } .assistant-card .assistant-face { display:block; } }
 .assistant-face { display:none; }
@@ -292,8 +302,6 @@
 @container (max-width: 700px) { .home-head { flex-wrap:wrap; } .home-actions { width:100%; } }
 .home-main { display:flex; flex-direction:column; gap:20px; min-width:0; }
 .home-side { min-width:0; align-self:stretch; }
-/* Needs you and Working now side by side when there's room; each stacks its rows. */
-.home-pair { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:20px; align-items:start; }
 .home-card { padding:20px 24px; }
 .home-card-head { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
 .home-card-head h2 { font-size:var(--text-lead); font-weight:900; }
@@ -310,15 +318,33 @@
 .home-row-text { display:block; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-ui); color:var(--ink-muted); }
 .home-tile { width:36px; height:36px; flex-shrink:0; display:grid; place-items:center; border-radius:var(--r-md); background:var(--surface-hover); color:var(--ink-muted); }
 .home-live { position:relative; flex-shrink:0; line-height:0; }
-.home-live-dot { position:absolute; right:-3px; bottom:-3px; width:12px; height:12px; border-radius:var(--r-pill); background:var(--green); border:2px solid var(--surface); }
+.home-live-dot { position:absolute; right:-3px; bottom:-3px; width:12px; height:12px; border-radius:var(--r-pill); background:var(--warn); border:2px solid var(--surface); }
+/* Team: one row per agent; one working in several channels at once lists each job (channel, branch, last line) under it. */
+.team-row.off .home-row-name { color:var(--ink-muted); }
+.team-row.off .home-live { opacity:.55; }
+.team-jobs { margin:-6px 0 8px 60px; padding-left:12px; border-left:2px solid var(--warn-line); }
+.team-job { display:flex; align-items:center; gap:8px; width:100%; min-width:0; padding:6px 12px 6px 8px; text-align:left; border-radius:var(--r-md); font-size:var(--text-ui); color:var(--ink-muted); }
+.team-job:hover { background:var(--surface-muted); }
+.team-branch { display:inline-flex; align-items:center; gap:3px; margin-left:6px; padding:0 6px; border-radius:var(--r-sm); background:var(--surface-muted); border:1px solid var(--line-soft); font-family:var(--font-mono); font-size:var(--text-2xs); color:var(--ink-muted); vertical-align:1px; }
+/* Change admin: every agent to pick from, then what moving the badge does. */
+.admin-picks { display:flex; flex-direction:column; gap:4px; max-height:320px; overflow-y:auto; margin:4px -8px 0; padding:0 8px; }
+.admin-pick { display:flex; align-items:center; gap:12px; width:100%; padding:8px 10px; text-align:left; border-radius:var(--r-md); border:1px solid transparent; }
+.admin-pick:hover:not(:disabled) { background:var(--surface-muted); }
+.admin-pick[aria-checked="true"] { background:var(--accent-soft); border-color:var(--accent-line); }
+.admin-pick:disabled { opacity:.5; cursor:not-allowed; }
+.admin-note { margin-top:16px; padding:12px 14px; border-radius:var(--r-md); background:var(--warn-soft); font-size:var(--text-ui); color:var(--ink); line-height:1.5; }
+.admin-note p + p { margin-top:8px; }
+.home-clear { display:flex; align-items:center; gap:8px; padding:12px 16px; border-radius:var(--r-md); background:var(--success-soft); border:1px solid var(--success-line); font-size:var(--text-sm); font-weight:700; color:var(--success-ink); }
+.home-clear-mark { width:20px; height:20px; flex-shrink:0; display:grid; place-items:center; border-radius:var(--r-pill); background:var(--grad-green); color:var(--white); }
 .home-empty { display:flex; align-items:center; gap:8px; font-size:var(--text-ui); color:var(--ink-muted); }
 .home-empty svg { color:var(--success); }
-.home-task-counts { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); margin-bottom:12px; border:1px solid var(--line-soft); border-radius:var(--r-md); }
-.home-task-count { padding:10px 14px; min-width:0; }
+.home-task-counts { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); margin-bottom:12px; }
+.home-task-count { padding:4px 20px; min-width:0; }
+.home-task-count:first-child { padding-left:0; }
 .home-task-count + .home-task-count { border-left:1px solid var(--line-soft); }
 .home-task-count-label { display:flex; align-items:center; gap:6px; font-size:var(--text-xs); font-weight:700; color:var(--ink-muted); white-space:nowrap; }
 .home-task-count-num { display:block; margin-top:2px; font-size:var(--text-heading); font-weight:900; font-variant-numeric:tabular-nums; }
-@media (max-width: 640px) { .home-task-counts { grid-template-columns:repeat(2, minmax(0,1fr)); } .home-task-count:nth-child(3) { border-left:0; } .home-task-count:nth-child(n+3) { border-top:1px solid var(--line-soft); } }
+@media (max-width: 640px) { .home-task-counts { grid-template-columns:repeat(2, minmax(0,1fr)); } .home-task-count:nth-child(3) { border-left:0; padding-left:0; } .home-task-count:nth-child(n+3) { margin-top:8px; padding-top:12px; border-top:1px solid var(--line-soft); } }
 .welcome-progress { height:4px; border-radius:var(--r-pill); background:var(--surface-pressed); overflow:hidden; margin:8px 0 6px; }
 .welcome-progress > span { display:block; height:100%; background:var(--grad-accent); border-radius:inherit; transition:width .3s; }
 .welcome-steps { list-style:none; padding:0; margin:0; }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import ActivityPage from './components/ActivityPage.tsx';
+import AdminModal from './components/AdminModal.tsx';
 import ArchivedModal from './components/ArchivedModal.tsx';
 import { CleanupModal } from './components/CleanupCard.tsx';
 import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
@@ -115,6 +116,7 @@ export default function App() {
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" />}
         {panel?.kind === 'profile' && <ProfileModal key="profile" />}
         {panel?.kind === 'archived' && <ArchivedModal key="archived" />}
+        {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId ?? ''}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}
         {detailsOpen && !editor && <DetailsModal key="details" />}
         {membersConv && <MembersModal key="members" conv={membersConv} onClose={closeMembers} />}

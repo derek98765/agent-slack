@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Agent, ConversationWithMembers } from 'shared';
-import { adminConfirmText, channelMenu } from '../src/menus.ts';
+import { adminChangeNote, channelMenu } from '../src/menus.ts';
 import { archivedChannels, useStore, visibleConversations } from '../src/store.ts';
 import CleanupCard from '../src/components/CleanupCard.tsx';
 
@@ -37,10 +37,11 @@ describe('stage 39: archived channels', () => {
 describe('stage 39: Set as admin', () => {
   it('warns before giving the badge to an agent that can write; not to a read-only one', () => {
     const current = agent('pm', { name: 'PM', admin: true });
-    expect(adminConfirmText(agent('dev', { name: 'Dev' }), current)).toMatch(/only reads in channels/);
-    expect(adminConfirmText(agent('dev', { name: 'Dev' }), current)).toMatch(/PM stops being the admin/);
+    const note = adminChangeNote(agent('dev', { name: 'Dev' }), current).join(' ');
+    expect(note).toMatch(/only reads and hands out work in channels/);
+    expect(note).toMatch(/PM will leave every channel, and Dev will join all of them/);
     const reader = agent('r', { name: 'Reader', disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'] });
-    expect(adminConfirmText(reader, current)).not.toMatch(/only reads/);
+    expect(adminChangeNote(reader, current).join(' ')).not.toMatch(/only reads/);
   });
 });
 
