@@ -1144,6 +1144,48 @@ Built on 2026-09-29. Where it differs from the plan above, or fills a gap:
 - Reopening a Done card (Done → In progress) sends the admin a new brief in the same channel.
 - The admin's post_message is a `relay` message: agents (and the admin itself) read it as the user's.
 
+## Plan mode (planned 2026-09-30)
+
+### Stage 40: Plan mode in the composer, like Claude Code
+
+Work and Discuss get a third mode, **Plan**. Like Claude Code's plan mode: the agent reads but doesn't change
+anything, asks you about whatever is unclear (the question card from stage 32), then shows a plan. You approve it
+or send it back. Approving auto-accepts edits by default. Decided with Derek on 2026-09-30.
+
+- [ ] **Where.** Work channels: the composer's mode menu gets Work / Discuss / Plan. DMs get the menu too, with
+  Work / Plan. Discussion channels keep no menu (always Discuss). The mode is stored on the conversation as today
+  (`ConversationMode` gains `'plan'`).
+- [ ] **Claude agents use the real plan mode.** A turn in Plan mode runs with the SDK's `permissionMode: 'plan'`. The
+  agent writes its plan to `~/.claude/plans/*.md` and calls `ExitPlanMode`, which reaches `canUseTool` with
+  `{ plan, planFilePath }` (checked with a real SDK turn). There the app shows the plan card and the turn waits.
+  Writing the plan file never asks for approval, even when the agent has Edit/Write ask patterns.
+- [ ] **The plan card.** Pinned above the composer until answered, and also kept in the message list. The plan is
+  rendered as markdown. Buttons: **Approve** (primary: auto-accept edits), **Approve, ask before edits** (only when
+  the agents doing the work can ask for approval), and **Keep planning**, which opens a box for what to change.
+  Once answered it collapses to one line ("Approved · auto-accept edits" / "Sent back: …"). It is an Activity item and a
+  notification ("X has a plan for you"), and it counts as waiting on you, like questions.
+- [ ] **Approve.** The conversation switches to Work mode ("Plan approved. Switched to Work mode."). In a DM, a Claude
+  agent carries on in the same turn: auto-accept lets its file edits skip ask patterns (AGENT.md edits still ask);
+  "ask before edits" makes every Edit/Write ask on an approval card.
+- [ ] **Keep planning.** The agent gets your note as the tool's answer and keeps planning in the same turn, then shows
+  a new plan. Stop cancels the card with the turn. After a restart, a waiting card shows "No longer waiting";
+  answering it sends a message instead.
+- [ ] **Channels: the admin plans.** In Plan mode the admin (orchestrator) answers your message itself, read-only,
+  on **Opus** for that turn, and assigns nobody. After you approve, the channel switches to Work and the admin
+  gets a normal routing turn, on its own model, to assign agents to carry out the plan. "Auto-accept edits" / "ask
+  before edits" applies to those agents' turns for that round.
+- [ ] **Other engines (Codex, Gemini, Grok, Minds) use a PLAN block.** They can't pause mid-turn. In Plan mode they
+  are told not to change files, to ask in QUESTION blocks, and to finish with a `PLAN:` line followed by the plan.
+  Codex runs read-only for that turn. The same card shows. Approve posts "Plan approved. Carry it out." (the DM
+  switches to Work first); Keep planning posts your note, and the DM stays in Plan.
+- [ ] **The admin uses the Auto model by default.** The seeded PM and the old Haiku upgrade get `model: null` (Auto)
+  instead of Sonnet. Plan turns switch it to Opus.
+- [ ] **`DESIGN.md`.** The Plan item in the mode menu, the DM mode menu and the plan card.
+- [ ] **Tests.** The plan block parses, and bad blocks fall back to plain text. `ExitPlanMode` approve / auto-accept /
+  ask-before-edits / keep planning answers. Plan mode switches to Work on approval. The admin plans on Opus, then
+  routes. Stop cancels the card. Live check: a Claude DM and a channel in Plan mode, with a question, a plan sent
+  back once, then approved; screenshots of the menu and the card.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):
