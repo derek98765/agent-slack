@@ -78,6 +78,12 @@ const OUTLINE: Record<string, ReactNode> = {
   sparkle: <><path d="M10 3.5 11.6 8.4a2 2 0 0 0 1.3 1.3L17.8 11.3 12.9 12.9a2 2 0 0 0-1.3 1.3L10 19.1 8.4 14.2a2 2 0 0 0-1.3-1.3L2.2 11.3 7.1 9.7a2 2 0 0 0 1.3-1.3z" /><path d="M19 3v4M17 5h4" /></>,
   // Sort: an up arrow and a down arrow, on their own vertical lines.
   sort: <><path d="m21 16-4 4-4-4M17 20V4" /><path d="m3 8 4-4 4 4M7 4v16" /></>,
+  // Suitcase: a body with a handle on top and a clasp line across.
+  briefcase: <><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20" /></>,
+  // Wrench, for Edit settings.
+  wrench: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />,
+  // Crown, for the admin.
+  crown: <><path d="m2 8 5 4 5-7 5 7 5-4-2 11H4z" /><path d="M4 22h16" /></>,
   // Refresh: two arrows chasing each other in a circle.
   refresh: <><path d="M23 4v6h-6M1 20v-6h6" /><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M3.51 15a9 9 0 0 0 14.85 3.36L23 14" /></>,
 };

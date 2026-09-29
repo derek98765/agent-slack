@@ -135,7 +135,7 @@ export default function MessagePane() {
             <button className="btn inline-flex items-center gap-1" aria-haspopup="menu"
               onClick={(e) => openMenuUnder(e.currentTarget, [
                 { icon: 'user', label: 'View Profile', onSelect: () => openAgent(primary.id) },
-                { icon: 'sliders', label: 'Edit Settings', onSelect: () => openDetails('about') },
+                { icon: 'wrench', label: 'Edit Settings', onSelect: () => openDetails('about') },
               ])}>More<Icon name="chevron-down" size={16} /></button>
           ) : (
             <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>

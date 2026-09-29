@@ -187,7 +187,7 @@ export default function AgentPage() {
           {dm && (
             <div className="profile-actions">
               <button className="btn" onClick={() => void trySelect(dm.id)}><Icon name="chat" size={16} />Message</button>
-              <button className="btn primary" onClick={edit}><Icon name="sliders" size={16} />Edit Settings</button>
+              <button className="btn primary" onClick={edit}><Icon name="wrench" size={16} />Edit Settings</button>
             </div>
           )}
         </header>

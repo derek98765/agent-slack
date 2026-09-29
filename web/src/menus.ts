@@ -127,7 +127,7 @@ export function agentMenu(agent: Agent): MenuSpec {
     canStop && 'sep',
     dm && { icon: 'chat', label: 'Open DM', onSelect: () => st().openConversation(dm.id) },
     { icon: 'user', label: 'View profile', onSelect: () => st().openAgent(agent.id) },
-    dm && { icon: 'sliders', label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
+    dm && { icon: 'wrench', label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
     canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
     {
       icon: 'smile', label: 'Status', submenu: AGENT_STATUSES.map((s) => ({
@@ -137,7 +137,7 @@ export function agentMenu(agent: Agent): MenuSpec {
       })),
     },
     // The admin gets neither row: the badge moves from another agent's menu, and it can't be deleted.
-    !agent.admin && { icon: 'shield', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
+    !agent.admin && { icon: 'crown', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },

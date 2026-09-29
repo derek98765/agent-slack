@@ -26,8 +26,8 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
 }
 
 /** One line per mode for the composer's mode menu: a channel's, and a DM's (Work and Plan only). */
-const MODE_LINES: Record<ConversationMode, { label: string; line: string; dm?: string; icon: 'task' | 'chat' | 'clipboard' }> = {
-  work: { label: 'Work', line: 'Agents take on the task. The orchestrator picks who.', dm: 'The agent does the work, asking only as its settings say.', icon: 'task' },
+const MODE_LINES: Record<ConversationMode, { label: string; line: string; dm?: string; icon: 'briefcase' | 'chat' | 'clipboard' }> = {
+  work: { label: 'Work', line: 'Agents take on the task. The orchestrator picks who.', dm: 'The agent does the work, asking only as its settings say.', icon: 'briefcase' },
   discuss: { label: 'Discuss', line: 'Agents take turns and reply to each other, for a few rounds.', icon: 'chat' },
   plan: { label: 'Plan', line: 'The admin asks what’s unclear and writes a plan for you to approve. Then the team does it.', dm: 'The agent asks what’s unclear and shows a plan. Nothing changes until you approve it.', icon: 'clipboard' },
 };
