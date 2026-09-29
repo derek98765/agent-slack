@@ -1,13 +1,12 @@
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
-import { useStore } from '../store.ts';
 import { columnOf, useTasks } from '../tasks.ts';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { taskMenu } from '../menus.ts';
 import { listItem, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
-import { AssigneeFace, assigneeName, ChannelLink, formatCost, PriorityBadge, StartError, TaskWork } from './TaskBits.tsx';
+import { ChannelLink, formatCost, PriorityBadge, StartError, TaskWork, WaitingFlag } from './TaskBits.tsx';
 
 type Drop = { status: TaskStatus; index: number };
 
@@ -22,8 +21,7 @@ function dropIndex(e: DragEvent<HTMLElement>, dragId: string): number {
 const STATUS_TONE: Record<string, string> = { backlog: '', in_progress: 'warn', review: 'accent', done: 'success' };
 
 export default function TaskBoard() {
-  const { tasks, agents, open, setOpen, move, loaded } = useTasks();
-  const userName = useStore((s) => s.profile.displayName);
+  const { tasks, open, setOpen, move, loaded } = useTasks();
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
 
@@ -62,7 +60,6 @@ export default function TaskBoard() {
                     variants={listItem} custom={i} initial="initial" animate="animate" exit="exit">
                     {!hidden && at === indicatorAt && <div className="drop-line" />}
                     <Card task={t} active={open?.mode === 'edit' && open.id === t.id} dragging={hidden}
-                      assigneeLabel={assigneeName(t.assignee, agents, userName)}
                       onOpen={() => setOpen({ mode: 'edit', id: t.id })}
                       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); setDragId(t.id); }}
                       onDragEnd={end} />
@@ -108,8 +105,8 @@ function BoardSkeleton() {
   );
 }
 
-function Card({ task, active, dragging, assigneeLabel, onOpen, onDragStart, onDragEnd }: {
-  task: Task; active: boolean; dragging: boolean; assigneeLabel: string; onOpen: () => void;
+function Card({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
+  task: Task; active: boolean; dragging: boolean; onOpen: () => void;
   onDragStart: (e: DragEvent<HTMLElement>) => void; onDragEnd: () => void;
 }) {
   const agents = useTasks((s) => s.agents);
@@ -122,7 +119,7 @@ function Card({ task, active, dragging, assigneeLabel, onOpen, onDragStart, onDr
       <div className="flex items-center gap-1.5 mt-2 min-w-0">
         <PriorityBadge priority={task.priority} />
         {task.branch && <span className="branch-chip" title={task.branch}>{task.branch}</span>}
-        <span className="ml-auto shrink-0" title={assigneeLabel}><AssigneeFace assignee={task.assignee} agents={agents} /></span>
+        <span className="ml-auto shrink-0"><WaitingFlag task={task} /></span>
       </div>
       {(task.channel || task.prUrl) && (
         <div className="flex items-center gap-1.5 mt-2 min-w-0 text-xs">

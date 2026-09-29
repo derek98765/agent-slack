@@ -117,7 +117,7 @@ function ActivitySkeleton() {
 /** What the feed is for, before anything has landed in it. */
 const EXAMPLES = [
   { icon: '💬', text: 'An agent replied in your DM' },
-  { icon: '❓', text: 'The PM asks you to decide something' },
+  { icon: '❓', text: 'The orchestrator asks you to decide something' },
   { icon: '🛡️', text: 'An agent asks before running a command' },
   { icon: '📋', text: 'A task is ready for your review' },
 ];

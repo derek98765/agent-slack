@@ -3,11 +3,11 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
-  APP_SERVER, ASSISTANT_ID, PM_ID, nextFreeName, sameAgentName, templateEngine,
+  APP_SERVER, APP_TOOLS, nextFreeName, sameAgentName, templateEngine,
   type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TeamPack, type WorkspaceInfo,
 } from 'shared';
 
-/** Calls one of the app's own HTTP routes in-process (Hono's `app.request`), so every change the Assistant makes runs
+/** Calls one of the app's own HTTP routes in-process (Hono's `app.request`), so every change the admin makes runs
  *  the same code as the UI: same checks, same events, and every open tab updates live. */
 export type AppFetch = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -33,9 +33,11 @@ export function expandPath(p: string): string {
   return isAbsolute(t) ? resolve(t) : resolve(homedir(), t);
 }
 
-/** The Assistant's app tools. Reads and additions run straight away; edits and removals are ask-first (permissions.ts
- *  sends them to the approval card before the handler ever runs). */
-export function createAppTools(opts: { fetch: AppFetch }): AppTools {
+/** The admin's app tools. Reads and additions run straight away; edits and removals are ask-first (permissions.ts
+ *  sends them to the approval card before the handler ever runs). With `channelId` (the admin in a channel) only the
+ *  channel tools are there, and they act on that channel and its workspace. */
+export function createAppTools(opts: { fetch: AppFetch; channelId?: string | null }): AppTools {
+  const here = opts.channelId ?? null;
   const call = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
     const res = await opts.fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = res.status === 204 ? null : await res.json().catch(() => null);
@@ -82,11 +84,22 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
     return hits[0];
   };
 
-  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.id === PM_ID ? ' [PM]' : a.id === ASSISTANT_ID ? ' [you]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
+  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [admin: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
   const describeChannel = (c: ConversationWithMembers, ws: WorkspaceInfo[]) =>
-    `- #${c.title} (id ${c.id}) in ${ws.find((w) => w.id === c.workspaceId)?.name ?? '?'} · ${c.mode === 'discuss' ? 'Discuss' : 'Work'} · members: ${c.members.map((m) => m.name).join(', ')}`
-    + `${c.orchestratorId ? ` · orchestrator: ${c.members.find((m) => m.id === c.orchestratorId)?.name ?? '?'}` : ''}`;
-  const mode = z.enum(['work', 'discuss']).optional().describe("'work' (the PM assigns the work; default) or 'discuss' (each agent gives its view)");
+    `- #${c.title} (id ${c.id}) in ${ws.find((w) => w.id === c.workspaceId)?.name ?? '?'} · ${c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
+  const kind = z.enum(['work', 'discuss']).optional().describe("'work' (a task card on the board and a branch; you assign the work; default) or 'discuss' (a discussion: each agent gives its view, no card)");
+  /** The channel a member tool acts on: this one in a channel, else the one named. */
+  const channelFor = async (ref?: string) => {
+    if (here) return findChannel(here);
+    if (!ref?.trim()) throw new Error('Say which channel.');
+    return findChannel(ref);
+  };
+  /** In a channel, workspace arguments are ignored: it is always the channel's own. */
+  const workspaceFor = async (ref?: string) => {
+    if (!here) return findWorkspace(ref);
+    const conv = await findChannel(here);
+    return findWorkspace(conv.workspaceId ?? undefined);
+  };
 
   const tools = [
     // ---- reads
@@ -97,7 +110,7 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
 
     tool('list_agents', "List the user's agents with their ids, roles and models.", {}, () => run(async () => lines((await agents()).map(describeAgent), 'No agents.')), { alwaysLoad: true }),
 
-    tool('list_templates', 'List the built-in agent templates and the teams (a few templates plus a channel with the PM).', {}, () => run(async () => {
+    tool('list_templates', 'List the built-in agent templates and the teams (a few templates plus a channel).', {}, () => run(async () => {
       const { templates, packs } = await call<{ templates: AgentTemplate[]; packs: TeamPack[] }>('GET', '/api/templates');
       return [
         'Templates:', ...templates.map((t) => `- ${t.avatar} ${t.name} (id ${t.id}, ${t.category}): ${t.description}`),
@@ -116,10 +129,10 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
     tool('list_tasks', "List a workspace's tasks on its board.", {
       workspace: z.string().optional().describe('Workspace id or name (default: the selected one)'),
     }, (a) => run(async () => {
-      const ws = await findWorkspace(a.workspace);
+      const ws = await workspaceFor(a.workspace);
       const [tasks, list] = await Promise.all([call<Task[]>('GET', `/api/workspaces/${ws.id}/tasks`), agents()]);
-      const who = (id: string | null) => (id === 'user' ? 'the user' : id ? list.find((x) => x.id === id)?.name ?? '?' : 'nobody');
-      return lines(tasks.map((t) => `- ${t.title} (id ${t.id}) · ${t.status} · ${t.priority} · ${who(t.assignee)}`), `No tasks in ${ws.name}.`);
+      const team = (t: Task) => (t.channel?.memberIds ?? []).map((id) => list.find((x) => x.id === id)).filter((x) => x && !x.admin).map((x) => x!.name);
+      return lines(tasks.map((t) => `- ${t.title} (id ${t.id}) · ${t.status} · ${t.priority} · ${team(t).join(', ') || 'no agents yet'}${t.assignee === 'user' ? ' · waiting on the user' : ''}`), `No tasks in ${ws.name}.`);
     }), { alwaysLoad: true }),
 
     // ---- additions (no approval)
@@ -136,7 +149,7 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
       templateId: z.string().optional().describe('A template id or name from list_templates'),
       name: z.string().optional(),
       avatar: z.string().optional().describe('An emoji'),
-      description: z.string().optional().describe('One line on what it is for; the PM routes work by it'),
+      description: z.string().optional().describe('One line on what it is for; you route work by it'),
       persona: z.string().optional().describe('How it behaves: its instructions'),
       model: z.string().optional().describe("e.g. 'sonnet', 'opus', 'haiku' (default: the template's, or Claude's default)"),
     }, (a) => run(async () => {
@@ -162,63 +175,78 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
       return `Created ${agent.name} (id ${agent.id}) with its DM.`;
     }), { alwaysLoad: true }),
 
-    tool('use_team', 'Set up a team: creates the team\'s agents that are missing (ones with the same name are reused) and a channel with them and the PM as orchestrator.', {
+    tool('use_team', 'Set up a team: creates the team\'s agents that are missing (ones with the same name are reused) and a channel with them. You join it and orchestrate.', {
       teamId: z.string().describe('A team id or name from list_templates'),
       workspace: z.string().optional().describe('Workspace id or name (default: the selected one)'),
       channelName: z.string().optional().describe("Default: the team's suggested channel name"),
-      mode,
+      kind,
     }, (a) => run(async () => {
       const { packs } = await call<{ packs: TeamPack[] }>('GET', '/api/templates');
       const pack = packs.find((p) => p.id === a.teamId) ?? packs.find((p) => p.name.toLowerCase() === a.teamId.trim().toLowerCase());
       if (!pack) throw new Error(`No team "${a.teamId}". Teams: ${packs.map((p) => p.id).join(', ')}.`);
       const ws = await findWorkspace(a.workspace);
       const r = await call<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>('POST', `/api/packs/${pack.id}`,
-        { title: a.channelName?.trim() || pack.channel, workspaceId: ws.id, ...(a.mode ? { mode: a.mode } : {}) });
+        { title: a.channelName?.trim() || pack.channel, workspaceId: ws.id, ...(a.kind ? { kind: a.kind } : {}) });
       return [`Created #${r.conversation.title} (id ${r.conversation.id}) in ${ws.name} with ${r.conversation.members.map((m) => m.name).join(', ')}.`,
         r.created.length ? `New agents: ${r.created.map((x) => x.name).join(', ')}.` : 'No new agents were needed.',
         r.reused.length ? `Reused: ${r.reused.map((x) => x.name).join(', ')}.` : ''].filter(Boolean).join(' ');
     }), { alwaysLoad: true }),
 
-    tool('create_channel', 'Create a channel in a workspace with some agents. The PM joins and orchestrates unless orchestrator is "none".', {
+    tool('create_channel', 'Create a channel in a workspace with some agents. You join it and orchestrate. A work channel gets a task card; a discussion does not.', {
       name: z.string().describe('Channel name, without #'),
-      members: z.array(z.string()).describe('Agent ids or names (at least one besides the PM)'),
+      members: z.array(z.string()).describe('Agent ids or names (at least one besides you)'),
       workspace: z.string().optional().describe('Workspace id or name (default: the selected one)'),
-      orchestrator: z.string().optional().describe('Agent id or name that routes messages (default: the PM), or "none"'),
-      mode,
+      kind,
     }, (a) => run(async () => {
       const ws = await findWorkspace(a.workspace);
       const list = await agents();
-      const none = a.orchestrator?.trim().toLowerCase() === 'none';
-      const orch = none ? null : a.orchestrator?.trim() ? findAgent(list, a.orchestrator) : list.find((x) => x.id === PM_ID) ?? null;
-      const ids = [...new Set([...(orch ? [orch.id] : []), ...a.members.map((m) => findAgent(list, m).id)])];
+      const ids = [...new Set(a.members.map((m) => findAgent(list, m).id))];
       const conv = await call<ConversationWithMembers>('POST', '/api/conversations', {
-        title: a.name.trim().replace(/^#/, ''), memberIds: ids, orchestratorId: orch?.id ?? null, workspaceId: ws.id, ...(a.mode ? { mode: a.mode } : {}),
+        title: a.name.trim().replace(/^#/, ''), memberIds: ids, workspaceId: ws.id, kind: a.kind ?? 'work',
       });
-      return `Created #${conv.title} (id ${conv.id}) in ${ws.name} with ${conv.members.map((m) => m.name).join(', ')}${orch ? `; ${orch.name} orchestrates` : ''}.`;
+      return `Created #${conv.title} (id ${conv.id}) in ${ws.name} with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ')}${conv.taskId ? ', and its task card in In progress' : ''}.`;
     }), { alwaysLoad: true }),
 
-    tool('create_task', "Add a task to a workspace's board.", {
+    tool('create_task', `Add a task to ${here ? "this channel's workspace's" : "a workspace's"} board, in Backlog. It gets its own channel when it moves to In progress.`, {
       title: z.string(),
       description: z.string().optional(),
-      workspace: z.string().optional().describe('Workspace id or name (default: the selected one)'),
+      ...(here ? {} : { workspace: z.string().optional().describe('Workspace id or name (default: the selected one)') }),
       priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
-      assignee: z.string().optional().describe('An agent id or name, or "user"'),
-      status: z.enum(['backlog', 'in_progress', 'review', 'done']).optional().describe('Default: backlog'),
-    }, (a) => run(async () => {
-      const ws = await findWorkspace(a.workspace);
-      const assignee = !a.assignee ? null : a.assignee.trim().toLowerCase() === 'user' ? 'user' : findAgent(await agents(), a.assignee).id;
+      waitingOnYou: z.boolean().optional().describe('True when the user has to do something before it can go on'),
+    }, (a: { title: string; description?: string; workspace?: string; priority?: 'low' | 'medium' | 'high' | 'urgent'; waitingOnYou?: boolean }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
       const task = await call<Task>('POST', `/api/workspaces/${ws.id}/tasks`, {
-        title: a.title, description: a.description ?? '', priority: a.priority, assignee, status: a.status,
+        title: a.title, description: a.description ?? '', priority: a.priority, assignee: a.waitingOnYou ? 'user' : null,
       });
       return `Added the task "${task.title}" (id ${task.id}) to ${ws.name}, in ${task.status}.`;
     }), { alwaysLoad: true }),
 
-    tool('post_message', "Post a message in a channel as you. It counts as the user's request: the PM (or the @mentioned agents) take it from there.", {
+    tool('add_member', `Add an agent to ${here ? 'this channel' : 'a channel'}. The channel is told who joined.`, {
+      ...(here ? {} : { channel: z.string().describe('Channel id or name') }),
+      agent: z.string().describe('Agent id or name'),
+    }, (a: { channel?: string; agent: string }) => run(async () => {
+      const conv = await channelFor(a.channel);
+      const x = findAgent(await agents(), a.agent);
+      await call('POST', `/api/conversations/${conv.id}/members`, { agentId: x.id, byAdmin: true });
+      return `Added ${x.name} to #${conv.title}.`;
+    }), { alwaysLoad: true }),
+
+    tool('remove_member', `Remove an agent from ${here ? 'this channel' : 'a channel'}. You can't remove yourself.`, {
+      ...(here ? {} : { channel: z.string().describe('Channel id or name') }),
+      agent: z.string().describe('Agent id or name'),
+    }, (a: { channel?: string; agent: string }) => run(async () => {
+      const conv = await channelFor(a.channel);
+      const x = findAgent(await agents(), a.agent);
+      await call('DELETE', `/api/conversations/${conv.id}/members/${x.id}`, { byAdmin: true });
+      return `Removed ${x.name} from #${conv.title}.`;
+    }), { alwaysLoad: true }),
+
+    tool('post_message', "Post a message in a channel for the user. It counts as the user's request there: you (or the @mentioned agents) take it from there.", {
       channel: z.string().describe('Channel id or name'),
       text: z.string(),
     }, (a) => run(async () => {
       const conv = await findChannel(a.channel);
-      await call('POST', `/api/conversations/${conv.id}/messages`, { text: a.text, asAssistant: true });
+      await call('POST', `/api/conversations/${conv.id}/messages`, { text: a.text, asAdmin: true });
       return `Posted in #${conv.title}.`;
     }), { alwaysLoad: true }),
 
@@ -237,7 +265,7 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
       return `Updated ${next.name}: ${Object.keys(body).join(', ')}.`;
     }), { alwaysLoad: true }),
 
-    tool('remove_agent', 'Remove an agent and its DM history (its memory files stay on disk). The PM and you cannot be removed.', {
+    tool('remove_agent', 'Remove an agent and its DM history (its memory files stay on disk). You, the admin, cannot be removed.', {
       agent: z.string().describe('Agent id or name'),
     }, (a) => run(async () => {
       const agent = findAgent(await agents(), a.agent);
@@ -245,10 +273,10 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
       return `Removed ${agent.name}.`;
     }), { alwaysLoad: true }),
 
-    tool('update_channel', "Change a channel: its mode, orchestrator, members or limits.", {
+    tool('update_channel', "Change a channel: its name, mode, members or limits.", {
       channel: z.string().describe('Channel id or name'),
-      mode,
-      orchestrator: z.string().optional().describe('A member id or name, or "none"'),
+      name: z.string().optional().describe('A new name, without # (a work channel\'s card is renamed too; the branch stays)'),
+      mode: z.enum(['work', 'discuss']).optional().describe("A work channel's mode: 'work' (you assign the work) or 'discuss' (each agent gives its view)"),
       addMembers: z.array(z.string()).optional().describe('Agent ids or names to add'),
       removeMembers: z.array(z.string()).optional().describe('Agent ids or names to remove'),
       maxAgentTurns: z.number().int().optional().describe('Agent replies per message before it stops (0–100)'),
@@ -257,16 +285,12 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
       const conv = await findChannel(a.channel);
       const list = await agents();
       const done: string[] = [];
-      for (const m of a.addMembers ?? []) { const x = findAgent(list, m); await call('POST', `/api/conversations/${conv.id}/members`, { agentId: x.id }); done.push(`added ${x.name}`); }
-      const orchestratorId = a.orchestrator === undefined ? undefined : a.orchestrator.trim().toLowerCase() === 'none' ? null : findAgent(list, a.orchestrator).id;
-      const patch = Object.fromEntries(Object.entries({ mode: a.mode, orchestratorId, maxAgentTurns: a.maxAgentTurns, maxCostUsd: a.maxCostUsd }).filter(([, v]) => v !== undefined));
-      if (Object.keys(patch).length) { await call('PUT', `/api/conversations/${conv.id}`, patch); done.push(`set ${Object.keys(patch).join(', ')}`); }
+      for (const m of a.addMembers ?? []) { const x = findAgent(list, m); await call('POST', `/api/conversations/${conv.id}/members`, { agentId: x.id, byAdmin: true }); done.push(`added ${x.name}`); }
+      const patch = Object.fromEntries(Object.entries({ title: a.name?.trim() || undefined, mode: a.mode, maxAgentTurns: a.maxAgentTurns, maxCostUsd: a.maxCostUsd }).filter(([, v]) => v !== undefined));
+      if (Object.keys(patch).length) { await call('PUT', `/api/conversations/${conv.id}`, patch); done.push(`set ${Object.keys(patch).map((k) => (k === 'title' ? 'name' : k)).join(', ')}`); }
       for (const m of a.removeMembers ?? []) {
         const x = findAgent(list, m);
-        const cur = (await findChannel(conv.id));
-        // Removing the orchestrator: the PM takes over when it stays, else orchestration goes off.
-        const heir = cur.orchestratorId === x.id ? (cur.members.find((y) => y.id === PM_ID && y.id !== x.id)?.id ?? null) : undefined;
-        await call('DELETE', `/api/conversations/${conv.id}/members/${x.id}`, heir === undefined ? undefined : { orchestratorId: heir });
+        await call('DELETE', `/api/conversations/${conv.id}/members/${x.id}`, { byAdmin: true });
         done.push(`removed ${x.name}`);
       }
       if (!done.length) throw new Error('Nothing to change.');
@@ -303,5 +327,8 @@ export function createAppTools(opts: { fetch: AppFetch }): AppTools {
     }), { alwaysLoad: true }),
   ];
 
-  return { server: createSdkMcpServer({ name: APP_SERVER, version: '1.0.0', tools }), definitions: tools };
+  // In a channel the admin gets only the channel tools (APP_TOOLS says which).
+  const channelTools = new Set(APP_TOOLS.filter((t) => t.channel).map((t) => t.name));
+  const given = here ? tools.filter((t) => channelTools.has(t.name)) : tools;
+  return { server: createSdkMcpServer({ name: APP_SERVER, version: '1.0.0', tools: given }), definitions: given };
 }

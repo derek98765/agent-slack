@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ENGINES, sameAgentName, templateEngine, type Agent, type AgentTemplate, type ConversationMode, type EnginesInfo, type TeamPack } from 'shared';
+import { adminOf, ENGINES, sameAgentName, templateEngine, type Agent, type AgentTemplate, type EnginesInfo, type TeamPack } from 'shared';
 import { api } from '../api.ts';
 import { blurb } from '../agentsPage.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import Modal from './Modal.tsx';
-import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
+import { ChannelKindSwitch, KIND_HINTS } from './NewChannelModal.tsx';
 import { SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
-/** "Use team": who it makes (or reuses, matched by name), and the channel it opens with the PM. */
+/** "Use team": who it makes (or reuses, matched by name), and the channel it opens (the admin joins and orchestrates). */
 export default function TeamModal() {
   const panel = useStore((s) => s.panel);
   const { closePanel, refresh, workspaces, selectedWorkspaceId, openPanel, openConversation } = useStore();
@@ -19,7 +19,7 @@ export default function TeamModal() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [name, setName] = useState('');
-  const [mode, setMode] = useState<ConversationMode>('work');
+  const [kind, setKind] = useState<'work' | 'discuss'>('work');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
@@ -35,7 +35,7 @@ export default function TeamModal() {
     api.engines().then(setEngines).catch(() => {});
   }, [packId]);
 
-  const pm = agents.find((a) => a.id === 'pm');
+  const pm = adminOf(agents);
   const members = (data?.pack.templateIds ?? []).map((id) => data!.templates.find((t) => t.id === id)).filter((t): t is AgentTemplate => !!t)
     .map((t) => ({ t, have: agents.find((a) => sameAgentName(a.name, t.name)) }));
   const fresh = members.filter((m) => !m.have).length;
@@ -44,7 +44,7 @@ export default function TeamModal() {
     if (!ws || !data) return;
     setSaving(true); setError(null);
     try {
-      const { conversation } = await api.createPack(data.pack.id, { title: name.trim(), workspaceId: ws.id, branch: null, mode });
+      const { conversation } = await api.createPack(data.pack.id, { title: name.trim(), workspaceId: ws.id, branch: null, kind });
       closePanel();
       await refresh().catch(() => {});
       await openConversation(conversation.id).catch(() => {});
@@ -71,8 +71,8 @@ export default function TeamModal() {
           {data && (
             <ul className="pack-list">
               {pm && (
-                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><span className="pill square">orchestrator</span>
-                  <span className="pack-desc">Assigns your messages to the team</span></li>
+                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><span className="pill square">admin · orchestrator</span>
+                  <span className="pack-desc">Joins every channel and assigns your messages to the team</span></li>
               )}
               {members.map(({ t, have }) => (
                 <li key={t.id}>
@@ -95,9 +95,9 @@ export default function TeamModal() {
                   <input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Channel name" autoFocus /></div>
               </label>
               <div>
-                <div className="text-ui font-black mb-1">Mode</div>
-                <ModeSwitch value={mode} onChange={setMode} />
-                <span className="block text-xs mt-1 text-ink-muted">{MODE_HINTS[mode]}</span>
+                <div className="text-ui font-black mb-1">Kind</div>
+                <ChannelKindSwitch value={kind} onChange={setKind} />
+                <span className="block text-xs mt-1 text-ink-muted">{KIND_HINTS[kind]}</span>
               </div>
             </>
           ) : (

@@ -153,7 +153,7 @@ describe('workspaces', () => {
 
   it('createChannel refuses without a selected workspace and passes it otherwise', async () => {
     useStore.setState({ selectedWorkspaceId: null });
-    await expect(useStore.getState().createChannel('x', ['a', 'b'], null, null)).rejects.toThrow(/workspace/);
+    await expect(useStore.getState().createChannel('x', ['a', 'b'], null, 'work')).rejects.toThrow(/workspace/);
     const bodies: unknown[] = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       if (init?.body) bodies.push(JSON.parse(String(init.body)));
@@ -161,8 +161,8 @@ describe('workspaces', () => {
       return new Response(body, { headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
     useStore.setState({ selectedWorkspaceId: 'w1' });
-    await useStore.getState().createChannel('x', ['a', 'b'], null, 'feature/x');
-    expect(bodies[0]).toEqual({ title: 'x', memberIds: ['a', 'b'], orchestratorId: null, workspaceId: 'w1', branch: 'feature/x' });
+    await useStore.getState().createChannel('x', ['a', 'b'], 'feature/x', 'work');
+    expect(bodies[0]).toEqual({ title: 'x', memberIds: ['a', 'b'], workspaceId: 'w1', branch: 'feature/x', kind: 'work' });
   });
 
   it('the rail view and workspace panels open and close', () => {

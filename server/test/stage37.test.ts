@@ -9,7 +9,7 @@ import { EventBus } from '../src/events.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
-import { ensureAssistant } from '../src/seed.ts';
+import { ensureAdmin } from '../src/admin.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 
 async function setup() {
@@ -105,17 +105,17 @@ describe('stage 37: sidebar order', () => {
     expect(new Set(changed)).toEqual(new Set([a.id, b.id, c.id]));
   });
 
-  it("refuses to move the Assistant's DM, and nothing lands above it", async () => {
+  it("refuses to move the admin's DM, and nothing lands above it", async () => {
     const { db, call, dm } = await setup();
-    await ensureAssistant(db);
-    const assistant = (await db.listConversations()).find((c) => c.members[0]?.id === 'assistant')!;
+    await ensureAdmin(db);
+    const assistant = (await db.listConversations()).find((c) => c.kind === 'direct' && c.members[0]?.admin)!;
     const r = await call('POST', `/api/conversations/${assistant.id}/move`, { index: 1 });
     expect(r.status).toBe(400);
-    // Index 0 of the DM section is the first row after the Assistant: the Assistant isn't in the section at all.
+    // Index 0 of the DM section is the first row after the admin's DM: that one isn't in the section at all.
     await dm('One');
     const two = await dm('Two');
     await call('POST', `/api/conversations/${two.id}/move`, { index: 0 });
-    const dms = (await db.listConversations()).filter((c) => c.kind === 'direct' && c.members[0]?.id !== 'assistant').map((c) => c.title);
+    const dms = (await db.listConversations()).filter((c) => c.kind === 'direct' && !c.members[0]?.admin).map((c) => c.title);
     expect(dms).toEqual(['Two', 'One']);
   });
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ASSISTANT_ID, PM_ID, type Agent, type ConversationWithMembers, type OnboardingState } from 'shared';
+import { PM_ID, type Agent, type ConversationWithMembers, type OnboardingState } from 'shared';
 import { checklistSteps, onboardingOver, ownAgents, runAction, sidebarHints, tipFor, useOnboarding } from '../src/onboarding.ts';
 import { permanent } from '../src/menus.ts';
 import { useStore } from '../src/store.ts';
@@ -69,19 +69,19 @@ describe('stage 31: Getting started checklist', () => {
   });
 
   it('renders the checklist for someone new, and the short home once it is over', () => {
-    const assistant = agent(ASSISTANT_ID, { name: 'Assistant' });
-    ssrSet(useStore, { conversations: [conv('dm-a', 'direct', [assistant])], workspaces: [] });
+    const admin = agent(PM_ID, { name: 'PM', admin: true });
+    ssrSet(useStore, { conversations: [conv('dm-a', 'direct', [admin])], workspaces: [] });
     ssrSet(useOnboarding, { state: state({ agents: true }) });
     let html = renderToStaticMarkup(createElement(Welcome));
     expect(html).toContain('Getting started');
     expect(html).toContain('1 of 4 done');
     expect(html).toContain('Add workspace first');
-    expect(html).toContain('tell the Assistant what you&#x27;re building');
-    expect(html).toContain('Open Assistant');
+    expect(html).toContain('tell the admin what you&#x27;re building');
+    expect(html).toContain('Message PM');
     ssrSet(useOnboarding, { state: state({}, true) });
     html = renderToStaticMarkup(createElement(Welcome));
     expect(html).not.toContain('Getting started</h2>');
-    expect(html).toContain('Recent conversations');
+    expect(html).toContain('Needs you</h2>'); expect(html).toContain('Channels</h2>');
     expect(html).toContain('Show Getting started again');
   });
 });
@@ -96,8 +96,8 @@ describe('stage 31: empty states', () => {
       .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Add channel', panel: { kind: 'newChannel' } } });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
-      .toEqual({ text: 'Add agents from templates, or ask the Assistant.', action: { label: 'Browse templates', view: 'agents' } });
-    expect(ownAgents([agent(ASSISTANT_ID), agent(PM_ID), agent('x')]).map((a) => a.id)).toEqual(['x']);
+      .toEqual({ text: 'Add agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } });
+    expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 
   it('each button opens the right modal or page', () => {
@@ -113,20 +113,19 @@ describe('stage 31: empty states', () => {
     expect(useTasks.getState().open).toEqual({ mode: 'new', status: 'backlog' });
   });
 
-  it('renders the sidebar hints in place of greyed-out rows, and the Assistant first with its badge', () => {
-    const pm = agent(PM_ID, { name: 'PM', createdAt: '1' });
-    const assistant = agent(ASSISTANT_ID, { name: 'Assistant', createdAt: '2' });
-    ssrSet(useStore, { loaded: true, conversations: [conv('dm-pm', 'direct', [pm], { title: 'PM' }), conv('dm-a', 'direct', [assistant], { title: 'Assistant' })], selectedWorkspaceId: null });
+  it('renders the sidebar hints in place of greyed-out rows, and the admin first with its badge', () => {
+    const other = agent('assistant', { name: 'Assistant', createdAt: '1' });
+    const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
+    ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })], selectedWorkspaceId: null });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('Workspaces are project folders. Add one to create channels.');
-    expect(html).toContain('Add agents from templates, or ask the Assistant.');
     expect(html).not.toContain('Add a workspace first');
-    expect(html.indexOf('>Assistant<')).toBeLessThan(html.indexOf('>PM<'));
+    expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
     expect(html).toContain('app-badge');
   });
 
-  it('the welcome page stays up while things change around it (another tab, the Assistant)', async () => {
-    const list = [conv('dm-a', 'direct', [agent(ASSISTANT_ID)])];
+  it('the welcome page stays up while things change around it (another tab, the admin)', async () => {
+    const list = [conv('dm-a', 'direct', [agent(PM_ID, { admin: true })])];
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(list))));
     useStore.setState({ activeId: null });
     await useStore.getState().refresh();
@@ -134,16 +133,16 @@ describe('stage 31: empty states', () => {
     expect(useStore.getState().conversations).toHaveLength(1);
   });
 
-  it("the PM and the Assistant can't be deleted from menus", () => {
-    expect(permanent(PM_ID)).toBe(true);
-    expect(permanent(ASSISTANT_ID)).toBe(true);
-    expect(permanent('someone')).toBe(false);
+  it("the admin can't be deleted from menus; anyone else can", () => {
+    expect(permanent(agent(PM_ID, { admin: true }))).toBe(true);
+    expect(permanent(agent(PM_ID))).toBe(false);
+    expect(permanent(agent('assistant'))).toBe(false);
   });
 });
 
 describe('stage 31: tips', () => {
   const fe = agent('fe', { name: 'Frontend Engineer' });
-  const channel = conv('c1', 'group', [agent(PM_ID), fe]);
+  const channel = conv('c1', 'group', [agent(PM_ID, { admin: true }), fe]);
   const dm = conv('d1', 'direct', [fe]);
 
   it('shows each kind once, at its moment', () => {
@@ -152,8 +151,8 @@ describe('stage 31: tips', () => {
     expect(tipFor({ conv: dm, hasApproval: true, seen: [], open: {} })).toBe('approval');
     expect(tipFor({ conv: channel, hasApproval: false, seen: ['channel'], open: {} })).toBeNull();
     expect(tipFor({ conv: dm, hasApproval: true, seen: ['approval'], open: {} })).toBe('dm');
-    // Not in the Assistant's DM, nor a Codex agent's (it never asks), nor before the list has loaded.
-    expect(tipFor({ conv: conv('d2', 'direct', [agent(ASSISTANT_ID)]), hasApproval: false, seen: [], open: {} })).toBeNull();
+    // Not in the admin's DM, nor a Codex agent's (it never asks), nor before the list has loaded.
+    expect(tipFor({ conv: conv('d2', 'direct', [agent(PM_ID, { admin: true })]), hasApproval: false, seen: [], open: {} })).toBeNull();
     expect(tipFor({ conv: conv('d3', 'direct', [agent('cx', { engine: 'codex' })]), hasApproval: false, seen: [], open: {} })).toBeNull();
     expect(tipFor({ conv: channel, hasApproval: false, seen: null, open: {} })).toBeNull();
   });

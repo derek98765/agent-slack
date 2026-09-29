@@ -1,4 +1,4 @@
-import { ROUTER_ID, type ConversationWithMembers } from 'shared';
+import type { ConversationWithMembers } from 'shared';
 import { queueSummary } from '../format.ts';
 import { useStore, workingAgentIds } from '../store.ts';
 
@@ -10,7 +10,7 @@ export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) 
   const waves = useStore((s) => s.queues[conv.id]) ?? [];
   const conversations = useStore((s) => s.conversations);
   // A queued agent is normally a member; look wider for one added a moment ago.
-  const nameOf = (id: string) => id === ROUTER_ID ? 'Router' : (conv.members.find((a) => a.id === id) ?? conversations.flatMap((c) => c.members).find((a) => a.id === id))?.name ?? 'Agent';
+  const nameOf = (id: string) => (conv.members.find((a) => a.id === id) ?? conversations.flatMap((c) => c.members).find((a) => a.id === id))?.name ?? 'Agent';
   const stopAgent = useStore((s) => s.stopAgent);
   const runningIds = workingAgentIds(liveTurns, conv.id);
   const summary = queueSummary(runningIds.map(nameOf), waves.map((w) => w.map(nameOf)));

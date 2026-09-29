@@ -2,7 +2,7 @@ import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AGENT_ENGINES, ASSISTANT_ID, CLAUDE_MODELS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, CLAUDE_MODELS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
@@ -95,9 +95,9 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   onTyped?: (typed: boolean) => void;
 }) {
   const { closePanel, refresh, select } = useStore();
-  const orchestrates = useStore((s) => !!agent && (agent.id === 'pm' || s.conversations.some((c) => c.orchestratorId === agent.id)));
-  // The Assistant's app tools are Claude tools.
-  const isAssistant = agent?.id === ASSISTANT_ID;
+  // The admin's app tools are Claude tools, and it orchestrates every channel.
+  const isAssistant = !!agent?.admin;
+  const orchestrates = isAssistant;
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   useEffect(() => { api.engines().then(setEngines).catch(() => setEngines(null)); }, []);
   const toneIds = TONE_PRESETS.map((t) => t.id);
@@ -246,7 +246,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               const status = engineStatus(engines, e);
               const missing = !!engines && !status.available;
               const blocked = f.engine !== e && ((orchestrates && !ENGINES[e].orchestrate) || (isAssistant && !ENGINES[e].assistant) || missing);
-              const why = isAssistant ? 'The Assistant runs on Claude.' : orchestrates && !ENGINES[e].orchestrate ? 'Orchestrators run on Claude.'
+              const why = isAssistant ? 'The admin runs on Claude.'
                 : [status.reason, ENGINES[e].install && !status.version ? `Install: ${ENGINES[e].install}` : null].filter(Boolean).join(' ');
               return (
                 <button key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
@@ -271,8 +271,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               ? <>Replies come straight from the {facts.short} CLI{cli?.version ? ` (${cli.version})` : ''}. {CLI_READS[f.engine]}</>
               : f.engine === 'minds'
               ? <>One of your Minds on HelloMinds, reached through the minds CLI{minds?.version ? ` (${minds.version})` : ''}. It joins chats to discuss, advise, research and write; it can't see or change this project's files.</>
-              : isAssistant ? 'The Assistant runs on Claude: its app tools need it.'
-              : orchestrates ? 'This agent orchestrates a channel, so it stays on Claude.'
+              : isAssistant ? 'This agent is the admin: it runs on Claude, since the app tools need it. Make another agent admin to switch.'
               : fellBack && src ? `This template runs on ${ENGINES[src.engine].short}, which isn't available here (${engineStatus(engines, src.engine).reason ?? 'not installed'}), so it starts on Claude.`
               : 'A Claude Code session with your ~/.claude settings.'}
           </span>

@@ -5,7 +5,7 @@ import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskPriority, type Task
 import type { TaskBody } from '../api.ts';
 import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
-import { avatarText } from './Avatar.tsx';
+import { archiveItem, deleteChannelAndTask } from '../menus.ts';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
 import { ChannelLink, formatCost, StartError, TaskWork } from './TaskBits.tsx';
@@ -26,8 +26,8 @@ export default function TaskDetail() {
 }
 
 function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatus }) {
-  const { agents, setOpen, create, update, remove } = useTasks();
-  const { profile, workspaces, selectedWorkspaceId, openConversation, openDetails } = useStore();
+  const { agents, setOpen, create, update } = useTasks();
+  const { profile, workspaces, selectedWorkspaceId, openConversation, openDetails, conversations } = useStore();
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
   const isNew = !task;
 
@@ -81,10 +81,8 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
     } catch (e) { setError(errText(e)); }
     finally { setSaving(false); }
   };
-  const del = async () => {
-    if (!task || !confirm(`Delete the task "${task.title}"?`)) return;
-    try { await remove(task.id); } catch (e) { setError(errText(e)); }
-  };
+  const del = () => { if (task) void deleteChannelAndTask(conversations.find((c) => c.id === task.conversationId), task); };
+  const archive = () => { if (task) void archiveItem({ taskId: task.id }, `"${task.title}"`); };
   const viewChanges = async () => {
     if (!task?.conversationId) return;
     await openConversation(task.conversationId);
@@ -108,12 +106,12 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           <label>Status</label>
           <Select aria-label="Status" value={status} onChange={(v) => pick(setStatus, 'status')(v as TaskStatus)}
             options={TASK_STATUSES.map((s) => ({ value: s.id, label: s.label }))} />
-          <label>Assignee</label>
-          <Select aria-label="Assignee" value={assignee ?? ''} onChange={(v) => pick(setAssignee, 'assignee')(v || null)} options={[
-            { value: '', label: 'Unassigned' },
-            { value: 'user', label: `${profile.displayName} (you)` },
-            ...agents.map((a) => ({ value: a.id, label: `${avatarText(a) ? `${avatarText(a)} ` : ''}${a.name}` })),
-          ]} />
+          <label>Waiting on you</label>
+          <label className="task-check">
+            <input type="checkbox" checked={assignee === 'user'} aria-label="Waiting on you"
+              onChange={(e) => pick(setAssignee, 'assignee')(e.target.checked ? 'user' : null)} />
+            <span className="text-ui text-ink-muted">Flag it when {profile.displayName} has to do something next</span>
+          </label>
           <label>Priority</label>
           <Select aria-label="Priority" value={priority} onChange={(v) => pick(setPriority, 'priority')(v as TaskPriority)}
             options={TASK_PRIORITIES.map((p) => ({ value: p.id, label: p.label }))} />
@@ -138,7 +136,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
                   <span className="ml-auto"><TaskWork task={task!} agents={agents} /></span>
                 </div>
               ) : (
-                <span className="text-ink-muted">Made when the card moves to In progress; the PM picks the agents.</span>
+                <span className="text-ink-muted">Made when the card moves to In progress; the admin picks the agents, who become its members.</span>
               )}
             </div>
           </>}
@@ -188,7 +186,8 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         ) : (
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
-            <button className="btn danger ml-auto" onClick={() => void del()}>Delete</button>
+            <button className="btn ml-auto" onClick={archive} title={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</button>
+            <button className="btn danger" onClick={del} title={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</button>
           </div>
         )}
       </div>

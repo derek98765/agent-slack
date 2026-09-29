@@ -168,6 +168,7 @@ export class ActivityStore {
    *  (an agent finished and has something to say); it is read as soon as the user opens that DM. */
   private kindOf(message: Pick<Message, 'kind' | 'text'>, convKind: 'direct' | 'group'): ActivityKind | null {
     if (message.kind === 'ask') return 'ask';
+    if (message.kind === 'cleanup') return 'cleanup';
     if (mentionsUser(message.text, this.userName())) return 'mention';
     return convKind === 'direct' ? 'reply' : null;
   }

@@ -10,3 +10,9 @@ export function tempRepo(): string {
   execFileSync('git', ['-C', repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '--allow-empty', '-q', '-m', 'init']);
   return repo;
 }
+
+/** Gives an agent the admin badge (stage 39) without the rest of setAdmin: it orchestrates the channels it is in. */
+export async function makeAdmin(db: { setSetting: (k: 'admin_id', v: string) => Promise<void>; loadAdmin: () => Promise<unknown> }, agentId: string): Promise<void> {
+  await db.setSetting('admin_id', agentId);
+  await db.loadAdmin();
+}

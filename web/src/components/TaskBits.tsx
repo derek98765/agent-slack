@@ -12,29 +12,27 @@ export function PriorityBadge({ priority }: { priority: TaskPriority }) {
   return <span className={`pill ${PRIORITY_TONE[priority]}`}>{label}</span>;
 }
 
-export function assigneeName(assignee: string | null, agents: Agent[], userName: string): string {
-  if (!assignee) return 'Unassigned';
-  if (assignee === 'user') return userName;
-  return agents.find((a) => a.id === assignee)?.name ?? 'Unknown agent';
-}
-
-/** The user's avatar, an agent's avatar, or an empty dashed circle when unassigned. */
-export function AssigneeFace({ assignee, agents, size = 22 }: { assignee: string | null; agents: Agent[]; size?: number }) {
+/** "Waiting on you": the card needs the user before it can go on (stage 39; this was "assigned to you"). */
+export function WaitingFlag({ task }: { task: Pick<Task, 'assignee'> }) {
   const profile = useStore((s) => s.profile);
-  if (assignee === 'user') return <AvatarFace avatar={profile.avatar} name={profile.displayName} size={size} className="task-face" />;
-  const agent = assignee ? agents.find((a) => a.id === assignee) : undefined;
-  if (!agent) return <span className="task-face task-face-empty" style={{ width: size, height: size }} aria-hidden />;
-  return <AgentAvatar agent={agent} size={size} className="task-face" />;
+  if (task.assignee !== 'user') return null;
+  return (
+    <span className="pill warn" title={`Waiting on ${profile.displayName}`}>
+      <AvatarFace avatar={profile.avatar} name={profile.displayName} size={14} className="task-face" />Waiting on you
+    </span>
+  );
 }
 
-/** Who is on the task: the agents running in its channel (with "working…"), else the channel's members, faded. */
+/** Who is on the task: its channel's members (the admin, who is in every channel, left out). The ones running show
+ *  with "working…"; the rest are faded. Nothing until the card has a channel. */
 export function TaskWork({ task, agents, size = 20 }: { task: Task; agents: Agent[]; size?: number }) {
   const liveTurns = useStore((s) => s.liveTurns);
   const working = task.conversationId ? workingAgentIds(liveTurns, task.conversationId) : [];
   if (!task.channel) return null;
   const live = working.length > 0;
   const ids = live ? working : task.channel.memberIds;
-  const faces = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => !!a);
+  const faces = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => !!a && (live || !a.admin));
+  if (!faces.length) return null;
   return (
     <span className={`task-work ${live ? 'live' : ''}`} title={live ? `Working: ${faces.map((a) => a.name).join(', ')}` : `In the channel: ${faces.map((a) => a.name).join(', ')}`}>
       <span className="task-stack">{faces.slice(0, 4).map((a) => <AgentAvatar key={a.id} agent={a} size={size} className="task-face" />)}</span>

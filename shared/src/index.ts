@@ -1,5 +1,5 @@
 // Domain models. These mirror the SQLite rows in server/src/db.ts.
-import type { AgentEngine } from './engines.ts';
+import { ENGINES, type AgentEngine } from './engines.ts';
 import type { QuestionBlock } from './questions.ts';
 
 /** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
@@ -102,6 +102,9 @@ export interface Agent {
   maxBudgetUsd: number | null;
   /** 'vacation' pauses the agent: it takes no turns anywhere until it is back at work. Missing = at work. */
   status?: AgentStatus;
+  /** Worked out when read, not stored in AGENT.md: this agent holds the admin badge (stage 39). Exactly one agent does:
+   *  it sets up the app from its DM, and is in every channel as its orchestrator. */
+  admin?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -120,13 +123,24 @@ export type ConversationKind = 'direct' | 'group';
 export type ConversationMode = 'work' | 'discuss';
 export const DISCUSS_ROUNDS_MAX = 5;
 
-/** The queue id of the hidden router's step, in a channel without an orchestrator (not an agent). */
-export const ROUTER_ID = 'router';
-
-/** The project manager channels can pick as their orchestrator. Always there; editable, never deletable. */
+/** The built-in project manager. A fresh install makes it the admin; otherwise it is an agent like any other. */
 export const PM_ID = 'pm';
-/** Your personal assistant: always there, never deletable, the only agent with the app tools (see appTools.ts). */
+/** The personal assistant from stage 31. Since stage 39 it is an ordinary agent: the admin badge has its old job. */
 export const ASSISTANT_ID = 'assistant';
+
+/** The admin badge's holder among these agents (a conversation's members, say), if it is there. */
+export const adminOf = <T extends Pick<Agent, 'admin'>>(agents: T[]): T | undefined => agents.find((a) => a.admin);
+/** Why this agent can't hold the admin badge, or null when it can. Only Claude runs the app tools. */
+export function adminBlocker(a: Pick<Agent, 'engine' | 'status'>): string | null {
+  if (!ENGINES[a.engine].assistant) return 'Only Claude agents can be the admin: the app tools need Claude.';
+  if (a.status === 'vacation') return 'This agent is on vacation: set it back to At work first.';
+  return null;
+}
+/** Tools the admin never gets in a channel: there it reads and coordinates, never does hands-on work. */
+export const WRITE_TOOLS: readonly string[] = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'];
+/** True when the agent can normally edit files or run commands (so making it admin deserves a warning). */
+export const canWrite = (a: Pick<Agent, 'engine' | 'sandbox' | 'disallowedTools'>): boolean =>
+  ENGINES[a.engine].sandbox ? a.sandbox !== 'read-only' : !WRITE_TOOLS.every((t) => a.disallowedTools.includes(t));
 
 export interface Conversation {
   id: string;
@@ -142,6 +156,8 @@ export interface Conversation {
   cwdOverride: string | null; // DMs only: run directly in this folder instead of a workspace worktree
   starred: boolean; // shown in the sidebar's Starred section, above Channels
   position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
+  /** ISO when archived (stage 39): read-only, out of the sidebar, in the Archived list. Its task is archived with it. */
+  archivedAt: string | null;
   createdAt: string;
 }
 
@@ -151,13 +167,18 @@ export interface ConversationWithMembers extends Conversation {
   taskId: string | null;
 }
 
-/** The sidebar section a conversation is ordered within (stage 37): one workspace's own channels, its starred ones and
- *  its task channels are each their own, and every DM shares one. null for the Assistant's DM, which is pinned first
- *  and never moves. Client and server use this so a drop index means the same list on both sides. */
+/** The sidebar section a conversation is ordered within (stage 37): one workspace's starred channels, its work channels
+ *  (the ones with a task card) and its discussions are each their own, and every DM shares one. null for the admin's DM, which is pinned first and
+ *  never moves, and for an archived channel (not in the sidebar). Client and server use this so a drop index means the
+ *  same list on both sides. */
 export function sidebarColumn(c: ConversationWithMembers): string | null {
-  if (c.kind === 'direct') return c.members[0]?.id === ASSISTANT_ID ? null : 'dm';
-  return `${c.workspaceId}:${c.taskId ? 'task' : c.starred ? 'starred' : 'own'}`;
+  if (c.kind === 'direct') return c.members[0]?.admin ? null : 'dm';
+  if (c.archivedAt) return null;
+  return `${c.workspaceId}:${c.starred ? 'starred' : c.taskId ? 'task' : 'own'}`;
 }
+
+/** A channel with a task card is a work channel; one without is for discussion only (stage 39). */
+export const isDiscussionChannel = (c: Pick<ConversationWithMembers, 'kind' | 'taskId'>): boolean => c.kind === 'group' && !c.taskId;
 
 /** The conversations in the same sidebar section as `c`, in order (`c` itself left out when `without` is its id). */
 export function sidebarColumnOf<T extends ConversationWithMembers>(all: T[], key: string, without?: string): T[] {
@@ -177,7 +198,18 @@ export type MessageBlock = { at?: string } & (
   | { type: 'update'; kind: UpdateKind; text: string }
   /** A question for the user with options (stage 32); see questions.ts. */
   | QuestionBlock
+  /** The admin's cleanup reminder (stage 39): the Done channels nobody posted in for CLEANUP_DAYS, or, once cleaned
+   *  up, the ones archived (`cleaned`) and the ones among them that kept their worktree for unmerged work (`kept`). */
+  | { type: 'cleanup'; channelIds: string[]; cleaned?: string[]; kept?: string[] }
 );
+
+/** A Done task's channel with no post for this many days goes in the admin's cleanup reminder. Fixed, no setting. */
+export const CLEANUP_DAYS = 30;
+export type CleanupBlock = Extract<MessageBlock, { type: 'cleanup' }>;
+export const cleanupOf = (m: Pick<Message, 'blocks'>): CleanupBlock | null => (m.blocks.find((b) => b.type === 'cleanup') as CleanupBlock | undefined) ?? null;
+
+/** One row of the cleanup reminder's Take a look list. */
+export interface CleanupRow { id: string; title: string; lastActivityAt: string; merged: boolean | null; archived: boolean }
 
 export type UpdateKind = 'plan' | 'done';
 /** The MCP server with post_update: its one tool reaches the agent as mcp__updates__post_update. */
@@ -187,9 +219,11 @@ export const POST_UPDATE_TOOL = `mcp__${UPDATES_SERVER}__post_update`;
 // 'routing' = an orchestrator's assignment lines ("@QA: test it"), rendered compactly.
 // 'ask' = a question for the user: the PM's "ASK: ..." (free text), or any agent's question with options (a `question`
 //   block: Claude's AskUserQuestion, or a QUESTION block in a reply). It lands in Activity.
-// 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the PM like any user message.
+// 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the admin like any user message.
+// 'relay' = a message the admin posted in a channel for the user (post_message, from its DM): agents read it as the user's.
+// 'cleanup' = the admin's cleanup reminder in its DM (a `cleanup` block).
 /** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. */
-export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary';
+export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary' | 'relay' | 'cleanup';
 
 export interface Message {
   id: string;
@@ -303,14 +337,16 @@ export const TASK_PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }>
   { id: 'low', label: 'Low' },
 ];
 
-/** A card on a workspace's board. `branch` null means work starts from main on a fresh branch. */
+/** A card on a workspace's board. `branch` null means work starts from main on a fresh branch. A card and its channel
+ *  are one object (stage 39): archiving, unarchiving, deleting or renaming one does the same to the other. */
 export interface Task {
   id: string;
   workspaceId: string;
   title: string;
   description: string; // markdown
   status: TaskStatus;
-  assignee: string | null; // 'user' or an agent id
+  /** 'user' = waiting on you. Agent ids are from before stage 39: the channel's members are who works on it now. */
+  assignee: string | null;
   priority: TaskPriority;
   branch: string | null;
   conversationId: string | null; // the task channel, made the first time the card moves to In progress
@@ -318,6 +354,7 @@ export interface Task {
   prUrl: string | null; // set after "Open PR"
   lastReport: string | null; // the first line of the PM's latest SAY: in the task channel
   startError: string | null; // why the last start failed (e.g. the branch is checked out elsewhere); cleared on the next start
+  archivedAt: string | null; // ISO when archived with its channel; off the board, in the Archived list
   /** Worked out when read, not stored: the linked channel's members and spend so far. */
   channel: TaskChannelInfo | null;
   createdAt: string;
@@ -340,7 +377,7 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
   return positionBetween(column[i - 1]?.position, column[i]?.position);
 }
 
-export type ActivityKind = 'mention' | 'ask' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready';
+export type ActivityKind = 'mention' | 'ask' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup';
 
 /** Something that needs the user's attention. The ids say where it points; `text` is a snippet captured when the item
  *  was made (the message, the tool call, or the task title), so the feed needs no joins. */

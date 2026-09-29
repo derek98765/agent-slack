@@ -1,28 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { DISCUSS_ROUNDS_MAX, ENGINES, type ConversationWithMembers } from 'shared';
+import { adminOf, DISCUSS_ROUNDS_MAX, ENGINES, isDiscussionChannel, type ConversationWithMembers } from 'shared';
+import { api } from '../api.ts';
 import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
-import { avatarText } from './Avatar.tsx';
-import Select from './Select.tsx';
+import { AgentAvatar } from './Avatar.tsx';
 
 const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
-/** Per-conversation settings. Channels get their branch, orchestrator, the agent-to-agent turn cap and the
- *  discussion rounds; every conversation gets the cost cap. The mode is switched from the composer, not here. */
+/** Per-conversation settings. Channels get their branch (a discussion has none, and can be made a task), who
+ *  orchestrates (always the admin), the agent-to-agent turn cap and the discussion rounds; every conversation gets the
+ *  cost cap. The mode is switched from the composer, not here. */
 export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) {
   const updateLimits = useStore((s) => s.updateLimits);
   const spent = useStore((s) => (s.messages[conv.id] ?? []).reduce((sum, m) => sum + (m.costUsd ?? 0), 0));
   const [turns, setTurns] = useState(String(conv.maxAgentTurns));
   const [cost, setCost] = useState(conv.maxCostUsd?.toString() ?? '');
-  const [orchestrator, setOrchestrator] = useState(conv.orchestratorId ?? '');
   const [branch, setBranch] = useState(conv.branch ?? '');
   const [rounds, setRounds] = useState(String(conv.discussRounds));
   const ws = useStore((s) => s.workspaces.find((w) => w.id === conv.workspaceId));
   const target = useStore((s) => s.targets[conv.id]);
   // A change from another tab (or from Members) updates the fields the user hasn't touched here; their own edits stay.
   const shown = {
-    turns: String(conv.maxAgentTurns), cost: conv.maxCostUsd?.toString() ?? '', orchestrator: conv.orchestratorId ?? '', branch: conv.branch ?? '',
+    turns: String(conv.maxAgentTurns), cost: conv.maxCostUsd?.toString() ?? '', branch: conv.branch ?? '',
     rounds: String(conv.discussRounds),
   };
   const seen = useRef(shown);
@@ -30,18 +30,26 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     const prev = seen.current;
     setTurns((v) => (v === prev.turns ? shown.turns : v));
     setCost((v) => (v === prev.cost ? shown.cost : v));
-    setOrchestrator((v) => (v === prev.orchestrator ? shown.orchestrator : v));
     setBranch((v) => (v === prev.branch ? shown.branch : v));
     setRounds((v) => (v === prev.rounds ? shown.rounds : v));
     seen.current = shown;
-  }, [shown.turns, shown.cost, shown.orchestrator, shown.branch, shown.rounds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown.turns, shown.cost, shown.branch, shown.rounds]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const branchChanged = conv.kind === 'group' && (branch.trim() || null) !== conv.branch;
+  const talk = isDiscussionChannel(conv);
+  const admin = adminOf(conv.members);
+  const [making, setMaking] = useState(false);
+  const branchChanged = conv.kind === 'group' && !talk && (branch.trim() || null) !== conv.branch;
   const dirty = turns !== String(conv.maxAgentTurns) || cost !== (conv.maxCostUsd?.toString() ?? '')
-    || orchestrator !== (conv.orchestratorId ?? '') || branchChanged || rounds !== String(conv.discussRounds);
+    || branchChanged || rounds !== String(conv.discussRounds);
+  const makeTask = async () => {
+    setMaking(true); setError(null);
+    try { await api.makeTask(conv.id); await useStore.getState().refresh(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setMaking(false); }
+  };
 
   /** An error to show, '' if the user backed out of the branch change, or null to go ahead. */
   const check = (): string | null => {
@@ -58,7 +66,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     const budget = parseBudget(cost) as { value: number | null };
     await updateLimits(conv.id, conv.kind === 'group'
       ? {
-        maxAgentTurns: Number(turns.trim()), maxCostUsd: budget.value, orchestratorId: orchestrator || null, discussRounds: Number(rounds.trim()),
+        maxAgentTurns: Number(turns.trim()), maxCostUsd: budget.value, discussRounds: Number(rounds.trim()),
         ...(branchChanged ? { branch: branch.trim() || null } : {}),
       }
       : { maxCostUsd: budget.value });
@@ -82,7 +90,14 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
 
   return (
     <>
-      {conv.kind === 'group' && (
+      {conv.kind === 'group' && talk && (
+        <div className="details-card">
+          <div className="details-card-title">Branch</div>
+          <div className="text-ui text-ink-muted">This is a discussion: it has no task card and no branch, so agents talk here but don't work on the code.</div>
+          <div className="mt-3"><button className="btn" disabled={making || !!conv.archivedAt} onClick={() => void makeTask()}>{making ? 'Making it a task…' : 'Make this a task'}</button></div>
+        </div>
+      )}
+      {conv.kind === 'group' && !talk && (
         <div className="details-card">
           <div className="details-card-title">Branch</div>
           {ws?.isGit && (
@@ -102,14 +117,13 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
       {conv.kind === 'group' && (
         <div className="details-card">
           <div className="details-card-title">Agents</div>
-          <label className="details-field">
+          <div className="details-field">
             <span className="details-label">Orchestrator</span>
-            <Select aria-label="Orchestrator" value={orchestrator} onChange={setOrchestrator} placeholder="None" options={[
-              { value: '', label: 'None' },
-              ...conv.members.filter((m) => ENGINES[m.engine].orchestrate).map((m) => ({ value: m.id, label: `${avatarText(m)} ${m.name}`.trim() })),
-            ]} />
-            <span className="hint">Answers messages that don't @mention anyone.</span>
-          </label>
+            {admin ? (
+              <span className="flex items-center gap-2 text-ui"><AgentAvatar agent={admin} size={22} /><b>{admin.name}</b><span className="pill orchestrator">Admin · Orchestrator</span></span>
+            ) : <span className="text-ui text-danger">No admin in this channel.</span>}
+            <span className="hint">The admin is in every channel and answers messages that don't @mention anyone. To change who, right-click an agent and pick Set as admin.</span>
+          </div>
           <div className="details-grid">
             <label className="details-field">
               <span className="details-label">Discussion rounds</span>

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ASSISTANT_ID, ENGINES, sessionEngine, type Agent, type AgentEngine, type MessageKind } from 'shared';
+import { ENGINES, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type MessageKind } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
@@ -15,7 +15,7 @@ import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
-import type { TeamMemoryRef } from './prompt.ts';
+import type { RunAgent, TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
 import { parseQuestionBlocks, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
 import type { AppTools } from './appTool.ts';
@@ -60,8 +60,9 @@ export interface TurnCoordinatorDeps {
   userName?: () => string;
   /** Builds a Claude turn's browser and dev server tools for its working folder. Omitted = no tools (tests). */
   tools?: (cwd: string) => AgentTools;
-  /** Builds the app tools (appTool.ts), given to the Assistant's turns only. Omitted = none (tests). */
-  appTools?: () => AppTools;
+  /** Builds the app tools (appTool.ts), given to the admin's turns only: all of them in its DM, or with a channel id,
+   *  just that channel's. Omitted = none (tests). */
+  appTools?: (channelId: string | null) => AppTools;
   /** Reads Mind messages that arrived after the app last looked (tests pass a fake). Default: the minds CLI. */
   lateMinds?: typeof lateMindReplies;
   /** When to look again for a Mind's late reply after a turn, in ms (tests pass []). */
@@ -193,11 +194,14 @@ export class TurnCoordinator {
       const cwd = !facts.localFiles ? memoryDir : await this.workspaces.ensureCwd(conv, agent.slug);
       // The browser tool is for engines with browserTools; a summary turn has no tools at all.
       const tools = this.deps.tools && facts.browserTools && !opts.noTools ? this.deps.tools(cwd) : undefined;
-      // Only the Assistant can change the app.
-      const appServer = this.deps.appTools && agent.id === ASSISTANT_ID && facts.assistant && !opts.noTools ? this.deps.appTools().server : undefined;
+      // Only the admin can change the app. In a channel it reads and coordinates: no writing tools, only the channel's
+      // app tools (its members and tasks). Everything else is for its DM.
+      const inChannel = !!agent.admin && conv.kind === 'group';
+      const runAgent: RunAgent = inChannel ? { ...agent, inChannel, disallowedTools: [...new Set([...agent.disallowedTools, ...WRITE_TOOLS])] } : agent;
+      const appServer = this.deps.appTools && agent.admin && facts.assistant && !opts.noTools ? this.deps.appTools(inChannel ? conv.id : null).server : undefined;
       try {
         return await this.run({
-          agent,
+          agent: runAgent,
           conversationId,
           cwd,
           prompt: text,

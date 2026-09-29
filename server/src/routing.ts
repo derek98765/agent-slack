@@ -111,16 +111,6 @@ export function buildDiscussNote(a: { title: string; round: number; rounds: numb
   ].join('\n');
 }
 
-/** Appended to the catch-up of each agent the hidden router picked for a message that mentions no one, in a
- *  Work-mode channel with no orchestrator. The router can be wrong, so the agent may still stay out of it. */
-export function buildOpenMessageNote(a: { title: string; userName: string }): string {
-  return [
-    `(${a.userName}'s latest message in #${a.title} doesn't mention anyone. The app picked you as someone it may be for.`,
-    `If it is relevant to you, act on it and reply. If it isn't, or someone else is clearly better placed, reply with`,
-    `just PASS: it isn't shown.)`,
-  ].join('\n');
-}
-
 /** The PM's turn before a discussion in a task channel where no agent has joined yet: it picks who takes part. */
 export function buildPickSpeakersPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string }): string {
   const others = a.members.filter((m) => m.id !== a.self.id);

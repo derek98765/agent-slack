@@ -62,7 +62,7 @@ describe('agents', () => {
 });
 
 describe('stage 7 columns', () => {
-  it('stores message kind, deletes a message, and keeps an orchestrator per conversation', async () => {
+  it('stores message kind, deletes a message; the admin member is the orchestrator', async () => {
     const a = db.createAgent({ name: 'PM' });
     const b = db.createAgent({ name: 'B' });
     const c = (await db.createConversation({ kind: 'group', title: 'G' }));
@@ -73,9 +73,11 @@ describe('stage 7 columns', () => {
     expect((await db.insertMessage({ conversationId: c.id, sender: 'user', text: 'hi' })).kind).toBe('chat');
     (await db.deleteMessage(m.id));
     expect((await db.listMessages(c.id)).map((x) => x.text)).toEqual(['hi']);
-    expect((await db.updateConversation(c.id, { orchestratorId: a.id }))?.orchestratorId).toBe(a.id);
-    expect((await db.updateConversation(c.id, { maxAgentTurns: 2 }))?.orchestratorId).toBe(a.id);
-    (await db.deleteAgent(a.id));
+    // The orchestrator is whoever holds the admin badge, when it is a member (stage 39).
+    await db.setSetting('admin_id', a.id); await db.loadAdmin();
+    expect((await db.getConversation(c.id))?.orchestratorId).toBe(a.id);
+    expect((await db.getConversation(c.id))?.members.find((x) => x.id === a.id)?.admin).toBe(true);
+    (await db.removeMember(c.id, a.id));
     expect((await db.getConversation(c.id))?.orchestratorId).toBeNull();
   });
 

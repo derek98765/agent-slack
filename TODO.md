@@ -1037,6 +1037,113 @@ Assumptions (say if any is wrong):
 - Folded narration stays in the saved message (expandable), not deleted.
 - Messages saved before this stage get the same fold, since it's done when the message is drawn.
 
+## Admin, tasks and channels (planned 2026-09-29)
+
+### Stage 39: one admin runs every channel, and each work task is its own channel (done)
+
+Too many overlapping terms today (the Assistant, "Admin", the PM, the orchestrator and the "Project Manager" template), and
+channels and tasks drift apart: four ways to create a channel with different rules, no archive, and task channels
+piling up after Done. Decided with Derek on 2026-09-29.
+
+**The admin: one agent that sets up the app and runs every channel**
+- [x] **Admin is a badge, not a fixed agent.** Right-click any agent → **Set as admin** (agent menu in `menus.ts`).
+  Exactly one agent holds it, always: the badge moves but can't be removed. The admin can't be deleted or put on
+  vacation until the badge moves to someone else. Claude agents only (app tools need Claude); for others the menu item
+  is greyed out with the reason.
+- [x] **Warn before making a writing agent admin.** If the agent can normally edit files or run Bash, confirm first:
+  "The admin only reads in channels; it won't do hands-on work there." It keeps its normal permissions in its DM.
+- [x] **The admin is in every channel and is always its orchestrator.** It joins every new channel automatically and
+  can't be removed; the members list shows it as "Admin · Orchestrator" with no Remove button. The orchestrator
+  picker goes away (new channel modal, Details, `MembersModal`), along with the "must stay on Claude to orchestrate"
+  checks, the heir-on-removal step, and "no orchestrator → router" for channels. The word "Orchestrator" stays in the UI.
+- [x] **Read-only in channels, full setup only in your DM.** In a channel the admin runs read-only (no Edit/Write/Bash)
+  and gets only channel-level app tools: add or remove members, create a task. Workspaces, agents and settings can only
+  be changed from your DM with it. It uses its own model everywhere.
+- [x] **Moving the badge.** The old admin leaves every channel (its past messages stay), and the new admin joins every
+  channel and takes over as orchestrator. The app tools and app guide (`prompt.ts`) follow the badge, not
+  `ASSISTANT_ID`.
+- [x] **Upgrade.** The badge goes to the built-in PM ("oscary"), which switches from Haiku to Sonnet. The Assistant
+  becomes a normal agent (deletable, can join channels). The PM loses its special status as a separate thing: it's
+  special only while it holds the badge. The "Project Manager" template stays as it is.
+- [x] **Staffing uses the proper tools.** The admin adds agents to a task channel through the add-member tool and its
+  checks, not `db.addMember` directly (today the PM can pull the Assistant into a task channel, `orchestrator.ts:484`).
+  Every agent it adds is announced in the channel ("added @QA Reviewer").
+- [x] **Discussion channels:** the admin stays silent during the rounds and posts a wrap-up at the end (as today).
+- [x] **Members list shows you** as "Derek (You)" (your profile name).
+
+**Channels: one way to create them**
+- [x] **A new channel needs at least 1 agent besides the admin.** Task channels are the exception: they start with just
+  the admin, which picks the team when the task starts.
+- [x] **One server function creates every channel**: the new channel modal, team packs, the admin's `create_channel` /
+  `use_team`, and task channels all go through it, with the same rules (admin added, branch handling, minimum members).
+
+**Tasks and channels mirror each other 1:1 for work**
+- [x] **Every work channel has a card, and every card has a channel.** Channels without a card are for discussion only
+  (Discuss, no branch). Creating a work channel creates its card; a task's channel is still created when the card
+  first moves to In progress, and the admin picks the team then (same as today).
+- [x] **One object, two views.** Archive, unarchive, delete and rename do the same thing to both, whichever side you
+  start from. Renaming keeps the branch name.
+- [x] **Archive.** Stops any running agents (after a confirm), makes the channel read-only, and moves it out of the
+  sidebar into an "Archived" list. The worktree is removed only if the branch is merged; unmerged work keeps its
+  worktree, with a warning. The git branch is never deleted. Posting in an archived channel is blocked, with an
+  "Unarchive to reply" button.
+- [x] **Unarchive** brings both back; the card returns to its old column, and the worktree is recreated when next needed.
+- [x] **Delete** removes both, with a warning when the branch has unmerged work.
+- [x] **Done keeps the channel open** so you can ask follow-ups. Reopening (Done → In progress) uses the same channel and
+  branch; if the branch is gone, it starts fresh from the base branch.
+- [x] **"Make this a task"** in a discussion channel creates the card and a branch in the same channel.
+- [x] **Assignee becomes the channel's members** on the card. "Assigned to you" becomes a "Waiting on you" flag.
+- [x] **Existing work channels without a card** each get an In progress card on their current branch.
+
+**Cleanup reminder instead of auto-archive**
+- [x] **When:** a channel's task is Done and nobody (you or agents) has posted in it for **30 days** (fixed, no setting).
+  Checked when the server starts, then once a day. Discussion channels are never included.
+- [x] **What:** one bundled message from the admin in your DM, plus an Activity item linking to it: "You have 3
+  inactive channels. Want to clean them up?" with **[Clean up all]** and **[Take a look]**. No decline or close button;
+  you can ignore it.
+- [x] **One message, kept up to date.** New inactive channels update the same message's count instead of posting again.
+  A channel drops out if someone posts in it or its task is reopened.
+- [x] **Clean up all** archives each one (rules above), then the message reads "Cleaned up 3 channels · Undo". Channels
+  with unmerged work are archived but keep their worktree, and the message names them.
+- [x] **Take a look** opens a list: each channel's name, last activity and merged / not merged, each with its own
+  Clean up button.
+- [x] **Two laptops:** the check runs on whichever laptop is open; there's only one reminder message, so no duplicates.
+
+**Fixes along the way**
+- [x] The Tasks page and the app guide say the PM adds tasks (`TaskPage.tsx:26`, `prompt.ts:43-44`); it can't. Reword
+  for the admin, which can.
+- [x] Copy that uses "PM" to mean the orchestrator (`Welcome.tsx:66`, `onboarding.ts:30,60`, `ActivityPage.tsx:120`)
+  says "admin" or "orchestrator" instead.
+
+- [x] **`DESIGN.md`.** The "Set as admin" menu item and warning, the "Admin · Orchestrator" member row, "(You)", the
+  archived state and Archived list, the cleanup reminder message with its two buttons, and the Take a look list.
+- [x] **Tests.** Badge: always exactly one, moves with channel membership, can't delete or put the admin on vacation,
+  Claude only. Channel creation: every path adds the admin and needs 1+ agents (task channels exempt). Admin in a
+  channel is read-only with channel tools only. Archive / unarchive / delete / rename from either side. Cleanup: 30-day
+  rule, Done only, one message updated in place, drops out on a new post or reopen. Live check: set a different agent as
+  admin and watch it take over every channel; archive a Done task and see its channel leave the sidebar.
+
+Assumptions (say if any is wrong):
+- Channels are per workspace as today; a discussion channel still belongs to a workspace but has no branch.
+- DMs are unchanged: no card, no admin, no archive reminder.
+- The uncommitted new channel modal (no Work / Discuss switch, orchestrator section) gets reworked here: the
+  orchestrator section goes, and the modal gets a choice between a work channel (creates a card) and a discussion.
+- Agents made from the "Project Manager" template before this stay as they are.
+
+Built on 2026-09-29. Where it differs from the plan above, or fills a gap:
+- The sidebar's sections are Starred, Channels (work channels, which all have a card now), Discussions (no card) and
+  My Agents; all of them drag. The old "Task channels" section is gone: every work channel is one.
+- A discussion channel shows no branch and has no Branch field, but its agents still run in a `chat/<slug>` worktree
+  (never main), as before. "Make this a task" keeps that branch.
+- Staffing uses the same server function as the add_member tool (`addChannelMembers` in `channels.ts`, same checks and
+  note), called by the orchestrator when the admin assigns someone new, not a tool call by the admin itself.
+- The hidden router (`router.ts`) is deleted: every channel has the admin to route.
+- The Assistant is no longer recreated on start. A fresh install starts with the PM as admin plus the three starters.
+- Rename is a prompt from the channel menu (or the admin's `update_channel` tool); the task panel's title renames the
+  channel too.
+- Reopening a Done card (Done → In progress) sends the admin a new brief in the same channel.
+- The admin's post_message is a `relay` message: agents (and the admin itself) read it as the user's.
+
 ## Later / ideas
 
 Planned next (from the orchestrator design):

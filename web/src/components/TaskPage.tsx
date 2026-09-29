@@ -23,7 +23,7 @@ export default function TaskPage() {
       <main className="grid place-items-center text-ink-muted">
         <div className="text-center max-w-md">
           <h2 className="font-black text-title text-ink">Tasks</h2>
-          <p className="mt-2">Tasks belong to a workspace: add one first. The PM adds tasks when you ask for work in a channel, and you can add your own.</p>
+          <p className="mt-2">Tasks belong to a workspace: add one first. The admin adds tasks when you ask it for work, and you can add your own.</p>
           <button className="btn primary mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Add workspace</button>
         </div>
       </main>

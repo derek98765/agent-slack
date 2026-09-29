@@ -34,7 +34,7 @@ export interface RunTurnInput {
   toolImagesDir?: string;
   /** The in-app browser and dev server tools (Claude only). Omitted in tests and the smoke script. */
   tools?: AgentTools;
-  /** The app tools (appTool.ts): the Assistant only. */
+  /** The app tools (appTool.ts): the admin only. */
   appServer?: McpSdkServerConfigWithInstance;
   signal?: AbortSignal;
   /** No tools this turn (a summary): the post_update tool is left out too. */

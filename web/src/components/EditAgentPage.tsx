@@ -82,7 +82,7 @@ export default function EditAgentPage() {
                   <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
                     <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
                   </button>
-                  {!permanent(agent.id) && (
+                  {!permanent(agent) && (
                     <button className="details-row text-danger" onClick={() => void remove()}>
                       <span>Delete agent</span><Icon name="chevron-right" size={16} />
                     </button>

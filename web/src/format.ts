@@ -244,3 +244,6 @@ export function cacheShareLabel(t: { inputTokens: number; cacheReadTokens: numbe
   const all = t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens;
   return all ? `${Math.round((t.cacheReadTokens / all) * 100)}%` : '—';
 }
+
+/** A reply's first lines as plain text: the markdown marks (bold, code, headings, links) are dropped. */
+export const plainText = (text: string) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*+|`+|~~|__|^#+\s+/gm, '').replace(/\s+/g, ' ').trim();

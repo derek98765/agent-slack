@@ -9,11 +9,11 @@ import { openDb } from './db.ts';
 import { importSqlite, isEmpty, retireSqlite } from './importSqlite.ts';
 import { EventBus } from './events.ts';
 import { Orchestrator } from './orchestrator.ts';
-import { routeMessage } from './router.ts';
 import { ApprovalBroker } from './permissions.ts';
 import { QuestionBroker } from './questions.ts';
 import { ProfileStore } from './profile.ts';
-import { ensureAssistant, ensurePm, ensureSeed } from './seed.ts';
+import { ensureSeed } from './seed.ts';
+import { ensureAdmin, ensureWorkCards } from './admin.ts';
 import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
@@ -46,7 +46,7 @@ if (sync) {
   sync.configure({
     bus,
     isIdle: () => !turns.anyBusy() && !orchestrator.anyActive(),
-    onLoaded: async () => { await profile.load(); bus.emit({ type: 'data.reloaded' }); },
+    onLoaded: async () => { await profile.load(); await ensureAdmin(db); bus.emit({ type: 'data.reloaded' }); },
   });
   await sync.start();
   console.log(`data sync: ${sync.get().state}${sync.get().message ? ` (${sync.get().message})` : ''}`);
@@ -59,10 +59,10 @@ if (existsSync(SQLITE_PATH) && await isEmpty(db.sql)) {
   if (agentsMoved) console.log(`moved ${agentsMoved} agent(s) from the database into ${join(DATA_DIR, 'agents')}`);
   console.log(`the old file is kept as ${retireSqlite(SQLITE_PATH)}`);
 }
-// The seed first: it looks at whether this is a new install before the Assistant and the PM are made.
+// The seed first: it looks at whether this is a new install before the admin (the PM, on a new install) is made.
 await ensureSeed(db);
-await ensureAssistant(db);
-await ensurePm(db);
+await ensureAdmin(db);
+await ensureWorkCards(db);
 const splitMemories = prepareMemories(db, DATA_DIR);
 if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) into an index and topic files (originals kept as MEMORY.backup.md)`);
 const defaultWs = await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
@@ -76,13 +76,13 @@ const devServers = new DevServers();
 const turns = new TurnCoordinator({
   db, bus, dataDir: DATA_DIR, approvals, questions, userName: () => profile.get().displayName,
   tools: (cwd) => createAgentTools({ cwd, devServers }),
-  // The Assistant's app tools call the app's own routes (the app is made below; tools are only built during a turn).
-  appTools: () => createAppTools({ fetch: (url, init) => app.request(url, init) }),
+  // The admin's app tools call the app's own routes (the app is made below; tools are only built during a turn).
+  appTools: (channelId) => createAppTools({ fetch: (url, init) => app.request(url, init), channelId }),
 });
 await turns.recoverOrphanedTurns();
-const orchestrator = new Orchestrator({ db, bus, turns, route: routeMessage });
+const orchestrator = new Orchestrator({ db, bus, turns });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync });
+const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync, startCleanup: true });
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);

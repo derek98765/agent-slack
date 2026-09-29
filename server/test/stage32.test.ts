@@ -14,6 +14,7 @@ import { parseQuestionBlocks, QuestionBroker, questionsFromTool, toolAnswers } f
 import { parseRoutingReply, shapeReply } from '../src/routing.ts';
 import { buildMindsIntro, buildPersonaAppend } from '../src/prompt.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
+import { makeAdmin } from './helpers.ts';
 
 const Q1 = {
   question: 'Which date library should we use?', header: 'Library', multiSelect: false,
@@ -48,7 +49,7 @@ async function setup(opts: { replies?: Record<string, string> } = {}) {
   }
   const channel = await db.createConversation({ kind: 'group', title: 'build', workspaceId: ws.id });
   for (const a of [asker, codex, pm]) await db.addMember(channel.id, a.id);
-  await db.updateConversation(channel.id, { orchestratorId: pm.id });
+  await makeAdmin(db, pm.id);
 
   const prompts: Record<string, string[]> = {};
   const toolResults: unknown[] = [];

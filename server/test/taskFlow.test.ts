@@ -11,7 +11,7 @@ import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
 import type { RunTurnInput } from '../src/runner.ts';
-import { ensurePm } from '../src/seed.ts';
+import { ensureAdmin } from '../src/admin.ts';
 import { TaskStore } from '../src/tasks.ts';
 import { startKindFor, taskSlug } from '../src/taskFlow.ts';
 import { TurnCoordinator } from '../src/turns.ts';
@@ -32,7 +32,7 @@ async function setup(replies: Record<string, Reply>) {
   git(repo, 'config', 'user.email', 't@t'); git(repo, 'config', 'user.name', 't');
   const base = git(repo, 'branch', '--show-current');
   const ws = (await db.createWorkspace({ name: 'Repo', path: repo }));
-  (await ensurePm(db));
+  (await ensureAdmin(db));
   const builder = db.createAgent({ name: 'Builder', description: 'Writes code' });
   const reviewer = db.createAgent({ name: 'Reviewer', description: 'Reviews changes' });
   const calls: { agent: string; prompt: string; cwd: string }[] = [];
@@ -107,7 +107,7 @@ describe('moving a task card', () => {
     expect(s.calls[1].cwd).toContain('task-fix-login');
     const msgs = (await s.db.listMessages(conv.id));
     expect(msgs[0]).toMatchObject({ sender: 'user', kind: 'task' });
-    expect(msgs.map((m: Message) => m.text)).toContain('PM added Builder to the channel.');
+    expect(msgs.map((m: Message) => m.text)).toContain('PM added @Builder to the channel.');
     const after = (await s.tasks.get(t.id))!;
     expect(after.lastReport).toBe('Builder added a.txt; ready for review.');
     expect(after.channel?.memberIds.sort()).toEqual([s.builder.id, 'pm'].sort());
@@ -179,10 +179,11 @@ describe('moving a task card', () => {
     git(s.repo, 'worktree', 'add', '-q', '-b', 'task/busy', busyDir);
     expect((await s.call('POST', `/api/workspaces/${s.ws.id}/tasks`, { title: 'Again', branch: 'task/busy' })).status).toBe(400);
     const moved = await s.move(t.id, 'in_progress');
-    expect(moved.startError).toMatch(/already (checked out|used by worktree)/);
+    // The channel isn't made at all: the branch is checked out somewhere else.
+    expect(moved.startError).toMatch(/checked out in/);
+    expect(moved.conversationId).toBeNull();
     await s.idle(moved.conversationId);
     expect(s.calls).toEqual([]);
-    expect((await s.db.listMessages(moved.conversationId!))).toEqual([]);
 
     git(s.repo, 'worktree', 'remove', busyDir);
     const retried = (await s.call('POST', `/api/tasks/${t.id}/start`)).body as Task;

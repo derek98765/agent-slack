@@ -1,13 +1,17 @@
-import { Hono } from 'hono';
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { Hono, type Context } from 'hono';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
+  isDiscussionChannel,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, CLI_ENGINES, PORTRAIT_AVATAR, engineFacts, templateEngine, sidebarColumn,
+  ENGINES, CLI_ENGINES, PORTRAIT_AVATAR, templateEngine, sidebarColumn,
 } from 'shared';
+import { setAdmin } from './admin.ts';
+import { addChannelMembers, ChannelError, ChannelOps, createChannel, parseBranch, type ChannelKind } from './channels.ts';
+import { CleanupReminder } from './cleanup.ts';
 import { ActivityStore } from './activity.ts';
 import { agentOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
@@ -26,11 +30,10 @@ import { ApprovalResolvedError, type ApprovalBroker } from './permissions.ts';
 import { answerMessageText, QuestionBroker, QuestionError } from './questions.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { IMPORT_SOURCES, ImportError, importAgents, listCandidates, type ImportSource } from './importer.ts';
-import { ASSISTANT_ID, PM_ID } from './seed.ts';
 import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeAvatar, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
-import { checkedOutAt, defaultBranch, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
+import { defaultBranch, isGitRepo } from './worktrees.ts';
 import { needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
@@ -69,6 +72,10 @@ export interface AppDeps {
   portraitJobs?: PortraitJobs;
   /** Whether Codex is installed and signed in, and installing / signing in (tests pass fakes). */
   codex?: { setup: () => CodexSetup; install: () => Promise<{ ok: boolean; output: string }>; login: () => boolean };
+  /** Start the admin's daily cleanup check (the server does; tests call POST /api/cleanup/check instead). */
+  startCleanup?: boolean;
+  /** The clock the cleanup check reads (tests move it forward). */
+  now?: () => number;
 }
 
 type AgentBody = {
@@ -168,29 +175,6 @@ function ensureDir(dir: string): string | null {
   catch (e) { return `could not create the folder: ${e instanceof Error ? e.message : String(e)}`; }
 }
 
-/** A channel's branch: blank = auto (chat/<slug>); otherwise a valid name that is not the repo's main branch and is not
- *  checked out somewhere other than the app's own worktrees (`appWorktrees`), since git allows one checkout per branch. */
-function parseBranch(v: unknown, repoPath: string | null, appWorktrees: string): { error: string } | { value: string | null } {
-  if (v === undefined || v === null || v === '') return { value: null };
-  if (typeof v !== 'string') return { error: 'branch must be a string' };
-  const b = v.trim();
-  if (!b) return { value: null };
-  if (!isValidBranchName(b)) return { error: 'branch must be a valid git branch name' };
-  if (repoPath && isGitRepo(repoPath)) {
-    if (isProtectedBranch(repoPath, b)) return { error: `agents never work on ${b}; pick another branch` };
-    const at = checkedOutAt(repoPath, b);
-    if (at && !isInside(at, appWorktrees)) {
-      return { error: `${b} is checked out in ${at}, and git allows only one checkout per branch. Switch that folder to another branch first, or pick another name.` };
-    }
-  }
-  return { value: b };
-}
-const isInside = (path: string, dir: string) => {
-  const real = (p: string) => { try { return realpathSync(p); } catch { return resolve(p); } };
-  const rel = relative(real(dir), real(path));
-  return !!rel && !rel.startsWith('..') && !isAbsolute(rel);
-};
-
 type TaskBody = {
   title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
   branch?: unknown; conversationId?: unknown; index?: unknown;
@@ -242,14 +226,30 @@ const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch {
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss';
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin } }: AppDeps): Hono {
+/** A refused channel change as a response; anything else is rethrown. */
+function refused(c: Context, e: unknown) {
+  if (e instanceof ChannelError) return c.json({ error: e.message, ...e.extra }, e.status);
+  throw e;
+}
+
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
   // Mentions and questions from before the feed kept them (or that reached the app another way) get their items.
   void activity.backfill().catch((err: unknown) => console.error('activity backfill:', err));
-  const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, userName: () => profile.get().displayName });
+  const userName = () => profile.get().displayName;
+  const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
+  const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
+  const ops = new ChannelOps({
+    ...channelDeps, busy, prune: () => activity.prune(),
+    stop: async (id) => { orchestrator.stop(id); await orchestrator.whenIdle(id); },
+  });
+  const cleanup = new CleanupReminder({ db, bus, ops, now });
+  if (startCleanup) cleanup.start();
+  /** Busy anywhere: running or queued in any conversation. */
+  const agentBusy = async (agentId: string) => turns.isAgentBusy(agentId) || (await db.conversationsForAgent(agentId)).some((cv) => orchestrator.isActive(cv.id));
 
   /** A channel's branch in its git workspace: where Changes, Merge and Open PR act. */
   const branchOf = async (id: string): Promise<{ error: string; status: 400 | 404 | 409; needsPath?: boolean } | { conv: ConversationWithMembers; ws: Workspace; repo: string; branch: string; base: string; worktree: string | null }> => {
@@ -343,14 +343,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const taken = typeof parsed.patch.name === 'string' ? nameTaken(parsed.patch.name, cur.id) : null;
     if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
     const nextEngine = (parsed.patch.engine as AgentEngine | undefined) ?? cur.engine;
-    // The app tools are Claude tools: the Assistant stays on an engine that can be the Assistant.
-    if (cur.id === ASSISTANT_ID && !ENGINES[nextEngine].assistant) return c.json({ error: 'The Assistant runs on Claude: its app tools need it.' }, 400);
-    if (!ENGINES[nextEngine].orchestrate && ENGINES[cur.engine].orchestrate) {
-      // Orchestrators route by Claude's text format and are "the main layer": they stay on Claude.
-      if (cur.id === PM_ID || (await db.listConversations()).some((cv) => cv.orchestratorId === cur.id)) {
-        return c.json({ error: `${cur.name} orchestrates a channel, and orchestrators run on Claude. Pick another orchestrator first.` }, 400);
-      }
-    }
+    // The app tools are Claude tools, and the admin orchestrates every channel: it stays on Claude, and at work.
+    if (cur.admin && !ENGINES[nextEngine].assistant) return c.json({ error: `${cur.name} is the admin, and the admin runs on Claude. Make another agent admin first.` }, 400);
+    if (cur.admin && parsed.patch.status === 'vacation') return c.json({ error: `${cur.name} is the admin and can't go on vacation. Make another agent admin first.` }, 400);
     const unavailable = nextEngine !== cur.engine ? engineMissing(nextEngine) : null;
     if (unavailable) return c.json({ error: unavailable }, 400);
     const nextMind = parsed.patch.mindId !== undefined ? (parsed.patch.mindId as string | null) : cur.mindId;
@@ -397,10 +392,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const id = c.req.param('id');
     const agent = db.getAgent(id);
     if (!agent) return c.json({ error: 'not found' }, 404);
-    if (id === PM_ID) return c.json({ error: 'the PM agent cannot be deleted; edit it instead' }, 400);
-    if (id === ASSISTANT_ID) return c.json({ error: 'the Assistant cannot be deleted; edit it instead' }, 400);
+    if (agent.admin) return c.json({ error: `${agent.name} is the admin and can't be deleted. Make another agent admin first.` }, 400);
     // Running, or queued to run: a queued turn would otherwise start for an agent that no longer exists.
-    if (turns.isAgentBusy(id) || (await db.conversationsForAgent(id)).some((cv) => orchestrator.isActive(cv.id))) {
+    if (await agentBusy(id)) {
       return c.json({ error: 'agent has a turn running' }, 409);
     }
     (await db.deleteAgent(id));
@@ -473,21 +467,36 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ created, skipped }, 201);
   });
 
+  /** Moves the admin badge to this agent (stage 39): it joins every channel as orchestrator; the old admin leaves them. */
+  app.post('/api/agents/:id/admin', async (c) => {
+    try { return c.json(await setAdmin(db, bus, c.req.param('id'), (id) => turns.isAgentBusy(id))); }
+    catch (e) { return refused(c, e); }
+  });
+
   app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS }));
 
+  /** A channel kind from a body: `kind`, or the older `mode` ('discuss' made a discussion). Default: a work channel. */
+  const kindOf = (b: { kind?: unknown; mode?: unknown }): ChannelKind | { error: string } => {
+    if (b.kind !== undefined) return b.kind === 'work' || b.kind === 'discuss' ? b.kind : { error: "kind must be 'work' or 'discuss'" };
+    if (b.mode !== undefined && !isMode(b.mode)) return { error: "mode must be 'work' or 'discuss'" };
+    return b.mode === 'discuss' ? 'discuss' : 'work';
+  };
+
   /** A team pack: makes the pack's agents that don't exist yet (an agent with the same name is reused), each with its
-   *  DM, then a channel with them and the PM as orchestrator. Everything is checked before anything is created. */
+   *  DM, then a channel with them (the admin joins and orchestrates). Everything is checked before anything is created. */
   app.post('/api/packs/:id', async (c) => {
     const pack = TEAM_PACKS.find((p) => p.id === c.req.param('id'));
     if (!pack) return c.json({ error: 'no such team pack' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown };
-    if (body.mode !== undefined && !isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
+    const kind = kindOf(body);
+    if (typeof kind === 'object') return c.json(kind, 400);
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title) return c.json({ error: 'title is required' }, 400);
     const ws = typeof body.workspaceId === 'string' ? (await db.getWorkspace(body.workspaceId)) : null;
     if (!ws) return c.json({ error: 'workspaceId must be an existing workspace' }, 400);
-    const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
+    const branch = kind === 'discuss' ? { value: null } : parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
     if ('error' in branch) return c.json({ error: branch.error }, 400);
+    if (!db.admin()) return c.json({ error: 'there is no admin; restart the app to set one up' }, 409);
 
     const info = engines();
     const created: Agent[] = [];
@@ -507,15 +516,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       (await db.addMember(dm.id, agent.id));
       created.push(agent);
     }
-    const pm = db.getAgent(PM_ID);
-    const members = [...(pm ? [pm] : []), ...pack.templateIds.map((id) => [...created, ...reused].find((a) => sameAgentName(a.name, BUILT_IN_TEMPLATES.find((x) => x.id === id)!.name))!)];
-    const conv = (await db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value, mode: body.mode }));
-    for (const a of members) (await db.addMember(conv.id, a.id));
-    if (pm && ENGINES[pm.engine].orchestrate) (await db.updateConversation(conv.id, { orchestratorId: pm.id }));
+    const members = pack.templateIds.map((id) => [...created, ...reused].find((a) => sameAgentName(a.name, BUILT_IN_TEMPLATES.find((x) => x.id === id)!.name))!);
     if (created.length) bus.emit({ type: 'agents.changed' });
-    const conversation = (await db.getConversation(conv.id))!;
-    bus.emit({ type: 'conversation.created', conversation });
-    return c.json({ conversation, created, reused }, 201);
+    try {
+      const { conversation } = await createChannel(channelDeps, { kind, title, workspaceId: ws.id, branch: branch.value, memberIds: members.map((a) => a.id) });
+      return c.json({ conversation, created, reused }, 201);
+    } catch (e) { return refused(c, e); }
   });
 
   /** A Minds agent's Mind: name, model, cognition balance, equipped skills and apps (read-only; changed on HelloMinds). */
@@ -590,28 +596,20 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(last);
   });
 
+  /** A new channel (the new channel modal and the admin's create_channel): `kind` 'work' (default) gets a task card,
+   *  'discuss' is a discussion. The admin joins and orchestrates; `memberIds` are the other agents, at least one. */
   app.post('/api/conversations', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; orchestratorId?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown };
-    if (body.mode !== undefined && !isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
-    const title = typeof body.title === 'string' ? body.title.trim() : '';
-    if (!title) return c.json({ error: 'title is required' }, 400);
-    const ws = typeof body.workspaceId === 'string' ? (await db.getWorkspace(body.workspaceId)) : null;
-    if (!ws) return c.json({ error: 'workspaceId must be an existing workspace' }, 400);
-    const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
-    if ('error' in branch) return c.json({ error: branch.error }, 400);
-    const ids = Array.isArray(body.memberIds) ? [...new Set(body.memberIds.filter((x): x is string => typeof x === 'string'))] : [];
-    if (ids.length < 2) return c.json({ error: 'a channel needs at least 2 agents' }, 400);
-    if (ids.some((id) => !db.getAgent(id))) return c.json({ error: 'unknown agent id' }, 400);
-    if (ids.includes(ASSISTANT_ID)) return c.json({ error: 'the Assistant is not a channel member; it can post in a channel for you instead' }, 400);
-    const orchestratorId = body.orchestratorId == null ? null : body.orchestratorId;
-    if (orchestratorId !== null && (typeof orchestratorId !== 'string' || !ids.includes(orchestratorId))) return c.json({ error: 'orchestratorId must be one of the members' }, 400);
-    if (orchestratorId && !engineFacts(db.getAgent(orchestratorId)?.engine).orchestrate) return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
-    const conv = (await db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch: branch.value, mode: body.mode }));
-    for (const id of ids) (await db.addMember(conv.id, id));
-    if (orchestratorId) (await db.updateConversation(conv.id, { orchestratorId }));
-    const created = (await db.getConversation(conv.id))!;
-    bus.emit({ type: 'conversation.created', conversation: created });
-    return c.json(created, 201);
+    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
+    const kind = kindOf(body);
+    if (typeof kind === 'object') return c.json(kind, 400);
+    const ids = Array.isArray(body.memberIds) ? body.memberIds.filter((x): x is string => typeof x === 'string') : [];
+    try {
+      const { conversation } = await createChannel(channelDeps, {
+        kind, title: typeof body.title === 'string' ? body.title : '', workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId : '',
+        branch: body.branch, memberIds: ids,
+      });
+      return c.json(conversation, 201);
+    } catch (e) { return refused(c, e); }
   });
 
   /** Adds an agent to a channel. It catches up on the history the next time it is mentioned or assigned. */
@@ -619,51 +617,50 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     if (conv.kind !== 'group') return c.json({ error: 'only channels have members you can change' }, 400);
-    const { agentId } = (await c.req.json().catch(() => ({}))) as { agentId?: unknown };
-    const agent = typeof agentId === 'string' ? db.getAgent(agentId) : null;
-    if (!agent) return c.json({ error: 'agentId must be an existing agent' }, 400);
-    if (agent.id === ASSISTANT_ID) return c.json({ error: 'the Assistant is not a channel member; it can post in a channel for you instead' }, 400);
-    if (conv.members.some((m) => m.id === agent.id)) return c.json({ error: `${agent.name} is already in the channel` }, 400);
-    (await db.addMember(conv.id, agent.id));
-    return c.json(await memberChange(conv.id, `${profile.get().displayName} added ${agent.name} to the channel.`), 201);
+    const { agentId, byAdmin } = (await c.req.json().catch(() => ({}))) as { agentId?: unknown; byAdmin?: unknown };
+    if (typeof agentId !== 'string') return c.json({ error: 'agentId must be an existing agent' }, 400);
+    // The admin's add_member tool says so: the note names the admin, not the user.
+    const by = byAdmin === true ? db.admin()?.name ?? userName() : userName();
+    try { return c.json(await addChannelMembers(db, bus, conv.id, [agentId], by, { strict: true }), 201); }
+    catch (e) { return refused(c, e); }
   });
 
-  /** Removes an agent from a channel. Not while it has a turn running here. Removing the orchestrator needs
-   *  `orchestratorId`: another Claude member to take over, or null to turn orchestration off. */
+  /** Removes an agent from a channel. Not the admin (it is in every channel), and not while it has a turn running here.
+   *  A channel keeps at least one agent besides the admin, except a task channel (the admin can staff it again). */
   app.delete('/api/conversations/:id/members/:agentId', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     if (conv.kind !== 'group') return c.json({ error: 'only channels have members you can change' }, 400);
     const agent = conv.members.find((m) => m.id === c.req.param('agentId'));
     if (!agent) return c.json({ error: 'not a member of this channel' }, 404);
-    if (conv.members.length === 1) return c.json({ error: 'a channel needs at least one agent; delete the channel instead' }, 400);
-    if (turns.isAgentBusyIn(conv.id, agent.id)) return c.json({ error: `${agent.name} is still working here; wait for it to finish or press Stop` }, 409);
-    const patch: { orchestratorId?: string | null } = {};
-    let note = `${profile.get().displayName} removed ${agent.name} from the channel.`;
-    if (conv.orchestratorId === agent.id) {
-      const { orchestratorId: next } = (await c.req.json().catch(() => ({}))) as { orchestratorId?: unknown };
-      if (next === undefined) return c.json({ error: `${agent.name} is the orchestrator: pick a new one or turn orchestration off` }, 400);
-      const heir = typeof next === 'string' ? conv.members.find((m) => m.id === next && m.id !== agent.id) : null;
-      if (next !== null && !heir) return c.json({ error: 'orchestratorId must be another member or null' }, 400);
-      if (heir && !ENGINES[heir.engine].orchestrate) return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
-      patch.orchestratorId = heir?.id ?? null;
-      note += heir ? ` ${heir.name} is the orchestrator now.` : ' Orchestration is off: mention an agent with @ to get a reply.';
+    if (agent.admin) return c.json({ error: `${agent.name} is the admin: it is in every channel and orchestrates it` }, 400);
+    if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it first` }, 409);
+    if (!conv.taskId && !conv.members.some((m) => !m.admin && m.id !== agent.id)) {
+      return c.json({ error: 'a channel needs at least one agent besides the admin; delete the channel instead' }, 400);
     }
+    if (turns.isAgentBusyIn(conv.id, agent.id)) return c.json({ error: `${agent.name} is still working here; wait for it to finish or press Stop` }, 409);
+    const { byAdmin } = (await c.req.json().catch(() => ({}))) as { byAdmin?: unknown };
+    const by = byAdmin === true ? db.admin()?.name ?? userName() : userName();
     (await db.removeMember(conv.id, agent.id));
-    if (patch.orchestratorId !== undefined) (await db.updateConversation(conv.id, patch));
-    return c.json(await memberChange(conv.id, note));
+    return c.json(await memberChange(conv.id, `${by} removed @${agent.name} from the channel.`));
   });
 
   app.put('/api/conversations/:id', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as {
-      maxAgentTurns?: unknown; maxCostUsd?: unknown; orchestratorId?: unknown; branch?: unknown; cwdOverride?: unknown; mode?: unknown; discussRounds?: unknown; starred?: unknown;
+      maxAgentTurns?: unknown; maxCostUsd?: unknown; branch?: unknown; cwdOverride?: unknown; mode?: unknown; discussRounds?: unknown; starred?: unknown; title?: unknown;
     };
     const patch: {
-      maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
+      maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null; cwdOverride?: string | null;
       mode?: ConversationMode; discussRounds?: number; starred?: boolean;
     } = {};
+    if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it first`, archived: true }, 409);
+    // A new name renames its card too (and keeps the branch).
+    if (body.title !== undefined) {
+      if (typeof body.title !== 'string') return c.json({ error: 'title must be a string' }, 400);
+      try { await ops.rename(await ops.fromConversation(conv.id), body.title); } catch (e) { return refused(c, e); }
+    }
     if (body.starred !== undefined) {
       if (typeof body.starred !== 'boolean') return c.json({ error: 'starred must be a boolean' }, 400);
       patch.starred = body.starred;
@@ -672,6 +669,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.mode !== undefined) {
       if (!isMode(body.mode)) return c.json({ error: "mode must be 'work' or 'discuss'" }, 400);
       if (conv.kind !== 'group') return c.json({ error: 'only channels have a mode' }, 400);
+      if (body.mode === 'work' && isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel stays in Discuss mode: make it a task to put agents to work' }, 400);
       patch.mode = body.mode;
     }
     if (body.discussRounds !== undefined) {
@@ -682,6 +680,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (typeof body.branch === 'string' && body.branch.trim() === conv.branch) delete body.branch; // unchanged: not re-checked
     if (body.branch !== undefined) {
       if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM follows the selected workspace' }, 400);
+      if (isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel has no branch: make it a task first' }, 400);
       const ws = conv.workspaceId ? (await db.getWorkspace(conv.workspaceId)) : null;
       const branch = parseBranch(body.branch, ws?.path ?? null, join(dataDir, 'worktrees'));
       if ('error' in branch) return c.json({ error: branch.error }, 400);
@@ -697,13 +696,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       }
       if (turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
       patch.cwdOverride = o === null ? null : resolve(o);
-    }
-    if (body.orchestratorId !== undefined) {
-      const o = body.orchestratorId;
-      if (o !== null && (typeof o !== 'string' || !conv.members.some((m) => m.id === o))) return c.json({ error: 'orchestratorId must be a member or null' }, 400);
-      if (o && !engineFacts(conv.members.find((m) => m.id === o)?.engine).orchestrate) return c.json({ error: 'The orchestrator must be a Claude agent' }, 400);
-      if (o !== null && conv.kind !== 'group') return c.json({ error: 'only channels have an orchestrator' }, 400);
-      patch.orchestratorId = o;
     }
     if (body.maxAgentTurns !== undefined) {
       const n = body.maxAgentTurns;
@@ -731,7 +723,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/move', async (c) => {
     const conv = await db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    if (!sidebarColumn(conv)) return c.json({ error: "the Assistant's DM stays first" }, 400);
+    if (!sidebarColumn(conv)) return c.json({ error: conv.archivedAt ? 'an archived channel is not in the sidebar' : "the admin's DM stays first" }, 400);
     const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
     const changed = (await db.moveConversation(conv.id, index))!;
@@ -769,17 +761,61 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json((await turns.workspaces.targetFor(conv, conv.members[0]?.slug)));
   });
 
+  /** Deletes a channel and its task card with it (one object). A direct chat is removed with its agent, unless the
+   *  agent's file is already gone (then it is just clutter). */
   app.delete('/api/conversations/:id', async (c) => {
-    const conv = (await db.getConversation(c.req.param('id')));
-    if (!conv) return c.json({ error: 'not found' }, 404);
-    // A direct chat is removed with its agent, unless the agent's file is already gone (then it is just clutter).
-    if (conv.kind !== 'group' && conv.members.length) return c.json({ error: 'delete the agent to remove a direct chat' }, 400);
-    if (turns.isBusy(conv.id) || orchestrator.isActive(conv.id)) return c.json({ error: 'agents are still replying' }, 409);
-    (await db.deleteConversation(conv.id));
-    for (const task of (await tasks.unlinkConversation(conv.id))) bus.emit({ type: 'task.changed', task });
-    (await activity.prune());
-    bus.emit({ type: 'conversation.deleted', conversationId: conv.id });
-    return c.body(null, 204);
+    try { await ops.remove(await ops.fromConversation(c.req.param('id'))); return c.body(null, 204); }
+    catch (e) { return refused(c, e); }
+  });
+
+  // ---- archive (stage 39): a channel and its card together, from either side. `stop: true` stops agents first.
+  const archiveRoute = (pair: (id: string) => ReturnType<ChannelOps['fromTask']>) => async (c: Context) => {
+    const { stop } = (await c.req.json().catch(() => ({}))) as { stop?: unknown };
+    try {
+      const r = await ops.archive(await pair(c.req.param('id')!), { stop: stop === true });
+      return c.json({ conversation: r.conv, task: r.task, keptWorktree: r.keptWorktree, warning: r.warning });
+    } catch (e) { return refused(c, e); }
+  };
+  const unarchiveRoute = (pair: (id: string) => ReturnType<ChannelOps['fromTask']>) => async (c: Context) => {
+    try { const r = await ops.unarchive(await pair(c.req.param('id')!)); return c.json({ conversation: r.conv, task: r.task }); }
+    catch (e) { return refused(c, e); }
+  };
+  app.post('/api/conversations/:id/archive', archiveRoute((id) => ops.fromConversation(id)));
+  app.post('/api/conversations/:id/unarchive', unarchiveRoute((id) => ops.fromConversation(id)));
+  app.post('/api/tasks/:id/archive', archiveRoute((id) => ops.fromTask(id)));
+  app.post('/api/tasks/:id/unarchive', unarchiveRoute((id) => ops.fromTask(id)));
+  /** Whether archiving or deleting would leave unmerged work behind (for the confirm's warning). */
+  app.get('/api/conversations/:id/branch-state', async (c) => {
+    try { return c.json(await ops.branchState((await ops.fromConversation(c.req.param('id'))).conv)); }
+    catch (e) { return refused(c, e); }
+  });
+  /** "Make this a task": a discussion channel gets its card and a branch. */
+  app.post('/api/conversations/:id/task', async (c) => {
+    const { title } = (await c.req.json().catch(() => ({}))) as { title?: unknown };
+    if (title !== undefined && typeof title !== 'string') return c.json({ error: 'title must be a string' }, 400);
+    try {
+      const { conv } = await ops.fromConversation(c.req.param('id'));
+      const r = await ops.makeTask(conv!, title as string | undefined);
+      return c.json({ conversation: r.conv, task: r.task }, 201);
+    } catch (e) { return refused(c, e); }
+  });
+  /** The workspace's archived cards (archived channels are in the conversation list, marked). */
+  app.get('/api/workspaces/:id/archived-tasks', async (c) => {
+    const ws = await db.getWorkspace(c.req.param('id'));
+    if (!ws) return c.json({ error: 'not found' }, 404);
+    return c.json(await tasks.listArchived(ws.id));
+  });
+
+  // ---- the admin's cleanup reminder
+  app.post('/api/cleanup/check', async (c) => c.json({ message: await cleanup.check() }));
+  app.get('/api/cleanup/:id', async (c) => {
+    try { return c.json(await cleanup.rows(c.req.param('id'))); } catch (e) { return refused(c, e); }
+  });
+  app.post('/api/cleanup/:id/all', async (c) => {
+    try { return c.json(await cleanup.cleanAll(c.req.param('id'))); } catch (e) { return refused(c, e); }
+  });
+  app.post('/api/cleanup/:id/undo', async (c) => {
+    try { return c.json(await cleanup.undo(c.req.param('id'))); } catch (e) { return refused(c, e); }
   });
 
   /** The user is looking at the conversation: its replies and activity items count as read. */
@@ -808,12 +844,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/messages', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; asAssistant?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; asAdmin?: unknown };
     const words = typeof body.text === 'string' ? body.text.trim() : '';
-    // The Assistant's post_message tool: the message shows as from the Assistant and is handled like the user's.
-    const asAssistant = body.asAssistant === true;
-    if (asAssistant && conv.kind !== 'group') return c.json({ error: 'the Assistant posts in channels only' }, 400);
-    if (asAssistant && !db.getAgent(ASSISTANT_ID)) return c.json({ error: 'there is no Assistant' }, 400);
+    if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it to reply`, archived: true }, 409);
+    // The admin's post_message tool: the message shows as from the admin and is handled like the user's.
+    const admin = body.asAdmin === true ? db.admin() : null;
+    if (body.asAdmin === true && conv.kind !== 'group') return c.json({ error: 'the admin posts for you in channels only' }, 400);
+    if (body.asAdmin === true && !admin) return c.json({ error: 'there is no admin' }, 400);
     const images = Array.isArray(body.images) ? body.images : [];
     if (!words && !images.length) return c.json({ error: 'text is required' }, 400);
     if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);
@@ -825,7 +862,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     const text = [words, ...paths.map(attachmentLine)].filter(Boolean).join('\n\n');
 
-    const message = (await db.insertMessage(asAssistant ? { conversationId: conv.id, sender: 'agent', agentId: ASSISTANT_ID, text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
+    const message = (await db.insertMessage(admin ? { conversationId: conv.id, sender: 'agent', agentId: admin.id, kind: 'relay', text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
     orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
@@ -1105,6 +1142,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const ws = cur && (await db.getWorkspace(cur.workspaceId));
     if (!cur || !ws) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as TaskBody;
+    if (cur.archivedAt) return c.json({ error: 'this task is archived: unarchive it first', archived: true }, 409);
     // An unchanged branch is not re-checked: editing the title must not fail because the branch is checked out now.
     if (typeof body.branch === 'string' && body.branch.trim() === cur.branch) delete body.branch;
     const parsed = await parseTaskBody(body, true, db, ws.path, join(dataDir, 'worktrees'));
@@ -1113,6 +1151,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const channel = parsed.patch.branch && cur.conversationId ? (await db.getConversation(cur.conversationId)) : null;
     const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
     if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
+    // A new title renames its channel too (one object).
+    if (parsed.patch.title && parsed.patch.title !== cur.title && cur.conversationId) {
+      try { await ops.rename(await ops.fromTask(cur.id), parsed.patch.title); } catch (e) { return refused(c, e); }
+    }
     let task = (await tasks.update(cur.id, parsed.patch, parsed.index))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
@@ -1201,13 +1243,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ url, task: after });
   });
 
+  /** Deletes the card and its channel with it (one object). */
   app.delete('/api/tasks/:id', async (c) => {
-    const task = (await tasks.get(c.req.param('id')));
-    if (!task) return c.json({ error: 'not found' }, 404);
-    (await tasks.delete(task.id));
-    bus.emit({ type: 'task.deleted', taskId: task.id, workspaceId: task.workspaceId });
-    (await activity.prune());
-    return c.body(null, 204);
+    try { await ops.remove(await ops.fromTask(c.req.param('id'))); return c.body(null, 204); }
+    catch (e) { return refused(c, e); }
   });
 
   app.get('/api/workspaces/:id/worktrees', async (c) => {
@@ -1276,8 +1315,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
         workspace: (await db.listWorkspaces()).length > 0,
         agents: !!(await db.getSetting('agents_page_seen')) || await has("SELECT 1 FROM messages WHERE sender = 'user' LIMIT 1"),
         channel: await has("SELECT 1 FROM conversations WHERE kind = 'group' LIMIT 1"),
-        // The Assistant posting for you (post_message) counts too.
-        request: await has(`SELECT 1 ${inChannels} AND (m.sender = 'user' OR (m.sender = 'agent' AND m.agent_id = $1)) LIMIT 1`, [ASSISTANT_ID]),
+        // The admin posting for you (post_message) counts too.
+        request: await has(`SELECT 1 ${inChannels} AND (m.sender = 'user' OR m.kind = 'relay') LIMIT 1`),
       },
       dismissed: !!(await db.getSetting('onboarding_dismissed')),
     };

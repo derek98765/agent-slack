@@ -10,7 +10,7 @@ import { forgetCognitionCache, mindCognitions, type MindsCli, type MindsOutput }
 import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
-import { ensurePm } from '../src/seed.ts';
+import { ensureAdmin } from '../src/admin.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 
 const ok = (json: Record<string, unknown>): MindsOutput => ({ exitCode: 0, json: { ok: true, ...json }, stderr: '' });
@@ -65,7 +65,7 @@ describe('stage 33: cognition balances in the import list', () => {
   async function setup(available: boolean) {
     const db = await openTestDb();
     const bus = new EventBus();
-    await ensurePm(db);
+    await ensureAdmin(db);
     const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
     mkdirSync(join(dataDir, 'workspace'));
     const approvals = new ApprovalBroker({ db, bus });

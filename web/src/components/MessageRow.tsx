@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { questionOf, splitAttachments, type Agent } from 'shared';
+import { cleanupOf, questionOf, splitAttachments, type Agent } from 'shared';
+import CleanupCard from './CleanupCard.tsx';
 import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
@@ -151,6 +152,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const attached = mine ? splitAttachments(item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n')) : null;
   // A question with options: what the agent wrote around it, then the card (a Claude question has no text of its own).
   const question = questionOf(item);
+  const cleanup = cleanupOf(item);
   const qParts = question ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const parts: Part[] = attached
@@ -212,6 +214,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                     ? <TaskBrief text={item.text} memberNames={memberNames} />
                     : <PartView part={part} memberNames={memberNames} />}
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
+              {last && cleanup && <CleanupCard messageId={messageId} block={cleanup} />}
               {last && attached && attached.images.length > 0 && (() => {
                 const imgs = attached.images.map((p) => ({ path: p, src: `/api/uploads/${p.split('/').pop()}`, name: 'Attached image' }));
                 return <ImageStrip images={imgs} onOpen={(i) => useViewer.getState().show({ kind: 'images', images: imgs, index: i })} />;

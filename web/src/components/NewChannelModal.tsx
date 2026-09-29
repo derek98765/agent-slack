@@ -1,16 +1,40 @@
 import { useEffect, useState } from 'react';
-import { ASSISTANT_ID, ENGINES, type Agent, type ConversationMode } from 'shared';
+import type { Agent } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
-import { AgentAvatar, avatarText } from './Avatar.tsx';
+import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
-import ModeSwitch, { MODE_HINTS } from './ModeSwitch.tsx';
-import { Skeleton, SkelAvatarRow } from './Skeleton.tsx';
-import Select from './Select.tsx';
+import Icon from './Icon.tsx';
+import { SkelAvatarRow } from './Skeleton.tsx';
+
+export type ChannelKind = 'work' | 'discuss';
+
+/** What each kind of channel is, for the choice's hint. */
+export const KIND_HINTS: Record<ChannelKind, string> = {
+  work: 'A work channel gets a task card (in In progress) and a branch. The admin hands your messages to the agents, who do the work.',
+  discuss: 'A discussion has no card and no branch: the agents take turns giving their view, then the admin sums up. You can make it a task later.',
+};
+
+/** The Work channel / Discussion choice: in the new channel modal and the team modal. */
+export function ChannelKindSwitch({ value, onChange }: { value: ChannelKind; onChange: (k: ChannelKind) => void }) {
+  return (
+    <div className="seg" role="group" aria-label="Kind of channel">
+      {(['work', 'discuss'] as const).map((k) => (
+        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} title={KIND_HINTS[k]}>
+          {k === 'work' ? 'Work channel' : 'Discussion'}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'channel';
 
+/** A new channel, laid out like the Details modal: a grey body with a white card per section (Channel, Agents) and a
+ *  footer that stays put while the body scrolls. The Channel card picks a work channel (a task card and a branch) or a
+ *  discussion. Agents are picked like the Members modal's search results: each row has `+ Add`, which turns into a
+ *  pressed `✓ Added` (click again to take it out). The admin is always in, as orchestrator, and isn't in the list. */
 export default function NewChannelModal() {
   const { closePanel, createChannel, workspaces, selectedWorkspaceId } = useStore();
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
@@ -18,85 +42,124 @@ export default function NewChannelModal() {
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState('');
   const [branch, setBranch] = useState('');
+  const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [orchestrator, setOrchestrator] = useState<string>('pm');
-  const [mode, setMode] = useState<ConversationMode>('work');
+  const [kind, setKind] = useState<ChannelKind>('work');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // The PM is ticked by default so it can be the orchestrator; untick it for a channel without one.
+  const [admin, setAdmin] = useState<Agent | null>(null);
   useEffect(() => {
-    // The Assistant isn't a channel member: it posts for you instead.
-    api.agents().then((all) => { const list = all.filter((a) => a.id !== ASSISTANT_ID); setAgents(list); setReady(true); if (list.some((a) => a.id === 'pm')) setPicked((p) => new Set([...p, 'pm'])); }).catch((e) => { setReady(true); setError(String(e)); });
+    api.agents().then((all) => { setAgents(all.filter((a) => !a.admin)); setAdmin(all.find((a) => a.admin) ?? null); setReady(true); })
+      .catch((e) => { setReady(true); setError(String(e)); });
   }, []);
 
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const orchestratorId = picked.has(orchestrator) ? orchestrator : null;
-  const ok = title.trim().length > 0 && picked.size >= 2;
+  const q = query.trim().toLowerCase();
+  const shown = q ? agents.filter((a) => a.name.toLowerCase().includes(q) || (a.description ?? '').toLowerCase().includes(q)) : agents;
+  const ok = title.trim().length > 0 && picked.size >= 1;
   const submit = async () => {
+    if (!ok || saving) return;
     setSaving(true); setError(null);
-    try { await createChannel(title.trim(), [...picked], orchestratorId, branch.trim() || null, mode); closePanel(); }
+    try { await createChannel(title.trim(), [...picked], kind === 'work' ? branch.trim() || null : null, kind); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
+  const need = !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
 
   return (
-    <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[520px]">
-        <ModalHead title="Create a channel" onClose={closePanel} />
-        <div className="modal-body px-5 pb-5 space-y-4">
-          {ws && (
-            <div className="flex items-center gap-2 text-ui text-ink-muted">
-              <WorkspaceAvatar ws={ws} size={18} /> in <b className="text-ink">{ws.name}</b> <span className="truncate font-mono text-xs">{ws.path ?? 'folder not set on this laptop'}</span>
-            </div>
-          )}
-          <label className="block text-ui font-black">Name
-            <div className="flex items-center gap-1 mt-1"><span className="text-ink-muted">#</span>
-              <input className="field" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus /></div>
-          </label>
-          <div>
-            <div className="text-ui font-black mb-1">Agents (pick at least 2)</div>
-            <ul className="space-y-1 max-h-64 overflow-y-auto">
-              {agents.map((a) => (
-                <li key={a.id}>
-                  <label className="flex items-center gap-2 py-1 cursor-pointer">
-                    <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
-                    <AgentAvatar agent={a} size={24} /><span className="font-bold whitespace-nowrap">{a.name}</span>
-                    <span className="text-xs truncate text-ink-muted">{a.description || a.persona.split('\n')[0]}</span>
-                  </label>
-                </li>
-              ))}
-              {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden className="py-1 flex items-center gap-2"><Skeleton w={13} h={13} /><SkelAvatarRow size={24} lines={0} seed={i} /></li>)}
-              {ready && agents.length < 2 && <li className="text-ui text-ink-muted">You need at least two agents first.</li>}
-            </ul>
-          </div>
-          {ws?.isGit && (
-            <label className="block text-ui font-black">Branch
-              <input className="field mt-1 font-mono text-ui" placeholder={`chat/${slug(title)} (created when the first agent replies)`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" spellCheck={false} />
-              <span className="block text-xs font-normal mt-1 text-ink-muted">
-                Every agent in this channel works in one worktree on this branch, never on {ws.branch === 'main' || ws.branch === 'master' ? ws.branch : 'main'}. Blank means a branch named after the channel.
-              </span>
-            </label>
-          )}
-          <label className="block text-ui font-black">Orchestrator
-            <Select aria-label="Orchestrator" className="mt-1" value={orchestratorId ?? ''} onChange={setOrchestrator} options={[
-              { value: '', label: 'None (only @mentioned agents reply)' },
-              // Orchestrators run on Claude: the coding CLIs and Minds can be members, not the router.
-              ...agents.filter((a) => picked.has(a.id) && ENGINES[a.engine].orchestrate).map((a) => ({ value: a.id, label: `${avatarText(a)} ${a.name}`.trim() })),
-            ]} />
-            <span className="block text-xs font-normal mt-1 text-ink-muted">
-              Messages with no @mention go to the orchestrator, which assigns them to members by their descriptions. Each such message costs it a turn before and after the work.
-            </span>
-          </label>
-          <div>
-            <div className="text-ui font-black mb-1">Mode</div>
-            <ModeSwitch value={mode} onChange={setMode} />
-            <span className="block text-xs mt-1 text-ink-muted">{MODE_HINTS[mode]} You can switch at any time from the channel header.</span>
-          </div>
-          {error && <div className="text-xs text-danger">{error}</div>}
-          <div className="flex gap-2 justify-end">
-            <button className="btn" onClick={closePanel}>Cancel</button>
-            <button className="btn primary" disabled={!ok || saving} onClick={() => void submit()}>Create</button>
+    <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[640px] h-[min(90vh,820px)]">
+      <ModalHead title="Create a channel" onClose={closePanel} className="px-6 pt-6 pb-5 border-b border-line" />
+      <form className="flex-1 min-h-0 flex flex-col" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <div className="flex-1 min-h-0 overflow-y-auto details-body">
+          <div className="details-stack">
+            <section className="details-card">
+              <div className="details-card-title">Channel</div>
+              {ws && (
+                <div className="new-channel-ws">
+                  <WorkspaceAvatar ws={ws} size={20} />
+                  <span className="font-bold text-ink shrink-0">{ws.name}</span>
+                  <span className="truncate font-mono text-xs text-ink-muted" title={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
+                </div>
+              )}
+              <label className="details-field">
+                <span className="details-label">Name</span>
+                <span className="search-field form">
+                  <Icon name="hash" size={16} />
+                  <input placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus spellCheck={false} />
+                </span>
+              </label>
+              <div className="details-field">
+                <span className="details-label">Kind</span>
+                <ChannelKindSwitch value={kind} onChange={setKind} />
+                <span className="hint">{KIND_HINTS[kind]}</span>
+              </div>
+              {ws?.isGit && kind === 'work' && (
+                <label className="details-field">
+                  <span className="details-label">Branch</span>
+                  <input className="field mono" placeholder={`chat/${slug(title)}`} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" spellCheck={false} />
+                  <span className="hint">
+                    Every agent here works in one worktree on this branch, never on {ws.branch === 'main' || ws.branch === 'master' ? ws.branch : 'main'}. Leave it blank for a branch named after the channel, created when the first agent replies.
+                  </span>
+                </label>
+              )}
+            </section>
+
+            <section className="details-card" aria-label="Agents">
+              <div className="details-card-title">
+                <span>Agents</span>
+                <span className={`pill ${picked.size >= 1 ? 'accent' : ''}`}>{picked.size} added</span>
+              </div>
+              <label className="search-field mb-4">
+                <Icon name="search" size={15} />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search agents" aria-label="Search agents"
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
+                {query && <button type="button" className="icon-btn" onClick={() => setQuery('')} aria-label="Clear search" title="Clear search"><Icon name="x" size={14} /></button>}
+              </label>
+              <ul className="space-y-4">
+                {admin && !q && (
+                  <li className="member-item">
+                    <AgentAvatar agent={admin} size={40} />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-black text-sm leading-tight flex items-center gap-2">
+                        <span className="truncate">{admin.name}</span><span className="pill orchestrator">Admin · Orchestrator</span>
+                      </div>
+                      <div className="text-xs truncate text-ink-muted">Joins every channel and hands your messages to the agents.</div>
+                    </div>
+                    <span className="btn small member-pick" aria-disabled="true" title="The admin is in every channel"><Icon name="check" size={14} />Always in</span>
+                  </li>
+                )}
+                {shown.map((a) => {
+                  const on = picked.has(a.id);
+                  return (
+                    <li key={a.id} className="member-item">
+                      <AgentAvatar agent={a} size={40} />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-black text-sm leading-tight truncate">{a.name}</div>
+                        <div className="text-xs truncate text-ink-muted">{a.description || a.persona.split('\n')[0]}</div>
+                      </div>
+                      <button type="button" className="btn small member-pick" aria-pressed={on} onClick={() => toggle(a.id)}
+                        aria-label={on ? `Remove ${a.name}` : `Add ${a.name}`} title={on ? 'Click to remove' : undefined}>
+                        <Icon name={on ? 'check' : 'plus'} size={14} />{on ? 'Added' : 'Add'}
+                      </button>
+                    </li>
+                  );
+                })}
+                {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={40} lines={2} seed={i} /></li>)}
+                {ready && q && shown.length === 0 && <li className="text-ui text-ink-muted">No agents match “{query.trim()}”.</li>}
+                {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the admin.</li>}
+              </ul>
+            </section>
+
           </div>
         </div>
+        <div className="flex items-center gap-2 px-6 py-4 shrink-0 border-t border-line">
+          {error
+            ? <span className="text-ui mr-auto min-w-0 text-danger" role="alert">{error}</span>
+            : <span className="text-ui mr-auto min-w-0 text-ink-muted">{need}</span>}
+          <button type="button" className="btn" onClick={closePanel} disabled={saving}>Cancel</button>
+          <button type="submit" className="btn primary" disabled={!ok || saving}>{saving ? 'Creating…' : 'Create channel'}</button>
+        </div>
+      </form>
     </Modal>
   );
 }

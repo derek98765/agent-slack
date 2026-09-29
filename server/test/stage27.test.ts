@@ -171,7 +171,7 @@ describe('stage 27: the database as text', () => {
     const dump = await dumpDb(db.sql);
     expect(await dumpDb(db.sql)).toEqual(dump);
     expect([...dump.keys()]).toContain(`db/messages/${conv.id}.jsonl`);
-    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql']);
+    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql', '005_archive.sql']);
     const dir = tmp('dump-');
     writeDump(dir, dump);
 

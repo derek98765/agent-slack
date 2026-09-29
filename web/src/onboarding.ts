@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ASSISTANT_ID, ENGINES, PM_ID, type Agent, type ConversationWithMembers, type OnboardingState, type TipKind } from 'shared';
+import { ENGINES, type Agent, type ConversationWithMembers, type OnboardingState, type TipKind } from 'shared';
 import { api } from './api.ts';
 import { useStore, type Panel, type View } from './store.ts';
 import { useTasks } from './tasks.ts';
@@ -27,7 +27,7 @@ export function checklistSteps(state: OnboardingState, ctx: { hasWorkspace: bool
       action: { label: 'Add workspace', panel: { kind: 'addWorkspace' } } },
     { id: 'agents', title: 'Meet your agents', text: 'See who is on your team, and add more from templates.', done: s.agents,
       action: { label: 'Open Agents', view: 'agents' } },
-    { id: 'channel', title: 'Start a channel', text: 'A team of agents on one project, with the PM handing out the work.', done: s.channel,
+    { id: 'channel', title: 'Start a channel', text: 'A team of agents on one project, with the admin handing out the work.', done: s.channel,
       action: ctx.hasWorkspace ? { label: 'Add channel', panel: { kind: 'newChannel' } } : { label: 'Add workspace first', panel: { kind: 'addWorkspace' } } },
     { id: 'request', title: 'Send your first request', text: 'Say what you need in a channel.', done: s.request,
       action: ctx.firstChannelId ? { label: 'Open a channel', conversationId: ctx.firstChannelId } : null },
@@ -37,8 +37,8 @@ export function checklistSteps(state: OnboardingState, ctx: { hasWorkspace: bool
 /** Every step done, or the user dismissed the list: the welcome page is a short home instead. */
 export const onboardingOver = (state: OnboardingState) => state.dismissed || Object.values(state.steps).every(Boolean);
 
-/** Agents the user added: everyone but the Assistant and the PM. */
-export const ownAgents = (agents: Agent[]) => agents.filter((a) => a.id !== ASSISTANT_ID && a.id !== PM_ID);
+/** Agents the user added: everyone but the admin. */
+export const ownAgents = (agents: Agent[]) => agents.filter((a) => !a.admin);
 
 export interface Hint { text: string; action: Action }
 
@@ -51,13 +51,13 @@ export function sidebarHints(ctx: { hasWorkspace: boolean; channelCount: number;
         ? { text: 'Channels are where a team of agents works on this project.', action: { label: 'Add channel', panel: { kind: 'newChannel' } } }
         : null,
     agents: ctx.ownAgentCount === 0
-      ? { text: 'Add agents from templates, or ask the Assistant.', action: { label: 'Browse templates', view: 'agents' } }
+      ? { text: 'Add agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } }
       : null,
   };
 }
 
 export const TIP_TEXT: Record<TipKind, string> = {
-  channel: 'Say what you need and the PM assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
+  channel: 'Say what you need and the admin assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
   dm: 'This agent works in {folder}. It asks before running risky commands.',
   approval: 'Allow runs it this once. Always allow runs it and stops asking for this kind of action. Deny stops it, and the agent is told you said no.',
 };
@@ -76,7 +76,7 @@ export function tipFor(ctx: {
   const agent = conv.kind === 'direct' ? conv.members[0] : undefined;
   if (hasApproval && !seen.includes('approval')) return 'approval';
   if (conv.kind === 'group' && !seen.includes('channel')) return 'channel';
-  if (agent && agent.id !== ASSISTANT_ID && ENGINES[agent.engine].approvals && !seen.includes('dm')) return 'dm';
+  if (agent && !agent.admin && ENGINES[agent.engine].approvals && !seen.includes('dm')) return 'dm';
   return null;
 }
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { APP_TOOLS, ASSISTANT_ID, TASK_STATUSES, engineFacts, keepsNotes, type AgentOverview, type MindDetails, type Task } from 'shared';
+import { APP_TOOLS, TASK_STATUSES, engineFacts, keepsNotes, type AgentOverview, type MindDetails, type Task } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
+import { plainText } from '../format.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge } from './TaskBits.tsx';
 import Icon from './Icon.tsx';
@@ -77,8 +78,6 @@ function Card({ title, aside, children }: { title: string; aside?: string; child
   );
 }
 
-/** A reply's first lines as plain text: the markdown marks (bold, code, headings, links) are dropped. */
-const plain = (text: string) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*+|`+|~~|__|^#+\s+/gm, '').replace(/\s+/g, ' ').trim();
 
 const PAGE = 10;
 
@@ -172,7 +171,7 @@ export default function AgentPage() {
         <header className="profile-hero">
           <span className="profile-avatar"><AgentAvatar agent={agent} size={72} /></span>
           <div className="min-w-0 flex-1">
-            <h1 className="profile-name">{agent.name}{agent.id === ASSISTANT_ID && <span className="app-badge light" title="Can set up the app for you">app</span>}</h1>
+            <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" title="The admin: sets up the app for you and runs every channel">admin</span>}</h1>
             <p className="profile-desc">{agent.description || agent.persona.split('\n')[0]}</p>
             <div className="profile-tags">
               {agent.engine === 'minds'
@@ -203,8 +202,8 @@ export default function AgentPage() {
                 )}
               </div>
             )}
-            {agent.id === ASSISTANT_ID && (
-              <Card title="What it can do in the app" aside="the only agent that can">
+            {agent.admin && (
+              <Card title="What it can do in the app" aside="the admin only; in channels just the channel ones">
                 <div className="grid gap-4 md:grid-cols-2 text-ui">
                   {([['Right away', false], ['Asks you first', true]] as const).map(([label, ask]) => (
                     <div key={label}>
@@ -287,7 +286,7 @@ export default function AgentPage() {
                                   <span className="activity-where">{r.kind === 'group' && <Icon name="hash" size={14} />}{r.title}</span>
                                   <span className="activity-when">{formatWhen(r.createdAt)}</span>
                                 </div>
-                                <p className="activity-text">{r.text ? plain(r.text) : <i>(tool calls only)</i>}</p>
+                                <p className="activity-text">{r.text ? plainText(r.text) : <i>(tool calls only)</i>}</p>
                               </div>
                               {r.costUsd != null && <span className="activity-cost">{usd(r.costUsd)}</span>}
                             </button>

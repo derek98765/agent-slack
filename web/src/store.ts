@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { ASSISTANT_ID, positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationMode, type ConversationWithMembers, type Message, type MessageBlock, type QuestionReply, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
+import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type QuestionReply, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
-import { api, type Decision, type LimitsBody } from './api.ts';
+import { api, BusyError, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
 import { onboardingOver, useOnboarding } from './onboarding.ts';
 
@@ -16,7 +16,8 @@ export interface LiveTurn {
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | null;
+  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | { kind: 'archived' }
+  | { kind: 'cleanup'; messageId: string } | null;
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
@@ -93,7 +94,11 @@ interface State {
   clearHistory: (id?: string) => Promise<void>;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
-  createChannel: (title: string, memberIds: string[], orchestratorId: string | null, branch: string | null, mode: ConversationMode) => Promise<void>;
+  createChannel: (title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
+  /** Archives a channel and its card, from either side. Asks before stopping agents that are working; false when the
+   *  user said no. The result says whether a worktree was kept for unmerged work. */
+  archive: (target: { conversationId?: string; taskId?: string }) => Promise<ArchiveResult | null>;
+  unarchive: (target: { conversationId?: string; taskId?: string }) => Promise<void>;
   /** The data sync between laptops (null until loaded). */
   sync: SyncStatus | null;
   // ---- workspaces
@@ -122,7 +127,7 @@ interface State {
   queues: Record<string, string[][]>;
   loadQueues: () => Promise<void>;
   addMember: (conversationId: string, agentId: string) => Promise<void>;
-  removeMember: (conversationId: string, agentId: string, orchestratorId?: string | null) => Promise<void>;
+  removeMember: (conversationId: string, agentId: string) => Promise<void>;
   decide: (approvalId: string, decision: Decision) => Promise<void>;
   /** Answers an agent's question card. False (and the error shown) when the server refused. */
   answerQuestion: (messageId: string, reply: QuestionReply) => Promise<boolean>;
@@ -359,10 +364,10 @@ export const useStore = create<State>((set, get) => ({
       const s = get();
       if (e.message.conversationId === s.activeId && canMarkRead(s) && s.holdUnread !== s.activeId) s.markRead(s.activeId);
     }
-    // Something that may tick a Getting started step (from this tab, another one, or the Assistant).
+    // Something that may tick a Getting started step (from this tab, another one, or the admin posting for you).
     const ob = useOnboarding.getState().state;
     if (ob && !onboardingOver(ob) && (e.type === 'workspaces.changed' || e.type === 'conversation.created' || e.type === 'agents.changed'
-      || (e.type === 'message.created' && (e.message.sender === 'user' || e.message.agentId === ASSISTANT_ID)))) void useOnboarding.getState().refresh();
+      || (e.type === 'message.created' && (e.message.sender === 'user' || e.message.kind === 'relay')))) void useOnboarding.getState().refresh();
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
     if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
@@ -422,12 +427,28 @@ export const useStore = create<State>((set, get) => ({
     return true;
   },
 
-  createChannel: async (title, memberIds, orchestratorId, branch, mode) => {
+  createChannel: async (title, memberIds, branch, kind) => {
     const workspaceId = get().selectedWorkspaceId;
     if (!workspaceId) throw new Error('Add a workspace first: channels belong to one.');
-    const conv = await api.createConversation({ title, memberIds, orchestratorId, workspaceId, branch, mode });
+    const conv = await api.createConversation({ title, memberIds, workspaceId, branch, kind });
     await get().refresh();
     await get().select(conv.id);
+  },
+  archive: async ({ conversationId, taskId }) => {
+    const run = (stop: boolean) => (conversationId ? api.archiveConversation(conversationId, stop) : api.archiveTask(taskId!, stop));
+    let r: ArchiveResult;
+    try { r = await run(false); }
+    catch (e) {
+      if (!(e instanceof BusyError)) throw e;
+      if (!confirm(`${e.message}. Stop them and archive?`)) return null;
+      r = await run(true);
+    }
+    if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
+    return r;
+  },
+  unarchive: async ({ conversationId, taskId }) => {
+    const r = conversationId ? await api.unarchiveConversation(conversationId) : await api.unarchiveTask(taskId!);
+    if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
   },
   deleteChannel: async (id) => {
     await api.deleteConversation(id);
@@ -449,8 +470,8 @@ export const useStore = create<State>((set, get) => ({
     const conv = await api.addMember(conversationId, agentId);
     set((s) => ({ conversations: s.conversations.map((c) => (c.id === conv.id ? conv : c)) }));
   },
-  removeMember: async (conversationId, agentId, orchestratorId) => {
-    const conv = await api.removeMember(conversationId, agentId, orchestratorId);
+  removeMember: async (conversationId, agentId) => {
+    const conv = await api.removeMember(conversationId, agentId);
     set((s) => ({ conversations: s.conversations.map((c) => (c.id === conv.id ? conv : c)) }));
   },
   // The card disappears on the server's approval.resolved event, so a failed decision leaves it in place to retry.
@@ -594,10 +615,19 @@ export function workingAgentIds(turns: Record<string, LiveTurn>, conversationId:
   return [...new Set(liveTurnsFor(turns, conversationId).map((t) => t.agentId))];
 }
 
-/** What the sidebar shows: the selected workspace's channels, and every DM. */
+/** What the sidebar shows: the selected workspace's channels that aren't archived, and every DM. */
 export function visibleConversations(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
-  return conversations.filter((c) => c.kind === 'direct' || c.workspaceId === workspaceId);
+  return conversations.filter((c) => c.kind === 'direct' || (c.workspaceId === workspaceId && !c.archivedAt));
 }
+
+/** The selected workspace's archived channels, newest archive first (the Archived list). */
+export function archivedChannels(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
+  return conversations.filter((c) => c.kind === 'group' && c.workspaceId === workspaceId && c.archivedAt)
+    .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!));
+}
+
+/** The DM with the admin: pinned first in the sidebar, where the app is set up and the cleanup reminder lands. */
+export const adminDm = (conversations: ConversationWithMembers[]) => conversations.find((c) => c.kind === 'direct' && c.members[0]?.admin);
 
 /** True while agents run or wait in the queue in a conversation: clearing its history would be refused. */
 export function isWorking(s: { liveTurns: Record<string, LiveTurn>; queues: Record<string, string[][]> }, conversationId: string): boolean {

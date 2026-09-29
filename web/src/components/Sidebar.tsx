@@ -2,9 +2,9 @@ import { useState, type DragEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
-import { ASSISTANT_ID, onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
+import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
-import { badgeFor, liveTurnsFor, splitChannels, useStore, visibleConversations } from '../store.ts';
+import { adminDm as findAdminDm, archivedChannels, badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
 import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
@@ -135,28 +135,31 @@ export default function Sidebar() {
   const items = useActivity((s) => s.items);
   const [showStarred, setShowStarred] = useState(true);
   const [showChannels, setShowChannels] = useState(true);
-  const [showTasks, setShowTasks] = useState(true);
+  const [showTalks, setShowTalks] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
   const visible = visibleConversations(conversations, selectedWorkspaceId);
   const groupChannels = visible.filter((c) => c.kind === 'group');
-  // Channels, starred channels and DMs are in the order they were dragged to; task channels in creation order.
+  // Every section is in the order its rows were dragged to. Channels are the work channels (each has a task card);
+  // Discussions have no card.
   const starKey = `${selectedWorkspaceId}:starred`;
-  const channelKey = `${selectedWorkspaceId}:own`;
+  const channelKey = `${selectedWorkspaceId}:task`;
+  const talkKey = `${selectedWorkspaceId}:own`;
   const starredChannels = sidebarColumnOf(groupChannels, starKey);
   const channels = sidebarColumnOf(groupChannels, channelKey);
-  const { tasks: taskChannels } = splitChannels(groupChannels.filter((c) => !c.starred));
-  // The Assistant is always the first row and doesn't move.
-  const assistantDm = visible.find((c) => c.kind === 'direct' && c.members[0]?.id === ASSISTANT_ID);
+  const discussions = sidebarColumnOf(groupChannels, talkKey);
+  const archived = archivedChannels(conversations, selectedWorkspaceId).length;
+  // The admin's DM is always the first row and doesn't move.
+  const assistantDm = findAdminDm(visible);
   const movableDms = sidebarColumnOf(visible, 'dm');
   const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
-  const hints = sidebarHints({ hasWorkspace: !!selectedWorkspaceId, channelCount: channels.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
+  const hints = sidebarHints({ hasWorkspace: !!selectedWorkspaceId, channelCount: channels.length + discussions.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
   // Slack-style: any unread reply makes the row bold; the badge counts what is for the user.
   const rowClass = (c: ConversationWithMembers) =>
     `sb-item ${activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || badgeFor(c, unread, waiting) > 0 ? 'unread' : ''}`;
-  const channelRow = (c: ConversationWithMembers, draggable = true) => (
+  const channelRow = (c: ConversationWithMembers) => (
     <div key={c.id} className={`sb-row ${drag.dragId === c.id ? 'dragging' : ''}`} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
-      {...(draggable ? drag.row(c) : {})}>
+      {...drag.row(c)}>
       <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
         <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
@@ -171,7 +174,7 @@ export default function Sidebar() {
         <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
         {onVacation(c.members[0]) && <span className="shrink-0" title="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-        {c.members[0]?.id === ASSISTANT_ID && <span className="app-badge" title="Can set up the app for you">app</span>}
+        {c.members[0]?.admin && <span className="app-badge" title="The admin: sets up the app for you and runs every channel">admin</span>}
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
       </button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
@@ -206,9 +209,9 @@ export default function Sidebar() {
             </div>
           )}
         </Section>
-        {taskChannels.length > 0 && (
-          <Section title="Task channels" open={showTasks} onToggle={() => setShowTasks(!showTasks)}>
-            {taskChannels.map((c) => channelRow(c, false))}
+        {discussions.length > 0 && (
+          <Section title="Discussions" open={showTalks} onToggle={() => setShowTalks(!showTalks)}>
+            <div {...drag.zone(talkKey)}>{drag.rows(discussions, talkKey, (c) => channelRow(c))}</div>
           </Section>
         )}
         <Section title="My Agents" open={showDMs} onToggle={() => setShowDMs(!showDMs)}
@@ -223,6 +226,12 @@ export default function Sidebar() {
             </button>
           </div>
         </Section>
+        {archived > 0 && (
+          <button className="sb-item" onClick={() => openPanel({ kind: 'archived' })}>
+            <span className="w-5 inline-flex justify-center shrink-0"><Icon name="archive" size={15} /></span>
+            <span>Archived</span><span className="ml-auto text-xs opacity-70">{archived}</span>
+          </button>
+        )}
         </>}
       </nav>
     </aside>

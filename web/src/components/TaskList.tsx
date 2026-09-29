@@ -1,22 +1,20 @@
 import { TASK_STATUSES } from 'shared';
 import { AnimatePresence, motion } from 'motion/react';
-import { useStore } from '../store.ts';
 import { columnOf, formatWhen, useTasks } from '../tasks.ts';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { taskMenu } from '../menus.ts';
 import Icon from './Icon.tsx';
 import { listItem, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
-import { AssigneeFace, assigneeName, ChannelLink, PriorityBadge, TaskWork } from './TaskBits.tsx';
+import { ChannelLink, PriorityBadge, TaskWork, WaitingFlag } from './TaskBits.tsx';
 
 /** The same tasks as the board, as rows grouped by status in board order. Branch and Updated drop out when narrow. */
 export default function TaskList() {
   const { tasks, agents, open, setOpen, loaded } = useTasks();
-  const userName = useStore((s) => s.profile.displayName);
   return (
     <div className="task-list" role="table" aria-label="Tasks">
       <div className="task-grid task-list-head" role="row">
-        <span role="columnheader">Title</span><span role="columnheader">Priority</span><span role="columnheader">Assignee</span>
+        <span role="columnheader">Title</span><span role="columnheader">Priority</span><span role="columnheader">Agents</span>
         <span role="columnheader" className="opt">Branch</span><span role="columnheader" className="opt">Updated</span>
       </div>
       {TASK_STATUSES.map((col) => {
@@ -38,13 +36,12 @@ export default function TaskList() {
                   <span className="font-bold truncate">{t.title}</span>
                   {t.startError && <span className="task-err-dot" title={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
                   {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-xs truncate shrink min-w-0" />}
-                  <span className="ml-auto shrink-0"><TaskWork task={t} agents={agents} size={18} /></span>
                   <MoreButton items={() => taskMenu(t)} label={`${t.title}: more actions`} className="shrink-0" />
                 </span>
                 <span role="cell"><PriorityBadge priority={t.priority} /></span>
                 <span role="cell" className="flex items-center gap-2 min-w-0">
-                  <AssigneeFace assignee={t.assignee} agents={agents} size={20} />
-                  <span className="truncate">{assigneeName(t.assignee, agents, userName)}</span>
+                  <TaskWork task={t} agents={agents} size={18} />
+                  <WaitingFlag task={t} />
                 </span>
                 <span role="cell" className="opt truncate">{t.branch ? <span className="branch-chip">{t.branch}</span> : <span className="text-ink-muted">from main</span>}</span>
                 <span role="cell" className="opt text-ink-muted">{formatWhen(t.updatedAt)}</span>

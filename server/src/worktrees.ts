@@ -77,3 +77,10 @@ export function removeOwnWorktree(dir: string): void {
 export function pruneWorktrees(repoPath: string): void {
   try { git(repoPath, ['worktree', 'prune']); } catch { /* not a repo */ }
 }
+
+/** True when the branch has nothing `base` doesn't (it was merged, or never got a commit of its own), or doesn't exist:
+ *  removing its worktree then loses no committed work. False when it has commits of its own, or git can't tell. */
+export function isBranchMerged(repoPath: string, base: string, branch: string): boolean {
+  if (!branchExists(repoPath, branch)) return true;
+  try { return git(repoPath, ['rev-list', '--count', `${base}..${branch}`]) === '0'; } catch { return false; }
+}

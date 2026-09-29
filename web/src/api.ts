@@ -1,4 +1,4 @@
-import type { ActivityItem, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, SkillFolder } from 'shared';
+import type { ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, SkillFolder } from 'shared';
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
@@ -14,9 +14,17 @@ export interface AgentBody {
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {
-  maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
-  mode?: ConversationMode; discussRounds?: number; starred?: boolean;
+  maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null; cwdOverride?: string | null;
+  mode?: ConversationMode; discussRounds?: number; starred?: boolean; title?: string;
 }
+/** A work channel gets a task card and a branch; a discussion has neither (stage 39). */
+export type ChannelKind = 'work' | 'discuss';
+/** What archiving did: the pair as it is now, and the worktree kept for unmerged work (with why). */
+export interface ArchiveResult { conversation: ConversationWithMembers | null; task: Task | null; keptWorktree: string | null; warning: string | null }
+/** Whether a channel's branch has work that isn't merged (for the archive and delete confirms). */
+export interface BranchState { git: boolean; branch: string | null; merged: boolean | null; worktree: string | null; dirty: boolean }
+/** Refused because agents are working: ask, then call again with `stop`. */
+export class BusyError extends Error {}
 export interface WorkspaceList { workspaces: WorkspaceInfo[]; selectedId: string | null; legacyWorktrees: string[] }
 export interface DirListing {
   path: string; parent: string | null; exists: boolean; isGit: boolean; branch: string | null; defaultBranch: string | null;
@@ -44,6 +52,11 @@ export interface ImportCandidate { file: string; name: string; description: stri
 const post = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const noBody = async (r: Response) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); };
+/** Like json(), but a 409 with `busy` is a BusyError. */
+async function orBusy<T>(r: Response): Promise<T> {
+  if (r.status === 409) { const b = await r.json().catch(() => ({})); throw b.busy ? new BusyError(b.error) : new Error(b.error ?? r.statusText); }
+  return json<T>(r);
+}
 
 /** A save refused because the file changed since it was loaded (an agent wrote to it); `text` is what is there now. */
 export class ChangedError extends Error {
@@ -72,7 +85,21 @@ export const api = {
   agents: () => fetch('/api/agents').then((r) => json<Agent[]>(r)),
   /** Size and existence of files agents made, for the file cards. */
   fileInfos: (conversationId: string, paths: string[]) => post(`/api/conversations/${conversationId}/files`, 'POST', { paths }).then((r) => json<AgentFileInfo[]>(r)),
-  createConversation: (b: { title: string; memberIds: string[]; orchestratorId: string | null; workspaceId: string; branch: string | null; mode: ConversationMode }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
+  createConversation: (b: { title: string; memberIds: string[]; workspaceId: string; branch: string | null; kind: ChannelKind }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
+  /** Archives a channel and its card (`stop`: stop agents still working first; without it that's a BusyError). */
+  archiveConversation: (id: string, stop = false) => post(`/api/conversations/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
+  unarchiveConversation: (id: string) => post(`/api/conversations/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
+  archiveTask: (id: string, stop = false) => post(`/api/tasks/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
+  unarchiveTask: (id: string) => post(`/api/tasks/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
+  branchState: (id: string) => fetch(`/api/conversations/${id}/branch-state`).then((r) => json<BranchState>(r)),
+  /** "Make this a task": a discussion channel gets its card and a branch. */
+  makeTask: (id: string, title?: string) => post(`/api/conversations/${id}/task`, 'POST', title ? { title } : {}).then((r) => json<{ conversation: ConversationWithMembers; task: Task }>(r)),
+  archivedTasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/archived-tasks`).then((r) => json<Task[]>(r)),
+  /** Moves the admin badge to this agent. */
+  setAdmin: (agentId: string) => post(`/api/agents/${agentId}/admin`, 'POST').then((r) => json<Agent>(r)),
+  cleanupRows: (messageId: string) => fetch(`/api/cleanup/${messageId}`).then((r) => json<CleanupRow[]>(r)),
+  cleanupAll: (messageId: string) => post(`/api/cleanup/${messageId}/all`, 'POST').then((r) => json<Message>(r)),
+  cleanupUndo: (messageId: string) => post(`/api/cleanup/${messageId}/undo`, 'POST').then((r) => json<Message>(r)),
   updateConversation: (id: string, b: LimitsBody) => post(`/api/conversations/${id}`, 'PUT', b).then((r) => json<ConversationWithMembers>(r)),
   /** Drag-to-reorder in the sidebar: `index` within the conversation's section, counted without it. */
   moveConversation: (id: string, index: number) => post(`/api/conversations/${id}/move`, 'POST', { index }).then((r) => json<ConversationWithMembers>(r)),
@@ -82,9 +109,7 @@ export const api = {
   stopAgent: (id: string, agentId: string) => post(`/api/conversations/${id}/stop`, 'POST', { agentId }).then(noBody),
   queues: () => fetch('/api/queues').then((r) => json<Record<string, string[][]>>(r)),
   addMember: (id: string, agentId: string) => post(`/api/conversations/${id}/members`, 'POST', { agentId }).then((r) => json<ConversationWithMembers>(r)),
-  /** `orchestratorId` only when removing the orchestrator: who takes over, or null to turn orchestration off. */
-  removeMember: (id: string, agentId: string, orchestratorId?: string | null) =>
-    post(`/api/conversations/${id}/members/${agentId}`, 'DELETE', orchestratorId === undefined ? {} : { orchestratorId }).then((r) => json<ConversationWithMembers>(r)),
+  removeMember: (id: string, agentId: string) => post(`/api/conversations/${id}/members/${agentId}`, 'DELETE', {}).then((r) => json<ConversationWithMembers>(r)),
   approvals: (id: string) => fetch(`/api/conversations/${id}/approvals`).then((r) => json<Approval[]>(r)),
   decide: (approvalId: string, decision: Decision) => post(`/api/approvals/${approvalId}`, 'POST', { decision }).then((r) => json<Approval>(r)),
   /** Answers an agent's question card (by its message id). */
@@ -99,7 +124,7 @@ export const api = {
   templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
   /** When each agent last replied, in any conversation (agents that never replied are missing). */
   lastUsed: () => fetch('/api/agents-last-used').then((r) => json<Record<string, string>>(r)),
-  createPack: (id: string, b: { title: string; workspaceId: string; branch: string | null; mode: ConversationMode }) =>
+  createPack: (id: string, b: { title: string; workspaceId: string; branch: string | null; kind: ChannelKind }) =>
     post(`/api/packs/${encodeURIComponent(id)}`, 'POST', b).then((r) => json<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>(r)),
   summary: (id: string) => fetch(`/api/conversations/${id}/summary`).then((r) => json<{ summary: ConversationSummary | null }>(r)),
   putSummary: (id: string, text: string) => post(`/api/conversations/${id}/summary`, 'PUT', { text }).then((r) => json<{ summary: ConversationSummary | null }>(r)),

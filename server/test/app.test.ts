@@ -12,7 +12,7 @@ import { createApp } from '../src/app.ts';
 import { isLocalOrigin } from '../src/origin.ts';
 import { readMemory } from '../src/memory.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
-import { ensurePm } from '../src/seed.ts';
+import { ensureAdmin } from '../src/admin.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { tempRepo } from './helpers.ts';
 import type { ServerEvent } from 'shared';
@@ -361,24 +361,30 @@ describe('REST', () => {
     expect((await call('DELETE', '/api/conversations/nope/messages')).status).toBe(404);
   });
 
-  it('creates a channel with 2+ members in a workspace and rejects bad input', async () => {
+  it('creates a channel with the admin and 1+ agents in a workspace, with its card, and rejects bad input', async () => {
     const { call, db, ws, agent: a } = (await setup());
+    const admin = await ensureAdmin(db);
     const b = db.createAgent({ name: 'B' });
     expect((await call('POST', '/api/conversations', { title: '', memberIds: [a.id, b.id], workspaceId: ws.id })).status).toBe(400);
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id], workspaceId: ws.id })).status).toBe(400);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [], workspaceId: ws.id })).status).toBe(400);
+    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [admin.id], workspaceId: ws.id })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, 'nope'], workspaceId: ws.id })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id] })).status).toBe(400);
     const res = await call('POST', '/api/conversations', { title: 'launch', memberIds: [a.id, b.id], workspaceId: ws.id });
     expect(res.status).toBe(201);
     const conv = await res.json();
-    expect(conv).toMatchObject({ kind: 'group', title: 'launch', workspaceId: ws.id, branch: null });
-    expect(conv.members.map((m: { id: string }) => m.id).sort()).toEqual([a.id, b.id].sort());
+    expect(conv).toMatchObject({ kind: 'group', title: 'launch', workspaceId: ws.id, branch: null, orchestratorId: admin.id });
+    expect(conv.members.map((m: { id: string }) => m.id).sort()).toEqual([a.id, b.id, admin.id].sort());
+    const card = (await (await call('GET', `/api/workspaces/${ws.id}/tasks`)).json()).find((t: { conversationId: string }) => t.conversationId === conv.id);
+    expect(card).toMatchObject({ title: 'launch', status: 'in_progress' });
+    expect(conv.taskId).toBe(card.id);
   });
 
   it('deletes a channel, refuses direct chats and busy channels', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const { call, db, ws, conv: direct, agent: a } = (await setup(async () => { await gate; return { text: 'x', blocks: [{ type: 'text', text: 'x' }], sessionId: 's', costUsd: 0, error: null }; }));
+    await ensureAdmin(db);
     const b = db.createAgent({ name: 'B' });
     const g = await (await call('POST', '/api/conversations', { title: 'g', memberIds: [a.id, b.id], workspaceId: ws.id })).json();
     expect((await call('DELETE', `/api/conversations/${direct.id}`)).status).toBe(400);
@@ -388,6 +394,7 @@ describe('REST', () => {
     await flush();
     expect((await call('DELETE', `/api/conversations/${g.id}`)).status).toBe(204);
     expect((await db.getConversation(g.id))).toBeNull();
+    expect(await (await call('GET', `/api/workspaces/${ws.id}/tasks`)).json()).toEqual([]); // its card went with it
   });
 
   it('recoverOrphanedTurns in channels: notes only when a mentioned agent never got to reply', async () => {
@@ -487,9 +494,10 @@ describe('REST', () => {
     expect((await call('PUT', `/api/workspaces/${git.id}`, { color: 'red' })).status).toBe(400);
     expect(await (await call('PUT', `/api/workspaces/${git.id}`, { name: 'Renamed' })).json()).toMatchObject({ name: 'Renamed', color: '#1264A3' });
 
+    await ensureAdmin(db);
     const b = db.createAgent({ name: 'B' });
     const chan = await (await call('POST', '/api/conversations', { title: 'dev', memberIds: [a.id, b.id], workspaceId: git.id })).json();
-    expect(chan).toMatchObject({ workspaceId: git.id, branch: null });
+    expect(chan).toMatchObject({ workspaceId: git.id, branch: 'chat/dev' }); // pinned, so a rename keeps it
     expect((await call('DELETE', `/api/workspaces/${git.id}`)).status).toBe(204);
     expect((await db.getConversation(chan.id))).toBeNull();
     expect((await call('DELETE', `/api/workspaces/${git.id}`)).status).toBe(404);
@@ -498,6 +506,7 @@ describe('REST', () => {
 
   it('channels need a workspace; the branch is validated and never main; changing it resets sessions', async () => {
     const { call, db, agent: a } = (await setup());
+    await ensureAdmin(db);
     const repo = tempRepo();
     const b = db.createAgent({ name: 'B' });
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id] })).status).toBe(400);
@@ -544,6 +553,7 @@ describe('REST', () => {
       cwds.push(i.cwd);
       return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
     }));
+    await ensureAdmin(db);
     const repo = tempRepo();
     const b = db.createAgent({ name: 'B' });
     const ws = await (await call('POST', '/api/workspaces', { path: repo })).json();
@@ -578,32 +588,27 @@ describe('REST', () => {
     expect((await (await call('GET', '/api/fs/dirs')).json()).exists).toBe(true); // home
   });
 
-  it('channels take an orchestrator at creation and via PUT; it must be a member', async () => {
+  it('the admin orchestrates every channel; there is no picking another', async () => {
     const { call, db, ws, agent: a } = (await setup());
+    const admin = await ensureAdmin(db);
     const b = db.createAgent({ name: 'B' });
-    const c = db.createAgent({ name: 'C' });
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: c.id, workspaceId: ws.id })).status).toBe(400);
-    const res = await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: a.id, workspaceId: ws.id });
-    expect(res.status).toBe(201);
-    const conv = await res.json();
-    expect(conv.orchestratorId).toBe(a.id);
-    expect((await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: c.id })).status).toBe(400);
-    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: b.id })).json()).orchestratorId).toBe(b.id);
-    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: null })).json()).orchestratorId).toBeNull();
-    const none = await call('POST', '/api/conversations', { title: 'y', memberIds: [a.id, b.id], workspaceId: ws.id });
-    expect((await none.json()).orchestratorId).toBeNull();
+    const conv = await (await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id], orchestratorId: a.id, workspaceId: ws.id })).json();
+    expect(conv.orchestratorId).toBe(admin.id);
+    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { orchestratorId: b.id })).json()).orchestratorId).toBe(admin.id);
   });
 
-  it('the PM always exists, carries a description, and cannot be deleted', async () => {
+  it('the PM is the first admin, on Sonnet; the admin cannot be deleted, put on vacation or moved off Claude', async () => {
     const { call, db } = (await setup());
-    const pm = (await ensurePm(db));
-    expect(pm).toMatchObject({ id: 'pm', name: 'PM', model: 'haiku' });
+    const pm = (await ensureAdmin(db));
+    expect(pm).toMatchObject({ id: 'pm', name: 'PM', model: 'sonnet', admin: true });
     expect(pm.description).toMatch(/project manager/i);
     expect(pm.disallowedTools).toContain('Bash');
-    expect((await ensurePm(db)).id).toBe('pm');
+    expect((await ensureAdmin(db)).id).toBe('pm');
     expect(db.listAgents().filter((x) => x.id === 'pm')).toHaveLength(1);
     expect((await db.conversationsForAgent('pm')).filter((c) => c.kind === 'direct')).toHaveLength(1);
     expect((await call('DELETE', '/api/agents/pm')).status).toBe(400);
+    expect((await call('PUT', '/api/agents/pm', { status: 'vacation' })).status).toBe(400);
+    expect((await call('PUT', '/api/agents/pm', { engine: 'codex' })).status).toBe(400);
     expect(db.getAgent('pm')).not.toBeNull();
     const edited = await call('PUT', '/api/agents/pm', { description: '  Routes   work  ', persona: 'terse' });
     expect(await edited.json()).toMatchObject({ description: 'Routes work', persona: 'terse' });
@@ -699,6 +704,7 @@ describe('profile', () => {
       seen.push(i.prompt);
       return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null };
     }));
+    await ensureAdmin(db);
     const other = db.createAgent({ name: 'QA' });
     const ch = await (await call('POST', '/api/conversations', { title: 'team', memberIds: [db.listAgents()[0].id, other.id], workspaceId: ws.id })).json();
     await call('PUT', '/api/profile', { displayName: 'Captain' });
@@ -753,7 +759,7 @@ describe('agent style and avatar', () => {
     expect((await app.request(`/api/agents/${agent.id}/avatar`)).status).toBe(404);
   });
 
-  it('switches an agent to Codex, forgetting its sessions, and keeps orchestrators on Claude', async () => {
+  it('switches an agent to Codex, forgetting its sessions; the admin stays on Claude', async () => {
     const { call, db, agent, conv, ws } = (await setup());
     (await db.upsertSession({ conversationId: conv.id, agentId: agent.id, workspaceId: ws.id, claudeSessionId: 'claude-1', costUsd: 0.2 }));
     const res = await call('PUT', `/api/agents/${agent.id}`, { engine: 'codex', sandbox: 'read-only', networkAccess: true, model: 'gpt-5.5' });
@@ -763,15 +769,12 @@ describe('agent style and avatar', () => {
     expect(db.agents.get(agent.id)).toMatchObject({ engine: 'codex', sandbox: 'read-only' }); // it's in AGENT.md
     expect((await call('PUT', `/api/agents/${agent.id}`, { sandbox: 'root' })).status).toBe(400);
 
-    // A Codex agent can't be made an orchestrator, and an orchestrator can't move to Codex.
-    const pm = db.createAgent({ name: 'Lead' });
-    const bad = await call('POST', '/api/conversations', { title: 'ch', memberIds: [agent.id, pm.id], orchestratorId: agent.id, workspaceId: ws.id });
-    expect(bad.status).toBe(400);
-    const ok = await call('POST', '/api/conversations', { title: 'ch', memberIds: [agent.id, pm.id], orchestratorId: pm.id, workspaceId: ws.id });
-    expect(ok.status).toBe(201);
-    const moved = await call('PUT', `/api/agents/${pm.id}`, { engine: 'codex' });
+    // The Codex agent can't be made admin, and the admin can't move to Codex.
+    const admin = await ensureAdmin(db);
+    expect((await call('POST', `/api/agents/${agent.id}/admin`)).status).toBe(400);
+    const moved = await call('PUT', `/api/agents/${admin.id}`, { engine: 'codex' });
     expect(moved.status).toBe(400);
-    expect((await moved.json()).error).toMatch(/orchestrat/);
+    expect((await moved.json()).error).toMatch(/admin/);
   });
 
   it('refuses Codex when this machine has none, and reports the engines', async () => {

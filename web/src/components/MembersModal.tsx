@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
-import { ENGINES, type Agent, type ConversationWithMembers } from 'shared';
+import type { Agent, ConversationWithMembers } from 'shared';
 import { api } from '../api.ts';
 import { searchAgents } from '../members.ts';
 import { useStore, workingAgentIds } from '../store.ts';
 import { MoreButton, type MenuSpec } from '../menu.tsx';
-import { AgentAvatar, avatarText } from './Avatar.tsx';
+import { AgentAvatar, AvatarFace } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import Icon from './Icon.tsx';
-import Select from './Select.tsx';
 
 /** A channel's agents, opened from the members count in the header or Details: the one place to add and remove them.
  *  "Add agents" at the top (like Slack's "Add people") turns into a search: typing lists every matching agent, the
  *  ones already in dimmed with "Added", the rest with "+ Add". Each member's ⋯ has View details and Remove from channel. Changes apply right
- *  away (each posts a note in the channel). An agent with a turn running here can't be removed, nor the last one;
- *  removing the orchestrator asks who takes over first. */
+ *  away (each posts a note in the channel). You are listed first, as "Name (You)", then the admin as "Admin ·
+ *  Orchestrator" with no Remove: it is in every channel. An agent with a turn running here can't be removed, nor the
+ *  last one besides the admin (outside a task channel). */
 export default function MembersModal({ conv, onClose }: { conv: ConversationWithMembers; onClose: () => void }) {
-  const { addMember, removeMember, openAgent } = useStore();
+  const { addMember, removeMember, openAgent, profile } = useStore();
   const working = useStore((s) => workingAgentIds(s.liveTurns, conv.id).join(','));
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -24,33 +24,28 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
   useEffect(() => { if (searching) api.agents().then(setAll).catch(() => setAll([])); }, [searching]);
   const matches = searchAgents(all, conv, query);
   const closeSearch = () => { setSearching(false); setQuery(''); };
-  const [removing, setRemoving] = useState<string | null>(null); // the orchestrator being removed: pick an heir first
-  const [heir, setHeir] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isGroup = conv.kind === 'group';
-  const heirs = conv.members.filter((m) => m.id !== removing && ENGINES[m.engine].orchestrate);
-  const leaving = conv.members.find((m) => m.id === removing);
+  const archived = !!conv.archivedAt;
+  // The admin first, then everyone else in the order they joined.
+  const shown = [...conv.members].sort((a, b) => Number(!!b.admin) - Number(!!a.admin));
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
     try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
-  const remove = (m: Agent) => {
-    if (m.id === conv.orchestratorId) { setRemoving(m.id); setHeir(heirs.find((h) => h.id !== m.id)?.id ?? ''); setError(null); return; }
-    void run(() => removeMember(conv.id, m.id));
-  };
+  const remove = (m: Agent) => void run(() => removeMember(conv.id, m.id));
   const add = (a: Agent) => run(async () => { setAddingId(a.id); try { await addMember(conv.id, a.id); } finally { setAddingId(null); } });
-  const confirmOrchestrator = () => run(async () => { await removeMember(conv.id, removing!, heir || null); setRemoving(null); });
 
   const menu = (m: Agent): MenuSpec => {
     const isWorking = working.split(',').includes(m.id);
-    const last = conv.members.length === 1;
+    const last = !conv.taskId && conv.members.filter((x) => !x.admin).length === 1;
     return [
       { icon: 'user', label: 'View details', onSelect: () => { onClose(); openAgent(m.id); } },
-      isGroup && 'sep',
-      isGroup && {
+      isGroup && !m.admin && !archived && 'sep',
+      isGroup && !m.admin && !archived && {
         icon: 'trash', danger: true, disabled: busy || isWorking || last, onSelect: () => remove(m),
         label: isWorking ? 'Remove from channel (working now)' : last ? 'Remove from channel (the only agent)' : 'Remove from channel',
       },
@@ -61,7 +56,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
     <Modal label="Members" onClose={onClose} className="w-[600px] max-h-[80vh]" busy={busy}>
         <ModalHead title={`Members · ${conv.members.length}`} onClose={onClose} className="px-7 pt-7 pb-5 border-b border-line" />
         <ul className="overflow-y-auto p-7 space-y-5">
-          {isGroup && (
+          {isGroup && !archived && (
             <li>
               {searching ? (
                 <label className="search-field">
@@ -93,13 +88,22 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
                   </button>}
             </li>
           ))}
-          {!query.trim() && conv.members.map((m) => (
+          {!query.trim() && isGroup && (
+            <li className="member-item">
+              <AvatarFace avatar={profile.avatar} name={profile.displayName} size={44} />
+              <div className="min-w-0 flex-1">
+                <div className="font-black text-sm leading-tight truncate">{profile.displayName} (You)</div>
+                <div className="text-ui truncate text-ink-muted">Your messages go to the admin, or to the agents you @mention.</div>
+              </div>
+            </li>
+          )}
+          {!query.trim() && shown.map((m) => (
             <li key={m.id} className="member-item">
               <AgentAvatar agent={m} size={44} />
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight flex items-center gap-2">
                   <span className="truncate">{m.name}</span>
-                  {m.id === conv.orchestratorId && <span className="pill orchestrator">Orchestrator</span>}
+                  {isGroup && m.admin && <span className="pill orchestrator">Admin · Orchestrator</span>}
                   {working.split(',').includes(m.id) && <span className="text-xs font-normal text-ink-muted">working…</span>}
                 </div>
                 <div className="text-ui truncate text-ink-muted">{m.description || m.persona.split('\n')[0]}</div>
@@ -107,19 +111,6 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
               <MoreButton items={() => menu(m)} label={`${m.name}: more actions`} />
             </li>
           ))}
-          {leaving && (
-            <li className="p-3 rounded-md text-ui border border-line bg-surface-muted" role="group" aria-label="Pick a new orchestrator">
-              <div className="mb-2"><b>{leaving.name}</b> is the orchestrator: it handles messages with no @mention. Who takes over?</div>
-              <Select aria-label="New orchestrator" value={heir} onChange={setHeir} options={[
-                ...heirs.map((h) => ({ value: h.id, label: `${avatarText(h)} ${h.name}`.trim() })),
-                { value: '', label: 'Nobody: turn orchestration off' },
-              ]} />
-              <div className="flex gap-2 justify-end mt-2">
-                <button className="btn small" onClick={() => setRemoving(null)} disabled={busy}>Cancel</button>
-                <button className="btn small danger" onClick={() => void confirmOrchestrator()} disabled={busy}>Remove {leaving.name}</button>
-              </div>
-            </li>
-          )}
           {error && <li className="text-xs text-danger" role="alert">{error}</li>}
         </ul>
     </Modal>

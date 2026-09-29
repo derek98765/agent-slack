@@ -10,12 +10,12 @@ import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { createApp } from '../src/app.ts';
 import { ProfileStore } from '../src/profile.ts';
-import { ensurePm } from '../src/seed.ts';
+import { ensureAdmin } from '../src/admin.ts';
 
 async function setup(opts: { codex?: boolean; codexDir?: string } = {}) {
   const db = await openTestDb();
   const bus = new EventBus();
-  await ensurePm(db);
+  await ensureAdmin(db);
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
   const approvals = new ApprovalBroker({ db, bus });
   const run = async () => ({ text: 'hi', blocks: [], sessionId: 's', costUsd: 0, error: null });

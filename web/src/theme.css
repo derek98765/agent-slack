@@ -44,7 +44,6 @@
   --grad-brand: radial-gradient(120% 140% at 100% 0%, #9B4FA8 0%, transparent 50%), linear-gradient(135deg, #5A1A61 0%, #2A0A2E 100%);
   --grad-picked: linear-gradient(180deg, #FCFAFC 0%, #F6EFF7 100%);
   --grad-surface: linear-gradient(180deg, #FCFAFC 0%, #F6F2F6 100%);
-  --assistant-grad: linear-gradient(160deg, var(--purple-50) 0%, var(--purple-100) 100%);
 
   /* Radius */
   --r-sm: 4px; --r-md: 8px; --r-lg: 12px; --r-pill: 999px;
@@ -68,7 +67,7 @@
 /* Hover and press: colours ease in, buttons and cards give a little under the pointer. */
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-hint-btn, .rail-item, .rail-icon,
   .ws-menu-item, .ws-bar-item, .tab, .task-tab, .act-tab, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
-  .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .welcome-recent, .agent-activity, .activity-row,
+  .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .home-row, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .agent-card-plus, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source) {
@@ -298,8 +297,9 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 /* A light --line border right around each avatar, so white portraits don't melt into the white modal, then a 3px white
    halo so one avatar's border never touches the next one's. After the
    third avatar, the rest are a "+N" chip. */
-.details-members .avatar-stack > * { border:1px solid var(--line); box-shadow:0 0 0 3px var(--white); }
-.details-members .avatar-stack > * + * { margin-left:-6px; }
+/* `.framed` gives any other stack the same look (Home's channel rows). */
+.details-members .avatar-stack > *, .avatar-stack.framed > * { border:1px solid var(--line); box-shadow:0 0 0 3px var(--white); }
+.details-members .avatar-stack > * + *, .avatar-stack.framed > * + * { margin-left:-6px; }
 .avatar-more { display:grid; place-items:center; background:var(--surface-hover); color:var(--ink-muted); font-size:var(--text-2xs); font-weight:700; }
 @keyframes flash { from { background: var(--highlight-flash); } to { background: var(--highlight); } }
 .highlight > .msg-row { background: var(--highlight); animation: flash 1.2s ease-out; }
@@ -654,6 +654,10 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .member-item > .more-btn, .member-item > .btn { flex-shrink:0; }
 /* A search result already in the channel: dimmed, with a disabled "Added". */
 .member-item.added > :not(.btn) { opacity:.5; }
+/* Create a channel's Add / Added toggle: pressed reads as picked (accent border, text and wash). */
+.btn.member-pick { display:inline-flex; align-items:center; gap:4px; min-width:76px; justify-content:center; }
+.btn.member-pick[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent-ink); }
+.btn.member-pick[aria-pressed="true"]:hover:not(:disabled) { background:var(--accent-soft); border-color:var(--accent); }
 
 /* Card: a white box with a border. .pickable adds hover, focus and picked (aria-checked / data-picked). Page classes
    add only size and the layout inside. */
@@ -807,6 +811,17 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 ::-webkit-scrollbar-thumb:hover { background:rgba(29,28,29,.45); }
 .dark-scroll::-webkit-scrollbar-thumb, .ws-bar::-webkit-scrollbar-thumb, nav[aria-label="Sections"]::-webkit-scrollbar-thumb { background:rgba(255,255,255,.28); }
 .dark-scroll::-webkit-scrollbar-thumb:hover, .ws-bar::-webkit-scrollbar-thumb:hover, nav[aria-label="Sections"]::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.5); }
+/* Stage 39: an archived channel's read-only bar (in place of the message box), the admin's cleanup reminder, and the
+   rows of the Take a look and Archived lists. */
+.archived-bar { display:flex; align-items:center; gap:12px; margin:0 20px 24px; padding:12px 16px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-muted); color:var(--ink-muted); font-size:var(--text-ui); }
+.cleanup-card { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.cleanup-card .btn { display:inline-flex; align-items:center; gap:6px; }
+.cleanup-row { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); }
+.cleanup-row > button:first-child { border-radius:var(--r-sm); }
+.cleanup-row .btn { display:inline-flex; align-items:center; gap:6px; }
+.task-check { display:flex; align-items:center; gap:8px; padding-top:9px; cursor:pointer; }
+.task-check input { accent-color:var(--accent); width:16px; height:16px; }
+
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width:thin; scrollbar-color:rgba(29,28,29,.25) transparent; }
   .dark-scroll, .ws-bar, nav[aria-label="Sections"] { scrollbar-color:rgba(255,255,255,.28) transparent; }

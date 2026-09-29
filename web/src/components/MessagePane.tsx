@@ -8,7 +8,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { questionOf } from 'shared';
+import { adminOf, isDiscussionChannel, questionOf } from 'shared';
 import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -18,7 +18,7 @@ import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
 import TipCard from './TipCard.tsx';
 import Welcome from './Welcome.tsx';
-import { ASSISTANT_ID } from 'shared';
+import { unarchiveItem } from '../menus.ts';
 
 /** Replaces the home folder with ~ so paths fit the header. */
 function shorten(p: string): string {
@@ -34,7 +34,6 @@ export default function MessagePane() {
   const openTask = useStore((s) => s.openTask);
   const task = useTasks((s) => s.tasks.find((t) => t.conversationId === activeId));
   const conv = conversations.find((c) => c.id === activeId);
-  const assistant = conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === ASSISTANT_ID)?.members[0];
   const list = activeId ? messages[activeId] ?? [] : [];
   const loaded = useStore((s) => s.loaded);
   const msgsLoaded = useStore((s) => (activeId ? !!s.loadedMsgs[activeId] : false));
@@ -65,8 +64,10 @@ export default function MessagePane() {
   }, [list.length, liveKey, pending.length, activeId]);
 
   if (!conv) return loaded ? <Welcome /> : <ChatSkeleton />;
-  // The Assistant isn't a channel member, but it may have posted here for the user.
-  const agentById = new Map([...(assistant ? [assistant] : []), ...conv.members].map((a) => [a.id, a]));
+  // A former member (an old admin, say) keeps its name and face on what it wrote here.
+  const agentById = new Map([...conversations.flatMap((c) => c.members), ...conv.members].map((a) => [a.id, a]));
+  const archived = !!conv.archivedAt;
+  const talk = isDiscussionChannel(conv);
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
   const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
   const wsName = target?.workspaceId ? workspaces.find((w) => w.id === target.workspaceId)?.name : undefined;
@@ -95,11 +96,13 @@ export default function MessagePane() {
           <div className="font-black text-heading leading-tight flex items-center gap-2">
             {conv.kind === 'group' ? (
               <><span className="text-ink-muted">#</span><span className="truncate">{conv.title}</span>
-                {conv.taskId && conv.workspaceId && (
+                {conv.taskId && conv.workspaceId && !archived && (
                   <button className="pill framed link min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} title="Open the task">
                     <Icon name="task" size={12} className="mr-1" /><span className="truncate">Task{task ? `: ${task.title}` : ''}</span>
                   </button>
-                )}</>
+                )}
+                {talk && !archived && <span className="pill framed" title="A discussion: no task card and no branch">Discussion</span>}
+                {archived && <span className="pill framed" title="Read-only until unarchived"><Icon name="archive" size={12} className="mr-1" />Archived</span>}</>
             ) : (
               <button className="flex items-center gap-3 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} title={primary ? `View ${primary.name}'s page` : undefined}>
                 <AgentAvatar agent={primary} size={32} /><span className="truncate agent-link-name">{conv.title}</span>
@@ -148,18 +151,14 @@ export default function MessagePane() {
             {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>#</div>}
             <h2 className="font-black text-title mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p className="text-ink-muted">
-              {primary?.id === ASSISTANT_ID ? (
-                <>This is your assistant. Tell it what you're building and it suggests a setup (a workspace, a team of agents, a channel), then creates it for you. Ask it anything about the app, too.</>
+              {primary?.admin ? (
+                <>This is your admin. Tell it what you're building and it suggests a setup (a workspace, a team of agents, a channel), then creates it for you. It also runs every channel, and asks you here when it's time to clean up old ones.</>
               ) : conv.kind === 'direct' ? (
                 <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
               ) : conv.mode === 'discuss' ? (
                 <>This is the very beginning of <b>#{conv.title}</b>. It is in Discuss mode: say what's on your mind and every agent takes a turn on it, reading what the others said. Mention agents with @ to hear from just them.</>
               ) : (
-                conv.orchestratorId ? (
-                  <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{conv.members.find((m) => m.id === conv.orchestratorId)?.name ?? 'the orchestrator'}</b> will assign it, or mention an agent with @ to talk to it directly.</>
-                ) : (
-                  <>This is the very beginning of <b>#{conv.title}</b>. Say what you need and the app passes it to the agents it's for. Mention an agent with @ to talk to just it, or pick an orchestrator in Details to route messages your way.</>
-                )
+                <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{adminOf(conv.members)?.name ?? 'the admin'}</b>, the admin, will assign it, or mention an agent with @ to talk to it directly.</>
               )}
             </p>
           </div>
@@ -193,12 +192,21 @@ export default function MessagePane() {
         <div ref={bottom} />
       </div>
 
-      <PinnedQuestions items={pinned} />
-      <QueueStrip conv={conv} />
-      <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
-      <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
-        mode={conv.kind === 'group' ? conv.mode : undefined}
-        onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
+      {archived ? (
+        <div className="archived-bar" role="status">
+          <Icon name="archive" size={16} />
+          <span className="min-w-0 flex-1">This channel is archived, so it's read-only.{conv.taskId ? ' Its task card is archived too.' : ''}</span>
+          <button className="btn primary" onClick={() => void unarchiveItem({ conversationId: conv.id }, `#${conv.title}`)}>Unarchive to reply</button>
+        </div>
+      ) : <>
+        <PinnedQuestions items={pinned} />
+        <QueueStrip conv={conv} />
+        <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
+        {/* A discussion stays in Discuss mode: it has no mode switch (make it a task to put agents to work). */}
+        <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
+          mode={conv.kind === 'group' && !talk ? conv.mode : undefined}
+          onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
+      </>}
     </main>
   );
 }

@@ -1,18 +1,15 @@
-import { ASSISTANT_ID, onVacation, ROUTER_ID, runsReadOnly, type Agent, type ConversationWithMembers, type Message } from 'shared';
+import { onVacation, runsReadOnly, type Agent, type ConversationWithMembers, type Message } from 'shared';
+import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import {
-  buildDiscussNote, buildOpenMessageNote, buildOrchestratorPrompt, buildPickSpeakersPrompt, buildWrapUpPrompt, isPass, parseRoutingReply, shapeReply,
+  buildDiscussNote, buildOrchestratorPrompt, buildPickSpeakersPrompt, buildWrapUpPrompt, isPass, parseRoutingReply, shapeReply,
   type ParsedReply,
 } from './routing.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { agentMemory, memoryStatus } from './memoryIndex.ts';
 import { buildTidyPrompt } from './prompt.ts';
 import type { RunTurnResult } from './runner.ts';
-import type { RouteFn } from './router.ts';
-
-/** How many messages before the user's the hidden router sees (router.ts), for context. */
-const ROUTER_CONTEXT_MESSAGES = 6;
 import { buildSummaryPrompt, summaryContext, tailBefore } from './summaries.ts';
 import type { ConversationSummary } from 'shared';
 import { SUMMARY_THRESHOLD } from './usage.ts';
@@ -35,10 +32,9 @@ export function parseMentions(text: string, members: Agent[], channel = false): 
   return out;
 }
 
-/** A message the user wrote, or that the Assistant posted for them in a channel it isn't a member of (post_message):
+/** A message the user wrote, or that the admin posted for them in a channel from its DM (post_message, kind 'relay'):
  *  agents read both as the user's. */
-export const fromUser = (m: Message, memberIds: ReadonlySet<string>) =>
-  m.sender === 'user' || (m.sender === 'agent' && m.agentId === ASSISTANT_ID && !memberIds.has(ASSISTANT_ID));
+export const fromUser = (m: Message) => m.sender === 'user' || m.kind === 'relay';
 
 /** The note the app posts when a turn is stopped (turns.ts). */
 const STOP_NOTE = /^.+ was stopped\.$/;
@@ -52,9 +48,10 @@ export function buildCatchUp(
   const fresh = messages.slice(start);
   const names = new Map(members.map((a) => [a.id, a.name]));
   // System notes are skipped, except "X was stopped.": the PM's wrap-up should know an agent didn't finish.
+  // Its own relayed posts are the user's request, so the admin reads those too.
   const lines = fresh
-    .filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text)) && !(m.sender === 'agent' && m.agentId === agent.id))
-    .map((m) => `[${fromUser(m, new Set(names.keys())) ? userName : m.sender === 'system' ? 'System' : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
+    .filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text)) && !(m.sender === 'agent' && m.agentId === agent.id && !fromUser(m)))
+    .map((m) => `[${fromUser(m) ? userName : m.sender === 'system' ? 'System' : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
   if (!lines.length) return { bundle: '', upTo: fresh.at(-1)?.id ?? lastSeenId };
   const header = includeHeader
     ? `(You are in the group chat #${title} with ${[userName, ...members.map((a) => a.name).sort()].join(', ')}. New messages since you last looked:)\n`
@@ -112,7 +109,7 @@ export class Orchestrator {
   private discussionIds = 0;
   private idleListeners: IdleListener[] = [];
   private pmReplyListeners: PmReplyListener[] = [];
-  constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string; route?: RouteFn }) {}
+  constructor(private readonly deps: { db: Db; bus: EventBus; turns: TurnCoordinator; userName?: string }) {}
 
   /** The user's display name (the turn coordinator's, i.e. the profile's), read per turn so a rename applies to the next bundle. */
   private get userName(): string {
@@ -147,39 +144,10 @@ export class Orchestrator {
     if (conv.mode === 'discuss') { this.discuss(conv, message); return; }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId) ?? null;
     const mentioned = parseMentions(message.text, conv.members, true);
-    // Mentions win; the PM stays out of it unless it was mentioned itself, in which case it orchestrates.
+    // Mentions win; the admin stays out of it unless it was mentioned itself, in which case it orchestrates.
     if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false, conv.orchestratorId)));
     else if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
-    // No mentions and no orchestrator: the hidden router picks who the message is for.
-    else this.enqueueWave(conv.id, [{ agentId: ROUTER_ID, run: () => this.runRouter(conv.id, message) }]);
-  }
-
-  /** The hidden router (a one-off model call, no session) picks the members a mention-less message is for, in a channel
-   *  without an orchestrator. A grey note says who it picked, or that nobody was; the picks then run together as a
-   *  normal first wave, told they may reply PASS if the message isn't for them after all. */
-  private async runRouter(conversationId: string, message: Message): Promise<Agent[]> {
-    const { db } = this.deps;
-    const conv = await db.getConversation(conversationId);
-    if (!conv || !this.deps.route) return [];
-    const st = this.state(conversationId);
-    const gen = st.gen;
-    if (await this.costCapped(conv, st)) return [];
-    const messages = await db.listMessages(conversationId, { last: 50 });
-    const at = messages.findIndex((m) => m.id === message.id);
-    const nameOf = this.namer(conv.members);
-    const recent = messages.slice(0, at < 0 ? messages.length : at).filter((m) => m.sender !== 'system')
-      .slice(-ROUTER_CONTEXT_MESSAGES).map((m) => `[${nameOf(m)}]: ${m.text}`);
-    const routed = await this.deps.route({ title: conv.title, userName: this.userName, members: conv.members.filter((a) => !onVacation(a)), recent, message: message.text });
-    if (st.gen !== gen) return [];
-    const picked = routed.error ? [] : routed.agents.filter((a) => !st.stopped.has(a.id));
-    const names = picked.map((a) => a.name);
-    const text = routed.error ? `Couldn't pick an agent for this message (${routed.error}). Mention one with @.`
-      : !picked.length ? 'No agent picked this up. Mention one with @.'
-      : `Routed to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}.`;
-    const note = await db.insertMessage({ conversationId, sender: 'system', text, costUsd: routed.costUsd });
-    this.deps.bus.emit({ type: 'message.created', message: note });
-    if (picked.length) this.enqueueWave(conversationId, picked.map((a) => ({ agentId: a.id, run: () => this.runCatchUp(conversationId, a.id, false, undefined, true) })));
-    return [];
+    else void this.note(conv.id, 'This channel has no admin to hand the message to. Mention an agent with @.').catch(() => {});
   }
 
   /** A message in Discuss mode. While a discussion runs, a new message joins it: the speakers still to come read it on
@@ -522,26 +490,17 @@ export class Orchestrator {
     return [];
   }
 
-  /** Adds assigned agents that aren't members yet, with one note naming them. Returns the conversation as it is after. */
+  /** Adds assigned agents that aren't members yet, through the same checks as the add-member tool, with one note naming
+   *  them. Returns the conversation as it is after (null when it is gone or refused them). */
   private async addAssignees(conversationId: string, pm: Agent, agents: Agent[]): Promise<ConversationWithMembers | null> {
-    const { db, bus } = this.deps;
-    const conv = await db.getConversation(conversationId);
-    if (!conv) return null;
-    const fresh = agents.filter((a, i) => agents.findIndex((b) => b.id === a.id) === i && !conv.members.some((m) => m.id === a.id));
-    if (!fresh.length) return conv;
-    for (const a of fresh) await db.addMember(conversationId, a.id);
-    const names = fresh.map((a) => a.name);
-    await this.note(conversationId, `${pm.name} added ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`} to the channel.`);
-    const after = (await db.getConversation(conversationId))!;
-    bus.emit({ type: 'conversation.changed', conversation: after });
-    return after;
+    try { return await addChannelMembers(this.deps.db, this.deps.bus, conversationId, agents.map((a) => a.id), pm.name); }
+    catch (err) { console.error(`staffing ${conversationId}:`, err); return null; }
   }
 
   /** "[Name]" for a channel message. */
   private namer(members: Agent[]): (m: Message) => string {
     const names = new Map(members.map((a) => [a.id, a.name]));
-    const ids = new Set(names.keys());
-    return (m) => (fromUser(m, ids) ? this.userName : names.get(m.agentId ?? '') ?? 'Agent');
+    return (m) => (fromUser(m) ? this.userName : names.get(m.agentId ?? '') ?? 'Agent');
   }
 
   /** Where a fresh session starts reading when the conversation has a summary: after what the summary covers (or after
@@ -583,10 +542,8 @@ export class Orchestrator {
   }
 
   /** An agent reads what's new and replies. In a discussion (`turn` set) its reply ends with the discussion note, a PASS
-   *  is dropped, the turn counts toward neither the turn cap nor "who worked this round", and its mentions start no one.
-   *  For an `open` message (no mention, no orchestrator) the agent is told to reply only if it is relevant; a PASS is
-   *  dropped and counts as not having worked, while a real reply chains like any other. */
-  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn, open = false): Promise<Agent[]> {
+   *  is dropped, the turn counts toward neither the turn cap nor "who worked this round", and its mentions start no one. */
+  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
@@ -604,10 +561,7 @@ export class Orchestrator {
       const since = fresh?.context ? messages[fresh.from - 1]?.id ?? null : lastSeen;
       const caught = buildCatchUp(messages, agent, conv.members, since, this.userName, !resumed, conv.title);
       const bundle = fresh?.context ? `${fresh.context}\n\n${caught.bundle}` : caught.bundle;
-      const note = !caught.bundle ? null
-        : turn ? buildDiscussNote({ ...turn, title: conv.title, userName: this.userName })
-        : open ? buildOpenMessageNote({ title: conv.title, userName: this.userName })
-        : null;
+      const note = caught.bundle && turn ? buildDiscussNote({ ...turn, title: conv.title, userName: this.userName }) : null;
       return { caught, bundle: note ? `${bundle}\n\n${note}` : bundle };
     };
     const { caught, bundle } = build(!!session?.claudeSessionId, session?.lastSeenMessageId ?? null);
@@ -617,7 +571,7 @@ export class Orchestrator {
     // If the stored session is gone, the fresh one gets the header and everything from the start (or the summary).
     const result = await turns.startTurn(conversationId, agentId, bundle, {
       freshPrompt: () => build(false, null).bundle,
-      ...(turn || open ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
+      ...(turn ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
     }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
     await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
@@ -625,7 +579,6 @@ export class Orchestrator {
       if (result && !result.error && !result.stopped && result.text.trim() && !isPass(result.text)) turn.onSaid();
       return [];
     }
-    if (open && result && isPass(result.text)) return [];
     if (result && !result.error && !result.stopped) st.ran.add(agentId);
     // A stopped reply is kept but starts no one: its @mentions don't chain.
     if (st.gen !== gen || !result?.text || result.stopped) return [];

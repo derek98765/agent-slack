@@ -14,7 +14,8 @@ import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { describeMember } from '../src/routing.ts';
 import type { RunnerEvent, RunTurnInput, RunTurnResult } from '../src/runner.ts';
-import { ensurePm, PM_ID } from '../src/seed.ts';
+import { PM_ID } from '../src/seed.ts';
+import { ensureAdmin } from '../src/admin.ts';
 import { TurnCoordinator, type RunFn } from '../src/turns.ts';
 
 const MIND = { mindId: 'm-1', name: 'mind99', model: 'glm', isEnabled: true };
@@ -201,7 +202,7 @@ describe('stage 25: Minds agents in the app', () => {
   async function setup(run: RunFn, opts: { minds?: boolean; late?: typeof lateMindReplies } = {}) {
     const db = (await openTestDb());
     const bus = new EventBus();
-    (await ensurePm(db));
+    (await ensureAdmin(db));
     const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
     mkdirSync(join(dataDir, 'workspace'));
     const ws = (await db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') }));
@@ -241,7 +242,7 @@ describe('stage 25: Minds agents in the app', () => {
     const { call } = (await setup(async () => reply('minds:x|')));
     const res = await call('PUT', `/api/agents/${PM_ID}`, { engine: 'minds', mindId: 'm-1' });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toMatch(/orchestrators run on Claude/);
+    expect(((await res.json()) as { error: string }).error).toMatch(/admin runs on Claude/);
   });
 
   it('a DM turn runs without a worktree or approvals, stores no cost, and posts late replies first', async () => {

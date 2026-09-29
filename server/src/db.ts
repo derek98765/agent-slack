@@ -28,8 +28,11 @@ export interface NewMessage {
 }
 
 /** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. `tips_seen` is
- *  the tip kinds already shown (JSON list); `onboarding_dismissed` and `agents_page_seen` feed the welcome checklist. */
-export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen';
+ *  the tip kinds already shown (JSON list); `onboarding_dismissed` and `agents_page_seen` feed the welcome checklist.
+ *  Settings are synced between laptops with the rest of the data. */
+export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
+  /** Stage 39: the agent holding the admin badge; the cleanup reminder's message; channels given cards on upgrade. */
+  | 'admin_id' | 'cleanup_message_id' | 'work_cards_done';
 
 const now = () => new Date().toISOString();
 
@@ -44,7 +47,8 @@ export function colorFor(id: string): string {
 type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
-  cwd_override: string | null; mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number; created_at: string;
+  cwd_override: string | null; mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number;
+  archived_at: string | null; created_at: string;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
@@ -66,7 +70,8 @@ type ApprovalRow = {
 const conversationFromRow = (r: ConversationRow): Conversation => ({
   id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
   maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, workspaceId: r.workspace_id, branch: r.branch,
-  cwdOverride: r.cwd_override, mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position, createdAt: r.created_at,
+  cwdOverride: r.cwd_override, mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position,
+  archivedAt: r.archived_at ?? null, createdAt: r.created_at,
 });
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
@@ -114,6 +119,8 @@ export class Db {
   readonly summaries: SummaryStore;
   private readonly CONVERSATIONS: string;
   private readonly WORKSPACES: string;
+  /** Who holds the admin badge (the `admin_id` setting), read by loadAdmin(): agent reads are synchronous. */
+  adminId: string | null = null;
   constructor(readonly sql: Sql, readonly agents: AgentStore, readonly machineId: string) {
     if (!/^[\w-]+$/.test(machineId)) throw new Error(`bad machine id ${machineId}`);
     this.usage = new UsageStore(sql);
@@ -145,11 +152,19 @@ export class Db {
 
   close(): Promise<void> { return this.sql.close(); }
 
-  // ---- agents (files; see agents.ts)
-  createAgent(input: NewAgent): Agent { return this.agents.create(input); }
-  getAgent(id: string): Agent | null { return this.agents.get(id); }
-  listAgents(): Agent[] { return this.agents.list(); }
-  updateAgent(id: string, patch: AgentPatch): Agent | null { return this.agents.update(id, patch); }
+  // ---- agents (files; see agents.ts). Every agent read goes through `mark`, which adds the admin badge.
+  private mark = (a: Agent): Agent => (a.id === this.adminId ? { ...a, admin: true } : a);
+  createAgent(input: NewAgent): Agent { return this.mark(this.agents.create(input)); }
+  getAgent(id: string): Agent | null { const a = this.agents.get(id); return a && this.mark(a); }
+  listAgents(): Agent[] { return this.agents.list().map(this.mark); }
+  updateAgent(id: string, patch: AgentPatch): Agent | null { const a = this.agents.update(id, patch); return a && this.mark(a); }
+  /** The admin badge's holder, or null when the setting points nowhere (admin.ts ensureAdmin fixes that on boot). */
+  admin(): Agent | null { return this.adminId ? this.getAgent(this.adminId) : null; }
+  /** Reads the `admin_id` setting again (on boot, and after the other laptop's data was loaded). */
+  async loadAdmin(): Promise<string | null> {
+    this.adminId = await this.getSetting('admin_id');
+    return this.adminId;
+  }
   /** Direct chats are titled after their single member; keep them in sync on rename. */
   async renameDirectConversations(agentId: string, title: string): Promise<void> {
     for (const conv of await this.conversationsForAgent(agentId)) {
@@ -233,11 +248,14 @@ export class Db {
     await this.sql.run('DELETE FROM conversation_members WHERE conversation_id = $1 AND agent_id = $2', [conversationId, agentId]);
   }
   /** Members whose AGENT.md still exists, in creation order. A membership pointing at a missing file is simply skipped. */
+  /** A channel's orchestrator is always the admin (stage 39), when it is a member; a DM has none. */
   private withMembers(r: ConversationFullRow): ConversationWithMembers {
     const ids = r.member_ids ? r.member_ids.split(',') : [];
-    const members = ids.map((id) => this.agents.get(id)).filter((a): a is Agent => a !== null)
+    const members = ids.map((id) => this.getAgent(id)).filter((a): a is Agent => a !== null)
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.name.localeCompare(y.name));
-    return { ...conversationFromRow(r), members, taskId: r.task_id };
+    const conv = conversationFromRow(r);
+    const orchestratorId = conv.kind === 'group' ? members.find((m) => m.admin)?.id ?? null : null;
+    return { ...conv, orchestratorId, members, taskId: r.task_id };
   }
   private async loadConversations(where: string, params: (string | null)[] = []): Promise<ConversationWithMembers[]> {
     return (await this.sql.many<ConversationFullRow>(`${this.CONVERSATIONS} ${where}`, params)).map((r) => this.withMembers(r));
@@ -262,7 +280,7 @@ export class Db {
   }
   async updateConversation(id: string, patch: {
     maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
-    mode?: ConversationMode; discussRounds?: number; starred?: boolean;
+    mode?: ConversationMode; discussRounds?: number; starred?: boolean; title?: string; archivedAt?: string | null;
   }): Promise<Conversation | null> {
     const cur = await this.getConversation(id);
     if (!cur) return null;
@@ -275,9 +293,10 @@ export class Db {
           ON CONFLICT (conversation_id, machine_id) DO UPDATE SET path = EXCLUDED.path`, [id, this.machineId, cwdOverride]);
       }
       return this.sql.one<ConversationRow>(`UPDATE conversations SET max_agent_turns = $1, max_cost_usd = $2, orchestrator_id = $3, branch = $4,
-        mode = $5, discuss_rounds = $6, starred = $7 WHERE id = $8 RETURNING *`, [
+        mode = $5, discuss_rounds = $6, starred = $7, title = $8, archived_at = $9 WHERE id = $10 RETURNING *`, [
         patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
-        pick(patch.branch, cur.branch), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, pick(patch.starred, cur.starred), id,
+        pick(patch.branch, cur.branch), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, pick(patch.starred, cur.starred),
+        patch.title ?? cur.title, pick(patch.archivedAt, cur.archivedAt), id,
       ]);
     });
     return r ? conversationFromRow({ ...r, cwd_override: cwdOverride }) : null;

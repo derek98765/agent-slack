@@ -1,4 +1,4 @@
-import { AGENT_STATUSES, ASSISTANT_ID, PM_ID, TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type AgentStatus, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
+import { adminBlocker, AGENT_STATUSES, canWrite, isDiscussionChannel, TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type AgentStatus, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
 import { api } from './api.ts';
 import { composer } from './composer.ts';
@@ -22,10 +22,77 @@ function readItems(conversationId: string): MenuSpec {
     : { icon: 'unread', label: 'Mark as unread', onSelect: () => st().markUnread(conversationId) }];
 }
 
-/** The PM and the Assistant can't be deleted. */
-export const permanent = (agentId: string) => agentId === PM_ID || agentId === ASSISTANT_ID;
+/** The admin can't be deleted (or go on vacation) until the badge moves to someone else. */
+export const permanent = (agent: Pick<Agent, 'admin'>) => !!agent.admin;
+
+/** The confirm before moving the admin badge. An agent that can edit files or run commands gets a warning first: in
+ *  channels the admin only reads. */
+export function adminConfirmText(agent: Agent, current: Agent | undefined): string {
+  const moves = current ? ` ${current.name} stops being the admin and leaves every channel (its messages stay).` : '';
+  const writes = canWrite(agent) ? '\n\nThe admin only reads in channels; it won\'t do hands-on work there. It keeps its normal permissions in its DM.' : '';
+  return `Make ${agent.name} the admin? It joins every channel and orchestrates it, and sets up the app from its DM.${moves}${writes}`;
+}
+
+async function makeAdmin(agent: Agent): Promise<void> {
+  const current = st().conversations.flatMap((c) => c.members).find((m) => m.admin);
+  if (!confirm(adminConfirmText(agent, current))) return;
+  try {
+    await api.setAdmin(agent.id);
+    await st().refresh();
+    useMenu.getState().showToast(`${agent.name} is the admin now`);
+  } catch (e) { alert(errText(e)); }
+}
 
 export const dmOf = (agentId: string) => st().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
+
+/** "unmerged work" in a confirm, when the channel's branch has commits (or changes) that aren't in main. */
+async function unmergedNote(conversationId: string | null | undefined): Promise<string> {
+  if (!conversationId) return '';
+  try {
+    const b = await api.branchState(conversationId);
+    return b.git && (b.merged === false || b.dirty) ? `\n\n${b.branch} has work that isn't merged${b.dirty ? ' (or uncommitted changes)' : ''}.` : '';
+  } catch { return ''; }
+}
+
+/** Archives a channel and its card: it goes read-only and leaves the sidebar and the board. */
+export async function archiveItem(target: { conversationId?: string; taskId?: string }, name: string): Promise<void> {
+  try {
+    const r = await st().archive(target);
+    if (!r) return;
+    useMenu.getState().showToast(r.warning ? `Archived ${name}. ${r.warning}` : `Archived ${name}`);
+  } catch (e) { alert(errText(e)); }
+}
+
+export async function unarchiveItem(target: { conversationId?: string; taskId?: string }, name: string): Promise<void> {
+  try { await st().unarchive(target); useMenu.getState().showToast(`Unarchived ${name}`); } catch (e) { alert(errText(e)); }
+}
+
+/** Deletes a channel and its card together, warning first when the branch has unmerged work. */
+export async function deleteChannelAndTask(conv: ConversationWithMembers | undefined, task: Pick<Task, 'id' | 'title'> | null): Promise<void> {
+  const what = conv && task ? `#${conv.title} and its task card` : conv ? `#${conv.title}` : `the task "${task!.title}"`;
+  const extra = conv ? ' with its history' : '';
+  if (!confirm(`Delete ${what}${extra}? The agents themselves are kept, and so is the git branch.${await unmergedNote(conv?.id)}`)) return;
+  try {
+    if (conv) await st().deleteChannel(conv.id);
+    else await useTasks.getState().remove(task!.id);
+  } catch (e) { alert(errText(e)); }
+}
+
+async function renameChannel(conv: ConversationWithMembers): Promise<void> {
+  const title = prompt(`Rename #${conv.title}${conv.taskId ? ' (its task card is renamed too; the branch stays)' : ''}`, conv.title)?.trim();
+  if (!title || title === conv.title) return;
+  try { await st().updateLimits(conv.id, { title }); } catch (e) { alert(errText(e)); }
+}
+
+/** "Make this a task": a discussion gets its card and a branch in the same channel. */
+async function makeTask(conv: ConversationWithMembers): Promise<void> {
+  if (!confirm(`Make #${conv.title} a task? It gets a card in In progress and a branch, and switches to Work mode.`)) return;
+  try {
+    const r = await api.makeTask(conv.id);
+    await st().refresh();
+    useMenu.getState().showToast(`#${conv.title} is a task now: ${r.task.title}`);
+  } catch (e) { alert(errText(e)); }
+}
 
 async function deleteAgent(agent: Agent): Promise<void> {
   if (!confirm(`Delete ${agent.name} and its chat history? MEMORY.md stays on disk.`)) return;
@@ -61,32 +128,50 @@ export function agentMenu(agent: Agent): MenuSpec {
     canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
     {
       icon: 'smile', label: 'Status', submenu: AGENT_STATUSES.map((s) => ({
-        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: s.hint, checked: (agent.status ?? 'working') === s.id,
+        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The admin can't go on vacation: make another agent admin first." : s.hint,
+        checked: (agent.status ?? 'working') === s.id, disabled: !!agent.admin && s.id === 'vacation',
         onSelect: () => setStatus(agent, s.id),
       })),
     },
+    agent.admin
+      ? { icon: 'shield', label: 'Admin', checked: true, disabled: true, hint: 'Runs every channel and sets up the app. Make another agent admin to move it.' }
+      : { icon: 'shield', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => makeAdmin(agent) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
-    // The PM and the Assistant are always there.
-    !permanent(agent.id) && 'sep',
-    !permanent(agent.id) && { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
+    // The admin is always there.
+    'sep',
+    permanent(agent)
+      ? { icon: 'trash', label: 'Delete agent', danger: true, disabled: true, hint: 'The admin can\'t be deleted: make another agent admin first.' }
+      : { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
   ];
 }
 
-/** A channel row in the sidebar. */
+/** A channel row in the sidebar. An archived channel only offers what makes sense read-only. */
 export function channelMenu(conv: ConversationWithMembers): MenuSpec {
+  const task = conv.taskId ? { id: conv.taskId, title: conv.title } : null;
+  if (conv.archivedAt) {
+    return [
+      { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
+      { icon: 'archive', label: 'Unarchive', onSelect: () => unarchiveItem({ conversationId: conv.id }, `#${conv.title}`) },
+      'sep',
+      { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },
+    ];
+  }
   return [
     { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
     conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
+    isDiscussionChannel(conv) && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
     { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),
     { icon: 'info', label: 'Details', onSelect: () => st().openDetails('about', conv.id) },
+    { icon: 'edit', label: 'Rename', onSelect: () => renameChannel(conv) },
     'sep',
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(`#${conv.title}`, 'Name copied') },
     { icon: 'link', label: 'Copy link', onSelect: () => copyText(linkTo(conv.id), 'Link copied') },
     'sep',
+    { icon: 'archive', label: 'Archive', hint: conv.taskId ? 'Its task card is archived too' : undefined, onSelect: () => archiveItem({ conversationId: conv.id }, `#${conv.title}`) },
     {
       icon: 'eraser',
       label: isWorking(st(), conv.id) ? 'Clear history (agents are working)' : 'Clear history', danger: true, disabled: isWorking(st(), conv.id), onSelect: async () => {
@@ -94,13 +179,7 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
         await st().clearHistory(conv.id);
       },
     },
-    {
-      icon: 'trash',
-      label: 'Delete channel', danger: true, onSelect: async () => {
-        if (!confirm(`Delete #${conv.title} and its history? The agents themselves are kept.`)) return;
-        await st().deleteChannel(conv.id);
-      },
-    },
+    { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },
   ];
 }
 
@@ -227,13 +306,8 @@ export function taskMenu(task: Task): MenuSpec {
       })),
     },
     {
-      icon: 'user',
-      label: 'Assign to', submenu: [
-        { label: `${userName} (you)`, checked: task.assignee === 'user', onSelect: () => update({ assignee: 'user' }) },
-        ...t.agents.map((a) => ({ label: a.name, checked: task.assignee === a.id, onSelect: () => update({ assignee: a.id }) })),
-        'sep',
-        { label: 'Unassigned', checked: !task.assignee, onSelect: () => update({ assignee: null }) },
-      ],
+      icon: 'user', label: 'Waiting on you', checked: task.assignee === 'user', hint: `Flag it when ${userName} has to do something next`,
+      onSelect: () => update({ assignee: task.assignee === 'user' ? null : 'user' }),
     },
     {
       icon: 'flag',
@@ -248,12 +322,10 @@ export function taskMenu(task: Task): MenuSpec {
       label: 'View changes', onSelect: async () => { await st().openConversation(task.conversationId!); st().openDetails('changes', task.conversationId!); },
     },
     'sep',
+    { icon: 'archive', label: 'Archive', hint: task.conversationId ? 'Its channel is archived too' : undefined, onSelect: () => archiveItem({ taskId: task.id }, `"${task.title}"`) },
     {
-      icon: 'trash',
-      label: 'Delete task', danger: true, onSelect: async () => {
-        if (!confirm(`Delete the task "${task.title}"?`)) return;
-        await useTasks.getState().remove(task.id);
-      },
+      icon: 'trash', label: 'Delete task', danger: true, hint: task.conversationId ? 'Its channel is deleted too' : undefined,
+      onSelect: () => deleteChannelAndTask(st().conversations.find((c) => c.id === task.conversationId), task),
     },
   ];
 }

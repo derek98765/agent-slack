@@ -4,7 +4,7 @@ import Icon from './Icon.tsx';
 
 /** What each channel mode does, for titles and hints. */
 export const MODE_HINTS: Record<ConversationMode, string> = {
-  work: 'Work: agents do the task. The orchestrator (or, without one, the app) picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
+  work: 'Work: agents do the task. The admin, as orchestrator, picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
   discuss: 'Discuss: agents take turns on your message, one at a time, each reading what the others said, for a few rounds. The orchestrator sums up.',
 };
 
@@ -26,7 +26,7 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
 
 /** One line per mode for the composer's mode menu. */
 const MODE_LINES: Record<ConversationMode, { label: string; line: string; icon: 'task' | 'chat' }> = {
-  work: { label: 'Work', line: 'Agents take on the task. The orchestrator, or the app, picks who.', icon: 'task' },
+  work: { label: 'Work', line: 'Agents take on the task. The orchestrator picks who.', icon: 'task' },
   discuss: { label: 'Discuss', line: 'Agents take turns and reply to each other, for a few rounds.', icon: 'chat' },
 };
 

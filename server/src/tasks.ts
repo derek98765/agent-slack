@@ -11,7 +11,7 @@ const TASKS = `SELECT t.*, c.id AS channel_exists,
 type TaskRow = {
   id: string; workspace_id: string; title: string; description: string; status: TaskStatus; assignee: string | null;
   priority: TaskPriority; branch: string | null; conversation_id: string | null; position: number; created_at: string; updated_at: string;
-  pr_url: string | null; last_report: string | null; start_error: string | null;
+  pr_url: string | null; last_report: string | null; start_error: string | null; archived_at: string | null;
   channel_exists: string | null; member_ids: string | null; channel_cost: number;
 };
 
@@ -37,7 +37,7 @@ export class TaskStore {
     return {
       id: r.id, workspaceId: r.workspace_id, title: r.title, description: r.description, status: r.status, assignee: r.assignee,
       priority: r.priority, branch: r.branch, conversationId: r.conversation_id, position: r.position,
-      prUrl: r.pr_url, lastReport: r.last_report, startError: r.start_error, channel,
+      prUrl: r.pr_url, lastReport: r.last_report, startError: r.start_error, archivedAt: r.archived_at ?? null, channel,
       createdAt: r.created_at, updatedAt: r.updated_at,
     };
   };
@@ -50,8 +50,20 @@ export class TaskStore {
     return (await this.many('WHERE t.id = $1', [id]))[0] ?? null;
   }
 
+  /** The board: the workspace's tasks that aren't archived. */
   list(workspaceId: string): Promise<Task[]> {
-    return this.many('WHERE t.workspace_id = $1 ORDER BY t.status, t.position', [workspaceId]);
+    return this.many('WHERE t.workspace_id = $1 AND t.archived_at IS NULL ORDER BY t.status, t.position', [workspaceId]);
+  }
+
+  /** The workspace's archived tasks, newest archive first (the Archived list). */
+  listArchived(workspaceId: string): Promise<Task[]> {
+    return this.many('WHERE t.workspace_id = $1 AND t.archived_at IS NOT NULL ORDER BY t.archived_at DESC', [workspaceId]);
+  }
+
+  /** Archives (an ISO time) or unarchives (null) the card. It keeps its column and place for when it comes back. */
+  async setArchived(id: string, archivedAt: string | null): Promise<Task | null> {
+    await this.sql.run('UPDATE tasks SET archived_at = $1, updated_at = $2 WHERE id = $3', [archivedAt, new Date().toISOString(), id]);
+    return this.get(id);
   }
 
   /** The task whose channel this is, if any. */
@@ -59,9 +71,11 @@ export class TaskStore {
     return (await this.many('WHERE t.conversation_id = $1 LIMIT 1', [conversationId]))[0] ?? null;
   }
 
-  /** Every task assigned to an agent, in any workspace, most recently changed first. */
+  /** Every task an agent works on, in any workspace, most recently changed first: it is in the task's channel (the
+   *  channel's members are the assignees since stage 39), or the card was assigned to it before that. */
   listAssignedTo(agentId: string): Promise<Task[]> {
-    return this.many('WHERE t.assignee = $1 ORDER BY t.updated_at DESC', [agentId]);
+    return this.many(`WHERE t.archived_at IS NULL AND (t.assignee = $1
+      OR t.conversation_id IN (SELECT conversation_id FROM conversation_members WHERE agent_id = $1)) ORDER BY t.updated_at DESC`, [agentId]);
   }
 
   /** Sets the app-owned fields without touching the position or the form fields. */

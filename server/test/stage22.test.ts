@@ -8,6 +8,7 @@ import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
+import { makeAdmin } from './helpers.ts';
 
 /** A channel with Builder, Tester and a PM. Each turn waits until released (or stopped); `replies` gives its text. */
 async function setup(replies: Record<string, (n: number) => string> = {}) {
@@ -18,7 +19,7 @@ async function setup(replies: Record<string, (n: number) => string> = {}) {
   const pm = db.createAgent({ name: 'PM' });
   const conv = (await db.createConversation({ kind: 'group', title: 'build' }));
   for (const a of [builder, tester, pm]) (await db.addMember(conv.id, a.id));
-  (await db.updateConversation(conv.id, { orchestratorId: pm.id }));
+  await makeAdmin(db, pm.id);
   const started: string[] = [];
   const prompts: Record<string, string[]> = {};
   const waiting: Record<string, (() => void)[]> = {};

@@ -4,16 +4,17 @@ import type { ActivityStore } from './activity.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import type { Orchestrator } from './orchestrator.ts';
-import { PM_ID } from './seed.ts';
+import { ChannelError, createChannel } from './channels.ts';
 import type { TaskStore } from './tasks.ts';
 import type { WorkspaceService } from './workspaces.ts';
 import { defaultBranch, isGitRepo, isProtectedBranch } from './worktrees.ts';
 
 export type StartKind = 'staff' | 'review';
 
-/** Which moves start agents: Backlog → In progress staffs the task, In progress → Review starts a review. */
+/** Which moves start agents: Backlog → In progress staffs the task (and so does reopening it from Done, in the same
+ *  channel and branch), In progress → Review starts a review. */
 export function startKindFor(prev: TaskStatus, next: TaskStatus): StartKind | null {
-  if (prev === 'backlog' && next === 'in_progress') return 'staff';
+  if ((prev === 'backlog' || prev === 'done') && next === 'in_progress') return 'staff';
   if (prev === 'in_progress' && next === 'review') return 'review';
   return null;
 }
@@ -24,7 +25,7 @@ export function taskSlug(task: Pick<Task, 'id' | 'title'>): string {
   return s || task.id.slice(0, 8);
 }
 
-/** The task card shows the PM's latest SAY: line, so every brief asks for one when the round is over. */
+/** The task card shows the admin's latest SAY: line, so every brief asks for one when the round is over. */
 const WRAP_UP = 'When the work is done, reply with one "SAY: ..." line summing up the result for the task card.';
 
 const statusLabel = (s: TaskStatus) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
@@ -43,6 +44,8 @@ export interface TaskFlowDeps {
   activity: ActivityStore;
   orchestrator: Orchestrator;
   workspaces: WorkspaceService;
+  /** The app's data folder (a task's branch may be checked out in its worktrees). */
+  dataDir: string;
   userName: () => string;
 }
 
@@ -87,7 +90,7 @@ export class TaskFlow {
     return next;
   }
 
-  /** Makes sure the task has a channel and a worktree, then hands the PM a brief. A failure is saved on the task. */
+  /** Makes sure the task has a channel and a worktree, then hands the admin a brief. A failure is saved on the task. */
   async start(task: Task, kind: StartKind): Promise<Task> {
     let conv: ConversationWithMembers;
     try {
@@ -105,21 +108,20 @@ export class TaskFlow {
     return t;
   }
 
-  /** The task's channel: the linked one when it still exists in the task's workspace, else a new #task-<slug> with the PM
-   *  as orchestrator on the task's branch (or task/<slug>). Throws a readable reason. */
+  /** The task's channel: the linked one when it still exists in the task's workspace, else a new #task-<slug> on the
+   *  task's branch (or task/<slug>) with just the admin, which picks the team once it reads the brief. Throws a
+   *  readable reason. */
   async ensureChannel(task: Task): Promise<ConversationWithMembers> {
     const { db, tasks, bus } = this.d;
+    const admin = db.admin();
+    if (!admin) throw new Error('there is no admin; restart the app to set one up');
     const linked = task.conversationId ? await db.getConversation(task.conversationId) : null;
     if (linked && linked.workspaceId === task.workspaceId) {
-      if (!linked.orchestratorId && db.getAgent(PM_ID)) {
-        await db.addMember(linked.id, PM_ID);
-        await db.updateConversation(linked.id, { orchestratorId: PM_ID });
-      }
+      if (!linked.members.some((m) => m.id === admin.id)) await db.addMember(linked.id, admin.id);
       return (await db.getConversation(linked.id))!;
     }
     const ws = await db.getWorkspace(task.workspaceId);
     if (!ws) throw new Error('the task\'s workspace no longer exists');
-    if (!db.getAgent(PM_ID)) throw new Error('the PM agent is missing; restart the app to recreate it');
     const others = await db.conversationsInWorkspace(ws.id);
     const titles = new Set(others.map((c) => c.title));
     const branches = new Set(others.map((c) => c.branch).filter(Boolean));
@@ -127,14 +129,16 @@ export class TaskFlow {
     let name = slug;
     for (let n = 2; titles.has(`task-${name}`) || (!task.branch && branches.has(`task/${name}`)); n++) name = `${slug}-${n}`;
     const branch = task.branch ?? `task/${name}`;
-    if (ws.path && isGitRepo(ws.path) && isProtectedBranch(ws.path, branch)) throw new Error(`agents never work on ${branch}; set another branch on the task`);
-    const created = await db.createConversation({ kind: 'group', title: `task-${name}`, workspaceId: ws.id, branch });
-    await db.addMember(created.id, PM_ID);
-    await db.updateConversation(created.id, { orchestratorId: PM_ID });
+    let created: ConversationWithMembers;
+    try {
+      ({ conversation: created } = await createChannel(this.d, { kind: 'task', title: `task-${name}`, workspaceId: ws.id, branch, memberIds: [] }));
+    } catch (e) {
+      throw new Error(e instanceof ChannelError ? e.message.replace('pick another branch', 'set another branch on the task') : String(e));
+    }
     // The Branch field shows the branch the channel got (task/<slug> when it was blank).
     this.changed(await tasks.update(task.id, { conversationId: created.id, branch }));
     const conv = (await db.getConversation(created.id))!;
-    bus.emit({ type: 'conversation.created', conversation: conv });
+    bus.emit({ type: 'conversation.changed', conversation: conv });
     return conv;
   }
 
@@ -143,7 +147,7 @@ export class TaskFlow {
     this.d.bus.emit({ type: 'message.created', message });
   }
 
-  /** What the PM reads. The first line is what the channel shows on the task card. */
+  /** What the admin reads. The first line is what the channel shows on the task card. */
   private async brief(task: Task, conv: ConversationWithMembers, kind: StartKind): Promise<string> {
     const ws = await this.d.db.getWorkspace(task.workspaceId);
     const repo = ws?.path ?? null;

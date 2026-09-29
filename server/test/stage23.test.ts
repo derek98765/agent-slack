@@ -11,6 +11,8 @@ import { TaskStore } from '../src/tasks.ts';
 import { createApp } from '../src/app.ts';
 import { ProfileStore } from '../src/profile.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
+import { makeAdmin } from './helpers.ts';
+import { ensureAdmin } from '../src/admin.ts';
 
 /** A Discuss-mode channel with Builder, Designer and a PM (members in that order). `replies` gives each turn's text;
  *  names in `hold` wait for release() (or a stop) before replying. */
@@ -22,7 +24,8 @@ async function setup(opts: { replies?: Record<string, (n: number) => string>; ho
   const pm = db.createAgent({ name: 'PM' });
   const conv = (await db.createConversation({ kind: 'group', title: 'ideas', mode: 'discuss' }));
   for (const a of [builder, designer, pm]) (await db.addMember(conv.id, a.id));
-  (await db.updateConversation(conv.id, { orchestratorId: pm.id, discussRounds: opts.rounds ?? 2 }));
+  await makeAdmin(db, pm.id);
+  (await db.updateConversation(conv.id, { discussRounds: opts.rounds ?? 2 }));
   const started: string[] = [];
   const prompts: Record<string, string[]> = {};
   const counts: Record<string, number> = {};
@@ -163,7 +166,7 @@ describe('stage 23: Discuss mode', () => {
     expect(s.prompts.PM[0]).toContain('Pick the agents who should take part');
     expect(s.started).toEqual(['PM', 'Designer', 'Builder', 'PM']);
     expect((await s.db.getConversation(s.conv.id))!.members.map((m) => m.name).sort()).toEqual(['Builder', 'Designer', 'PM']);
-    expect((await s.texts())).toContain('PM added Designer and Builder to the channel.');
+    expect((await s.texts())).toContain('PM added @Designer and @Builder to the channel.');
     expect(s.idle.at(-1)).toEqual([]);
   });
 });
@@ -175,6 +178,7 @@ describe('stage 23: mode API', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
     mkdirSync(join(dataDir, 'workspace'));
     const ws = (await db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') }));
+    await ensureAdmin(db);
     const a = db.createAgent({ name: 'A' });
     const b = db.createAgent({ name: 'B' });
     const dm = (await db.createConversation({ kind: 'direct', title: 'A' }));
@@ -192,21 +196,23 @@ describe('stage 23: mode API', () => {
     return { db, ws, a, b, dm, call };
   }
 
-  it('creates a channel in a mode, switches it with a note, and checks the values', async () => {
+  it('creates a discussion or a work channel; a work channel switches mode with a note; a discussion stays in Discuss', async () => {
     const s = await app();
     const res = await s.call('POST', '/api/conversations', { title: 'x', memberIds: [s.a.id, s.b.id], workspaceId: s.ws.id, mode: 'discuss' });
     expect(res.status).toBe(201);
-    const conv = await res.json();
-    expect(conv.mode).toBe('discuss');
-    expect(conv.discussRounds).toBe(2);
-    const put = await s.call('PUT', `/api/conversations/${conv.id}`, { mode: 'work', discussRounds: 3 });
+    const talk = await res.json();
+    expect(talk).toMatchObject({ mode: 'discuss', discussRounds: 2, taskId: null, branch: null });
+    expect((await s.call('PUT', `/api/conversations/${talk.id}`, { mode: 'work' })).status).toBe(400);
+    const work = await (await s.call('POST', '/api/conversations', { title: 'y', memberIds: [s.a.id], workspaceId: s.ws.id })).json();
+    expect(work.mode).toBe('work');
+    expect(work.taskId).toBeTruthy();
+    const put = await s.call('PUT', `/api/conversations/${work.id}`, { mode: 'discuss', discussRounds: 3 });
     expect(put.status).toBe(200);
-    expect(await put.json()).toMatchObject({ mode: 'work', discussRounds: 3 });
-    expect((await s.db.listMessages(conv.id)).map((m) => m.text)).toEqual(['Switched to Work mode.']);
-    expect((await s.call('PUT', `/api/conversations/${conv.id}`, { discussRounds: 6 })).status).toBe(400);
-    expect((await s.call('PUT', `/api/conversations/${conv.id}`, { mode: 'chat' })).status).toBe(400);
+    expect(await put.json()).toMatchObject({ mode: 'discuss', discussRounds: 3 });
+    expect((await s.db.listMessages(work.id)).map((m) => m.text)).toEqual(['Switched to Discuss mode.']);
+    expect((await s.call('PUT', `/api/conversations/${work.id}`, { discussRounds: 6 })).status).toBe(400);
+    expect((await s.call('PUT', `/api/conversations/${work.id}`, { mode: 'chat' })).status).toBe(400);
     expect((await s.call('PUT', `/api/conversations/${s.dm.id}`, { mode: 'discuss' })).status).toBe(400);
-    expect((await s.call('POST', '/api/conversations', { title: 'y', memberIds: [s.a.id, s.b.id], workspaceId: s.ws.id })).status).toBe(201);
-    expect((await s.db.listConversations()).find((c) => c.title === 'y')!.mode).toBe('work');
   });
+
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ASSISTANT_ID, TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type EnginesInfo, type TeamPack } from 'shared';
+import { TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type EnginesInfo, type TeamPack } from 'shared';
 import { api } from '../api.ts';
 import { AGENT_SORTS, blurb, matchesSearch, modelLabel, sortAgents, useAgentsPage, type AgentSort, type TemplateChip } from '../agentsPage.ts';
 import { MoreButton } from '../menu.tsx';
@@ -74,7 +74,7 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
         </div>
         {loaded && ownAgents(agents).length === 0 && (
           <p className="hint-box mt-3" role="note">
-            <Icon name="arrow-down" size={14} /> You only have the Assistant and the PM so far. Pick a template below to add a teammate, or a team to add a few at once.
+            <Icon name="arrow-down" size={14} /> You only have the admin so far. Pick a template below to add a teammate, or a team to add a few at once.
           </p>
         )}
       </section>
@@ -127,7 +127,7 @@ function AgentCard({ agent, index = 0 }: { agent: Agent; index?: number }) {
           <AgentAvatar agent={agent} size={44} />
           {running && <span className="agent-live" aria-label="Running" title="Running" />}
         </span>
-        <span className="agent-card-name">{agent.name}{agent.id === ASSISTANT_ID && <span className="app-badge light ml-1.5 align-middle">app</span>}</span>
+        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" title="The admin: sets up the app and runs every channel">admin</span>}</span>
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </button>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
@@ -216,7 +216,7 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
                     <span className="tpl-face medium">{p.avatar}</span>
                     <span className="min-w-0 flex-1">
                       <span className="tpl-name">{p.name}</span>
-                      <span className="tpl-cat">{members.length} agents + PM</span>
+                      <span className="tpl-cat">{members.length} agents + admin</span>
                     </span>
                   </div>
                   <p className="tpl-desc three">{p.description}</p>

@@ -10,7 +10,8 @@ import { Orchestrator, buildCatchUp } from '../src/orchestrator.ts';
 import { ApprovalBroker, createCanUseTool, decide } from '../src/permissions.ts';
 import { createApp } from '../src/app.ts';
 import { ProfileStore } from '../src/profile.ts';
-import { ensureAssistant, ensurePm, ensureSeed } from '../src/seed.ts';
+import { ensureSeed } from '../src/seed.ts';
+import { ensureAdmin } from '../src/admin.ts';
 import { createAppTools, expandPath, type AppTools } from '../src/appTool.ts';
 import { buildOptions, type RunTurnInput } from '../src/runner.ts';
 import { buildPersonaAppend } from '../src/prompt.ts';
@@ -25,14 +26,13 @@ async function setup(opts: { run?: RunFn; db?: Db } = {}) {
   const events: ServerEvent[] = [];
   bus.subscribe((e) => events.push(e));
   await ensureSeed(db);
-  await ensureAssistant(db);
-  await ensurePm(db);
+  await ensureAdmin(db);
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
   const approvals = new ApprovalBroker({ db, bus });
   const run: RunFn = opts.run ?? (async () => ({ text: 'hi', blocks: [{ type: 'text', text: 'hi' }], sessionId: 's', costUsd: 0, error: null }));
   // The app is made after the coordinator, as in index.ts: the tools call it lazily.
   let tools: AppTools | null = null;
-  const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals, appTools: () => (tools ??= createAppTools({ fetch: (url, init) => app.request(url, init) })) });
+  const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals, appTools: (channelId) => (channelId ? createAppTools({ fetch: (url, init) => app.request(url, init), channelId }) : (tools ??= createAppTools({ fetch: (url, init) => app.request(url, init) }))) });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const engines = () => ({ codex: { available: false, version: null, authMode: null, models: [], reason: 'not installed' }, minds: { available: false, version: null, reason: 'no', minds: [] } });
   const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: join(dataDir, 'none'), profile: new ProfileStore(db, dataDir, () => 'derek'), engines });
@@ -47,103 +47,64 @@ async function setup(opts: { run?: RunFn; db?: Db } = {}) {
 const dmOf = async (db: Db, agentId: string) => (await db.conversationsForAgent(agentId)).find((c) => c.kind === 'direct')!;
 const idle = async (orchestrator: Orchestrator, id: string) => { for (let i = 0; i < 200 && (orchestrator.isActive(id)); i++) await new Promise((r) => setTimeout(r, 10)); };
 
-describe('stage 31: the Assistant', () => {
-  it('a new install starts with the Assistant, the PM and three starter agents, each with a DM, once', async () => {
+describe('stage 31/39: the admin', () => {
+  it('a new install starts with the PM as admin and three starter agents, each with a DM, once', async () => {
     const { db } = await setup();
     const names = db.listAgents().map((a) => a.name).sort();
-    expect(names).toEqual(['Assistant', 'Developer', 'PM', 'QA Reviewer', 'UX UI Designer']);
-    expect(db.getAgent(ASSISTANT_ID)?.engine).toBe('claude');
+    expect(names).toEqual(['Developer', 'PM', 'QA Reviewer', 'UX UI Designer']);
+    expect(db.admin()?.id).toBe(PM_ID);
     for (const a of db.listAgents()) expect(await dmOf(db, a.id)).toBeTruthy();
     // Starting again (or after the user removed a starter) brings nothing back.
     await db.deleteAgent(db.listAgents().find((a) => a.name === 'QA Reviewer')!.id);
-    await ensureSeed(db); await ensureAssistant(db); await ensurePm(db);
-    expect(db.listAgents()).toHaveLength(4);
-    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(4);
+    await ensureSeed(db); await ensureAdmin(db);
+    expect(db.listAgents()).toHaveLength(3);
+    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(3);
   });
 
-  it('an existing install gets no new agents, only the Assistant', async () => {
+  it('an existing install gets no new agents; the Assistant stays an ordinary agent, and the PM gets the badge on Sonnet', async () => {
     const db = await openTestDb();
+    await db.setSetting('seeded', '1');
     const mine = db.createAgent({ name: 'Builder' });
+    db.agents.put({ ...db.createAgent({ name: 'Assistant' }), id: ASSISTANT_ID });
+    db.agents.put({ ...db.createAgent({ name: 'oscary', model: 'haiku' }), id: PM_ID });
     await setup({ db });
-    expect(db.listAgents().map((a) => a.name).sort()).toEqual(['Assistant', 'Builder', 'PM']);
     expect(db.getAgent(mine.id)).toBeTruthy();
+    expect(db.admin()).toMatchObject({ id: PM_ID, name: 'oscary', model: 'sonnet' });
+    expect(db.getAgent(ASSISTANT_ID)?.admin).toBeUndefined();
   });
 
-  it('the old seeded "Assistant" becomes the special one and keeps its history, memory and tasks', async () => {
+  it('the Assistant can be deleted and can join channels now', async () => {
     const db = await openTestDb();
     await db.setSetting('seeded', '1');
-    const old = db.createAgent({ name: 'Assistant', avatar: '🤖', persona: 'A friendly, concise general-purpose coding assistant.', model: 'opus' });
-    const dm = await db.createConversation({ kind: 'direct', title: 'Assistant' });
-    await db.addMember(dm.id, old.id);
-    await db.insertMessage({ conversationId: dm.id, sender: 'user', text: 'hello' });
-    await db.insertMessage({ conversationId: dm.id, sender: 'agent', agentId: old.id, text: 'hi there' });
-    await db.upsertSession({ conversationId: dm.id, agentId: old.id, claudeSessionId: 'sess-1', costUsd: 0.5 });
-    writeFileSync(join(db.agents.dir, old.id, 'MEMORY.md'), '- remember this\n');
-    const ws = await db.createWorkspace({ name: 'W', path: mkdtempSync(join(tmpdir(), 'ws-')) });
-    const task = await new TaskStore(db.sql).create(ws.id, { title: 'T', description: '', status: 'backlog', assignee: old.id, priority: 'medium', branch: null, conversationId: null });
-
-    const agent = await ensureAssistant(db);
-    expect(agent.id).toBe(ASSISTANT_ID);
-    expect(agent).toMatchObject({ name: 'Assistant', avatar: '🤖', model: 'opus', engine: 'claude' });
-    expect(agent.persona).not.toMatch(/general-purpose coding/);
-    expect(db.getAgent(old.id)).toBeNull();
-    expect(existsSync(join(db.agents.dir, ASSISTANT_ID, 'MEMORY.md'))).toBe(true);
-    const conv = await dmOf(db, ASSISTANT_ID);
-    expect(conv.id).toBe(dm.id);
-    expect((await db.listMessages(dm.id)).map((m) => [m.text, m.agentId])).toEqual([['hello', null], ['hi there', ASSISTANT_ID]]);
-    expect((await db.getSession(dm.id, ASSISTANT_ID))?.claudeSessionId).toBe('sess-1');
-    expect((await new TaskStore(db.sql).get(task.id))?.assignee).toBe(ASSISTANT_ID);
-    // One Assistant, one DM: nothing new on the next start.
-    await ensureAssistant(db);
-    expect(db.listAgents().filter((a) => a.name === 'Assistant')).toHaveLength(1);
-    expect((await db.conversationsForAgent(ASSISTANT_ID)).filter((c) => c.kind === 'direct')).toHaveLength(1);
+    const a = db.createAgent({ name: 'Assistant' });
+    db.agents.put({ ...a, id: ASSISTANT_ID });
+    const { call } = await setup({ db });
+    const wsId = (await db.createWorkspace({ name: 'W', path: mkdtempSync(join(tmpdir(), 'ws-')) })).id;
+    const ch = await call('POST', '/api/conversations', { title: 'x', memberIds: [ASSISTANT_ID], workspaceId: wsId });
+    expect(ch.status).toBe(201);
+    expect((await call('DELETE', `/api/agents/${ASSISTANT_ID}`)).status).toBe(204);
   });
 
-  it("keeps a persona the user wrote when migrating, and makes a fresh Assistant when there's none", async () => {
-    const db = await openTestDb();
-    await db.setSetting('seeded', '1');
-    db.createAgent({ name: 'assistant', persona: 'Talk like a pirate.' });
-    expect((await ensureAssistant(db)).persona).toBe('Talk like a pirate.');
-    const db2 = await openTestDb();
-    await db2.setSetting('seeded', '1');
-    const fresh = await ensureAssistant(db2);
-    expect(fresh).toMatchObject({ id: ASSISTANT_ID, name: 'Assistant', engine: 'claude' });
-    expect(await dmOf(db2, ASSISTANT_ID)).toBeTruthy();
-  });
-
-  it("can't be removed or moved off Claude, and isn't a channel member; its name, avatar, persona and model can change", async () => {
-    const { db, call } = await setup();
-    const del = await call('DELETE', `/api/agents/${ASSISTANT_ID}`);
-    expect(del.status).toBe(400);
-    expect(db.getAgent(ASSISTANT_ID)).toBeTruthy();
-    expect((await call('PUT', `/api/agents/${ASSISTANT_ID}`, { engine: 'codex' })).status).toBe(400);
-    const put = await call('PUT', `/api/agents/${ASSISTANT_ID}`, { name: 'Jarvis', avatar: '🦊', persona: 'Brief.', model: 'haiku' });
-    expect(put.status).toBe(200);
-    expect(db.getAgent(ASSISTANT_ID)).toMatchObject({ name: 'Jarvis', avatar: '🦊', persona: 'Brief.', model: 'haiku' });
-    await call('POST', '/api/workspaces', { path: mkdtempSync(join(tmpdir(), 'ws-')) });
-    const wsId = (await (await call('GET', '/api/workspaces')).json()).workspaces[0].id;
-    const fe = db.listAgents().find((a) => a.name === 'Developer')!;
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [PM_ID, ASSISTANT_ID, fe.id], workspaceId: wsId })).status).toBe(400);
-    const ch = await (await call('POST', '/api/conversations', { title: 'x', memberIds: [PM_ID, fe.id], orchestratorId: PM_ID, workspaceId: wsId })).json();
-    expect((await call('POST', `/api/conversations/${ch.id}/members`, { agentId: ASSISTANT_ID })).status).toBe(400);
-  });
-
-  it('knows the app in every prompt, even after its persona is edited', async () => {
+  it('knows the app in its prompt, even after its persona is edited; in a channel it gets the short version', async () => {
     const { db } = await setup();
-    db.updateAgent(ASSISTANT_ID, { persona: 'Brief.' });
-    const prompt = buildPersonaAppend(db.getAgent(ASSISTANT_ID)!, '/m/MEMORY.md', 'Derek');
-    expect(prompt).toMatch(/only agent that can change the app/);
+    db.updateAgent(PM_ID, { persona: 'Brief.' });
+    const prompt = buildPersonaAppend(db.getAgent(PM_ID)!, '/m/MEMORY.md', 'Derek');
+    expect(prompt).toMatch(/You set up the app for the user/);
     expect(prompt).toMatch(/Brief\./);
-    expect(buildPersonaAppend(db.getAgent(PM_ID)!, '/m/MEMORY.md', 'Derek')).not.toMatch(/change the app/);
+    const inChannel = buildPersonaAppend({ ...db.getAgent(PM_ID)!, inChannel: true } as never, '/m/MEMORY.md', 'Derek');
+    expect(inChannel).toMatch(/In channels you only read and coordinate/);
+    expect(inChannel).not.toMatch(/You set up the app/);
+    const dev = db.listAgents().find((a) => a.name === 'Developer')!;
+    expect(buildPersonaAppend(dev, '/m/MEMORY.md', 'Derek')).not.toMatch(/You are the admin/);
   });
 });
 
 describe('stage 31: app tools', () => {
   it('every tool in the shared list exists, and only the edits and removals ask first', async () => {
-    const { appTools } = await setup();
+    const { appTools, db } = await setup();
     expect(appTools().definitions.map((d) => d.name).sort()).toEqual(APP_TOOLS.map((t) => t.name).sort());
-    const assistant = (await setup()).db.getAgent(ASSISTANT_ID)!;
-    for (const t of APP_TOOLS) expect(decide(assistant, appToolName(t.name), {})).toBe(t.ask ? 'ask' : 'allow');
+    const admin = db.admin()!;
+    for (const t of APP_TOOLS) expect(decide(admin, appToolName(t.name), {})).toBe(t.ask ? 'ask' : 'allow');
   });
 
   it('adds a workspace from a ~ path, creates agents and a channel, uses a team, adds a task, and lists them', async () => {
@@ -168,10 +129,10 @@ describe('stage 31: app tools', () => {
     expect(out(await tool('create_agent', { name: 'Scribe', description: 'Takes notes', avatar: '🖊️' }))).toMatch(/Created Scribe/);
     expect(events.filter((e) => e.type === 'agents.changed').length).toBeGreaterThanOrEqual(4);
 
-    r = await tool('create_channel', { name: '#web', members: ['Deployer', 'developer'], mode: 'discuss' });
+    r = await tool('create_channel', { name: '#web', members: ['Deployer', 'developer'], kind: 'discuss' });
     expect(out(r)).toMatch(/Created #web/);
     const web = (await db.listConversations()).find((c) => c.title === 'web')!;
-    expect(web).toMatchObject({ kind: 'group', workspaceId: ws.id, orchestratorId: PM_ID, mode: 'discuss' });
+    expect(web).toMatchObject({ kind: 'group', workspaceId: ws.id, orchestratorId: PM_ID, mode: 'discuss', taskId: null });
     expect(web.members.map((m) => m.name).sort()).toEqual(['Deployer', 'Developer', 'PM']);
     expect(events.some((e) => e.type === 'conversation.created')).toBe(true);
     expect((await tool('create_channel', { name: 'solo', members: ['Nobody'] })).isError).toBe(true);
@@ -180,19 +141,19 @@ describe('stage 31: app tools', () => {
     expect(out(r)).toMatch(/#launch/);
     expect(db.listAgents().some((a) => a.name === 'Marketing Specialist')).toBe(true);
 
-    r = await tool('create_task', { title: 'Build the cart', priority: 'high', assignee: 'Deployer' });
+    r = await tool('create_task', { title: 'Build the cart', priority: 'high', waitingOnYou: true });
     expect(out(r)).toMatch(/Build the cart/);
     const tasks = await new TaskStore(db.sql).list(ws.id);
-    expect(tasks[0]).toMatchObject({ title: 'Build the cart', priority: 'high', status: 'backlog' });
+    expect(tasks.find((t) => t.title === 'Build the cart')).toMatchObject({ priority: 'high', status: 'backlog', assignee: 'user' });
 
     expect(out(await tool('list_workspaces', {}))).toMatch(/Shop .*\[selected\]/);
-    expect(out(await tool('list_agents', {}))).toMatch(/Assistant \(id assistant\) \[you\]/);
+    expect(out(await tool('list_agents', {}))).toMatch(/PM \(id pm\) \[admin: you\]/);
     expect(out(await tool('list_templates', {}))).toMatch(/Web app team/);
     expect(out(await tool('list_channels', { workspace: 'Shop' }))).toMatch(/#web .*#?discovery|#launch[\s\S]*#web|#web[\s\S]*#launch/);
-    expect(out(await tool('list_tasks', {}))).toMatch(/Build the cart .*high .*Deployer/);
+    expect(out(await tool('list_tasks', {}))).toMatch(/Build the cart .*high .*waiting on the user/);
   });
 
-  it('posts in a channel as the Assistant, and the PM takes it as the request', async () => {
+  it('posts in a channel for the user; the admin itself takes it as the request', async () => {
     const prompts: { agentId: string; prompt: string }[] = [];
     const s = await setup({ run: async (i) => { prompts.push({ agentId: i.agent.id, prompt: i.prompt }); return { text: 'DONE', blocks: [], sessionId: 's', costUsd: 0, error: null }; } });
     await s.tool('add_workspace', { path: mkdtempSync(join(tmpdir(), 'proj-')) });
@@ -202,12 +163,12 @@ describe('stage 31: app tools', () => {
     expect(r.isError).toBeFalsy();
     await idle(s.orchestrator, web.id);
     const msg = (await s.db.listMessages(web.id)).find((m) => m.text === 'Build a landing page')!;
-    expect(msg).toMatchObject({ sender: 'agent', agentId: ASSISTANT_ID });
+    expect(msg).toMatchObject({ sender: 'agent', agentId: PM_ID, kind: 'relay' });
     const pm = prompts.find((p) => p.agentId === PM_ID);
     expect(pm?.prompt).toMatch(/\[Derek\]: Build a landing page/);
     // Only in channels.
     const dm = await dmOf(s.db, 'pm');
-    expect((await s.call('POST', `/api/conversations/${dm.id}/messages`, { text: 'x', asAssistant: true })).status).toBe(400);
+    expect((await s.call('POST', `/api/conversations/${dm.id}/messages`, { text: 'x', asAdmin: true })).status).toBe(400);
   });
 
   it('edits and removes agents, channels and workspaces, and changes settings, when allowed', async () => {
@@ -221,16 +182,17 @@ describe('stage 31: app tools', () => {
     let web = (await db.listConversations()).find((c) => c.title === 'web')!;
     expect(web).toMatchObject({ mode: 'discuss', maxCostUsd: 2 });
     expect(web.members.map((m) => m.name)).toContain('QA Reviewer');
-    // Removing the orchestrator: orchestration goes off when the PM itself leaves.
-    await tool('update_channel', { channel: 'web', removeMembers: ['PM'] });
-    web = (await db.listConversations()).find((c) => c.title === 'web')!;
-    expect(web.orchestratorId).toBeNull();
+    // The admin itself can't leave; renaming renames the card too.
+    expect((await tool('update_channel', { channel: 'web', removeMembers: ['PM'] })).isError).toBe(true);
+    await tool('update_channel', { channel: 'web', name: 'site' });
+    web = (await db.listConversations()).find((c) => c.id === web.id)!;
+    expect(web.title).toBe('site');
+    expect((await new TaskStore(db.sql).get(web.taskId!))?.title).toBe('site');
     expect(out(await tool('remove_agent', { agent: 'UX UI Designer' }))).toMatch(/Removed/);
     expect(db.listAgents().some((a) => a.name === 'UX UI Designer')).toBe(false);
     expect((await tool('remove_agent', { agent: 'PM' })).isError).toBe(true);
-    expect((await tool('remove_agent', { agent: 'Assistant' })).isError).toBe(true);
-    expect(out(await tool('remove_channel', { channel: 'web' }))).toMatch(/Deleted #web/);
-    expect((await db.listConversations()).some((c) => c.title === 'web')).toBe(false);
+    expect(out(await tool('remove_channel', { channel: 'site' }))).toMatch(/Deleted #site/);
+    expect((await db.listConversations()).some((c) => c.title === 'site')).toBe(false);
     expect(out(await tool('remove_workspace', { workspace: 'B' }))).toMatch(/Removed the workspace B/);
     expect((await db.listWorkspaces()).map((w) => w.name)).toEqual(['A']);
     await call('PUT', '/api/settings', { tipSeen: 'channel' });
@@ -241,9 +203,9 @@ describe('stage 31: app tools', () => {
 
   it('ask-first tools show an approval card and do nothing when denied', async () => {
     const { db, approvals, events, tool } = await setup();
-    const assistant = db.getAgent(ASSISTANT_ID)!;
-    const dm = await dmOf(db, ASSISTANT_ID);
-    const can = createCanUseTool({ agent: assistant, conversationId: dm.id, broker: approvals, db });
+    const admin = db.admin()!;
+    const dm = await dmOf(db, admin.id);
+    const can = createCanUseTool({ agent: admin, conversationId: dm.id, broker: approvals, db });
     const opts = { signal: new AbortController().signal, toolUseID: 't1', requestId: 'r1' } as Parameters<typeof can>[2];
     // What the SDK does: ask canUseTool, and only run the tool when allowed.
     const attempt = async (name: string, input: Record<string, unknown>, answer: 'allow' | 'deny') => {
@@ -251,7 +213,7 @@ describe('stage 31: app tools', () => {
       await new Promise((r) => setTimeout(r, 20));
       const pending = await approvals.pending(dm.id);
       expect(pending).toHaveLength(1);
-      expect(pending[0]).toMatchObject({ agentId: ASSISTANT_ID, toolName: appToolName(name) });
+      expect(pending[0]).toMatchObject({ agentId: admin.id, toolName: appToolName(name) });
       await approvals.resolve(pending[0].id, answer);
       const res = await p;
       if (res?.behavior === 'allow') await tool(name, input);
@@ -267,28 +229,37 @@ describe('stage 31: app tools', () => {
     await expect(can(appToolName('create_agent'), { templateId: 'deployer' }, opts)).resolves.toEqual({ behavior: 'allow' });
   });
 
-  it('only the Assistant gets the app tools', async () => {
-    const seen: Record<string, boolean> = {};
-    const s = await setup({ run: async (i) => { seen[i.agent.id] = !!i.appServer; return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null }; } });
-    for (const id of [ASSISTANT_ID, PM_ID, s.db.listAgents().find((a) => a.name === 'Developer')!.id]) {
-      await s.turns.startTurn((await dmOf(s.db, id)).id, id, 'hello').done;
-    }
-    expect(Object.values(seen)).toHaveLength(3);
-    expect(seen[ASSISTANT_ID]).toBe(true);
-    expect(seen[PM_ID]).toBe(false);
-    expect(Object.entries(seen).filter(([, v]) => v).map(([k]) => k)).toEqual([ASSISTANT_ID]);
+  it('only the admin gets the app tools: all of them in its DM, the channel ones read-only in a channel', async () => {
+    const seen: Record<string, RunTurnInput> = {};
+    const s = await setup({ run: async (i) => { seen[`${i.agent.id}:${i.conversationId}`] = i; return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null }; } });
+    const dev = s.db.listAgents().find((a) => a.name === 'Developer')!;
+    for (const id of [PM_ID, dev.id]) await s.turns.startTurn((await dmOf(s.db, id)).id, id, 'hello').done;
+    expect(seen[`${PM_ID}:${(await dmOf(s.db, PM_ID)).id}`].appServer).toBeTruthy();
+    expect(seen[`${dev.id}:${(await dmOf(s.db, dev.id)).id}`].appServer).toBeUndefined();
+    // In a channel: read-only, and only the channel tools.
+    await s.tool('add_workspace', { path: mkdtempSync(join(tmpdir(), 'proj-')) });
+    await s.tool('create_channel', { name: 'web', members: ['Developer'] });
+    const web = (await s.db.listConversations()).find((c) => c.title === 'web')!;
+    await s.turns.startTurn(web.id, PM_ID, 'hello').done;
+    const inChannel = seen[`${PM_ID}:${web.id}`];
+    expect(inChannel.agent.disallowedTools).toEqual(expect.arrayContaining(['Edit', 'Write', 'Bash']));
+    expect(inChannel.appServer).toBeTruthy();
+    const channelTools = createAppTools({ fetch: (url, init) => new Request(url, init) as never, channelId: web.id }).definitions.map((d) => d.name).sort();
+    expect(channelTools).toEqual(APP_TOOLS.filter((t) => t.channel).map((t) => t.name).sort());
+    expect(channelTools).not.toContain('create_agent');
     // And the SDK options carry the `app` server only when given one.
-    const base = { agent: s.db.getAgent(ASSISTANT_ID)!, cwd: '/tmp', prompt: 'x', sessionId: null, userName: 'D', memoryDir: '/tmp', onEvent: () => {} } as RunTurnInput;
+    const base = { agent: s.db.getAgent(PM_ID)!, cwd: '/tmp', prompt: 'x', sessionId: null, userName: 'D', memoryDir: '/tmp', onEvent: () => {} } as RunTurnInput;
     expect(Object.keys(buildOptions(base).mcpServers ?? {})).toEqual(['updates']); // post_update, every Claude turn (stage 38)
     expect(Object.keys(buildOptions({ ...base, appServer: s.appTools().server }).mcpServers ?? {})).toEqual(['app', 'updates']);
   });
 
-  it("an Assistant post reads as the user's in a catch-up; its own replies as a member keep its name", () => {
-    const m = (over: Partial<Message>): Message => ({ id: Math.random().toString(), conversationId: 'c', sender: 'agent', agentId: ASSISTANT_ID, kind: 'chat', text: 'do it', blocks: [], costUsd: null, createdAt: '', ...over });
+  it("the admin's relayed post reads as the user's in a catch-up, even for the admin; its own replies keep its name", () => {
+    const m = (over: Partial<Message>): Message => ({ id: Math.random().toString(), conversationId: 'c', sender: 'agent', agentId: PM_ID, kind: 'relay', text: 'do it', blocks: [], costUsd: null, createdAt: '', ...over });
     const bob = { id: 'b', name: 'Bob' } as never;
-    expect(buildCatchUp([m({})], bob, [bob], null, 'Derek', false, 'x').bundle).toBe('[Derek]: do it');
-    const assistant = { id: ASSISTANT_ID, name: 'Assistant' } as never;
-    expect(buildCatchUp([m({})], bob, [bob, assistant], null, 'Derek', false, 'x').bundle).toBe('[Assistant]: do it');
+    const pm = { id: PM_ID, name: 'PM' } as never;
+    expect(buildCatchUp([m({})], bob, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[Derek]: do it');
+    expect(buildCatchUp([m({})], pm, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[Derek]: do it');
+    expect(buildCatchUp([m({ kind: 'chat' })], bob, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[PM]: do it');
   });
 });
 
@@ -303,21 +274,21 @@ describe('stage 31: onboarding and tips', () => {
     expect((await get()).steps.agents).toBe(true);
     const wsId = (await db.listWorkspaces())[0].id;
     const fe = db.listAgents().find((a) => a.name === 'Developer')!;
-    const ch = await (await call('POST', '/api/conversations', { title: 'web', memberIds: [PM_ID, fe.id], orchestratorId: PM_ID, workspaceId: wsId })).json();
+    const ch = await (await call('POST', '/api/conversations', { title: 'web', memberIds: [fe.id], workspaceId: wsId })).json();
     expect((await get()).steps).toEqual({ workspace: true, agents: true, channel: true, request: false });
     await db.insertMessage({ conversationId: ch.id, sender: 'user', text: 'Build it' });
     expect((await get()).steps.request).toBe(true);
   });
 
-  it('messaging any agent ticks "Meet your agents"; the Assistant posting for you ticks the first request', async () => {
+  it('messaging any agent ticks "Meet your agents"; the admin posting for you ticks the first request', async () => {
     const { call, db } = await setup();
-    await db.insertMessage({ conversationId: (await dmOf(db, ASSISTANT_ID)).id, sender: 'user', text: 'hi' });
+    await db.insertMessage({ conversationId: (await dmOf(db, PM_ID)).id, sender: 'user', text: 'hi' });
     expect((await (await call('GET', '/api/onboarding')).json()).steps).toMatchObject({ agents: true, request: false });
     const ws = await db.createWorkspace({ name: 'W', path: mkdtempSync(join(tmpdir(), 'ws-')) });
     const ch = await db.createConversation({ kind: 'group', title: 'x', workspaceId: ws.id });
     await db.insertMessage({ conversationId: ch.id, sender: 'agent', agentId: PM_ID, text: 'ok' });
     expect((await (await call('GET', '/api/onboarding')).json()).steps.request).toBe(false);
-    await db.insertMessage({ conversationId: ch.id, sender: 'agent', agentId: ASSISTANT_ID, text: 'Build it' });
+    await db.insertMessage({ conversationId: ch.id, sender: 'agent', agentId: PM_ID, kind: 'relay', text: 'Build it' });
     expect((await (await call('GET', '/api/onboarding')).json()).steps.request).toBe(true);
   });
 
