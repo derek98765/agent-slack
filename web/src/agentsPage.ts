@@ -28,7 +28,7 @@ export const useAgentsPage = create<AgentsPageState>((set) => ({
 
 /** Agents in the chosen order. "Last used" puts the latest reply first; agents that never replied go last, newest
  *  first. Ties fall back to the name. */
-export function sortAgents<A extends Pick<Agent, 'id' | 'name' | 'createdAt'>>(agents: readonly A[], sort: AgentSort, lastUsed: Record<string, string>): A[] {
+export function sortAgents<A extends Pick<Agent, 'id' | 'name' | 'createdAt' | 'admin'>>(agents: readonly A[], sort: AgentSort, lastUsed: Record<string, string>): A[] {
   const byName = (a: A, b: A) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
   const newer = (x: string, y: string) => (x < y ? 1 : x > y ? -1 : 0);
   const cmp: Record<AgentSort, (a: A, b: A) => number> = {
@@ -42,7 +42,8 @@ export function sortAgents<A extends Pick<Agent, 'id' | 'name' | 'createdAt'>>(a
       return newer(a.createdAt, b.createdAt) || byName(a, b);
     },
   };
-  return [...agents].sort(cmp[sort]);
+  // The admin always comes first, whatever the sort.
+  return [...agents].sort((a, b) => Number(!!b.admin) - Number(!!a.admin) || cmp[sort](a, b));
 }
 
 /** Whether a template or team matches the search box: every word appears in its name or description. */

@@ -58,3 +58,14 @@ describe('Agents page: template search', () => {
     expect(modelLabel({ engine: 'grok', model: null }, noCodex)).toBe('Grok (not available)');
   });
 });
+
+describe('admin first', () => {
+  it('sortAgents keeps the admin on top in every sort', () => {
+    const list = [
+      { id: 'a', name: 'Alpha', createdAt: '2026-01-03' },
+      { id: 'z', name: 'Zed', createdAt: '2026-01-01', admin: true },
+      { id: 'b', name: 'Bravo', createdAt: '2026-01-02' },
+    ];
+    for (const s of ['az', 'za', 'created', 'used'] as const) expect(sortAgents(list, s, {})[0].id).toBe('z');
+  });
+});
