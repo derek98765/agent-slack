@@ -5,7 +5,7 @@ import type { Db } from './db.ts';
 export { ASSISTANT_ID, PM_ID };
 
 /** The agents a new install starts with, besides the Assistant and the PM (stage 30 templates). */
-export const STARTER_TEMPLATES = ['frontend', 'designer', 'reviewer'];
+export const STARTER_TEMPLATES = ['developer', 'ux-ui-designer', 'qa-reviewer'];
 
 /** First boot: a few starter agents from the templates, each with its direct chat, so the app isn't empty. Only ever
  *  once: a folder that looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring them back.

@@ -34,9 +34,9 @@ type Pack = { conversation: ConversationWithMembers; created: Agent[]; reused: A
 
 describe('stage 24: templates', () => {
   it('numbers a clashing name, ignoring case and punctuation', async () => {
-    expect(nextFreeName('QA Tester', ['PM'])).toBe('QA Tester');
-    expect(nextFreeName('QA Tester', ['qa tester'])).toBe('QA Tester 2');
-    expect(nextFreeName('Code Reviewer', ['code-reviewer', 'Code Reviewer 2'])).toBe('Code Reviewer 3');
+    expect(nextFreeName('Deployer', ['PM'])).toBe('Deployer');
+    expect(nextFreeName('Deployer', ['deployer'])).toBe('Deployer 2');
+    expect(nextFreeName('QA Reviewer', ['qa-reviewer', 'QA Reviewer 2'])).toBe('QA Reviewer 3');
   });
 });
 
@@ -46,41 +46,41 @@ describe('stage 24: team packs', () => {
     const res = await call('POST', '/api/packs/web-app', { title: 'shop', workspaceId: ws.id, mode: 'discuss' });
     expect(res.status).toBe(201);
     const out = (await res.json()) as Pack;
-    expect(out.created.map((a) => a.name)).toEqual(['UI/UX Designer', 'Frontend Engineer', 'Backend Engineer', 'Code Reviewer', 'QA Tester']);
+    expect(out.created.map((a) => a.name)).toEqual(['UX UI Designer', 'Developer', 'QA Reviewer', 'Deployer']);
     expect(out.reused).toEqual([]);
     expect(out.conversation).toMatchObject({ title: 'shop', kind: 'group', orchestratorId: 'pm', mode: 'discuss', workspaceId: ws.id });
-    expect(out.conversation.members.map((m) => m.name).sort()).toEqual(['Backend Engineer', 'Code Reviewer', 'Frontend Engineer', 'PM', 'QA Tester', 'UI/UX Designer']);
-    const reviewer = out.created.find((a) => a.name === 'Code Reviewer')!;
-    expect(reviewer).toMatchObject({ model: 'opus', disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'], avatar: '🦉' });
+    expect(out.conversation.members.map((m) => m.name).sort()).toEqual(['Deployer', 'Developer', 'PM', 'QA Reviewer', 'UX UI Designer']);
+    const reviewer = out.created.find((a) => a.name === 'QA Reviewer')!;
+    expect(reviewer).toMatchObject({ model: 'opus', avatar: '🔍' });
     for (const a of out.created) expect((await db.conversationsForAgent(a.id)).some((c) => c.kind === 'direct')).toBe(true);
   });
 
   it('reuses an agent with the same name (any case) instead of copying it', async () => {
     const { db, ws, call } = (await setup());
-    const mine = db.createAgent({ name: 'code reviewer', persona: 'mine' });
+    const mine = db.createAgent({ name: 'qa reviewer', persona: 'mine' });
     const out = (await (await call('POST', '/api/packs/web-app', { title: 'build', workspaceId: ws.id })).json()) as Pack;
-    expect(out.created.map((a) => a.name)).toEqual(['UI/UX Designer', 'Frontend Engineer', 'Backend Engineer', 'QA Tester']);
+    expect(out.created.map((a) => a.name)).toEqual(['UX UI Designer', 'Developer', 'Deployer']);
     expect(out.reused.map((a) => a.id)).toEqual([mine.id]);
     expect(out.conversation.members.map((m) => m.id)).toContain(mine.id);
-    expect(db.listAgents().filter((a) => a.name.toLowerCase() === 'code reviewer')).toHaveLength(1);
+    expect(db.listAgents().filter((a) => a.name.toLowerCase() === 'qa reviewer')).toHaveLength(1);
   });
 
   it('runs the Codex template on Claude when Codex is not available', async () => {
     const off = (await setup(false));
     const out = (await (await off.call('POST', '/api/packs/landing', { title: 'lp', workspaceId: off.ws.id })).json()) as Pack;
-    expect(out.created.find((a) => a.name === 'Image Artist')).toMatchObject({ engine: 'claude', model: null });
+    expect(out.created.find((a) => a.name === '2D Artist')).toMatchObject({ engine: 'claude', model: null });
     const on = (await setup(true));
     const out2 = (await (await on.call('POST', '/api/packs/landing', { title: 'lp', workspaceId: on.ws.id })).json()) as Pack;
-    expect(out2.created.find((a) => a.name === 'Image Artist')).toMatchObject({ engine: 'codex' });
+    expect(out2.created.find((a) => a.name === '2D Artist')).toMatchObject({ engine: 'codex' });
   });
 
   it('checks the request before creating anything', async () => {
     const { db, ws, call } = (await setup());
     const before = db.listAgents().length;
     expect((await call('POST', '/api/packs/nope', { title: 'x', workspaceId: ws.id })).status).toBe(404);
-    expect((await call('POST', '/api/packs/discovery', { title: ' ', workspaceId: ws.id })).status).toBe(400);
-    expect((await call('POST', '/api/packs/discovery', { title: 'x', workspaceId: 'nope' })).status).toBe(400);
-    expect((await call('POST', '/api/packs/discovery', { title: 'x', workspaceId: ws.id, mode: 'chat' })).status).toBe(400);
+    expect((await call('POST', '/api/packs/launch', { title: ' ', workspaceId: ws.id })).status).toBe(400);
+    expect((await call('POST', '/api/packs/launch', { title: 'x', workspaceId: 'nope' })).status).toBe(400);
+    expect((await call('POST', '/api/packs/launch', { title: 'x', workspaceId: ws.id, mode: 'chat' })).status).toBe(400);
     expect(db.listAgents()).toHaveLength(before);
   });
 });

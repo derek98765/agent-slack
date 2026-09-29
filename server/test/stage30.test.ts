@@ -37,18 +37,18 @@ async function setup(opts: { codex?: boolean; codexDir?: string } = {}) {
 }
 
 describe('stage 30: templates and teams', () => {
-  it('ships 12 built-in templates, each in a category, with unique ids and names', () => {
-    expect(BUILT_IN_TEMPLATES).toHaveLength(12);
-    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.id)).size).toBe(12);
-    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(12);
+  it('ships 11 built-in templates, each in a category, with unique ids and names', () => {
+    expect(BUILT_IN_TEMPLATES).toHaveLength(11);
+    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.id)).size).toBe(11);
+    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(11);
     for (const t of BUILT_IN_TEMPLATES) expect(TEMPLATE_CATEGORIES).toContain(t.category);
     for (const c of TEMPLATE_CATEGORIES) expect(BUILT_IN_TEMPLATES.some((t) => t.category === c)).toBe(true);
-    expect(BUILT_IN_TEMPLATES.filter((t) => t.engine === 'codex').map((t) => t.id)).toEqual(['image-artist']);
-    expect(BUILT_IN_TEMPLATES.find((t) => t.id === 'reviewer')?.disallowedTools).toContain('Edit');
+    expect(BUILT_IN_TEMPLATES.filter((t) => t.engine === 'codex').map((t) => t.id)).toEqual(['2d-artist']);
+    expect(BUILT_IN_TEMPLATES.find((t) => t.id === 'project-manager')?.disallowedTools).toContain('Edit');
   });
 
   it("builds every team from real template ids", () => {
-    expect(TEAM_PACKS.map((p) => p.id)).toEqual(['web-app', 'landing', 'discovery', 'content']);
+    expect(TEAM_PACKS.map((p) => p.id)).toEqual(['web-app', 'landing', 'launch', 'studio']);
     for (const p of TEAM_PACKS) {
       expect(p.templateIds.length).toBeGreaterThan(1);
       for (const id of p.templateIds) expect(BUILT_IN_TEMPLATES.some((t) => t.id === id)).toBe(true);

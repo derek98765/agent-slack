@@ -44,9 +44,9 @@ describe('Agents page: template search', () => {
 
   it('finds built-in templates by what they do', () => {
     const hits = (q: string) => BUILT_IN_TEMPLATES.filter((t) => matchesSearch(t, q)).map((t) => t.id);
-    expect(hits('newsletter')).toEqual(['content-writer']);
-    expect(hits('sql')).toEqual(['data-analyst']);
-    expect(hits('designer')).toEqual(['designer']);
+    expect(hits('emails')).toEqual(['copywriter']);
+    expect(hits('storyboard')).toEqual(['video-animator']);
+    expect(hits('designer')).toEqual(['ux-ui-designer', 'creative-designer']);
   });
 
   it('labels the model, and Codex when this Mac has none', () => {
