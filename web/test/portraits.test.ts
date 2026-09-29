@@ -16,3 +16,14 @@ describe('portraits', () => {
     expect(randomPortrait([], null)).toBeNull();
   });
 });
+
+describe('starting portraits', () => {
+  it('every built-in template starts on its own, existing portrait', async () => {
+    const { BUILT_IN_TEMPLATES } = await import('shared');
+    const { startingPortrait } = await import('../src/portraits.ts');
+    for (const t of BUILT_IN_TEMPLATES) {
+      expect(PORTRAITS.some((p) => p.id === t.portrait), t.name).toBe(true);
+      expect(startingPortrait(t.id)).toBe(t.portrait);
+    }
+  });
+});

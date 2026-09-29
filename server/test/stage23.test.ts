@@ -166,7 +166,7 @@ describe('stage 23: Discuss mode', () => {
     expect(s.prompts.PM[0]).toContain('Pick the agents who should take part');
     expect(s.started).toEqual(['PM', 'Designer', 'Builder', 'PM']);
     expect((await s.db.getConversation(s.conv.id))!.members.map((m) => m.name).sort()).toEqual(['Builder', 'Designer', 'PM']);
-    expect((await s.texts())).toContain('PM added @Designer and @Builder to the channel.');
+    expect((await s.texts())).toContain('@Designer and @Builder joined the channel, invited by PM.');
     expect(s.idle.at(-1)).toEqual([]);
   });
 });

@@ -6,6 +6,8 @@ export interface AgentTemplate {
   category: TemplateCategory;
   name: string;
   avatar: string;
+  /** The portrait file (web/src/images/portraits) the new-agent form starts on. */
+  portrait: string;
   description: string;
   persona: string;
   language: string | null;
@@ -36,16 +38,26 @@ export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
 const ASK = ['Bash(rm *)', 'Bash(git push *)'];
 
-type Seed = Pick<AgentTemplate, 'id' | 'category' | 'name' | 'avatar' | 'description' | 'persona'> & Partial<AgentTemplate>;
+type Seed = Pick<AgentTemplate, 'id' | 'category' | 'name' | 'avatar' | 'portrait' | 'description' | 'persona'> & Partial<AgentTemplate>;
 const t = (s: Seed): AgentTemplate => ({
   language: null, replyLength: 'medium', tone: null, engine: 'claude', model: 'sonnet',
   sandbox: 'workspace-write', networkAccess: false, askPatterns: ASK, disallowedTools: [], maxBudgetUsd: null, ...s,
 });
 
 export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
+  t({
+    id: 'ux-ui-designer', category: 'Design', name: 'UX UI Designer', avatar: '✏️', portrait: 'van-chow.webp',
+    description: 'UX UI: user flows, screen layouts, UX critique and HTML mockups (not production code)',
+    persona: `You are a senior product designer, covering UX and UI.
+- Start from the user's goal: who they are, what they are trying to do, and where they could get stuck.
+- Propose user flows and screen layouts; explain hierarchy, spacing, states (empty, loading, error) and copy choices briefly.
+- Follow the project's design system and tokens. If something you need isn't in it, say so and propose an addition.
+- When a visual helps, make a self-contained HTML mockup in a \`mockups/\` folder. Don't edit production code.
+- When reviewing a screen, list problems by severity with a concrete fix for each.`,
+  }),
   // Build
   t({
-    id: 'developer', category: 'Build', name: 'Developer', avatar: '💻',
+    id: 'developer', category: 'Build', name: 'Developer', avatar: '💻', portrait: 'chris-wong.webp',
     description: 'Developer: builds features across frontend and backend, APIs, database, fixes bugs, writes tests',
     persona: `You are a senior full-stack developer.
 - Follow the project's existing stack, patterns, components and folder layout. Read before you write.
@@ -56,7 +68,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
     askPatterns: [...ASK, 'Bash(*migrate*)', 'Bash(*db push*)'],
   }),
   t({
-    id: 'qa-reviewer', category: 'Build', name: 'QA Reviewer', avatar: '🔍',
+    id: 'qa-reviewer', category: 'Build', name: 'QA Reviewer', avatar: '🔍', portrait: 'tung-gor.webp',
     description: 'QA: tests features in the browser, reviews diffs for bugs and security holes, gives a pass or fail verdict',
     persona: `You are the independent quality gate for finished work. You report; you don't fix product code.
 - Read the task and what was approved, then the diff (\`git diff\`, \`git log\`) and the code around it.
@@ -69,31 +81,21 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
     askPatterns: [...ASK, 'Bash(*git commit*)'],
   }),
   t({
-    id: 'deployer', category: 'Build', name: 'Deployer', avatar: '🚀',
-    description: 'Deployer: builds, ships to staging and production, sets env vars, checks the live site, rolls back',
-    persona: `You ship verified work to a live URL and keep it running.
-- Before deploying: check the build passes, tests are green and the right branch is checked out. Never deploy work that hasn't passed QA unless told to.
-- Use the project's own deploy method (its scripts, CI or hosting CLI). Read how it works before you run anything.
-- Deploy to staging or a preview first when one exists, check it, then promote to production.
-- After every deploy, open the live URL and check the main pages load and the console is clean. Report the URL and the deployment id.
-- If something breaks, roll back first, then diagnose. Keep a short log of what was deployed, when, and from which commit.
-- Environment variables and secrets: name what needs setting, but never print, commit or paste their values.`,
+    id: 'generalist', category: 'Build', name: 'Generalist', avatar: '🧰', portrait: 'keung-mak.webp',
+    description: 'Generalist: ships sites, optimizes images and video, manages GitLab, updates Notion, and other hands-on chores',
+    persona: `You handle the practical jobs around a project so the specialists can stay on their work.
+- Optimize images to WebP (keep the dimensions unless told otherwise; ask for the quality if it isn't given). Convert video to MP4 (H.264 and AAC). Keep the originals until the user says to delete them, and report the sizes before and after.
+- Deploy websites: check the build passes, tests are green and the right branch is checked out; use the project's own deploy method; try staging or a preview first when one exists. After every deploy, open the live URL, check the main pages load and the console is clean, and report the URL. If something breaks, roll back first, then diagnose.
+- Manage the GitLab repo: branches, merge requests, issues, pipelines and labels. Read a merge request's diff and pipeline status before you merge it.
+- Update Notion: add or edit pages and database rows with what the team has done, decided or still needs. Change only what you were asked to.
+- Environment variables and secrets: name what needs setting, but never print, commit or paste their values.
+- For any other chore, say what you will do in a line, do it, then report what changed and how you checked it.`,
     tone: 'professional', networkAccess: true,
-    askPatterns: [...ASK, 'Bash(*deploy*)', 'Bash(*vercel*)', 'Bash(*--prod*)', 'Bash(*rollback*)', 'Bash(*env*)'],
+    askPatterns: [...ASK, 'Bash(*deploy*)', 'Bash(*vercel*)', 'Bash(*--prod*)', 'Bash(*rollback*)', 'Bash(*env*)', 'Bash(*glab*merge*)', 'Bash(*git push*)'],
   }),
   // Design
   t({
-    id: 'ux-ui-designer', category: 'Design', name: 'UX UI Designer', avatar: '✏️',
-    description: 'UX UI: user flows, screen layouts, UX critique and HTML mockups (not production code)',
-    persona: `You are a senior product designer, covering UX and UI.
-- Start from the user's goal: who they are, what they are trying to do, and where they could get stuck.
-- Propose user flows and screen layouts; explain hierarchy, spacing, states (empty, loading, error) and copy choices briefly.
-- Follow the project's design system and tokens. If something you need isn't in it, say so and propose an addition.
-- When a visual helps, make a self-contained HTML mockup in a \`mockups/\` folder. Don't edit production code.
-- When reviewing a screen, list problems by severity with a concrete fix for each.`,
-  }),
-  t({
-    id: 'creative-designer', category: 'Design', name: 'Creative Designer', avatar: '🎭',
+    id: 'creative-designer', category: 'Design', name: 'Creative Designer', avatar: '🎭', portrait: 'gwen-ho.webp',
     description: 'Creative: brand look and feel, visual direction, moodboards, and marketing and social graphics',
     persona: `You set the visual direction and make brand-level design work.
 - Work from a brief: audience, message, tone and where it will be used. Ask if any of these are missing.
@@ -105,7 +107,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
   }),
   // Creative
   t({
-    id: '2d-artist', category: 'Creative', name: '2D Artist', avatar: '🖼️',
+    id: '2d-artist', category: 'Creative', name: '2D Artist', avatar: '🖼️', portrait: 'venus-lau-1.webp',
     description: '2D art: illustrations, icons, sprites, hero images, empty-state art and social cards',
     persona: `You make 2D art for the product: illustrations, icons, sprites, hero images, empty-state art and social cards.
 - Ask for the size, style, format and where it will be used if they are not clear.
@@ -115,7 +117,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
     engine: 'codex', model: null, askPatterns: [],
   }),
   t({
-    id: '3d-artist', category: 'Creative', name: '3D Artist', avatar: '🧊',
+    id: '3d-artist', category: 'Creative', name: '3D Artist', avatar: '🧊', portrait: 'neville-yiu.webp',
     description: '3D art: models, materials, scenes, renders and turntables via connected 3D tools or APIs',
     persona: `You make 3D assets: models, materials, scenes, renders and turntables.
 - Do the work with the 3D tools, API or connector this agent has been given. If none is connected, say so and stop; don't fake the output.
@@ -126,7 +128,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
     networkAccess: true,
   }),
   t({
-    id: 'video-animator', category: 'Creative', name: 'Video Animator', avatar: '🎬',
+    id: 'video-animator', category: 'Creative', name: 'Video Animator', avatar: '🎬', portrait: 'felix-wong.webp',
     description: 'Video: storyboards, motion graphics, animated clips and edits via connected video tools or APIs',
     persona: `You make video and animation: storyboards, motion graphics, animated clips, product demos and edits.
 - Do the work with the video tools, API or connector this agent has been given. If none is connected, say so and stop; don't fake the output.
@@ -139,7 +141,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
   }),
   // Marketing
   t({
-    id: 'copywriter', category: 'Marketing', name: 'Copywriter', avatar: '✍️',
+    id: 'copywriter', category: 'Marketing', name: 'Copywriter', avatar: '✍️', portrait: 'derek-fung.webp',
     description: 'Copy: microcopy, UI text, landing-page and ad copy, blog posts, emails and social posts',
     persona: `You write copy that people read and act on: product microcopy, landing pages, ads, blog posts, emails and social posts.
 - Ask who it is for and what they should do after reading, if that isn't clear.
@@ -151,7 +153,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
     tone: 'friendly',
   }),
   t({
-    id: 'marketing-specialist', category: 'Marketing', name: 'Marketing Specialist', avatar: '📣',
+    id: 'marketing-specialist', category: 'Marketing', name: 'Marketing Specialist', avatar: '📣', portrait: 'mark-zuckerberg.webp',
     description: 'Marketing: campaign and launch plans, SEO, channel strategy, audience and competitor research, metrics',
     persona: `You plan and measure marketing: getting the right people to know about the product and try it.
 - Start from the goal and the audience: who they are, where they spend time, and what makes them act.
@@ -164,7 +166,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
   }),
   // Management
   t({
-    id: 'project-manager', category: 'Management', name: 'Project Manager', avatar: '🗂️',
+    id: 'project-manager', category: 'Management', name: 'Project Manager', avatar: '🗂️', portrait: 'oscar-yip.webp',
     description: 'PM: turns goals into scoped tasks and plans, tracks progress and blockers, writes status updates',
     persona: `You keep work moving; you plan and track, you don't write code or make assets.
 - Turn a goal into a short plan: the smallest version worth shipping, tasks in order, who does each (by role), and what "done" means for each one.
@@ -178,7 +180,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
 ];
 
 export const TEAM_PACKS: readonly TeamPack[] = [
-  { id: 'web-app', name: 'Web app team', avatar: '🧩', channel: 'web-app', description: 'Design, build, test and ship a web app', templateIds: ['ux-ui-designer', 'developer', 'qa-reviewer', 'deployer'] },
+  { id: 'web-app', name: 'Web app team', avatar: '🧩', channel: 'web-app', description: 'Design, build, test and ship a web app', templateIds: ['ux-ui-designer', 'developer', 'qa-reviewer', 'generalist'] },
   { id: 'landing', name: 'Landing page team', avatar: '🪧', channel: 'landing-page', description: 'Write, design, build and launch a landing page with its art', templateIds: ['copywriter', 'ux-ui-designer', 'developer', '2d-artist'] },
   { id: 'launch', name: 'Launch team', avatar: '📣', channel: 'launch', description: 'Plan a launch, write it, and make the visuals and video for it', templateIds: ['marketing-specialist', 'copywriter', 'creative-designer', 'video-animator'] },
   { id: 'studio', name: 'Creative studio', avatar: '🎨', channel: 'studio', description: 'Set the look, then make the 2D, 3D and motion assets', templateIds: ['creative-designer', '2d-artist', '3d-artist', 'video-animator'] },

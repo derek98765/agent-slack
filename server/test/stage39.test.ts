@@ -175,7 +175,7 @@ describe('stage 39: one way to make a channel', () => {
     const t = (await s.call('POST', `/api/workspaces/${s.ws.id}/tasks`, { title: 'Fix it' })).body as Task;
     const moved = (await s.call('PUT', `/api/tasks/${t.id}`, { status: 'in_progress' })).body as Task;
     await s.idle(moved.conversationId!);
-    expect((await s.db.listMessages(moved.conversationId!)).map((m) => m.text)).toContain('PM added @Builder to the channel.');
+    expect((await s.db.listMessages(moved.conversationId!)).map((m) => m.text)).toContain('@Builder joined the channel, invited by PM.');
   });
 });
 

@@ -45,7 +45,7 @@ async function note(db: Db, bus: EventBus, conversationId: string, text: string)
 }
 
 /** Adds agents to a channel with the checks every path shares (the Members modal, the admin's add_member tool and its
- *  staffing of a task), then posts one note naming them ("Oscary added @QA Reviewer to the channel."). Agents already
+ *  staffing of a task), then posts one note naming them ("@QA Reviewer joined the channel, invited by Oscary."). Agents already
  *  in are skipped (`strict`: refused, for one agent asked for by name). `by` is who did it. Returns the channel as it is after. */
 export async function addChannelMembers(db: Db, bus: EventBus, conversationId: string, agentIds: string[], by: string, opts: { strict?: boolean } = {}): Promise<ConversationWithMembers> {
   const conv = await db.getConversation(conversationId);
@@ -63,7 +63,7 @@ export async function addChannelMembers(db: Db, bus: EventBus, conversationId: s
     return conv;
   }
   for (const a of fresh) await db.addMember(conv.id, a.id);
-  await note(db, bus, conv.id, `${by} added ${names(fresh.map((a) => `@${a.name}`))} to the channel.`);
+  await note(db, bus, conv.id, `${names(fresh.map((a) => `@${a.name}`))} joined the channel, invited by ${by}.`);
   const after = (await db.getConversation(conv.id))!;
   bus.emit({ type: 'conversation.changed', conversation: after });
   return after;

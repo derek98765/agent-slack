@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { BUILT_IN_TEMPLATES } from 'shared';
 import { api } from './api.ts';
 
 /** The full-body portraits an agent can pick in its form: every image in images/portraits, by file name. Add a file
@@ -52,11 +53,10 @@ export function randomPortrait(list: Portrait[], current: string | null, rand: (
   return others.length ? others[Math.floor(rand() * others.length)].id : list[0]?.id ?? null;
 }
 
-/** The portrait a new agent starts on: the same one for a template every time (by its id), a random one otherwise. */
+/** The portrait a new agent starts on: its template's own (BUILT_IN_TEMPLATES), a random one otherwise. */
 export function startingPortrait(templateId?: string): string | null {
   if (!PORTRAITS.length) return null;
-  if (!templateId) return PORTRAITS[Math.floor(Math.random() * PORTRAITS.length)].id;
-  let h = 0;
-  for (const ch of templateId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return PORTRAITS[h % PORTRAITS.length].id;
+  const own = BUILT_IN_TEMPLATES.find((t) => t.id === templateId)?.portrait;
+  if (own && PORTRAITS.some((p) => p.id === own)) return own;
+  return PORTRAITS[Math.floor(Math.random() * PORTRAITS.length)].id;
 }

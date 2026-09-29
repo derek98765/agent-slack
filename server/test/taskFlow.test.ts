@@ -107,7 +107,7 @@ describe('moving a task card', () => {
     expect(s.calls[1].cwd).toContain('task-fix-login');
     const msgs = (await s.db.listMessages(conv.id));
     expect(msgs[0]).toMatchObject({ sender: 'user', kind: 'task' });
-    expect(msgs.map((m: Message) => m.text)).toContain('PM added @Builder to the channel.');
+    expect(msgs.map((m: Message) => m.text)).toContain('@Builder joined the channel, invited by PM.');
     const after = (await s.tasks.get(t.id))!;
     expect(after.lastReport).toBe('Builder added a.txt; ready for review.');
     expect(after.channel?.memberIds.sort()).toEqual([s.builder.id, 'pm'].sort());

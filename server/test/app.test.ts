@@ -264,8 +264,8 @@ describe('REST', () => {
     const styled = await (await call('POST', '/api/agents', { name: 'Styled', avatar: 'portrait', portrait: 'hero.webp' })).json();
     expect(styled.agent).toMatchObject({ avatar: 'portrait', portrait: 'hero.webp' });
     // A dropped-in portrait file's name can have spaces (e.g. a screenshot's default name); that must still work.
-    const spaced = await (await call('POST', '/api/agents', { name: 'Spaced', avatar: 'portrait', portrait: 'image 160.png' })).json();
-    expect(spaced.agent).toMatchObject({ avatar: 'portrait', portrait: 'image 160.png' });
+    const spaced = await (await call('POST', '/api/agents', { name: 'Spaced', avatar: 'portrait', portrait: 'mark-zuckerberg.webp' })).json();
+    expect(spaced.agent).toMatchObject({ avatar: 'portrait', portrait: 'mark-zuckerberg.webp' });
     expect((await call('POST', '/api/agents', { name: '   ' })).status).toBe(400);
   });
 

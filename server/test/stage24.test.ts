@@ -34,8 +34,8 @@ type Pack = { conversation: ConversationWithMembers; created: Agent[]; reused: A
 
 describe('stage 24: templates', () => {
   it('numbers a clashing name, ignoring case and punctuation', async () => {
-    expect(nextFreeName('Deployer', ['PM'])).toBe('Deployer');
-    expect(nextFreeName('Deployer', ['deployer'])).toBe('Deployer 2');
+    expect(nextFreeName('Generalist', ['PM'])).toBe('Generalist');
+    expect(nextFreeName('Generalist', ['generalist'])).toBe('Generalist 2');
     expect(nextFreeName('QA Reviewer', ['qa-reviewer', 'QA Reviewer 2'])).toBe('QA Reviewer 3');
   });
 });
@@ -46,10 +46,10 @@ describe('stage 24: team packs', () => {
     const res = await call('POST', '/api/packs/web-app', { title: 'shop', workspaceId: ws.id, mode: 'discuss' });
     expect(res.status).toBe(201);
     const out = (await res.json()) as Pack;
-    expect(out.created.map((a) => a.name)).toEqual(['UX UI Designer', 'Developer', 'QA Reviewer', 'Deployer']);
+    expect(out.created.map((a) => a.name)).toEqual(['UX UI Designer', 'Developer', 'QA Reviewer', 'Generalist']);
     expect(out.reused).toEqual([]);
     expect(out.conversation).toMatchObject({ title: 'shop', kind: 'group', orchestratorId: 'pm', mode: 'discuss', workspaceId: ws.id });
-    expect(out.conversation.members.map((m) => m.name).sort()).toEqual(['Deployer', 'Developer', 'PM', 'QA Reviewer', 'UX UI Designer']);
+    expect(out.conversation.members.map((m) => m.name).sort()).toEqual(['Developer', 'Generalist', 'PM', 'QA Reviewer', 'UX UI Designer']);
     const reviewer = out.created.find((a) => a.name === 'QA Reviewer')!;
     expect(reviewer).toMatchObject({ model: 'opus', avatar: '🔍' });
     for (const a of out.created) expect((await db.conversationsForAgent(a.id)).some((c) => c.kind === 'direct')).toBe(true);
@@ -59,7 +59,7 @@ describe('stage 24: team packs', () => {
     const { db, ws, call } = (await setup());
     const mine = db.createAgent({ name: 'qa reviewer', persona: 'mine' });
     const out = (await (await call('POST', '/api/packs/web-app', { title: 'build', workspaceId: ws.id })).json()) as Pack;
-    expect(out.created.map((a) => a.name)).toEqual(['UX UI Designer', 'Developer', 'Deployer']);
+    expect(out.created.map((a) => a.name)).toEqual(['UX UI Designer', 'Developer', 'Generalist']);
     expect(out.reused.map((a) => a.id)).toEqual([mine.id]);
     expect(out.conversation.members.map((m) => m.id)).toContain(mine.id);
     expect(db.listAgents().filter((a) => a.name.toLowerCase() === 'qa reviewer')).toHaveLength(1);

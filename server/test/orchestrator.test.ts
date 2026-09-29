@@ -456,7 +456,7 @@ describe('Orchestrator in a task channel (PM picks from all agents)', () => {
     expect((await db.getConversation(task.id))!.members.map((m) => m.name).sort()).toEqual(['PM', 'Reviewer']);
     expect((await db.getConversation(task.id))!.taskId).not.toBeNull();
     const texts = (await db.listMessages(task.id)).map((m) => m.text);
-    expect(texts).toContain('PM added @Reviewer to the channel.');
+    expect(texts).toContain('@Reviewer joined the channel, invited by PM.');
     expect(texts.at(-1)).toBe('done');
     expect(idle).toEqual([{ id: task.id, ran: [b.id] }]);
   });

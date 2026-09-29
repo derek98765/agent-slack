@@ -91,7 +91,7 @@ describe('channel members after creation', () => {
     const res = await call('POST', `/api/conversations/${conv.id}/members`, { agentId: tester.id });
     expect(res.status).toBe(201);
     expect((await res.json()).members.map((m: { name: string }) => m.name)).toContain('Tester');
-    expect((await db.listMessages(conv.id)).at(-1)?.text).toBe('Derek added @Tester to the channel.');
+    expect((await db.listMessages(conv.id)).at(-1)?.text).toBe('@Tester joined the channel, invited by Derek.');
     expect(events.some((e) => e.type === 'conversation.changed' && e.conversation.members.some((m) => m.id === tester.id))).toBe(true);
     expect((await call('POST', `/api/conversations/${conv.id}/members`, { agentId: tester.id })).status).toBe(400);
     expect((await call('POST', `/api/conversations/${conv.id}/members`, { agentId: 'nope' })).status).toBe(400);

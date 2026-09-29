@@ -118,22 +118,22 @@ describe('stage 31: app tools', () => {
     expect(await db.getSetting('selected_workspace_id')).toBe(ws.id);
     expect(events.some((e) => e.type === 'workspaces.changed')).toBe(true);
 
-    r = await tool('create_agent', { templateId: 'deployer' });
-    expect(out(r)).toMatch(/Created Deployer/);
-    expect(db.listAgents().find((a) => a.name === 'Deployer')).toMatchObject({ avatar: '🚀' });
+    r = await tool('create_agent', { templateId: 'generalist' });
+    expect(out(r)).toMatch(/Created Generalist/);
+    expect(db.listAgents().find((a) => a.name === 'Generalist')).toMatchObject({ avatar: '🧰' });
     // Same template again: the name clash rule applies.
-    expect(out(await tool('create_agent', { templateId: 'Deployer' }))).toMatch(/Created Deployer 2/);
+    expect(out(await tool('create_agent', { templateId: 'Generalist' }))).toMatch(/Created Generalist 2/);
     // A Codex template on a Mac without Codex runs on Claude.
     await tool('create_agent', { templateId: '2d-artist' });
     expect(db.listAgents().find((a) => a.name === '2D Artist')).toMatchObject({ engine: 'claude', model: null });
     expect(out(await tool('create_agent', { name: 'Scribe', description: 'Takes notes', avatar: '🖊️' }))).toMatch(/Created Scribe/);
     expect(events.filter((e) => e.type === 'agents.changed').length).toBeGreaterThanOrEqual(4);
 
-    r = await tool('create_channel', { name: '#web', members: ['Deployer', 'developer'], kind: 'discuss' });
+    r = await tool('create_channel', { name: '#web', members: ['Generalist', 'developer'], kind: 'discuss' });
     expect(out(r)).toMatch(/Created #web/);
     const web = (await db.listConversations()).find((c) => c.title === 'web')!;
     expect(web).toMatchObject({ kind: 'group', workspaceId: ws.id, orchestratorId: PM_ID, mode: 'discuss', taskId: null });
-    expect(web.members.map((m) => m.name).sort()).toEqual(['Deployer', 'Developer', 'PM']);
+    expect(web.members.map((m) => m.name).sort()).toEqual(['Developer', 'Generalist', 'PM']);
     expect(events.some((e) => e.type === 'conversation.created')).toBe(true);
     expect((await tool('create_channel', { name: 'solo', members: ['Nobody'] })).isError).toBe(true);
 
@@ -226,7 +226,7 @@ describe('stage 31: app tools', () => {
     expect(db.listAgents().some((a) => a.name === 'QA Reviewer')).toBe(false);
     // Reads and additions never ask.
     await expect(can(appToolName('list_agents'), {}, opts)).resolves.toEqual({ behavior: 'allow' });
-    await expect(can(appToolName('create_agent'), { templateId: 'deployer' }, opts)).resolves.toEqual({ behavior: 'allow' });
+    await expect(can(appToolName('create_agent'), { templateId: 'generalist' }, opts)).resolves.toEqual({ behavior: 'allow' });
   });
 
   it('only the admin gets the app tools: all of them in its DM, the channel ones read-only in a channel', async () => {
