@@ -133,17 +133,13 @@ export function agentMenu(agent: Agent): MenuSpec {
         onSelect: () => setStatus(agent, s.id),
       })),
     },
-    agent.admin
-      ? { icon: 'shield', label: 'Admin', checked: true, disabled: true, hint: 'Runs every channel and sets up the app. Make another agent admin to move it.' }
-      : { icon: 'shield', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => makeAdmin(agent) },
+    // The admin gets neither row: the badge moves from another agent's menu, and it can't be deleted.
+    !agent.admin && { icon: 'shield', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => makeAdmin(agent) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
-    // The admin is always there.
-    'sep',
-    permanent(agent)
-      ? { icon: 'trash', label: 'Delete agent', danger: true, disabled: true, hint: 'The admin can\'t be deleted: make another agent admin first.' }
-      : { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
+    !permanent(agent) && 'sep',
+    !permanent(agent) && { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
   ];
 }
 
