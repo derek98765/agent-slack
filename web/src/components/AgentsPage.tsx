@@ -128,7 +128,7 @@ function AgentCard({ agent, index = 0, still = false }: { agent: Agent; index?: 
           <AgentAvatar agent={agent} size={44} />
           {running && <span className="agent-live" aria-label="Running" title="Running" />}
         </span>
-        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" title="The admin: sets up the app and runs every channel"><Icon name="crown" size={11} />admin</span>}</span>
+        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" title="The admin: sets up the app and runs every channel">admin</span>}</span>
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </button>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
