@@ -202,7 +202,7 @@ const VERBS: Record<string, [string, string]> = {
 export function summarizeCalls(calls: ToolCall[]): string {
   const counts = new Map<string, { verb: string; noun: string; n: number }>();
   for (const c of calls) {
-    const [verb, noun] = VERBS[c.use.name] ?? [`Used ${c.use.name}`, 'time'];
+    const [verb, noun] = VERBS[c.use.name] ?? (c.use.name.startsWith('mcp__claude-in-chrome__') ? ['Used your Chrome', 'time'] : [`Used ${c.use.name}`, 'time']);
     const k = `${verb}|${noun}`;
     counts.set(k, { verb, noun, n: (counts.get(k)?.n ?? 0) + 1 });
   }

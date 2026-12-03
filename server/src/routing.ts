@@ -1,5 +1,5 @@
 import { knownEquipped } from './minds.ts';
-import type { Agent, MessageKind } from 'shared';
+import { MAX_FIX_ROUNDS, type Agent, type MessageKind } from 'shared';
 import { parseQuestionBlocks, type ParsedQuestions } from './questions.ts';
 
 /** One "@Name: task" line from the orchestrator. */
@@ -76,6 +76,14 @@ export const describeMember = (a: Agent): string => {
     + ` don't give it coding tasks.${tools.length ? ` Its skills and apps: ${tools.join(', ')}.` : ''}]`;
 };
 
+/** How a task is built and reviewed (stage 41). In every one of the admin's prompts there, so it holds after a summary too. */
+const reviewLoop = (userName: string): string[] => [
+  `When the work changes code or screens and an agent here reviews or tests: assign the builder, THEN the reviewer. If the`,
+  `review fails, give the same builder only the listed issues, THEN the same reviewer, saying which fix round it is.`,
+  `At most ${MAX_FIX_ROUNDS} fix rounds after the first build: if it still fails, stop and SAY what is still wrong. When it passes, SAY so, with`,
+  `anything the reviewer could not check, and that the branch is ready for ${userName} to push. Agents commit; they never push.`,
+];
+
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
 export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean }): string {
   const others = a.members.filter((m) => m.id !== a.self.id);
@@ -89,6 +97,7 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     `Run agents together when their tasks are independent or when ${a.userName} asks for it; use THEN only for real dependencies.`,
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
     `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
+    ...(a.anyAgent ? reviewLoop(a.userName) : []),
     `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message everyone should read, or "DONE" if nothing needs doing. No other text.`,
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,

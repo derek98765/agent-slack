@@ -6,7 +6,7 @@ import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationMode, ConversationWithMembers,
   Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
 } from 'shared';
-import { positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
+import { DEFAULT_AGENT_TURNS, positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
 import { AgentStore, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 import { migrate, openSql, openTestSql, type Sql } from './pg.ts';
 import { UsageStore } from './usage.ts';
@@ -209,13 +209,13 @@ export class Db {
   // ---- conversations
   /** New conversations go to the end of their sidebar section: after every DM, or after every channel of the workspace
    *  (a task channel isn't linked to its task yet here, and the end of all of them is the end of each section). */
-  async createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode }): Promise<Conversation> {
+  async createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode; maxAgentTurns?: number }): Promise<Conversation> {
     const workspaceId = input.workspaceId ?? null;
     const last = await this.sql.one<{ p: number | null }>(
       'SELECT MAX(position) AS p FROM conversations WHERE kind = $1 AND workspace_id IS NOT DISTINCT FROM $2', [input.kind, workspaceId]);
-    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now()]);
+    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at, max_agent_turns)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+    [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now(), input.maxAgentTurns ?? DEFAULT_AGENT_TURNS]);
     return conversationFromRow({ ...r!, cwd_override: null });
   }
   /** Moves a channel or DM to `index` of its sidebar section (the index counts the section without it). Halving the gap

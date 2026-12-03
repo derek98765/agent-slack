@@ -186,7 +186,8 @@ const SOURCES: { id: Source; name: string; hint: string }[] = [
 ];
 
 /** One card in the import list, whatever the source. For a Mind, `key` is its mind id. */
-interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean; mind?: boolean }
+/** `source`: the file the agent will be linked to; without one the agent is copied. */
+interface Item { key: string; name: string; description: string; meta: string | null; imported: boolean; mind?: boolean; source?: string }
 
 /** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents), the Gemini and Grok CLIs
  *  (~/.gemini/agents, ~/.grok/agents) or HelloMinds. Minds can only be added this way. */
@@ -217,7 +218,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         if (r.available && list.length) api.mindCognitions().then((c) => live && setCognition(c)).catch(() => live && setCognition({}));
       }).catch(fail);
     } else {
-      api.importCandidates(source).then((list) => live && setItems(list.map((c) => ({ key: c.file, name: c.name, description: c.description || c.file, meta: c.model, imported: c.imported })))).catch(fail);
+      api.importCandidates(source).then((list) => live && setItems(list.map((c) => ({ key: c.file, name: c.name, description: c.description || c.file, meta: c.model, imported: c.imported, source: c.source })))).catch(fail);
     }
     return () => { live = false; };
   }, [source]);
@@ -245,7 +246,9 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
   };
 
   const empty = source === 'minds' ? 'No Minds on your HelloMinds account.' : `No agent files in ~/.${source}/agents.`;
-  const note = source === 'claude' ? 'Each subagent keeps its name, model and system prompt. Tool allowlists and skills are not carried over.'
+  const links = items?.some((c) => c.source);
+  const note = links ? 'Linked agents keep their instructions, skills and memory in their own folder, shared with Claude Code and Codex: change the file and the agent here follows. Any other agent is copied.'
+    : source === 'claude' ? 'Each subagent keeps its name, model and system prompt. Tool allowlists and skills are not carried over.'
     : source === 'codex' ? 'Each agent keeps its name, model, sandbox and instructions, and runs on Codex. MCP servers and skills come from your Codex setup.'
     : source === 'gemini' || source === 'grok' ? `Each agent keeps its name, model and instructions, and runs on ${ENGINES[source].short} in its workspace sandbox. Tool lists and MCP servers in the file are not carried over.`
     : 'Each Mind joins as an agent that keeps its own personality and model. It can chat, but can\'t see or change this project\'s files.';
@@ -335,6 +338,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
         <span className="imp-name" title={c.name}>{c.name}</span>
         <span className="imp-facts">
           {c.meta && <span className="pill square" title={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
+          {c.source && <span className="pill square" title={`Linked to ${c.source}`}>linked</span>}
           {c.mind && (
             <button type="button" className="imp-id" onClick={copyId} title={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
               {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />

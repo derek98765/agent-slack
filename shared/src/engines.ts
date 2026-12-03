@@ -29,6 +29,8 @@ export interface EngineFacts {
   assistant: boolean;
   /** Gets the app's browser and dev-server tools. */
   browserTools: boolean;
+  /** Can use the user's real Chrome from here (agent.useChrome). Codex can't: only the ChatGPT app can open its Chrome link. */
+  chrome: boolean;
   /** Reports a $ cost per turn. The others bill the user's own plan or key: tokens only. */
   costUsd: boolean;
   /** Has a sandbox setting (agent.sandbox), its guardrail since it never stops to ask. */
@@ -48,27 +50,27 @@ export interface EngineFacts {
 export const ENGINES: Record<AgentEngine, EngineFacts> = {
   claude: {
     id: 'claude', label: 'Claude Code', short: 'Claude', provider: 'Anthropic', sessionPrefix: '', pickable: true,
-    approvals: true, askTool: true, updateTool: true, orchestrate: true, assistant: true, browserTools: true, costUsd: true, sandbox: false,
+    approvals: true, askTool: true, updateTool: true, orchestrate: true, assistant: true, browserTools: true, chrome: true, costUsd: true, sandbox: false,
     networkToggle: false, billing: null, localFiles: true, install: null, defaultModel: 'Default (Claude Code\'s model)',
   },
   codex: {
     id: 'codex', label: 'OpenAI Codex', short: 'Codex', provider: 'OpenAI', sessionPrefix: 'codex:', pickable: true,
-    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
     networkToggle: true, billing: 'your ChatGPT plan', localFiles: true, install: 'brew install codex', defaultModel: 'Default (from ~/.codex/config.toml)',
   },
   gemini: {
     id: 'gemini', label: 'Gemini', short: 'Gemini', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
-    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your Google plan or API key', localFiles: true, install: 'npm install -g @google/gemini-cli', defaultModel: 'Default (auto)',
   },
   grok: {
     id: 'grok', label: 'Grok', short: 'Grok', provider: 'xAI', sessionPrefix: 'grok:', pickable: true,
-    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your xAI plan or API key', localFiles: true, install: 'npm install -g @xai-official/grok', defaultModel: 'Default (from ~/.grok/config.toml)',
   },
   minds: {
     id: 'minds', label: 'Minds', short: 'Minds', provider: 'HelloMinds', sessionPrefix: 'minds:', pickable: false,
-    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, costUsd: false, sandbox: false,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: false,
     networkToggle: false, billing: null, localFiles: false, install: null, defaultModel: 'The Mind\'s own model',
   },
 };

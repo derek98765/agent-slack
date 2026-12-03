@@ -11,13 +11,18 @@ const SKILL_FOLDER: Partial<Record<AgentEngine, string>> = {
 };
 
 /** The skill folders an agent is equipped with: each a skill (a folder with a SKILL.md) or a folder of skills. */
-export default function SkillsField({ folders, onChange, engine }: { folders: string[]; onChange: (next: string[]) => void; engine: AgentEngine }) {
+export default function SkillsField({ folders, linked = [], onChange, engine }: {
+  folders: string[]; onChange: (next: string[]) => void; engine: AgentEngine;
+  /** Skill folders from the agent's linked file: listed first, and not removable here. */
+  linked?: string[];
+}) {
+  const all = [...new Set([...linked, ...folders])];
   const [info, setInfo] = useState<Record<string, SkillFolder>>({});
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const key = folders.join('\n');
+  const key = all.join('\n');
   useEffect(() => {
-    const unknown = folders.filter((p) => !info[p]);
+    const unknown = all.filter((p) => !info[p]);
     if (!unknown.length) return;
     api.inspectSkills(unknown).then((list) => setInfo((cur) => ({ ...cur, ...Object.fromEntries(list.map((x, i) => [unknown[i], x])) }))).catch(() => {});
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -30,7 +35,7 @@ export default function SkillsField({ folders, onChange, engine }: { folders: st
       const [found] = await api.inspectSkills([r.path]);
       if (found.error) { setError(`${r.path}: ${found.error}`); return; }
       setInfo((cur) => ({ ...cur, [found.path]: found }));
-      if (!folders.includes(found.path)) onChange([...folders, found.path]);
+      if (!all.includes(found.path)) onChange([...folders, found.path]);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setWaiting(false); }
   };
@@ -44,9 +49,9 @@ export default function SkillsField({ folders, onChange, engine }: { folders: st
         </button>
       </div>
       <div className="space-y-2">
-        {folders.length > 0 ? (
+        {all.length > 0 ? (
           <div className="skill-list" role="list" aria-label="Equipped skills">
-            {folders.map((p) => {
+            {all.map((p) => {
               const x = info[p];
               const one = x?.skills.length === 1 && lastPart(x.skills[0].path) === lastPart(p) ? x.skills[0] : null;
               return (
@@ -58,8 +63,9 @@ export default function SkillsField({ folders, onChange, engine }: { folders: st
                       : x.error ? <span className="skill-desc text-danger">{x.error}</span>
                       : <span className="skill-desc">{one ? one.description || 'No description.' : x.skills.map((s) => s.name).join(', ')}</span>}
                   </span>
-                  <button type="button" className="icon-btn shrink-0" onClick={() => onChange(folders.filter((f) => f !== p))}
-                    aria-label={`Remove ${lastPart(p)}`} title="Remove"><Icon name="x" size={14} /></button>
+                  {linked.includes(p) ? <span className="pill square flex-none" title="Comes from the linked file">linked</span>
+                    : <button type="button" className="icon-btn shrink-0" onClick={() => onChange(folders.filter((f) => f !== p))}
+                      aria-label={`Remove ${lastPart(p)}`} title="Remove"><Icon name="x" size={14} /></button>}
                 </div>
               );
             })}

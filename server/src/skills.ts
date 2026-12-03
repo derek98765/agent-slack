@@ -3,15 +3,13 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import YAML from 'yaml';
 import type { SkillFolder, SkillInfo } from 'shared';
-import { splitFrontmatter } from './agents.ts';
+import { splitFrontmatter } from './frontmatter.ts';
+import { expandHome, tildify } from './paths.ts';
 
 const SKILL_FILE = 'SKILL.md';
 const MAX_DESCRIPTION = 400;
 
-/** `~/…` to an absolute path. Skill folders are stored with `~` so they work on both laptops. */
-export const expandHome = (p: string, home = homedir()) => (p === '~' ? home : p.startsWith('~/') ? join(home, p.slice(2)) : p);
-/** An absolute path under the home folder as `~/…`; anything else as given. */
-export const tildify = (p: string, home = homedir()) => (p === home ? '~' : p.startsWith(`${home}/`) ? `~/${p.slice(home.length + 1)}` : p);
+export { expandHome, tildify };
 /** A stored skill folder: `~/…` or absolute, one line. */
 export const isSkillPath = (p: unknown): p is string =>
   typeof p === 'string' && p.length > 0 && p.length <= 1000 && !/[\n\r]/.test(p) && (isAbsolute(p) || p === '~' || p.startsWith('~/'));

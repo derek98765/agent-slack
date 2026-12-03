@@ -1,9 +1,11 @@
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import type { CanUseTool, HookCallbackMatcher, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import { APP_ASK_TOOLS, keepPlanningText, type Agent, type Approval, type ApprovalStatus, type EditsMode } from 'shared';
+import { APP_ASK_TOOLS, APP_SERVER, UPDATES_SERVER, allDisallowed, keepPlanningText, type Agent, type Approval, type ApprovalStatus, type EditsMode } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
+import { isRepoGuidance } from './linked.ts';
+import { expandHome } from './paths.ts';
 import { questionsFromTool, toolAnswers, type QuestionBroker } from './questions.ts';
 
 export type Decision = 'deny' | 'ask' | 'allow';
@@ -55,6 +57,36 @@ export function editsAgentFile(toolName: string, input: Record<string, unknown>)
   return /AGENT\.md/.test(command) && !READ_ONLY_BASH.test(command);
 }
 
+/** Something in a shell command that can change a file: a redirect (not to /dev/null or another stream), or a command
+ *  that writes, moves or deletes. Reading skill files with cat, pipes and all, is everyday work and never asks. */
+const WRITING_BASH = />(?!&|>?\s*\/dev\/null)|\btee\b|\b(sed|perl)\b[^|;&]*\s-\w*i|\b(mv|cp|rm|ln|truncate|patch|python3?|node)\b|\bgit\b[^|;&]*\s(checkout|restore|apply|mv|rm|reset)\b/;
+
+/** A linked agent changing its repo's agent or skill markdown (its own instructions among them) goes through the user,
+ *  like an AGENT.md edit. In Bash that is a command that writes and names one of those files. */
+export function editsRepoGuidance(agent: Pick<Agent, 'source'>, toolName: string, input: Record<string, unknown>): boolean {
+  if (!agent.source) return false;
+  if (FILE_EDIT_TOOLS.has(toolName)) return isRepoGuidance(agent.source, primaryInput(toolName, input));
+  if (toolName !== 'Bash') return false;
+  const command = primaryInput(toolName, input);
+  if (!WRITING_BASH.test(command)) return false;
+  const home = (p: string) => p.replace(/^["']?\$HOME\//, '~/');
+  // A relative path counts from where the command moved to (`cd ~/Projects/opstack && sed -i … agents/x.md`).
+  const cd = /(?:^|[;&|]\s*)cd\s+["']?([^\s"';&|]+)/.exec(command)?.[1];
+  const cwd = cd ? expandHome(home(cd)) : undefined;
+  return (command.match(/[^\s'"`;|&<>()=]+\.md\b/g) ?? []).some((p) => isRepoGuidance(agent.source!, home(p), cwd));
+}
+
+/** The app's own tools, and the ones that only talk to the user or load tools: a linked file's `tools` list was written
+ *  for Claude Code and can't name them. */
+const ALWAYS_LISTED = new Set(['AskUserQuestion', 'ExitPlanMode', 'ToolSearch', 'TodoWrite']);
+const APP_MCP = [APP_SERVER, UPDATES_SERVER, 'browser'].map((s) => `mcp__${s}__`);
+function offList(agent: Pick<Agent, 'linked' | 'useChrome'>, toolName: string, input: Record<string, unknown>): boolean {
+  const tools = agent.linked?.tools;
+  if (!tools || ALWAYS_LISTED.has(toolName) || APP_MCP.some((p) => toolName.startsWith(p))) return false;
+  if (agent.useChrome && toolName.startsWith('mcp__claude-in-chrome__')) return false;
+  return !tools.some((rule) => ruleMatches(rule, toolName, input));
+}
+
 /** Where Claude Code writes a plan in plan mode (checked with a real turn: ~/.claude/plans/<name>.md). */
 export const PLANS_DIR = join(homedir(), '.claude', 'plans');
 
@@ -76,9 +108,9 @@ export interface TurnPolicy { edits: EditsMode | null; planning?: boolean; plans
 export function decide(agent: Agent, toolName: string, input: Record<string, unknown>, policy?: TurnPolicy | null): Decision {
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
   if (policy?.planning && writesPlanFile(toolName, input, policy.plansDir)) return 'allow';
-  if (hit(agent.disallowedTools)) return 'deny';
+  if (hit(allDisallowed(agent)) || offList(agent, toolName, input)) return 'deny';
   if (policy?.plansOnly && FILE_EDIT_TOOLS.has(toolName)) return 'deny';
-  if (editsAgentFile(toolName, input)) return 'ask';
+  if (editsAgentFile(toolName, input) || editsRepoGuidance(agent, toolName, input)) return 'ask';
   if (policy?.edits && FILE_EDIT_TOOLS.has(toolName)) return policy.edits === 'auto' ? 'allow' : 'ask';
   if (hit(agent.alwaysAllow)) return 'allow';
   if (hit(agent.askPatterns) || APP_ASK_TOOLS.has(toolName)) return 'ask';

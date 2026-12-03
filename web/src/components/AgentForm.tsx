@@ -55,8 +55,8 @@ function ModelSelect({ value, models, onChange }: { value: string; models: Reado
 }
 
 /** Instructions in a big box, for long text. Edits the same value as the form's field. */
-function ExpandedText({ title, value, placeholder, onChange, onClose }: {
-  title: string; value: string; placeholder: string; onChange: (v: string) => void; onClose: () => void;
+function ExpandedText({ title, value, placeholder, readOnly, onChange, onClose }: {
+  title: string; value: string; placeholder: string; readOnly?: boolean; onChange: (v: string) => void; onClose: () => void;
 }) {
   const id = useId();
   return (
@@ -67,7 +67,7 @@ function ExpandedText({ title, value, placeholder, onChange, onClose }: {
         <h2 id={id} className="modal-title text-title">{title}</h2>
       </div>
       <div className="expand-body">
-        <textarea className="field expand-field" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} autoFocus aria-label={title} />
+        <textarea className="field expand-field" value={value} placeholder={placeholder} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} autoFocus aria-label={title} />
       </div>
       <div className="expand-foot">
         <span className="text-ui mr-auto text-ink-muted">{value.length.toLocaleString()} characters</span>
@@ -98,6 +98,8 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   const { closePanel, refresh, select } = useStore();
   // The admin's app tools are Claude tools, and it orchestrates every channel.
   const isAssistant = !!agent?.admin;
+  // Linked to an agent file (stage 41): its description and instructions are that file's, shown here to read.
+  const source = agent?.source;
   const orchestrates = isAssistant;
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   useEffect(() => { api.engines().then(setEngines).catch(() => setEngines(null)); }, []);
@@ -114,7 +116,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (src?.disallowedTools ?? []).join('\n'), maxBudgetUsd: src?.maxBudgetUsd?.toString() ?? '',
     engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
-    mindId: agent?.mindId ?? '', skills: agent?.skills ?? ([] as string[]),
+    mindId: agent?.mindId ?? '', skills: agent?.skills ?? ([] as string[]), useChrome: agent?.useChrome ?? false,
   });
   const [expanded, setExpanded] = useState(false);
   /** The portrait to save and to crop the photo from: the create modal's pick, or the agent's own. */
@@ -167,13 +169,13 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
     return null;
   };
   const body = (): AgentBody => ({
-    name: f.name, description: f.description, persona: f.persona, model: f.model || null,
+    name: f.name, ...(source ? {} : { description: f.description, persona: f.persona }), model: f.model || null,
     ...(upload ? {} : { avatar: f.avatar }), portrait: shownPortrait,
     language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
     engine: f.engine, sandbox: f.sandbox, networkAccess: f.networkAccess,
     ...(f.engine === 'minds' ? { mindId: f.mindId || null } : {}),
-    skills: f.skills,
+    skills: f.skills, useChrome: f.useChrome,
   });
   /** Edit mode: writes the agent (and a picked image), then refreshes. Throws on failure. */
   const saveEdit = async (a: Agent) => {
@@ -225,8 +227,8 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
             <label className="block text-ui font-bold">Name
               <input className="field mt-1" value={f.name} onChange={set('name')} autoFocus={!agent} /></label>
             <label className="block text-ui font-bold">Description
-              <textarea className="field mt-1" rows={4} placeholder="e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} />
-              <span className="hint">The orchestrator assigns work by this line.</span></label>
+              <textarea className="field mt-1" rows={4} placeholder="e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} readOnly={!!source} />
+              <span className="hint">The orchestrator assigns work by this line.{source && ' It comes from the linked file.'}</span></label>
           </div>
           <div className="identity-photo">
             <span className="identity-photo-label text-ui font-bold">Avatar</span>
@@ -294,9 +296,12 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
             <label className="text-ui font-bold" htmlFor={`${uid}-instructions`}>Instructions</label>
             <button type="button" className="icon-btn" onClick={() => setExpanded(true)} aria-label="Expand instructions" title="Expand to full view"><Icon name="maximize" size={16} /></button>
           </div>
-          <textarea id={`${uid}-instructions`} className="field mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} />
-          <span className="hint">Its main prompt: what it does, how it works, what to avoid. Style below sets how it talks.</span>
-          <AnimatePresence>{expanded && <ExpandedText key="expand" title="Instructions" value={f.persona} placeholder={INSTRUCTIONS_HINT}
+          <textarea id={`${uid}-instructions`} className="field mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} readOnly={!!source} />
+          {source
+            ? <span className="hint break-words">Linked to <code>{source}</code>. Edit that file to change them, here and in Claude Code and Codex; the next reply uses it.</span>
+            : <span className="hint">Its main prompt: what it does, how it works, what to avoid. Style below sets how it talks.</span>}
+          {agent?.linked?.error && <div className="text-ui text-danger mt-1" role="alert">{agent.linked.error}</div>}
+          <AnimatePresence>{expanded && <ExpandedText key="expand" title="Instructions" value={f.persona} placeholder={INSTRUCTIONS_HINT} readOnly={!!source}
             onChange={(v) => setF((cur) => ({ ...cur, persona: v }))} onClose={() => setExpanded(false)} />}</AnimatePresence>
         </div>
         )}
@@ -336,7 +341,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
       </Section>
 
       {f.engine !== 'minds' && (
-        <SkillsField folders={f.skills} engine={f.engine} onChange={(skills) => setF((cur) => ({ ...cur, skills }))} />
+        <SkillsField folders={f.skills} linked={agent?.linked?.skills} engine={f.engine} onChange={(skills) => setF((cur) => ({ ...cur, skills }))} />
       )}
 
       {f.engine === 'minds' ? (
@@ -365,7 +370,13 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
           <span className="hint">One pattern per line, like <code>Bash(rm *)</code>. A match pauses for your approval.</span></label>
         <label className="block text-ui font-bold">Disallowed tools
           <textarea className="field mono mt-1" rows={4} value={f.disallowedTools} onChange={set('disallowedTools')} spellCheck={false} />
-          <span className="hint">One per line, like <code>WebSearch</code>.</span></label>
+          <span className="hint">One per line, like <code>WebSearch</code>.{!!agent?.linked?.disallowedTools.length && <> The linked file also blocks {agent.linked.disallowedTools.join(', ')}.</>}{agent?.linked?.tools && <> The linked file allows only {agent.linked.tools.join(', ')}.</>}</span></label>
+        {facts.chrome && (
+          <label className="flex items-start gap-2 text-ui font-bold">
+            <input type="checkbox" className="mt-0.5" checked={f.useChrome} onChange={(e) => setF({ ...f, useChrome: e.target.checked })} />
+            <span>Use my Chrome<span className="hint">Opens pages in your own Chrome, signed in as you, through the Claude extension. If Chrome can't be reached it uses the app's headless browser and says so.</span></span>
+          </label>
+        )}
       </Section>
       )}
 
@@ -392,9 +403,10 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
       </Section>
       )}
 
-      <p className="hint break-all">
+      <p className="hint break-words">
         {agent
-          ? <>Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.</>
+          ? source ? <>These settings are stored in <code>data/agents/{agent.id}/AGENT.md</code>. The instructions and memory stay with the linked file.</>
+            : <>Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.</>
           : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in the agent's settings).</>}
       </p>
       {error && <div className="text-ui text-danger" role="alert">{error}</div>}

@@ -1,4 +1,6 @@
 import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { APP_SERVER, ENGINES, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { expandHome } from './skills.ts';
@@ -13,6 +15,13 @@ export { memoryPath };
 
 export type QueryFn = typeof sdkQuery;
 
+const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** This app's own instructions. Worktrees sit inside the app's data folder, and Claude Code reads the CLAUDE.md of every
+ *  folder above the one it runs in, so agents on other projects would follow these too. */
+export const APP_INSTRUCTIONS = ['CLAUDE.md', 'CLAUDE.local.md', join('.claude', 'CLAUDE.md'), join('.claude', 'rules', '**')].map((f) => join(APP_ROOT, f));
+/** True in the app's data folder (worktrees, the fallback workspace); not when the agent works on the app's own checkout. */
+const isAppFolder = (cwd: string) => resolve(cwd).startsWith(join(APP_ROOT, 'data') + sep);
+
 export type RunnerEvent = { type: 'delta'; text: string } | { type: 'block'; block: MessageBlock };
 
 export interface RunTurnInput {
@@ -26,6 +35,10 @@ export interface RunTurnInput {
   /** The user's display name: agents are told it and asked to address them as @Name. */
   userName: string;
   memoryDir: string;
+  /** The agent's own folder, with its AGENT.md. Omitted = memoryDir; they differ for a linked agent (stage 41). */
+  agentDir?: string;
+  /** Project instructions that only the repo's main folder has (missingProjectFiles): the agent is told to read them. */
+  projectFiles?: string[];
   /** The workspace's shared team notes, when the turn runs in a workspace. */
   team?: TeamMemoryRef | null;
   /** Where pasted images are saved; the agent may read them. */
@@ -94,14 +107,21 @@ export function buildOptions(input: RunTurnInput): Options {
     cwd: input.cwd,
     // The skill folders too, so reading a SKILL.md never stops for approval.
     additionalDirectories: [input.memoryDir, ...(agent.skills ?? []).map((p) => expandHome(p)), ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team) },
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team, input.agentDir, input.projectFiles) },
     includePartialMessages: true,
     permissionMode: input.plan ? 'plan' : 'default',
     disallowedTools: agent.disallowedTools,
     canUseTool: input.canUseTool ?? (async () => ({ behavior: 'allow' as const })),
     hooks: { PreToolUse: [createPolicyHook(agent, input.policy)] },
     abortController,
+    settings: {
+      // What the user's own Claude Code sessions noted about the project is theirs: agents share team memory instead.
+      autoMemoryEnabled: false,
+      ...(isAppFolder(input.cwd) ? { claudeMdExcludes: APP_INSTRUCTIONS } : {}),
+    },
   };
+  // The user's real Chrome, through its Claude extension (the CLI's --chrome).
+  if (agent.useChrome && ENGINES[agent.engine].chrome && !input.noTools) options.extraArgs = { chrome: null };
   // Rules the user answered "Always allow" to: the SDK skips the callback for these entirely.
   if (agent.alwaysAllow.length) options.allowedTools = agent.alwaysAllow;
   if (agent.model) options.model = agent.model;

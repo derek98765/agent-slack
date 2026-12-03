@@ -75,7 +75,7 @@ await profile.load();
 const devServers = new DevServers();
 const turns = new TurnCoordinator({
   db, bus, dataDir: DATA_DIR, approvals, questions, userName: () => profile.get().displayName,
-  tools: (cwd) => createAgentTools({ cwd, devServers }),
+  tools: (cwd, backup) => createAgentTools({ cwd, devServers, backup }),
   // The admin's app tools call the app's own routes (the app is made below; tools are only built during a turn).
   appTools: (channelId) => createAppTools({ fetch: (url, init) => app.request(url, init), channelId }),
 });
