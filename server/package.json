@@ -13,7 +13,7 @@
     "sync": "tsx scripts/sync.ts"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.281",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.335",
     "@electric-sql/pglite": "^0.5.8",
     "@hono/node-server": "^1.14.0",
     "@openai/codex-sdk": "^0.157.0",
