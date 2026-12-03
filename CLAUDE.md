@@ -22,11 +22,14 @@ data sync (server/src/sync.ts) to my private repo:
 3. If `data/sync` exists: `curl -s -X POST localhost:3001/api/sync/now` and check the state is `ok`.
    If the server isn't running, `npm run sync -- status` and check the last commit was pushed
    (`git -C data/sync status -sb` shows no "ahead").
-4. Tell me when it's safe to close the lid.
+4. Linked agents' notes travel with opstack, not this sync: if `git -C ~/Projects/opstack status --porcelain agent-memory`
+   shows changes, run `~/Projects/opstack/sync.sh`.
+5. Tell me when it's safe to close the lid.
 
 ## "download data": I just arrived at this laptop
 
-1. `git pull` on main; run `npm install` if package.json changed.
+1. `git pull` on main; run `npm install` if package.json changed. Also `git -C ~/Projects/opstack pull` and
+   `git -C ~/Projects/opstack submodule update --init --recursive`: linked agents' instructions and notes are there.
 2. If `data/sync` doesn't exist yet: ask me to stop the server, then run
    `npm run sync -- join https://github.com/derek98765/agent-slack-data.git` and tell me where the backup of this
    laptop's old data went. If `data/app.db` exists, offer

@@ -97,6 +97,13 @@ export interface Agent {
   /** Skill folders the agent is equipped with (`~/…` or absolute): a folder with a SKILL.md, or a folder of them.
    *  Every engine but Minds; on top of any skills the engine loads itself. */
   skills?: string[];
+  /** Stage 41: the agent file this agent is linked to (`~/Projects/opstack/agents/bug-fixer.md`). Its description and
+   *  instructions are read live from there; AGENT.md keeps only the app's settings. Missing = made in the app. */
+  source?: string;
+  /** Worked out from `source` when read, never stored: the file's own skills and tool limits, on top of the ones here. */
+  linked?: LinkedAgent;
+  /** May use the user's real Chrome, through its Claude extension (ENGINES[engine].chrome). Missing = no. */
+  useChrome?: boolean;
   disallowedTools: string[];
   askPatterns: string[];
   alwaysAllow: string[];
@@ -109,6 +116,19 @@ export interface Agent {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface LinkedAgent {
+  skills: string[];
+  disallowedTools: string[];
+  /** The only tools the file allows (besides the app's own), or null for no limit. */
+  tools: string[] | null;
+  /** Why the source file can't be used now (missing, broken), or null. */
+  error: string | null;
+}
+/** The agent's skill folders: its linked file's first, then the ones picked in the app. */
+export const allSkills = (a: Pick<Agent, 'skills' | 'linked'>): string[] => [...new Set([...(a.linked?.skills ?? []), ...(a.skills ?? [])])];
+/** The tools the agent never gets: its linked file's and the app's. */
+export const allDisallowed = (a: Pick<Agent, 'disallowedTools' | 'linked'>): string[] => [...new Set([...(a.linked?.disallowedTools ?? []), ...a.disallowedTools])];
 
 export type AgentStatus = 'working' | 'vacation';
 export const AGENT_STATUSES: ReadonlyArray<{ id: AgentStatus; label: string; emoji: string; hint: string }> = [
@@ -125,6 +145,13 @@ export type ConversationKind = 'direct' | 'group';
  *  plan; approving it switches to 'work'. A DM is 'work' or 'plan'. */
 export type ConversationMode = 'work' | 'discuss' | 'plan';
 export const DISCUSS_ROUNDS_MAX = 5;
+/** Automatic agent replies per user message before a conversation pauses. */
+export const DEFAULT_AGENT_TURNS = 4;
+/** How many times a builder may fix what a review found before the admin stops and asks the user (stage 41). */
+export const MAX_FIX_ROUNDS = 3;
+/** The same cap in a channel with a task: the admin's turn after the first build and review, then a fix, a review and the
+ *  admin's turn for each fix round. */
+export const TASK_AGENT_TURNS = 1 + MAX_FIX_ROUNDS * 3;
 
 /** The built-in project manager. A fresh install makes it the admin; otherwise it is an agent like any other. */
 export const PM_ID = 'pm';
@@ -142,8 +169,9 @@ export function adminBlocker(a: Pick<Agent, 'engine' | 'status'>): string | null
 /** Tools the admin never gets in a channel: there it reads and coordinates, never does hands-on work. */
 export const WRITE_TOOLS: readonly string[] = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'];
 /** True when the agent can normally edit files or run commands (so making it admin deserves a warning). */
-export const canWrite = (a: Pick<Agent, 'engine' | 'sandbox' | 'disallowedTools'>): boolean =>
-  ENGINES[a.engine].sandbox ? a.sandbox !== 'read-only' : !WRITE_TOOLS.every((t) => a.disallowedTools.includes(t));
+export const canWrite = (a: Pick<Agent, 'engine' | 'sandbox' | 'disallowedTools' | 'linked'>): boolean =>
+  ENGINES[a.engine].sandbox ? a.sandbox !== 'read-only'
+    : !WRITE_TOOLS.every((t) => allDisallowed(a).includes(t) || (!!a.linked?.tools && !a.linked.tools.some((x) => x.split('(')[0] === t)));
 
 export interface Conversation {
   id: string;

@@ -76,11 +76,11 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
   };
   const codex = deps.createCodex({
     codexPathOverride: codexBinary(),
-    config: { developer_instructions: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team) },
+    config: { developer_instructions: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team, input.agentDir, input.projectFiles) },
   });
   const thread = resumeId ? codex.resumeThread(resumeId, threadOptions) : codex.startThread(threadOptions);
 
-  const restoreAgentFile = guardAgentFile(input.memoryDir, `${agent.name} (Codex)`);
+  const restoreAgentFile = guardAgentFile(input.agentDir ?? input.memoryDir, `${agent.name} (Codex)`);
 
   const blocks: MessageBlock[] = [];
   const opened = new Set<string>(); // item ids whose tool_use is already out

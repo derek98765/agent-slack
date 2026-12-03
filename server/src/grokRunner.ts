@@ -115,9 +115,9 @@ export async function runGrokTurn(input: RunTurnInput, deps: { spawn?: SpawnGrok
     const git = gitCommonDir(input.cwd);
     ensureGrokProfile([input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(git ? [git] : [])], deps.home);
   }
-  const persona = buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team);
+  const persona = buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team, input.agentDir, input.projectFiles);
   const args = grokArgs(input, text, resumeId, persona);
-  const restoreAgentFile = guardAgentFile(input.memoryDir, `${agent.name} (Grok)`);
+  const restoreAgentFile = guardAgentFile(input.agentDir ?? input.memoryDir, `${agent.name} (Grok)`);
 
   const blocks: MessageBlock[] = [];
   const push = (block: MessageBlock) => { blocks.push(block); input.onEvent({ type: 'block', block }); };

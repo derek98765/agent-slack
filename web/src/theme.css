@@ -276,6 +276,8 @@ button { cursor: pointer; }
 .field.mono { font-size:var(--text-ui); }
 .field { width:100%; border:1px solid var(--line-strong); border-radius:var(--r-sm); padding:8px 10px; font:inherit; font-size:var(--text-sm); background:var(--surface); }
 .field:focus { outline:0; border-color: var(--accent); box-shadow:var(--focus-glow); }
+/* A linked agent's description and instructions: to read here, changed in their own file. */
+.field[readonly] { background:var(--surface-muted); color:var(--ink-muted); }
 /* Our own chevron, 12px in from the right edge (the browser's sits too close to it). Its stroke is --gray-700. */
 select.field { appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362596A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:16px; }
 /* `Select.tsx`: a `.field` button that opens our own `ctx-menu` instead of the browser's native dropdown. */

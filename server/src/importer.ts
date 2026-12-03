@@ -1,10 +1,13 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import { parse as parseToml } from 'smol-toml';
-import { CODEX_SANDBOXES, PORTRAIT_AVATAR, type Agent, type CodexSandbox } from 'shared';
+import { CODEX_SANDBOXES, ENGINES, PORTRAIT_AVATAR, type Agent, type CodexSandbox } from 'shared';
 import { DEFAULT_ASK_PATTERNS, slugify, splitFrontmatter, type NewAgent } from './agents.ts';
 import type { Db } from './db.ts';
+import { parseAgentFront } from './frontmatter.ts';
+import { agentFiles, linkTarget, readSource } from './linked.ts';
+import { expandHome } from './paths.ts';
 
 /** Where imported agent files come from: Claude Code subagents (~/.claude/agents/*.md), Codex custom agents
  *  (~/.codex/agents/*.toml), or Gemini CLI and Grok CLI agents (~/.gemini/agents/*.md, ~/.grok/agents/*.md). */
@@ -12,8 +15,8 @@ export type ImportSource = 'claude' | 'codex' | 'gemini' | 'grok';
 export const IMPORT_SOURCES: readonly ImportSource[] = ['claude', 'codex', 'gemini', 'grok'];
 const EXT: Record<ImportSource, string> = { claude: '.md', codex: '.toml', gemini: '.md', grok: '.md' };
 
-/** An agent file as the import tab shows it. */
-export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
+/** An agent file as the import tab shows it. `source`: the repo file it will be linked to (stage 41); without one it is copied. */
+export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean; source?: string }
 
 export type SubagentMapping = NewAgent & {
   name: string; description: string; persona: string; model: string | null; disallowedTools: string[]; askPatterns: string[];
@@ -34,7 +37,7 @@ export function mapSubagent(text: string, fallbackName: string): SubagentMapping
   let body = text;
   try {
     const s = splitFrontmatter(text);
-    front = (YAML.parse(s.front) ?? {}) as Record<string, unknown>;
+    front = parseAgentFront(s.front);
     body = s.body;
   } catch { /* plain markdown */ }
   const name = typeof front.name === 'string' && front.name.trim() ? front.name.trim() : fallbackName;
@@ -72,17 +75,30 @@ const mapFile = (source: ImportSource, text: string, fallbackName: string) =>
   (source === 'codex' ? mapCodexAgent(text, fallbackName)
     : source === 'gemini' || source === 'grok' ? mapCliAgent(source, text, fallbackName) : mapSubagent(text, fallbackName));
 
+/** An import entry as a new agent. A file in an agent repo (opstack) becomes a linked agent: its instructions, skills and
+ *  tool limits stay in the repo, and only the model and engine are set here. Any other file is copied. */
+function mapEntry(dir: string, file: string, source: ImportSource): SubagentMapping {
+  const mapped = mapFile(source, readFileSync(join(dir, file), 'utf8'), basename(file, EXT[source]));
+  const target = source === 'claude' || source === 'codex' ? linkTarget(dir, file) : null;
+  if (!target) return mapped;
+  const s = readSource(expandHome(target));
+  return {
+    ...mapped, name: s.name, description: s.description, persona: '', source: target, disallowedTools: [],
+    ...(s.wantsChrome && ENGINES[mapped.engine ?? 'claude'].chrome ? { useChrome: true } : {}),
+  };
+}
+
 /** Same agent for @mentions: equal names ignoring case, or equal slugs ("Code Reviewer" and "code-reviewer"). */
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || slugify(a) === slugify(b);
 
-/** The agent files in `dir`. A file that can't be read is left out. */
+/** The agent files in `dir` and its subfolders (README.md aside). A file that can't be read is left out. */
 export function listCandidates(dir: string, existing: Agent[], source: ImportSource = 'claude'): ImportCandidate[] {
   if (!existsSync(dir)) return [];
-  const ext = EXT[source];
-  return readdirSync(dir).filter((f) => f.endsWith(ext)).sort().flatMap((file) => {
+  return agentFiles(dir, EXT[source]).flatMap((file) => {
     try {
-      const m = mapFile(source, readFileSync(join(dir, file), 'utf8'), basename(file, ext));
-      return [{ file, name: m.name, description: m.description, model: m.model, imported: existing.some((a) => sameName(a.name, m.name)) }];
+      const m = mapEntry(dir, file, source);
+      const imported = existing.some((a) => sameName(a.name, m.name) || (!!m.source && a.source === m.source));
+      return [{ file, name: m.name, description: m.description, model: m.model, imported, ...(m.source ? { source: m.source } : {}) }];
     } catch { return []; }
   });
 }
@@ -97,8 +113,8 @@ export async function importAgents(db: Db, dir: string, files: string[], source:
     const p = resolve(root, file);
     if (!p.startsWith(root + sep) || !p.endsWith(ext)) throw new ImportError(`not an agent file in the import folder: ${file}`);
     if (!existsSync(p)) { skipped.push(file); continue; }
-    const fields = mapFile(source, readFileSync(p, 'utf8'), basename(file, ext));
-    if (db.listAgents().some((a) => sameName(a.name, fields.name))) { skipped.push(file); continue; }
+    const fields = mapEntry(root, file, source);
+    if (db.listAgents().some((a) => sameName(a.name, fields.name) || (!!fields.source && a.source === fields.source))) { skipped.push(file); continue; }
     // No portrait picked: the avatar is a crop of the faceless "none" figure until the user picks one.
     const agent = db.createAgent({ ...fields, avatar: PORTRAIT_AVATAR, portrait: null });
     const conv = await db.createConversation({ kind: 'direct', title: agent.name });

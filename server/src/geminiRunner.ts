@@ -59,7 +59,7 @@ export function geminiPrompt(input: RunTurnInput, resumed: boolean): string {
   const images = splitAttachments(input.prompt).images.filter((p) => existsSync(p)).map((p) => `@${p.replace(/ /g, '\\ ')}`);
   const withImages = images.length ? `${body}\n\n${images.join(' ')}` : body;
   if (resumed) return withImages;
-  const persona = buildPersonaAppend(input.agent, memoryPath(input.memoryDir), input.userName, input.team);
+  const persona = buildPersonaAppend(input.agent, memoryPath(input.memoryDir), input.userName, input.team, input.agentDir, input.projectFiles);
   return `<instructions from the app: follow them for the whole conversation>\n${persona}\n</instructions>\n\n${withImages}`;
 }
 
@@ -78,7 +78,7 @@ export async function runGeminiTurn(input: RunTurnInput, deps: { spawn?: SpawnGe
   const git = agent.sandbox === 'workspace-write' ? gitCommonDir(input.cwd) : null;
   const includeDirs = [input.memoryDir, input.team?.dir, git, input.uploadsDir].filter((d): d is string => !!d && existsSync(d)).slice(0, 5);
   const args = geminiArgs(input, geminiPrompt(input, !!resumeId), resumeId, includeDirs);
-  const restoreAgentFile = guardAgentFile(input.memoryDir, `${agent.name} (Gemini)`);
+  const restoreAgentFile = guardAgentFile(input.agentDir ?? input.memoryDir, `${agent.name} (Gemini)`);
 
   const blocks: MessageBlock[] = [];
   const push = (block: MessageBlock) => { blocks.push(block); input.onEvent({ type: 'block', block }); };

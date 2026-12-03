@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
+import { splitFrontmatter } from './frontmatter.ts';
+import { isSourcePath, sourceStamp, withSource } from './linked.ts';
 import { AGENT_ENGINES, CODEX_SANDBOXES, ENGINES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
 
 /** An agent is a file: data/agents/<id>/AGENT.md with YAML frontmatter for the settings and the persona as the body. */
@@ -18,11 +20,7 @@ const now = () => new Date().toISOString();
 export const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
 
-export function splitFrontmatter(text: string): { front: string; body: string } {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text);
-  if (!m) throw new Error('missing YAML frontmatter (--- ... ---)');
-  return { front: m[1], body: m[2] };
-}
+export { splitFrontmatter };
 
 const strList = (v: unknown, fallback: string[]): string[] => {
   if (v === undefined || v === null) return fallback;
@@ -86,6 +84,8 @@ export function parseAgentFile(id: string, text: string): Agent {
     mindId: optStr(f.mindId),
     // Only when the file picks skills, so an agent that has them all reads as before.
     ...(f.skills === undefined || f.skills === null ? {} : { skills: strList(f.skills, []) }),
+    ...(isSourcePath(f.source) ? { source: f.source } : {}),
+    ...(f.useChrome === true ? { useChrome: true } : {}),
     disallowedTools: strList(f.disallowedTools, []),
     askPatterns: strList(f.askPatterns, DEFAULT_ASK_PATTERNS),
     alwaysAllow: strList(f.alwaysAllow, []),
@@ -98,7 +98,9 @@ export function parseAgentFile(id: string, text: string): Agent {
 
 export function serializeAgent(a: Agent): string {
   const front = {
-    name: a.name, description: a.description, avatar: a.avatar,
+    name: a.name,
+    // A linked agent's description and instructions stay in its source file: never copied here.
+    ...(a.source ? { source: a.source } : { description: a.description }), avatar: a.avatar,
     // Written only when set, so older files stay as they were.
     ...(a.portrait ? { portrait: a.portrait } : {}),
     language: a.language, replyLength: a.replyLength, tone: a.tone, engine: a.engine, model: a.model,
@@ -107,13 +109,15 @@ export function serializeAgent(a: Agent): string {
     ...(a.engine === 'minds' ? { mindId: a.mindId } : {}),
     // Written only when there are some, so other agents' files stay as they were.
     ...(a.skills?.length ? { skills: a.skills } : {}),
+    ...(a.useChrome ? { useChrome: true } : {}),
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd,
     // Written only while on vacation, so working agents' files stay as they were.
     ...(a.status === 'vacation' ? { status: a.status } : {}),
     createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
-  return `---\n${YAML.stringify(front)}---\n${a.persona}${a.persona ? '\n' : ''}`;
+  const body = a.source ? '' : a.persona;
+  return `---\n${YAML.stringify(front)}---\n${body}${body ? '\n' : ''}`;
 }
 
 /** What this process last wrote to each AGENT.md, so a guard can tell the app's own edits from an agent's. */
@@ -121,8 +125,9 @@ const appWrites = new Map<string, string>();
 export const writtenByApp = (path: string, text: string) => appWrites.get(path) === text;
 
 export class AgentStore {
-  /** Parsed files keyed by id, reused while the file's mtime and size are unchanged (a stat instead of a YAML parse). */
-  private cache = new Map<string, { mtimeMs: number; size: number; agent: Agent }>();
+  /** Parsed files keyed by id, reused while the file's mtime and size are unchanged (a stat instead of a YAML parse).
+   *  `source`: the same for a linked agent's source file. */
+  private cache = new Map<string, { mtimeMs: number; size: number; source: string | null; agent: Agent }>();
 
   constructor(readonly dir: string) {
     mkdirSync(dir, { recursive: true });
@@ -154,15 +159,16 @@ export class AgentStore {
 
   create(input: NewAgent): Agent {
     const ts = now();
-    const agent: Agent = {
+    const agent: Agent = withSource({
       id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '',
       portrait: input.portrait ?? null,
       description: input.description ?? '', persona: input.persona ?? '', language: input.language ?? null,
       replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
       sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false, mindId: input.mindId ?? null,
-      ...(input.skills?.length ? { skills: input.skills } : {}), disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
+      ...(input.skills?.length ? { skills: input.skills } : {}), ...(input.source ? { source: input.source } : {}), ...(input.useChrome ? { useChrome: true } : {}),
+      disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,
-    };
+    });
     this.put(agent);
     return agent;
   }
@@ -182,10 +188,12 @@ export class AgentStore {
     let st;
     try { st = statSync(p); } catch { this.cache.delete(id); return null; }
     const hit = this.cache.get(id);
-    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return structuredClone(hit.agent);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size && (!hit.agent.source || sourceStamp(hit.agent.source) === hit.source)) return structuredClone(hit.agent);
     try {
-      const agent = parseAgentFile(id, readFileSync(p, 'utf8'));
-      this.cache.set(id, { mtimeMs: st.mtimeMs, size: st.size, agent });
+      const own = parseAgentFile(id, readFileSync(p, 'utf8'));
+      const source = own.source ? sourceStamp(own.source) : null;
+      const agent = withSource(own);
+      this.cache.set(id, { mtimeMs: st.mtimeMs, size: st.size, source, agent });
       return structuredClone(agent);
     } catch (e) { this.cache.delete(id); console.error(`skipping ${p}: ${e instanceof Error ? e.message : String(e)}`); return null; }
   }

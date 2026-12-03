@@ -1,9 +1,19 @@
 import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import type { Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
+import { join, resolve } from 'node:path';
+import type { AgentEngine, Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
 import { addWorktree, currentBranch, isGitRepo, isProtectedBranch, pruneWorktrees, removeOwnWorktree, removeWorktree } from './worktrees.ts';
+
+/** The project instructions each engine reads by itself, from the folder it runs in. */
+const PROJECT_FILES: Partial<Record<AgentEngine, string[]>> = { claude: ['CLAUDE.md'], codex: ['AGENTS.md'], gemini: ['GEMINI.md'], grok: ['AGENTS.md', 'CLAUDE.md'] };
+
+/** Project instructions that are in the repo's main folder but not in this worktree, because the project keeps them out
+ *  of git (with its .claude folder, when that is missing too). The engine can't find these itself. */
+export function missingProjectFiles(repoPath: string | null, cwd: string, engine: AgentEngine): string[] {
+  if (!repoPath || resolve(repoPath) === resolve(cwd)) return [];
+  return [...(PROJECT_FILES[engine] ?? []), '.claude'].filter((f) => existsSync(join(repoPath, f)) && !existsSync(join(cwd, f))).map((f) => join(repoPath, f));
+}
 
 /** Where agents run. A conversation resolves to a *target* (a cwd plus how it was chosen) and a *scope* (which Claude
  *  session to resume). Worktrees live under <data>/worktrees/<workspace-id>/<branch-slug>, one per branch, shared by
@@ -26,6 +36,12 @@ export class WorkspaceService {
   async scopeFor(conv: Conversation): Promise<string> {
     if (conv.kind === 'direct' && conv.cwdOverride) return conv.cwdOverride;
     return (await this.workspaceFor(conv))?.id ?? '';
+  }
+
+  /** The project instructions a turn in `cwd` would miss (see missingProjectFiles). */
+  async projectFilesFor(conv: Conversation, cwd: string, engine: AgentEngine): Promise<string[]> {
+    if (conv.kind === 'direct' && conv.cwdOverride) return [];
+    return missingProjectFiles((await this.workspaceFor(conv))?.path ?? null, cwd, engine);
   }
 
   private async workspaceFor(conv: Conversation): Promise<Workspace | null> {

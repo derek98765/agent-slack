@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import type { Agent, ConversationMode, ConversationWithMembers, Task } from 'shared';
+import { TASK_AGENT_TURNS, type Agent, type ConversationMode, type ConversationWithMembers, type Task } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import type { TaskStore } from './tasks.ts';
@@ -118,7 +118,9 @@ export async function createChannel(d: ChannelDeps, input: NewChannel): Promise<
   if (branch && git && isProtectedBranch(ws.path!, branch)) throw new ChannelError(`agents never work on ${branch}; pick another branch`);
   const mode = input.kind === 'discuss' ? 'discuss' : input.mode ?? 'work';
 
-  const created = await db.createConversation({ kind: 'group', title, workspaceId: ws.id, branch, mode });
+  const created = await db.createConversation({
+    kind: 'group', title, workspaceId: ws.id, branch, mode, ...(input.kind === 'discuss' ? {} : { maxAgentTurns: TASK_AGENT_TURNS }),
+  });
   for (const id of [admin.id, ...ids]) await db.addMember(created.id, id);
   let task: Task | null = null;
   if (input.kind === 'work') {

@@ -102,6 +102,7 @@ describe('tool call grouping', () => {
     expect(summarizeCalls(first.calls)).toBe('Ran 2 commands, read 1 file');
     expect(summarizeCalls(last.calls)).toBe('Edited 2 files');
     expect(summarizeCalls([{ use: use('f', 'TodoWrite') }])).toBe('Used TodoWrite 1 time');
+    expect(summarizeCalls([{ use: use('g', 'mcp__claude-in-chrome__navigate') }, { use: use('h', 'mcp__claude-in-chrome__computer') }])).toBe('Used your Chrome 2 times');
   });
 });
 

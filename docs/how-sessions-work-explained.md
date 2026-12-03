@@ -62,7 +62,20 @@ The router runs with no tools, settings, CLAUDE.md, skills or MCP servers, which
 
 ## Agent-to-agent turns
 
-In Work mode, a reply that @mentions another agent starts that agent. After 4 such turns (the default), replies **pause** with a note. Your next message resets the count. Change the limit per channel in Details (0–100). Discuss mode uses rounds instead. A cost cap, if set, also stops replies.
+In Work mode, a reply that @mentions another agent starts that agent. After 4 such turns (10 in a channel with a task), replies **pause** with a note. Your next message resets the count. Change the limit per channel in Details (0–100). Discuss mode uses rounds instead. A cost cap, if set, also stops replies.
+
+## Build, review, fix
+
+In a channel with a task, the admin assigns the builder, then the reviewer. If the review fails, the same builder gets only
+the listed issues and the reviewer checks again, for up to 3 fix rounds. That is what the 10 turns are for: the admin's turn
+after the first review, then fix, review and admin for each round. After that the admin says what is still wrong. Agents
+commit on the task's branch and never push: you push or open the PR once it passes.
+
+Agents linked from opstack get extra rules here, because their skills were written for Claude Code and Codex: stay on the
+task's branch, commit without pushing, and let the admin hand over the work.
+
+**Browsers:** an agent with "Use my Chrome" on (Claude only) opens pages in your real Chrome. If it can't be reached, it uses
+the app's headless browser and says so. Codex agents have no browser here and report that the check was skipped.
 
 ## Quitting and reopening the app
 
@@ -110,6 +123,7 @@ There is no archive.
 | Codex threads | `~/.codex/sessions/` (stored in the app as `codex:<id>`) |
 | Grok sessions | `~/.grok/sessions/` (stored as `grok:<id>`) |
 | Gemini sessions | `~/.gemini/tmp/<project>/chats/` (stored as `gemini:<id>`) |
+| Agents linked from opstack: instructions and memory | `~/Projects/opstack/agents/`, `~/Projects/opstack/agent-memory/` |
 | Each channel's working folder | `data/worktrees/<workspace-id>/<branch>/` in a git workspace |
 
 ## Code

@@ -48,7 +48,7 @@ const fail = (s: string) => ({ content: [{ type: 'text' as const, text: s }], is
 const clampSize = (n: number | undefined, fallback: number, max: number) => (n ? Math.max(200, Math.min(max, Math.round(n))) : fallback);
 
 /** The browser and dev server tools for one turn. The page stays open between calls in the turn; `close` ends it. */
-export function createAgentTools(opts: { cwd: string; devServers?: DevServers }): AgentTools {
+export function createAgentTools(opts: { cwd: string; devServers?: DevServers; /** The agent has the user's Chrome: this browser is its backup. */ backup?: boolean }): AgentTools {
   let context: BrowserContext | null = null;
   let page: Page | null = null;
   let errors: string[] = [];
@@ -77,7 +77,7 @@ export function createAgentTools(opts: { cwd: string; devServers?: DevServers })
   const settle = async (p: Page) => { await p.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); };
 
   const tools = [
-    tool('open', 'Open a page in a headless browser: a URL (http://localhost:5173) or a local file path (an HTML report). Returns the title and any console errors. Take a screenshot afterwards to see it.', {
+    tool('open', (opts.backup ? 'BACKUP ONLY, for when the claude-in-chrome tools have failed or are missing. ' : '') + 'Open a page in a headless browser: a URL (http://localhost:5173) or a local file path (an HTML report). Returns the title and any console errors. Take a screenshot afterwards to see it.', {
       url: z.string().describe('URL, or a file path (absolute or relative to your working folder)'),
       width: z.number().optional().describe('Viewport width in px (default 1280)'),
       height: z.number().optional().describe('Viewport height in px (default 800)'),

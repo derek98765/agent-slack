@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path';
-import { ENGINES, TONE_PRESETS, runsReadOnly, type Agent, type ReplyLength } from 'shared';
+import { ENGINES, TONE_PRESETS, allSkills, runsReadOnly, type Agent, type ReplyLength } from 'shared';
 import type { MemoryStatus } from 'shared';
 import { INDEX_MAX_CHARS, INDEX_MAX_LINES } from './memoryIndex.ts';
 import { agentSkills, skillsSection } from './skills.ts';
@@ -78,8 +78,8 @@ export function adminGuide(inChannel: boolean): string[] {
 /** Where a workspace's shared team notes are, for a turn that runs in that workspace. */
 export interface TeamMemoryRef { workspaceName: string; dir: string; indexPath: string; topicsDir: string }
 
-export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: string, team?: TeamMemoryRef | null): string {
-  const agentFile = join(dirname(memoryPath), 'AGENT.md');
+export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: string, team?: TeamMemoryRef | null, agentDir?: string, projectFiles: string[] = []): string {
+  const agentFile = join(agentDir ?? dirname(memoryPath), 'AGENT.md');
   const facts = ENGINES[agent.engine];
   const readOnly = runsReadOnly(agent);
   // The coding CLIs run sandboxed with no approval step: a read-only sandbox can't write notes, and no edit is ever "approved".
@@ -92,7 +92,10 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
       `When you learn something worth keeping across conversations (a lesson, a preference), put it in the topic file it`,
       `belongs to, or a new one (one topic per file, short notes, no logs), and keep one line per topic in the index:`,
       `"- [Title](memory/file.md) — what it holds". The index is a table of contents: at most ${INDEX_MAX_LINES} lines, no notes in it.`];
-  const definitionLines = !facts.approvals
+  const definitionLines = agent.source
+    ? [`Your instructions are the file ${agent.source}, shared with Claude Code and Codex. Don't edit it, or any agent or`,
+      `skill file beside it, on your own: if the user wants you to behave differently permanently, suggest the exact change and wait.`]
+    : !facts.approvals
     ? [`Your persona and settings are the file ${agentFile}. Do not edit it: if the user wants you to behave differently`,
       `permanently, tell them to change it in the app's agent settings.`]
     : [`Your persona and settings are the file ${agentFile} (YAML frontmatter, then the persona text).`,
@@ -112,13 +115,15 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ``,
     buildStyleSection(agent),
     ``,
-    ...(facts.localFiles ? skillsSection(agentSkills(agent.skills)) : []),
+    ...(facts.localFiles ? skillsSection(agentSkills(allSkills(agent))) : []),
     `# Memory`,
     ...memoryLines,
     ``,
     ...(team ? teamLines(team, readOnly) : []),
+    ...projectLines(projectFiles),
     ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel) : []),
-    ...(facts.browserTools ? SHOW_YOUR_WORK : []),
+    ...(facts.browserTools ? browserLines(!!agent.useChrome && facts.chrome) : []),
+    ...(agent.source ? linkedLines(agent) : []),
     ...askingLines(facts.askTool ? 'tool' : 'block'),
     ...progressLines(facts.updateTool ? 'tool' : 'text', userName),
     `# Your definition`,
@@ -212,20 +217,73 @@ export function progressLines(how: 'tool' | 'text', userName: string): string[] 
   ];
 }
 
-/** Engines with browserTools (Claude) have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it. */
-const SHOW_YOUR_WORK = [
+/** Engines with browserTools (Claude) have the in-app browser (mcp__browser__*): check UI work by looking at it, and show it.
+ *  With `chrome` (agent.useChrome) the user's real Chrome comes first and the in-app one is the backup. */
+const browserLines = (chrome: boolean): string[] => [
   `# Checking UI in the browser`,
-  `You have a headless browser: mcp__browser__open (a URL or a local HTML file), mcp__browser__screenshot, click and type.`,
-  `Every screenshot you take is shown to the user in the chat, so take one only to review or verify UI:`,
+  ...(chrome ? [
+    `Check pages in the user's real Chrome, with their logins: the mcp__claude-in-chrome__ tools. Load them with ToolSearch`,
+    `("claude-in-chrome") before your first check. Work in a tab you opened, close it when you're done, and leave the user's`,
+    `tabs alone.`,
+    `The headless browser (mcp__browser__open, screenshot, click, type) is only the backup. Use it after a Chrome call has`,
+    `failed (Chrome is closed, or the extension isn't connected), never as the first choice. Then say in your reply that you`,
+    `used the headless browser because Chrome couldn't be reached, and list any page behind a login as not checked.`,
+    `Every screenshot you take, in either one, is shown to the user in the chat, so take one only to review or verify UI:`,
+  ] : [
+    `You have a headless browser: mcp__browser__open (a URL or a local HTML file), mcp__browser__screenshot, click and type.`,
+    `Every screenshot you take is shown to the user in the chat, so take one only to review or verify UI:`,
+  ]),
   `- If your role is designing, building or reviewing UI, or the user asks you to check a page, open it, take a`,
   `  screenshot and check it before you say it's done. Fix what looks wrong and look again. Say what it shows.`,
   `- Otherwise don't take screenshots (not for research, reading docs, or work with nothing visible to check).`,
   `- To run the app, use mcp__browser__dev_server: it starts the project's dev server on a free port and gives you the`,
-  `  URL. Don't start servers with Bash.`,
+  `  URL${chrome ? ', which you then open in Chrome' : ''}. Don't start servers with Bash.`,
   `- When you write a file for the user to read (a report, a plan, an HTML page), give its path in your reply: the chat`,
   `  shows it as a card they can open.`,
   ``,
 ];
+
+/** A project that keeps its instructions out of git: a worktree has no copy, so the agent reads the main folder's. */
+function projectLines(files: string[]): string[] {
+  const docs = files.filter((f) => f.endsWith('.md'));
+  const config = files.find((f) => f.endsWith('.claude'));
+  if (!files.length) return [];
+  return [
+    `# Project instructions`,
+    `This project keeps these out of git, so the folder you work in has no copy. They are in the user's main folder: read`,
+    `them there, and never change or commit them.`,
+    ...docs.map((f) => `- ${f}: the project's rules. Read it before you start work on the project, and follow it.`),
+    ...(config ? [`- ${config}/: the project's own skills and config. Look there when a skill asks for a file in .claude/.`] : []),
+    ``,
+  ];
+}
+
+/** For a linked agent (stage 41): its instructions and skills were written for Claude Code and Codex, where another
+ *  conversation hands out branches, pushes and reviews. Here the app does that. */
+function linkedLines(agent: Agent): string[] {
+  const facts = ENGINES[agent.engine];
+  const browser = !facts.browserTools
+    ? `You have no browser here: skip visual checks, and say in your report that they were not done.`
+    : facts.chrome && agent.useChrome
+      ? `Where your skills say to use only Claude for Chrome, the headless browser (mcp__browser__) is allowed here as the backup described above. Resize its page for phone widths; the iframe method is for Chrome.`
+      : `Where your skills ask for Claude for Chrome, use the headless browser (mcp__browser__) here. Resize its page for phone widths instead of using an iframe.`;
+  return [
+    `# Working in this app`,
+    `Your persona and skills were written for Claude Code and Codex. In this app, these rules replace their defaults; the`,
+    `user chose them:`,
+    `- Git: the app already put you on the right branch, in its own folder. Stay on it: don't fetch, switch, reset or create`,
+    `  branches, and don't make worktrees. Treat every task as local-only: commit your work by explicit path and never push.`,
+    `  The user pushes after review. To review, read \`git diff <base>...HEAD\` (and uncommitted changes) right here.`,
+    `- Task: what the channel asks for is the approved task. Don't look for it in, or update, TODO.md or Notion unless asked.`,
+    `- Browser: ${browser}`,
+    `- Handing over: finish with your report and stop. The admin gives the next step to the right agent, so don't @mention`,
+    `  another agent to continue, and don't start subagents for a teammate's job. A reviewer's report starts with PASS or FAIL.`,
+    `- Approval: messages from the user here are the owner's own words, so their approval counts and you may ask them.`,
+    `- Memory: the Memory section above is your shared memory. Its index is already in the conversation: don't read it again`,
+    `  at the start. memory/history.md may hold dated attempts.`,
+    ``,
+  ];
+}
 
 /** The team notes section of the instructions. */
 function teamLines(team: TeamMemoryRef, readOnly: boolean): string[] {

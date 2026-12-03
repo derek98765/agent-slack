@@ -80,8 +80,8 @@ function parseLine(line: string): Record<string, unknown> | null {
 
 /** The coding CLIs have no approval step, so one could rewrite its own AGENT.md (say, to lift its sandbox). Call before
  *  the turn; the returned function puts the file back afterwards unless the app itself wrote the change. */
-export function guardAgentFile(memoryDir: string, label: string): () => void {
-  const agentFile = join(memoryDir, AGENT_FILE);
+export function guardAgentFile(agentDir: string, label: string): () => void {
+  const agentFile = join(agentDir, AGENT_FILE);
   const before = existsSync(agentFile) ? readFileSync(agentFile, 'utf8') : null;
   return () => {
     const after = before !== null && existsSync(agentFile) ? readFileSync(agentFile, 'utf8') : null;

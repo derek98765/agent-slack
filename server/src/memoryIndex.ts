@@ -129,6 +129,7 @@ export function upgradeMemory(p: MemoryPlace): boolean {
 export function prepareMemories(db: Db, dataDir: string): number {
   let split = 0;
   for (const a of db.listAgents()) {
+    if (a.source) continue; // a linked agent's notes belong to its repo, not to the app
     const dir = join(dataDir, 'agents', a.id);
     try { if (upgradeMemory(agentMemory(dir))) split++; } catch (e) { console.error(`could not split the memory of ${a.name}:`, e instanceof Error ? e.message : e); }
   }

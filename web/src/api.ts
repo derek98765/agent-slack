@@ -10,7 +10,7 @@ export interface AgentBody {
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
   engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
-  status?: AgentStatus;
+  status?: AgentStatus; useChrome?: boolean;
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {
@@ -47,7 +47,7 @@ export type PortraitJob =
 /** Agent files to import: Claude Code subagents or Codex custom agents. */
 export type ImportSource = 'claude' | 'codex' | 'gemini' | 'grok';
 
-export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean }
+export interface ImportCandidate { file: string; name: string; description: string; model: string | null; imported: boolean; source?: string }
 
 const post = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });

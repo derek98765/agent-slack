@@ -82,7 +82,7 @@ type AgentBody = {
   name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown;
+  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 
@@ -102,6 +102,13 @@ const strList = (v: unknown): string[] | undefined =>
 function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { patch: Record<string, unknown> } {
   const partial = !!current;
   const patch: Record<string, unknown> = {};
+  // A linked agent's description and instructions are its source file's (the form sends them back unchanged).
+  for (const k of ['description', 'persona'] as const) {
+    if (!current?.source || b[k] === undefined) continue;
+    const same = (v: unknown) => String(v).replace(/\s+/g, ' ').trim();
+    if (same(b[k]) !== same(current[k])) return { error: `${current.name}'s ${k === 'persona' ? 'instructions are' : 'description is'} read from ${current.source}. Change that file instead.` };
+    b = { ...b, [k]: undefined };
+  }
   if (b.name !== undefined || !partial) {
     if (typeof b.name !== 'string' || !b.name.trim()) return { error: 'name is required' };
     patch.name = b.name.trim();
@@ -152,6 +159,10 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
   if (b.networkAccess !== undefined) {
     if (typeof b.networkAccess !== 'boolean') return { error: 'networkAccess must be true or false' };
     patch.networkAccess = b.networkAccess;
+  }
+  if (b.useChrome !== undefined) {
+    if (typeof b.useChrome !== 'boolean') return { error: 'useChrome must be true or false' };
+    patch.useChrome = b.useChrome;
   }
   if (b.mindId !== undefined) {
     if (b.mindId !== null && (typeof b.mindId !== 'string' || !b.mindId.trim())) return { error: 'mindId must be a string or null' };

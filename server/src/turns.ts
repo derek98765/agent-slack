@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINES, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type EditsMode, type MessageKind } from 'shared';
+import { ENGINES, allDisallowed, allSkills, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type EditsMode, type MessageKind } from 'shared';
+import { ensureMemoryDir } from './linked.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { parseMentions } from './orchestrator.ts';
@@ -66,7 +67,7 @@ export interface TurnCoordinatorDeps {
   /** The user's display name, read per turn so a rename applies to the next one. Default: USER_NAME, else the OS user. */
   userName?: () => string;
   /** Builds a Claude turn's browser and dev server tools for its working folder. Omitted = no tools (tests). */
-  tools?: (cwd: string) => AgentTools;
+  tools?: (cwd: string, backup: boolean) => AgentTools;
   /** Builds the app tools (appTool.ts), given to the admin's turns only: all of them in its DM, or with a channel id,
    *  just that channel's. Omitted = none (tests). */
   appTools?: (channelId: string | null) => AppTools;
@@ -90,10 +91,16 @@ export class TurnCoordinator {
     this.userName = deps.userName ?? defaultDisplayName;
   }
 
-  agentMemoryDir(agentId: string): string {
+  /** The agent's own folder in the app's data: AGENT.md and its avatar. */
+  agentDir(agentId: string): string {
     const dir = join(this.deps.dataDir, 'agents', agentId);
     mkdirSync(dir, { recursive: true });
     return dir;
+  }
+
+  /** Where the agent's notes are: its own folder, or its repo's agent-memory/<name>/ when it is linked (stage 41). */
+  agentMemoryDir(agentId: string): string {
+    return ensureMemoryDir(join(this.deps.dataDir, 'agents'), this.deps.db.getAgent(agentId) ?? { id: agentId });
   }
 
   /** True while any agent has a turn running in the conversation. */
@@ -174,7 +181,9 @@ export class TurnCoordinator {
     // Everything that can throw synchronously happens before the turn is marked running, so a failure here
     // (a memory folder that can't be made, say) never leaves the conversation busy forever. What needs the database
     // (the conversation, its scope and session) is read in `prep`, inside the turn's promise.
-    const memoryDir = this.agentMemoryDir(agentId);
+    // A linked agent whose file is gone has no instructions: its turn is refused in `prep`, and no notes folder is made for it.
+    const agentDir = this.agentDir(agentId);
+    const memoryDir = agent.linked?.error ? agentDir : this.agentMemoryDir(agentId);
     // The coding CLIs never ask: their sandbox is the guardrail, so the approval broker is for engines with approvals.
     const facts = ENGINES[agent.engine];
     const plan = !!opts.plan && !opts.noTools;
@@ -185,6 +194,7 @@ export class TurnCoordinator {
     const startedAt = new Date().toISOString();
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId, startedAt });
     const prep = (async () => {
+      if (agent.linked?.error) throw new Error(`${agent.name} can't work: ${agent.linked.error}`);
       const conv = await db.getConversation(conversationId);
       if (!conv) throw new Error(`Unknown conversation ${conversationId}`);
       const scope = await this.workspaces.scopeFor(conv);
@@ -196,19 +206,23 @@ export class TurnCoordinator {
     type Prep = Awaited<typeof prep>;
     const runOnce = async ({ conv, team }: Prep, sessionId: string | null, text = prompt) => {
       // A Mind runs on HelloMinds, not here: it gets no worktree (its "folder" is its own agent folder, never touched).
-      const cwd = !facts.localFiles ? memoryDir : await this.workspaces.ensureCwd(conv, agent.slug);
+      const cwd = !facts.localFiles ? agentDir : await this.workspaces.ensureCwd(conv, agent.slug);
+      const projectFiles = facts.localFiles ? await this.workspaces.projectFilesFor(conv, cwd, agent.engine) : [];
       // The browser tool is for engines with browserTools; a summary turn has no tools at all.
-      const tools = this.deps.tools && facts.browserTools && !opts.noTools ? this.deps.tools(cwd) : undefined;
+      const tools = this.deps.tools && facts.browserTools && !opts.noTools ? this.deps.tools(cwd, !!agent.useChrome && facts.chrome) : undefined;
       // Only the admin can change the app. In a channel it reads and coordinates: no writing tools, only the channel's
       // app tools (its members and tasks). Everything else is for its DM. Planning, it may write its plan file (only
       // that: plansOnly), and it plans on Opus. A sandboxed engine plans read-only.
       // A planning turn needs Write/Edit for its plan file only (the policy refuses any other file edit), so they are
       // lifted from the hard deny list; an agent that can't normally write stays unable to after approval (readOnly).
       const inChannel = !!agent.admin && conv.kind === 'group';
-      const disallowed = [...new Set([...agent.disallowedTools, ...(inChannel ? WRITE_TOOLS : [])])];
+      const disallowed = [...new Set([...allDisallowed(agent), ...(inChannel ? WRITE_TOOLS : [])])];
       const readOnly = disallowed.includes('Write') || disallowed.includes('Edit');
       const runAgent: RunAgent = {
         ...agent,
+        // The linked file's skills and tool limits are folded in here, so the runners see one list of each.
+        skills: allSkills(agent),
+        ...(agent.linked ? { linked: { ...agent.linked, skills: [], disallowedTools: [] } } : {}),
         disallowedTools: plan ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
         ...(inChannel ? { inChannel } : {}),
         ...(plan && agent.admin ? { model: ADMIN_PLAN_MODEL } : {}),
@@ -228,6 +242,8 @@ export class TurnCoordinator {
           sessionId,
           userName: this.userName(),
           memoryDir,
+          agentDir,
+          projectFiles,
           team,
           uploadsDir: join(this.deps.dataDir, 'uploads'),
           toolImagesDir: join(this.deps.dataDir, 'screenshots'),
