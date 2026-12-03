@@ -19,7 +19,7 @@ data sync (server/src/sync.ts) to my private repo:
 2. If `data/sync` doesn't exist yet (sync never set up here): ask me to stop the server on 3001, then run
    `npm run sync -- init https://github.com/derek98765/agent-slack-data.git`, then tell me to start it again.
    If init says the repo already has a data branch, this laptop should `join` instead: ask me first.
-3. If `data/sync` exists: `curl -s -X POST localhost:3001/api/sync/now` and check the state is `ok`.
+3. If `data/sync` exists: `curl -s -X POST -H 'content-type: application/json' localhost:3001/api/sync/now` and check the state is `ok`.
    If the server isn't running, `npm run sync -- status` and check the last commit was pushed
    (`git -C data/sync status -sb` shows no "ahead").
 4. Linked agents' notes travel with opstack, not this sync: if `git -C ~/Projects/opstack status --porcelain agent-memory`
@@ -34,7 +34,7 @@ data sync (server/src/sync.ts) to my private repo:
    `npm run sync -- join https://github.com/derek98765/agent-slack-data.git` and tell me where the backup of this
    laptop's old data went. If `data/app.db` exists, offer
    `npx tsx server/scripts/import-sqlite.ts data/app.db --merge` (server stopped) to add its old chats.
-3. If `data/sync` exists: `curl -s -X POST localhost:3001/api/sync/now` (or ask me to start the server; it loads
+3. If `data/sync` exists: `curl -s -X POST -H 'content-type: application/json' localhost:3001/api/sync/now` (or ask me to start the server; it loads
    the other laptop's data on start). Check `GET localhost:3001/api/sync`.
 4. If the state is `conflict` or `update`, tell me what it says and let me choose. Never pick for me.
 5. Remind me that workspaces opened here for the first time ask "Where is X on this laptop?".
