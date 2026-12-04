@@ -255,4 +255,17 @@ describe('switching to a workspace whose folder moved while the app was open', (
     await promptIfFolderMissing('w9');
     expect(useDialogs.getState().list).toEqual([]);
   });
+
+  it('a dismissed missing-folder banner is forgotten once the folder is found again', async () => {
+    const ws = (missing: boolean) => ({ id: 'w1', name: 'W', path: '/p', missing, isGit: true, branch: null });
+    let list = [ws(true)];
+    globalThis.fetch = (async () => new Response(JSON.stringify({ workspaces: list, selectedId: 'w1', legacyWorktrees: [] }), { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+    useStore.setState({ dismissedMissing: [] });
+    useStore.getState().dismissMissing({ id: 'w1', path: '/p' });
+    await useStore.getState().loadWorkspaces();
+    expect(useStore.getState().dismissedMissing).toEqual(['w1:/p']); // still missing: stays hidden
+    list = [ws(false)];
+    await useStore.getState().loadWorkspaces();
+    expect(useStore.getState().dismissedMissing).toEqual([]); // found: forgotten, so a later loss shows the banner again
+  });
 });

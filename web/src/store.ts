@@ -108,10 +108,10 @@ interface State {
   legacyWorktrees: string[];
   /** Reloads the workspace list; a selection changed in another tab is applied here too. */
   loadWorkspaces: () => Promise<void>;
-  /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
-  /** Missing-folder banners hidden until the app reloads, as `<workspace id>:<saved path>`. */
+  /** Missing-folder banners hidden until the app reloads or the folder is found again, as `<workspace id>:<saved path>`. */
   dismissedMissing: string[];
   dismissMissing: (ws: { id: string; path: string | null }) => void;
+  /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
   selectWorkspace: (id: string) => Promise<void>;
   /** Applies a selection the server already has: the board, the open conversation and the DM target follow it. */
   applyWorkspace: (id: string | null) => Promise<void>;
@@ -221,7 +221,9 @@ export const useStore = create<State>((set, get) => ({
     const { workspaces, selectedId, legacyWorktrees } = await api.workspaces();
     const first = !workspacesLoaded;
     workspacesLoaded = true;
-    set({ workspaces, legacyWorktrees });
+    // A folder that is found again forgets its dismissal, so it shows the banner if it goes missing again at the same path.
+    const stillMissing = new Set(workspaces.filter((w) => w.missing).map((w) => w.id));
+    set((st) => ({ workspaces, legacyWorktrees, dismissedMissing: st.dismissedMissing.filter((k) => stillMissing.has(k.slice(0, k.indexOf(':')))) }));
     if (first) set({ selectedWorkspaceId: selectedId });
     else await get().applyWorkspace(selectedId);
   },
