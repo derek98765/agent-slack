@@ -265,7 +265,10 @@
 .ws-stack:is(:hover, [aria-expanded="true"]) .ws-stack-edge + .ws-stack-edge { background:rgb(var(--frame) / .55); }
 .ws-stack-empty { width:36px; height:36px; display:grid; place-items:center; color:rgb(var(--frame) / .7); border:1px solid rgb(var(--frame) / .35); }
 .ws-stack:hover .ws-stack-empty { color:var(--sb-text-strong); background:rgb(var(--frame) / .12); }
-.ws-name { display:flex; align-items:center; gap:8px; max-width:100%; min-width:0; color:var(--sb-text-strong); font-size:var(--text-heading); font-weight:900; border-radius:var(--r-sm); }
+/* The top of the sidebar: the name gives way (cut with "…"), what comes after it keeps its size at the right edge. */
+.sb-head { display:flex; align-items:center; justify-content:space-between; gap:8px; height:49px; flex-shrink:0; padding:0 16px; border-bottom:1px solid var(--sb-border); }
+.sb-head > * + * { flex-shrink:0; }
+.ws-name { display:flex; align-items:center; gap:6px; min-width:0; color:var(--sb-text-strong); font-size:var(--text-base); font-weight:900; border-radius:var(--r-sm); }
 .ws-name > svg { flex-shrink:0; }
 .ws-stack:focus-visible, .ws-name:focus-visible { outline:2px solid var(--sb-text-strong); outline-offset:2px; }
 .ws-menu { position:fixed; z-index:40; display:flex; flex-direction:column; width:340px; max-height:calc(100vh - 120px); padding:6px; background:var(--surface-raised); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); }

@@ -71,7 +71,7 @@ export default function WorkspaceSwitcher() {
 export function WorkspaceName() {
   const { current, workspaces, loading, triggerProps, menu } = useSwitcher();
   if (loading) return <Skeleton dark h={18} w={140} />;
-  if (!workspaces.length) return <span className="truncate text-(--sb-text-strong) font-black text-heading">No workspace</span>;
+  if (!workspaces.length) return <span className="truncate min-w-0 text-(--sb-text-strong) font-black text-base">No workspace</span>;
   return (
     <>
       <button {...triggerProps} className="ws-name" data-tip={current ? tooltip(current) : undefined}>

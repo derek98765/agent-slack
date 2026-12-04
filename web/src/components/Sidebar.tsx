@@ -182,7 +182,7 @@ export default function Sidebar() {
   );
   return (
     <aside className="flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
-      <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
+      <div className="sb-head">
         <WorkspaceName />
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
