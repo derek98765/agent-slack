@@ -130,6 +130,8 @@ function DropMenu({ trigger, onClose, label, className = '', startOnRow = true, 
     const onDown = (e: MouseEvent) => { if (!list.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) onClose(); };
     // On the document, so the keys still work after a row's right-click menu took the focus and closed.
     const onKey = (e: KeyboardEvent) => {
+      // The ↓ that opened the menu gets here too, after the button used it: it opens, it doesn't also move.
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape' || e.key === 'Tab') {
         if (e.key === 'Escape') e.preventDefault();
         trigger.current?.focus();
