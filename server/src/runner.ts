@@ -1,15 +1,15 @@
 import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { APP_SERVER, ENGINES, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
+import { APP_SERVER, ENGINES, POST_UPDATE_TOOL, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { expandHome } from './skills.ts';
-import { createPolicyHook, type TurnPolicy } from './permissions.ts';
+import { createPolicyHook, createSkillShellUpdateHook, type TurnPolicy } from './permissions.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
 import { readTeamIndex } from './memoryIndex.ts';
 import { saveToolImage } from './images.ts';
 import { BROWSER_SERVER, type AgentTools } from './browserTool.ts';
-import { createUpdateServer, updateBlock } from './updateTool.ts';
+import { createUpdateServer, type ProgressUpdate } from './updateTool.ts';
 
 export { memoryPath };
 
@@ -102,8 +102,11 @@ export function readToolContent(content: unknown, imagesDir?: string): { text: s
   return { text: texts.join('\n'), images };
 }
 
-export function buildOptions(input: RunTurnInput): Options {
+export function buildOptions(input: RunTurnInput, postUpdate: (update: ProgressUpdate) => void = () => {}): Options {
   const { agent } = input;
+  const updatesEnabled = ENGINES[agent.engine].updateTool && !input.noTools;
+  let firstUpdatePosted = false;
+  const hasFirstUpdate = () => firstUpdatePosted;
   const abortController = new AbortController();
   input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   const options: Options = {
@@ -115,7 +118,10 @@ export function buildOptions(input: RunTurnInput): Options {
     permissionMode: input.plan ? 'plan' : 'default',
     disallowedTools: agent.disallowedTools,
     canUseTool: input.canUseTool ?? (async () => ({ behavior: 'allow' as const })),
-    hooks: { PreToolUse: [createPolicyHook(agent, input.policy)] },
+    hooks: {
+      PreToolUse: [createPolicyHook(agent, input.policy, updatesEnabled ? hasFirstUpdate : undefined)],
+      ...(updatesEnabled ? { PreSkillShellCommand: [createSkillShellUpdateHook(hasFirstUpdate)] } : {}),
+    },
     abortController,
     settings: {
       // What the user's own Claude Code sessions noted about the project is theirs: agents share team memory instead.
@@ -132,25 +138,32 @@ export function buildOptions(input: RunTurnInput): Options {
   if (input.sessionId) options.resume = input.sessionId;
   if (input.tools) options.mcpServers = { [BROWSER_SERVER]: input.tools.server };
   if (input.appServer) options.mcpServers = { ...options.mcpServers, [APP_SERVER]: input.appServer };
-  if (ENGINES[agent.engine].updateTool && !input.noTools) options.mcpServers = { ...options.mcpServers, [UPDATES_SERVER]: createUpdateServer() };
+  if (updatesEnabled) {
+    const updates = createUpdateServer((update) => {
+      if (!firstUpdatePosted && update.kind === 'done') return false;
+      postUpdate(update);
+      firstUpdatePosted = true;
+      return true;
+    });
+    options.mcpServers = { ...options.mcpServers, [UPDATES_SERVER]: updates };
+  }
   return options;
 }
 
 export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { query: sdkQuery }): Promise<RunTurnResult> {
   const prompt = input.sessionId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt, readTeamIndex(input.team));
-  const options = buildOptions(input);
-
   const blocks: MessageBlock[] = [];
   let sessionId: string | null = input.sessionId;
   let costUsd = 0;
   let error: string | null = null;
 
-  // post_update calls become update blocks; their "Posted." results are dropped.
+  // The MCP handler publishes update blocks. Hide its tool call and result from the transcript.
   const updateIds = new Set<string>();
   const push = (block: MessageBlock) => {
     blocks.push(block);
     input.onEvent({ type: 'block', block });
   };
+  const options = buildOptions(input, push);
 
   let sawResult = false;
   let apiError: string | undefined;
@@ -184,8 +197,8 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
         for (const c of msg.message.content as unknown as Array<Record<string, unknown>>) {
           if (c.type === 'text' && typeof c.text === 'string' && c.text.length) push({ type: 'text', text: c.text });
           else if (c.type === 'tool_use') {
-            const update = updateBlock(String(c.name), c.input);
-            if (update) { updateIds.add(String(c.id)); push(update); } else push({ type: 'tool_use', id: String(c.id), name: String(c.name), input: c.input });
+            if (c.name === POST_UPDATE_TOOL) updateIds.add(String(c.id));
+            else push({ type: 'tool_use', id: String(c.id), name: String(c.name), input: c.input });
           }
         }
         break;

@@ -206,7 +206,7 @@ export function progressLines(how: 'tool' | 'text', userName: string): string[] 
     `3. End with a short summary: what changed, and anything @${userName} should check.`,
     ...(how === 'tool' ? [
       `Post 1 with the mcp__updates__post_update tool (kind "plan") and each line of 2 with it too (kind "done"). Write 3`,
-      `as your normal reply text at the end.`,
+      `as your normal reply text at the end. Post your plan before running commands, delegating, or making changes.`,
     ] : [
       `Write 1 as the first text of your reply, before any tool call, and 3 as the last text, after your last tool call.`,
       `Make 2 one short line each.`,

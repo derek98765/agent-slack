@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import type { CanUseTool, HookCallbackMatcher, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import { APP_ASK_TOOLS, APP_SERVER, UPDATES_SERVER, allDisallowed, keepPlanningText, type Agent, type Approval, type ApprovalStatus, type EditsMode } from 'shared';
+import { APP_ASK_TOOLS, APP_SERVER, POST_UPDATE_TOOL, UPDATES_SERVER, WRITE_TOOLS, allDisallowed, keepPlanningText, type Agent, type Approval, type ApprovalStatus, type EditsMode } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { isRepoGuidance } from './linked.ts';
@@ -117,15 +117,37 @@ export function decide(agent: Agent, toolName: string, input: Record<string, unk
   return 'allow';
 }
 
+const APP_TOOL_PREFIX = `mcp__${APP_SERVER}__`;
+const STARTS_WORK = new Set([...WRITE_TOOLS, 'PowerShell', 'Agent', 'Task', 'mcp__browser__dev_server']);
+const FIRST_UPDATE_REQUIRED = `Post a short first update with ${POST_UPDATE_TOOL} (kind "plan"), then retry. Post it before starting commands or making changes.`;
+
+function startsWork(toolName: string): boolean {
+  return STARTS_WORK.has(toolName) || (toolName.startsWith(APP_TOOL_PREFIX) && !toolName.startsWith(`${APP_TOOL_PREFIX}list_`));
+}
+
+/** A skill can run inline shell commands without a Bash tool call. Leave commands explicitly invoked by the user alone. */
+export function createSkillShellUpdateHook(firstUpdatePosted: () => boolean): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name !== 'PreSkillShellCommand' || input.invoked_by === 'user' || firstUpdatePosted()) return {};
+      return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };
+    }],
+  };
+}
+
 /** PreToolUse hook carrying the agent's policy. The CLI applies its own allow rules (including the user's ~/.claude
  *  settings, often `Bash(*)`) before it would ever call canUseTool, which would silently skip ask patterns. A hook
  *  decision runs ahead of those rules: "ask" routes the call to canUseTool, "deny" blocks it, no decision = hands-off. */
-export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null): HookCallbackMatcher {
+export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, firstUpdatePosted?: () => boolean): HookCallbackMatcher {
   return {
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreToolUse') return {};
       const toolInput = (input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {}) as Record<string, unknown>;
       const verdict = decide(agent, input.tool_name, toolInput, policy);
+      // Existing denials are final. Otherwise ask for the update before showing any tool approval card.
+      if (verdict !== 'deny' && firstUpdatePosted && !firstUpdatePosted() && startsWork(input.tool_name)) {
+        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };
+      }
       if (verdict === 'allow') return {};
       return {
         hookSpecificOutput: {
