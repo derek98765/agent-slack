@@ -81,7 +81,7 @@ export default function EditAgentPage() {
                 <LimitsForm key={conv.id} conv={conv} />
                 <UsagePanel conv={conv} />
                 <div className="details-card rows">
-                  <button className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
+                  <button className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
                     <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
                   </button>
                   {!permanent(agent) && (

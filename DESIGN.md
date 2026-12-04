@@ -278,11 +278,12 @@ One tooltip for the whole app. Give any element the text, and nothing else is ne
 - **Look**: 13px, bold (400 for a sentence), 6×10px padding, `--r-md`, 280px at most, then it wraps. 6px from its
   button, 8px from the window's edges, above everything (z-index 80).
 - **Light or dark goes by the surface, not the theme.** A button on a light surface gets a light tooltip, one on a dark
-  surface a dark one. `tooltip.tsx` measures it: it reads the backgrounds around the button (not the button's own), from
-  its parent outwards until one is solid, mixing see-through layers and averaging gradients. It is dark when white text
-  would read better on it than black. So it's right on the frame, the page, menus, modals and the image viewer in every
-  theme, and a new theme lists nothing. A picture next to the button isn't read, only backgrounds: a button laid over an
-  image goes by what the image sits on.
+  surface a dark one. `tooltip.tsx` measures it: it reads what is painted under the middle of the button (not the
+  button's own background), nearest first until something is solid, mixing see-through layers and averaging gradients.
+  A picture counts too: a button laid over a photo, portrait or avatar goes by the part of the picture under it. It is dark when white text
+  would read better on it than black. So it's right on the frame, the page, menus, modals, the image viewer and
+  pictures in every theme, and a new theme lists nothing. Two limits: a picture from another site can't be read (what it
+  sits on counts instead), and neither can one with `pointer-events: none`.
   - Light: white, `--tip-light-ink` text (17:1), a dark hairline and a soft shadow (`--tip-light-shadow`), so it stands
     out on white.
   - Dark: the surface's own hue at one fixed lightness (plum on the Slack sidebar, grey in dark), white text (over 10:1), a light

@@ -74,13 +74,93 @@ export function layers(s: Pick<CSSStyleDeclaration, 'backgroundImage' | 'backgro
   return [...gradients.map(average), ...colours(s.backgroundColor ?? '').slice(0, 1)];
 }
 
-/** The colour behind an element: what its ancestors paint, see-through layers mixed over the ones below, down to the
- *  first solid one. Measured, so it's right in any theme and for any surface (frame, page, menu, modal, lightbox). */
+interface Size { width: number; height: number }
+
+/** Where a picture is drawn in its box, for an `object-fit` or a `background-size` with its position (computed values). */
+export function drawnAt(box: Size, pic: Size, fit: string, position: string): Size & { x: number; y: number } {
+  const of = (v: string, whole: number) => (v.endsWith('%') ? (whole * parseFloat(v)) / 100 : parseFloat(v));
+  const fits = [box.width / pic.width, box.height / pic.height];
+  const scale = fit === 'cover' ? Math.max(...fits) : fit === 'contain' ? Math.min(...fits) : 1;
+  let { width, height } = fit === 'fill' ? box : { width: pic.width * scale, height: pic.height * scale };
+  if (/^[\d.]/.test(fit)) {
+    const [w, h = 'auto'] = fit.split(' ');
+    width = of(w, box.width);
+    height = h === 'auto' ? (width * pic.height) / pic.width : of(h, box.height);
+  }
+  const [px = '50%', py = '50%'] = position.split(' ');
+  return { width, height, x: of(px, box.width - width) || 0, y: of(py, box.height - height) || 0 };
+}
+
+const backgrounds = new Map<string, HTMLImageElement>(); // pictures drawn by CSS, loaded again (from the cache) to read them
+const samples = new WeakMap<HTMLImageElement, { key: string; colour: [...Rgb, number] | null }>();
+
+/** The picture an element draws (an `<img>`, or a background photo such as an avatar's) as one layer: its average colour
+ *  under `target`, as solid as the share of `target` it covers. Null when there is none or it can't be read yet. */
+function picture(n: Element, s: CSSStyleDeclaration, target: DOMRect): [...Rgb, number] | null {
+  let img: HTMLImageElement | undefined;
+  if (n instanceof HTMLImageElement) img = n;
+  else {
+    const url = /^url\("(?!data:)([^"]+)"\)$/.exec(s.backgroundImage ?? '')?.[1];
+    if (!url) return null;
+    img = backgrounds.get(url);
+    if (!img) { img = new Image(); img.src = url; backgrounds.set(url, img); }
+  }
+  if (!img.complete || !img.naturalWidth) return null; // the next frame looks again
+  const box = n.getBoundingClientRect();
+  const pic = { width: img.naturalWidth, height: img.naturalHeight };
+  const at = img === n ? drawnAt(box, pic, s.objectFit, s.objectPosition) : drawnAt(box, pic, s.backgroundSize, s.backgroundPosition);
+  const x = Math.max(target.left, box.left, box.left + at.x), y = Math.max(target.top, box.top, box.top + at.y);
+  const width = Math.min(target.right, box.right, box.left + at.x + at.width) - x, height = Math.min(target.bottom, box.bottom, box.top + at.y + at.height) - y;
+  if (width <= 0 || height <= 0) return null;
+  const k = pic.width / at.width, l = pic.height / at.height;
+  const crop = [(x - box.left - at.x) * k, (y - box.top - at.y) * l, width * k, height * l] as const;
+  const key = [img.currentSrc, ...crop.map(Math.round)].join();
+  let seen = samples.get(img);
+  if (seen?.key !== key) { seen = { key, colour: average(img, crop) }; samples.set(img, seen); }
+  const c = seen.colour;
+  return c && [c[0], c[1], c[2], (c[3] * width * height) / (target.width * target.height)];
+}
+
+/** The average colour of a part of a picture. Null for one the browser won't let us read (from another site). */
+function average(img: HTMLImageElement, [x, y, width, height]: readonly [number, number, number, number]): [...Rgb, number] | null {
+  const N = 16;
+  const ctx = Object.assign(document.createElement('canvas'), { width: N, height: N }).getContext('2d');
+  if (!ctx) return null;
+  try {
+    ctx.drawImage(img, x, y, width, height, 0, 0, N, N);
+    const d = ctx.getImageData(0, 0, N, N).data;
+    const sum = [0, 0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; sum[0] += d[i] * a; sum[1] += d[i + 1] * a; sum[2] += d[i + 2] * a; sum[3] += a; }
+    const a = sum[3];
+    return a ? [sum[0] / a, sum[1] / a, sum[2] / a, a / (d.length / 4)] : null;
+  } catch { return null; }
+}
+
+/** What is drawn behind an element, nearest first: everything under its middle, so also a picture it is laid over.
+ *  Its ancestors, when its middle can't be reached (scrolled out of the window). */
+function behind(el: Element, r: DOMRect): Element[] {
+  const stack = document.elementsFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+  const i = stack.indexOf(el);
+  if (i >= 0) return stack.slice(i + 1);
+  const up: Element[] = [];
+  for (let n = el.parentElement; n; n = n.parentElement) up.push(n);
+  return up;
+}
+
+/** The colour behind an element: what is painted under it, pictures too, see-through layers mixed over the ones below,
+ *  down to the first solid one. Measured, so it's right in any theme and on any surface (frame, page, menu, modal, photo). */
 export function surfaceOf(el: Element): Rgb {
   const mix: Rgb = [0, 0, 0];
   let left = 1; // how much still shows through
   const add = ([r, g, b, a]: [...Rgb, number]) => { [r, g, b].forEach((c, i) => { mix[i] += c * a * left; }); left *= 1 - a; };
-  for (let n = el.parentElement; n && left > 0.01; n = n.parentElement) layers(getComputedStyle(n)).forEach(add);
+  const target = el.getBoundingClientRect();
+  for (const n of behind(el, target)) {
+    if (left <= 0.01) break;
+    const s = getComputedStyle(n);
+    const pic = picture(n, s, target);
+    if (pic) add(pic);
+    layers(s).forEach(add);
+  }
   add([255, 255, 255, 1]); // the browser's own canvas
   return mix.map(Math.round) as Rgb;
 }

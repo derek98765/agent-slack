@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isDark, layers, placeTip, surfaceOf, TooltipHost } from '../src/tooltip.tsx';
+import { drawnAt, isDark, layers, placeTip, surfaceOf, TooltipHost } from '../src/tooltip.tsx';
 
 const win = { width: 1000, height: 600 };
 const size = { width: 100, height: 30 };
@@ -29,6 +29,21 @@ describe('placeTip', () => {
   });
 });
 
+/** happy-dom has no layout: `stack` is what is under the middle of the button, top first. */
+const paintedUnder = (stack: Element[]) => { document.elementsFromPoint = () => stack; };
+beforeEach(() => paintedUnder([]));
+
+describe('drawnAt', () => {
+  const box = { width: 100, height: 100 }, tall = { width: 200, height: 400 };
+  it('follows object-fit and background-size, with the position', () => {
+    expect(drawnAt(box, tall, 'fill', '50% 50%')).toEqual({ x: 0, y: 0, width: 100, height: 100 });
+    expect(drawnAt(box, tall, 'cover', '50% 50%')).toEqual({ x: 0, y: -50, width: 100, height: 200 });
+    expect(drawnAt(box, tall, 'contain', '50% 50%')).toEqual({ x: 25, y: 0, width: 50, height: 100 });
+    expect(drawnAt(box, tall, '250%', '50% 0px')).toEqual({ x: -75, y: 0, width: 250, height: 500 }); // a portrait's head crop
+    expect(drawnAt(box, tall, 'auto', '0% 0%')).toEqual({ x: 0, y: 0, width: 200, height: 400 });
+  });
+});
+
 describe('the surface a tooltip goes by', () => {
   /** A button inside nested boxes, outermost first, each with its background. */
   const on = (...boxes: string[]) => {
@@ -50,6 +65,46 @@ describe('the surface a tooltip goes by', () => {
       .toEqual([[200, 0, 0, 0.5], [0, 0, 9, 1], [255, 0, 0, 0.5]]);
   });
   it('is white when nothing is painted', () => { expect(on('')).toEqual([255, 255, 255]); });
+  describe('over a picture', () => {
+    /** A button beside a picture in a box, the picture drawn in one colour; `covers` is how much of the button it lies under. */
+    const over = (boxColour: string, pixel: number[], covers = 1, css = false) => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        drawImage: () => {}, getImageData: () => ({ data: Array.from({ length: 16 * 16 }, () => pixel).flat() }),
+      } as never);
+      vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(100);
+      vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(100);
+      document.body.innerHTML = `<div style="background-color: ${boxColour}">${css ? '<span id="pic"></span>' : '<img id="pic" style="object-fit: fill">'}<button>x</button></div>`;
+      const [box, pic, button] = [document.querySelector('div')!, document.getElementById('pic')!, document.querySelector('button')!];
+      if (css) { pic.style.backgroundImage = 'url("/a.webp")'; pic.style.backgroundSize = 'cover'; }
+      button.getBoundingClientRect = () => new DOMRect(0, 0, 20, 20);
+      pic.getBoundingClientRect = () => new DOMRect(0, 0, 20 * covers, 20);
+      paintedUnder([button, pic, box]);
+      return surfaceOf(button);
+    };
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('is the picture, not the box it sits in, in light and dark', () => {
+      expect(over('rgb(24, 24, 24)', [250, 250, 250, 255])).toEqual([250, 250, 250]);
+      expect(over('rgb(255, 255, 255)', [10, 20, 30, 255])).toEqual([10, 20, 30]);
+    });
+    it('reads a photo drawn by CSS too (an avatar)', () => {
+      expect(over('rgb(255, 255, 255)', [10, 20, 30, 255], 1, true)).toEqual([10, 20, 30]);
+    });
+    it('lets the box through where the picture is see-through or ends', () => {
+      expect(over('rgb(0, 0, 0)', [200, 200, 200, 0])).toEqual([0, 0, 0]);
+      expect(over('rgb(0, 0, 0)', [200, 200, 200, 255], 0.5)).toEqual([100, 100, 100]);
+    });
+    it("goes by the box when the picture can't be read", () => {
+      over('rgb(24, 24, 24)', [250, 250, 250, 255]);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: () => {}, getImageData: () => { throw new Error('tainted'); } } as never);
+      const img = document.getElementById('pic') as HTMLImageElement;
+      const fresh = img.cloneNode() as HTMLImageElement; // not read before
+      fresh.getBoundingClientRect = img.getBoundingClientRect;
+      paintedUnder([document.querySelector('button')!, fresh, document.querySelector('div')!]);
+      expect(surfaceOf(document.querySelector('button')!)).toEqual([24, 24, 24]);
+    });
+  });
   it('calls a surface dark when white text reads better on it', () => {
     expect([[43, 10, 47], [24, 24, 24], [18, 100, 163], [11, 125, 101]].map((c) => isDark(c as [number, number, number]))).toEqual([true, true, true, true]);
     expect([[255, 255, 255], [234, 234, 234], [236, 178, 46]].map((c) => isDark(c as [number, number, number]))).toEqual([false, false, false]);
