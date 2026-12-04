@@ -400,7 +400,7 @@ function Team() {
                     {jobs.map((j) => (
                       <li key={j.conv.id}>
                         <button className="team-job" onClick={() => void openConversation(j.conv.id)} data-tip={`Open ${jobWhere(j.conv)}`}>
-                          <span className="min-w-0 flex-1 truncate"><JobLine job={j} /></span>
+                          <span className="min-w-0 flex-1"><JobLine job={j} /></span>
                           <span className="home-row-when">{since(j.turn.startedAt, now).replace(/^for /, '')}</span>
                         </button>
                       </li>
@@ -418,17 +418,20 @@ function Team() {
 
 const jobWhere = (c: ConversationWithMembers) => (c.kind === 'group' ? `#${c.title}` : 'a DM');
 
-/** Where a job runs (the channel and its branch, which is its own worktree) and the last line it wrote. */
+/** Where a job runs (the workspace, the channel and its branch, which is its own worktree) and the last line it wrote,
+ *  which goes under the rest when there is no room beside it. */
 function JobLine({ job }: { job: Job }) {
   const { conv, turn } = job;
   const said = turn.liveText ? plainText(turn.liveText.split('\n').filter(Boolean).pop() ?? '') : 'Working…';
   return (
-    <>
-      <WsTag id={conv.kind === 'group' ? conv.workspaceId : null} lead />
-      <span className="font-bold text-ink">{jobWhere(conv)}</span>
-      {conv.branch && <span className="team-branch"><Icon name="branch" size={12} />{conv.branch}</span>}
-      <span> · {said}</span>
-    </>
+    <span className="job-line">
+      <span className="job-where">
+        <WsTag id={conv.kind === 'group' ? conv.workspaceId : null} />
+        <span className="job-place">{jobWhere(conv)}</span>
+        {conv.branch && <span className="team-branch"><Icon name="branch" size={12} /><span className="truncate">{conv.branch}</span></span>}
+      </span>
+      <span className="job-said">{said}</span>
+    </span>
   );
 }
 

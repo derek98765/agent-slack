@@ -77,6 +77,29 @@ describe('where the app opens', () => {
     expect(s().activeId).toBe('a1'); // Chat is ready behind it
   });
 
+  it('a checklist that never comes leaves the app usable after a second, and a late one moves nothing', async () => {
+    vi.useFakeTimers();
+    const onboarding = later();
+    answers['/api/onboarding'] = async () => { await onboarding.p; return fresh; };
+    const loading = s().load();
+    await vi.advanceTimersByTimeAsync(900);
+    expect(s().loaded).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    await loading;
+    expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'a1' });
+    onboarding.go();
+    await vi.advanceTimersByTimeAsync(100);
+    vi.useRealTimers();
+    expect(useOnboarding.getState().state).toEqual(fresh);
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'a1' });
+  });
+
+  it('a checklist that fails is no checklist', async () => {
+    answers['/api/onboarding'] = () => { throw new Error('down'); };
+    await s().load();
+    expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'a1' });
+  });
+
   it('someone new starts on Home, unless they already went somewhere; everyone else starts in Chat', async () => {
     answers['/api/onboarding'] = fresh;
     await s().load();
@@ -131,6 +154,30 @@ describe('going somewhere from Home', () => {
     useNav.getState().back();
     await settle();
     expect(s()).toMatchObject({ view: 'chat', activeId: 'a1' });
+    stop();
+  });
+
+  it('Back and Forward take the workspace along with a channel, also when pressed fast; a DM keeps the one you are in', async () => {
+    await s().load();
+    const stop = trackNav();
+    await s().openConversation('b1');
+    s().setView('home');
+    await s().openConversation('a2');
+    await s().openConversation('dm-bea');
+    const now = () => [s().view, s().activeId, s().selectedWorkspaceId];
+    const { back, forward } = useNav.getState();
+    expect(now()).toEqual(['chat', 'dm-bea', 'A']);
+    back(); back(); await settle();
+    expect(now()).toEqual(['home', 'a2', 'A']);
+    back(); await settle();
+    expect(now()).toEqual(['chat', 'b1', 'B']);
+    forward(); forward(); await settle();
+    expect(now()).toEqual(['chat', 'a2', 'A']);
+    back(); back(); back(); forward(); await settle();
+    expect(now()).toEqual(['chat', 'b1', 'B']);
+    await s().openConversation('dm-bea');
+    expect(now()).toEqual(['chat', 'dm-bea', 'B']);
+    expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['a1', 'b1', 'dm-bea']);
     stop();
   });
 
@@ -240,7 +287,7 @@ describe('the Home page', () => {
     expect(rows).toEqual(['#b1 · archivedWWorkspace B$2.002 replies', 'Direct messages$1.001 reply', '#a1WWorkspace A$0.001 reply']);
     expect(section('tasks').querySelector('li')!.textContent).toBe('lookWWorkspace BLow');
     expect(section('team').textContent).toContain('1 working · 1 idle');
-    expect(section('team').querySelector('li')!.textContent).toContain('WWorkspace B#b1 · Reading the code');
+    expect(section('team').querySelector('li')!.textContent).toContain('WWorkspace B#b1Reading the code');
     const before = text();
     await act(async () => { await s().applyWorkspace('B'); });
     expect(text()).toBe(before);

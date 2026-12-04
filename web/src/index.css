@@ -300,7 +300,7 @@
 .ws-tag.lead { max-width:200px; margin-right:8px; }
 .home-card .cost-row { grid-template-columns:minmax(0,40%) minmax(0,1fr) 64px 80px; }
 .home-boards { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line-soft); font-size:var(--text-ui); color:var(--ink-muted); }
-.home-boards .link-btn { display:inline-flex; align-items:center; gap:4px; }
+.home-boards .link-btn { display:inline-flex; align-items:center; gap:4px; min-width:0; max-width:100%; }
 .home-boards .ws-tag { color:inherit; }
 .home-main { display:flex; flex-direction:column; gap:20px; min-width:0; }
 .home-side { min-width:0; align-self:stretch; }
@@ -328,7 +328,14 @@
 .team-jobs { margin:-6px 0 8px 60px; padding-left:12px; border-left:2px solid var(--warn-line); }
 .team-job { display:flex; align-items:center; gap:8px; width:100%; min-width:0; padding:6px 12px 6px 8px; text-align:left; border-radius:var(--r-md); font-size:var(--text-ui); color:var(--ink-muted); }
 .team-job:hover { background:var(--surface-muted); }
-.team-branch { display:inline-flex; align-items:center; gap:3px; margin-left:6px; padding:0 6px; border-radius:var(--r-sm); background:var(--surface-muted); border:1px solid var(--line-soft); font-family:var(--font-mono); font-size:var(--text-2xs); color:var(--ink-muted); vertical-align:1px; }
+.team-branch { display:inline-flex; min-width:0; flex:0 2 auto; align-items:center; gap:3px; padding:0 6px; border-radius:var(--r-sm); background:var(--surface-muted); border:1px solid var(--line-soft); font-family:var(--font-mono); font-size:var(--text-2xs); color:var(--ink-muted); }
+.team-branch svg { flex-shrink:0; }
+/* Short of room, the workspace's name gives way first, then the branch; the last line written wraps under them. */
+.job-line { display:flex; flex-wrap:wrap; gap:2px 8px; min-width:0; }
+.job-where { display:flex; align-items:center; gap:8px; min-width:0; max-width:100%; }
+.job-where .ws-tag { flex:0 1000000 auto; min-width:64px; max-width:200px; }
+.job-place { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; color:var(--ink); }
+.job-said { flex:1 1 180px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* Change admin: every agent to pick from, then what moving the badge does. */
 .admin-picks { display:flex; flex-direction:column; gap:4px; max-height:320px; overflow-y:auto; margin:4px -8px 0; padding:0 8px; }
 .admin-pick { display:flex; align-items:center; gap:12px; width:100%; padding:8px 10px; text-align:left; border-radius:var(--r-md); border:1px solid transparent; }

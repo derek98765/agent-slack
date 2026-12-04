@@ -159,6 +159,9 @@ interface State {
   saveProfile: (patch: { displayName?: string; avatar?: string }, imageDataUrl?: string | null) => Promise<void>;
 }
 
+/** How long the first load waits for the Getting started checklist. */
+const CHECKLIST_WAIT_MS = 1000;
+
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** The first workspace load takes the server's selection as is; later loads apply a change made in another tab. */
 let workspacesLoaded = false;
@@ -179,8 +182,10 @@ export const useStore = create<State>((set, get) => ({
   load: async () => {
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
+    // The checklist only decides where someone new starts, so the app never waits long for it: late, it still shows on Home.
+    const checklist = useOnboarding.getState().load().catch(() => { /* an older server: no checklist */ });
     const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread(),
-      useOnboarding.getState().load().catch(() => { /* an older server: no checklist */ })]);
+      Promise.race([checklist, new Promise<void>((r) => { setTimeout(r, CHECKLIST_WAIT_MS); })])]);
     // Someone new starts on Home, with the checklist, unless they already went somewhere while this loaded. Everyone else
     // starts in Chat. Nothing after this point may change the view.
     const onboarding = useOnboarding.getState().state;

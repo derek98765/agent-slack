@@ -11,19 +11,28 @@ interface Nav {
   forward: () => void;
 }
 
-let applying = false;
+/** Back and Forward moves not finished yet: what shows on the way is no new place. */
+let applying = 0;
 
 const same = (a: Place, b: Place) => a.view === b.view && a.activeId === b.activeId && a.agentPage === b.agentPage;
 
-/** Moves the app to a remembered place. A conversation that is gone is skipped by the caller. */
-async function go(p: Place) {
-  applying = true;
-  try {
-    const s = useStore.getState();
-    if (p.activeId && p.activeId !== s.activeId) await s.select(p.activeId);
-    if (p.view === 'chat') useStore.setState({ agentPage: p.agentPage });
-    useStore.getState().setView(p.view);
-  } finally { applying = false; }
+/** Moves the app to a remembered place, one at a time: two quick presses must not mix their workspaces. */
+let moving: Promise<void> = Promise.resolve();
+function go(p: Place) {
+  applying++;
+  moving = moving.then(() => move(p)).catch(() => { /* the server is away: the next press tries again */ }).finally(() => { applying--; });
+}
+
+/** A conversation that is gone is skipped by the caller. */
+async function move(p: Place) {
+  const s = useStore.getState();
+  const shown = p.activeId && p.activeId !== s.activeId ? s.select(p.activeId) : null;
+  // The sidebar goes along with a channel of another workspace. After select(), so no other conversation shows between.
+  const conv = s.conversations.find((c) => c.id === p.activeId);
+  if (conv?.kind === 'group' && conv.workspaceId) await s.selectWorkspace(conv.workspaceId);
+  await shown;
+  if (p.view === 'chat') useStore.setState({ agentPage: p.agentPage });
+  useStore.getState().setView(p.view);
 }
 
 const exists = (p: Place) => !p.activeId || useStore.getState().conversations.some((c) => c.id === p.activeId);
@@ -37,7 +46,7 @@ export const useNav = create<Nav>((set, get) => ({
     while (i >= 0 && !exists(get().places[i])) i--;
     if (i < 0) return;
     set({ index: i });
-    void go(get().places[i]);
+    go(get().places[i]);
   },
   forward: () => {
     const { places } = get();
@@ -45,7 +54,7 @@ export const useNav = create<Nav>((set, get) => ({
     while (i < places.length && !exists(places[i])) i++;
     if (i >= places.length) return;
     set({ index: i });
-    void go(places[i]);
+    go(places[i]);
   },
 }));
 
