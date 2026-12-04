@@ -234,6 +234,25 @@ describe('switching an agent that is replying', () => {
     expect(await t.db.sql.many('SELECT * FROM engine_switches')).toEqual([]);
   });
 
+  it("on Home, the switch is no reply and nothing that needs you: its summary counts as the chat's usage only", async () => {
+    const t = await setup();
+    t.state.handover = async () => ({ text: 'NOTES', usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, contextTokens: 1000 } });
+    await t.start(t.dm.id, 'find the bug');
+    await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [t.dm.id] } });
+    t.finish(t.dm.id);
+    await t.switcher.whenIdle();
+    const [reply, note] = (await t.db.listMessages(t.dm.id)).slice(1);
+    expect([note.kind, note.costUsd]).toEqual(['handover', expect.closeTo(0.01)]);
+    const home = (await t.call('GET', '/api/overview?period=all')).body;
+    expect(home).toMatchObject({ replies: 1, usd: expect.closeTo(0.01), direct: { replies: 1, usd: expect.closeTo(0.01) } });
+    expect((await t.call('GET', `/api/conversations/${t.dm.id}/usage`)).body.totals).toMatchObject({ turns: 2, costUsd: expect.closeTo(0.02) });
+    // "Last replied" is the reply's time, and Needs you has the reply and not the note.
+    expect((await t.call('GET', '/api/agents-last-used')).body).toEqual({ [t.bot.id]: reply.createdAt });
+    const items = async () => (await t.call('GET', '/api/activity')).body as { messageId: string }[];
+    await until('the reply is in Activity', async () => (await items()).length > 0);
+    expect((await items()).map((i) => i.messageId)).toEqual([reply.id]);
+  });
+
   it('now: only this reply is stopped, the summary is written from that session, and queued messages stay for Codex', async () => {
     const t = await setup();
     const other = t.db.createAgent({ name: 'Other' });
