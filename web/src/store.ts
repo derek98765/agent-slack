@@ -21,7 +21,7 @@ export type Panel =
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
 
 /** Account settings' sections, in their order. */
-export type AccountSection = 'profile' | 'notifications' | 'tips';
+export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'tips';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';

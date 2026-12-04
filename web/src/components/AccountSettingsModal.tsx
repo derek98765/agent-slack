@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TEMPLATES } from 'shared';
 import { notificationState, setNotifications } from '../notify.ts';
 import { useStore, type AccountSection } from '../store.ts';
+import { currentTheme, setTheme, THEMES } from '../theme.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { AvatarFace } from './Avatar.tsx';
 import SettingsModal, { SettingsGroup } from './SettingsModal.tsx';
@@ -10,7 +11,7 @@ import { errText } from '../dialog.tsx';
 
 const MAX_NAME = 40;
 
-/** Your own settings, the same in every workspace: your profile, notifications and tips. The avatar menu's Profile
+/** Your own settings, the same in every workspace: your profile, the theme, notifications and tips. The avatar menu's Profile
  *  opens it on your profile. To add a section: its id in `AccountSection` (store.ts), a component, and a line below. */
 export default function AccountSettingsModal({ initial }: { initial: AccountSection }) {
   const close = useStore((s) => s.closeAccount);
@@ -20,6 +21,7 @@ export default function AccountSettingsModal({ initial }: { initial: AccountSect
   return (
     <SettingsModal<AccountSection> title="Account settings" section={section} onSection={setSection} onClose={close} busy={saving} sections={[
       { id: 'profile', label: 'Profile', icon: 'user', unsaved, content: <ProfileSection onUnsaved={setUnsaved} onSaving={setSaving} /> },
+      { id: 'appearance', label: 'Appearance', icon: 'palette', content: <AppearanceSection /> },
       { id: 'notifications', label: 'Notifications', icon: 'bell', content: <NotificationsSection /> },
       { id: 'tips', label: 'Tips', icon: 'info', content: <TipsSection /> },
     ]} />
@@ -112,6 +114,27 @@ function ProfileSection({ onUnsaved, onSaving }: { onUnsaved: (v: boolean) => vo
         </div>
       </SettingsGroup>
     </>
+  );
+}
+
+/** The theme, applied as soon as it's picked. Native radios, so the arrow keys move between the cards. */
+function AppearanceSection() {
+  const [theme, pick] = useState(currentTheme);
+  return (
+    <SettingsGroup label="Theme" help="Applies right away. Saved in this browser.">
+      <div className="theme-cards" role="radiogroup" aria-label="Theme">
+        {THEMES.map((t) => (
+          <label key={t.id} className="card pickable theme-card" data-picked={theme === t.id}>
+            <input type="radio" name="theme" className="sr-only" checked={theme === t.id} onChange={() => { setTheme(t.id); pick(t.id); }} />
+            <span className="theme-preview" data-theme={t.id} aria-hidden>
+              <span className="theme-preview-side"><i /><i className="picked" /><i /><i /></span>
+              <span className="theme-preview-chat"><i className="name" /><i /><i className="short" /><i className="send" /></span>
+            </span>
+            <span className="theme-name">{t.name}{t.id === 'slack' && <small>Default</small>}</span>
+          </label>
+        ))}
+      </div>
+    </SettingsGroup>
   );
 }
 

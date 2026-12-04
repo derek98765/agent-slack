@@ -111,7 +111,7 @@ function MeMenu() {
           </div>
           <div className="my-1 border-t border-line" />
           {row('user', 'Profile', 'profile')}
-          {row('sliders', 'Account settings', 'notifications')}
+          {row('sliders', 'Account settings', 'appearance')}
         </div>
       )}
     </div>

@@ -62,6 +62,7 @@ const OUTLINE: Record<string, ReactNode> = {
   type: <path d="M4 7V4h16v3M9 20h6M12 4v16" />,
   terminal: <path d="m4 17 6-6-6-6M12 19h8" />,
   'arrow-up-right': <path d="M7 17 17 7M7 7h10v10" />,
+  palette: <><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H15a2 2 0 0 0-1.5 3.3c.4.5.5.9.5 1.3 0 .9-.8 1.4-2 1.4z" /><path d="M7 12.5h.01M8.5 8h.01M13 6h.01M17 9.5h.01" strokeWidth="2.5" /></>,
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" /></>,
   bot: <><rect x="3" y="8" width="18" height="12" rx="3" /><path d="M12 8V4M9 14h.01M15 14h.01" /></>,
   users: <><circle cx="12" cy="9" r="3" /><path d="M6.5 19.5a5.5 5.5 0 0 1 11 0" /><circle cx="5.5" cy="7.5" r="2.25" /><path d="M1.5 15.5a4 4 0 0 1 5-3.9" /><circle cx="18.5" cy="7.5" r="2.25" /><path d="M22.5 15.5a4 4 0 0 0-5-3.9" /></>,

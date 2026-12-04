@@ -36,7 +36,8 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
         e.stopPropagation();
         if (!blocked.current) close.current();
       } else if (e.key === 'Tab') {
-        const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null || x === document.activeElement);
+        const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => (x.offsetParent !== null || x === document.activeElement)
+          && !(x instanceof HTMLInputElement && x.type === 'radio' && !x.checked)); // Tab stops only on a group's picked radio
         if (!items.length) { e.preventDefault(); return; }
         const first = items[0], last = items[items.length - 1];
         const inside = el.contains(document.activeElement);

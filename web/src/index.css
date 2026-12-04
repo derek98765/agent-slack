@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "highlight.js/styles/github.css";
+@import "./code.css";
 @import "./theme.css";
 
 /* The type scale (DESIGN.md). Sizes only from here: no text-[Npx]. */
@@ -45,7 +45,7 @@
    corners. */
 .modal-backdrop { position:fixed; inset:0; z-index:30; display:grid; place-items:center; background:var(--backdrop); }
 .modal-backdrop.top { z-index:40; }
-.modal-box { position:relative; display:flex; flex-direction:column; max-width:calc(100vw - 32px); max-height:90vh; overflow:hidden; background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); outline:none; }
+.modal-box { position:relative; display:flex; flex-direction:column; max-width:calc(100vw - 32px); max-height:90vh; overflow:hidden; background:var(--surface-raised); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); outline:none; }
 .modal-head { display:flex; align-items:center; gap:12px; flex-shrink:0; }
 .modal-title { flex:1; min-width:0; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .modal-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
@@ -88,19 +88,19 @@
    ‹ n of N › Select pill in a row under it. */
 .portrait-panel { display:flex; flex-direction:column; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-rest); }
 .portrait-frame { position:relative; aspect-ratio:2 / 3; display:grid; place-items:center; }
-.portrait-frame:has(.portrait-none) { background:var(--grad-surface); }
+.portrait-frame:has(.portrait-none) { background:var(--portrait-ground); }
 .portrait-frame img { display:block; width:100%; height:100%; }
-.portrait-frame:has(img)::after { content:''; position:absolute; inset:85% 0 0; background:linear-gradient(to bottom, transparent, var(--surface)); pointer-events:none; }
+.portrait-frame:has(img)::after { content:''; position:absolute; inset:85% 0 0; background:linear-gradient(to bottom, transparent, var(--portrait-fade)); pointer-events:none; }
 .portrait-none { display:flex; flex-direction:column; align-items:center; gap:8px; padding:24px; color:var(--ink-faint); font-size:var(--text-ui); font-weight:700; }
 .portrait-nav { align-self:center; margin:4px 0 14px; display:flex; align-items:center; gap:4px; padding:3px 6px; white-space:nowrap; font-size:var(--text-xs); font-weight:700; color:var(--ink-muted); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-pill); box-shadow:var(--shadow-rest); }
 .portrait-nav .icon-btn { width:26px; height:26px; }
 .portrait-nav .link-btn { margin-left:4px; padding:0 8px 0 12px; font-size:var(--text-ui); border-left:1px solid var(--line); }
 /* A round tool with its label under the circle, not inside it. */
 .portrait-tools { position:absolute; top:12px; right:10px; z-index:1; display:flex; flex-direction:column; gap:10px; }
-.portrait-tool { display:flex; flex-direction:column; align-items:center; gap:4px; width:64px; font-size:var(--text-2xs); font-weight:400; color:var(--ink); text-shadow:0 0 4px var(--surface), 0 0 2px var(--surface); transition:color .12s; }
-.portrait-tool-circle { width:40px; height:40px; display:grid; place-items:center; border-radius:var(--r-pill); background:var(--surface); border:1px solid var(--line-strong); box-shadow:var(--shadow-pop); transition:border-color .12s, color .12s; }
-.portrait-tool:hover:not(:disabled) { color:var(--accent); }
-.portrait-tool:hover:not(:disabled) .portrait-tool-circle { border-color:var(--accent-bright); }
+.portrait-tool { display:flex; flex-direction:column; align-items:center; gap:4px; width:64px; font-size:var(--text-2xs); font-weight:400; color:var(--portrait-ink); text-shadow:0 0 4px var(--portrait-glow), 0 0 2px var(--portrait-glow); transition:color .12s; }
+.portrait-tool-circle { color:var(--ink); width:40px; height:40px; display:grid; place-items:center; border-radius:var(--r-pill); background:var(--surface); border:1px solid var(--line-strong); box-shadow:var(--shadow-pop); transition:border-color .12s, color .12s; }
+.portrait-tool:hover:not(:disabled) { color:var(--portrait-hover); }
+.portrait-tool:hover:not(:disabled) .portrait-tool-circle { color:var(--accent); border-color:var(--accent-bright); }
 .portrait-tool:focus-visible { outline:none; }
 .portrait-tool:focus-visible .portrait-tool-circle { outline:2px solid var(--accent); outline-offset:1px; }
 .portrait-tool:disabled { opacity:.5; cursor:default; }
@@ -125,7 +125,7 @@
 .portrait-option.none img { position:absolute; inset:0; }
 .portrait-option-label { position:relative; margin-top:auto; margin-bottom:10px; padding:2px 10px; border-radius:var(--r-pill); font-size:var(--text-2xs); color:var(--ink); background:var(--surface); }
 .portrait-option.none { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--ink-faint); font-size:var(--text-ui); font-weight:700; background:var(--grad-surface); }
-.portrait-option .portrait-option-check { position:absolute; top:6px; right:6px; width:20px; height:20px; display:grid; place-items:center; border-radius:var(--r-pill); color:var(--white); background:var(--accent); }
+.portrait-option .portrait-option-check { position:absolute; top:6px; right:6px; width:20px; height:20px; display:grid; place-items:center; border-radius:var(--r-pill); color:var(--surface); background:var(--accent); }
 .spinner { width:24px; height:24px; border-radius:50%; border:3px solid var(--accent-line); border-top-color:var(--accent); animation:spin .8s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration:2.4s; } }
@@ -133,13 +133,13 @@
 /* The Details modal's discard-changes question, swapped in over the same modal box instead of stacking a second one
    on top of it (which doubled up the dimming behind it). The agent pages use DiscardChangesModal instead. */
 .discard-overlay { position:absolute; inset:0; z-index:5; display:grid; place-items:center; background:var(--backdrop); }
-.discard-card { width:440px; max-width:calc(100% - 32px); background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); }
-.form-actions { position:sticky; bottom:0; z-index:2; background:var(--surface); margin-inline:-24px; padding:12px 24px 16px; border-top:1px solid var(--line); }
+.discard-card { width:440px; max-width:calc(100% - 32px); background:var(--surface-raised); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); }
+.form-actions { position:sticky; bottom:0; z-index:2; background:var(--surface-raised); margin-inline:-24px; padding:12px 24px 16px; border-top:1px solid var(--line); }
 /* The create page's side tabs: where you start. */
 .new-agent-tabs { position:sticky; top:20px; width:184px; flex-shrink:0; display:flex; flex-direction:column; gap:2px; }
 .new-agent-tab { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:9px 16px; border-radius:var(--r-md); font-size:var(--text-sm); color:var(--ink); }
 .new-agent-tab:hover { background:var(--surface-pressed); }
-.new-agent-tab[aria-current="page"] { background:var(--grad-item); color:var(--white); font-weight:700; box-shadow:var(--shadow-item); }
+.new-agent-tab[aria-current="page"] { background:var(--item-bg); color:var(--item-ink); font-weight:700; box-shadow:var(--item-shadow); }
 .new-agent-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 @media (max-width: 640px) {
   .agent-editor-inner { padding:16px 16px 0; }
@@ -210,7 +210,7 @@
 .imp-skel { display:inline-block; width:52px; height:16px; border-radius:var(--r-sm); background:linear-gradient(90deg, var(--surface-pressed) 25%, var(--surface-hover) 50%, var(--surface-pressed) 75%); background-size:200% 100%; animation:imp-shimmer 1.2s linear infinite; }
 @keyframes imp-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
 /* A square check, like a checkbox: import picks several, it isn't a radio. */
-.imp-check { flex:none; width:20px; height:20px; border-radius:var(--r-sm); border:1.5px solid var(--line-dashed); background:var(--surface); color:var(--white); display:grid; place-items:center; transition:background-color .12s, border-color .12s; }
+.imp-check { flex:none; width:20px; height:20px; border-radius:var(--r-sm); border:1.5px solid var(--line-dashed); background:var(--surface); color:var(--surface); display:grid; place-items:center; transition:background-color .12s, border-color .12s; }
 .imp-card[data-kind="file"] .imp-check, .imp-card[data-kind="file"] > .pill { margin-top:2px; }
 .imp-card:hover .imp-check { border-color:var(--accent-bright); }
 .imp-card[data-picked="true"] .imp-check { background:var(--accent); border-color:var(--accent); }
@@ -226,7 +226,7 @@
 .tpl-chips { display:flex; flex-wrap:wrap; gap:6px; }
 .tpl-chip { height:30px; padding:0 12px; border-radius:var(--r-pill); border:1px solid var(--line); font-size:var(--text-ui); font-weight:700; color:var(--ink); background:var(--surface); }
 .tpl-chip:hover { background:var(--surface-muted); }
-.tpl-chip[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:var(--white); }
+.tpl-chip[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:var(--surface); }
 
 /* Agents page */
 .agents-page { overflow-y:auto; min-height:0; min-width:0; }
@@ -253,7 +253,7 @@
 .agent-card-name { font-weight:900; font-size:var(--text-sm); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .agent-card.new .agent-card-name { font-weight:700; }
 .agent-card-desc { font-size:var(--text-xs); line-height:1.35; color:var(--ink-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-.agent-live { position:absolute; right:-3px; bottom:-3px; width:12px; height:12px; border-radius:50%; background:var(--green); border:2px solid var(--white); }
+.agent-live { position:absolute; right:-3px; bottom:-3px; width:12px; height:12px; border-radius:50%; background:var(--green); border:2px solid var(--surface); }
 .agent-card-wrap > .more-btn { position:absolute; top:6px; right:6px; width:26px; height:26px; }
 .agent-card-wrap:hover > .more-btn, .agent-card-wrap > .more-btn:focus-visible, .agent-card-wrap > .more-btn[aria-expanded="true"] { visibility:visible; opacity:1; }
 
@@ -287,7 +287,7 @@
    full-width button. Sticks while the page scrolls. */
 .assistant-card { overflow:hidden; padding:0; position:sticky; top:24px; }
 .assistant-card-body { padding:4px 24px 24px; }
-.assistant-card .portrait-frame + .assistant-card-body { margin-top:-24px; position:relative; }
+.assistant-card .portrait-frame + .assistant-card-body { margin-top:var(--portrait-gap); position:relative; }
 .assistant-card:not(:has(.portrait-frame)) .assistant-card-body { padding-top:24px; }
 .assistant-cta { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:40px; margin-top:16px; font-size:var(--text-sm); border-radius:var(--r-lg); }
 @container (max-width: 860px) { .assistant-card { position:static; } .assistant-card .portrait-frame { display:none; } .assistant-card .portrait-frame + .assistant-card-body { padding-top:24px; margin-top:0; } .assistant-card .assistant-face { display:block; } }
@@ -356,7 +356,7 @@
 .welcome-step { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line-soft); }
 .welcome-step:first-child { border-top:0; }
 .welcome-step-mark { width:26px; height:26px; flex-shrink:0; border-radius:var(--r-pill); display:grid; place-items:center; font-size:var(--text-xs); font-weight:900; border:1.5px solid var(--line-strong); color:var(--ink-muted); }
-.welcome-step.done .welcome-step-mark { background:var(--success); border-color:var(--success); color:var(--white); }
+.welcome-step.done .welcome-step-mark { background:var(--success); border-color:var(--success); color:var(--surface); }
 .welcome-step-title { display:block; font-weight:700; font-size:var(--text-sm); }
 .welcome-step.done .welcome-step-title { color:var(--ink-muted); text-decoration:line-through; font-weight:400; }
 .welcome-step-text { display:block; font-size:var(--text-ui); color:var(--ink-muted); }
@@ -364,23 +364,23 @@
 
 /* Sidebar explanations in place of empty sections, and the Assistant's badge */
 .sb-hint { margin:2px 8px 8px; padding:10px 12px 10px 20px; font-size:var(--text-xs); line-height:1.45; color:var(--sb-text); }
-.sb-hint-btn { margin-top:8px; height:26px; padding:0 10px; border-radius:var(--r-md); font-size:var(--text-xs); font-weight:700; color:var(--white); background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.22); }
-.sb-hint-btn:hover { background:rgba(255,255,255,.24); }
-.sb-hint-btn:focus-visible { outline:2px solid var(--white); outline-offset:1px; }
-.app-badge { display:inline-flex; align-items:center; gap:3px; flex-shrink:0; font-size:var(--text-2xs); font-weight:900; letter-spacing:.04em; text-transform:uppercase; line-height:1; padding:3px 5px; border-radius:var(--r-sm); background:rgba(255,255,255,.18); color:var(--white); }
+.sb-hint-btn { margin-top:8px; height:26px; padding:0 10px; border-radius:var(--r-md); font-size:var(--text-xs); font-weight:700; color:var(--sb-text-strong); background:rgb(var(--frame) / .14); border:1px solid rgb(var(--frame) / .22); }
+.sb-hint-btn:hover { background:rgb(var(--frame) / .24); }
+.sb-hint-btn:focus-visible { outline:2px solid var(--sb-text-strong); outline-offset:1px; }
+.app-badge { display:inline-flex; align-items:center; gap:3px; flex-shrink:0; font-size:var(--text-2xs); font-weight:900; letter-spacing:.04em; text-transform:uppercase; line-height:1; padding:3px 5px; border-radius:var(--r-sm); background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 .app-badge.light { background:var(--accent-soft); color:var(--accent-ink); border:1px solid var(--accent-line); }
 
 /* Empty states on the task board and the Agents page */
 
 /* A one-time tip above the message box */
 .tip-card { align-items:flex-start; margin:0 20px 8px; padding:10px 8px 10px 12px; }
-.tip-badge { flex-shrink:0; margin-top:1px; font-size:var(--text-2xs); font-weight:900; text-transform:uppercase; letter-spacing:.04em; padding:2px 6px; border-radius:var(--r-sm); background:var(--accent-ink); color:var(--white); }
+.tip-badge { flex-shrink:0; margin-top:1px; font-size:var(--text-2xs); font-weight:900; text-transform:uppercase; letter-spacing:.04em; padding:2px 6px; border-radius:var(--r-sm); background:var(--accent-ink); color:var(--surface); }
 .tip-card .icon-btn { width:24px; height:24px; margin-top:-2px; }
 
 /* Activity: what shows up there, before anything has */
 .act-empty { padding:28px 20px; }
 .act-empty-list { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:8px; }
-.act-empty-list li { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--r-md); background:rgba(255,255,255,.7); border:1px solid var(--purple-200); font-size:var(--text-ui); }
+.act-empty-list li { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--r-md); background:rgb(var(--glass) / .7); border:1px solid var(--purple-200); font-size:var(--text-ui); }
 .act-empty-list .act-empty-icon { width:28px; height:28px; flex-shrink:0; border-radius:var(--r-md); display:grid; place-items:center; background:var(--purple-100); font-size:var(--text-sm); }
 
 /* Codex setup (CodexSetupModal.tsx): two numbered steps, install then sign in; the one to do now is purple, a done one
@@ -390,7 +390,7 @@
 .codex-steps li > div { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
 .codex-steps strong { color:var(--ink); }
 .codex-step-mark { width:24px; height:24px; flex-shrink:0; border-radius:999px; display:grid; place-items:center; font-size:var(--text-xs); font-weight:700; border:1px solid var(--line-strong); color:var(--ink-muted); }
-.codex-steps li.current .codex-step-mark { background:var(--accent); border-color:var(--accent); color:var(--white); }
+.codex-steps li.current .codex-step-mark { background:var(--accent); border-color:var(--accent); color:var(--surface); }
 .codex-steps li.done .codex-step-mark { background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent); }
 .codex-steps .btn { display:inline-flex; align-items:center; gap:8px; }
 .codex-output { width:100%; max-height:160px; overflow:auto; padding:8px 10px; border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-xs); white-space:pre-wrap; }
