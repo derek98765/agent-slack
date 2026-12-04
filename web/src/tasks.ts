@@ -80,7 +80,7 @@ export const useTasks = create<TaskState>((set, get) => ({
 
   create: async (b) => {
     const workspaceId = get().workspaceId;
-    if (!workspaceId) throw new Error('Pick a workspace first: tasks belong to one.');
+    if (!workspaceId) throw new Error('Pick a project first: tasks belong to one.');
     const task = await api.createTask(workspaceId, b);
     set((s) => ({ tasks: upsertTask(s.tasks, task) }));
     return task;

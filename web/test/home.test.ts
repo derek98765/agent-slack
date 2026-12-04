@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActivityItem, Agent, ConversationWithMembers, HomePeriod, HomeStats, OnboardingState, Task, WorkspaceInfo } from 'shared';
+import type { ActivityItem, Agent, ConversationWithMembers, HomePeriod, HomeStats, Task, WorkspaceInfo } from 'shared';
 import { conversationToOpen, useStore } from '../src/store.ts';
 import { useActivity } from '../src/activity.ts';
 import { useHome, watchHome } from '../src/home.ts';
@@ -27,8 +27,6 @@ const task = (id: string, workspaceId: string, over: Partial<Task> = {}): Task =
   prUrl: null, lastReport: null, startError: null, archivedAt: null, channel: null, createdAt: '', updatedAt: '', ...over,
 });
 const stats = (period: HomePeriod, over: Partial<HomeStats> = {}): HomeStats => ({ period, usd: 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 }, ...over });
-const done: OnboardingState = { steps: { workspace: true, agents: true, channel: true, request: true }, dismissed: false };
-const fresh: OnboardingState = { steps: { workspace: false, agents: false, channel: false, request: false }, dismissed: false };
 
 const CONVERSATIONS = [conv('dm-admin', null, { members: [admin] }), conv('dm-bea', null), conv('a1', 'A'), conv('a2', 'A', { position: 2 }), conv('b1', 'B')];
 
@@ -43,7 +41,7 @@ beforeEach(() => {
   localStorage.clear();
   answers = {
     '/api/workspaces': { workspaces: [ws('A'), ws('B')], selectedId: 'A', legacyWorktrees: [] },
-    '/api/conversations': CONVERSATIONS, '/api/profile': { displayName: 'Sam', avatar: 'tpl:initials' }, '/api/unread': {}, '/api/onboarding': done,
+    '/api/conversations': CONVERSATIONS, '/api/profile': { displayName: 'Sam', avatar: 'tpl:initials' }, '/api/unread': {},
     '/api/settings': { tipsSeen: [] }, '/api/agents-last-used': {}, '/api/activity': [], '/api/tasks': [],
     '/api/overview?period=week': stats('week'), '/api/overview?period=month': stats('month'), '/api/overview?period=all': stats('all'),
   };
@@ -53,7 +51,7 @@ beforeEach(() => {
     return Response.json((typeof a === 'function' ? await (a as () => unknown)() : a) ?? []);
   }));
   useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], selectedWorkspaceId: 'A', panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null });
-  useOnboarding.setState({ state: null });
+  useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useActivity.setState({ items: [], loaded: false, filter: 'all' });
   useHome.setState({ period: 'week', stats: null, tasks: null, statsFailed: false, tasksFailed: false });
   useNav.setState({ places: [], index: -1 });
@@ -62,55 +60,24 @@ beforeEach(() => {
 afterEach(async () => { await settle(); vi.unstubAllGlobals(); });
 
 describe('where the app opens', () => {
-  it('a click on Home while the app still loads stays on Home, however late the checklist is', async () => {
-    const onboarding = later();
-    answers['/api/onboarding'] = async () => { await onboarding.p; return done; };
+  it('delayed tip settings do not block the app or change the user’s view', async () => {
+    const settings = later();
+    answers['/api/settings'] = async () => { await settings.p; return { tipsSeen: ['dm'] }; };
     const loading = s().load();
-    await settle();
     s().setView('home');
-    await settle();
-    expect(s().view).toBe('home');
-    onboarding.go();
     await loading;
+    expect(s()).toMatchObject({ loaded: true, view: 'home', activeId: 'a1' });
+    expect(useOnboarding.getState().tipsSeen).toBeNull();
+    settings.go();
     await settle();
+    expect(useOnboarding.getState().tipsSeen).toEqual(['dm']);
     expect(s().view).toBe('home');
-    expect(s().activeId).toBe('a1'); // Chat is ready behind it
   });
 
-  it('a checklist that never comes leaves the app usable after a second, and a late one moves nothing', async () => {
-    vi.useFakeTimers();
-    const onboarding = later();
-    answers['/api/onboarding'] = async () => { await onboarding.p; return fresh; };
-    const loading = s().load();
-    await vi.advanceTimersByTimeAsync(900);
-    expect(s().loaded).toBe(false);
-    await vi.advanceTimersByTimeAsync(200);
-    await loading;
-    expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'a1' });
-    onboarding.go();
-    await vi.advanceTimersByTimeAsync(100);
-    vi.useRealTimers();
-    expect(useOnboarding.getState().state).toEqual(fresh);
-    expect(s()).toMatchObject({ view: 'chat', activeId: 'a1' });
-  });
-
-  it('a checklist that fails is no checklist', async () => {
-    answers['/api/onboarding'] = () => { throw new Error('down'); };
+  it('a failed tip settings request leaves Chat available', async () => {
+    answers['/api/settings'] = () => { throw new Error('down'); };
     await s().load();
     expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'a1' });
-  });
-
-  it('someone new starts on Home, unless they already went somewhere; everyone else starts in Chat', async () => {
-    answers['/api/onboarding'] = fresh;
-    await s().load();
-    expect(s().view).toBe('home');
-    useStore.setState({ view: 'agents', activeId: null, loaded: false });
-    await s().load();
-    expect(s().view).toBe('agents');
-    answers['/api/onboarding'] = done;
-    useStore.setState({ view: 'chat', activeId: null, loaded: false });
-    await s().load();
-    expect(s()).toMatchObject({ view: 'chat', activeId: 'a1' });
   });
 
   it('Chat reopens the last conversation, else the first channel, else the admin', async () => {
@@ -279,7 +246,7 @@ describe('the Home page', () => {
   afterEach(async () => { await act(() => root.unmount()); });
 
   it('says which workspace each item, channel, task and job belongs to, and the same whichever workspace is selected', async () => {
-    expect(text()).toContain('Everything across your 2 workspaces');
+    expect(text()).toContain('Everything across your 2 projects');
     expect(section('needs-you').textContent).toContain('Bea mentioned you in #b1');
     expect(section('needs-you').textContent).toContain('Workspace B');
     // The W is the logo: a workspace without one shows its initial.
@@ -332,10 +299,8 @@ describe('the Home page', () => {
     expect(section('stats').textContent).toContain('$3.00');
   });
 
-  it('shows someone new the checklist instead', async () => {
-    answers['/api/onboarding'] = fresh;
-    await act(async () => { await useOnboarding.getState().load(); });
-    expect(text()).toContain('0 of 4 done');
-    expect(document.getElementById('stats')).toBeNull();
+  it('keeps the overview on Home without a setup checklist', () => {
+    expect(text()).not.toContain('Getting started');
+    expect(document.getElementById('stats')).not.toBeNull();
   });
 });

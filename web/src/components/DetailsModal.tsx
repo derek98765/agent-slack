@@ -22,7 +22,7 @@ export default function DetailsModal() {
   const conv = conversations.find((c) => c.id === details.conversationId);
   const working = useStore((s) => !!conv && isWorking(s, conv.id));
   // A channel in a git workspace works on a branch: its changes can be reviewed and merged here.
-  const onBranch = conv?.kind === 'group' && !!workspaces.find((w) => w.id === conv.workspaceId)?.isGit;
+  const onBranch = conv?.kind === 'group' && !conv.isMain && !!workspaces.find((w) => w.id === conv.workspaceId)?.isGit;
   const tab = details.tab === 'changes' && onBranch ? 'changes' : details.tab === 'summary' ? 'summary' : 'about';
   const tabs: [DetailsTab, string][] = [['about', 'About'], ['summary', 'Summary'], ...(onBranch ? [['changes', 'Code changes'] as [DetailsTab, string]] : [])];
   const { Provider, dirty, saveAll } = useSaveGroup();
@@ -53,7 +53,7 @@ export default function DetailsModal() {
     await clearHistory();
   };
   const removeChannel = async () => {
-    if (!conv) return;
+    if (!conv || conv.isMain) return;
     const ok = await ask(conv.kind === 'group'
       ? { title: `Delete #${conv.title}?`, danger: true, confirmLabel: 'Delete', body: 'The channel and its history are deleted for good. The agents themselves are kept.' }
       : { title: 'Delete this conversation?', danger: true, confirmLabel: 'Delete', body: "It and its history are deleted for good. Its agent's AGENT.md is already gone." });
@@ -101,7 +101,7 @@ export default function DetailsModal() {
                 <Button appearance="plain" className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
                   <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
                 </Button>
-                {(conv.kind === 'group' || conv.members.length === 0) && (
+                {(!conv.isMain && (conv.kind === 'group' || conv.members.length === 0)) && (
                   <Button appearance="plain" className="details-row text-danger" onClick={() => void removeChannel()}>
                     <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={16} />
                   </Button>

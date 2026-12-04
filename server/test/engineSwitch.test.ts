@@ -695,7 +695,7 @@ describe('while a switch waits', () => {
     expect((await t.call('DELETE', `/api/agents/${t.bot.id}`)).status).toBe(409);
     expect((await t.call('POST', `/api/agents/${t.bot.id}/admin`)).status).toBe(409);
     const admin = await ensureAdmin(t.db);
-    expect((await t.call('PUT', `/api/agents/${admin.id}`, { engine: 'codex', handover: { when: 'now' } })).status).toBe(400);
+    expect((await t.call('PUT', `/api/agents/${admin.id}`, { engine: 'grok', handover: { when: 'now' } })).status).toBe(400);
     t.finish(t.dm.id);
   });
 

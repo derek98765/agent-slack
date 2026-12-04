@@ -16,6 +16,11 @@ export interface AskOptions {
   /** Red confirm button, for deleting or clearing. */
   danger?: boolean;
 }
+interface ConfirmOptions extends AskOptions {
+  checkbox?: { label: string; checked?: boolean };
+}
+interface ConfirmAnswer { checked: boolean }
+
 export interface PromptOptions extends Omit<AskOptions, 'danger'> {
   value?: string;
   placeholder?: string;
@@ -30,7 +35,7 @@ export interface ChoiceOptions {
 
 type Open =
   | { id: number; kind: 'choice'; opts: ChoiceOptions; done: (v: string | null) => void }
-  | { id: number; kind: 'ask'; opts: AskOptions; done: (v: boolean) => void }
+  | { id: number; kind: 'ask'; opts: ConfirmOptions; done: (v: ConfirmAnswer | null) => void }
   | { id: number; kind: 'tell'; opts: AskOptions; done: () => void }
   | { id: number; kind: 'prompt'; opts: PromptOptions; done: (v: string | null) => void };
 
@@ -41,6 +46,11 @@ const drop = (id: number) => useDialogs.setState((s) => ({ list: s.list.filter((
 
 /** Asks to confirm; true when the user presses the confirm button. Esc, × and the backdrop count as Cancel. */
 export function ask(opts: AskOptions): Promise<boolean> {
+  return askWithCheckbox(opts).then((answer) => answer !== null);
+}
+
+/** Confirms an action and returns its optional checkbox choice. Cancel always resolves to null. */
+export function askWithCheckbox(opts: ConfirmOptions): Promise<ConfirmAnswer | null> {
   return new Promise((resolve) => { const id = nextId++; push({ id, kind: 'ask', opts, done: (v) => { drop(id); resolve(v); } }); });
 }
 
@@ -69,10 +79,11 @@ export function DialogHost() {
 
 function Dialog({ d }: { d: Open }) {
   const [value, setValue] = useState(d.kind === 'prompt' ? d.opts.value ?? '' : '');
-  const cancel = () => (d.kind === 'ask' ? d.done(false) : d.kind === 'choice' ? d.done(null) : d.kind === 'prompt' ? d.done(null) : d.done());
+  const [checked, setChecked] = useState(d.kind === 'ask' && !!d.opts.checkbox?.checked);
+  const cancel = () => (d.kind === 'ask' ? d.done(null) : d.kind === 'choice' ? d.done(null) : d.kind === 'prompt' ? d.done(null) : d.done());
   const ok = () => {
     if (d.kind === 'choice') return;
-    if (d.kind === 'ask') d.done(true);
+    if (d.kind === 'ask') d.done({ checked });
     else if (d.kind === 'prompt') { const v = value.trim(); if (v) d.done(v); }
     else d.done();
   };
@@ -82,6 +93,12 @@ function Dialog({ d }: { d: Open }) {
       <ModalHead title={d.opts.title} onClose={cancel} small className="px-6 pt-6 pb-2" />
       <form className="px-6 pb-6" onSubmit={(e) => { e.preventDefault(); ok(); }}>
         {d.opts.body && <div className="dialog-body">{d.opts.body.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}
+        {d.kind === 'ask' && d.opts.checkbox && (
+          <label className="mt-4 flex w-fit items-center gap-2 text-ui font-bold">
+            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+            {d.opts.checkbox.label}
+          </label>
+        )}
         {d.kind === 'prompt' && (
           <TextField className="mt-3" value={value} onChange={(e) => setValue(e.target.value)} placeholder={d.opts.placeholder}
             autoFocus onFocus={(e) => e.currentTarget.select()} aria-label={d.opts.title} />

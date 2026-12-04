@@ -53,12 +53,18 @@ export interface TaskFlowDeps {
 export class TaskFlow {
   constructor(private readonly d: TaskFlowDeps) {
     const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('task flow:', err)); };
-    d.orchestrator.onPmReply((conversationId, parsed) => {
+    d.orchestrator.onPmReply((conversationId, parsed, followingAssignment) => {
       const say = parsed.say;
       if (!say) return;
       later(async () => {
         const task = await d.tasks.forConversation(conversationId);
-        if (task) this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
+        if (!task) return;
+        this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
+        if (!followingAssignment || parsed.assignments.length || parsed.ask) return;
+        const channel = await d.db.getConversation(conversationId);
+        if (!channel?.workspaceId || channel.isMain) return;
+        const main = (await d.db.conversationsInWorkspace(channel.workspaceId)).find((item) => item.isMain);
+        if (main) await this.post(main.id, 'system', `Update from [#${channel.title}](#/c/${channel.id}):\n\n${say}`);
       });
     });
     d.orchestrator.onIdle((conversationId, ran) => later(async () => {
@@ -108,8 +114,7 @@ export class TaskFlow {
     return t;
   }
 
-  /** The task's channel: the linked one when it still exists in the task's workspace, else a new #task-<slug> on the
-   *  task's branch (or task/<slug>) with just the admin, which picks the team once it reads the brief. Throws a
+  /** The task's channel: the linked one when it still exists in the task's workspace, else a new channel and branch with one allocated name with just the admin, which picks the team once it reads the brief. Throws a
    *  readable reason. */
   async ensureChannel(task: Task): Promise<ConversationWithMembers> {
     const { db, tasks, bus } = this.d;
@@ -122,23 +127,19 @@ export class TaskFlow {
     }
     const ws = await db.getWorkspace(task.workspaceId);
     if (!ws) throw new Error('the task\'s workspace no longer exists');
-    const others = await db.conversationsInWorkspace(ws.id);
-    const titles = new Set(others.map((c) => c.title));
-    const branches = new Set(others.map((c) => c.branch).filter(Boolean));
-    const slug = taskSlug(task);
-    let name = slug;
-    for (let n = 2; titles.has(`task-${name}`) || (!task.branch && branches.has(`task/${name}`)); n++) name = `${slug}-${n}`;
-    const branch = task.branch ?? `task/${name}`;
     let created: ConversationWithMembers;
     try {
-      ({ conversation: created } = await createChannel(this.d, { kind: 'task', title: `task-${name}`, workspaceId: ws.id, branch, memberIds: [] }));
+      ({ conversation: created } = await createChannel(this.d, {
+        kind: 'task', title: taskSlug(task), workspaceId: ws.id, branch: task.branch, memberIds: [],
+      }));
     } catch (e) {
       throw new Error(e instanceof ChannelError ? e.message.replace('pick another branch', 'set another branch on the task') : String(e));
     }
-    // The Branch field shows the branch the channel got (task/<slug> when it was blank).
-    this.changed(await tasks.update(task.id, { conversationId: created.id, branch }));
+    this.changed(await tasks.update(task.id, { conversationId: created.id, branch: created.branch }));
     const conv = (await db.getConversation(created.id))!;
     bus.emit({ type: 'conversation.changed', conversation: conv });
+    const general = (await db.conversationsInWorkspace(ws.id)).find((channel) => channel.isMain);
+    if (general) await this.post(general.id, 'system', `Started [#${conv.title}](#/c/${conv.id}) for ${task.title}.`);
     return conv;
   }
 

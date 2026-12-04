@@ -78,9 +78,9 @@ export class WorkspaceService {
       };
     }
     const ws = await this.workspaceFor(conv);
-    if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No workspace: the agent runs in data/workspace. Create a workspace to work on a project.' };
+    if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No project: the agent runs in data/workspace. Add a project folder to start work.' };
     if (ws.path === null) return { cwd: '', mode: 'dir', workspaceId: ws.id, branch: null, warning: needsPathMessage(ws), needsPath: true };
-    if (!isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
+    if (conv.isMain || !isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
     const branch = this.branchFor(conv, agentSlug);
     const warning = isProtectedBranch(ws.path, branch) ? `Agents never work on ${branch}. Pick another branch in Details.` : null;
     return { cwd: this.worktreePath(ws.id, branch), mode: 'worktree', workspaceId: ws.id, branch, warning };
@@ -171,7 +171,7 @@ export class WorkspaceService {
 
 /** "Where is <name> on this laptop?": the workspace's folder hasn't been set here yet. */
 export function needsPathMessage(ws: Workspace): string {
-  return `Where is ${ws.name} on this laptop? Set its folder in the workspace settings before agents can work in it.`;
+  return `Where is ${ws.name} on this laptop? Set its folder in the project settings before agents can work in it.`;
 }
 
 /** The saved folder was moved or deleted (a different state from needsPath, where no folder was ever set here). */

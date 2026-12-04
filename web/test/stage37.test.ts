@@ -20,6 +20,7 @@ describe('stage 37: sidebar sections', () => {
     expect(sidebarColumn(conv('d', { kind: 'direct', workspaceId: null, members: [agent('dev')] }))).toBe('dm');
     expect(sidebarColumn(conv('a', { taskId: 't', starred: true }))).toBe('w1:starred');
     expect(sidebarColumn(conv('a', { archivedAt: 'now' }))).toBeNull();
+    expect(sidebarColumn(conv('general', { isMain: true }))).toBeNull();
     expect(sidebarColumn(conv('d', { kind: 'direct', workspaceId: null, members: [agent('pm', '', true)] }))).toBeNull();
   });
 

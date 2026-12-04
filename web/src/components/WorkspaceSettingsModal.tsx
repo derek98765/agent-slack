@@ -101,14 +101,14 @@ export default function WorkspaceSettingsModal() {
       </SettingsGroup>
       <SettingsGroup label="Name" error={errors.name}>
         <form className="settings-name" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <TextField value={name} onChange={(e) => { setTyped(e.target.value === ws.name ? null : e.target.value); setNameSaved(false); }} aria-label="Workspace name" />
+          <TextField value={name} onChange={(e) => { setTyped(e.target.value === ws.name ? null : e.target.value); setNameSaved(false); }} aria-label="Project name" />
           <Button appearance="primary" disabled={!newName || newName === ws.name}>Save name</Button>
           <span className="text-xs text-ink-muted" role="status">{nameSaved ? 'Saved' : ''}</span>
         </form>
       </SettingsGroup>
-      <SettingsGroup label="Delete workspace" error={errors.delete}
-        help="Deletes the workspace, its channels and their history. Your project folder and its branches stay on disk.">
-        <Button appearance="danger" onClick={() => void remove()}>Delete workspace</Button>
+      <SettingsGroup label="Delete project" error={errors.delete}
+        help="Deletes the project, its channels and their history. Your project folder and its branches stay on disk.">
+        <Button appearance="danger" onClick={() => void remove()}>Delete project</Button>
       </SettingsGroup>
     </>
   );
@@ -135,7 +135,7 @@ export default function WorkspaceSettingsModal() {
           <div className="empty mt-3">
             <div className="min-w-0 flex-1">
               <div className="empty-title">This folder was moved or deleted</div>
-              <div className="empty-text">Agents can't work in {ws.name} until you choose where it is now, or remove the workspace.</div>
+              <div className="empty-text">Agents can't work in {ws.name} until you choose where it is now, or remove the project.</div>
             </div>
             <Button appearance="primary" disabled={choosing} onClick={() => void fixFolder()}>Fix it…</Button>
           </div>
@@ -174,7 +174,7 @@ export default function WorkspaceSettingsModal() {
         {worktrees?.length === 0 && (
           <div className="empty col">
             <div className="empty-title">No worktrees</div>
-            <div className="empty-text">{ws.path === null ? "Choose the workspace's folder first."
+            <div className="empty-text">{ws.path === null ? "Choose the project's folder first."
               : ws.missing ? 'The folder was moved or deleted. Fix it under Folder first.'
               : ws.isGit ? 'One is created per branch the first time an agent replies there.'
               : 'This folder is not a git repo, so agents work directly in it.'}</div>
@@ -200,7 +200,7 @@ export default function WorkspaceSettingsModal() {
       </SettingsGroup>
       {(legacyWorktrees.length > 0 || errors.legacy) && (
         <SettingsGroup label="Old per-agent worktrees" error={errors.legacy}
-          help="From before workspaces, still on disk and no longer used. Removing one deletes its folder, including uncommitted work; its branch is kept.">
+          help="From before projects, still on disk and no longer used. Removing one deletes its folder, including uncommitted work; its branch is kept.">
           <ul className="settings-list">
             {legacyWorktrees.map((p) => (
               <li key={p} className="settings-row">
@@ -215,7 +215,7 @@ export default function WorkspaceSettingsModal() {
   );
 
   const memory = (
-    <SettingsGroup label="Team memory" help="Project facts and decisions every agent in this workspace should know. Agents get TEAM.md at the start of a session, and read and update the topic files as needed (a note shows in the chat when they do).">
+    <SettingsGroup label="Team memory" help="Project facts and decisions every agent in this project should know. Agents get TEAM.md at the start of a session, and read and update the topic files as needed (a note shows in the chat when they do).">
       <MemoryEditor base={`/api/workspaces/${ws.id}/team`} indexName="TEAM.md" folder="topics" fill active={section === 'memory'} onDirty={setMemoryDirty} />
     </SettingsGroup>
   );

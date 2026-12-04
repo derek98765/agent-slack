@@ -23,7 +23,7 @@ export default function ArchivedModal() {
       <ModalHead title="Archived" onClose={closePanel} className="px-6 pt-6 pb-4 border-b border-line" />
       <div className="overflow-y-auto p-6">
         <p className="text-ui text-ink-muted mb-4">Archived channels are read-only and out of the sidebar; their cards are off the board. Their branches are kept.</p>
-        {empty && <p className="text-ui text-ink-muted">Nothing is archived in this workspace.</p>}
+        {empty && <p className="text-ui text-ink-muted">Nothing is archived in this project.</p>}
         <ul className="space-y-3">
           {channels.map((c) => (
             <li key={c.id} className="cleanup-row">

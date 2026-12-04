@@ -2,7 +2,7 @@ import { Button, Card, Pill, Tabs } from './ui/Controls.tsx';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { HOME_PERIODS, onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type HomeStats, type Task, type TaskStatus } from 'shared';
 import { api } from '../api.ts';
-import { checklistSteps, onboardingOver, runAction, useOnboarding, type Step } from '../onboarding.ts';
+import { runAction } from '../onboarding.ts';
 import { adminDm, serverEventListeners, useStore, type LiveTurn } from '../store.ts';
 import { useHome, watchHome } from '../home.ts';
 import { formatWhen } from '../tasks.ts';
@@ -20,22 +20,12 @@ import { motion } from 'motion/react';
 import { fade, listItem, variants } from '../motion.ts';
 import { Skeleton, SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 
-/** The Home rail item: an overview of every workspace. Someone new gets a short intro and the Getting started checklist
- *  here instead, until every step is done or they dismiss it. */
 export default function HomePage() {
-  const loaded = useStore((s) => s.loaded);
-  const state = useOnboarding((s) => s.state);
-  // Steps can tick from anywhere (another tab, the admin, the other laptop): look again whenever the page shows.
-  useEffect(() => { void useOnboarding.getState().refresh(); }, []);
-  const start = !!state && !onboardingOver(state);
+  const loaded = useStore((state) => state.loaded);
   return (
     <main className="welcome-page min-w-0 min-h-0 overflow-y-auto">
-      <div className={`welcome-inner ${loaded && !start ? 'is-home' : ''}`}>
-        {!loaded ? <WelcomeSkeleton /> : (
-          <motion.div key={start ? 'start' : 'home'} className="welcome-body" {...variants(fade)}>
-            {start ? <GettingStarted /> : <Home />}
-          </motion.div>
-        )}
+      <div className={`welcome-inner${loaded ? ' is-home' : ''}`}>
+        {!loaded ? <WelcomeSkeleton /> : <motion.div className="welcome-body" {...variants(fade)}><Home /></motion.div>}
       </div>
     </main>
   );
@@ -62,52 +52,6 @@ function RowsSkeleton({ n = 4 }: { n?: number }) {
   );
 }
 
-function GettingStarted() {
-  const state = useOnboarding((s) => s.state)!;
-  const hasWorkspace = useStore((s) => s.workspaces.length > 0);
-  const firstChannelId = useStore((s) => s.conversations.find((c) => c.kind === 'group' && c.workspaceId === s.selectedWorkspaceId)?.id
-    ?? s.conversations.find((c) => c.kind === 'group')?.id ?? null);
-  const steps = checklistSteps(state, { hasWorkspace, firstChannelId });
-  const done = steps.filter((s) => s.done).length;
-  // The first step not done yet gets the filled button.
-  const next = steps.find((s) => !s.done)?.id;
-  return (
-    <>
-      <h1 className="welcome-title">Welcome to Agent Chat</h1>
-      <p className="welcome-lead">Work with AI agents the way you work with a team on Slack.<br />Put them in channels on your projects: the admin hands out the work, and they build and review it together.</p>
-      <div className="welcome-grid">
-        <Card as="section" large className="welcome-card" aria-labelledby="getting-started">
-          <div className="flex items-baseline gap-2 mb-1">
-            <h2 id="getting-started" className="font-black text-lead">Getting started</h2>
-            <span className="text-xs text-ink-muted">{done} of {steps.length} done</span>
-            <Button appearance="link" className="text-xs ml-auto" onClick={() => void useOnboarding.getState().setDismissed(true)}>Dismiss</Button>
-          </div>
-          <div className="welcome-progress" aria-hidden><span style={{ transform: `translateX(${(done / steps.length) * 100 - 100}%)` }} /></div>
-          <ol className="welcome-steps">
-            {steps.map((s, i) => <StepRow key={s.id} step={s} n={i + 1} primary={s.id === next} />)}
-          </ol>
-        </Card>
-        <AssistantCard lead="Or just tell the admin what you're building and it sets this up for you." />
-      </div>
-    </>
-  );
-}
-
-function StepRow({ step, n, primary }: { step: Step; n: number; primary: boolean }) {
-  return (
-    <li className={`welcome-step ${step.done ? 'done' : ''}`}>
-      <span className="welcome-step-mark" aria-label={step.done ? 'Done' : `Step ${n}`}>{step.done ? <Icon name="check" size={14} /> : n}</span>
-      <span className="min-w-0 flex-1">
-        <span className="welcome-step-title">{step.title}</span>
-        <span className="welcome-step-text">{step.text}</span>
-      </span>
-      {!step.done && step.action && (
-        <Button compact className={`shrink-0 ${primary ? 'primary' : ''}`} onClick={() => runAction(step.action!)}>{step.action.label}</Button>
-      )}
-    </li>
-  );
-}
-
 /** The admin, on the right: its whole portrait (like the profile page), what it can do, and a way to message it. */
 function AssistantCard({ lead, changeable = false }: { lead: string; changeable?: boolean }) {
   const dm = useStore((s) => adminDm(s.conversations));
@@ -123,7 +67,7 @@ function AssistantCard({ lead, changeable = false }: { lead: string; changeable?
         <div className="flex items-center gap-3">
           <span className="assistant-face shrink-0"><AgentAvatar agent={assistant} size={44} /></span>
           <h2 className="font-black text-lead truncate">{assistant.name}</h2>
-          <Pill className="accent shrink-0">Admin</Pill>
+          <Pill className="accent shrink-0">Chief of Staff</Pill>
           {changeable && <Button appearance="link" className="text-ui ml-auto shrink-0" onClick={() => openPanel({ kind: 'admin' })}>Change</Button>}
         </div>
         <p className="mt-2 text-ui text-ink-muted">{lead}</p>
@@ -149,13 +93,12 @@ const ROWS = 5;
  *  the selected workspace, so every row says which one it belongs to. */
 function Home() {
   const count = useStore((s) => s.workspaces.length);
-  const dismissed = useOnboarding((s) => s.state?.dismissed && !Object.values(s.state.steps).every(Boolean));
   useEffect(() => watchHome(serverEventListeners), []);
   return (
     <>
       <header>
         <h1 className="welcome-title">Home</h1>
-        <p className="home-lead">{count > 1 ? `Everything across your ${count} workspaces` : count ? 'Everything in your workspace' : 'No workspace yet'}</p>
+        <p className="home-lead">{count > 1 ? `Everything across your ${count} projects` : count ? 'Everything in your project' : 'No project yet'}</p>
       </header>
       <div className="welcome-grid">
         <div className="home-main">
@@ -163,10 +106,9 @@ function Home() {
           <Stats />
           <Tasks />
           <Team />
-          {dismissed && <Button appearance="link" className="text-xs self-start" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</Button>}
         </div>
         <div className="home-side">
-          <AssistantCard changeable lead="Tell the admin what you're working on: it can create workspaces, agents, teams, channels and tasks for you." />
+          <AssistantCard changeable lead="Tell the Chief of Staff what you're working on: it can create projects, agents, teams, channels and tasks for you." />
         </div>
       </div>
     </>
@@ -459,7 +401,7 @@ function Tasks() {
   let body: ReactNode;
   if (failed) body = <LoadFailed what="the tasks" retry={() => void useHome.getState().loadTasks()} />;
   else if (!tasks) body = <RowsSkeleton n={2} />;
-  else if (!workspaces.length) body = <p className="home-empty">Tasks belong to a workspace.<Button appearance="link" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create workspace</Button></p>;
+  else if (!workspaces.length) body = <p className="home-empty">Tasks belong to a project.<Button appearance="link" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create project</Button></p>;
   else if (!open.length) body = <p className="home-empty"><Icon name="clipboard" size={18} />No open tasks.</p>;
   else {
     body = (

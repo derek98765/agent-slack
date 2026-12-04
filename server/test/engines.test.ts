@@ -22,7 +22,7 @@ describe('engines', () => {
     expect(enginesInfo({ fresh: true, bin: '/nonexistent/codex' }).codex).toMatchObject({ available: false, reason: expect.stringMatching(/could not run/) });
   });
 
-  it('has one row per engine, with distinct session prefixes, and only Claude orchestrates', () => {
+  it('has distinct session prefixes and lets Claude and Codex orchestrate', () => {
     expect(AGENT_ENGINES).toEqual(['claude', 'codex', 'gemini', 'grok', 'minds']);
     for (const e of AGENT_ENGINES) {
       expect(ENGINES[e].id).toBe(e);
@@ -31,7 +31,8 @@ describe('engines', () => {
     }
     expect(sessionEngine('0b1c-uuid')).toBe('claude');
     expect(CLI_ENGINES).toEqual(['codex', 'gemini', 'grok']);
-    expect(AGENT_ENGINES.filter((e) => ENGINES[e].orchestrate || ENGINES[e].assistant || ENGINES[e].approvals)).toEqual(['claude']);
+    expect(AGENT_ENGINES.filter((e) => ENGINES[e].orchestrate && ENGINES[e].assistant)).toEqual(['claude', 'codex']);
+    expect(AGENT_ENGINES.filter((e) => ENGINES[e].approvals)).toEqual(['claude']);
     for (const e of CLI_ENGINES) expect(ENGINES[e]).toMatchObject({ sandbox: true, costUsd: false, askTool: false, install: expect.any(String), billing: expect.any(String) });
   });
 

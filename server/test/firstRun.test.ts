@@ -1,0 +1,86 @@
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Hono } from 'hono';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type SetupDraft } from 'shared';
+import { openTestDb } from '../src/db.ts';
+import { EventBus } from '../src/events.ts';
+import { addFirstRunRoutes, setupNameAnswer } from '../src/firstRun.ts';
+
+const clean: (() => Promise<void>)[] = [];
+afterEach(async () => { while (clean.length) await clean.pop()!(); });
+
+async function setup() {
+  const db = await openTestDb();
+  clean.push(() => db.close());
+  const app = new Hono();
+  const verify = vi.fn(async (): Promise<{ ready: true } | { error: string }> => ({ ready: true }));
+  const projectPath = () => join(mkdtempSync(join(tmpdir(), 'first-run-')), 'My Workspace');
+  const project = projectPath();
+  mkdirSync(project);
+  writeFileSync(join(project, 'keep.txt'), 'existing file');
+  addFirstRunRoutes(app, db, new EventBus(), { projectPath: () => project, verify });
+  const request = (url: string, body?: unknown) => app.request(url, body === undefined ? undefined : {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { db, request, verify, project };
+}
+
+const draft: SetupDraft = { name: 'Alex', engine: 'codex', model: 'gpt-6.2-sol', avatar: '📋', description: 'Coordinates the team.', portrait: null };
+
+describe('first-run provisioning', () => {
+  it('accepts a bare or explicitly stated name while leaving questions and greetings to chat', () => {
+    expect(setupNameAnswer('Derek Fung')).toBe('Derek Fung');
+    expect(setupNameAnswer('Call me D.')).toBe('D');
+    expect(setupNameAnswer('Hello')).toBeUndefined();
+    expect(setupNameAnswer('Who are you?')).toBeUndefined();
+  });
+
+  it.each([['claude', 'sonnet'], ['codex', 'gpt-6.2-sol']] as const)('uses the verified %s provider and advances the saved chat steps', async (engine, model) => {
+    const { db, request, verify, project } = await setup();
+    expect(await (await request('/api/setup')).json()).toEqual({ page: 'welcome' });
+    expect(await (await request('/api/setup/start', {})).json()).toEqual({ page: 'provider' });
+    expect(await (await request('/api/setup')).json()).toEqual({ page: 'provider' });
+    const response = await request('/api/setup/complete', { ...draft, engine, model });
+    expect(response.status).toBe(200);
+    const state = await response.json();
+    expect(state).toMatchObject({ page: 'app', guidedStep: 'name', chiefEngine: engine });
+    expect(verify).toHaveBeenCalledWith(engine, model, expect.any(AbortSignal));
+    expect(db.admin()).toMatchObject({ name: 'Alex', engine, model });
+    expect(db.listAgents().map((agent) => agent.engine)).toEqual(Array(4).fill(engine));
+    const [workspace] = await db.listWorkspaces();
+    expect(workspace).toMatchObject({ name: 'My Workspace', path: project });
+    const [main] = await db.conversationsInWorkspace(workspace.id);
+    expect(main).toMatchObject({ isMain: true, title: 'general', branch: null, taskId: null, orchestratorId: db.admin()!.id });
+    expect(main.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer', 'UX UI Designer']);
+    expect(readFileSync(join(project, 'keep.txt'), 'utf8')).toBe('existing file');
+    expect((await db.listMessages(state.conversationId)).map((m) => m.text)).toEqual(['Hi, I’m Alex, your Chief of Staff. What should I call you?']);
+    expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'agents' });
+    expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'agents' });
+    expect(await (await request('/api/setup/advance', { step: 'agents' })).json()).toMatchObject({ guidedStep: 'project' });
+    expect(await (await request('/api/setup/advance', { step: 'project' })).json()).toMatchObject({ guidedStep: null });
+    expect((await request('/api/setup/complete', { ...draft, engine, model })).status).toBe(200);
+    expect(db.listAgents()).toHaveLength(4);
+  });
+
+  it('keeps setup open without creating anything when the provider fails the real reply', async () => {
+    const { db, request, verify } = await setup();
+    verify.mockResolvedValueOnce({ error: 'The provider did not respond.' });
+    await request('/api/setup/start', {});
+    expect((await request('/api/setup/complete', draft)).status).toBe(422);
+    expect(db.listAgents()).toHaveLength(0);
+    expect(await db.listWorkspaces()).toHaveLength(0);
+    expect(await (await request('/api/setup')).json()).toEqual({ page: 'provider' });
+  });
+
+  it('opens an existing installation without provisioning starter agents', async () => {
+    const { db, request, verify } = await setup();
+    await db.setSetting('seeded', '1');
+    db.createAgent({ name: 'Existing' });
+    expect(await (await request('/api/setup')).json()).toMatchObject({ page: 'app', guidedStep: null });
+    await request('/api/setup/complete', draft);
+    expect(verify).not.toHaveBeenCalled();
+    expect(db.listAgents().map(({ name }) => name)).toEqual(['Existing']);
+  });
+});

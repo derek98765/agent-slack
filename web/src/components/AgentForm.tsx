@@ -1,3 +1,4 @@
+import { ContextTip } from './TipCard.tsx';
 import { Button, IconButton, Tabs, TextArea, TextField, Card } from './ui/Controls.tsx';
 import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
@@ -105,7 +106,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   onTyped?: (typed: boolean) => void;
 }) {
   const { closePanel, refresh, select } = useStore();
-  // The admin's app tools are Claude tools, and it orchestrates every channel.
+  // The Chief of Staff uses app tools and coordinates every channel.
   const isAssistant = !!agent?.admin;
   // Linked to an agent file (stage 41): its description and instructions are that file's, shown here to read.
   const source = agent?.source;
@@ -282,7 +283,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               const status = engineStatus(engines, e);
               const missing = !!engines && !status.available;
               const blocked = f.engine !== e && ((orchestrates && !ENGINES[e].orchestrate) || (isAssistant && !ENGINES[e].assistant) || missing);
-              const why = isAssistant ? 'The admin runs on Claude.'
+              const why = isAssistant && !ENGINES[e].assistant ? `${ENGINES[e].short} is unavailable for the Chief of Staff.`
                 : [status.reason, ENGINES[e].install && !status.version ? `Install: ${ENGINES[e].install}` : null].filter(Boolean).join(' ');
               return (
                 <Card as="button" pickable key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} data-tip={blocked ? why : undefined} aria-description={blocked ? why : undefined}
@@ -308,7 +309,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               ? <>Replies come straight from the {facts.short} CLI{cli?.version ? ` (${cli.version})` : ''}. {CLI_READS[f.engine]}</>
               : f.engine === 'minds'
               ? <>One of your Minds on HelloMinds, reached through the minds CLI{minds?.version ? ` (${minds.version})` : ''}. It joins chats to discuss, advise, research and write; it can't see or change this project's files.</>
-              : isAssistant ? 'This agent is the admin: it runs on Claude, since the app tools need it. Make another agent admin to switch.'
+              : isAssistant ? 'The Chief of Staff coordinates channels and can set up the app from its direct chat.'
               : fellBack && src ? `This template runs on ${ENGINES[src.engine].short}, which isn't available here (${engineStatus(engines, src.engine).reason ?? 'not installed'}), so it starts on Claude.`
               : 'A Claude Code session with your ~/.claude settings.'}
           </span>
@@ -374,9 +375,10 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         <p className="hint">Applies to conversation. Routing lines, code and commit messages keep their own format.</p>
       </Section>
 
-      {f.engine !== 'minds' && (
+      {f.engine !== 'minds' && <>
+        {agent && <ContextTip kind="skills" ready scope={agent.id} />}
         <SkillsField folders={f.skills} linked={agent?.linked?.skills} engine={f.engine} onChange={(skills) => setF((cur) => ({ ...cur, skills }))} />
-      )}
+      </>}
 
       {f.engine === 'minds' ? (
       <Section title="Permissions">
@@ -441,7 +443,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         {agent
           ? source ? <>These settings are stored in <code>data/agents/{agent.id}/AGENT.md</code>. The instructions and memory stay with the linked file.</>
             : <>Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.</>
-          : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in the agent's settings).</>}
+          : <>Where it works is decided per conversation: a channel's branch in its project, or for a direct chat the selected project (changeable in the agent's settings).</>}
       </p>
       {error && <div className="text-ui text-danger" role="alert">{error}</div>}
     </div>

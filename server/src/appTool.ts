@@ -36,7 +36,7 @@ export function expandPath(p: string): string {
 /** The admin's app tools. Reads and additions run straight away; edits and removals are ask-first (permissions.ts
  *  sends them to the approval card before the handler ever runs). With `channelId` (the admin in a channel) only the
  *  channel tools are there, and they act on that channel and its workspace. */
-export function createAppTools(opts: { fetch: AppFetch; channelId?: string | null }): AppTools {
+export function createAppTools(opts: { fetch: AppFetch; channelId?: string | null; main?: boolean; workSourceId?: string }): AppTools {
   const here = opts.channelId ?? null;
   const call = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
     const res = await opts.fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -55,13 +55,13 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     const { workspaces: list, selectedId } = await workspaces();
     if (!ref?.trim()) {
       const ws = list.find((w) => w.id === selectedId) ?? (list.length === 1 ? list[0] : null);
-      if (!ws) throw new Error(list.length ? 'Say which workspace.' : 'There is no workspace yet: add one with add_workspace.');
+      if (!ws) throw new Error(list.length ? 'Say which project.' : 'There is no project yet. Create one with add_workspace.');
       return ws;
     }
     const r = ref.trim();
     const ws = list.find((w) => w.id === r) ?? list.find((w) => w.name.toLowerCase() === r.toLowerCase())
       ?? list.find((w) => w.path && expandPath(r) === w.path);
-    if (!ws) throw new Error(`No workspace "${r}". Workspaces: ${list.map((w) => w.name).join(', ') || 'none'}.`);
+    if (!ws) throw new Error(`No project "${r}". Projects: ${list.map((w) => w.name).join(', ') || 'none'}.`);
     return ws;
   };
   const findAgent = (list: Agent[], ref: string): Agent => {
@@ -84,10 +84,9 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     return hits[0];
   };
 
-  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [admin: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
+  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Chief of Staff: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
   const describeChannel = (c: ConversationWithMembers, ws: WorkspaceInfo[]) =>
-    `- #${c.title} (id ${c.id}) in ${ws.find((w) => w.id === c.workspaceId)?.name ?? '?'} · ${c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
-  const kind = z.enum(['work', 'discuss']).optional().describe("'work' (a task card on the board and a branch; you assign the work; default) or 'discuss' (a discussion: each agent gives its view, no card)");
+    `- #${c.title} (id ${c.id}) in ${ws.find((w) => w.id === c.workspaceId)?.name ?? '?'} · ${c.isMain ? 'main channel (read-only project files)' : c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
   /** The channel a member tool acts on: this one in a channel, else the one named. */
   const channelFor = async (ref?: string) => {
     if (here) return findChannel(here);
@@ -101,11 +100,24 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     return findWorkspace(conv.workspaceId ?? undefined);
   };
 
+  const channelRequest = {
+    name: z.string().trim().min(1).max(80).describe('A short channel name'),
+    members: z.array(z.string()).min(1).describe('One or more agent names or IDs'),
+    brief: z.string().trim().min(1).max(4000).describe('What is being built and the decisions already made here'),
+  };
+  const openWork = (proposed: boolean, a: { name: string; members: string[]; brief: string }) => run(async () => {
+    if (!here || !opts.main || !opts.workSourceId) throw new Error('Open new work from a user request in the project’s main channel.');
+    const list = await agents();
+    const members = [...new Set(a.members.map((name) => findAgent(list, name).id))];
+    const conv = await call<ConversationWithMembers>('POST', `/api/conversations/${here}/start-work`, { ...a, members, proposed, sourceMessageId: opts.workSourceId });
+    return `Opened [#${conv.title}](#/c/${conv.id}) and added the request to its chat.`;
+  });
+
   const tools = [
     // ---- reads
-    tool('list_workspaces', 'List the workspaces (project folders). The selected one is where DMs run and whose channels the sidebar shows.', {}, () => run(async () => {
+    tool('list_workspaces', 'List the projects and their folders. The selected one is where DMs run and whose channels the sidebar shows.', {}, () => run(async () => {
       const { workspaces: list, selectedId } = await workspaces();
-      return lines(list.map((w) => `- ${w.name} (id ${w.id})${w.id === selectedId ? ' [selected]' : ''}: ${w.path ?? 'folder not set on this laptop'}${w.isGit ? ` · git, ${w.branch ?? 'detached'}` : ' · not a git repo'}`), 'No workspaces yet.');
+      return lines(list.map((w) => `- ${w.name} (id ${w.id})${w.id === selectedId ? ' [selected]' : ''}: ${w.path ?? 'folder not set on this laptop'}${w.isGit ? ` · git, ${w.branch ?? 'detached'}` : ' · not a git repo'}`), 'No projects yet.');
     }), { alwaysLoad: true }),
 
     tool('list_agents', "List the user's agents with their ids, roles and models.", {}, () => run(async () => lines((await agents()).map(describeAgent), 'No agents.')), { alwaysLoad: true }),
@@ -118,16 +130,16 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       ].join('\n');
     }), { alwaysLoad: true }),
 
-    tool('list_channels', 'List the channels, in every workspace or in one.', {
-      workspace: z.string().optional().describe('Workspace id or name (default: all)'),
+    tool('list_channels', 'List the channels, in every project or in one.', {
+      workspace: z.string().optional().describe('Project id or name (default: all)'),
     }, (a) => run(async () => {
       const ws = (await workspaces()).workspaces;
       const only = a.workspace ? (await findWorkspace(a.workspace)).id : null;
       return lines((await channels()).filter((c) => !only || c.workspaceId === only).map((c) => describeChannel(c, ws)), 'No channels yet.');
     }), { alwaysLoad: true }),
 
-    tool('list_tasks', "List a workspace's tasks on its board.", {
-      workspace: z.string().optional().describe('Workspace id or name (default: the selected one)'),
+    tool('list_tasks', "List a project's tasks on its board.", {
+      workspace: z.string().optional().describe('Project id or name (default: the selected one)'),
     }, (a) => run(async () => {
       const ws = await workspaceFor(a.workspace);
       const [tasks, list] = await Promise.all([call<Task[]>('GET', `/api/workspaces/${ws.id}/tasks`), agents()]);
@@ -136,13 +148,13 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     }), { alwaysLoad: true }),
 
     // ---- additions (no approval)
-    tool('add_workspace', 'Add a project folder as a workspace (it is created if missing) and select it.', {
+    tool('add_workspace', 'Create a project from a folder and select it. A missing folder is created.', {
       path: z.string().describe('The folder, e.g. ~/Projects/shop'),
       name: z.string().optional().describe('Default: the folder name'),
     }, (a) => run(async () => {
       const ws = await call<WorkspaceInfo>('POST', '/api/workspaces', { path: expandPath(a.path), ...(a.name?.trim() ? { name: a.name.trim() } : {}) });
       await call('PUT', '/api/settings', { selectedWorkspaceId: ws.id });
-      return `Added the workspace ${ws.name} (id ${ws.id}) at ${ws.path} and selected it.${ws.isGit ? '' : ' It is not a git repo, so agents work in the folder itself, not on a branch.'}`;
+      return `Created the project ${ws.name} (id ${ws.id}) at ${ws.path} and selected it.${ws.isGit ? '' : ' It is not a git repo, so agents work in the folder itself, not on a branch.'}`;
     }), { alwaysLoad: true }),
 
     tool('create_agent', 'Create an agent with its DM: from a template (templateId), or blank (name and the rest). Fields given override the template.', {
@@ -177,40 +189,41 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
     tool('use_team', 'Set up a team: creates the team\'s agents that are missing (ones with the same name are reused) and a channel with them. You join it and orchestrate.', {
       teamId: z.string().describe('A team id or name from list_templates'),
-      workspace: z.string().optional().describe('Workspace id or name (default: the selected one)'),
+      workspace: z.string().optional().describe('Project id or name (default: the selected one)'),
       channelName: z.string().optional().describe("Default: the team's suggested channel name"),
-      kind,
     }, (a) => run(async () => {
       const { packs } = await call<{ packs: TeamPack[] }>('GET', '/api/templates');
       const pack = packs.find((p) => p.id === a.teamId) ?? packs.find((p) => p.name.toLowerCase() === a.teamId.trim().toLowerCase());
       if (!pack) throw new Error(`No team "${a.teamId}". Teams: ${packs.map((p) => p.id).join(', ')}.`);
       const ws = await findWorkspace(a.workspace);
       const r = await call<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>('POST', `/api/packs/${pack.id}`,
-        { title: a.channelName?.trim() || pack.channel, workspaceId: ws.id, ...(a.kind ? { kind: a.kind } : {}) });
+        { title: a.channelName?.trim() || pack.channel, workspaceId: ws.id });
       return [`Created #${r.conversation.title} (id ${r.conversation.id}) in ${ws.name} with ${r.conversation.members.map((m) => m.name).join(', ')}.`,
         r.created.length ? `New agents: ${r.created.map((x) => x.name).join(', ')}.` : 'No new agents were needed.',
         r.reused.length ? `Reused: ${r.reused.map((x) => x.name).join(', ')}.` : ''].filter(Boolean).join(' ');
     }), { alwaysLoad: true }),
 
-    tool('create_channel', 'Create a channel in a workspace with some agents. You join it and orchestrate. A work channel gets a task card; a discussion does not.', {
+    tool('open_requested_work', 'Open one new work channel for a user request that needs file changes. Keep questions, reviews and planning here. Follow-up requests for existing work belong in its existing channel.', channelRequest, (a) => openWork(false, a), { alwaysLoad: true }),
+    tool('open_suggested_work', 'Ask before opening a work channel the user has not requested, or splitting a request across several work channels.', channelRequest, (a) => openWork(true, a), { alwaysLoad: true }),
+
+    tool('create_channel', 'Create a work channel and its task card in a project. You join it and coordinate its agents. Use #general for discussion.', {
       name: z.string().describe('Channel name, without #'),
       members: z.array(z.string()).describe('Agent ids or names (at least one besides you)'),
-      workspace: z.string().optional().describe('Workspace id or name (default: the selected one)'),
-      kind,
+      workspace: z.string().optional().describe('Project id or name (default: the selected one)'),
     }, (a) => run(async () => {
       const ws = await findWorkspace(a.workspace);
       const list = await agents();
       const ids = [...new Set(a.members.map((m) => findAgent(list, m).id))];
       const conv = await call<ConversationWithMembers>('POST', '/api/conversations', {
-        title: a.name.trim().replace(/^#/, ''), memberIds: ids, workspaceId: ws.id, kind: a.kind ?? 'work',
+        title: a.name.trim().replace(/^#/, ''), memberIds: ids, workspaceId: ws.id,
       });
       return `Created #${conv.title} (id ${conv.id}) in ${ws.name} with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ')}${conv.taskId ? ', and its task card in In progress' : ''}.`;
     }), { alwaysLoad: true }),
 
-    tool('create_task', `Add a task to ${here ? "this channel's workspace's" : "a workspace's"} board, in Backlog. It gets its own channel when it moves to In progress.`, {
+    tool('create_task', `Add a task in Backlog to the board for ${here ? "this channel's project" : "a project"}. It gets its own channel when it moves to In progress.`, {
       title: z.string(),
       description: z.string().optional(),
-      ...(here ? {} : { workspace: z.string().optional().describe('Workspace id or name (default: the selected one)') }),
+      ...(here ? {} : { workspace: z.string().optional().describe('Project id or name (default: the selected one)') }),
       priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
       waitingOnYou: z.boolean().optional().describe('True when the user has to do something before it can go on'),
     }, (a: { title: string; description?: string; workspace?: string; priority?: 'low' | 'medium' | 'high' | 'urgent'; waitingOnYou?: boolean }) => run(async () => {
@@ -265,7 +278,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Updated ${next.name}: ${Object.keys(body).join(', ')}.`;
     }), { alwaysLoad: true }),
 
-    tool('remove_agent', 'Remove an agent and its DM history (its memory files stay on disk). You, the admin, cannot be removed.', {
+    tool('remove_agent', 'Remove an agent and its DM history (its memory files stay on disk). You cannot be removed while you are the Chief of Staff.', {
       agent: z.string().describe('Agent id or name'),
     }, (a) => run(async () => {
       const agent = findAgent(await agents(), a.agent);
@@ -305,17 +318,17 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Deleted #${conv.title}.`;
     }), { alwaysLoad: true }),
 
-    tool('remove_workspace', 'Remove a workspace with its channels, tasks and worktrees. The folder itself and its branches are not touched.', {
-      workspace: z.string().describe('Workspace id or name'),
+    tool('remove_workspace', 'Remove a project with its channels, tasks and worktrees. The folder and its branches stay on disk.', {
+      workspace: z.string().describe('Project id or name'),
     }, (a) => run(async () => {
       const ws = await findWorkspace(a.workspace);
       await call('DELETE', `/api/workspaces/${ws.id}`);
-      return `Removed the workspace ${ws.name}. The folder ${ws.path ?? ''} is still on disk.`;
+      return `Removed the project ${ws.name}. The folder ${ws.path ?? ''} is still on disk.`;
     }), { alwaysLoad: true }),
 
-    tool('change_settings', "Change the app's settings: the user's display name, the selected workspace, or bring the tips back.", {
+    tool('change_settings', "Change the app's settings: the user's display name, the selected project, or bring the tips back.", {
       displayName: z.string().optional(),
-      selectedWorkspace: z.string().optional().describe('Workspace id or name'),
+      selectedWorkspace: z.string().optional().describe('Project id or name'),
       showTipsAgain: z.boolean().optional(),
     }, (a) => run(async () => {
       const done: string[] = [];
@@ -328,7 +341,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
   ];
 
   // In a channel the admin gets only the channel tools (APP_TOOLS says which).
-  const channelTools = new Set(APP_TOOLS.filter((t) => t.channel).map((t) => t.name));
-  const given = here ? tools.filter((t) => channelTools.has(t.name)) : tools;
+  const channelTools = new Set(APP_TOOLS.filter((t) => t.channel || (opts.main && !!opts.workSourceId && t.main)).map((t) => t.name));
+  const given = here ? tools.filter((t) => channelTools.has(t.name)) : tools.filter((t) => !APP_TOOLS.some((info) => info.main && info.name === t.name));
   return { server: createSdkMcpServer({ name: APP_SERVER, version: '1.0.0', tools: given }), definitions: given };
 }

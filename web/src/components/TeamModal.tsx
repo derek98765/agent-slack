@@ -6,7 +6,6 @@ import { blurb } from '../agentsPage.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
-import { ChannelKindSwitch, KIND_HINTS } from './NewChannelModal.tsx';
 import { SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
@@ -19,7 +18,6 @@ export default function TeamModal() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<'work' | 'discuss'>('work');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
@@ -44,7 +42,7 @@ export default function TeamModal() {
     if (!ws || !data) return;
     setSaving(true); setError(null);
     try {
-      const { conversation } = await api.createPack(data.pack.id, { title: name.trim(), workspaceId: ws.id, branch: null, kind });
+      const { conversation } = await api.createPack(data.pack.id, { title: name.trim(), workspaceId: ws.id, branch: null, kind: 'work' });
       closePanel();
       await refresh().catch(() => {});
       await openConversation(conversation.id).catch(() => {});
@@ -66,7 +64,7 @@ export default function TeamModal() {
           {data && (
             <ul className="pack-list">
               {pm && (
-                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><Pill className="square">admin · orchestrator</Pill>
+                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><Pill className="square">Chief of Staff · orchestrator</Pill>
                   <span className="pack-desc">Joins every channel and assigns your messages to the team</span></li>
               )}
               {members.map(({ t, have }) => (
@@ -89,15 +87,10 @@ export default function TeamModal() {
                 <div className="flex items-center gap-1 mt-1"><span className="text-ink-muted">#</span>
                   <TextField value={name} onChange={(e) => setName(e.target.value)} aria-label="Channel name" autoFocus /></div>
               </label>
-              <div>
-                <div className="text-ui font-black mb-1">Kind</div>
-                <ChannelKindSwitch value={kind} onChange={setKind} />
-                <span className="block text-xs mt-1 text-ink-muted">{KIND_HINTS[kind]}</span>
-              </div>
             </>
           ) : (
-            <p className="text-ui">The team's channel belongs to a workspace.{' '}
-              <Button appearance="link" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create a workspace</Button> first.</p>
+            <p className="text-ui">The team's channel belongs to a project.{' '}
+              <Button appearance="link" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create a project</Button> first.</p>
           ))}
         </div>
         <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">

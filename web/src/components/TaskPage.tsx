@@ -1,3 +1,4 @@
+import { ContextTip } from './TipCard.tsx';
 import { Button, Tabs } from './ui/Controls.tsx';
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -24,8 +25,8 @@ export default function TaskPage() {
       <main className="grid place-items-center text-ink-muted">
         <div className="text-center max-w-md">
           <h2 className="font-black text-title text-ink">Tasks</h2>
-          <p className="mt-2">Tasks belong to a workspace: create one first. The admin adds tasks when you ask it for work, and you can add your own.</p>
-          <Button appearance="primary" className="mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create workspace</Button>
+          <p className="mt-2">Tasks belong to a project: create one first. The Chief of Staff adds tasks when you ask it for work, and you can add your own.</p>
+          <Button appearance="primary" className="mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create project</Button>
         </div>
       </main>
     );
@@ -34,6 +35,7 @@ export default function TaskPage() {
   return (
     <main className="flex min-h-0 min-w-0">
       <div className="task-main flex flex-col flex-1 min-w-0 min-h-0">
+        <ContextTip kind="tasks" ready={tasks.length > 0 && loaded} scope={ws.id} />
         <header className="task-head">
           <h1 className="agents-title">Tasks</h1>
           <p className="task-sub">

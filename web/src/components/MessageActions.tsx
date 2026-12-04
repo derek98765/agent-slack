@@ -23,10 +23,11 @@ interface Props {
   selection: () => string;
   /** An archived channel: only copying is left. */
   readOnly: boolean;
+  onActivity?: (button: HTMLButtonElement) => void;
 }
 
 /** The small bar at a message's top right, shown on hover or focus. One Tab stop per message: ← → move inside it. */
-export default function MessageActions({ conversationId, messageId, reaction, text, selection, readOnly }: Props) {
+export default function MessageActions({ conversationId, messageId, reaction, text, selection, readOnly, onActivity }: Props) {
   const [at, setAt] = useState(0);
   const react = (r: Reaction) => ({
     key: r, label: FACES[r].label, tip: reaction === r ? FACES[r].undo : FACES[r].label, pressed: reaction === r, face: FACES[r].emoji,
@@ -36,6 +37,7 @@ export default function MessageActions({ conversationId, messageId, reaction, te
     ...(readOnly ? [] : [react('like'), react('dislike')]),
     ...(text ? [{ key: 'copy', label: 'Copy text', tip: 'Copy text', pressed: undefined, face: <Icon name="copy" size={16} />, run: () => void copyText(text, 'Text copied') }] : []),
     ...(text && !readOnly ? [{ key: 'reply', label: 'Reply with quote', tip: 'Reply with quote', pressed: undefined, face: <Icon name="reply" size={16} />, run: () => composer.quote?.(selection() || text) }] : []),
+    ...(onActivity ? [{ key: 'activity', label: 'View activity', tip: 'View activity', pressed: undefined, face: <Icon name="terminal" size={16} />, run: onActivity }] : []),
   ];
   if (!actions.length) return null;
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -51,7 +53,7 @@ export default function MessageActions({ conversationId, messageId, reaction, te
       <div className="msg-actions" role="toolbar" aria-label="Message actions" onKeyDown={onKeyDown} onMouseDown={(e) => e.preventDefault()}>
         {actions.map((a, i) => (
           <IconButton key={a.key} type="button" data-tip={a.tip} aria-label={a.label} aria-pressed={a.pressed}
-            tabIndex={i === Math.min(at, actions.length - 1) ? 0 : -1} onFocus={() => setAt(i)} onClick={a.run}>{a.face}</IconButton>
+            tabIndex={i === Math.min(at, actions.length - 1) ? 0 : -1} onFocus={() => setAt(i)} onClick={(e) => a.run(e.currentTarget)}>{a.face}</IconButton>
         ))}
       </div>
     </div>

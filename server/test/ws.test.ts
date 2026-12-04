@@ -26,7 +26,7 @@ describe('live turn reconnect', () => {
     const startedAt = '2026-12-05T02:00:00.000Z';
     const toolUse = { type: 'tool_use', id: 'read1', name: 'Read', input: {} } as const;
     const toolResult = { type: 'tool_result', toolUseId: 'read1', content: 'read result', isError: false } as const;
-    bus.emit({ type: 'turn.started', turnId: 't1', conversationId: 'c', agentId: 'a', startedAt });
+    bus.emit({ type: 'turn.started', turnId: 't1', conversationId: 'c', agentId: 'a', task: 'Review sign-in', startedAt });
     bus.emit({ type: 'turn.started', turnId: 't2', conversationId: 'c', agentId: 'b', startedAt });
     bus.emit({ type: 'turn.block', turnId: 't1', block: toolUse });
     original.disconnect();
@@ -39,7 +39,7 @@ describe('live turn reconnect', () => {
     bus.emit({ type: 'turn.block', turnId: 't1', block: { type: 'text', text: 'partial' } });
     expect(resumed.frames).toEqual([
       { type: 'turn.snapshot', turns: [
-        { turnId: 't1', conversationId: 'c', agentId: 'a', startedAt, blocks: [toolUse, toolResult], liveText: 'part' },
+        { turnId: 't1', conversationId: 'c', agentId: 'a', task: 'Review sign-in', startedAt, blocks: [toolUse, toolResult], liveText: 'part' },
       ] },
       { type: 'turn.delta', turnId: 't1', text: 'ial' },
       { type: 'turn.block', turnId: 't1', block: { type: 'text', text: 'partial' } },

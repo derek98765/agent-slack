@@ -60,7 +60,7 @@ export default function WorkspaceSwitcher() {
   if (loading) return <span className="ws-stack" aria-busy="true"><Skeleton dark w={36} h={36} shape="md" /></span>;
   if (!workspaces.length) {
     return (
-      <Button appearance="plain" className="ws-stack" onClick={addWorkspace} data-tip="Create workspace" data-tip-side="right" aria-label="Create workspace">
+      <Button appearance="plain" className="ws-stack" onClick={addWorkspace} data-tip="Create project" data-tip-side="right" aria-label="Create project">
         <span className="ws-stack-empty"><Icon name="plus" size={20} /></span>
       </Button>
     );
@@ -68,8 +68,8 @@ export default function WorkspaceSwitcher() {
   const others = workspaces.length - (current ? 1 : 0);
   return (
     <>
-      <Button appearance="plain" {...triggerProps} className="ws-stack" data-tip={current ? tooltip(current) : 'Choose a workspace'} data-tip-side="right"
-        aria-label={current ? `Workspace: ${current.name}. Switch workspace` : 'Choose a workspace'}>
+      <Button appearance="plain" {...triggerProps} className="ws-stack" data-tip={current ? tooltip(current) : 'Choose a project'} data-tip-side="right"
+        aria-label={current ? `Project: ${current.name}. Switch project` : 'Choose a project'}>
         {current ? <WorkspaceAvatar ws={current} size={36} /> : <span className="ws-stack-empty"><Icon name="folder" size={20} /></span>}
         {others > 0 && <span className="ws-stack-edge" aria-hidden />}
         {others > 1 && <span className="ws-stack-edge" aria-hidden />}
@@ -83,11 +83,11 @@ export default function WorkspaceSwitcher() {
 export function WorkspaceName() {
   const { current, workspaces, loading, triggerProps, menu } = useSwitcher();
   if (loading) return <Skeleton dark h={18} w={140} />;
-  if (!workspaces.length) return <span className="truncate min-w-0 text-(--sb-text-strong) font-black text-base">No workspace</span>;
+  if (!workspaces.length) return <span className="truncate min-w-0 text-(--sb-text-strong) font-black text-base">No project</span>;
   return (
     <>
       <Button appearance="plain" {...triggerProps} className="ws-name" data-tip={current ? tooltip(current) : undefined}>
-        <span className="truncate">{current?.name ?? 'Choose a workspace'}</span>
+        <span className="truncate">{current?.name ?? 'Choose a project'}</span>
         <Icon name="chevron-down" size={14} />
       </Button>
       {menu}
@@ -169,10 +169,10 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
   const selectedId = useStore((s) => s.selectedWorkspaceId);
   const current = workspaces.find((w) => w.id === selectedId);
   return (
-    <DropMenu trigger={trigger} onClose={onClose} label="Workspaces">
+    <DropMenu trigger={trigger} onClose={onClose} label="Projects">
       {(pick) => (
         <>
-          <div className="ws-menu-list" role="group" aria-label="Switch workspace">
+          <div className="ws-menu-list" role="group" aria-label="Switch project">
             {workspaces.map((w) => (
               <Button appearance="plain" key={w.id} role="menuitemradio" aria-checked={w.id === selectedId} tabIndex={-1} className="ws-menu-item" data-tip={tooltip(w)} data-tip-side="right"
                 onClick={() => pick(() => switchTo(w.id))} onMouseMove={hover} onContextMenu={(e) => openMenuAt(e, rowMenu(w, trigger, onClose))}>
@@ -189,12 +189,12 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
           {current && (
             <Button appearance="plain" role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(openSettings)} onMouseMove={hover}>
               <span className="ws-menu-icon"><Icon name="gear" size={18} /></span>
-              <span className="text-sm">Workspace settings</span>
+              <span className="text-sm">Project settings</span>
             </Button>
           )}
           <Button appearance="plain" role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(addWorkspace)} onMouseMove={hover}>
             <span className="ws-menu-icon"><Icon name="plus" size={18} /></span>
-            <span className="text-sm">Create workspace</span>
+            <span className="text-sm">Create project</span>
           </Button>
         </>
       )}
@@ -205,8 +205,8 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
 /** The create menu's rows. A channel belongs to a workspace, so without one that row is off and says why. */
 export const createRows = (ctx: { hasWorkspaces: boolean; selected: boolean }): { icon: string; label: string; action: () => void; off?: string }[] => [
   { icon: 'user', label: 'Create agent', action: createAgent },
-  { icon: 'hash', label: 'Create channel', action: createChannel, off: ctx.selected ? undefined : `${ctx.hasWorkspaces ? 'Choose' : 'Create'} a workspace first` },
-  { icon: 'folder', label: 'Create workspace', action: addWorkspace },
+  { icon: 'hash', label: 'Create channel', action: createChannel, off: ctx.selected ? undefined : `${ctx.hasWorkspaces ? 'Choose' : 'Create'} a project first` },
+  { icon: 'folder', label: 'Create project', action: addWorkspace },
 ];
 
 /** The + after the workspace's name: a menu to create an agent, a channel or a workspace. */

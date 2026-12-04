@@ -16,7 +16,7 @@ export async function ensureAdmin(db: Db): Promise<Agent> {
   if (!admin || adminBlocker(admin)) {
     let pm = db.getAgent(PM_ID) ?? createPm(db);
     if (!ENGINES[pm.engine].assistant) pm = db.updateAgent(pm.id, { engine: 'claude', model: null })!;
-    if (pm.model === 'haiku') pm = db.updateAgent(pm.id, { model: null })!;
+    if (pm.engine === 'claude' && pm.model === 'haiku') pm = db.updateAgent(pm.id, { model: null })!;
     if (pm.status === 'vacation') pm = db.updateAgent(pm.id, { status: 'working' })!;
     // A holder that can't be admin any more (an engine switch by hand) hands the badge to the PM properly.
     if (admin && admin.id !== pm.id) for (const c of await db.listConversations()) if (c.kind === 'group') await db.removeMember(c.id, admin.id);
@@ -54,7 +54,7 @@ export async function setAdmin(db: Db, bus: EventBus, agentId: string, isBusy: (
     if (old) await db.removeMember(c.id, old.id);
     await db.addMember(c.id, next.id);
     if (!c.archivedAt) {
-      const message = await db.insertMessage({ conversationId: c.id, sender: 'system', text: `${next.name} is the admin now, so it orchestrates this channel${old ? ` instead of ${old.name}` : ''}.` });
+      const message = await db.insertMessage({ conversationId: c.id, sender: 'system', text: `${next.name} is the Chief of Staff now, so it orchestrates this channel${old ? ` instead of ${old.name}` : ''}.` });
       bus.emit({ type: 'message.created', message });
     }
     bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(c.id))! });
@@ -70,7 +70,7 @@ export async function ensureWorkCards(db: Db): Promise<number> {
   const tasks = new TaskStore(db.sql);
   let n = 0;
   for (const c of await db.listConversations()) {
-    if (c.kind !== 'group' || c.taskId || c.mode !== 'work' || c.archivedAt || !c.workspaceId) continue;
+    if (c.kind !== 'group' || c.isMain || c.taskId || c.mode !== 'work' || c.archivedAt || !c.workspaceId) continue;
     const branch = c.branch ?? `chat/${slugify(c.title)}`;
     if (!c.branch) await db.updateConversation(c.id, { branch });
     await tasks.create(c.workspaceId, { title: c.title, description: '', status: 'in_progress', assignee: null, priority: 'medium', branch, conversationId: c.id });

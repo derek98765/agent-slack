@@ -75,9 +75,9 @@ export function trackNav(): () => void {
   return useStore.subscribe(record);
 }
 
-/** A link to a conversation: `#/c/<conversation>`. */
-export function linkTo(conversationId: string): string {
-  const hash = `#/c/${encodeURIComponent(conversationId)}`;
+/** A link to a conversation, optionally jumping to one message. */
+export function linkTo(conversationId: string, messageId?: string): string {
+  const hash = `#/c/${encodeURIComponent(conversationId)}${messageId ? `/m/${encodeURIComponent(messageId)}` : ''}`;
   return typeof location === 'undefined' ? hash : `${location.origin}${location.pathname}${hash}`;
 }
 

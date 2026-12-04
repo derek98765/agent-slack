@@ -32,7 +32,7 @@ async function setup(opts: { run?: (i: RunTurnInput) => Promise<RunTurnResult>; 
   const admin = await ensureAdmin(db);
   const builder = db.createAgent({ name: 'Builder' });
   const reviewer = db.createAgent({ name: 'Reviewer' });
-  const coder = db.createAgent({ name: 'Coder', engine: 'codex' } as { name: string });
+  const coder = db.createAgent({ name: 'Coder', engine: 'codex' });
   const run = opts.run ?? (async () => ({ text: 'DONE', blocks: [{ type: 'text' as const, text: 'DONE' }], sessionId: 's', costUsd: 0, error: null }));
   const approvals = new ApprovalBroker({ db, bus });
   const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
@@ -45,7 +45,14 @@ async function setup(opts: { run?: (i: RunTurnInput) => Promise<RunTurnResult>; 
     return { status: res.status, body: res.status === 204 ? null : await res.json() };
   };
   const tasks = new TaskStore(db.sql);
-  const channel = async (title: string, memberIds = [builder.id], kind = 'work') => (await call('POST', '/api/conversations', { title, memberIds, workspaceId: ws.id, kind })).body as ConversationWithMembers;
+  const channel = async (title: string, memberIds = [builder.id], kind = 'work') => {
+    if (kind === 'discuss') {
+      const legacy = await db.createConversation({ kind: 'group', title, workspaceId: ws.id, mode: 'discuss' });
+      for (const id of [admin.id, ...memberIds]) await db.addMember(legacy.id, id);
+      return (await db.getConversation(legacy.id))!;
+    }
+    return (await call('POST', '/api/conversations', { title, memberIds, workspaceId: ws.id })).body as ConversationWithMembers;
+  };
   const conv = async (id: string) => (await db.getConversation(id))!;
   const idle = async (id: string) => { await new Promise((r) => setTimeout(r, 5)); await orchestrator.whenIdle(id); };
   return { db, bus, app, call, ws, repo, admin, builder, reviewer, coder, tasks, channel, conv, clock, turns, orchestrator, idle, dataDir };
@@ -83,15 +90,14 @@ describe('stage 39: the admin badge', () => {
       expect(c.members.map((m) => m.id)).not.toContain(s.admin.id);
     }
     expect((await s.db.listMessages(a.id)).map((m) => m.text)).toContain('assigned');
-    expect((await s.db.listMessages(a.id)).at(-1)!.text).toMatch(/Reviewer is the admin now/);
+    expect((await s.db.listMessages(a.id)).at(-1)!.text).toMatch(/Reviewer is the Chief of Staff now/);
     expect(s.db.listAgents().filter((x) => x.admin).map((x) => x.id)).toEqual([s.reviewer.id]);
     // New channels get the new admin.
     expect((await s.channel('c')).orchestratorId).toBe(s.reviewer.id);
   });
 
-  it("can't be given to a Codex agent or one on vacation; the admin can't be deleted or go on vacation", async () => {
+  it("can be given to a Codex agent, and the holder can neither be deleted nor go on vacation", async () => {
     const s = await setup();
-    expect((await s.call('POST', `/api/agents/${s.coder.id}/admin`)).body.error).toMatch(/Only Claude/);
     await s.call('PUT', `/api/agents/${s.builder.id}`, { status: 'vacation' });
     expect((await s.call('POST', `/api/agents/${s.builder.id}/admin`)).status).toBe(400);
     expect((await s.call('DELETE', `/api/agents/${s.admin.id}`)).status).toBe(400);
@@ -99,6 +105,9 @@ describe('stage 39: the admin badge', () => {
     // Once the badge moves, the old admin is an ordinary agent again.
     await s.call('POST', `/api/agents/${s.reviewer.id}/admin`);
     expect((await s.call('DELETE', `/api/agents/${s.admin.id}`)).status).toBe(204);
+    const promoted = await s.call('POST', `/api/agents/${s.coder.id}/admin`);
+    expect(promoted.status).toBe(200);
+    expect(promoted.body).toMatchObject({ id: s.coder.id, engine: 'codex', admin: true });
   });
 
   it('the admin cannot be removed from a channel', async () => {
@@ -131,13 +140,14 @@ describe('stage 39: one way to make a channel', () => {
     await s.idle(tc.id);
   });
 
-  it('a work channel gets its card on a pinned branch; a discussion has no card and no branch', async () => {
+  it('a work channel gets its card on a pinned branch; new discussion channels are refused', async () => {
     const s = await setup();
     const work = await s.channel('launch');
-    expect(work).toMatchObject({ branch: 'chat/launch', mode: 'work' });
-    expect(await s.tasks.get(work.taskId!)).toMatchObject({ title: 'launch', status: 'in_progress', branch: 'chat/launch', conversationId: work.id });
-    const talk = await s.channel('ideas', [s.builder.id], 'discuss');
-    expect(talk).toMatchObject({ taskId: null, branch: null, mode: 'discuss' });
+    expect(work.mode).toBe('work');
+    expect(work.branch).toBeTruthy();
+    expect(await s.tasks.get(work.taskId!)).toMatchObject({ title: 'launch', status: 'in_progress', branch: work.branch, conversationId: work.id });
+    const talk = await s.call('POST', '/api/conversations', { title: 'ideas', workspaceId: s.ws.id, memberIds: [s.builder.id], kind: 'discuss' });
+    expect(talk.status).toBe(400);
   });
 
   it('existing work channels without a card each get one in In progress on their branch, once', async () => {
@@ -219,25 +229,25 @@ describe('stage 39: a card and its channel are one object', () => {
     const s = await setup();
     const merged = await s.channel('merged');
     const kept = await s.channel('kept');
-    for (const c of [merged, kept]) await s.turns.workspaces.ensureCwd(await s.conv(c.id));
-    const keptDir = join(s.dataDir, 'worktrees', s.ws.id, 'chat-kept');
+    const mergedDir = await s.turns.workspaces.ensureCwd(await s.conv(merged.id));
+    const keptDir = await s.turns.workspaces.ensureCwd(await s.conv(kept.id));
     writeFileSync(join(keptDir, 'a.txt'), 'work');
     git(keptDir, 'add', '.'); git(keptDir, 'commit', '-qm', 'work');
     const a = await s.call('POST', `/api/conversations/${merged.id}/archive`);
     expect(a.body).toMatchObject({ keptWorktree: null, warning: null });
-    expect(existsSync(join(s.dataDir, 'worktrees', s.ws.id, 'chat-merged'))).toBe(false);
+    expect(existsSync(mergedDir)).toBe(false);
     const b = await s.call('POST', `/api/conversations/${kept.id}/archive`);
     expect(b.body.keptWorktree).toBe(keptDir);
     expect(b.body.warning).toMatch(/isn't merged/);
     expect(existsSync(keptDir)).toBe(true);
-    expect(git(s.repo, 'branch', '--list', 'chat/merged')).toMatch(/chat\/merged/);
+    expect(git(s.repo, 'branch', '--list', merged.branch!)).toContain(merged.branch!);
   });
 
   it('delete from either side removes both; rename from either side renames both and keeps the branch', async () => {
     const s = await setup();
     const a = await s.channel('alpha');
     expect((await s.call('PUT', `/api/conversations/${a.id}`, { title: 'beta' })).status).toBe(200);
-    expect(await s.conv(a.id)).toMatchObject({ title: 'beta', branch: 'chat/alpha' });
+    expect(await s.conv(a.id)).toMatchObject({ title: 'beta', branch: a.branch });
     expect((await s.tasks.get(a.taskId!))!.title).toBe('beta');
     await s.call('PUT', `/api/tasks/${a.taskId}`, { title: 'gamma' });
     expect((await s.conv(a.id)).title).toBe('gamma');
@@ -312,8 +322,7 @@ describe('stage 39: the cleanup reminder', () => {
     const s = await setup();
     const a = await doneChannel(s, 'a');
     const b = await doneChannel(s, 'b');
-    await s.turns.workspaces.ensureCwd(await s.conv(b.id));
-    const dir = join(s.dataDir, 'worktrees', s.ws.id, 'chat-b');
+    const dir = await s.turns.workspaces.ensureCwd(await s.conv(b.id));
     writeFileSync(join(dir, 'x.txt'), 'x'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'x');
     s.clock.now += 31 * DAY;
     const m = (await reminder(s))!;
@@ -328,5 +337,21 @@ describe('stage 39: the cleanup reminder', () => {
     expect((await s.conv(a.id)).archivedAt).toBeNull();
     expect(cleanupOf(undone)!.cleaned).toBeUndefined();
     expect(cleanupOf(undone)!.channelIds.sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('does not archive a channel added to the reminder after the user confirmed its list', async () => {
+    const s = await setup();
+    const confirmed = await doneChannel(s, 'confirmed');
+    s.clock.now += 31 * DAY;
+    const current = (await reminder(s))!;
+    const added = await doneChannel(s, 'added');
+    const updated = (await reminder(s))!;
+    expect(updated.id).toBe(current.id);
+    expect(cleanupOf(updated)?.channelIds).toContain(added.id);
+    const response = await s.call('POST', `/api/cleanup/${current.id}/all`, { channelIds: [confirmed.id] });
+    expect(response.status).toBe(200);
+    expect(cleanupOf(response.body)?.cleaned).toEqual([confirmed.id]);
+    expect((await s.conv(confirmed.id)).archivedAt).toBeTruthy();
+    expect((await s.conv(added.id)).archivedAt).toBeNull();
   });
 });

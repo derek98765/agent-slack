@@ -139,9 +139,9 @@ export default function Sidebar() {
   const [showTalks, setShowTalks] = useState(true);
   const [showDMs, setShowDMs] = useState(true);
   const visible = visibleConversations(conversations, selectedWorkspaceId);
-  const groupChannels = visible.filter((c) => c.kind === 'group');
-  // Every section is in the order its rows were dragged to. Channels are the work channels (each has a task card);
-  // Discussions have no card.
+  const mainChannel = visible.find((c) => c.kind === 'group' && c.isMain);
+  const groupChannels = visible.filter((c) => c.kind === 'group' && !c.isMain);
+  // The project's main channel stays first and doesn't move. The remaining rows retain their section order.
   const starKey = `${selectedWorkspaceId}:starred`;
   const channelKey = `${selectedWorkspaceId}:task`;
   const talkKey = `${selectedWorkspaceId}:own`;
@@ -153,14 +153,14 @@ export default function Sidebar() {
   const assistantDm = findAdminDm(visible);
   const movableDms = sidebarColumnOf(visible, 'dm');
   const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
-  const hints = sidebarHints({ hasWorkspace: !!selectedWorkspaceId, channelCount: channels.length + discussions.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
+  const hints = sidebarHints({ hasWorkspace: !!selectedWorkspaceId, channelCount: channels.length + discussions.length + (mainChannel ? 1 : 0), ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
   // Slack-style: any unread reply makes the row bold; the badge counts what is for the user.
   const rowClass = (c: ConversationWithMembers) =>
     `sb-item ${activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || badgeFor(c, unread, waiting) > 0 ? 'unread' : ''}`;
   const channelRow = (c: ConversationWithMembers) => (
     <div key={c.id} className={`sb-row ${drag.dragId === c.id ? 'dragging' : ''}`} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
-      {...drag.row(c)}>
+      {...(c.isMain ? {} : drag.row(c))}>
       <Button appearance="plain" className={rowClass(c)} onClick={() => void trySelect(c.id)}>
         <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
@@ -175,7 +175,7 @@ export default function Sidebar() {
         <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
         {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-        {c.members[0]?.admin && <span className="app-badge" data-tip="The admin: sets up the app for you and runs every channel">admin</span>}
+        {c.members[0]?.admin && <span className="app-badge" data-tip="The Chief of Staff: sets up the app for you and runs every channel">Chief of Staff</span>}
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
       </Button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
@@ -189,6 +189,7 @@ export default function Sidebar() {
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
         {!loaded ? <SidebarSkeleton /> : <>
+        {mainChannel && channelRow(mainChannel)}
         {starredChannels.length > 0 && (
           <Section title="Starred" open={showStarred} onToggle={() => setShowStarred(!showStarred)}>
             <div {...drag.zone(starKey)}>{drag.rows(starredChannels, starKey, (c) => channelRow(c))}</div>
@@ -197,7 +198,7 @@ export default function Sidebar() {
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}
           actions={[selectedWorkspaceId
             ? { icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }
-            : { icon: 'plus', label: 'Create workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
+            : { icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
           {hints.channels ? <SectionHint hint={hints.channels} /> : (
             <div {...drag.zone(channelKey)}>
               {drag.rows(channels, channelKey, (c) => channelRow(c))}

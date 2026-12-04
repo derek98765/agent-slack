@@ -1,15 +1,16 @@
-import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance, type SdkMcpToolDefinition, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_SERVER, ENGINES, POST_UPDATE_TOOL, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { expandHome } from './skills.ts';
 import { createPolicyHook, createSkillShellUpdateHook, type TurnPolicy } from './permissions.ts';
-import { buildFirstTurnPrompt, buildPersonaAppend, type TeamMemoryRef } from './prompt.ts';
+import { buildFirstTurnPrompt, buildPersonaAppend, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import { readTeamIndex } from './memoryIndex.ts';
 import { saveToolImage } from './images.ts';
 import { BROWSER_SERVER, type AgentTools } from './browserTool.ts';
 import { createUpdateServer, type ProgressUpdate } from './updateTool.ts';
+import type { AuthorizeAppTool } from './codexAppTools.ts';
 
 export { memoryPath };
 
@@ -25,7 +26,7 @@ const isAppFolder = (cwd: string) => resolve(cwd).startsWith(join(APP_ROOT, 'dat
 export type RunnerEvent = { type: 'delta'; text: string } | { type: 'block'; block: MessageBlock };
 
 export interface RunTurnInput {
-  agent: Agent;
+  agent: RunAgent;
   /** The conversation the turn is for (Minds agents name their Minds conversation after it). */
   conversationId?: string;
   /** Where the agent runs: a workspace worktree, a plain folder, or a DM's override folder (see workspaces.ts). */
@@ -49,6 +50,9 @@ export interface RunTurnInput {
   tools?: AgentTools;
   /** The app tools (appTool.ts): the admin only. */
   appServer?: McpSdkServerConfigWithInstance;
+  /** The same app tools and server-side policy, restricted to this Codex admin turn. */
+  appToolDefinitions?: SdkMcpToolDefinition<any>[];
+  authorizeAppTool?: AuthorizeAppTool;
   signal?: AbortSignal;
   /** No tools this turn (a summary): the post_update tool is left out too. */
   noTools?: boolean;
@@ -120,7 +124,9 @@ export function buildOptions(input: RunTurnInput, postUpdate: (update: ProgressU
     canUseTool: input.canUseTool ?? (async () => ({ behavior: 'allow' as const })),
     hooks: {
       PreToolUse: [createPolicyHook(agent, input.policy, updatesEnabled ? hasFirstUpdate : undefined)],
-      ...(updatesEnabled ? { PreSkillShellCommand: [createSkillShellUpdateHook(hasFirstUpdate)] } : {}),
+      ...(updatesEnabled || input.policy?.projectReadOnly
+        ? { PreSkillShellCommand: [createSkillShellUpdateHook(hasFirstUpdate, !!input.policy?.projectReadOnly)] }
+        : {}),
     },
     abortController,
     settings: {

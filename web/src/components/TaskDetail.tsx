@@ -120,11 +120,11 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           {(ws?.isGit || branch) && <>
             <label>Branch</label>
             <div>
-              <TextField className="font-mono text-ui" value={branch} placeholder="blank = from main" aria-label="Branch" spellCheck={false}
+              <TextField className="font-mono text-ui" value={branch} placeholder="Use the task name" aria-label="Branch" spellCheck={false}
                 onChange={(e) => setBranch(e.target.value)} onBlur={saveBranch}
                 onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
               <span className="block text-xs mt-1 text-ink-muted">
-                The branch agents work on. Blank means a fresh task/… branch is made from main when the card moves to In progress.
+                A new task channel and its branch share a name. Leave this blank to use the task title.
               </span>
             </div>
           </>}
@@ -138,7 +138,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
                   <span className="ml-auto"><TaskWork task={task!} agents={agents} /></span>
                 </div>
               ) : (
-                <span className="text-ink-muted">Made when the card moves to In progress; the admin picks the agents, who become its members.</span>
+                <span className="text-ink-muted">Made when the card moves to In progress; the Chief of Staff picks the agents, who become its members.</span>
               )}
             </div>
           </>}

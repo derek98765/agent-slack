@@ -30,7 +30,7 @@ function NeedsPathBanner() {
     try { await chooseWorkspaceFolder(ws); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
-    <div className="notify-banner warn" role="region" aria-label="Workspace folder">
+    <div className="notify-banner warn" role="region" aria-label="Project folder">
       <Icon name="folder" size={18} />
       <span className="min-w-0">
         Where is <b>{ws.name}</b> on this laptop? Agents can't work in it until you pick its folder.
@@ -52,7 +52,7 @@ function MissingFolderBanner() {
   if (dismissedMissing.includes(`${ws.id}:${ws.path}`)) return null; // keyed by path too: fixed, then missing again, shows it again
   const hide = () => dismissMissing(ws);
   return (
-    <div className="notify-banner warn" role="region" aria-label="Workspace folder">
+    <div className="notify-banner warn" role="region" aria-label="Project folder">
       <Icon name="folder" size={18} />
       <span className="min-w-0 flex flex-1">
         <b className="truncate">{ws.name}</b><span className="shrink-0">'s folder was moved or deleted.</span>

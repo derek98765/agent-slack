@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -108,6 +108,7 @@ export const api = {
   unarchiveConversation: (id: string) => post(`/api/conversations/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
   archiveTask: (id: string, stop = false) => post(`/api/tasks/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
   unarchiveTask: (id: string) => post(`/api/tasks/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
+  archiveOffer: (id: string, signal?: AbortSignal) => fetch(`/api/conversations/${id}/archive-offer`, { signal }).then((r) => json<{ ready: boolean }>(r)),
   branchState: (id: string) => fetch(`/api/conversations/${id}/branch-state`).then((r) => json<BranchState>(r)),
   /** "Make this a task": a discussion channel gets its card and a branch. */
   makeTask: (id: string, title?: string) => post(`/api/conversations/${id}/task`, 'POST', title ? { title } : {}).then((r) => json<{ conversation: ConversationWithMembers; task: Task }>(r)),
@@ -115,7 +116,10 @@ export const api = {
   /** Moves the admin badge to this agent. */
   setAdmin: (agentId: string) => post(`/api/agents/${agentId}/admin`, 'POST').then((r) => json<Agent>(r)),
   cleanupRows: (messageId: string) => fetch(`/api/cleanup/${messageId}`).then((r) => json<CleanupRow[]>(r)),
-  cleanupAll: (messageId: string) => post(`/api/cleanup/${messageId}/all`, 'POST').then((r) => json<Message>(r)),
+  cleanupAll: (messageId: string, channelIds: string[]) => post(`/api/cleanup/${messageId}/all`, 'POST', { channelIds }).then((r) => json<Message>(r)),
+  sessionReview: (conversationId: string) => fetch(`/api/conversations/${conversationId}/session-review`).then((r) => json<SessionReviewState>(r)),
+  startSessionReview: (conversationId: string) => post(`/api/conversations/${conversationId}/session-review`, 'POST').then((r) => json<SessionReviewState>(r)),
+  approveSessionReview: (messageId: string, lessonIds: string[]) => post(`/api/session-reviews/${messageId}/approve`, 'POST', { lessonIds }).then((r) => json<{ message: Message }>(r)),
   cleanupUndo: (messageId: string) => post(`/api/cleanup/${messageId}/undo`, 'POST').then((r) => json<Message>(r)),
   updateConversation: (id: string, b: LimitsBody) => post(`/api/conversations/${id}`, 'PUT', b).then((r) => json<ConversationWithMembers>(r)),
   /** Drag-to-reorder in the sidebar: `index` within the conversation's section, counted without it. */
@@ -167,8 +171,6 @@ export const api = {
   settings: () => fetch('/api/settings').then((r) => json<{ selectedWorkspaceId: string | null; tipsSeen: TipKind[] }>(r)),
   /** Marks one tip as shown, or with `null` brings every tip back ("Show tips again"). */
   tipSeen: (kind: TipKind | null) => post('/api/settings', 'PUT', kind ? { tipSeen: kind } : { tipsSeen: [] }).then((r) => json<{ tipsSeen: TipKind[] }>(r)),
-  onboarding: () => fetch('/api/onboarding').then((r) => json<OnboardingState>(r)),
-  updateOnboarding: (b: { dismissed?: boolean; agentsPageSeen?: true }) => post('/api/onboarding', 'PUT', b).then((r) => json<OnboardingState>(r)),
   pickFolder: (prompt?: string, showHidden?: boolean) => post('/api/fs/pick', 'POST', { prompt, showHidden }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
   dirs: (path?: string) => fetch(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`).then((r) => json<DirListing>(r)),
   uploadAgentAvatar: (id: string, dataUrl: string) => post(`/api/agents/${id}/avatar`, 'PUT', { dataUrl }).then((r) => json<Agent>(r)),
@@ -184,6 +186,11 @@ export const api = {
   putHandover: (id: string, agentId: string, text: string) => post(`/api/conversations/${id}/handovers/${agentId}`, 'PUT', { text }).then((r) => json<AgentHandover>(r)),
   clearHistory: (id: string) => post(`/api/conversations/${id}/messages`, 'DELETE').then(noBody),
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
+  setup: () => fetch('/api/setup').then((r) => json<SetupState>(r)),
+  setupProviders: (fresh = false) => fetch(`/api/setup/providers?fresh=${fresh}`).then((r) => json<SetupProviders>(r)),
+  startSetup: () => post('/api/setup/start', 'POST', {}).then((r) => json<SetupState>(r)),
+  completeSetup: (draft: SetupDraft) => post('/api/setup/complete', 'POST', draft).then((r) => json<SetupState>(r)),
+  advanceSetup: (step: 'name' | 'agents' | 'project') => post('/api/setup/advance', 'POST', { step }).then((r) => json<SetupState>(r)),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
   portraits: () => fetch('/api/portraits').then((r) => json<{ id: string; url: string }[]>(r)),
   /** Starts a Codex portrait; a CodexSetupError when Codex isn't installed or signed in yet. */

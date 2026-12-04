@@ -3,8 +3,9 @@ import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, planOf, questionOf, splitAttachments, type Agent } from 'shared';
+import { cleanupOf, planOf, questionOf, sessionReviewOf, splitAttachments, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
+import SessionReviewCard from './SessionReviewCard.tsx';
 import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
@@ -138,12 +139,13 @@ interface Props {
   waiting?: boolean;
   /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
+  onActivity?: (button: HTMLButtonElement) => void;
 }
 
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
  *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -159,11 +161,12 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const question = questionOf(item);
   const plan = planOf(item);
   const cleanup = cleanupOf(item);
-  const qParts = question || plan ? messageParts(item.blocks) : [];
+  const review = sessionReviewOf(item);
+  const qParts = question || plan || review ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const parts: Part[] = attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
-    : question || plan ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
+    : question || plan || review ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
       : messageParts(item.blocks, item.liveText, !item.cont);
@@ -214,7 +217,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               )}
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
-                : item.kind === 'ask' && !question && !plan
+                : item.kind === 'ask' && !question && !plan && !review
                   ? <AskCard text={item.text} waiting={waiting} memberNames={memberNames} />
                   : item.kind === 'task'
                     ? <TaskBrief text={item.text} memberNames={memberNames} />
@@ -222,6 +225,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
               {last && cleanup && <CleanupCard messageId={messageId} block={cleanup} />}
+              {last && review && <SessionReviewCard messageId={messageId} review={review} />}
               {last && attached && attached.images.length > 0 && (() => {
                 const imgs = attached.images.map((p) => ({ path: p, src: `/api/uploads/${p.split('/').pop()}`, name: 'Attached image' }));
                 return <ImageStrip images={imgs} onOpen={(i) => useViewer.getState().show({ kind: 'images', images: imgs, index: i })} />;
@@ -238,7 +242,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           </div>
         );
       })}
-      {actsOn && <MessageActions {...actsOn} reaction={item.reaction ?? null} text={shownText} selection={() => selectionIn(wrap.current)} />}
+      {actsOn && <MessageActions {...actsOn} reaction={item.reaction ?? null} text={shownText} selection={() => selectionIn(wrap.current)} onActivity={onActivity} />}
     </div>
   );
 }

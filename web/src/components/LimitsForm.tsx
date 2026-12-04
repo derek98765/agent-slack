@@ -43,7 +43,8 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   const talk = isDiscussionChannel(conv);
   const admin = adminOf(conv.members);
   const [making, setMaking] = useState(false);
-  const branchChanged = conv.kind === 'group' && !talk && (branch.trim() || null) !== conv.branch;
+  const hasBranchSettings = conv.kind === 'group' && !conv.isMain && !talk;
+  const branchChanged = hasBranchSettings && (branch.trim() || null) !== conv.branch;
   const dirty = turns !== String(conv.maxAgentTurns) || cost !== (conv.maxCostUsd?.toString() ?? '')
     || branchChanged || rounds !== String(conv.discussRounds);
   const makeTask = async () => {
@@ -99,7 +100,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
           <div className="mt-3"><Button disabled={making || !!conv.archivedAt} onClick={() => void makeTask()}>{making ? 'Making it a task…' : 'Make this a task'}</Button></div>
         </Card>
       )}
-      {conv.kind === 'group' && !talk && (
+      {hasBranchSettings && (
         <Card appearance="details">
           <div className="details-card-title">Branch</div>
           {ws?.isGit && (
@@ -114,7 +115,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
           )}
           {ws?.missing && <div className="text-ui text-danger wrap-any">The folder of <b>{ws.name}</b> ({ws.path}) was moved or deleted.</div>}
           {ws && !ws.isGit && !ws.missing && <div className="text-ui text-ink-muted"><b className="text-ink">{ws.name}</b> is not a git repo, so agents work straight in <code>{ws.path}</code>.</div>}
-          {!ws && <div className="text-ui text-danger">This channel's workspace no longer exists; agents run in the fallback folder.</div>}
+          {!ws && <div className="text-ui text-danger">This channel's project no longer exists; agents run in the fallback folder.</div>}
         </Card>
       )}
       {conv.kind === 'group' && (
@@ -123,9 +124,9 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
           <div className="details-field">
             <span className="details-label">Orchestrator</span>
             {admin ? (
-              <span className="flex items-center gap-2 text-ui"><AgentAvatar agent={admin} size={22} /><b>{admin.name}</b><Pill className="orchestrator">Admin · Orchestrator</Pill></span>
-            ) : <span className="text-ui text-danger">No admin in this channel.</span>}
-            <span className="hint">The admin is in every channel and answers messages that don't @mention anyone. To change who, right-click an agent and pick Set as admin.</span>
+              <span className="flex items-center gap-2 text-ui"><AgentAvatar agent={admin} size={22} /><b>{admin.name}</b><Pill className="orchestrator">Chief of Staff · Orchestrator</Pill></span>
+            ) : <span className="text-ui text-danger">There is no Chief of Staff in this channel.</span>}
+            <span className="hint">The Chief of Staff is in every channel and answers messages that don't @mention anyone. To change who, right-click an agent and pick Set as Chief of Staff.</span>
           </div>
           <div className="details-grid">
             <label className="details-field">

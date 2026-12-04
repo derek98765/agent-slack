@@ -1,0 +1,48 @@
+.first-run {
+  min-height: 100dvh;
+  padding: var(--space-32) var(--space-16);
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.first-run-inner {
+  max-width: 720px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-16);
+}
+.first-run-inner h1 { font-size: var(--text-title); font-weight: 900; }
+.first-run-inner p, .first-run-inner li { max-width: 60ch; }
+.first-run-inner ul { list-style: disc; padding-inline-start: var(--space-20); }
+.first-run-form { display: grid; gap: var(--space-12); width: 100%; }
+.first-run-form > button { justify-self: start; }
+.first-run-form label { display: grid; gap: var(--space-4); font-weight: 700; }
+.first-run-identity { display: flex; flex-wrap: wrap; gap: var(--space-16); }
+.first-run-fields { flex: 1; min-width: min(285px, 100%); display: grid; gap: var(--space-8); }
+.first-run-portrait { display: grid; align-content: start; gap: var(--space-8); width: 124px; }
+.first-run-portrait > :is(img, span) { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: var(--r-md); background: var(--surface); }
+.first-run-portrait > span { display: grid; place-items: center; }
+.first-run-providers { display: grid; gap: var(--space-6); }
+.first-run-providers legend { font-weight: 900; margin-bottom: var(--space-8); }
+.first-run-provider { padding: var(--space-8) var(--space-12); }
+.first-run-provider label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.first-run-provider label > :last-child { margin-inline-start: auto; font-size: var(--text-xs); color: var(--ink-muted); font-weight: 400; }
+.first-run-provider code { display: block; font-size: var(--text-xs); overflow-wrap: anywhere; }
+
+.guided-setup {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  margin: 0 var(--space-20) var(--space-8);
+  max-width: 520px;
+  overflow-y: auto;
+  min-height: min-content;
+}
+.guided-setup h2 { font-size: var(--text-lead); font-weight: 900; }
+.guided-setup p, .guided-setup fieldset { font-size: var(--text-ui); }
+.guided-setup form { display: grid; gap: var(--space-8); }
+.guided-avatars, .guided-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.guided-actions { justify-content: flex-end; }
+.guided-setup ul { display: grid; gap: var(--space-4); }
+.guided-setup li > button { display: inline-flex; align-items: center; gap: var(--space-8); }

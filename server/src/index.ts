@@ -13,7 +13,9 @@ import { ApprovalBroker } from './permissions.ts';
 import { QuestionBroker } from './questions.ts';
 import { ProfileStore } from './profile.ts';
 import { ensureSeed } from './seed.ts';
+import { needsFirstRun } from './firstRun.ts';
 import { ensureAdmin, ensureWorkCards } from './admin.ts';
+import { ensureMainChannels } from './channels.ts';
 import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
@@ -47,7 +49,7 @@ if (sync) {
   sync.configure({
     bus,
     isIdle: () => !turns.anyBusy() && !orchestrator.anyActive() && !db.switching.size,
-    onLoaded: async () => { await profile.load(); await ensureAdmin(db); bus.emit({ type: 'data.reloaded' }); },
+    onLoaded: async () => { await profile.load(); await ensureAdmin(db); await ensureMainChannels(db); bus.emit({ type: 'data.reloaded' }); },
   });
   await sync.start();
   console.log(`data sync: ${sync.get().state}${sync.get().message ? ` (${sync.get().message})` : ''}`);
@@ -61,13 +63,17 @@ if (existsSync(SQLITE_PATH) && await isEmpty(db.sql)) {
   console.log(`the old file is kept as ${retireSqlite(SQLITE_PATH)}`);
 }
 // The seed first: it looks at whether this is a new install before the admin (the PM, on a new install) is made.
-await ensureSeed(db);
-await ensureAdmin(db);
-await ensureWorkCards(db);
+const firstRun = await needsFirstRun(db);
+if (!firstRun) {
+  await ensureSeed(db);
+  await ensureAdmin(db);
+  await ensureWorkCards(db);
+}
 const splitMemories = prepareMemories(db, DATA_DIR);
 if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) into an index and topic files (originals kept as MEMORY.backup.md)`);
-const defaultWs = await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
+const defaultWs = firstRun ? null : await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
+if (!firstRun) await ensureMainChannels(db);
 const approvals = new ApprovalBroker({ db, bus });
 await approvals.denyStale();
 const questions = new QuestionBroker({ db, bus });
@@ -78,7 +84,7 @@ const turns = new TurnCoordinator({
   db, bus, dataDir: DATA_DIR, approvals, questions, userName: () => profile.get().displayName,
   tools: (cwd, backup) => createAgentTools({ cwd, devServers, backup }),
   // The admin's app tools call the app's own routes (the app is made below; tools are only built during a turn).
-  appTools: (channelId) => createAppTools({ fetch: (url, init) => app.request(url, init), channelId }),
+  appTools: (channelId, main, workSourceId) => createAppTools({ fetch: (url, init) => app.request(url, init), channelId, main, workSourceId }),
 });
 await turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });

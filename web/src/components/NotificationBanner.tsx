@@ -10,7 +10,7 @@ export default function NotificationBanner() {
   return (
     <div className="notify-banner" role="region" aria-label="Notifications">
       <Icon name="bell" size={18} />
-      <span className="min-w-0">Get a notification when an agent needs you: approvals, PM questions, @mentions and tasks ready for review. Only while this tab is in the background.</span>
+      <span className="min-w-0">Get a notification when an agent needs you: approvals, Chief of Staff questions, @mentions and tasks ready for review. Only while this tab is in the background.</span>
       <Button appearance="primary" compact onClick={() => { void setNotifications(true).finally(() => setShow(false)); }}>Turn on</Button>
       <Button compact onClick={() => { dismissNotificationAsk(); setShow(false); }}>Not now</Button>
     </div>

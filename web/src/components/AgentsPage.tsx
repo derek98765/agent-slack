@@ -1,3 +1,4 @@
+import { ownAgents } from '../onboarding.ts';
 import { Button, Pill, TextField, Card } from './ui/Controls.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type EnginesInfo, type TeamPack } from 'shared';
@@ -9,7 +10,6 @@ import { useStore } from '../store.ts';
 import { AgentAvatar, TemplateFace } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
-import { ownAgents, useOnboarding } from '../onboarding.ts';
 import { AnimatePresence, motion } from 'motion/react';
 import { listItem, spring } from '../motion.ts';
 import { SkelBox, SkelCard } from './Skeleton.tsx';
@@ -39,7 +39,6 @@ export default function AgentsPage() {
   const agents = useAgents();
   const lastUsed = useLastUsed();
   // Opening this page ticks "Meet your agents" on the welcome checklist.
-  useEffect(() => { useOnboarding.getState().agentsPageSeen(); }, []);
   return (
     <main className="agents-page">
       <div className="agents-inner">
@@ -75,7 +74,7 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
         </div>
         {loaded && ownAgents(agents).length === 0 && (
           <p className="hint-box mt-3" role="note">
-            <Icon name="arrow-down" size={14} /> You only have the admin so far. Pick a template below to create a teammate, or a team to create a few at once.
+            <Icon name="arrow-down" size={14} /> You only have the Chief of Staff so far. Pick a template below to create a teammate, or a team to create a few at once.
           </p>
         )}
       </section>
@@ -129,7 +128,7 @@ function AgentCard({ agent, index = 0, still = false }: { agent: Agent; index?: 
           <AgentAvatar agent={agent} size={44} />
           {running && <span className="agent-live" aria-label="Running" data-tip="Running" />}
         </span>
-        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" data-tip="The admin: sets up the app and runs every channel">admin</span>}</span>
+        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" data-tip="The Chief of Staff: sets up the app and runs every channel">Chief of Staff</span>}</span>
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </Card>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
@@ -224,7 +223,7 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
                     <span className="tpl-face medium">{p.avatar}</span>
                     <span className="min-w-0 flex-1">
                       <span className="tpl-name">{p.name}</span>
-                      <span className="tpl-cat">{members.length} agents + admin</span>
+                      <span className="tpl-cat">{members.length} agents and the Chief of Staff</span>
                     </span>
                   </div>
                   <p className="tpl-desc three">{p.description}</p>

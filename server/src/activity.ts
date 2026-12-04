@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { planOf, questionOf, type ActivityItem, type ActivityKind, type Message, type Task, type UnreadCounts } from 'shared';
+import { planOf, questionOf, sessionReviewOf, type ActivityItem, type ActivityKind, type Message, type Task, type UnreadCounts } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { primaryInput } from './permissions.ts';
@@ -52,7 +52,8 @@ export class ActivityStore {
         }));
       } else if (e.type === 'approval.resolved') {
         later(async () => this.markRead(await this.ids('approval_id = $1 AND read = FALSE', e.approval.id)));
-      } else if (e.type === 'message.updated' && ['answered', 'cancelled'].includes((questionOf(e.message) ?? planOf(e.message))?.status ?? '')) {
+      } else if (e.type === 'message.updated' && (sessionReviewOf(e.message)?.status === 'completed'
+        || ['answered', 'cancelled'].includes((questionOf(e.message) ?? planOf(e.message))?.status ?? ''))) {
         // An answered (or stopped) question needs nothing more, like a resolved approval.
         later(async () => this.markRead(await this.ids('message_id = $1 AND read = FALSE', e.message.id)));
       }
@@ -164,6 +165,8 @@ export class ActivityStore {
   /** A PM question is an item wherever it is, and so is an @mention of the user. Any other reply in a DM is an item too
    *  (an agent finished and has something to say); it is read as soon as the user opens that DM. */
   private kindOf(message: Pick<Message, 'kind' | 'text'> & { blocks?: Message['blocks'] }, convKind: 'direct' | 'group'): ActivityKind | null {
+    const review = message.blocks && sessionReviewOf({ blocks: message.blocks });
+    if (review) return review.status === 'pending' ? 'ask' : null;
     if (message.kind === 'ask') return message.blocks && planOf(message as { blocks: Message['blocks'] }) ? 'plan' : 'ask';
     if (message.kind === 'cleanup') return 'cleanup';
     if (mentionsUser(message.text, this.userName())) return 'mention';
@@ -172,6 +175,10 @@ export class ActivityStore {
 
   private async onAgentMessage(message: Message): Promise<void> {
     if (message.sender !== 'agent') return;
+    if (sessionReviewOf(message)) {
+      const current = await this.db.getMessage(message.id);
+      if (!current || sessionReviewOf(current)?.status !== 'pending') return;
+    }
     const conv = await this.db.getConversation(message.conversationId);
     if (!conv) return;
     const kind = this.kindOf(message, conv.kind);
@@ -186,8 +193,8 @@ export class ActivityStore {
    *  reached the app some other way (and turns old DM reply items that mention the user into mentions). Plain DM replies are left out (the old ones would flood the feed). An item is read
    *  when the user has read the conversation past its message. Returns the new items. */
   async backfill(): Promise<ActivityItem[]> {
-    const rows = await this.sql.many<{ id: string; conversation_id: string; agent_id: string | null; kind: Message['kind']; text: string; created_at: string; conv_kind: 'direct' | 'group'; workspace_id: string | null; read: boolean }>(
-      `SELECT m.id, m.conversation_id, m.agent_id, m.kind, m.text, m.created_at, c.kind AS conv_kind, c.workspace_id,
+    const rows = await this.sql.many<{ id: string; conversation_id: string; agent_id: string | null; kind: Message['kind']; text: string; blocks: string; created_at: string; conv_kind: 'direct' | 'group'; workspace_id: string | null; read: boolean }>(
+      `SELECT m.id, m.conversation_id, m.agent_id, m.kind, m.text, CASE WHEN m.kind = 'ask' THEN m.blocks ELSE '[]' END AS blocks, m.created_at, c.kind AS conv_kind, c.workspace_id,
         m.seq <= COALESCE(r.last_read_seq, 0) AS read
       FROM messages m JOIN conversations c ON c.id = m.conversation_id
       LEFT JOIN conversation_reads r ON r.conversation_id = m.conversation_id
@@ -201,7 +208,7 @@ export class ActivityStore {
     }
     const out: ActivityItem[] = [];
     for (const m of rows) {
-      const kind = this.kindOf(m, m.conv_kind);
+      const kind = this.kindOf({ ...m, blocks: JSON.parse(m.blocks) as Message['blocks'] }, m.conv_kind);
       if (kind !== 'mention' && kind !== 'ask' && kind !== 'plan') continue;
       const item = await this.add({
         kind, conversationId: m.conversation_id, messageId: m.id, approvalId: null, taskId: null, workspaceId: m.workspace_id,
