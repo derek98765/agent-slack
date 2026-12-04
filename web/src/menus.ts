@@ -109,6 +109,7 @@ export async function removeWorkspace(ws: WorkspaceInfo): Promise<boolean> {
 /** The workspace's saved folder was moved or deleted: ask for its new location or to remove the workspace.
  *  Resolves to true once a new folder is saved. False when the user cancelled or removed the workspace. */
 export async function resolveMissingFolder(ws: WorkspaceInfo): Promise<boolean> {
+  const done = (fixed: boolean) => { if (!fixed) st().dismissMissing(ws); return fixed; }; // a cancelled prompt hides the banner too
   for (;;) {
     const pick = await choose({
       title: `${ws.name}'s folder is missing`,
@@ -116,10 +117,10 @@ export async function resolveMissingFolder(ws: WorkspaceInfo): Promise<boolean> 
       choices: [{ value: 'choose', label: 'Choose new location…' }, { value: 'remove', label: 'Remove workspace', danger: true }],
     });
     if (pick === 'choose') {
-      try { if (await chooseWorkspaceFolder(ws, `Where is ${ws.name} now?`)) return true; } catch (e) { await tell(errText(e), "Couldn't use that folder"); }
+      try { if (await chooseWorkspaceFolder(ws, `Where is ${ws.name} now?`)) return done(true); } catch (e) { await tell(errText(e), "Couldn't use that folder"); }
     } else if (pick === 'remove') {
-      try { if (await removeWorkspace(ws)) return false; } catch (e) { await tell(errText(e)); }
-    } else return false;
+      try { if (await removeWorkspace(ws)) return done(false); } catch (e) { await tell(errText(e)); }
+    } else return done(false);
   }
 }
 

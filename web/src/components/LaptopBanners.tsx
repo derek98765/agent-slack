@@ -40,20 +40,24 @@ function NeedsPathBanner() {
   );
 }
 
-/** The workspace on screen has a saved folder that was moved or deleted since it was set: the same prompt as switching to it. */
+/** The workspace on screen has a saved folder that was moved or deleted since it was set: one line, the same prompt as switching to it.
+ *  "Not now" hides it until the app reloads; so does cancelling or leaving the prompt (see resolveMissingFolder). */
 function MissingFolderBanner() {
-  const { workspaces, selectedWorkspaceId, conversations, activeId } = useStore();
+  const { workspaces, selectedWorkspaceId, conversations, activeId, dismissedMissing, dismissMissing } = useStore();
   const active = conversations.find((c) => c.id === activeId);
   const wsId = active?.kind === 'group' ? active.workspaceId : selectedWorkspaceId;
   const ws = workspaces.find((w) => w.id === wsId);
   if (!ws || !ws.missing) return null; // a workspace with no path at all gets NeedsPathBanner instead
+  if (dismissedMissing.includes(`${ws.id}:${ws.path}`)) return null; // keyed by path too: fixed, then missing again, shows it again
+  const hide = () => dismissMissing(ws);
   return (
     <div className="notify-banner warn" role="region" aria-label="Workspace folder">
       <Icon name="folder" size={18} />
-      <span className="min-w-0 break-all">
-        The folder of <b>{ws.name}</b> ({ws.path}) was moved or deleted. Agents can't work in it until you choose its new location.
+      <span className="min-w-0 flex flex-1">
+        <b className="truncate">{ws.name}</b><span className="shrink-0">'s folder was moved or deleted.</span>
       </span>
       <button className="btn primary small" onClick={() => void resolveMissingFolder(ws)}>Fix it…</button>
+      <button className="btn small" onClick={hide}>Not now</button>
     </div>
   );
 }

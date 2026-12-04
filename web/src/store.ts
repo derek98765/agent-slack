@@ -109,6 +109,9 @@ interface State {
   /** Reloads the workspace list; a selection changed in another tab is applied here too. */
   loadWorkspaces: () => Promise<void>;
   /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
+  /** Missing-folder banners hidden until the app reloads, as `<workspace id>:<saved path>`. */
+  dismissedMissing: string[];
+  dismissMissing: (ws: { id: string; path: string | null }) => void;
   selectWorkspace: (id: string) => Promise<void>;
   /** Applies a selection the server already has: the board, the open conversation and the DM target follow it. */
   applyWorkspace: (id: string | null) => Promise<void>;
@@ -210,6 +213,8 @@ export const useStore = create<State>((set, get) => ({
 
   sync: null,
   workspaces: [],
+  dismissedMissing: [],
+  dismissMissing: (ws) => set((s) => ({ dismissedMissing: [...s.dismissedMissing, `${ws.id}:${ws.path}`] })),
   selectedWorkspaceId: null,
   legacyWorktrees: [],
   loadWorkspaces: async () => {

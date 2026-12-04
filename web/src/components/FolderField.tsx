@@ -38,7 +38,7 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
           {target?.warning && <div className="text-xs mt-1 text-warn">{target.warning}</div>}
         </div>
       ) : (
-        <div className="text-ui">
+        <div className="text-ui wrap-any">
           {ws ? (
             <>Follows the selected workspace <b>{ws.name}</b>{target?.mode === 'worktree' && <>, on branch <code>{target.branch}</code> in its own worktree</>}{target?.mode === 'dir' && ws.missing && <> (its folder <code className="break-all">{ws.path}</code> was moved or deleted)</>}{target?.mode === 'dir' && !ws.missing && <> (not a git repo, so directly in <code className="break-all">{ws.path}</code>)</>}.</>
           ) : (
