@@ -5,7 +5,7 @@ import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { adminDm as findAdminDm, archivedChannels, badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
-import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
+import { WorkspaceName } from './WorkspaceSwitcher.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
@@ -183,7 +183,7 @@ export default function Sidebar() {
   return (
     <aside className="flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
       <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
-        <WorkspaceSwitcher />
+        <WorkspaceName />
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
         {!loaded ? <SidebarSkeleton /> : <>
@@ -203,7 +203,7 @@ export default function Sidebar() {
             <div {...drag.zone(channelKey)}>
               {drag.rows(channels, channelKey, (c) => channelRow(c))}
               <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
-                <span className="w-5 h-5 rounded-sm bg-white/20 grid place-items-center text-ui shrink-0">+</span>
+                <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
                 <span>Add channel</span>
               </button>
             </div>
@@ -221,7 +221,7 @@ export default function Sidebar() {
             {drag.rows(movableDms, 'dm', dmRow)}
             {hints.agents && <SectionHint hint={hints.agents} />}
             <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
-              <span className="w-5 h-5 rounded-sm bg-white/20 grid place-items-center text-ui shrink-0">+</span>
+              <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
               <span>Add agent</span>
             </button>
           </div>

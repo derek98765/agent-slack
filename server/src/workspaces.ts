@@ -29,7 +29,7 @@ export class WorkspaceService {
 
   info(ws: Workspace): WorkspaceInfo {
     const isGit = ws.path !== null && isGitRepo(ws.path);
-    return { ...ws, isGit, branch: isGit ? currentBranch(ws.path!) : null };
+    return { ...ws, isGit, branch: isGit ? currentBranch(ws.path!) : null, missing: ws.path !== null && !existsSync(ws.path) };
   }
 
   /** The session scope for (conversation, agent): the workspace id, a DM's override folder, or '' with no workspace. */
@@ -164,6 +164,11 @@ export class WorkspaceService {
 /** "Where is <name> on this laptop?": the workspace's folder hasn't been set here yet. */
 export function needsPathMessage(ws: Workspace): string {
   return `Where is ${ws.name} on this laptop? Set its folder in the workspace settings before agents can work in it.`;
+}
+
+/** The saved folder was moved or deleted (a different state from needsPath, where no folder was ever set here). */
+export function folderMissingMessage(ws: Workspace): string {
+  return `The folder of ${ws.name} (${ws.path}) was moved or deleted.`;
 }
 
 /** The workspace's folder on this laptop; throws the needs-path message when it isn't set. */

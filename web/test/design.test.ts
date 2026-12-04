@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { THEMES } from '../src/theme.ts';
 
 // Keeps the UI on the design system (DESIGN.md): colours only as tokens, sizes only from the type scale.
 
@@ -16,14 +17,17 @@ const ALLOWED = [
   { file: 'components/Avatar.tsx', line: /PLACEHOLDER_COLORS/ }, // agents' placeholder colours
 ];
 
-/** Every line with a raw colour, as "file:line: text", leaving out `:root` in the CSS and the allowlist. */
+/** Where colours live: the first block of theme.css (`:root, [data-theme]`, the Slack theme) and one block per other theme. */
+const TOKENS = /^(?::root, \[data-theme\]|\[data-theme="\w+"\]) \{$/;
+
+/** Every line with a raw colour, as "file:line: text", leaving out the token blocks of theme.css and the allowlist. */
 function rawColours(): string[] {
   const found: string[] = [];
   for (const f of code) {
     let inRoot = false;
     readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
       if (f.endsWith('.css')) {
-        if (/^:root\s*\{/.test(line)) inRoot = true;
+        if (rel(f) === 'theme.css' && TOKENS.test(line)) inRoot = true;
         if (inRoot) { if (/^\}/.test(line)) inRoot = false; return; }
         if (/^\s*(\/\*|\*)/.test(line)) return;
       }
@@ -37,8 +41,27 @@ function rawColours(): string[] {
 }
 
 describe('design system', () => {
-  it('has no raw colours outside :root', () => {
+  it('has no raw colours outside the theme blocks', () => {
     expect(rawColours()).toEqual([]);
+  });
+
+  it('paints no fixed white outside the theme blocks', () => {
+    // White at an alpha only works on a dark frame: use rgb(var(--frame) / .1). These two sit on a dark or coloured fill in every theme.
+    const css = readFileSync(join(SRC, 'theme.css'), 'utf8').replace(/^(:root|\[data-theme)[^{]*\{[\s\S]*?^\}/gm, '') + readFileSync(join(SRC, 'index.css'), 'utf8');
+    const found = css.split('\n').filter((l) => /rgba\(255, ?255, ?255|#fff\b/i.test(l) && !/^\.(lightbox|spinner)/.test(l));
+    expect(found).toEqual([]);
+  });
+
+  it('a theme only overrides tokens the Slack theme has', () => {
+    const css = readFileSync(join(SRC, 'theme.css'), 'utf8');
+    const block = (selector: string) => css.slice(css.indexOf(`\n${selector} {`)).split('\n}')[0];
+    const names = (text: string) => [...text.matchAll(/(?<=[\s;])(--[\w-]+):/g)].map((m) => m[1]);
+    const base = new Set([...names(block(':root, [data-theme]')), '--grain']);
+    for (const t of THEMES.slice(1)) {
+      const own = names(block(`[data-theme="${t.id}"]`));
+      expect(own.length).toBeGreaterThan(20);
+      expect(own.filter((n) => !base.has(n))).toEqual([]);
+    }
   });
 
   it('uses only type-scale sizes in components (no text-[Npx])', () => {

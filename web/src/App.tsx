@@ -14,8 +14,7 @@ import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
-import WorkspaceBar from './components/WorkspaceBar.tsx';
-import ProfileModal from './components/ProfileModal.tsx';
+import AccountSettingsModal from './components/AccountSettingsModal.tsx';
 import NotificationBanner from './components/NotificationBanner.tsx';
 import LaptopBanners from './components/LaptopBanners.tsx';
 import Sidebar from './components/Sidebar.tsx';
@@ -62,6 +61,7 @@ export default function App() {
   const closeMembers = useStore((s) => s.closeMembers);
   const agentPage = useStore((s) => s.agentPage);
   const panel = useStore((s) => s.panel);
+  const account = useStore((s) => s.account);
   const view = useStore((s) => s.view);
   // Creating or editing an agent is a page of its own: it replaces the view (and the sidebar) until you leave it.
   const editor = useStore(agentEditor);
@@ -88,34 +88,31 @@ export default function App() {
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
   return (
     <MotionConfig reducedMotion="user">
-    <div className="h-screen grid grid-rows-[46px_1fr] grid-cols-[80px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
+    <div className="h-screen grid grid-rows-[46px_1fr] grid-cols-[72px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
       <TopBar />
-      <WorkspaceBar />
-      <div className="app-body grid-cols-[72px_minmax(0,1fr)]">
-        <Rail />
-        <div className="app-stage">
-          <AnimatePresence initial={false} custom={move}>
-            <motion.div key={pageKey} className={`app-page${chat ? ' chat' : ''}${editor ? ' full' : ''}`} custom={move}
-              variants={stage} initial="initial" animate="animate" exit="exit"
-              style={chat ? { gridTemplateColumns: `${sbWidth}px minmax(0,1fr)` } : undefined}>
-              {chat && <Sidebar />}
-              {chat && <div className="sb-resizer" style={{ left: sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={resetSb} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
-              {chat && <ChatMain agentPage={agentPage} />}
-              {editor === 'new' && <NewAgentPage />}
-              {editor === 'edit' && <EditAgentPage />}
-              {!editor && view === 'task' && <TaskPage />}
-              {!editor && view === 'activity' && <ActivityPage />}
-              {!editor && view === 'agents' && <AgentsPage />}
-            </motion.div>
-          </AnimatePresence>
-        </div>
+      <Rail />
+      <div className="app-stage">
+        <AnimatePresence initial={false} custom={move}>
+          <motion.div key={pageKey} className={`app-page${chat ? ' chat' : ''}${editor ? ' full' : ''}`} custom={move}
+            variants={stage} initial="initial" animate="animate" exit="exit"
+            style={chat ? { gridTemplateColumns: `${sbWidth}px minmax(0,1fr)` } : undefined}>
+            {chat && <Sidebar />}
+            {chat && <div className="sb-resizer" style={{ left: sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={resetSb} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
+            {chat && <ChatMain agentPage={agentPage} />}
+            {editor === 'new' && <NewAgentPage />}
+            {editor === 'edit' && <EditAgentPage />}
+            {!editor && view === 'task' && <TaskPage />}
+            {!editor && view === 'activity' && <ActivityPage />}
+            {!editor && view === 'agents' && <AgentsPage />}
+          </motion.div>
+        </AnimatePresence>
       </div>
       <AnimatePresence>
         {panel?.kind === 'newChannel' && <NewChannelModal key="newChannel" />}
         {panel?.kind === 'team' && <TeamModal key="team" />}
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" />}
-        {panel?.kind === 'profile' && <ProfileModal key="profile" />}
+        {account && <AccountSettingsModal key="account" initial={account} />}
         {panel?.kind === 'archived' && <ArchivedModal key="archived" />}
         {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId ?? ''}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}

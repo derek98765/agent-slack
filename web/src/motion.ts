@@ -1,7 +1,7 @@
 import type { Transition, Variants } from 'motion/react';
 
 // The motion tokens (DESIGN.md, and --dur-* / --ease-* in theme.css), for the motion library. Subtle and quick:
-// nothing over 240ms, small moves (4–8px), so it confirms or orients and never makes you wait.
+// nothing over 240ms (a full page's slide is 300ms), small moves (4–8px), so it confirms or orients and never makes you wait.
 
 export const DUR = { fast: 0.12, base: 0.18, slow: 0.24 } as const;
 export const EASE_OUT = [0.2, 0.8, 0.2, 1] as const;
@@ -19,25 +19,11 @@ export const fade: Variants = {
   exit: { opacity: 0, transition: t(DUR.fast, EASE_IN) },
 };
 
-/** Menus and popovers: grow a little from where they open. */
+/** The next image in the viewer. Menus, popovers and banners open with CSS instead (`pop-in` in theme.css). */
 export const pop: Variants = {
   initial: { opacity: 0, scale: 0.96 },
   animate: { opacity: 1, scale: 1, transition: t(DUR.base) },
   exit: { opacity: 0, scale: 0.98, transition: t(DUR.fast, EASE_IN) },
-};
-
-/** A popover that opens above its anchor (composer's emoji, link and mode popovers). */
-export const popUp: Variants = {
-  initial: { opacity: 0, y: 4, scale: 0.98 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: t(DUR.base) },
-  exit: { opacity: 0, y: 2, transition: t(DUR.fast, EASE_IN) },
-};
-
-/** A popover that opens below its anchor. */
-export const popDown: Variants = {
-  initial: { opacity: 0, y: -4, scale: 0.98 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: t(DUR.base) },
-  exit: { opacity: 0, y: -2, transition: t(DUR.fast, EASE_IN) },
 };
 
 /** Modal box: scale in with the backdrop's fade. */
@@ -66,13 +52,6 @@ export const toast: Variants = {
   initial: { opacity: 0, y: 8, scale: 0.98 },
   animate: { opacity: 1, y: 0, scale: 1, transition: t(DUR.base) },
   exit: { opacity: 0, y: 4, transition: t(DUR.base, EASE_IN) },
-};
-
-/** Banners dropping in from the top. */
-export const dropDown: Variants = {
-  initial: { opacity: 0, y: -12 },
-  animate: { opacity: 1, y: 0, transition: t(DUR.slow) },
-  exit: { opacity: 0, y: -8, transition: t(DUR.base, EASE_IN) },
 };
 
 /** How the stage (App.tsx) moves between pages. `swipe` is for a full page (Create agent, Edit agent): `dir` 1 going

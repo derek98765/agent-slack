@@ -10,7 +10,6 @@ import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
 import PortraitPanel from './PortraitPanel.tsx';
 import { useLeaveGuard } from './DiscardChangesModal.tsx';
-import TabMark from './TabMark.tsx';
 import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, startingPortrait } from '../portraits.ts';
 import { ask } from '../dialog.tsx';
@@ -85,7 +84,6 @@ export default function NewAgentPage() {
             {TABS.map((x) => (
               <button key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
                 <Icon name={x.icon} size={16} /><span>{x.label}</span>
-                {tab === x.id && <TabMark id="new-agent" kind="pill" />}
               </button>
             ))}
           </nav>}

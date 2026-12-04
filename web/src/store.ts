@@ -17,8 +17,11 @@ export interface LiveTurn {
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | { kind: 'archived' }
+  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'archived' }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
+
+/** Account settings' sections, in their order. */
+export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'tips';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
@@ -54,6 +57,11 @@ interface State {
   panel: Panel;
   openPanel: (p: Panel) => void;
   closePanel: () => void;
+  /** The section Account settings was opened on. Not a `panel`, because the create agent page is one: this opens on top
+   *  of it (and of the edit page), so unsaved agent edits stay where they are. */
+  account: AccountSection | null;
+  openAccount: (section: AccountSection) => void;
+  closeAccount: () => void;
   /** Set by the open create or edit agent page: runs `action` after leaving the page, asking first about unsaved edits. */
   editorGuard: ((action: () => void) => void) | null;
   /** Runs `action`, leaving the create or edit agent page first (which may ask to discard unsaved edits). */
@@ -108,6 +116,9 @@ interface State {
   legacyWorktrees: string[];
   /** Reloads the workspace list; a selection changed in another tab is applied here too. */
   loadWorkspaces: () => Promise<void>;
+  /** Missing-folder banners hidden until the app reloads or the folder is found again, as `<workspace id>:<saved path>`. */
+  dismissedMissing: string[];
+  dismissMissing: (ws: { id: string; path: string | null }) => void;
   /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
   selectWorkspace: (id: string) => Promise<void>;
   /** Applies a selection the server already has: the board, the open conversation and the DM target follow it. */
@@ -210,13 +221,17 @@ export const useStore = create<State>((set, get) => ({
 
   sync: null,
   workspaces: [],
+  dismissedMissing: [],
+  dismissMissing: (ws) => set((s) => ({ dismissedMissing: [...s.dismissedMissing, `${ws.id}:${ws.path}`] })),
   selectedWorkspaceId: null,
   legacyWorktrees: [],
   loadWorkspaces: async () => {
     const { workspaces, selectedId, legacyWorktrees } = await api.workspaces();
     const first = !workspacesLoaded;
     workspacesLoaded = true;
-    set({ workspaces, legacyWorktrees });
+    // A folder that is found again forgets its dismissal, so it shows the banner if it goes missing again at the same path.
+    const stillMissing = new Set(workspaces.filter((w) => w.missing).map((w) => w.id));
+    set((st) => ({ workspaces, legacyWorktrees, dismissedMissing: st.dismissedMissing.filter((k) => stillMissing.has(k.slice(0, k.indexOf(':')))) }));
     if (first) set({ selectedWorkspaceId: selectedId });
     else await get().applyWorkspace(selectedId);
   },
@@ -545,6 +560,9 @@ export const useStore = create<State>((set, get) => ({
   panel: null,
   openPanel: (panel) => set({ panel }),
   closePanel: () => set({ panel: null }),
+  account: null,
+  openAccount: (account) => set({ account }),
+  closeAccount: () => set({ account: null }),
   editorGuard: null,
   leaveEditor: (action) => { const guard = get().editorGuard; if (guard) guard(action); else action(); },
 

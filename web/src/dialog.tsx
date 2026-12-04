@@ -20,12 +20,20 @@ export interface PromptOptions extends Omit<AskOptions, 'danger'> {
   placeholder?: string;
 }
 
+export interface ChoiceOptions {
+  title: string;
+  body?: string;
+  /** One button each, in order, after Cancel. The first is the main one (`primary`); `danger` makes one red. */
+  choices: { value: string; label: string; danger?: boolean }[];
+}
+
 type Open =
+  | { id: number; kind: 'choice'; opts: ChoiceOptions; done: (v: string | null) => void }
   | { id: number; kind: 'ask'; opts: AskOptions; done: (v: boolean) => void }
   | { id: number; kind: 'tell'; opts: AskOptions; done: () => void }
   | { id: number; kind: 'prompt'; opts: PromptOptions; done: (v: string | null) => void };
 
-const useDialogs = create<{ list: Open[] }>(() => ({ list: [] }));
+export const useDialogs = create<{ list: Open[] }>(() => ({ list: [] }));
 let nextId = 1;
 const push = (d: Open) => useDialogs.setState((s) => ({ list: [...s.list, d] }));
 const drop = (id: number) => useDialogs.setState((s) => ({ list: s.list.filter((d) => d.id !== id) }));
@@ -33,6 +41,11 @@ const drop = (id: number) => useDialogs.setState((s) => ({ list: s.list.filter((
 /** Asks to confirm; true when the user presses the confirm button. Esc, × and the backdrop count as Cancel. */
 export function ask(opts: AskOptions): Promise<boolean> {
   return new Promise((resolve) => { const id = nextId++; push({ id, kind: 'ask', opts, done: (v) => { drop(id); resolve(v); } }); });
+}
+
+/** Offers several actions beside Cancel; resolves to the chosen `value`, or null on Cancel, Esc, × or the backdrop. */
+export function choose(opts: ChoiceOptions): Promise<string | null> {
+  return new Promise((resolve) => { const id = nextId++; push({ id, kind: 'choice', opts, done: (v) => { drop(id); resolve(v); } }); });
 }
 
 /** Shows a message with one OK button (an error, usually). */
@@ -55,8 +68,9 @@ export function DialogHost() {
 
 function Dialog({ d }: { d: Open }) {
   const [value, setValue] = useState(d.kind === 'prompt' ? d.opts.value ?? '' : '');
-  const cancel = () => (d.kind === 'ask' ? d.done(false) : d.kind === 'prompt' ? d.done(null) : d.done());
+  const cancel = () => (d.kind === 'ask' ? d.done(false) : d.kind === 'choice' ? d.done(null) : d.kind === 'prompt' ? d.done(null) : d.done());
   const ok = () => {
+    if (d.kind === 'choice') return;
     if (d.kind === 'ask') d.done(true);
     else if (d.kind === 'prompt') { const v = value.trim(); if (v) d.done(v); }
     else d.done();
@@ -72,9 +86,12 @@ function Dialog({ d }: { d: Open }) {
             autoFocus onFocus={(e) => e.currentTarget.select()} aria-label={d.opts.title} />
         )}
         <div className="flex gap-3 justify-end pt-6">
-          {d.kind !== 'tell' && <button type="button" className="btn" onClick={cancel} autoFocus={danger}>{d.opts.cancelLabel ?? 'Cancel'}</button>}
-          <button type="submit" className={`btn ${danger ? 'danger' : 'primary'}`} autoFocus={d.kind !== 'prompt' && !danger}
-            disabled={d.kind === 'prompt' && !value.trim()}>{d.opts.confirmLabel ?? (d.kind === 'tell' ? 'OK' : 'Confirm')}</button>
+          {d.kind !== 'tell' && <button type="button" className="btn" onClick={cancel} autoFocus={danger}>{('cancelLabel' in d.opts && d.opts.cancelLabel) || 'Cancel'}</button>}
+          {d.kind === 'choice' && d.opts.choices.map((c, i) => (
+            <button key={c.value} type="button" className={`btn ${c.danger ? 'danger' : i === 0 ? 'primary' : ''}`} autoFocus={i === 0} onClick={() => d.done(c.value)}>{c.label}</button>
+          ))}
+          {d.kind !== 'choice' && <button type="submit" className={`btn ${danger ? 'danger' : 'primary'}`} autoFocus={d.kind !== 'prompt' && !danger}
+            disabled={d.kind === 'prompt' && !value.trim()}>{d.opts.confirmLabel ?? (d.kind === 'tell' ? 'OK' : 'Confirm')}</button>}
         </div>
       </form>
     </Modal>

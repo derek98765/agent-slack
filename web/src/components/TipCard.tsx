@@ -4,7 +4,7 @@ import { TIP_TEXT, tipFor, useOnboarding } from '../onboarding.ts';
 import Icon from './Icon.tsx';
 
 /** A one-time tip above the message box: shown once per kind (a first channel, a first DM with an agent, a first
- *  approval card), closed with ×. "Show tips again" in your profile brings them back. */
+ *  approval card), closed with ×. "Show tips again" in Account settings brings them back. */
 export default function TipCard({ conv, hasApproval, folder }: { conv: ConversationWithMembers; hasApproval: boolean; folder: string | null }) {
   const seen = useOnboarding((s) => s.tipsSeen);
   const open = useOnboarding((s) => s.tipOpen);

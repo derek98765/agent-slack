@@ -18,7 +18,7 @@ export default function DiscardChangesModal({ onCancel, onDiscard }: { onCancel:
 }
 
 /** For a create or edit agent page: `leave(action)` closes the page and runs `action`, asking first when `isDirty()`.
- *  It's also registered as the store's `editorGuard`, so the rail, top bar and workspace bar ask the same way.
+ *  It's also registered as the store's `editorGuard`, so the rail, top bar and workspace menu ask the same way.
  *  Render `discard` somewhere in the page. */
 export function useLeaveGuard(isDirty: () => boolean, close: () => void) {
   const [pending, setPending] = useState<(() => void) | null>(null);

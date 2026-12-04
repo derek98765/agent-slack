@@ -34,7 +34,7 @@ import type { ProfileStore } from './profile.ts';
 import { isTaskPriority, isTaskStatus, TaskStore, type TaskFields } from './tasks.ts';
 import { avatarFiles, decodeAvatar, imageTypeOf, readAvatarFile, readUpload, removeAvatarFiles, saveUpload, writeAvatarFile } from './images.ts';
 import { defaultBranch, isGitRepo } from './worktrees.ts';
-import { needsPathMessage } from './workspaces.ts';
+import { folderMissingMessage, needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
@@ -1146,6 +1146,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const ws = (await db.getWorkspace(c.req.param('id')));
     if (!ws) return c.json({ error: 'not found' }, 404);
     if (ws.path === null) return c.json({ error: needsPathMessage(ws), needsPath: true }, 409);
+    if (!existsSync(ws.path)) return c.json({ error: folderMissingMessage(ws), folderMissing: true }, 409);
     try { await revealFolder(ws.path); } catch (e) { return c.json({ error: e instanceof Error ? e.message : String(e) }, 500); }
     return c.body(null, 204);
   });

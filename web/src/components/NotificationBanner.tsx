@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { dismissNotificationAsk, setNotifications, shouldAskForNotifications } from '../notify.ts';
 import Icon from './Icon.tsx';
 
-/** Asks once whether to turn on browser notifications. Either answer hides it for good; the switch lives in the profile. */
+/** Asks once whether to turn on browser notifications. Either answer hides it for good; the switch lives in Account settings. */
 export default function NotificationBanner() {
   const [show, setShow] = useState(shouldAskForNotifications);
   if (!show) return null;

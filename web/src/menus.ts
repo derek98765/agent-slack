@@ -1,10 +1,10 @@
 import { adminBlocker, AGENT_STATUSES, canWrite, isDiscussionChannel, TASK_PRIORITIES, TASK_STATUSES, type ActivityItem, type Agent, type AgentStatus, type ConversationWithMembers, type Message, type Task, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
-import { api } from './api.ts';
+import { api, FolderMissingError } from './api.ts';
 import { composer } from './composer.ts';
 import { openActivityItem } from './notify.ts';
 import { copyText, useMenu, type MenuSpec } from './menu.tsx';
-import { ask, errText, promptText, tell } from './dialog.tsx';
+import { ask, choose, errText, promptText, tell } from './dialog.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
 import { isAgentWorking, isWorking, useStore } from './store.ts';
@@ -94,8 +94,52 @@ export const confirmDeleteAgent = (agent: Pick<Agent, 'name'>) => ask({ title: `
   body: `${agent.name} and its chat history are deleted for good. Its MEMORY.md stays on disk.` });
 export const confirmClearDm = (name: string) => ask({ title: `Clear history with ${name}?`, danger: true, confirmLabel: 'Clear history',
   body: 'Every message in this DM is deleted. The agent starts a fresh session next time; MEMORY.md is kept.' });
-export const confirmDeleteWorkspace = (ws: Pick<WorkspaceInfo, 'name' | 'path'>, what: string) => ask({ title: `Remove ${ws.name}?`, danger: true, confirmLabel: 'Remove workspace',
-  body: `This deletes the workspace${what}. ${ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.` });
+export const confirmDeleteWorkspace = (ws: Pick<WorkspaceInfo, 'name' | 'path'> & { missing?: boolean }, what: string) => ask({ title: `Remove ${ws.name}?`, danger: true, confirmLabel: 'Remove workspace',
+  body: `This deletes the workspace${what}. ${ws.missing ? 'Nothing on disk is deleted' : ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.` });
+
+/** Removes the workspace after the confirm that says channels and history go. The folder itself is never touched. */
+export async function removeWorkspace(ws: WorkspaceInfo): Promise<boolean> {
+  const channels = st().conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws.id).length;
+  const what = channels ? ` and its ${channels} channel${channels === 1 ? '' : 's'} (with history)` : '';
+  if (!(await confirmDeleteWorkspace(ws, what))) return false;
+  await st().deleteWorkspace(ws.id);
+  return true;
+}
+
+/** The workspace's saved folder was moved or deleted: ask for its new location or to remove the workspace.
+ *  Resolves to true once a new folder is saved. False when the user cancelled or removed the workspace. */
+export async function resolveMissingFolder(ws: WorkspaceInfo): Promise<boolean> {
+  const done = (fixed: boolean) => { if (!fixed) st().dismissMissing(ws); return fixed; }; // a cancelled prompt hides the banner too
+  for (;;) {
+    const pick = await choose({
+      title: `${ws.name}'s folder is missing`,
+      body: `${ws.name} is saved at ${ws.path}, but that folder was moved or deleted.\n\nChoose its new location, or remove the workspace from the app (the folder is never deleted).`,
+      choices: [{ value: 'choose', label: 'Choose new location…' }, { value: 'remove', label: 'Remove workspace', danger: true }],
+    });
+    if (pick === 'choose') {
+      try { if (await chooseWorkspaceFolder(ws, `Where is ${ws.name} now?`)) return done(true); } catch (e) { await tell(errText(e), "Couldn't use that folder"); }
+    } else if (pick === 'remove') {
+      try { if (await removeWorkspace(ws)) return done(false); } catch (e) { await tell(errText(e)); }
+    } else return done(false);
+  }
+}
+
+/** After switching to a workspace: reload the list (its folder may have moved while the app was open), and if that
+ *  workspace is still the selected one and its folder is missing, show the prompt. */
+export async function promptIfFolderMissing(id: string): Promise<void> {
+  await st().loadWorkspaces();
+  if (st().selectedWorkspaceId !== id) return;
+  const ws = st().workspaces.find((w) => w.id === id);
+  if (ws?.missing) await resolveMissingFolder(ws);
+}
+
+/** Opens the workspace folder in Finder; a moved folder gets the prompt, then Finder opens at the new place. */
+export async function revealWorkspace(ws: WorkspaceInfo): Promise<void> {
+  try { await api.revealWorkspace(ws.id); } catch (e) {
+    if (!(e instanceof FolderMissingError)) throw e;
+    if (await resolveMissingFolder(ws)) await api.revealWorkspace(ws.id);
+  }
+}
 
 async function deleteAgent(agent: Agent): Promise<void> {
   if (!(await confirmDeleteAgent(agent))) return;
@@ -330,23 +374,22 @@ export function taskMenu(task: Task): MenuSpec {
   ];
 }
 
-/** A workspace icon in the workspace bar. */
+/** A row of the workspace menu, the logo in the rail or the name in the sidebar. */
 export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
   return [
-    { icon: 'sliders', label: 'Workspace settings', onSelect: async () => { await st().selectWorkspace(ws.id); st().openPanel({ kind: 'workspaceSettings' }); } },
-    { icon: 'folder', label: 'Open in Finder', onSelect: () => api.revealWorkspace(ws.id) },
+    { icon: 'sliders', label: 'Workspace settings', onSelect: () => st().leaveEditor(() => {
+      st().selectWorkspace(ws.id).then(() => st().openPanel({ kind: 'workspaceSettings' }), (e: unknown) => void tell(errText(e)));
+    }) },
+    { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },
     ws.path === null
       ? { icon: 'folder', label: 'Choose its folder on this laptop…', onSelect: () => chooseWorkspaceFolder(ws) }
+      : ws.missing
+      ? { icon: 'folder', label: 'Folder missing: fix it…', onSelect: () => resolveMissingFolder(ws) }
       : { icon: 'copy', label: 'Copy path', onSelect: () => copyText(ws.path!, 'Path copied') },
     'sep',
     {
       icon: 'trash',
-      label: 'Remove workspace', danger: true, onSelect: async () => {
-        const channels = st().conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws.id).length;
-        const what = channels ? ` and its ${channels} channel${channels === 1 ? '' : 's'} (with history)` : '';
-        if (!(await confirmDeleteWorkspace(ws, what))) return;
-        await st().deleteWorkspace(ws.id);
-      },
+      label: 'Remove workspace', danger: true, onSelect: async () => { await removeWorkspace(ws); },
     },
   ];
 }
