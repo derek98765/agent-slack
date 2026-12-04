@@ -31,8 +31,8 @@ describe('reply with quote', () => {
 });
 
 describe('links', () => {
-  it('round-trips a conversation and a message link', () => {
-    expect(linkTo('c1', 'm 2')).toMatch(/#\/c\/c1\/m\/m%202$/);
+  it('round-trips a conversation link, and still reads an old message link', () => {
+    expect(linkTo('c 1')).toMatch(/#\/c\/c%201$/);
     expect(parseLink('#/c/c1/m/m%202')).toEqual({ conversationId: 'c1', messageId: 'm 2' });
     expect(parseLink('#/c/c1')).toEqual({ conversationId: 'c1', messageId: null });
     expect(parseLink('#/tasks')).toBeNull();
@@ -60,7 +60,7 @@ describe('mark unread', () => {
       return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
     useStore.setState({ activeId: 'c1', view: 'chat', unread: {}, messages: {}, liveTurns: {}, holdUnread: null });
-    await useStore.getState().markUnread('c1', 'm1');
+    await useStore.getState().markUnread('c1');
     expect(useStore.getState().unread.c1).toBe(2);
     expect(useStore.getState().holdUnread).toBe('c1');
     // A reply arriving while it is still open doesn't read it.

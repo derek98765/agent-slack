@@ -34,13 +34,6 @@ describe('mark unread', () => {
     expect(events.at(-1)).toMatchObject({ type: 'conversation.unread', conversationId: dm.id, unread: 1 });
   });
 
-  it('marks unread from a given message on', async () => {
-    const { dm, activity, say } = (await setup());
-    const first = await say('agent', 'one'); await say('agent', 'two'); await say('user', 'ok'); await say('agent', 'three');
-    (await activity.markConversationRead(dm.id));
-    expect((await activity.markConversationUnread(dm.id, first.id))).toBe(3);
-  });
-
   it('does nothing when there is no reply to mark', async () => {
     const { dm, activity, say, events } = (await setup());
     await say('user', 'hello?');

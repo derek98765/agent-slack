@@ -286,6 +286,10 @@ export const POST_UPDATE_TOOL = `mcp__${UPDATES_SERVER}__post_update`;
  *  the note that an agent switched engines and left a summary for the new one (the chat links to it). */
 export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary' | 'relay' | 'cleanup' | 'handover';
 
+/** The user's 👍 (`like`) or 💩 (`dislike`) on a message: one or the other. It has no effect yet and agents never see it. */
+export const REACTIONS = ['like', 'dislike'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
 export interface Message {
   id: string;
   conversationId: string;
@@ -296,6 +300,7 @@ export interface Message {
   blocks: MessageBlock[]; // full ordered trace
   costUsd: number | null;
   createdAt: string;
+  reaction?: Reaction | null;
 }
 
 /** Tokens one turn used. `contextTokens` is how big the session's context was at the end of the turn (the last model

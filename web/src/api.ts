@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, PlanReply, SkillFolder } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -221,7 +221,7 @@ export const api = {
     post(`/api/conversations/${conversationId}/merge`, 'POST', b).then((r) => json<{ commit: string; task: Task | null; worktreeError: string | null }>(r)),
   openPr: (conversationId: string) => post(`/api/conversations/${conversationId}/pr`, 'POST').then((r) => json<{ url: string; task: Task | null }>(r)),
   unread: () => fetch('/api/unread').then((r) => json<UnreadCounts>(r)),
-  markUnread: (id: string, messageId?: string) => post(`/api/conversations/${id}/unread`, 'POST', messageId ? { messageId } : {}).then((r) => json<{ unread: number }>(r)),
+  markUnread: (id: string) => post(`/api/conversations/${id}/unread`, 'POST').then((r) => json<{ unread: number }>(r)),
   markActivityUnread: (ids: string[]) => post('/api/activity/unread', 'POST', { ids }).then((r) => json<{ ids: string[] }>(r)),
   revealWorkspace: (id: string) => post(`/api/workspaces/${id}/reveal`, 'POST').then(noBody),
   markRead: (id: string) => post(`/api/conversations/${id}/read`, 'POST').then((r) => json<{ lastReadSeq: number }>(r)),
@@ -232,4 +232,5 @@ export const api = {
   recent: () => fetch('/api/conversations-recent').then((r) => json<Message[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string, images: string[] = []) => post(`/api/conversations/${id}/messages`, 'POST', { text, images }).then((r) => json<{ message: Message }>(r)),
+  setReaction: (messageId: string, reaction: Reaction | null) => post(`/api/messages/${messageId}/reaction`, 'PUT', { reaction }).then((r) => json<Message>(r)),
 };

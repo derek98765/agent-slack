@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="./src/images/logo/snack-logo-square.svg" />
     <title>Agent Chat</title>
-    <!-- The saved theme (src/theme.ts), before anything is drawn. Anything but these two is the default. -->
+    <!-- The saved theme (src/theme.ts), before anything is drawn. A theme that isn't in theme.css looks like the default. -->
     <script>
-      try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch { /* the default */ }
+      try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch { /* the default */ }
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

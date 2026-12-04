@@ -1,13 +1,16 @@
-import type { Message, MessageBlock, MessageKind, Sender } from 'shared';
+import type { Message, MessageBlock, MessageKind, Reaction, Sender } from 'shared';
 import { liveSegments, splitParagraphs } from './segments.ts';
 import type { LiveTurn } from './store.ts';
 
 export interface GroupItem {
   id: string; kind: MessageKind; text: string; blocks: MessageBlock[]; createdAt: string; costUsd: number | null; liveText?: string;
+  reaction?: Reaction | null;
   /** A later piece of a reply split around the user's message (groupMessages): the message's own id, for its actions. */
   messageId?: string;
   /** A later piece: text before its first tool call is thinking aloud too, not the reply's opening line. */
   cont?: boolean;
+  /** More pieces of the same reply follow: what shows once, at its end (the reaction), waits for the last one. */
+  more?: boolean;
 }
 
 type ToolUse = Extract<MessageBlock, { type: 'tool_use' }>;
@@ -138,7 +141,7 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
     const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question' || b.type === 'plan') ? splitAround(item, userTimes) : [item];
     for (const p of pieces) entries.push({ sender, agentId, key: p.id, item: p, t: Date.parse(p.createdAt), i: order++ });
   };
-  for (const msg of messages) add(msg.sender, msg.agentId, { id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd });
+  for (const msg of messages) add(msg.sender, msg.agentId, { id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd, reaction: msg.reaction });
   for (const live of Array.isArray(lives) ? lives : [lives]) {
     add('agent', live.agentId, { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: live.startedAt ?? now, costUsd: null, liveText: live.liveText });
   }
@@ -184,7 +187,7 @@ function splitAround(item: GroupItem, userTimes: number[]): GroupItem[] {
     const blocks = [...own, ...results];
     const createdAt = k === 0 ? item.createdAt : own[0]?.at ?? new Date(cuts[k - 1] + 1).toISOString();
     out.push({
-      ...item, id: k === 0 ? item.id : `${item.id}#${k}`, messageId: item.id, blocks, createdAt, cont: k > 0,
+      ...item, id: k === 0 ? item.id : `${item.id}#${k}`, messageId: item.id, blocks, createdAt, cont: k > 0, more: k < lastPiece,
       costUsd: k === lastPiece ? item.costUsd : null, liveText: k === lastPiece ? item.liveText : live ? '' : undefined,
     });
   });

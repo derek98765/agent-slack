@@ -44,7 +44,7 @@ export default function TopBar() {
     return () => document.removeEventListener('mousedown', onDown);
   }, [setSearchQuery]);
   return (
-    <header ref={root} className="relative flex items-center justify-center col-span-full">
+    <header ref={root} className="on-frame relative flex items-center justify-center col-span-full">
       <div className="top-nav">
         <img src={snackLogo} alt="Snack" className="top-nav-logo" />
         <button onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" data-tip="Back"><Icon name="arrow-left" size={18} /></button>

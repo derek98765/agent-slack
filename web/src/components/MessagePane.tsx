@@ -136,7 +136,7 @@ export default function MessagePane() {
           {(spent > 0 || conv.maxCostUsd != null) && (
             <button className={`pill framed num ${level === 'near' ? 'warn' : level === 'over' ? 'danger' : ''}`} onClick={() => openDetails('about')}
               data-tip={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
-              ${spent.toFixed(2)}{conv.maxCostUsd != null && <span className="opacity-75">&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
+              ${spent.toFixed(2)}{conv.maxCostUsd != null && <span className="cap">&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
             </button>
           )}
           {(live || queued || pending.length > 0) && (

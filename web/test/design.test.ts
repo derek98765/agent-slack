@@ -109,9 +109,9 @@ describe('design system', () => {
   });
 
   it('paints no fixed white outside the theme blocks', () => {
-    // White at an alpha only works on a dark frame: use rgb(var(--frame) / .1). These two sit on a dark or coloured fill in every theme.
+    // White at an alpha only works on a dark frame: use rgb(var(--frame) / .1). The lightbox is dark in every theme.
     const css = readFileSync(join(SRC, 'theme.css'), 'utf8').replace(/^(:root|\[data-theme)[^{]*\{[\s\S]*?^\}/gm, '') + readFileSync(join(SRC, 'index.css'), 'utf8');
-    const found = css.split('\n').filter((l) => /rgba\(255, ?255, ?255|#fff\b/i.test(l) && !/^\.(lightbox|spinner)/.test(l));
+    const found = css.split('\n').filter((l) => /rgba\(255, ?255, ?255|#fff\b/i.test(l) && !/^\.lightbox/.test(l));
     expect(found).toEqual([]);
   });
 
