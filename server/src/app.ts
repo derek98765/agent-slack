@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
-  isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply,
+  isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
   ENGINES, CLI_ENGINES, PORTRAIT_AVATAR, templateEngine, sidebarColumn,
@@ -838,13 +838,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!conv) return c.json({ error: 'not found' }, 404);
     return c.json({ lastReadSeq: (await activity.markConversationRead(conv.id)) });
   });
-  /** Mark unread: from a message (`messageId`), or from the latest reply. */
+  /** Mark unread: back to just before the latest reply. */
   app.post('/api/conversations/:id/unread', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { messageId?: unknown };
-    if (body.messageId !== undefined && typeof body.messageId !== 'string') return c.json({ error: 'messageId must be a string' }, 400);
-    return c.json({ unread: (await activity.markConversationUnread(conv.id, body.messageId as string | undefined)) });
+    return c.json({ unread: (await activity.markConversationUnread(conv.id)) });
   });
 
   app.get('/api/conversations/:id/messages', async (c) => {
@@ -880,6 +878,20 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     bus.emit({ type: 'message.created', message });
     orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
+  });
+
+  /** The user's 👍 or 💩 on a message: `{ reaction: 'like' | 'dislike' | null }`, null takes it off. */
+  app.put('/api/messages/:id/reaction', async (c) => {
+    const { reaction } = (await c.req.json().catch(() => ({}))) as { reaction?: Reaction | null };
+    if (reaction === undefined || (reaction !== null && !REACTIONS.includes(reaction))) return c.json({ error: 'reaction must be like, dislike or null' }, 400);
+    const asked = await db.getMessage(c.req.param('id'));
+    const conv = asked ? await db.getConversation(asked.conversationId) : null;
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it to react`, archived: true }, 409);
+    const message = await db.setReaction(asked!.id, reaction);
+    if (!message) return c.json({ error: 'not found' }, 404);
+    bus.emit({ type: 'message.updated', message });
+    return c.json(message);
   });
 
   app.get('/api/uploads/:file', async (c) => {

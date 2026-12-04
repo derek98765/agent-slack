@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type PlanReply, type QuestionReply, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
+import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, BusyError, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -92,13 +92,15 @@ interface State {
   unread: UnreadCounts;
   loadUnread: () => Promise<void>;
   markRead: (id: string) => void;
-  /** Moves the read position back (from a message, or from the latest reply). On the open conversation the unread state
+  /** Moves the read position back to before the latest reply. On the open conversation the unread state
    *  holds until the user leaves it and comes back, like Slack. */
-  markUnread: (id: string, messageId?: string) => Promise<void>;
+  markUnread: (id: string) => Promise<void>;
   /** The open conversation the user marked unread: replies arriving in it don't read it until they select another one. */
   holdUnread: string | null;
   /** The tab became visible again, or the view came back to chat: the active conversation counts as read. */
   onVisible: () => void;
+  /** Likes or dislikes a message (null takes it off). Shows at once; put back when it can't be saved. */
+  setReaction: (conversationId: string, messageId: string, reaction: Reaction | null) => Promise<void>;
   /** Clears a conversation's messages (default: the open one). */
   clearHistory: (id?: string) => Promise<void>;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
@@ -209,9 +211,19 @@ export const useStore = create<State>((set, get) => ({
     api.markRead(id).catch(() => { /* the count comes back on the next load */ });
   },
   holdUnread: null,
-  markUnread: async (id, messageId) => {
-    const { unread } = await api.markUnread(id, messageId);
+  markUnread: async (id) => {
+    const { unread } = await api.markUnread(id);
     set((s) => ({ unread: { ...s.unread, [id]: unread }, holdUnread: id === s.activeId ? id : s.holdUnread }));
+  },
+  setReaction: async (conversationId, messageId, reaction) => {
+    const now = () => get().messages[conversationId]?.find((m) => m.id === messageId)?.reaction ?? null;
+    const put = (r: Reaction | null) => set((s) => ({ messages: { ...s.messages, [conversationId]: (s.messages[conversationId] ?? []).map((m) => (m.id === messageId ? { ...m, reaction: r } : m)) } }));
+    const before = now();
+    put(reaction);
+    try { await api.setReaction(messageId, reaction); } catch (e) {
+      if (now() === reaction) put(before); // unless another click changed it meanwhile
+      throw e;
+    }
   },
   onVisible: () => {
     const s = get();

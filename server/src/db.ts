@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationMode, ConversationWithMembers,
-  Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
+  Message, MessageBlock, MessageKind, Reaction, Sender, Workspace, Worktree,
 } from 'shared';
 import { DEFAULT_AGENT_TURNS, positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
 import { AgentStore, slugify, type AgentPatch, type NewAgent } from './agents.ts';
@@ -54,7 +54,7 @@ type ConversationRow = {
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
 type MessageRow = {
   id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
-  text: string; blocks: string; cost_usd: number | null; created_at: string;
+  text: string; blocks: string; cost_usd: number | null; created_at: string; reaction: Reaction | null;
 };
 type SessionRow = {
   conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
@@ -76,7 +76,7 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
-  text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at,
+  text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at, reaction: r.reaction,
 });
 const sessionFromRow = (r: SessionRow): AgentSession => ({
   conversationId: r.conversation_id, agentId: r.agent_id, workspaceId: r.workspace_id, claudeSessionId: r.claude_session_id,
@@ -333,6 +333,11 @@ export class Db {
         [patch.text, JSON.stringify(patch.blocks), id]);
     return r ? messageFromRow(r) : null;
   }
+  /** The user's like or dislike (null takes it off). Null when the message is gone. */
+  async setReaction(id: string, reaction: Reaction | null): Promise<Message | null> {
+    const r = await this.sql.one<MessageRow>(`UPDATE messages SET reaction = $1 WHERE id = $2 RETURNING ${MESSAGE_COLUMNS}`, [reaction, id]);
+    return r ? messageFromRow(r) : null;
+  }
   /** The newest message of every conversation that has one. */
   async lastMessages(): Promise<Map<string, Message>> {
     const rows = await this.sql.many<MessageRow>(`SELECT DISTINCT ON (conversation_id) ${MESSAGE_COLUMNS} FROM messages
@@ -505,7 +510,7 @@ export class Db {
 }
 
 /** Every column but the search vector, which is only for the WHERE clause. */
-const MESSAGE_COLUMNS = 'id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, created_at';
+const MESSAGE_COLUMNS = 'id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, created_at, reaction';
 
 /** Opens the database (`DATABASE_URL`, else PGlite in `pgDir`), brings its schema up to date and claims rows from
  *  before stage 27 for this laptop. `agentsDir` is where AGENT.md files live (data/agents). `beforeMigrate` runs on the

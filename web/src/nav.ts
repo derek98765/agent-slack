@@ -63,13 +63,14 @@ export function trackNav(): () => void {
   return useStore.subscribe(record);
 }
 
-/** A link to a conversation, or to one message in it: `#/c/<conversation>/m/<message>`. */
-export function linkTo(conversationId: string, messageId?: string | null): string {
-  const hash = `#/c/${encodeURIComponent(conversationId)}${messageId ? `/m/${encodeURIComponent(messageId)}` : ''}`;
+/** A link to a conversation: `#/c/<conversation>`. */
+export function linkTo(conversationId: string): string {
+  const hash = `#/c/${encodeURIComponent(conversationId)}`;
   return typeof location === 'undefined' ? hash : `${location.origin}${location.pathname}${hash}`;
 }
 
-/** The conversation and message a hash points at, or null when it isn't one of our links. */
+/** The conversation a hash points at, and the message in links copied when messages had their own
+ *  (`#/c/<conversation>/m/<message>`), or null when it isn't one of our links. */
 export function parseLink(hash: string): { conversationId: string; messageId: string | null } | null {
   const m = /^#\/c\/([^/]+)(?:\/m\/([^/]+))?\/?$/.exec(hash);
   if (!m) return null;

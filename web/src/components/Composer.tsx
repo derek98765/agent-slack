@@ -164,7 +164,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
 
   const insertEmoji = (emoji: string) => { setEmojiOpen(false); editor && chain(editor).insertContent(emoji).run(); };
 
-  // Menus elsewhere (Reply with quote, Mention) put text here.
+  // A message's Reply and an agent menu's Mention put text here.
   useEffect(() => {
     if (!editor) return;
     composer.quote = (quoted) => {
