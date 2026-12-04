@@ -377,7 +377,7 @@ export function taskMenu(task: Task): MenuSpec {
 /** A row of the workspace menu, the logo in the rail or the name in the sidebar. */
 export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
   return [
-    { icon: 'sliders', label: 'Workspace settings', onSelect: () => st().leaveEditor(() => {
+    { icon: 'gear', label: 'Workspace settings', onSelect: () => st().leaveEditor(() => {
       st().selectWorkspace(ws.id).then(() => st().openPanel({ kind: 'workspaceSettings' }), (e: unknown) => void tell(errText(e)));
     }) },
     { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },

@@ -156,7 +156,7 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
       <div className="ws-menu-sep" role="separator" />
       {current && (
         <button role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(openSettings)} onMouseMove={hover}>
-          <span className="ws-menu-icon"><Icon name="sliders" size={18} /></span>
+          <span className="ws-menu-icon"><Icon name="gear" size={18} /></span>
           <span className="text-sm">Workspace settings</span>
         </button>
       )}
