@@ -5,132 +5,206 @@ import { useStore } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Icon from './Icon.tsx';
-import Modal from './Modal.tsx';
+import SettingsModal, { SettingsGroup } from './SettingsModal.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
-import { ask } from '../dialog.tsx';
+import { ask, errText } from '../dialog.tsx';
 import { confirmDeleteWorkspace } from '../menus.ts';
 
-/** Rename, see and remove the workspace's worktrees, delete the workspace. */
+type Section = 'general' | 'folder' | 'worktrees' | 'memory';
+/** Each action's error shows under its own control. */
+type Spot = 'logo' | 'name' | 'delete' | 'folder' | 'worktrees' | 'legacy';
+
+/** A workspace's settings: its logo and name (and deleting it), its folder on this laptop, its worktrees and its Team memory. */
 export default function WorkspaceSettingsModal() {
   const { closePanel, workspaces, selectedWorkspaceId, renameWorkspace, setWorkspaceLogo, deleteWorkspace, legacyWorktrees, conversations, loadWorkspaces } = useStore();
-  const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
-  const [name, setName] = useState(ws?.name ?? '');
+  // The workspace it was opened for: picking another one in a second window must not swap it under unsaved edits.
+  const [wsId] = useState(selectedWorkspaceId);
+  const ws = workspaces.find((w) => w.id === wsId);
+  const [section, setSection] = useState<Section>('general');
+  // What was typed; null follows the workspace's own name, also when it's renamed elsewhere.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [nameSaved, setNameSaved] = useState(false);
+  const [memoryDirty, setMemoryDirty] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [worktrees, setWorktrees] = useState<Worktree[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState('');
+  const [errors, setErrors] = useState<Partial<Record<Spot, string>>>({});
   const file = useRef<HTMLInputElement>(null);
   const channels = conversations.filter((c) => c.kind === 'group' && c.workspaceId === ws?.id);
 
-  const loadWorktrees = () => { if (ws) api.worktrees(ws.id).then(setWorktrees).catch((e) => setError(String(e))); };
-  useEffect(loadWorktrees, [ws?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setError = (spot: Spot, message?: string) => setErrors((e) => ({ ...e, [spot]: message }));
+  /** Runs an action, showing what went wrong at its own spot. */
+  const run = async (spot: Spot, action: () => Promise<unknown>) => {
+    setError(spot);
+    try { await action(); return true; } catch (e) { setError(spot, errText(e)); return false; }
+  };
+  const loadWorktrees = () => run('worktrees', async () => { if (wsId) setWorktrees(await api.worktrees(wsId)); });
+  useEffect(() => { void loadWorktrees(); }, [wsId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ws) return null;
 
+  const name = typed ?? ws.name;
+  const newName = name.trim();
   const save = async () => {
-    setError(null); setStatus('');
-    try { await renameWorkspace(ws.id, name.trim()); setStatus('Saved'); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-  };
-  const changeLogo = async (dataUrl: string | null) => {
-    setError(null);
-    try { await setWorkspaceLogo(ws.id, dataUrl); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    if (!newName || newName === ws.name) return;
+    if (await run('name', () => renameWorkspace(ws.id, newName))) { setTyped(null); setNameSaved(true); }
   };
   const pickLogo = async (f: File | undefined) => {
     if (!f) return;
-    if (!f.type.startsWith('image/')) { setError('Pick an image file (PNG, JPEG, WebP or GIF).'); return; }
-    try { await changeLogo(await toSquareDataUrl(f)); } catch { setError('That image could not be read. Try a PNG or JPEG.'); }
+    if (!f.type.startsWith('image/')) { setError('logo', 'Pick an image file (PNG, JPEG, WebP or GIF).'); return; }
+    let dataUrl: string;
+    try { dataUrl = await toSquareDataUrl(f); } catch { setError('logo', 'That image could not be read. Try a PNG or JPEG.'); return; }
+    await run('logo', () => setWorkspaceLogo(ws.id, dataUrl));
+  };
+  const chooseFolder = async () => {
+    setChoosing(true);
+    const ok = await run('folder', () => chooseWorkspaceFolder(ws));
+    setChoosing(false);
+    if (ok) await loadWorktrees();
   };
   const removeWt = async (branch: string) => {
     if (!(await ask({ title: 'Remove the worktree?', danger: true, confirmLabel: 'Remove worktree', body: `The worktree for ${branch} is removed and uncommitted changes in it are lost. The branch itself is kept.` }))) return;
-    try { await api.removeWorktree(ws.id, branch); loadWorktrees(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    if (await run('worktrees', () => api.removeWorktree(ws.id, branch))) await loadWorktrees();
   };
   const removeLegacy = async (path: string) => {
     if (!(await ask({ title: 'Remove this old worktree?', danger: true, confirmLabel: 'Remove worktree', body: `${path} is removed and uncommitted changes in it are lost. Its branch is kept.` }))) return;
-    try { await api.removeLegacyWorktree(path); await loadWorkspaces(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    await run('legacy', async () => { await api.removeLegacyWorktree(path); await loadWorkspaces(); });
   };
   const remove = async () => {
     const what = channels.length ? ` and its ${channels.length} channel${channels.length === 1 ? '' : 's'} (with history)` : '';
     if (!(await confirmDeleteWorkspace(ws, what))) return;
-    try { await deleteWorkspace(ws.id); closePanel(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    if (await run('delete', () => deleteWorkspace(ws.id))) closePanel();
   };
 
-  return (
-    <Modal label={`${ws.name} settings`} onClose={closePanel} className="w-[680px]">
-        <div className="modal-body p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <WorkspaceAvatar ws={ws} size={56} />
-            <div className="min-w-0">
-              <h2 className="font-black text-title leading-tight">{ws.name}</h2>
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-ui truncate font-mono text-ink-muted">{ws.path ?? 'Folder not set on this laptop'}</span>
-                <button className="btn small shrink-0" onClick={() => { setError(null); chooseWorkspaceFolder(ws).then(loadWorktrees, (e) => setError(e instanceof Error ? e.message : String(e))); }}>
-                  {ws.path === null ? 'Choose folder…' : 'Change…'}
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="text-ui text-ink-muted">
-            {ws.isGit ? <>Git repo, your checkout is on <b>{ws.branch ?? 'a detached HEAD'}</b>. Agents work in worktrees below and never on the default branch.</> : <>Not a git repo: agents work directly in the folder.</>}
-          </div>
-          <div className="flex items-center gap-2">
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
+  const general = (
+    <>
+      <SettingsGroup label="Logo" help="Shown in the workspace bar and on Home. Images are cropped to a square." error={errors.logo}>
+        <div className="flex items-center gap-4">
+          <WorkspaceAvatar ws={ws} size={64} />
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
+          <div className="flex gap-2">
             <button className="btn" onClick={() => file.current?.click()}>Upload logo</button>
-            {ws.logo && <button className="btn" onClick={() => void changeLogo(null)}>Remove logo</button>}
-            <span className="text-xs text-ink-muted">Cropped to a square.</span>
-          </div>
-          <label className="block text-ui font-black">Name
-            <div className="flex gap-2 mt-1">
-              <input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Workspace name" />
-              <button className="btn" onClick={() => void save()} disabled={!name.trim() || name.trim() === ws.name}>Save</button>
-            </div>
-          </label>
-          <div>
-            <div className="text-ui font-black mb-1">Worktrees</div>
-            {worktrees === null && (
-              <SkelBox label="Loading…" className="space-y-2">
-                {[0, 1, 2].map((i) => <div key={i} className="flex items-center gap-3" aria-hidden><Skeleton h={12} w={110 + i * 20} /><Skeleton h={11} w="40%" className="ml-auto" /><Skeleton h={26} w={66} shape="md" /></div>)}
-              </SkelBox>
-            )}
-            {worktrees?.length === 0 && <div className="text-ui text-ink-muted">None yet. One is created per branch the first time an agent replies there.</div>}
-            <ul className="space-y-1">
-              {worktrees?.map((w) => (
-                <li key={w.branch} className="flex items-center gap-2 text-ui">
-                  <span className="font-mono">{w.branch}</span>
-                  {!w.exists && <span className="text-2xs px-1.5 rounded-sm text-ink-muted bg-surface-muted">folder missing, recreated on next turn</span>}
-                  <span className="truncate ml-auto font-mono text-xs text-ink-muted" title={w.path}>{w.path}</span>
-                  <button className="btn" style={{ height: 26, padding: '0 8px' }} onClick={() => void removeWt(w.branch)}>Remove</button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <div className="text-ui font-black mb-1">Team memory</div>
-            <MemoryEditor key={ws.id} base={`/api/workspaces/${ws.id}/team`} indexName="TEAM.md" folder="topics"
-              intro="Project facts and decisions every agent in this workspace should know. TEAM.md is the index every agent gets at the start of a session; agents read the topic files when needed and update them (a note shows in the chat when they do)." />
-          </div>
-          {legacyWorktrees.length > 0 && (
-            <div>
-              <div className="text-xs mb-1 text-ink-muted">
-                Old per-agent worktrees from before workspaces are still on disk and no longer used. Removing one deletes its folder, including uncommitted work; its branch is kept.
-              </div>
-              <ul className="space-y-1">
-                {legacyWorktrees.map((p) => (
-                  <li key={p} className="flex items-center gap-2 text-xs">
-                    <span className="truncate font-mono text-ink-muted" title={p}>{p}</span>
-                    <button className="btn ml-auto shrink-0" style={{ height: 26, padding: '0 8px' }} onClick={() => void removeLegacy(p)}>Remove</button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {error && <div className="text-xs text-danger">{error}</div>}
-          <div className="flex gap-2 justify-end items-center">
-            <span className="text-xs mr-auto text-ink-muted">{status}</span>
-            <button className="btn danger" onClick={() => void remove()}>Delete workspace</button>
-            <button className="btn" onClick={closePanel}>Close</button>
+            {ws.logo && <button className="btn" onClick={() => void run('logo', () => setWorkspaceLogo(ws.id, null))}>Remove logo</button>}
           </div>
         </div>
-        <button className="icon-btn absolute !mt-0 top-3 right-3" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
-    </Modal>
+      </SettingsGroup>
+      <SettingsGroup label="Name" error={errors.name}>
+        <form className="settings-name" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <input className="field" value={name} onChange={(e) => { setTyped(e.target.value === ws.name ? null : e.target.value); setNameSaved(false); }} aria-label="Workspace name" />
+          <button className="btn primary" disabled={!newName || newName === ws.name}>Save name</button>
+          <span className="text-xs text-ink-muted" role="status">{nameSaved ? 'Saved' : ''}</span>
+        </form>
+      </SettingsGroup>
+      <SettingsGroup label="Delete workspace" error={errors.delete}
+        help="Deletes the workspace, its channels and their history. Your project folder and its branches stay on disk.">
+        <button className="btn danger" onClick={() => void remove()}>Delete workspace</button>
+      </SettingsGroup>
+    </>
+  );
+
+  const folder = (
+    <>
+      <SettingsGroup label="Location" help="The project folder on this laptop. Each laptop keeps its own location." error={errors.folder}>
+        {ws.path === null ? (
+          <div className="empty">
+            <div className="min-w-0 flex-1">
+              <div className="empty-title">Folder not set on this laptop</div>
+              <div className="empty-text">Agents can't work in {ws.name} until you choose its folder.</div>
+            </div>
+            <button className="btn primary" disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Choose folder…'}</button>
+          </div>
+        ) : (
+          <div className="settings-row boxed">
+            <Icon name="folder" size={18} className="shrink-0 text-ink-muted" />
+            <span className="min-w-0 flex-1 font-mono text-xs break-all">{ws.path}</span>
+            <button className="btn small" disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Change…'}</button>
+          </div>
+        )}
+      </SettingsGroup>
+      {ws.path !== null && (
+        <SettingsGroup label="Git" help={ws.isGit
+          ? 'Agents work in their own worktrees and never on the default branch.'
+          : 'Not a git repo: agents work directly in the folder.'}>
+          {ws.isGit && (
+            <div className="flex items-center gap-2 min-w-0 text-ui">
+              <span className="shrink-0">Your checkout is on</span>
+              {ws.branch ? <span className="pill framed" title={ws.branch}><Icon name="branch" size={13} className="shrink-0" /><span className="truncate">{ws.branch}</span></span> : <b>a detached HEAD</b>}
+            </div>
+          )}
+        </SettingsGroup>
+      )}
+    </>
+  );
+
+  const worktreeList = (
+    <>
+      <SettingsGroup label="Worktrees" help="A copy of the project per branch, shared by every agent working on it. Removing one keeps its branch." error={worktrees && errors.worktrees}>
+        {worktrees === null && (errors.worktrees ? (
+          <div className="flex items-center gap-2 text-ui text-danger" role="alert">
+            <span className="min-w-0 break-words">Couldn't load the worktrees: {errors.worktrees}</span>
+            <button className="btn small shrink-0" onClick={() => void loadWorktrees()}>Retry</button>
+          </div>
+        ) : (
+          <SkelBox label="Loading worktrees…">
+            <div className="settings-list" aria-hidden>
+              {[0, 1, 2].map((i) => <div key={i} className="settings-row"><div className="flex-1 space-y-2"><Skeleton h={12} w={110 + i * 20} /><Skeleton h={11} w="60%" /></div><Skeleton h={28} w={66} shape="md" /></div>)}
+            </div>
+          </SkelBox>
+        ))}
+        {worktrees?.length === 0 && (
+          <div className="empty col">
+            <div className="empty-title">No worktrees</div>
+            <div className="empty-text">{ws.path === null ? "Choose the workspace's folder first."
+              : ws.isGit ? 'One is created per branch the first time an agent replies there.'
+              : 'This folder is not a git repo, so agents work directly in it.'}</div>
+          </div>
+        )}
+        {!!worktrees?.length && (
+          <ul className="settings-list">
+            {worktrees.map((w) => (
+              <li key={w.branch} className="settings-row">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate font-mono text-ui font-bold" title={w.branch}>{w.branch}</span>
+                    {!w.exists && <span className="pill square shrink-0">Folder missing</span>}
+                  </div>
+                  <div className="mt-1 break-all font-mono text-xs text-ink-muted">{w.path}</div>
+                  {!w.exists && <div className="mt-1 text-xs text-ink-muted">It's recreated on the next turn.</div>}
+                </div>
+                <button className="btn small" aria-label={`Remove the worktree for ${w.branch}`} onClick={() => void removeWt(w.branch)}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingsGroup>
+      {(legacyWorktrees.length > 0 || errors.legacy) && (
+        <SettingsGroup label="Old per-agent worktrees" error={errors.legacy}
+          help="From before workspaces, still on disk and no longer used. Removing one deletes its folder, including uncommitted work; its branch is kept.">
+          <ul className="settings-list">
+            {legacyWorktrees.map((p) => (
+              <li key={p} className="settings-row">
+                <span className="min-w-0 flex-1 break-all font-mono text-xs text-ink-muted">{p}</span>
+                <button className="btn small" aria-label={`Remove ${p}`} onClick={() => void removeLegacy(p)}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        </SettingsGroup>
+      )}
+    </>
+  );
+
+  const memory = (
+    <SettingsGroup label="Team memory" help="Project facts and decisions every agent in this workspace should know. Agents get TEAM.md at the start of a session, and read and update the topic files as needed (a note shows in the chat when they do).">
+      <MemoryEditor base={`/api/workspaces/${ws.id}/team`} indexName="TEAM.md" folder="topics" fill active={section === 'memory'} onDirty={setMemoryDirty} />
+    </SettingsGroup>
+  );
+
+  return (
+    <SettingsModal<Section> title={`${ws.name} settings`} lead={<WorkspaceAvatar ws={ws} size={32} />} section={section} onSection={setSection} onClose={closePanel} sections={[
+      { id: 'general', label: 'General', icon: 'sliders', unsaved: typed !== null && newName !== ws.name, content: general },
+      { id: 'folder', label: 'Folder', icon: 'folder', content: folder },
+      { id: 'worktrees', label: 'Worktrees', icon: 'branch', count: worktrees ? worktrees.length + legacyWorktrees.length : undefined, content: worktreeList },
+      { id: 'memory', label: 'Team memory', icon: 'file-text', unsaved: memoryDirty, fill: true, content: memory },
+    ]} />
   );
 }
