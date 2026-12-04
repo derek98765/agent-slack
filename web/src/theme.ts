@@ -14,8 +14,12 @@ export const themeFrom = (saved: string | null | undefined): ThemeId => THEMES.f
 
 export const currentTheme = (): ThemeId => themeFrom(document.documentElement.dataset.theme);
 
-/** Applies a theme now and remembers it in this browser. */
+/** Applies a theme now, with nothing fading to its new colours, and remembers it in this browser. */
 export function setTheme(id: ThemeId): void {
-  document.documentElement.dataset.theme = id;
+  const root = document.documentElement;
+  root.dataset.themeSwitching = '';
+  root.dataset.theme = id;
+  void root.offsetHeight; // takes on the new colours while transitions are off (theme.css)
+  delete root.dataset.themeSwitching;
   try { localStorage.setItem(THEME_KEY, id); } catch { /* not remembered */ }
 }

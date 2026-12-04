@@ -77,7 +77,7 @@ function GettingStarted() {
             <span className="text-xs text-ink-muted">{done} of {steps.length} done</span>
             <button className="link-btn text-xs ml-auto" onClick={() => void useOnboarding.getState().setDismissed(true)}>Dismiss</button>
           </div>
-          <div className="welcome-progress" aria-hidden><span style={{ width: `${(done / steps.length) * 100}%` }} /></div>
+          <div className="welcome-progress" aria-hidden><span style={{ transform: `translateX(${(done / steps.length) * 100 - 100}%)` }} /></div>
           <ol className="welcome-steps">
             {steps.map((s, i) => <StepRow key={s.id} step={s} n={i + 1} primary={s.id === next} />)}
           </ol>

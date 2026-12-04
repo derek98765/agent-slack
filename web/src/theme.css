@@ -150,16 +150,24 @@
   .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .home-row, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .agent-card-plus, .add-member-icon,
-  .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source) {
+  .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
+  .card.pickable, .ws-name, .ws-stack > :first-child, .rail-me > *, .sb-section-actions, .sb-resizer, .tool-group-more, .task-title-input,
+  .task-desc-empty, .team-job, .admin-pick, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
   transition-property: background-color, color, border-color, box-shadow, opacity, transform;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-out);
 }
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn):active:not(:disabled) { transform: scale(.96); }
-.card.pickable:active:not([data-off="true"]), .task-card:active, .act-card:active { transform: scale(.985); }
 .card.pickable:hover:not([data-off="true"]) { transform: translateY(-1px); }
+.card.pickable:active:not([data-off="true"]), .task-card:active, .act-card:active { transform: scale(.985); } /* after the hover: a pressed card is hovered too */
 .rail-item:hover .rail-icon { transform: scale(1.06); }
 .rail-item:active .rail-icon { transform: scale(.94); }
+/* The workspace logo and your photo, at the two ends of the rail: the tile moves, not the button its menu is placed by. */
+.rail-me:hover > * { transform: scale(1.06); }
+.ws-stack:active > :first-child, .rail-me:active > * { transform: scale(.94); }
+.ws-name:hover { opacity:.85; }
+/* A theme switch is instant: without this every control above would fade to its new colours (setTheme in theme.ts). */
+[data-theme-switching] :is(*, ::before, ::after) { transition:none !important; }
 
 /* Skeleton (components/Skeleton.tsx): a grey block with a light band sweeping across, the size of what will load. */
 .skel { display:block; border-radius:var(--r-sm); background:linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-muted) 50%, var(--surface-hover) 75%); background-size:200% 100%; animation:skel-shimmer 1.4s linear infinite; }
@@ -168,7 +176,7 @@
 .skel.lg { border-radius:var(--r-lg); }
 /* On the frame (sidebar, rail): a faint block instead of grey. */
 .skel.on-dark { background:linear-gradient(90deg, rgb(var(--frame) / .08) 25%, rgb(var(--frame) / .16) 50%, rgb(var(--frame) / .08) 75%); background-size:200% 100%; }
-/* TabMark.tsx: the sliding mark behind or under the picked tab. */
+/* TabMark.tsx: the sliding mark behind or under the picked tab. A side list of tabs (.new-agent-tab) fades its box instead, like the rail. */
 .tab, .act-tab, .task-tab, .new-agent-tab { position:relative; isolation:isolate; }
 .rail-icon { position:relative; }
 .rail-icon > .rail-badge { top:-10px; right:-14px; } /* the same spot as before, now measured from the icon */
@@ -178,16 +186,17 @@
 .tab-mark.line { left:0; right:0; bottom:-2px; height:2px; border-radius:var(--r-pill); background:var(--accent); }
 .tab-mark.pill { inset:0; border-radius:inherit; }
 .task-tab .tab-mark.pill { background:var(--surface-pressed); }
-.new-agent-tab .tab-mark.pill { background:var(--item-bg); box-shadow:var(--item-shadow); }
+.new-agent-tab::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; background:var(--item-bg); box-shadow:var(--item-shadow); opacity:0; transition:opacity var(--dur-fast) var(--ease-out); }
+.new-agent-tab[aria-current="page"]::before { opacity:1; }
 .task-tab[aria-selected="true"]:has(> .tab-mark) { background:transparent; }
 .tab.active:has(> .tab-mark), .act-tab.active:has(> .tab-mark) { border-color:transparent; }
-.new-agent-tab[aria-current="page"]:has(> .tab-mark) { background:transparent; box-shadow:none; }
 [aria-busy="true"] :is(.task-card, .task-row) { cursor:default; }
-/* A row's ⋯ fades in on hover. Hidden with visibility (not display), so it still isn't a Tab stop while hidden. */
-:is(.msg-wrap, .sb-row, .task-card, .agent-card-wrap) > .more-btn { visibility:hidden; opacity:0; transition:opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast), background-color var(--dur-fast), color var(--dur-fast); }
-.sb-row > .sb-item { transition-property:background-color, color, padding; }
-/* Flipping through portraits (‹ ›, Random): the new one fades in over the old spot. */
-.portrait-swap { animation:fade-in var(--dur-base) var(--ease-out); }
+/* What shows only on hover (a row's ⋯, a section's +, a template's Create) fades in. Hidden with visibility (not display), so it still isn't a Tab stop while hidden. */
+:is(.msg-wrap, .sb-row, .task-card, .agent-card-wrap) > .more-btn, :is(.act-card, .task-row) .more-btn, .sb-section-actions, .btn.tpl-create {
+  visibility:hidden; opacity:0; transition-property:opacity, visibility, background-color, color, border-color, box-shadow, transform;
+}
+/* Flipping through portraits (‹ ›, Random): the new one fades in over the old spot. So does a settings section when it's picked. */
+.portrait-swap, .settings-pane { animation:fade-in var(--dur-base) var(--ease-out); }
 @keyframes fade-in { from { opacity:0; } }
 @keyframes skel-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
 .skel-group { display:contents; }
@@ -207,8 +216,8 @@
 /* Things that appear in the chat as they happen: who's thinking or typing, the queue, a tip, a pinned question. */
 .live-row, .queue-strip, .tip-card, .q-pinned > * { animation:pop-in-up var(--dur-base) var(--ease-out); }
 /* Unread counts pop when they appear (a new count remounts under a new key). */
-@keyframes badge-pop { from { scale:.4; opacity:0; } 60% { scale:1.15; opacity:1; } }
-.sb-badge, .rail-badge, .act-tab-count { animation:badge-pop var(--dur-slow) var(--ease-out); }
+@keyframes badge-pop { from { scale:.8; opacity:0; } }
+.sb-badge, .rail-badge, .act-tab-count { animation:badge-pop var(--dur-base) var(--ease-out); }
 .link-box, .emoji-picker, .mention-pop { animation:pop-in-up var(--dur-base) var(--ease-out); transform-origin:bottom left; }
 .me-menu { animation:pop-in var(--dur-base) var(--ease-out); transform-origin:bottom left; }
 
@@ -216,7 +225,9 @@
   .skel { animation:none; }
   .ctx-menu, .ws-menu, .search-pop, .mode-pop, .link-box, .emoji-picker, .mention-pop, .me-menu, .notify-banner,
   .live-row, .queue-strip, .tip-card, .q-pinned > *, .sb-badge, .rail-badge, .act-tab-count { animation-name:fade-in; }
-  :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .card.pickable, .task-card, .act-card, .rail-icon) { transform:none !important; }
+  :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn,
+    .card.pickable, .task-card, .act-card, .rail-icon, .ws-stack > :first-child, .rail-me > *) { transform:none !important; }
+  .sb-chevron, .welcome-progress > span { transition:none; }
   .highlight > .msg-row { animation:none; }
 }
 .rail-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:58px; padding:6px 0 4px; border-radius:var(--r-md); color: rgb(var(--frame) / .7); }
@@ -274,8 +285,8 @@ button { cursor: pointer; }
 .sb-section { display:flex; align-items:center; height:28px; margin:16px 8px 4px; color:var(--sb-text); font-size:var(--text-base); border-radius:var(--r-md); width: calc(100% - 16px); }
 .sb-section:hover, .sb-section:focus-within { background: var(--sb-bg-hover); color:var(--sb-text-strong); }
 .sb-section-toggle { flex:1; min-width:0; height:100%; display:flex; align-items:center; gap:6px; padding:0 12px; text-align:left; color:inherit; }
-.sb-section-actions { display:flex; align-items:center; gap:2px; padding-right:4px; visibility:hidden; }
-.sb-section:hover .sb-section-actions, .sb-section:focus-within .sb-section-actions { visibility:visible; }
+.sb-section-actions { display:flex; align-items:center; gap:2px; padding-right:4px; }
+.sb-section:hover .sb-section-actions, .sb-section:focus-within .sb-section-actions { visibility:visible; opacity:1; }
 .sb-section-action { width:24px; height:24px; border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
 .sb-section-action:hover { background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 .msg-row { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:8px; padding:12px 20px; }
@@ -295,7 +306,7 @@ button { cursor: pointer; }
 .tool-group { margin:2px 0; font-size:var(--text-ui); }
 .tool-group-head { display:flex; align-items:center; gap:6px; padding:2px 4px; border-radius:var(--r-sm); color: var(--ink-muted); max-width:100%; }
 .tool-group-head:hover { background: var(--surface-muted); color: var(--ink); }
-.tool-group-more { font-size:var(--text-xs); color:var(--ink-faint); opacity:0; transition:opacity .15s; }
+.tool-group-more { font-size:var(--text-xs); color:var(--ink-faint); opacity:0; }
 .tool-group-head:hover .tool-group-more, .tool-group-head:focus-visible .tool-group-more, .tool-group-head[aria-expanded="true"] .tool-group-more { opacity:1; }
 .tool-note { font-size:var(--text-ui); color:var(--ink-muted); padding:2px 4px; margin:4px 0; }
 .tool-note p { margin:0; }
@@ -663,8 +674,8 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .act-card:not(.unread) .act-text { color:var(--ink-muted); }
 .act-dot { width:8px; height:8px; border-radius:50%; background:var(--danger); display:inline-block; }
 .act-more { position:absolute; right:8px; bottom:8px; }
-.act-card .more-btn { width:24px; height:24px; visibility:hidden; background:var(--surface); border-radius:var(--r-sm); }
-.act-card:hover .more-btn, .act-card .more-btn:focus-visible { visibility:visible; }
+.act-card .more-btn { width:24px; height:24px; background:var(--surface); border-radius:var(--r-sm); }
+.act-card:hover .more-btn, .act-card .more-btn:focus-visible { visibility:visible; opacity:1; }
 /* Too narrow for both: the list on top, the conversation below. */
 @media (max-width: 760px) {
   .act-page { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,40%) minmax(0,1fr); }
@@ -829,12 +840,11 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
    add only size and the layout inside. */
 .card { border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); box-shadow:var(--shadow-rest); }
 .card.lg { border-radius:var(--r-lg); }
-.card.pickable { cursor:pointer; transition:border-color .12s, box-shadow .12s, background-color .12s; }
+.card.pickable { cursor:pointer; }
 .card.pickable:hover { border-color:var(--accent-bright); box-shadow:var(--shadow-card); }
 .card.pickable:focus-visible, .card.pickable:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:1px; }
 .card.pickable[aria-checked="true"], .card.pickable[data-picked="true"] { border-color:var(--accent); box-shadow:var(--ring), var(--shadow-card); background:var(--grad-picked); }
 .card.pickable[data-off="true"] { cursor:default; border-color:var(--line); box-shadow:none; }
-@media (prefers-reduced-motion: reduce) { .card.pickable { transition:none; } }
 
 /* Hint box: a light blue box with a message (tips, "how this works"). Empty: a dashed box for "nothing here yet". */
 .hint-box { display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:var(--r-md); background:var(--info-soft); border:1px solid var(--accent-line); font-size:var(--text-ui); line-height:1.45; color:var(--ink); }
@@ -906,8 +916,8 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .task-card { position:relative; }
 .task-card > .more-btn { position:absolute; top:6px; right:6px; width:24px; height:24px; }
 .task-card:hover > .more-btn, .task-card > .more-btn:focus-visible { visibility:visible; opacity:1; }
-.task-row .more-btn { width:24px; height:24px; visibility:hidden; }
-.task-row:hover .more-btn, .task-row .more-btn:focus-visible { visibility:visible; }
+.task-row .more-btn { width:24px; height:24px; }
+.task-row:hover .more-btn, .task-row .more-btn:focus-visible { visibility:visible; opacity:1; }
 
 /* Stage 19: usage in Details. */
 .usage-row { display:grid; grid-template-columns: minmax(0,140px) 120px minmax(0,1fr); align-items:center; gap:10px; }

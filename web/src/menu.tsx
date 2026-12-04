@@ -120,14 +120,19 @@ export async function copyText(text: string, what = 'Copied'): Promise<void> {
 
 const actionable = (it: MenuItem): it is MenuAction => it !== 'sep' && !it.disabled;
 
-/** Keeps a box inside the window, 8px from the edges. `flipX` is where to go instead when the box doesn't fit on the right. */
-function place(x: number, y: number, w: number, h: number, flipX: number): { left: number; top: number } {
+/** Keeps a box inside the window, 8px from the edges. `flipX` is where to go instead when the box doesn't fit on the right.
+ *  It grows from the corner it opened at: `right` when its right edge is the fixed one. */
+function place(el: HTMLElement, x: number, y: number, flipX: number, right = false): React.CSSProperties {
+  // Not getBoundingClientRect: the box is already at the first, smaller frame of its opening animation.
+  const w = el.offsetWidth, h = el.offsetHeight;
+  if (right) x -= w;
   const W = window.innerWidth, H = window.innerHeight;
   let left = x + w > W - 8 ? flipX - w : x;
   left = Math.max(8, Math.min(left, W - w - 8));
   let top = y + h > H - 8 ? y - h : y;
   top = Math.max(8, Math.min(top, H - h - 8));
-  return { left, top };
+  const transformOrigin = `${y + h > H - 8 ? 'bottom' : 'top'} ${right || x + w > W - 8 ? 'right' : 'left'}`;
+  return { left, top, transformOrigin };
 }
 
 function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter }: {
@@ -177,8 +182,8 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   const close = useMenu((s) => s.close);
   const rootRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const [subPos, setSubPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  const [subPos, setSubPos] = useState<React.CSSProperties | null>(null);
   const [active, setActive] = useState(-1);
   const [subOpen, setSubOpen] = useState(-1);
   const [subActive, setSubActive] = useState(-1);
@@ -198,9 +203,8 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const { width, height } = el.getBoundingClientRect();
     // A ⋯ menu lines up its right edge with the button; a right-click menu opens to the right of the pointer.
-    setPos(menu.fromButton ? place(menu.x - width, menu.y, width, height, menu.x) : place(menu.x, menu.y, width, height, menu.x));
+    setPos(place(el, menu.x, menu.y, menu.x, menu.fromButton));
     el.focus();
   }, [menu]);
 
@@ -210,8 +214,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     const el = subRef.current;
     if (!row || !el) return;
     const r = row.getBoundingClientRect();
-    const { width, height } = el.getBoundingClientRect();
-    setSubPos(place(r.right + 2, r.top - 5, width, height, r.left - 2));
+    setSubPos(place(el, r.right + 2, r.top - 5, r.left - 2));
   }, [subOpen]);
 
   const pick = (list: MenuItem[], i: number, isRoot: boolean) => {
@@ -284,8 +287,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   });
 
   const hidden: React.CSSProperties = { visibility: 'hidden', left: 0, top: 0 };
-  // It grows from the corner it opened at: a ⋯ menu from its top right (under the button), else the pointer's top left.
-  const rootStyle = { ...(pos ?? hidden), transformOrigin: menu.fromButton ? 'top right' : 'top left', ...(menu.minWidth ? { minWidth: menu.minWidth } : {}) };
+  const rootStyle = { ...(pos ?? hidden), ...(menu.minWidth ? { minWidth: menu.minWidth } : {}) };
   return (
     <>
       <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions"

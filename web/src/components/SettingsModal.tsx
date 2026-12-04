@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import Icon from './Icon.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
-import TabMark from './TabMark.tsx';
 import { ask } from '../dialog.tsx';
 
 export interface SettingsSection<Id extends string = string> {
@@ -44,7 +43,6 @@ export default function SettingsModal<Id extends string>({ title, lead, sections
               <Icon name={s.icon} size={16} /><span className="min-w-0 flex-1 truncate">{s.label}</span>
               {s.unsaved && <span className="settings-dot" role="img" aria-label="unsaved changes" title="Unsaved changes" />}
               {!!s.count && <span className="settings-count">{s.count}</span>}
-              {s.id === section && <TabMark id="settings" kind="pill" />}
             </button>
           ))}
         </nav>
