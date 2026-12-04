@@ -229,7 +229,7 @@ export default function Sidebar() {
         {archived > 0 && (
           <button className="sb-item" onClick={() => openPanel({ kind: 'archived' })}>
             <span className="w-5 inline-flex justify-center shrink-0"><Icon name="archive" size={15} /></span>
-            <span>Archived</span><span className="ml-auto text-xs opacity-70">{archived}</span>
+            <span>Archived</span><span className="sb-count ml-auto text-xs">{archived}</span>
           </button>
         )}
         </>}

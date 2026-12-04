@@ -70,7 +70,8 @@ Tokens that exist so a theme can differ:
 | `--sb-live`, `--item-live` | The working dot on a sidebar row, and on the picked row (`.sb-live`). `--green` in Slack, light and dark; a theme whose `--green` is made for its page sets its own here, 3:1 on both |
 | `--sb-ring` | The focus ring of every control on the frame: `--accent`, or `--sb-text-strong` where the accent doesn't show on the frame (forest). The top bar, the rail and the sidebar have `.on-frame`, which hands it to the shared focus rule, so a new control there needs no ring of its own |
 | `--item-badge`, `--item-ring` | On the picked row: the fill of the ADMIN badge, and the focus ring of the ⋯ button. Text and icons on that row are always `--item-ink`, never `--sb-text-strong` |
-| `--quiet` | How strong the second line is on a marked row (the @ mention list, menus): 80%, more where that fails 4.5:1 |
+| `--quiet` | How strong the second line is on a marked row (the @ mention list, menus, a red Delete row): 80%, more where that fails 4.5:1 |
+| `--fade-min` | The least strength for the other faded text, written `opacity:max(70%, var(--fade-min))`: the cost cap in a channel's header, the Archived count. None in Slack, light and dark |
 | `--surface-raised` | What floats over the page: menus, popovers, banners, modals. A step lighter than the page in dark themes |
 | `--danger-fill` | Red behind white text (badges, a danger menu row). `--danger` is for text and borders |
 | `--grad-tag`, `--grad-item-hover` | Purple behind white text: the Orchestrator pill, `.btn.accent` on hover |
@@ -95,7 +96,8 @@ Adding a colour:
 Adding a theme: a `[data-theme="<id>"]` block in `theme.css` and a line in `THEMES` (`theme.ts`). Nothing else lists
 themes: the card in Appearance, the script in `index.html` and the tests follow. `themeContrast.test.ts` works out each
 text on each surface it sits on and fails under AA, and fails when the accent, danger, warn and done colours come too
-close to tell apart. Run it with `THEME_REPORT=1` to see a theme's lowest pairs.
+close to tell apart. It also finds everything drawn at part strength (`opacity`, a see-through text colour) and fails until
+the new one is in its `PARTS` list with what it sits on. Run it with `THEME_REPORT=1` to see a theme's lowest pairs.
 
 ### Greys
 
