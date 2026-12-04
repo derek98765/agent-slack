@@ -41,7 +41,7 @@ function NeedsPathBanner() {
 }
 
 /** The workspace on screen has a saved folder that was moved or deleted since it was set: one line, the same prompt as switching to it.
- *  "Not now" hides it until the app reloads; so does cancelling or leaving the prompt (see resolveMissingFolder). */
+ *  "Not now" hides it until the app reloads or the folder is found again; so does cancelling or leaving the prompt (see resolveMissingFolder). */
 function MissingFolderBanner() {
   const { workspaces, selectedWorkspaceId, conversations, activeId, dismissedMissing, dismissMissing } = useStore();
   const active = conversations.find((c) => c.id === activeId);

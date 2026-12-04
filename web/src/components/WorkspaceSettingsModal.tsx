@@ -10,7 +10,7 @@ import MemoryEditor from './MemoryEditor.tsx';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
 import { ask, errText } from '../dialog.tsx';
-import { confirmDeleteWorkspace } from '../menus.ts';
+import { confirmDeleteWorkspace, resolveMissingFolder } from '../menus.ts';
 
 type Section = 'general' | 'folder' | 'worktrees' | 'memory';
 /** Each action's error shows under its own control. */
@@ -62,6 +62,14 @@ export default function WorkspaceSettingsModal() {
     setChoosing(false);
     if (ok) await loadWorktrees();
   };
+  /** The same prompt as the banner: choose the new location or remove the workspace. */
+  const fixFolder = async () => {
+    setChoosing(true);
+    await run('folder', () => resolveMissingFolder(ws));
+    setChoosing(false);
+    if (!useStore.getState().workspaces.some((w) => w.id === ws.id)) closePanel(); // it was removed
+    else await loadWorktrees();
+  };
   const removeWt = async (branch: string) => {
     if (!(await ask({ title: 'Remove the worktree?', danger: true, confirmLabel: 'Remove worktree', body: `The worktree for ${branch} is removed and uncommitted changes in it are lost. The branch itself is kept.` }))) return;
     if (await run('worktrees', () => api.removeWorktree(ws.id, branch))) await loadWorktrees();
@@ -78,7 +86,7 @@ export default function WorkspaceSettingsModal() {
 
   const general = (
     <>
-      <SettingsGroup label="Logo" help="Shown in the workspace bar and on Home. Images are cropped to a square." error={errors.logo}>
+      <SettingsGroup label="Logo" help="Shown at the top of the rail and on Home. Images are cropped to a square." error={errors.logo}>
         <div className="flex items-center gap-4">
           <WorkspaceAvatar ws={ws} size={64} />
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
@@ -120,8 +128,17 @@ export default function WorkspaceSettingsModal() {
             <button className="btn small" disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Change…'}</button>
           </div>
         )}
+        {ws.missing && (
+          <div className="empty mt-3">
+            <div className="min-w-0 flex-1">
+              <div className="empty-title">This folder was moved or deleted</div>
+              <div className="empty-text">Agents can't work in {ws.name} until you choose where it is now, or remove the workspace.</div>
+            </div>
+            <button className="btn primary" disabled={choosing} onClick={() => void fixFolder()}>Fix it…</button>
+          </div>
+        )}
       </SettingsGroup>
-      {ws.path !== null && (
+      {ws.path !== null && !ws.missing && (
         <SettingsGroup label="Git" help={ws.isGit
           ? 'Agents work in their own worktrees and never on the default branch.'
           : 'Not a git repo: agents work directly in the folder.'}>
@@ -155,6 +172,7 @@ export default function WorkspaceSettingsModal() {
           <div className="empty col">
             <div className="empty-title">No worktrees</div>
             <div className="empty-text">{ws.path === null ? "Choose the workspace's folder first."
+              : ws.missing ? 'The folder was moved or deleted. Fix it under Folder first.'
               : ws.isGit ? 'One is created per branch the first time an agent replies there.'
               : 'This folder is not a git repo, so agents work directly in it.'}</div>
           </div>
