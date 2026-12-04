@@ -165,7 +165,7 @@ function Home() {
         {ws && (
           <div className="home-actions">
             <button className="btn home-action" onClick={newTask}><Icon name="task" size={16} />New task</button>
-            <button className="btn home-action" onClick={() => openPanel({ kind: 'newChannel' })}><Icon name="plus" size={16} />New channel</button>
+            <button className="btn home-action" onClick={() => openPanel({ kind: 'newChannel' })}><Icon name="plus" size={16} />Create channel</button>
           </div>
         )}
       </header>
@@ -178,7 +178,7 @@ function Home() {
           {dismissed && <button className="link-btn text-xs self-start" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}
         </div>
         <div className="home-side">
-          <AssistantCard changeable lead="Tell the admin what you're working on: it can add workspaces, agents, teams, channels and tasks for you." />
+          <AssistantCard changeable lead="Tell the admin what you're working on: it can create workspaces, agents, teams, channels and tasks for you." />
         </div>
       </div>
     </>

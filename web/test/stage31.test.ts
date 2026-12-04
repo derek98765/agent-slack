@@ -39,17 +39,17 @@ describe('stage 31: Getting started checklist', () => {
       expect(steps.filter((s) => s.done).map((s) => s.id)).toEqual([id]);
     }
     expect(checklistSteps(state(), { hasWorkspace: false, firstChannelId: null }).map((s) => s.title))
-      .toEqual(['Add a workspace', 'Meet your agents', 'Start a channel', 'Send your first request']);
+      .toEqual(['Create a workspace', 'Meet your agents', 'Start a channel', 'Send your first request']);
   });
 
   it('each step button leads to the right place; a channel needs a workspace first', () => {
     const none = checklistSteps(state(), { hasWorkspace: false, firstChannelId: null });
-    expect(none[0].action).toMatchObject({ label: 'Add workspace', panel: { kind: 'addWorkspace' } });
+    expect(none[0].action).toMatchObject({ label: 'Create workspace', panel: { kind: 'addWorkspace' } });
     expect(none[1].action).toMatchObject({ label: 'Open Agents', view: 'agents' });
-    expect(none[2].action).toMatchObject({ label: 'Add workspace first', panel: { kind: 'addWorkspace' } });
+    expect(none[2].action).toMatchObject({ label: 'Create workspace first', panel: { kind: 'addWorkspace' } });
     expect(none[3].action).toBeNull();
     const some = checklistSteps(state({ workspace: true }), { hasWorkspace: true, firstChannelId: 'c1' });
-    expect(some[2].action).toMatchObject({ label: 'Add channel', panel: { kind: 'newChannel' } });
+    expect(some[2].action).toMatchObject({ label: 'Create channel', panel: { kind: 'newChannel' } });
     expect(some[3].action).toMatchObject({ conversationId: 'c1' });
   });
 
@@ -77,7 +77,7 @@ describe('stage 31: Getting started checklist', () => {
     let html = renderToStaticMarkup(createElement(Welcome));
     expect(html).toContain('Getting started');
     expect(html).toContain('1 of 4 done');
-    expect(html).toContain('Add workspace first');
+    expect(html).toContain('Create workspace first');
     expect(html).toContain('tell the admin what you&#x27;re building');
     expect(html).toContain('Message PM');
     ssrSet(useOnboarding, { state: state({}, true) });
@@ -96,14 +96,14 @@ describe('stage 31: Getting started checklist', () => {
 describe('stage 31: empty states', () => {
   it('the sidebar explains each empty section, with its button', () => {
     expect(sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 3 })).toEqual({
-      channels: { text: 'Workspaces are project folders. Add one to create channels.', action: { label: 'Add workspace', panel: { kind: 'addWorkspace' } } },
+      channels: { text: 'Workspaces are project folders. Create one to start a channel.', action: { label: 'Create workspace', panel: { kind: 'addWorkspace' } } },
       agents: null,
     });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 1 }).channels)
-      .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Add channel', panel: { kind: 'newChannel' } } });
+      .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
-      .toEqual({ text: 'Add agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } });
+      .toEqual({ text: 'Create agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } });
     expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 
@@ -125,8 +125,8 @@ describe('stage 31: empty states', () => {
     const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
     ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })], selectedWorkspaceId: null });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    expect(html).toContain('Workspaces are project folders. Add one to create channels.');
-    expect(html).not.toContain('Add a workspace first');
+    expect(html).toContain('Workspaces are project folders. Create one to start a channel.');
+    expect(html).not.toContain('Create a workspace first');
     expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
     expect(html).toContain('app-badge');
   });

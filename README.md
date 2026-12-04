@@ -48,7 +48,7 @@ From then on each server sends its changes a few seconds after they happen and l
 
 ## Workspaces
 
-A **workspace is a local folder**, usually a git repo. Pick one from the dropdown at the top of the sidebar; **Add workspace** opens an in-app folder browser (or type a path). Channels belong to a workspace and the sidebar shows the selected workspace's channels; direct messages are global.
+A **workspace is a local folder**, usually a git repo. Pick one from the dropdown at the top of the sidebar; **Create workspace** opens an in-app folder browser (or type a path). Channels belong to a workspace and the sidebar shows the selected workspace's channels; direct messages are global.
 
 Agents inside the app **never work on a repo's `main`/`master`** (or its default branch). In a git workspace every agent turn runs in a worktree under `data/worktrees/<workspace-id>/<branch-slug>`, **one worktree per branch, shared by every agent on that branch**; your own checkout is never touched. A channel picks its branch at creation or in Details (blank = `chat/<channel-slug>`, created when the first agent replies). A DM runs on `chat/<agent-slug>` in the **selected workspace**, or you can point it at **any folder** in Details (then the agent works directly in that folder; the UI warns if it is a repo on main). A workspace that is not a git repo just runs agents in the folder. Worktrees are listed and removable in **Workspace settings** (so are old per-agent worktrees from before workspaces); merging their branches back is up to you. A branch that is already checked out somewhere else (your own checkout, say) is refused when you set it on a channel or task, since git allows one checkout per branch.
 

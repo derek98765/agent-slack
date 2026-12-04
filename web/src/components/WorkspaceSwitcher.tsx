@@ -53,13 +53,13 @@ function useSwitcher() {
 }
 
 /** The top of the rail, like Slack's: the active workspace's logo, with the edges of up to two others under it. It opens
- *  the workspace menu. With no workspaces it's a + that adds the first one. */
+ *  the workspace menu. With no workspaces it's a + that creates the first one. */
 export default function WorkspaceSwitcher() {
   const { workspaces, current, loading, triggerProps, menu } = useSwitcher();
   if (loading) return <span className="ws-stack" aria-busy="true"><Skeleton dark w={36} h={36} shape="md" /></span>;
   if (!workspaces.length) {
     return (
-      <button className="ws-stack" onClick={addWorkspace} data-tip="Add workspace" data-tip-side="right" aria-label="Add workspace">
+      <button className="ws-stack" onClick={addWorkspace} data-tip="Create workspace" data-tip-side="right" aria-label="Create workspace">
         <span className="ws-stack-empty"><Icon name="plus" size={20} /></span>
       </button>
     );
@@ -160,7 +160,7 @@ function DropMenu({ trigger, onClose, label, className = '', startOnRow = true, 
   );
 }
 
-/** The workspace menu: one row per workspace (right-click for more), then settings for the active one and Add workspace. */
+/** The workspace menu: one row per workspace (right-click for more), then settings for the active one and Create workspace. */
 function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const workspaces = useStore((s) => s.workspaces);
   const selectedId = useStore((s) => s.selectedWorkspaceId);
@@ -191,7 +191,7 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
           )}
           <button role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(addWorkspace)} onMouseMove={hover}>
             <span className="ws-menu-icon"><Icon name="plus" size={18} /></span>
-            <span className="text-sm">Add workspace</span>
+            <span className="text-sm">Create workspace</span>
           </button>
         </>
       )}

@@ -447,7 +447,7 @@ export const useStore = create<State>((set, get) => ({
 
   createChannel: async (title, memberIds, branch, kind) => {
     const workspaceId = get().selectedWorkspaceId;
-    if (!workspaceId) throw new Error('Add a workspace first: channels belong to one.');
+    if (!workspaceId) throw new Error('Create a workspace first: channels belong to one.');
     const conv = await api.createConversation({ title, memberIds, workspaceId, branch, kind });
     await get().refresh();
     await get().select(conv.id);

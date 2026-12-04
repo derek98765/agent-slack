@@ -67,14 +67,14 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
         <div className="agent-row">
           <button className="card pickable agent-card new" onClick={() => openPanel({ kind: 'new' })}>
             <span className="agent-card-plus"><Icon name="plus" size={22} /></span>
-            <span className="agent-card-name">New agent</span>
+            <span className="agent-card-name">Create agent</span>
           </button>
           {!loaded && [0, 1, 2, 3].map((i) => <SkelCard key={i} center face={44} className="agent-card" />)}
           {recent.map((a) => <AgentCard key={a.id} agent={a} still />)}
         </div>
         {loaded && ownAgents(agents).length === 0 && (
           <p className="hint-box mt-3" role="note">
-            <Icon name="arrow-down" size={14} /> You only have the admin so far. Pick a template below to add a teammate, or a team to add a few at once.
+            <Icon name="arrow-down" size={14} /> You only have the admin so far. Pick a template below to create a teammate, or a team to create a few at once.
           </p>
         )}
       </section>
@@ -102,7 +102,7 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
             options={AGENT_SORTS.map((s) => ({ value: s.id, label: s.label }))} />
         </div>
         <button className="btn agents-new primary inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new' })}>
-          <Icon name="plus" size={18} />New agent
+          <Icon name="plus" size={18} />Create agent
         </button>
       </div>
       <div className="agent-grid">

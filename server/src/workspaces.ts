@@ -70,7 +70,7 @@ export class WorkspaceService {
       };
     }
     const ws = await this.workspaceFor(conv);
-    if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No workspace: the agent runs in data/workspace. Add a workspace to work on a project.' };
+    if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No workspace: the agent runs in data/workspace. Create a workspace to work on a project.' };
     if (ws.path === null) return { cwd: '', mode: 'dir', workspaceId: ws.id, branch: null, warning: needsPathMessage(ws), needsPath: true };
     if (!isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
     const branch = this.branchFor(conv, agentSlug);

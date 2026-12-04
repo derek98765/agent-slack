@@ -102,7 +102,7 @@ export default function TeamModal() {
             </>
           ) : (
             <p className="text-ui">The team's channel belongs to a workspace.{' '}
-              <button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Add a workspace</button> first.</p>
+              <button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create a workspace</button> first.</p>
           ))}
         </div>
         <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">

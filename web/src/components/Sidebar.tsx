@@ -198,14 +198,14 @@ export default function Sidebar() {
         )}
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}
           actions={[selectedWorkspaceId
-            ? { icon: 'plus', label: 'Add channel', onClick: () => openPanel({ kind: 'newChannel' }) }
-            : { icon: 'plus', label: 'Add workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
+            ? { icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }
+            : { icon: 'plus', label: 'Create workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
           {hints.channels ? <SectionHint hint={hints.channels} /> : (
             <div {...drag.zone(channelKey)}>
               {drag.rows(channels, channelKey, (c) => channelRow(c))}
               <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
                 <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
-                <span>Add channel</span>
+                <span>Create channel</span>
               </button>
             </div>
           )}
@@ -216,14 +216,14 @@ export default function Sidebar() {
           </Section>
         )}
         <Section title="My Agents" open={showDMs} onToggle={() => setShowDMs(!showDMs)}
-          actions={[{ icon: 'plus', label: 'Add agent', onClick: () => openPanel({ kind: 'new' }) }]}>
+          actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
           <div {...drag.zone('dm')}>
             {assistantDm && dmRow(assistantDm)}
             {drag.rows(movableDms, 'dm', dmRow)}
             {hints.agents && <SectionHint hint={hints.agents} />}
             <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
               <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
-              <span>Add agent</span>
+              <span>Create agent</span>
             </button>
           </div>
         </Section>
