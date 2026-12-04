@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { THEMES } from '../src/theme.ts';
 
@@ -39,6 +40,68 @@ function rawColours(): string[] {
   }
   return found;
 }
+
+/** Every HTML element in a .tsx file (not our components), with its attributes' names and where it is. */
+function elements(name: string, text: string) {
+  const sf = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: { tag: string; at: string; attrs: string[]; iconOnly: boolean }[] = [];
+  // Only icons inside, as far as the source tells: any words, or any value that could be words, and it isn't.
+  const content = (n: ts.Node): ('icon' | 'text')[] => {
+    if (ts.isJsxText(n)) return /[\p{L}\p{N}]/u.test(n.text) ? ['text'] : n.text.trim() ? ['icon'] : []; // "×" is an icon too
+    if (ts.isJsxSelfClosingElement(n)) { const tag = n.tagName.getText(); return tag === 'Icon' ? ['icon'] : /^(span|div)$/.test(tag) ? [] : ['text']; } // a picture or avatar speaks for itself
+    if (ts.isJsxElement(n) || ts.isJsxFragment(n)) return n.children.flatMap(content);
+    if (ts.isJsxExpression(n)) return n.expression ? content(n.expression) : [];
+    if (ts.isParenthesizedExpression(n)) return content(n.expression);
+    if (ts.isConditionalExpression(n)) return [...content(n.whenTrue), ...content(n.whenFalse)];
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return content(n.right);
+    return n.kind === ts.SyntaxKind.NullKeyword ? [] : ['text'];
+  };
+  const visit = (n: ts.Node) => {
+    if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
+      const tag = n.tagName.getText();
+      if (/^(motion\.)?[a-z]/.test(tag)) {
+        const inside = ts.isJsxOpeningElement(n) ? n.parent.children.flatMap(content) : [];
+        found.push({
+          tag, at: `${name}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`,
+          attrs: n.attributes.properties.filter(ts.isJsxAttribute).map((p) => p.name.getText()),
+          iconOnly: inside.includes('icon') && !inside.includes('text'),
+        });
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return found;
+}
+const nativeTips = (els: ReturnType<typeof elements>) => els.filter((e) => e.attrs.includes('title')).map((e) => e.at);
+const bareIconButtons = (els: ReturnType<typeof elements>) => els
+  .filter((e) => /^(motion\.)?(button|a)$/.test(e.tag) && e.iconOnly && !(e.attrs.includes('data-tip') && e.attrs.includes('aria-label'))).map((e) => e.at);
+
+describe('tooltips', () => {
+  const all = code.filter((f) => f.endsWith('.tsx')).flatMap((f) => elements(rel(f), readFileSync(f, 'utf8')));
+
+  it("never uses the browser's own tooltip: data-tip, not title", () => {
+    expect(nativeTips(all)).toEqual([]);
+    const set = code.filter((f) => rel(f) !== 'tooltip.tsx' && /setAttribute\(\s*['"`]title|\b(el|node|element|target|currentTarget)\.title\s*=[^=]/.test(readFileSync(f, 'utf8'))).map(rel);
+    expect(set).toEqual([]);
+  });
+
+  it('every icon button has a tooltip (data-tip) and a name (aria-label)', () => {
+    expect(bareIconButtons(all)).toEqual([]);
+  });
+
+  it('finds both when one is added', () => {
+    const els = elements('x.tsx', `const X = () => <><button title="Close">Close</button>
+      <button aria-label="Close"><Icon name="x" /></button>
+      <button>{on ? <Icon name="a" /> : <Icon name="b" />}</button>
+      <button aria-label="Remove">×</button>
+      <button data-tip="Close" aria-label="Close"><Icon name="x" /></button>
+      <button><Icon name="x" />{label}</button>
+      <Card title="Fine" /></>;`);
+    expect(nativeTips(els)).toEqual(['x.tsx:1']);
+    expect(bareIconButtons(els)).toEqual(['x.tsx:2', 'x.tsx:3', 'x.tsx:4']);
+  });
+});
 
 describe('design system', () => {
   it('has no raw colours outside the theme blocks', () => {

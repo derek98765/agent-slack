@@ -196,7 +196,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
           {FORMATS.map((f, i) => f === 'sep' ? <span key={i} className="composer-sep" /> : f === 'link' ? (
             <LinkButton key={i} editor={editor} active={!!state?.active.link} open={linkOpen} setOpen={setLinkOpen} />
           ) : (
-            <button key={i} type="button" className="icon-btn" title={`${f.name} (${shortcutLabel(f.keys)})`} aria-label={f.label}
+            <button key={i} type="button" className="icon-btn" data-tip={`${f.name} (${shortcutLabel(f.keys)})`} aria-label={f.label}
               aria-pressed={!!state?.active[f.active]} onMouseDown={(e) => e.preventDefault()} onClick={() => editor && f.run(editor)}>
               <Icon name={f.icon} size={16} />
             </button>
@@ -208,21 +208,21 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
             {images.map((src, i) => (
               <div key={i} className="composer-thumb" onContextMenu={(e) => openMenuAt(e, imageMenu(src, `image-${i + 1}.png`, () => setImages((prev) => prev.filter((_, j) => j !== i))))}>
                 <img src={src} alt={`Pasted image ${i + 1}`} />
-                <button type="button" aria-label={`Remove image ${i + 1}`} title="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</button>
+                <button type="button" aria-label={`Remove image ${i + 1}`} data-tip="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</button>
               </div>
             ))}
           </div>
         )}
         <div className="composer-bar">
           <input ref={file} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addImages([...(e.target.files ?? [])]); e.target.value = ''; }} />
-          <button className="icon-btn composer-plus" title="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></button>
+          <button className="icon-btn composer-plus" data-tip="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></button>
           <span className="relative inline-flex">
-            <button ref={emojiBtn} className="icon-btn" title="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={18} /></button>
+            <button ref={emojiBtn} className="icon-btn" data-tip="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={18} /></button>
             {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
           </span>
-          {isGroup && <button className="icon-btn" title="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></button>}
+          {isGroup && <button className="icon-btn" data-tip="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></button>}
           {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
-          <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={16} filled /></button>
+          <button className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={16} filled /></button>
         </div>
       </div>
     </div>
@@ -263,7 +263,7 @@ function LinkButton({ editor, active, open, setOpen }: { editor: Editor | null; 
 
   return (
     <span className="relative inline-flex" ref={box}>
-      <button type="button" className="icon-btn" title="Link" aria-label="Link" aria-pressed={active} aria-haspopup="dialog" aria-expanded={open}
+      <button type="button" className="icon-btn" data-tip="Link" aria-label="Link" aria-pressed={active} aria-haspopup="dialog" aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
         <Icon name="link" size={16} />
       </button>

@@ -100,7 +100,7 @@ function MeMenu() {
 
   return (
     <div ref={root} className="mt-auto" onKeyDown={onKeyDown}>
-      <button ref={avatar} className="rail-me" onClick={(e) => (open ? close() : show(e.detail === 0))} title={profile.displayName} aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
+      <button ref={avatar} className="rail-me" onClick={(e) => (open ? close() : show(e.detail === 0))} data-tip={profile.displayName} data-tip-side="right" aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
         <UserAvatar profile={profile} size={42} />
       </button>
       {open && (

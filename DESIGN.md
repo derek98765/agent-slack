@@ -27,7 +27,9 @@ any UI. If something you need isn't covered here, add it here in the same change
    (`--sb-text-strong` on the frame).
 6. **No yellow or amber for normal UI.** Amber (`--warn`) is only for "this needs you now" (an approval waiting,
    cost near its cap). Questions, tips and hints use neutral or blue.
-7. **Icons only from `Icon.tsx`.** Line style, 24px grid, 2px stroke; `filled` for the selected state. Provider
+7. **Tooltips only with `data-tip`**, never the browser's own `title`. Every icon button has one, and an `aria-label`
+   (see Tooltip).
+8. **Icons only from `Icon.tsx`.** Line style, 24px grid, 2px stroke; `filled` for the selected state. Provider
    logos are images (`ProviderLogo.tsx`), not icons.
 
 ## Tokens
@@ -63,6 +65,9 @@ Tokens that exist so a theme can differ:
 | `--glass`, `--scroll` | Three numbers each: Activity cards over their gradient, scrollbar thumbs |
 | `--portrait-*` | Portraits have a white background. In dark they stay on a light ground with a clean edge instead of fading into the card |
 | `--code-*` | Code highlighting (`code.css`, highlight.js's GitHub rules on our tokens) |
+
+`--tip-light-*` and `--tip-dark-*` (the tooltip's two looks) are the opposite: the same in every theme, so a new theme
+sets nothing for them (see Tooltip).
 
 Adding a colour:
 
@@ -237,6 +242,7 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 | Details modal | `DetailsModal.tsx`, `.details-tabs`, `.details-body`, `.details-stack`, `.details-card`, `.details-card-title`, `.details-field`, `.details-label`, `.details-grid`, `.details-short`, `.details-card.rows`, `.details-row`, `.details-members`, `.avatar-more` | Like Slack's, 760px wide: the tabs sit on white, the body is `--surface-muted` with each section in its own white card (1px `--line`, `--r-lg`, `--shadow-rest`, 20×24px padding, 16px apart). A channel's tabs are About (Branch, Agents and Cost cards, then Usage and the Clear history / Delete list), Summary (the rolling summary, read-only markdown in `.details-summary`, or an `.empty.col` "No summary yet") and, on a git branch, Code changes (the branch against main, with Merge / Open PR; an `.empty.col` "No code changes yet" until the agents commit). The chat's mode (Work / Discuss / Plan) is not here: it's switched from the composer. Inside a card: `.details-card-title` (15px, 900, a pill such as "$5.82 spent" can sit at its right), then fields 20px apart, each a `.details-label` (14px bold), the input and a `.hint`; two short fields share a `.details-grid` row; the cost cap is `.details-short` (200px). A channel's tab row ends with `.details-members` (never wraps): the first three members' avatars in an `.avatar-stack` (28px, overlapping by 6px, each with a 1px `--line` border so white portraits don't melt into the white modal, and a 3px white halo so the borders never touch), a `+N` `.avatar-more` chip for the rest, then a purple `Members (N)` `.link-btn` with a trailing `chevron-right`; a click opens the Members modal. A `.rows` card holds clickable rows split by `--line` (Clear history, Delete…), each ending in a `chevron-right` `Icon` (not the literal `›` character, which reads too thin and squeezed at this bold weight); a delete row is `text-danger`. The Save changes footer shows on About only. A channel's settings only: a DM's are the Edit agent page, whose tabs are About / Memory / Summary. Closing or Members with unsaved edits swaps a discard question (`.discard-overlay`, `.discard-card`) in over the same box, since it's already a modal |
 | Agent pages | `NewAgentPage.tsx`, `EditAgentPage.tsx` (`.agent-editor`) | Creating an agent (Add agent, New agent, a template's + Create) and a DM's settings (the DM header's More → Edit Settings, Edit Settings on the agent's profile) are pages, not modals: they replace the view and hide the sidebar, keeping the rail and top bar. `--surface-muted` background; content capped at 1400px with 24px side padding (16px under 640px), never stretched to the window. Above the head, "← Back" (`.link-btn.agent-editor-back`, purple, 15px text, 16px `arrow-left`). Head (`.agent-editor-head`): the `text-title` title (the edit page adds the avatar, the engine pill and View Profile on the right: a 40px `.btn.agent-editor-profile` with a `user` icon, 15px text, `--r-lg`). The create page's title is "Create new agent" on From scratch. Body (`.agent-editor-body`): the create page's side tabs (184px, sticky, 16px side padding), the content, then the right column (`.agent-editor-side`, sticky): the portrait card with a full-width 44px Create / Save changes 20px under it (no Cancel: Back does that) (the create form's `.form-actions` is portalled there through `AgentForm`'s `actionsIn`). Under 900px the portrait hides and the button becomes a sticky row at the bottom of the window. The content sits straight on the page background, with no card or border behind the fields (`.agent-editor-card` only sizes the column, with 120px under it); the Import tab's action row (`.agent-editor-foot`) sticks to the window's bottom on `--surface-muted`, with only a right-aligned Import button sized like Create (44px tall, at least 200px wide; no Cancel). Its toolbar's Select all and Clear are `text-ui` `.link-btn`s, 16px apart. Each import card's avatar (`.imp-avatar`) is a fixed 88px square, the same on every card whatever its text. Import cards can be picked several at once, so their mark (`.imp-check`) is a 20px square with `--r-sm` corners, like a checkbox, never a circle. The edit page's content is About / Memory tabs; there its `.details-card` sections lose their card too and are split by a 1px `--line` instead, except the Clear history / Delete list (`.details-card.rows`), which stays a white card Back, View Profile and leaving from the rail, top bar (back, forward, search) or workspace menu all go through `useLeaveGuard`: with unsaved edits they open `DiscardChangesModal` on top of the page |
 | Agent profile | `AgentPage.tsx` (`.agent-profile`) | Opened from the DM header's More menu (`More` + `chevron-down`, a `.ctx-menu` with `user` View Profile and `wrench` Edit Settings; a channel's header keeps Details). `--surface-muted` background, content capped at 1180px with 32px side padding. "← Back" (`.link-btn.agent-editor-back`, like the agent pages) returns to the DM. Hero (`.profile-hero`): name (`text-title`), description (15px, `--ink-muted`), framed pills, and Message / Edit Settings on the right (40px, 15px text, `--r-lg`, with icons). Left column (`.profile-main`, 20px apart): the figures in `.card.lg.profile-stats` (Spend; no token counts): one row of cells (`.profile-stat`: 13px bold label, 25px black value, 13px sub) split by `--line-soft`; then `.profile-card`s (20×24px padding, `text-lead` title): Cost by conversation (8px pill bars on a `--surface-hover` track), Recent activity and Tasks. A Recent activity row (`.activity-row`, 14×12px padding, split by `--line-soft`) has the conversation (15px bold, a `hash` icon for a channel) and the time (13px, muted) on top, the reply as two lines of plain text under it (14px, `--ink-muted`, 1.55 line height, markdown marks dropped), and the cost on the right at `text-lead`, black weight. Recent activity and Tasks show 10 rows a page with a `.pager` under them (open tasks first, then completed, each page showing the group heading it's in). Right column (`.profile-side`, sticky, 240–340px): the whole portrait in a `.portrait-panel` / `.portrait-frame` (no link under it; Edit Settings changes it). With a portrait the hero has no avatar; when the page is under 820px wide the portrait column hides and the 72px avatar comes back |
+| Tooltip | `data-tip="…"`, drawn by `<TooltipHost />` (`tooltip.tsx`, `.tooltip`) | See Tooltip below |
 | Pager | `.pager` (`usePage` in `AgentPage.tsx`) | Under a list longer than 10 rows: "1–10 of 42" (13px, muted) on the left; on the right ‹ and › `.icon-btn`s around the page numbers (`.pager-num`, 32px, 14px bold; the current one `--accent-soft` with `--accent-ink`). Over 7 pages it shows the first, the last and the ones next to the current page, with … between. A 1px `--line-soft` line above it |
 | Discard changes modal | `DiscardChangesModal.tsx` | A `top` `<Modal>`, 520px, roomy (28px padding, 32px above the buttons): the `text-title` question "Discard your unsaved changes?", a muted line saying the edits will be lost, then Continue Editing (`.btn`, focused) and Discard Changes (`.btn.danger`). Esc, × and the backdrop mean Continue Editing |
 | Members modal | `MembersModal.tsx` (`.add-member-row`, `.member-item`) | The only place to add or remove a channel's agents, opened from the header's member count or Details' top-row "Members (N)". The "Add agents" row at the top is `--accent` text with an `--accent-soft` + icon; a click turns it into a `.search-field`. Typing swaps the member list for every matching agent (name or description): not added yet first, with `+ Add` (`.btn.small`); already in dimmed (`.member-item.added`) with a disabled `✓ Added`. Esc or × closes the search. The list starts with you, "Name (You)" with your avatar and no `⋯`, then the admin tagged `Admin · Orchestrator` (`.pill.orchestrator`: white on `--grad-accent`), whose `⋯` has View details only: it is in every channel and can't be removed. Every other member's always-visible `⋯` has View details and a red Remove from channel. An archived channel has no Add agents row and no Remove |
@@ -253,6 +259,42 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 **Our classes beat Tailwind utilities.** `theme.css` and `index.css` are not in a Tailwind layer, so a utility can't
 override a property the class sets (`.pill` + `text-danger` stays grey). Add a variant instead. The one exception is
 `.link-btn`, which sits in `@layer components` so a text colour utility can recolour it.
+
+### Tooltip
+
+One tooltip for the whole app. Give any element the text, and nothing else is needed:
+
+```tsx
+<button className="icon-btn" data-tip="Close" aria-label="Close"><Icon name="x" size={16} /></button>
+```
+
+- **When**: every icon button, always with an `aria-label` too (the tooltip isn't the name). Also a control that needs a
+  word more, a disabled button that says why it's off (add the same text as `aria-description`, since it can't be
+  focused), and a name or path that may be cut. Never for something the user must read.
+- **Text**: what it does, in one to four words, no full stop ("Close", "Bold (⌘B)"). Over 40 characters or on more than
+  one line it counts as a sentence and is set like one. `\n` starts a new line.
+- **Side**: above, or the other side when there's no room. `data-tip-side` (`top`, `bottom`, `left`, `right`) asks for
+  another: `right` in the rail and for the rows of a menu, so it doesn't cover the next one.
+- **Look**: 13px, bold (400 for a sentence), 6×10px padding, `--r-md`, 280px at most, then it wraps. 6px from its
+  button, 8px from the window's edges, above everything (z-index 80).
+- **Light or dark goes by the surface, not the theme.** A button on a light surface gets a light tooltip, one on a dark
+  surface a dark one. `tooltip.tsx` measures it: it reads the backgrounds around the button (not the button's own), from
+  its parent outwards until one is solid, mixing see-through layers and averaging gradients. It is dark when white text
+  would read better on it than black. So it's right on the frame, the page, menus, modals and the image viewer in every
+  theme, and a new theme lists nothing. A picture next to the button isn't read, only backgrounds: a button laid over an
+  image goes by what the image sits on.
+  - Light: white, `--tip-light-ink` text (17:1), a dark hairline and a soft shadow (`--tip-light-shadow`), so it stands
+    out on white.
+  - Dark: the surface's own hue at one fixed lightness (plum on the Slack sidebar, grey in dark), white text (over 10:1), a light
+    hairline and a deeper shadow (`--tip-dark-shadow`), so it stands out on a dark sidebar or page.
+- **Behaviour**: it shows at once on hover, and when Tab or the arrow keys move the focus there (not when a closing menu
+  or modal gives it back). A press, Esc or any other key hides it until the pointer comes back. It goes when its button
+  scrolls away, is removed or is covered. It stays quiet on a button whose popover is open (`aria-haspopup` with
+  `aria-expanded`), behind an open `role="menu"`, and when it would only repeat text that isn't cut. Give a new popover
+  those attributes and it works. Touch shows none.
+- **Motion**: it fades in with a 4px move over `--dur-fast`, and closes at once, like menus. From one button straight to
+  the next it just moves. Reduced motion keeps the fade.
+- A `title` in content we don't write (a link in an agent's markdown) turns into one of these when pointed at.
 
 ## States
 
@@ -302,7 +344,8 @@ reducedMotion="user"` keeps only fades, and the CSS turns off shimmers, presses 
 ## Checking a UI change
 
 1. `npx tsc` and the web tests pass. `web/test/design.test.ts` fails on a raw hex colour outside the theme blocks, a
-   fixed white on the frame, a theme overriding a token that doesn't exist, a `text-[Npx]`, a weight that isn't loaded, or a `react-icons` import.
+   fixed white on the frame, a theme overriding a token that doesn't exist, a `text-[Npx]`, a weight that isn't loaded, a `react-icons` import, a `title` on an HTML
+   element, or an icon button without `data-tip` and `aria-label`.
 2. Screenshot the screens you touched at 1024px and 1600px, before and after, and once in each theme.
 3. Use it with the keyboard only: Tab reaches everything, the focus ring shows, Esc closes.
 4. If you added a token, class or variant, add it to this file.

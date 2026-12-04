@@ -35,13 +35,13 @@ export default function SettingsModal<Id extends string>({ title, lead, sections
   };
   return (
     <Modal label={title} onClose={() => void close()} busy={busy} className="settings-modal">
-      <ModalHead title={<span title={title}>{title}</span>} lead={lead} onClose={() => void close()} className="px-6 py-5" />
+      <ModalHead title={<span data-tip={title}>{title}</span>} lead={lead} onClose={() => void close()} className="px-6 py-5" />
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
           {sections.map((s) => (
             <button key={s.id} className="new-agent-tab" aria-current={s.id === section ? 'page' : undefined} onClick={() => onSection(s.id)}>
               <Icon name={s.icon} size={16} /><span className="min-w-0 flex-1 truncate">{s.label}</span>
-              {s.unsaved && <span className="settings-dot" role="img" aria-label="unsaved changes" title="Unsaved changes" />}
+              {s.unsaved && <span className="settings-dot" role="img" aria-label="unsaved changes" data-tip="Unsaved changes" />}
               {!!s.count && <span className="settings-count">{s.count}</span>}
             </button>
           ))}

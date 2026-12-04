@@ -29,6 +29,7 @@ import Viewer from './components/Viewer.tsx';
 import { startNotifications } from './notify.ts';
 import { stage, type StageMove } from './motion.ts';
 import { DialogHost } from './dialog.tsx';
+import { TooltipHost } from './tooltip.tsx';
 
 const SB_KEY = 'sidebarWidth';
 const SB_MIN = 200;
@@ -123,6 +124,7 @@ export default function App() {
       <Viewer />
       <ContextMenu />
       <DialogHost />
+      <TooltipHost />
     </div>
     </MotionConfig>
   );

@@ -157,7 +157,7 @@ function Home() {
           <h1 className="welcome-title truncate">{ws?.name ?? 'Home'}</h1>
           {ws && (
             <div className="home-meta">
-              <span className="font-mono truncate" title={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
+              <span className="font-mono truncate" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
               {ws.branch && <span className="pill framed shrink-0"><Icon name="branch" size={13} />{ws.branch}</span>}
             </div>
           )}
@@ -274,7 +274,7 @@ function Cost({ workspaceId }: { workspaceId: string }) {
               <h3 className="home-sub">By channel</h3>
               <ul className="cost-list">
                 {rows.map((c) => (
-                  <li key={c.conversationId} className="cost-row" title={`#${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
+                  <li key={c.conversationId} className="cost-row" data-tip={`#${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
                     <button className="link-btn quiet truncate text-left text-sm" onClick={() => void openConversation(c.conversationId)}>#{c.title}{c.archived && <span className="text-ink-muted font-normal"> · archived</span>}</button>
                     <div className="cost-track"><div className="cost-bar" style={{ width: `${max ? Math.max(2, (c.usd / max) * 100) : 0}%` }} /></div>
                     <span className="text-sm font-bold tabular-nums text-right">{usd(c.usd)}</span>
@@ -345,7 +345,7 @@ function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
             return (
               <li key={agent.id} className={`team-row ${off ? 'off' : ''}`}>
                 <button className="home-row" onClick={() => (jobs.length === 1 ? void openConversation(jobs[0].conv.id) : openDm(agent))}
-                  title={jobs.length === 1 ? `Open #${jobs[0].conv.title}` : `Open DM with ${agent.name}`}>
+                  data-tip={jobs.length === 1 ? `Open #${jobs[0].conv.title}` : `Open DM with ${agent.name}`}>
                   <span className="home-live"><AgentAvatar agent={agent} size={36} />{jobs.length > 0 && <span className="home-live-dot" aria-hidden />}</span>
                   <span className="min-w-0 flex-1">
                     <span className="home-row-top">
@@ -366,7 +366,7 @@ function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
                   <ul className="team-jobs">
                     {jobs.map((j) => (
                       <li key={j.conv.id}>
-                        <button className="team-job" onClick={() => void openConversation(j.conv.id)} title={`Open ${jobWhere(j.conv)}`}>
+                        <button className="team-job" onClick={() => void openConversation(j.conv.id)} data-tip={`Open ${jobWhere(j.conv)}`}>
                           <span className="min-w-0 flex-1 truncate"><JobLine job={j} /></span>
                           <span className="home-row-when">{since(j.turn.startedAt, now).replace(/^for /, '')}</span>
                         </button>

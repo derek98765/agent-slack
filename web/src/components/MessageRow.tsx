@@ -33,7 +33,7 @@ function ImageStrip({ images, onOpen, onError }: { images: { path: string; src: 
   return (
     <div className="msg-images">
       {images.map((img, i) => (
-        <button key={img.path} className="msg-image" onClick={() => onOpen(i)} title={img.path} aria-label={`Open ${img.name}`}>
+        <button key={img.path} className="msg-image" onClick={() => onOpen(i)} data-tip={img.path} aria-label={`Open ${img.name}`}>
           <img src={img.src} alt={img.name} className={wide.has(img.path) ? 'wide' : ''} onError={() => onError?.(img.path)}
             onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w > h) setWide((s) => new Set(s).add(img.path)); }} />
         </button>
@@ -198,7 +198,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
-                ? <button className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} title={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
+                ? <button className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
                 : <AgentAvatar agent={agent} />)
               : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
             <div className="msg-body">

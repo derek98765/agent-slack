@@ -116,9 +116,9 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
           </div>
           {questions.length > 1 && (
             <div className="qc-pager">
-              <button className="qc-icon-btn" aria-label="Previous question" onClick={() => show((step + questions.length - 1) % questions.length)}><Icon name="chevron-left" size={16} /></button>
+              <button className="qc-icon-btn" data-tip="Previous question" aria-label="Previous question" onClick={() => show((step + questions.length - 1) % questions.length)}><Icon name="chevron-left" size={16} /></button>
               <span aria-live="polite">{step + 1} of {questions.length}</span>
-              <button className="qc-icon-btn" aria-label="Next question" onClick={() => show((step + 1) % questions.length)}><Icon name="chevron-right" size={16} /></button>
+              <button className="qc-icon-btn" data-tip="Next question" aria-label="Next question" onClick={() => show((step + 1) % questions.length)}><Icon name="chevron-right" size={16} /></button>
             </div>
           )}
         </div>
@@ -158,7 +158,7 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
       </div>
       <div className="qc-hints">
         <span>↑↓ to navigate</span><span>Enter to select</span><span>Esc to skip</span>
-        <button className="qc-decide" disabled={busy} onClick={() => void send({ decide: true })} title="The agent goes with the options it recommends">Let the agent decide</button>
+        <button className="qc-decide" disabled={busy} onClick={() => void send({ decide: true })} data-tip="The agent goes with the options it recommends">Let the agent decide</button>
       </div>
     </div>
   );

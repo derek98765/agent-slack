@@ -98,14 +98,14 @@ function Pager({ page, pages, total, onPage }: { page: number; pages: number; to
     <nav className="pager" aria-label="Pages">
       <span className="pager-range">{page * PAGE + 1}–{Math.min(total, page * PAGE + PAGE)} of {total}</span>
       <div className="pager-pages">
-        <button className="icon-btn" disabled={page === 0} onClick={() => onPage(page - 1)} aria-label="Previous page"><Icon name="chevron-left" size={16} /></button>
+        <button className="icon-btn" disabled={page === 0} onClick={() => onPage(page - 1)} data-tip="Previous page" aria-label="Previous page"><Icon name="chevron-left" size={16} /></button>
         {shown.map((i, k) => (
           <span key={i} className="contents">
             {k > 0 && i - shown[k - 1] > 1 && <span className="pager-gap" aria-hidden>…</span>}
             <button className="pager-num" aria-current={i === page ? 'page' : undefined} onClick={() => onPage(i)}>{i + 1}</button>
           </span>
         ))}
-        <button className="icon-btn" disabled={page === pages - 1} onClick={() => onPage(page + 1)} aria-label="Next page"><Icon name="chevron-right" size={16} /></button>
+        <button className="icon-btn" disabled={page === pages - 1} onClick={() => onPage(page + 1)} data-tip="Next page" aria-label="Next page"><Icon name="chevron-right" size={16} /></button>
       </div>
     </nav>
   );
@@ -171,7 +171,7 @@ export default function AgentPage() {
         <header className="profile-hero">
           <span className="profile-avatar"><AgentAvatar agent={agent} size={72} /></span>
           <div className="min-w-0 flex-1">
-            <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" title="The admin: sets up the app for you and runs every channel">admin</span>}</h1>
+            <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" data-tip="The admin: sets up the app for you and runs every channel">admin</span>}</h1>
             <p className="profile-desc">{agent.description || agent.persona.split('\n')[0]}</p>
             <div className="profile-tags">
               {agent.engine === 'minds'
@@ -261,7 +261,7 @@ export default function AgentPage() {
                   ) : (
                     <ul className="cost-list">
                       {data.cost.byConversation.map((c) => (
-                        <li key={c.conversationId} className="cost-row" title={`${c.kind === 'group' ? '#' : ''}${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
+                        <li key={c.conversationId} className="cost-row" data-tip={`${c.kind === 'group' ? '#' : ''}${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
                           <button className="link-btn quiet truncate text-left text-sm" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</button>
                           <div className="cost-track"><div className="cost-bar" style={{ width: `${maxConv ? Math.max(2, (measure(c) / maxConv) * 100) : 0}%` }} /></div>
                           <span className="text-sm font-bold tabular-nums text-right">{byReplies ? (c.usd > 0 ? usd(c.usd) : '') : usd(c.usd)}</span>

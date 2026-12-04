@@ -24,7 +24,7 @@ export default function TaskList() {
             <div className="task-group-row" role="row">
               <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
               <span className="font-normal text-ink-muted">{loaded ? rows.length : '…'}</span>
-              <button className="icon-btn task-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} title="New task"><Icon name="plus" size={20} /></button>
+              <button className="icon-btn task-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={20} /></button>
             </div>
             <AnimatePresence initial={false}>
             {!loaded && col.id === TASK_STATUSES[0].id && <ListSkeleton key="skel" />}
@@ -34,7 +34,7 @@ export default function TaskList() {
                 onKeyDown={(e) => { if (e.key === 'Enter') setOpen({ mode: 'edit', id: t.id }); }}>
                 <span role="cell" className="flex items-center gap-2 min-w-0">
                   <span className="font-bold truncate">{t.title}</span>
-                  {t.startError && <span className="task-err-dot" title={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
+                  {t.startError && <span className="task-err-dot" data-tip={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
                   {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-xs truncate shrink min-w-0" />}
                   <MoreButton items={() => taskMenu(t)} label={`${t.title}: more actions`} className="shrink-0" />
                 </span>

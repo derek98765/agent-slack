@@ -47,8 +47,8 @@ export default function TopBar() {
     <header ref={root} className="relative flex items-center justify-center col-span-full">
       <div className="top-nav">
         <img src={snackLogo} alt="Snack" className="top-nav-logo" />
-        <button onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" title="Back"><Icon name="arrow-left" size={18} /></button>
-        <button onClick={() => leaveEditor(forward)} disabled={index >= places.length - 1} aria-label="Forward" title="Forward"><Icon name="arrow-right" size={18} /></button>
+        <button onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" data-tip="Back"><Icon name="arrow-left" size={18} /></button>
+        <button onClick={() => leaveEditor(forward)} disabled={index >= places.length - 1} aria-label="Forward" data-tip="Forward"><Icon name="arrow-right" size={18} /></button>
       </div>
       <div className="search-wrap">
       <Icon name="search" size={15} className="search-icon" />

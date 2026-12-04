@@ -26,7 +26,7 @@ function Section({ title, open, onToggle, actions = [], children }: { title: str
         {actions.length > 0 && (
           <span className="sb-section-actions">
             {actions.map((a) => (
-              <button key={a.label} className="sb-section-action" onClick={a.onClick} title={a.label} aria-label={a.label}><Icon name={a.icon} size={14} /></button>
+              <button key={a.label} className="sb-section-action" onClick={a.onClick} data-tip={a.label} aria-label={a.label}><Icon name={a.icon} size={14} /></button>
             ))}
           </span>
         )}
@@ -173,8 +173,8 @@ export default function Sidebar() {
       <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
         <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
-        {onVacation(c.members[0]) && <span className="shrink-0" title="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-        {c.members[0]?.admin && <span className="app-badge" title="The admin: sets up the app for you and runs every channel">admin</span>}
+        {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
+        {c.members[0]?.admin && <span className="app-badge" data-tip="The admin: sets up the app for you and runs every channel">admin</span>}
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
       </button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}

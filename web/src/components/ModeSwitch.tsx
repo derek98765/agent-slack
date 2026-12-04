@@ -16,7 +16,7 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
   return (
     <div className={`seg${small ? ' small' : ''}`} role="group" aria-label="Channel mode">
       {(['work', 'discuss'] as const).map((m) => (
-        <button key={m} type="button" aria-pressed={value === m} disabled={disabled} title={MODE_HINTS[m]}
+        <button key={m} type="button" aria-pressed={value === m} disabled={disabled} data-tip={MODE_HINTS[m]}
           onClick={() => { if (value !== m) onChange(m); }}>
           {m === 'work' ? 'Work' : 'Discuss'}
         </button>
@@ -67,13 +67,13 @@ export function ModeMenu({ value, onChange, modes = ['work', 'discuss', 'plan'],
   return (
     <span className="mode-menu">
       <button ref={btn} type="button" className={`mode-btn${value === 'plan' ? ' plan' : ''}`} aria-haspopup="menu" aria-expanded={open}
-        aria-label={`Mode: ${current.label}`} title={MODE_HINTS[value]} onClick={() => setOpen((o) => !o)}>
+        aria-label={`Mode: ${current.label}`} data-tip={MODE_HINTS[value]} onClick={() => setOpen((o) => !o)}>
         <Icon name={current.icon} size={14} />{current.label}<Icon name="chevron-down" size={12} />
       </button>
       {open && (
         <div ref={box} role="menu" aria-label="Mode" className="mode-pop" onKeyDown={move}>
           {modes.map((m) => (
-            <button key={m} type="button" role="menuitemradio" aria-checked={value === m} title={MODE_HINTS[m]}
+            <button key={m} type="button" role="menuitemradio" aria-checked={value === m} data-tip={MODE_HINTS[m]} data-tip-side="left"
               onClick={() => { setOpen(false); if (value !== m) onChange(m); }}>
               <Icon name={MODE_LINES[m].icon} size={16} />
               <span className="mode-text"><b>{MODE_LINES[m].label}</b><span>{(dm && MODE_LINES[m].dm) || MODE_LINES[m].line}</span></span>

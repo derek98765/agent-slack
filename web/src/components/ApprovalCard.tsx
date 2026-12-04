@@ -32,7 +32,7 @@ export default function ApprovalCard({ approval, agent }: { approval: Approval; 
           )}
           <div className="flex gap-2 pt-1">
             <button className="btn primary" disabled={busy} onClick={() => void act('allow')}>Allow</button>
-            <button className="btn" disabled={busy} onClick={() => void act('always')} title="Allow this and remember a rule for it on the agent">Always allow</button>
+            <button className="btn" disabled={busy} onClick={() => void act('always')} data-tip="Allow this and remember a rule for it on the agent">Always allow</button>
             <button className="btn danger" disabled={busy} onClick={() => void act('deny')}>Deny</button>
           </div>
         </div>

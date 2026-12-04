@@ -25,6 +25,10 @@
   --line-strong: var(--gray-500); --line-dashed: var(--gray-400); --line: var(--gray-300); --line-soft: var(--gray-200);
   --surface: var(--gray-0); --surface-muted: var(--gray-50); --surface-hover: var(--gray-100); --surface-pressed: var(--gray-200);
   --surface-raised: var(--surface); /* what floats over the page: menus, popovers, banners, modals */
+  /* The tooltip: a light one on light surfaces, a dark one on dark surfaces, in every theme. No theme overrides these:
+     the dark one takes its hue from the surface (.tooltip below). */
+  --tip-light-bg: #FFFFFF; --tip-light-ink: #1F1A21; --tip-light-shadow: 0 0 0 1px rgba(40,20,40,.2), 0 8px 20px -4px rgba(40,20,40,.3), 0 2px 6px rgba(40,20,40,.1);
+  --tip-dark-ink: #FFFFFF; --tip-dark-shadow: 0 0 0 1px rgba(255,255,255,.22), 0 8px 20px -4px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.3);
   --glass: 255 255 255; --scroll: 29 28 29; /* Activity cards over their gradient; scrollbar thumbs */
 
   /* Colours */
@@ -221,10 +225,22 @@
 .link-box, .emoji-picker, .mention-pop { animation:pop-in-up var(--dur-base) var(--ease-out); transform-origin:bottom left; }
 .me-menu { animation:pop-in var(--dur-base) var(--ease-out); transform-origin:bottom left; }
 
+/* The tooltip (tooltip.tsx): one for the whole app, above everything, for any element with data-tip. It shows at once and
+   only its appearing is animated: going from one button to the next it just moves. */
+.tooltip { position:fixed; z-index:80; width:max-content; max-width:min(280px, calc(100vw - 16px)); padding:6px 10px; border-radius:var(--r-md); background:var(--tip-light-bg); color:var(--tip-light-ink);
+  box-shadow:var(--tip-light-shadow); font-size:var(--text-xs); font-weight:700; line-height:1.4; white-space:pre-line; overflow-wrap:anywhere;
+  pointer-events:none; animation:pop-in-up var(--dur-fast) var(--ease-out); }
+/* On a dark surface: that surface's own hue (tooltip.tsx measures it into --tip-surface) at one fixed lightness, so it is a
+   step lighter than any dark sidebar or page and white text on it is always over 10:1. */
+.tooltip[data-on="dark"] { background:oklch(from var(--tip-surface) .35 min(c, .12) h); color:var(--tip-dark-ink); box-shadow:var(--tip-dark-shadow); }
+.tooltip.long { font-weight:400; text-wrap:pretty; }
+.tooltip[data-side="bottom"] { animation-name:pop-in-down; }
+.tooltip:is([data-side="left"], [data-side="right"]) { animation-name:pop-in; }
+
 @media (prefers-reduced-motion: reduce) {
   .skel { animation:none; }
   .ctx-menu, .ws-menu, .search-pop, .mode-pop, .link-box, .emoji-picker, .mention-pop, .me-menu, .notify-banner,
-  .live-row, .queue-strip, .tip-card, .q-pinned > *, .sb-badge, .rail-badge, .act-tab-count { animation-name:fade-in; }
+  .live-row, .queue-strip, .tip-card, .q-pinned > *, .sb-badge, .rail-badge, .act-tab-count, .tooltip, .tooltip[data-side] { animation-name:fade-in; }
   :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn,
     .card.pickable, .task-card, .act-card, .rail-icon, .ws-stack > :first-child, .rail-me > *) { transform:none !important; }
   .sb-chevron { transition:none; }

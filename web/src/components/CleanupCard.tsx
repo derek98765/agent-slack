@@ -61,13 +61,13 @@ export function CleanupModal({ messageId }: { messageId: string }) {
           {rows?.length === 0 && <li className="text-ui text-ink-muted">Nothing to clean up right now.</li>}
           {rows?.map((r) => (
             <li key={r.id} className="cleanup-row">
-              <button className="min-w-0 flex-1 text-left" onClick={() => { closePanel(); void openConversation(r.id); }} title={`Open #${r.title}`}>
+              <button className="min-w-0 flex-1 text-left" onClick={() => { closePanel(); void openConversation(r.id); }} data-tip={`Open #${r.title}`}>
                 <div className="font-black text-sm truncate">#{r.title}</div>
                 <div className="text-xs text-ink-muted">Last activity {formatWhen(r.lastActivityAt)}</div>
               </button>
               {r.merged === null ? null : r.merged
                 ? <span className="pill success">Merged</span>
-                : <span className="pill" title="Its worktree stays when it is archived">Not merged</span>}
+                : <span className="pill" data-tip="Its worktree stays when it is archived">Not merged</span>}
               {r.archived
                 ? <span className="btn small" aria-disabled="true"><Icon name="check" size={13} />Cleaned up</span>
                 : <button className="btn small" disabled={busyId === r.id} onClick={() => void clean(r)}>{busyId === r.id ? 'Cleaning up…' : 'Clean up'}</button>}

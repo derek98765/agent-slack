@@ -26,7 +26,7 @@ export default function LiveIndicators({ lives, agentById }: { lives: LiveTurn[]
         const tools = asking ? [] : [...new Set(who.map((w) => w.tool).filter(Boolean))];
         const label = `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} ${asking ? 'waiting for your answer' : phase}${tools.length ? ` (${tools.join(', ')})` : ''}`;
         return (
-          <div key={phase} className="live-row" role="status" aria-label={label} title={label}>
+          <div key={phase} className="live-row" role="status" aria-label={label} data-tip={label}>
             <div className="avatar-stack" aria-hidden>
               {who.slice(0, 4).map((w, i) => <div key={i} style={{ zIndex: 10 - i }}><AgentAvatar agent={w.agent} size={28} /></div>)}
             </div>

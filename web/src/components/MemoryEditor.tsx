@@ -158,7 +158,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
               <span className="truncate font-bold">{indexName}</span><span>{fill && text !== saved ? 'Unsaved' : kb(status.indexChars)}</span>
             </button>
             {status.topics.map((t) => (
-              <button key={t.name} className={`mem-file ${open === t.name ? 'active' : ''}`} aria-current={open === t.name || undefined} onClick={() => void openTopic(t.name)} title={`${folder}/${t.name}`}>
+              <button key={t.name} className={`mem-file ${open === t.name ? 'active' : ''}`} aria-current={open === t.name || undefined} onClick={() => void openTopic(t.name)} data-tip={`${folder}/${t.name}`}>
                 <span className="truncate">{t.name}</span><span>{fill && open === t.name && topicDirty ? 'Unsaved' : kb(t.chars)}</span>
               </button>
             ))}

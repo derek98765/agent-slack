@@ -24,7 +24,7 @@ export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) 
       <b>{nameOf(id)}</b>
       {canStop && (
         <button type="button" className="queue-stop" onClick={() => void stopAgent(id, conv.id)}
-          aria-label={`Stop ${nameOf(id)}`} title={id === conv.orchestratorId ? `Stop ${nameOf(id)}: it runs this round, so everything here stops` : `Stop ${nameOf(id)} only; the others keep working`}>
+          aria-label={`Stop ${nameOf(id)}`} data-tip={id === conv.orchestratorId ? `Stop ${nameOf(id)}: it runs this round, so everything here stops` : `Stop ${nameOf(id)} only; the others keep working`}>
           ×
         </button>
       )}
@@ -32,7 +32,7 @@ export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) 
   );
   const list = (ids: string[], sep: string) => ids.map((id, i) => <span key={id}>{i > 0 && sep}<Name id={id} /></span>);
   return (
-    <div className="queue-strip" role="status" aria-label={label} title={label}>
+    <div className="queue-strip" role="status" aria-label={label} data-tip={label}>
       <span className="queue-names">
         {runningIds.length > 0 && <>{doing}: {list(runningIds, ', ')}</>}
         {runningIds.length > 0 && waves.length > 0 && ' · '}

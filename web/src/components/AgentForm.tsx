@@ -63,7 +63,7 @@ function ExpandedText({ title, value, placeholder, readOnly, onChange, onClose }
     <Modal labelledBy={id} onClose={onClose} top className="w-[1120px] expand-modal">
       {/* A step inside the form, not a separate dialog: ← goes back to it. */}
       <div className="modal-head px-5 pt-5 pb-3">
-        <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label="Back to the form" title="Back"><Icon name="arrow-left" size={18} /></button>
+        <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label="Back to the form" data-tip="Back"><Icon name="arrow-left" size={18} /></button>
         <h2 id={id} className="modal-title text-title">{title}</h2>
       </div>
       <div className="expand-body">
@@ -234,7 +234,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
             <span className="identity-photo-label text-ui font-bold">Avatar</span>
             <div className="identity-photo-frame">
               <AgentAvatar agent={face} size={128} className="msg-avatar photo-face" preview={upload} />
-              {!initial && <button type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" title="Remove photo"><Icon name="x" size={12} /></button>}
+              {!initial && <button type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" data-tip="Remove photo"><Icon name="x" size={12} /></button>}
             </div>
             <button type="button" className="btn w-full" onClick={() => file.current?.click()}>Upload photo</button>
             {!isDefault && <button type="button" className="link-btn text-ui" onClick={useDefault}>Reset to default</button>}
@@ -252,7 +252,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               const why = isAssistant ? 'The admin runs on Claude.'
                 : [status.reason, ENGINES[e].install && !status.version ? `Install: ${ENGINES[e].install}` : null].filter(Boolean).join(' ');
               return (
-                <button key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} title={blocked ? why : undefined}
+                <button key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} data-tip={blocked ? why : undefined} aria-description={blocked ? why : undefined}
                   className="card pickable engine-card" data-off={blocked || undefined}
                   // The model names differ per engine, so a switch starts from that engine's default.
                   onClick={() => {
@@ -294,7 +294,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         <div>
           <div className="flex items-center justify-between">
             <label className="text-ui font-bold" htmlFor={`${uid}-instructions`}>Instructions</label>
-            <button type="button" className="icon-btn" onClick={() => setExpanded(true)} aria-label="Expand instructions" title="Expand to full view"><Icon name="maximize" size={16} /></button>
+            <button type="button" className="icon-btn" onClick={() => setExpanded(true)} aria-label="Expand instructions" data-tip="Expand to full view"><Icon name="maximize" size={16} /></button>
           </div>
           <textarea id={`${uid}-instructions`} className="field mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} readOnly={!!source} />
           {source

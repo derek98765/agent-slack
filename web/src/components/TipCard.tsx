@@ -18,7 +18,7 @@ export default function TipCard({ conv, hasApproval, folder }: { conv: Conversat
     <div className="hint-box tip-card" role="note" aria-label="Tip">
       <span className="tip-badge">Tip</span>
       <p className="min-w-0 flex-1">{kind === 'dm' ? <>This agent works in <code>{folder}</code>. It asks before running risky commands.</> : text}</p>
-      <button className="icon-btn shrink-0" onClick={() => useOnboarding.getState().closeTip(kind)} aria-label="Close tip" title="Close"><Icon name="x" size={14} /></button>
+      <button className="icon-btn shrink-0" onClick={() => useOnboarding.getState().closeTip(kind)} aria-label="Close tip" data-tip="Close"><Icon name="x" size={14} /></button>
     </div>
   );
 }

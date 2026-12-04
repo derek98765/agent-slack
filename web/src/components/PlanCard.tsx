@@ -78,9 +78,9 @@ export default function PlanCard({ messageId, block, preview = false, top, askab
         </div>
       ) : (
         <div className="plan-actions">
-          <button className="btn primary" disabled={busy} title="Carry it out; file edits don't ask first (⌘Enter)"
+          <button className="btn primary" disabled={busy} data-tip="Carry it out; file edits don't ask first (⌘Enter)"
             onClick={() => void send({ approve: true, edits: 'auto' })}><Icon name="check" size={14} />Approve</button>
-          {askable && <button className="btn" disabled={busy} title="Carry it out, asking before each file edit"
+          {askable && <button className="btn" disabled={busy} data-tip="Carry it out, asking before each file edit"
             onClick={() => void send({ approve: true, edits: 'ask' })}>Approve, ask before edits</button>}
           <button className="btn ml-auto" disabled={busy} onClick={() => setChanging(true)}><Icon name="edit" size={14} />Keep planning</button>
         </div>

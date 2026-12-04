@@ -48,7 +48,7 @@ export default function WorkspaceSwitcher() {
   if (loading) return <span className="ws-stack" aria-busy="true"><Skeleton dark w={36} h={36} shape="md" /></span>;
   if (!workspaces.length) {
     return (
-      <button className="ws-stack" onClick={addWorkspace} title="Add workspace" aria-label="Add workspace">
+      <button className="ws-stack" onClick={addWorkspace} data-tip="Add workspace" data-tip-side="right" aria-label="Add workspace">
         <span className="ws-stack-empty"><Icon name="plus" size={20} /></span>
       </button>
     );
@@ -56,7 +56,7 @@ export default function WorkspaceSwitcher() {
   const others = workspaces.length - (current ? 1 : 0);
   return (
     <>
-      <button {...triggerProps} className="ws-stack" title={current ? tooltip(current) : 'Choose a workspace'}
+      <button {...triggerProps} className="ws-stack" data-tip={current ? tooltip(current) : 'Choose a workspace'} data-tip-side="right"
         aria-label={current ? `Workspace: ${current.name}. Switch workspace` : 'Choose a workspace'}>
         {current ? <WorkspaceAvatar ws={current} size={36} /> : <span className="ws-stack-empty"><Icon name="folder" size={20} /></span>}
         {others > 0 && <span className="ws-stack-edge" aria-hidden />}
@@ -74,7 +74,7 @@ export function WorkspaceName() {
   if (!workspaces.length) return <span className="truncate text-(--sb-text-strong) font-black text-heading">No workspace</span>;
   return (
     <>
-      <button {...triggerProps} className="ws-name" title={current ? tooltip(current) : undefined}>
+      <button {...triggerProps} className="ws-name" data-tip={current ? tooltip(current) : undefined}>
         <span className="truncate">{current?.name ?? 'Choose a workspace'}</span>
         <Icon name="chevron-down" size={14} />
       </button>
@@ -142,7 +142,7 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
     <div ref={list} className="ws-menu" role="menu" aria-label="Workspaces" style={pos}>
       <div className="ws-menu-list" role="group" aria-label="Switch workspace">
         {workspaces.map((w) => (
-          <button key={w.id} role="menuitemradio" aria-checked={w.id === selectedId} tabIndex={-1} className="ws-menu-item" title={tooltip(w)}
+          <button key={w.id} role="menuitemradio" aria-checked={w.id === selectedId} tabIndex={-1} className="ws-menu-item" data-tip={tooltip(w)} data-tip-side="right"
             onClick={() => pick(() => switchTo(w.id))} onMouseMove={hover} onContextMenu={(e) => openMenuAt(e, rowMenu(w, trigger, onClose))}>
             <span className="ws-menu-logo"><WorkspaceAvatar ws={w} size={36} /></span>
             <span className="min-w-0 flex-1">

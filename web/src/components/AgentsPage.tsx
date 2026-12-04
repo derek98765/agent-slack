@@ -123,12 +123,12 @@ function AgentCard({ agent, index = 0, still = false }: { agent: Agent; index?: 
   const open = () => { const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
   const body = (
     <>
-      <button className="card pickable agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
+      <button className="card pickable agent-card" onClick={open} data-tip={`Open DM with ${agent.name}`}>
         <span className="relative inline-block leading-none">
           <AgentAvatar agent={agent} size={44} />
-          {running && <span className="agent-live" aria-label="Running" title="Running" />}
+          {running && <span className="agent-live" aria-label="Running" data-tip="Running" />}
         </span>
-        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" title="The admin: sets up the app and runs every channel">admin</span>}</span>
+        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" data-tip="The admin: sets up the app and runs every channel">admin</span>}</span>
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </button>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
@@ -228,7 +228,7 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
                   </div>
                   <p className="tpl-desc three">{p.description}</p>
                   <div className="flex items-center gap-2 mt-auto pt-2">
-                    <span className="tpl-members" title={members.map((m) => m.name).join(', ')}>{members.map((m) => m.avatar).join(' ')}</span>
+                    <span className="tpl-members" data-tip={members.map((m) => m.name).join(', ')}>{members.map((m) => m.avatar).join(' ')}</span>
                     <button className="btn small primary tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); openPanel({ kind: 'team', packId: p.id }); }}><Icon name="plus" size={14} />Create team</button>
                   </div>
                 </div>

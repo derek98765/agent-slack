@@ -147,7 +147,7 @@ export default function WorkspaceSettingsModal() {
           {ws.isGit && (
             <div className="flex items-center gap-2 min-w-0 text-ui">
               <span className="shrink-0">Your checkout is on</span>
-              {ws.branch ? <span className="pill framed" title={ws.branch}><Icon name="branch" size={13} className="shrink-0" /><span className="truncate">{ws.branch}</span></span> : <b>a detached HEAD</b>}
+              {ws.branch ? <span className="pill framed" data-tip={ws.branch}><Icon name="branch" size={13} className="shrink-0" /><span className="truncate">{ws.branch}</span></span> : <b>a detached HEAD</b>}
             </div>
           )}
         </SettingsGroup>
@@ -185,7 +185,7 @@ export default function WorkspaceSettingsModal() {
               <li key={w.branch} className="settings-row">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="truncate font-mono text-ui font-bold" title={w.branch}>{w.branch}</span>
+                    <span className="truncate font-mono text-ui font-bold" data-tip={w.branch}>{w.branch}</span>
                     {!w.exists && <span className="pill square shrink-0">Folder missing</span>}
                   </div>
                   <div className="mt-1 break-all font-mono text-xs text-ink-muted">{w.path}</div>
