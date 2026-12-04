@@ -480,6 +480,9 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .btn.accent { display:inline-flex; align-items:center; gap:6px; background:var(--grad-item); color:var(--white); border-color:transparent; box-shadow:var(--shadow-item); }
 .btn.accent:hover:not(:disabled) { background:var(--grad-item-hover); }
 .btn:disabled { opacity:.5; cursor:default; }
+/* Busy with what it was pressed for: looks disabled but keeps the focus. The handler ignores another press. Buttons only:
+   a label that looks like one ("Always in", "Cleaned up") is a span with aria-disabled and keeps its own look. */
+button.btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
 .tab { padding:13px 0; margin-right:24px; font-weight:700; font-size:var(--text-sm); color: var(--ink-muted); border-bottom:2px solid transparent; }
 .tab.active { color: var(--accent); border-color: var(--accent); }
 /* The Details modal's top-row member summary: stacked avatars + a "Members (N)" chevron link, right of the tabs. */
@@ -850,6 +853,8 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .queue-strip { display:flex; align-items:center; gap:8px; margin:0 20px 6px; padding:5px 10px; border-radius:var(--r-md); background:var(--surface-hover); font-size:var(--text-ui); color: var(--ink-muted); min-width:0; }
 .queue-strip b { color: var(--ink); font-weight:700; }
 .queue-strip .btn { margin-left:auto; flex-shrink:0; }
+/* An agent's engine switch that waits (SwitchNotice): the text wraps, Cancel stays whole on the right. */
+.switch-notice > .btn { margin-left:auto; flex-shrink:0; }
 .queue-names { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .queue-name { display:inline-flex; align-items:center; gap:1px; }
 .queue-stop { width:18px; height:18px; border-radius:var(--r-sm); display:inline-grid; place-items:center; font-size:var(--text-sm); line-height:1; color: var(--ink-muted); }

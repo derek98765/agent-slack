@@ -12,7 +12,7 @@ import Modal, { ModalHead } from './Modal.tsx';
 import { ask, errText, tell } from '../dialog.tsx';
 import { confirmClearDm } from '../menus.ts';
 
-/** A channel's settings, as a modal. Tabs: About (branch, orchestrator, limits, usage), Summary (read-only) and, for a
+/** A channel's settings, as a modal. Tabs: About (branch, orchestrator, limits, usage), Summary (the conversation's, read-only, and agents' engine switch summaries, which can be edited) and, for a
  *  channel on a git branch, Code changes (review and merge the branch). Members are added and removed in the Members
  *  modal, opened from "Members (N)" on the tab row. A DM's settings are the Edit agent page instead. Every section's
  *  edits are saved together by the one "Save changes" button. */
@@ -107,7 +107,7 @@ export default function DetailsModal() {
                 )}
               </div>
             </div>
-            {tab === 'summary' && <SummaryPanel key={`summary-${conv.id}`} conv={conv} />}
+            <div hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
             {tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
           </div>
         </Provider>

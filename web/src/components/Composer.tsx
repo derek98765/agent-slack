@@ -183,7 +183,8 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
         : `@${agentName} `).run();
       requestAnimationFrame(() => editor.commands.focus('end'));
     };
-    return () => { composer.quote = null; composer.mention = null; };
+    composer.focus = () => { editor.commands.focus('end'); };
+    return () => { composer.quote = null; composer.mention = null; composer.focus = null; };
   }, [editor]);
 
   const empty = state?.empty ?? true;

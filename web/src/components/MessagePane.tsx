@@ -13,6 +13,8 @@ import Composer from './Composer.tsx';
 import LiveIndicators from './LiveIndicators.tsx';
 import MessageRow from './MessageRow.tsx';
 import QueueStrip from './QueueStrip.tsx';
+import SwitchNotice from './SwitchNotice.tsx';
+import { composer } from '../composer.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
@@ -57,6 +59,8 @@ export default function MessagePane() {
   const liveKey = lives.map((t) => { const p = livePhase(t); return `${t.turnId}:${t.blocks.length}:${messageParts(t.blocks, t.liveText).length}:${p.phase}:${p.tool}`; }).join('|');
   const pending = activeId ? approvals[activeId] ?? [] : [];
   const queued = useStore((s) => (activeId ? (s.queues[activeId]?.length ?? 0) > 0 : false));
+  // Waiting engine switches take room above the message box: the list follows, so the last reply stays in view.
+  const switching = conv?.members.filter((m) => m.switching).length ?? 0;
   // Keyed by conversation so switching conversations closes the modal.
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -69,7 +73,7 @@ export default function MessagePane() {
     // Scroll the list only: scrollIntoView would also scroll the app's own boxes and shift the page up.
     const el = scroller.current;
     if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
-  }, [list.length, liveKey, pending.length, activeId]);
+  }, [list.length, liveKey, pending.length, activeId, switching]);
 
   if (!conv) return loaded ? <NothingOpen /> : <ChatSkeleton />;
   // A former member (an old admin, say) keeps its name and face on what it wrote here.
@@ -182,6 +186,10 @@ export default function MessagePane() {
                   <button className="summary-label" onClick={() => openDetails('summary')} data-tip={i.text}>Summarized up to here · View summary</button>
                   <span className="summary-line" />
                 </div>
+              ) : i.kind === 'handover' ? (
+                <div key={i.id} id={`msg-${i.id}`} className="text-center text-ui py-2 text-ink-muted">
+                  {i.text} <button className="link-btn" onClick={() => openDetails('summary')}>View summary</button>
+                </div>
               ) : (
                 <div key={i.id} className="text-center text-ui py-2 text-ink-muted">{i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')}</div>
               ))}
@@ -211,6 +219,7 @@ export default function MessagePane() {
       ) : <>
         <PinnedQuestions items={pinned} askable={!primary || ENGINES[primary.engine].approvals} />
         <QueueStrip conv={conv} />
+        {conv.members.map((m) => <SwitchNotice key={m.id} agent={m} here={conv.id} focusNext={() => composer.focus?.()} />)}
         <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
         {/* A discussion stays in Discuss mode: it has no mode switch (make it a task to put agents to work). A DM picks
             Work or Plan. */}

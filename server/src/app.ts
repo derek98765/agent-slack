@@ -7,7 +7,7 @@ import {
   isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, CLI_ENGINES, HOME_PERIODS, PORTRAIT_AVATAR, templateEngine, sidebarColumn,
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, HOME_PERIODS, PORTRAIT_AVATAR, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen,
 } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, parseBranch, type ChannelKind } from './channels.ts';
@@ -16,6 +16,7 @@ import { ActivityStore } from './activity.ts';
 import { agentOverview, homeStats } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
+import { EngineSwitcher } from './engineSwitch.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
 import { pickTraits, portraitPrompt } from './portraitTraits.ts';
 import { inspectSkillFolder, isSkillPath, tildify } from './skills.ts';
@@ -72,6 +73,8 @@ export interface AppDeps {
   portraitJobs?: PortraitJobs;
   /** Whether Codex is installed and signed in, and installing / signing in (tests pass fakes). */
   codex?: { setup: () => CodexSetup; install: () => Promise<{ ok: boolean; output: string }>; login: () => boolean };
+  /** Moves agents between engines (the server passes the one it resumes on boot and closes on shutdown). */
+  switcher?: EngineSwitcher;
   /** Start the admin's daily cleanup check (the server does; tests call POST /api/cleanup/check instead). */
   startCleanup?: boolean;
   /** The clock the cleanup check reads (tests move it forward). */
@@ -244,7 +247,7 @@ function refused(c: Context, e: unknown) {
   throw e;
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }) }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -261,7 +264,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const cleanup = new CleanupReminder({ db, bus, ops, now });
   if (startCleanup) cleanup.start();
   /** Busy anywhere: running or queued in any conversation. */
-  const agentBusy = async (agentId: string) => turns.isAgentBusy(agentId) || (await db.conversationsForAgent(agentId)).some((cv) => orchestrator.isActive(cv.id));
+  const agentBusy = async (agentId: string) => turns.isAgentBusy(agentId) || switcher.has(agentId) || (await db.conversationsForAgent(agentId)).some((cv) => orchestrator.isActive(cv.id));
 
   /** A channel's branch in its git workspace: where Changes, Merge and Open PR act. */
   const branchOf = async (id: string): Promise<{ error: string; status: 400 | 404 | 409; needsPath?: boolean } | { conv: ConversationWithMembers; ws: Workspace; repo: string; branch: string; base: string; worktree: string | null }> => {
@@ -346,29 +349,52 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ agent, conversation: (await db.getConversation(conversation.id)) }, 201);
   });
 
+  /** Edits an agent. Another engine (or Mind) while it is replying is refused with the chats it is replying in, and nothing
+   *  is saved, until the body says what to do about them: `handover: { when: 'done' | 'now', conversationIds }` (the chats
+   *  the user was told about). Then everything else is saved now and the engine's settings wait for the switch
+   *  (engineSwitch.ts). While one waits, picking the engine it is on cancels it and another one changes the target. */
   app.put('/api/agents/:id', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as AgentBody & { handover?: { when?: unknown; conversationIds?: unknown } };
     const cur = db.getAgent(c.req.param('id'));
     if (!cur) return c.json({ error: 'not found' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as AgentBody;
+    const when = body.handover?.when;
+    if (body.handover !== undefined && when !== 'done' && when !== 'now') return c.json({ error: "handover.when must be 'done' or 'now'" }, 400);
+    const asked = body.handover?.conversationIds ?? [];
+    if (!Array.isArray(asked) || !asked.every((x) => typeof x === 'string')) return c.json({ error: 'handover.conversationIds must be a list of ids' }, 400);
     const parsed = parseAgentBody(body, cur);
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
     const taken = typeof parsed.patch.name === 'string' ? nameTaken(parsed.patch.name, cur.id) : null;
     if (taken) return c.json({ error: `There is already an agent called ${taken.name}. @mentions need names to be unique: pick another.` }, 409);
-    const nextEngine = (parsed.patch.engine as AgentEngine | undefined) ?? cur.engine;
+    // The engine's settings move together. With a switch waiting they are about where it goes.
+    const settings = { ...Object.fromEntries(ENGINE_FIELDS.map((k) => [k, (cur.switching?.to ?? cur)[k]])), ...Object.fromEntries(ENGINE_FIELDS.filter((k) => parsed.patch[k] !== undefined).map((k) => [k, parsed.patch[k]])) } as EngineSettings;
+    const touched = ENGINE_FIELDS.some((k) => parsed.patch[k] !== undefined);
     // The app tools are Claude tools, and the admin orchestrates every channel: it stays on Claude, and at work.
-    if (cur.admin && !ENGINES[nextEngine].assistant) return c.json({ error: `${cur.name} is the admin, and the admin runs on Claude. Make another agent admin first.` }, 400);
+    if (cur.admin && !ENGINES[settings.engine].assistant) return c.json({ error: `${cur.name} is the admin, and the admin runs on Claude. Make another agent admin first.` }, 400);
     if (cur.admin && parsed.patch.status === 'vacation') return c.json({ error: `${cur.name} is the admin and can't go on vacation. Make another agent admin first.` }, 400);
-    const unavailable = nextEngine !== cur.engine ? engineMissing(nextEngine) : null;
+    const unavailable = touched && settings.engine !== cur.engine ? engineMissing(settings.engine) : null;
     if (unavailable) return c.json({ error: unavailable }, 400);
-    const nextMind = parsed.patch.mindId !== undefined ? (parsed.patch.mindId as string | null) : cur.mindId;
-    if (nextEngine === 'minds' && (cur.engine !== 'minds' || nextMind !== cur.mindId)) {
-      const bad = mindProblem(nextMind);
+    if (touched && settings.engine === 'minds' && (cur.engine !== 'minds' || settings.mindId !== cur.mindId)) {
+      const bad = mindProblem(settings.mindId);
       if (bad) return c.json({ error: bad }, 400);
     }
-    const agent = db.updateAgent(cur.id, parsed.patch)!;
-    // A session belongs to one engine (and a Minds session to one Mind): after a switch the agent starts fresh and
-    // re-reads each conversation's history.
-    if (agent.engine !== cur.engine || (agent.engine === 'minds' && agent.mindId !== cur.mindId)) (await db.resetAgentSessions(agent.id));
+    const leaves = leavesEngine(cur, settings);
+    const replying = touched && leaves && !cur.switching && !when ? switcher.replyingIn(cur.id) : [];
+    if (replying.length) {
+      const chats = (await Promise.all(replying.map((id) => db.getConversation(id)))).filter((x) => x !== null).map(({ id, title, kind }) => ({ id, title, kind }));
+      return c.json({ error: `${cur.name} is still replying in ${chats.map((x) => (x.kind === 'group' ? `#${x.title}` : 'its direct chat')).join(', ')}`, replying: chats }, 409);
+    }
+    // Everything but the engine's settings is saved now, whatever happens to the switch.
+    const rest = { ...parsed.patch };
+    for (const k of ENGINE_FIELDS) delete rest[k];
+    if (Object.keys(rest).length) db.updateAgent(cur.id, rest);
+    if (touched) {
+      if (cur.switching && leaves) await switcher.retarget(cur.id, settings);
+      else if (cur.switching) { await switcher.cancel(cur.id); db.updateAgent(cur.id, settings); }
+      else if (!leaves) db.updateAgent(cur.id, settings);
+      else if (when) await switcher.begin(cur, settings, when as SwitchWhen, asked as string[]);
+      else await switcher.switchIdle(cur, settings);
+    }
+    const agent = db.getAgent(cur.id)!;
     if (cur.avatar.startsWith('file:') && !agent.avatar.startsWith('file:')) removeAvatarFiles(agentDir(cur.id));
     if (parsed.patch.name) (await db.renameDirectConversations(agent.id, agent.name));
     // Off on vacation: whatever it is running or queued for stops now.
@@ -379,6 +405,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     bus.emit({ type: 'agents.changed' });
     return c.json(agent);
+  });
+
+  /** Cancels an engine switch that is still waiting: the agent stays where it is. */
+  app.delete('/api/agents/:id/switch', async (c) => {
+    if (!db.getAgent(c.req.param('id'))) return c.json({ error: 'not found' }, 404);
+    if (!(await switcher.cancel(c.req.param('id')))) return c.json({ error: 'There is no switch waiting any more: it has already happened or was cancelled.' }, 409);
+    return c.json(db.getAgent(c.req.param('id')));
   });
 
   // An uploaded image lives next to AGENT.md; the frontmatter says `avatar: file:avatar.<ext>`.
@@ -481,7 +514,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   /** Moves the admin badge to this agent (stage 39): it joins every channel as orchestrator; the old admin leaves them. */
   app.post('/api/agents/:id/admin', async (c) => {
-    try { return c.json(await setAdmin(db, bus, c.req.param('id'), (id) => turns.isAgentBusy(id))); }
+    try { return c.json(await setAdmin(db, bus, c.req.param('id'), (id) => turns.isAgentBusy(id) || switcher.has(id))); }
     catch (e) { return refused(c, e); }
   });
 
@@ -765,6 +798,20 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (typeof body.text !== 'string' || !body.text.trim()) return c.json({ error: 'text must be a non-empty string' }, 400);
     if (!(await db.summaries.get(conv.id))) return c.json({ error: 'this conversation has no summary yet' }, 404);
     return c.json({ summary: (await db.summaries.edit(conv.id, body.text)) });
+  });
+
+  /** What agents' old engines wrote for their new ones here, newest first. `read`: the agent has a session from it already. */
+  app.get('/api/conversations/:id/handovers', async (c) => {
+    const conv = (await db.getConversation(c.req.param('id')));
+    if (!conv) return c.json({ error: 'not found' }, 404);
+    const list = (await db.handovers.list(conv.id)).filter((h) => db.getAgent(h.agentId));
+    return c.json(await Promise.all(list.map(async (h) => ({ ...h, read: (await db.liveSessions(h.agentId)).some((s) => s.conversationId === conv.id) }))));
+  });
+  app.put('/api/conversations/:id/handovers/:agentId', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown };
+    if (typeof body.text !== 'string' || !body.text.trim()) return c.json({ error: 'text must be a non-empty string' }, 400);
+    const h = await db.handovers.edit(c.req.param('id'), c.req.param('agentId'), body.text);
+    return h ? c.json(h) : c.json({ error: 'there is no such summary any more' }, 404);
   });
 
   /** Tokens and cost so far: totals and per agent (with each agent's latest context size). */
