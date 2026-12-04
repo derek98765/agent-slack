@@ -227,7 +227,7 @@
   .live-row, .queue-strip, .tip-card, .q-pinned > *, .sb-badge, .rail-badge, .act-tab-count { animation-name:fade-in; }
   :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn,
     .card.pickable, .task-card, .act-card, .rail-icon, .ws-stack > :first-child, .rail-me > *) { transform:none !important; }
-  .sb-chevron, .welcome-progress > span { transition:none; }
+  .sb-chevron { transition:none; }
   .highlight > .msg-row { animation:none; }
 }
 .rail-item { display:flex; flex-direction:column; align-items:center; gap:2px; width:58px; padding:6px 0 4px; border-radius:var(--r-md); color: rgb(var(--frame) / .7); }

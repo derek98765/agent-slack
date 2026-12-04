@@ -352,6 +352,7 @@
 @media (max-width: 640px) { .home-task-counts { grid-template-columns:repeat(2, minmax(0,1fr)); } .home-task-count:nth-child(3) { border-left:0; padding-left:0; } .home-task-count:nth-child(n+3) { margin-top:8px; padding-top:12px; border-top:1px solid var(--line-soft); } }
 .welcome-progress { height:4px; border-radius:var(--r-pill); background:var(--surface-pressed); overflow:hidden; margin:8px 0 6px; }
 .welcome-progress > span { display:block; height:100%; background:var(--grad-accent); border-radius:inherit; transition:transform var(--dur-slow) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .welcome-progress > span { transition:none; } }
 .welcome-steps { list-style:none; padding:0; margin:0; }
 .welcome-step { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line-soft); }
 .welcome-step:first-child { border-top:0; }
