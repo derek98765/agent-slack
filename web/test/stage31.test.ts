@@ -8,6 +8,7 @@ import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
 import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
+import { createRows } from '../src/components/WorkspaceSwitcher.tsx';
 import Welcome from '../src/components/Welcome.tsx';
 
 const state = (steps: Partial<OnboardingState['steps']> = {}, dismissed = false): OnboardingState =>
@@ -128,6 +129,23 @@ describe('stage 31: empty states', () => {
     expect(html).not.toContain('Add a workspace first');
     expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
     expect(html).toContain('app-badge');
+  });
+
+  it('the + next to the workspace name creates an agent, a channel or a workspace; a channel needs a workspace', () => {
+    const rows = createRows({ hasWorkspaces: true, selected: true });
+    expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create workspace']);
+    expect(rows.some((r) => r.off)).toBe(false);
+    expect(createRows({ hasWorkspaces: false, selected: false }).map((r) => r.off)).toEqual([undefined, 'Create a workspace first', undefined]);
+    expect(createRows({ hasWorkspaces: true, selected: false })[1].off).toBe('Choose a workspace first');
+    const opened = rows.map((r) => { r.action(); return useStore.getState().panel?.kind; });
+    expect(opened).toEqual(['new', 'newChannel', 'addWorkspace']);
+    // An open agent page is asked first, so its unsaved edits aren't dropped.
+    const guard = vi.fn();
+    useStore.setState({ panel: null, editorGuard: guard });
+    rows.forEach((r) => r.action());
+    useStore.setState({ editorGuard: null });
+    expect(guard).toHaveBeenCalledTimes(3);
+    expect(useStore.getState().panel).toBeNull();
   });
 
   it('the welcome page stays up while things change around it (another tab, the admin)', async () => {

@@ -5,7 +5,7 @@ import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { adminDm as findAdminDm, archivedChannels, badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
-import { WorkspaceName } from './WorkspaceSwitcher.tsx';
+import { CreateMenu, WorkspaceName } from './WorkspaceSwitcher.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
@@ -184,6 +184,7 @@ export default function Sidebar() {
     <aside className="flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
       <div className="sb-head">
         <WorkspaceName />
+        <CreateMenu />
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
         {!loaded ? <SidebarSkeleton /> : <>
