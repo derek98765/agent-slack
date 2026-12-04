@@ -494,11 +494,23 @@ export interface Approval {
   resolvedAt: string | null;
 }
 
-// Events broadcast from server to UI over WebSocket.
+/** An in-progress turn. Only finalized blocks and the current unfinalized text are needed to resume its trace. */
+export interface LiveTurn {
+  turnId: string;
+  conversationId: string;
+  agentId: string;
+  blocks: MessageBlock[];
+  liveText: string;
+  startedAt?: string;
+}
+
+// Events sent from server to UI over WebSocket.
 export type ServerEvent =
   | { type: 'message.created'; message: Message }
   /** A message changed in place: a question was answered, cancelled, or orphaned. */
   | { type: 'message.updated'; message: Message }
+  /** First frame on each connection, followed by live events on the same socket. */
+  | { type: 'turn.snapshot'; turns: LiveTurn[] }
   | { type: 'turn.started'; turnId: string; conversationId: string; agentId: string; startedAt?: string } // startedAt: ISO, placed and timed by it in the live view
   | { type: 'turn.delta'; turnId: string; text: string }
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
@@ -530,6 +542,41 @@ export type ServerEvent =
   | { type: 'sync.changed'; sync: SyncStatus }
   /** Data from the other laptop replaced what this server had: open tabs reload. */
   | { type: 'data.reloaded' };
+
+/** Keep the live trace the same on the server and in every tab. A snapshot replaces the previous connection's state. */
+export function reduceLiveTurns(turns: Record<string, LiveTurn>, event: ServerEvent): Record<string, LiveTurn> {
+  switch (event.type) {
+    case 'turn.snapshot':
+      return Object.fromEntries(event.turns.map((turn) => [turn.turnId, turn]));
+    case 'turn.started': {
+      const { turnId, conversationId, agentId, startedAt } = event;
+      return { ...turns, [turnId]: { turnId, conversationId, agentId, blocks: [], liveText: '', startedAt: startedAt ?? new Date().toISOString() } };
+    }
+    case 'turn.delta': {
+      const turn = turns[event.turnId];
+      if (!turn) return turns;
+      return { ...turns, [event.turnId]: { ...turn, liveText: turn.liveText + event.text } };
+    }
+    case 'turn.block': {
+      const turn = turns[event.turnId];
+      if (!turn) return turns;
+      const liveText = event.block.type === 'text' ? '' : turn.liveText;
+      return { ...turns, [event.turnId]: { ...turn, blocks: [...turn.blocks, event.block], liveText } };
+    }
+    case 'turn.done':
+    case 'turn.silent':
+    case 'turn.error': {
+      if (!turns[event.turnId]) return turns;
+      const { [event.turnId]: _finished, ...rest } = turns;
+      return rest;
+    }
+    case 'conversation.cleared':
+    case 'conversation.deleted':
+      return Object.fromEntries(Object.entries(turns).filter(([, turn]) => turn.conversationId !== event.conversationId));
+    default:
+      return turns;
+  }
+}
 
 /** The data sync between laptops (a `data` branch in the app's git repo, until Supabase). `off`: not set up, or using a
  *  hosted database. `ok`: in step. `offline`: the remote can't be reached; it keeps retrying. `conflict`: both laptops

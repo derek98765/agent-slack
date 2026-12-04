@@ -156,8 +156,13 @@ export class TurnCoordinator {
   /** Gives up on a turn that ignored its abort, so the agent can take another one. What it still returns is dropped. */
   abandon(conversationId: string, agentId: string): void {
     const byAgent = this.running.get(conversationId);
+    const running = byAgent?.get(agentId);
     byAgent?.delete(agentId);
     if (byAgent?.size === 0) this.running.delete(conversationId);
+    // An abandoned turn may never reach its normal terminal event.
+    if (running && this.deps.bus.hasLiveTurn(running.turnId)) {
+      this.deps.bus.emit({ type: 'turn.silent', turnId: running.turnId, conversationId });
+    }
   }
 
   /** On boot: a conversation whose last message is from the user (on this laptop) and still owed a reply was cut off by a restart. Say so.

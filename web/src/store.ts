@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
+import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, BusyError, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
@@ -7,14 +7,7 @@ import { useHome } from './home.ts';
 import { onboardingOver, useOnboarding } from './onboarding.ts';
 import { ask } from './dialog.tsx';
 
-export interface LiveTurn {
-  turnId: string;
-  conversationId: string;
-  agentId: string;
-  blocks: MessageBlock[]; // finalized blocks so far
-  liveText: string; // streaming text not yet finalized into a block; only its finished paragraphs are shown (format.ts)
-  startedAt?: string; // ISO; the live row's time and its place among the messages (format.ts groupMessages)
-}
+export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
@@ -53,7 +46,6 @@ interface State {
   /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
   send: (text: string, images?: string[]) => Promise<boolean>;
   handle: (e: ServerEvent) => void;
-  resetLive: () => void;
   panel: Panel;
   openPanel: (p: Panel) => void;
   closePanel: () => void;
@@ -333,6 +325,7 @@ export const useStore = create<State>((set, get) => ({
 
   handle: (e) => {
     set((s) => {
+      const liveTurns = reduceLiveTurns(s.liveTurns, e);
       switch (e.type) {
         case 'message.created': {
           const list = s.messages[e.message.conversationId] ?? [];
@@ -344,35 +337,14 @@ export const useStore = create<State>((set, get) => ({
           if (!list?.some((m) => m.id === e.message.id)) return s;
           return { messages: { ...s.messages, [e.message.conversationId]: list.map((m) => (m.id === e.message.id ? e.message : m)) } };
         }
-        case 'turn.started':
-          return { liveTurns: { ...s.liveTurns, [e.turnId]: { turnId: e.turnId, conversationId: e.conversationId, agentId: e.agentId, blocks: [], liveText: '', startedAt: e.startedAt ?? new Date().toISOString() } } };
-        case 'turn.delta': {
-          const t = s.liveTurns[e.turnId];
-          if (!t) return s;
-          return { liveTurns: { ...s.liveTurns, [e.turnId]: { ...t, liveText: t.liveText + e.text } } };
-        }
-        case 'turn.block': {
-          const t = s.liveTurns[e.turnId];
-          if (!t) return s;
-          const liveText = e.block.type === 'text' ? '' : t.liveText;
-          return { liveTurns: { ...s.liveTurns, [e.turnId]: { ...t, blocks: [...t.blocks, e.block], liveText } } };
-        }
         case 'turn.done': {
           const list = s.messages[e.message.conversationId] ?? [];
-          const { [e.turnId]: _drop, ...rest } = s.liveTurns;
           const seen = list.some((m) => m.id === e.message.id);
           const messages = seen ? list : [...list, e.message];
-          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns: rest, unread: seen ? s.unread : bump(s.unread, e.message) };
+          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns, unread: seen ? s.unread : bump(s.unread, e.message) };
         }
-        case 'turn.error':
-        case 'turn.silent': {
-          const { [e.turnId]: _drop, ...rest } = s.liveTurns;
-          return { liveTurns: rest };
-        }
-        case 'conversation.cleared': {
-          const liveTurns = Object.fromEntries(Object.entries(s.liveTurns).filter(([, t]) => t.conversationId !== e.conversationId));
+        case 'conversation.cleared':
           return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] }, unread: { ...s.unread, [e.conversationId]: 0 } };
-        }
         case 'conversation.read':
           return { unread: { ...s.unread, [e.conversationId]: 0 } };
         case 'conversation.unread':
@@ -397,13 +369,13 @@ export const useStore = create<State>((set, get) => ({
           return { approvals: { ...s.approvals, [cid]: (s.approvals[cid] ?? []).filter((a) => a.id !== e.approval.id) } };
         }
         case 'conversation.deleted':
-          return { conversations: s.conversations.filter((c) => c.id !== e.conversationId) };
+          return { conversations: s.conversations.filter((c) => c.id !== e.conversationId), liveTurns };
         case 'queue.changed': {
           const { [e.conversationId]: _drop, ...rest } = s.queues;
           return { queues: e.waves.length ? { ...rest, [e.conversationId]: e.waves } : rest };
         }
         default:
-          return s;
+          return liveTurns === s.liveTurns ? s : { liveTurns };
       }
     });
     // The conversation on screen is read as its replies arrive.
@@ -426,9 +398,6 @@ export const useStore = create<State>((set, get) => ({
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
-
-  // After a reconnect, any turn we were watching may have finished or died while we were away.
-  resetLive: () => set({ liveTurns: {} }),
 
   details: { open: false, tab: 'about', conversationId: null },
   openDetails: (tab = 'about', conversationId) => set({ details: { open: true, tab, conversationId: conversationId ?? get().activeId } }),
@@ -720,14 +689,15 @@ export function connectWebSocket(): () => void {
   let closed = false;
   let opened = false;
   const open = () => {
+    if (closed) return;
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     ws.onopen = () => {
+      if (closed) return;
       const s = useStore.getState();
       // After a reconnect, anything may have changed while we were away (the first open races load(), which covers it).
       if (opened) { void s.refresh().catch(() => {}); void s.loadWorkspaces().catch(() => {}); }
       opened = true;
       void s.loadQueues();
-      s.resetLive();
       if (s.activeId) void s.select(s.activeId);
       void s.loadUnread();
       void useActivity.getState().load();
@@ -736,6 +706,7 @@ export function connectWebSocket(): () => void {
       if (s.view === 'home') void useHome.getState().load();
     };
     ws.onmessage = (ev) => {
+      if (closed) return;
       const e = JSON.parse(ev.data) as ServerEvent;
       useStore.getState().handle(e);
       useTasks.getState().handle(e);
