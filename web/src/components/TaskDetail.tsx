@@ -7,6 +7,7 @@ import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { archiveItem, deleteChannelAndTask } from '../menus.ts';
 import Icon from './Icon.tsx';
+import { CornerClose } from './Modal.tsx';
 import Select from './Select.tsx';
 import { ChannelLink, formatCost, StartError, TaskWork } from './TaskBits.tsx';
 
@@ -93,9 +94,9 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
   return (
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
-      <div className="flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
+      <div className="corner-close-head flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
         <span className="font-black text-lead">{isNew ? 'New task' : 'Task'}</span>
-        <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" data-tip="Close"><Icon name="x" size={16} /></button>
+        <CornerClose onClose={() => setOpen(null)} />
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         <input className="task-title-input" value={title} placeholder="Task title" aria-label="Title" autoFocus={isNew}

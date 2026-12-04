@@ -1176,6 +1176,9 @@ button.pill.reaction:hover { border-color:var(--accent); }
 .file-panel-wrap { position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.25); display:flex; justify-content:flex-end; }
 .file-panel { width:min(820px, 100vw); height:100%; background:var(--surface); display:flex; flex-direction:column; box-shadow:-8px 0 24px rgba(0,0,0,.15); }
 .file-panel-head { display:flex; align-items:center; gap:8px; padding:10px 12px 10px 16px; border-bottom:1px solid var(--line); flex-shrink:0; }
+.corner-close-head { --corner-close-inset:12px; --corner-close-size:28px; position:relative; padding-right:calc(2 * var(--corner-close-inset) + var(--corner-close-size)); }
+.lightbox-bar.corner-close-head { --corner-close-size:36px; position:absolute; }
+.corner-close { position:absolute; top:var(--corner-close-inset); right:var(--corner-close-inset); width:var(--corner-close-size); height:var(--corner-close-size); }
 .file-panel-body { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
 .file-panel-note { padding:24px; color: var(--ink-muted); font-size:var(--text-ui); }
 /* A page an agent made is drawn on white, as a browser would, in every theme. */

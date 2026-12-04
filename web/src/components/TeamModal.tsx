@@ -4,8 +4,7 @@ import { api } from '../api.ts';
 import { blurb } from '../agentsPage.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
-import Icon from './Icon.tsx';
-import Modal from './Modal.tsx';
+import Modal, { ModalHead } from './Modal.tsx';
 import { ChannelKindSwitch, KIND_HINTS } from './NewChannelModal.tsx';
 import { SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
@@ -54,14 +53,9 @@ export default function TeamModal() {
 
   return (
     <Modal label={data?.pack.name ?? 'Team'} onClose={closePanel} busy={saving} className="w-[560px]">
-        <header className="flex items-start gap-3 px-6 pt-5 pb-3 shrink-0">
-          {data && <span className="tpl-face">{data.pack.avatar}</span>}
-          <div className="min-w-0 flex-1">
-            <h2 className="font-black text-heading truncate">{data?.pack.name ?? 'Team'}</h2>
-            {data && <p className="text-ui text-ink-muted">{data.pack.description}. Every agent also gets its own DM, and you can edit each one afterwards.</p>}
-          </div>
-          <button className="icon-btn shrink-0" onClick={closePanel} aria-label="Close" data-tip="Close"><Icon name="x" size={16} /></button>
-        </header>
+        <ModalHead title={data?.pack.name ?? 'Team'} onClose={closePanel} small className="px-6 pt-5 pb-3"
+          lead={data && <span className="tpl-face">{data.pack.avatar}</span>}
+          description={data && `${data.pack.description}. Every agent also gets its own DM, and you can edit each one afterwards.`} />
         <div className="modal-body px-6 pb-3 space-y-4">
           {!data && !error && (
             <SkelBox label="Loading…" className="pack-list">

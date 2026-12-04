@@ -48,6 +48,9 @@
 .modal-box { position:relative; display:flex; flex-direction:column; max-width:calc(100vw - 32px); max-height:90vh; overflow:hidden; background:var(--surface-raised); border-radius:var(--r-lg); box-shadow:var(--shadow-modal); outline:none; }
 .modal-head { display:flex; align-items:center; gap:12px; flex-shrink:0; }
 .modal-title { flex:1; min-width:0; font-weight:900; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.modal-head-copy { flex:1; min-width:0; min-height:var(--corner-close-size); display:grid; align-content:center; }
+.modal-head-copy .modal-title { white-space:normal; overflow-wrap:anywhere; }
+.modal-head:has(.modal-description) { align-items:flex-start; }
 .modal-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
 
 /* Create and Edit agent pages (NewAgentPage, EditAgentPage): they replace the view and the sidebar, on --surface-muted,
