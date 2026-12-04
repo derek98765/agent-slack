@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, useStore, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
-import TabMark from './TabMark.tsx';
 import Icon from './Icon.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
@@ -37,7 +36,7 @@ export default function Rail() {
         return (
           <button key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => setView(it.view))}
             aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
-            <span className="rail-icon">{view === it.view && <TabMark id="rail" kind="pill" />}<Icon name={it.icon} size={24} filled={view === it.view} stroke={1.6} />{n > 0 && <span key={n} className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
+            <span className="rail-icon"><Icon name={it.icon} size={24} filled={view === it.view} stroke={1.6} />{n > 0 && <span key={n} className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
             <span className="text-2xs font-bold">{it.label}</span>
           </button>
         );

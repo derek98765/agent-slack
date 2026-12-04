@@ -90,10 +90,8 @@
 .skel.on-dark { background:linear-gradient(90deg, rgba(255,255,255,.08) 25%, rgba(255,255,255,.16) 50%, rgba(255,255,255,.08) 75%); background-size:200% 100%; }
 /* TabMark.tsx: the sliding mark behind or under the picked tab. */
 .tab, .act-tab, .task-tab, .new-agent-tab { position:relative; isolation:isolate; }
-.rail-icon { position:relative; isolation:isolate; }
+.rail-icon { position:relative; }
 .rail-icon > .rail-badge { top:-10px; right:-14px; } /* the same spot as before, now measured from the icon */
-.rail-icon .tab-mark.pill { background:rgba(255,255,255,.22); }
-.rail-item.active .rail-icon:has(> .tab-mark) { background:transparent; }
 .sb-chevron { transition:transform var(--dur-fast) var(--ease-out); }
 [aria-expanded="true"] > .sb-chevron { transform:rotate(90deg); }
 .tab-mark { position:absolute; z-index:-1; pointer-events:none; }
