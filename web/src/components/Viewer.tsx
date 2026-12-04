@@ -1,3 +1,4 @@
+import { Button, IconButton, Tabs } from './ui/Controls.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
@@ -58,11 +59,11 @@ function Lightbox({ images, start }: { images: { src: string; name: string }[]; 
         <a className="lightbox-btn" href={img.src} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={18} /></a>
         <CornerClose onClose={close} autoFocus lightbox />
       </div>
-      {n > 1 && <button className="lightbox-nav left" onClick={(e) => { e.stopPropagation(); go(-1); }} data-tip="Previous image" data-tip-side="right" aria-label="Previous image"><Icon name="chevron-left" size={28} /></button>}
+      {n > 1 && <Button appearance="plain" className="lightbox-nav left" onClick={(e) => { e.stopPropagation(); go(-1); }} data-tip="Previous image" data-tip-side="right" aria-label="Previous image"><Icon name="chevron-left" size={28} /></Button>}
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.img key={img.src} src={img.src} alt={img.name} {...variants(pop)} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => { e.stopPropagation(); openMenuAt(e, imageMenu(img.src, img.name)); }} />
       </AnimatePresence>
-      {n > 1 && <button className="lightbox-nav right" onClick={(e) => { e.stopPropagation(); go(1); }} data-tip="Next image" data-tip-side="left" aria-label="Next image"><Icon name="chevron-right" size={28} /></button>}
+      {n > 1 && <Button appearance="plain" className="lightbox-nav right" onClick={(e) => { e.stopPropagation(); go(1); }} data-tip="Next image" data-tip-side="left" aria-label="Next image"><Icon name="chevron-right" size={28} /></Button>}
     </motion.div>
   );
 }
@@ -104,14 +105,14 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
             <div className="text-2xs truncate text-ink-muted" data-tip={path}>{path}{info?.size != null ? ` · ${formatBytes(info.size)}` : ''}</div>
           </div>
           {kind === 'markdown' && text != null && (
-            <div className="seg shrink-0" role="group" aria-label="View">
-              <button aria-pressed={!source} onClick={() => setSource(false)}>Preview</button>
-              <button aria-pressed={source} onClick={() => setSource(true)}>Source</button>
-            </div>
+            <Tabs appearance="segmented" className="shrink-0" role="group" aria-label="View">
+              <Button appearance="plain" aria-pressed={!source} onClick={() => setSource(false)}>Preview</Button>
+              <Button appearance="plain" aria-pressed={source} onClick={() => setSource(true)}>Source</Button>
+            </Tabs>
           )}
           {(kind === 'html' || kind === 'pdf') && info && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={15} /></a>}
           {info && <a className="icon-btn" href={localFileUrl(conversationId, path, true)} download data-tip="Download" aria-label="Download"><Icon name="download" size={15} /></a>}
-          <button className="icon-btn" onClick={(e) => openMenuAt(e, fileMenu(conversationId, path, !!info))} data-tip="More" aria-label="More actions"><Icon name="more" size={15} /></button>
+          <IconButton onClick={(e) => openMenuAt(e, fileMenu(conversationId, path, !!info))} data-tip="More" aria-label="More actions"><Icon name="more" size={15} /></IconButton>
           <CornerClose onClose={close} autoFocus />
         </div>
         <div className="file-panel-body">

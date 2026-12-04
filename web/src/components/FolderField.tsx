@@ -1,3 +1,4 @@
+import { Button, Card } from './ui/Controls.tsx';
 import { useState } from 'react';
 import type { ConversationWithMembers } from 'shared';
 import type { DirListing } from '../api.ts';
@@ -25,7 +26,7 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
 
   const shown = pending === undefined ? conv.cwdOverride : pending;
   return (
-    <div className="details-card space-y-2">
+    <Card appearance="details" className="space-y-2">
       <div className="text-ui font-black">Folder</div>
       {pending !== undefined ? (
         <div className="text-ui text-ink-muted">
@@ -50,10 +51,10 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
       <FolderPicker value={shown ?? ''} info={pending ? info : null} onChange={(p, i) => { setPending(p); setInfo(i); }} prompt="Choose the folder this agent works in" placeholder="Follows the workspace" />
       {error && <div className="text-xs text-danger">{error}</div>}
       <div className="flex gap-2 justify-end">
-        {pending !== undefined && <button className="btn" onClick={() => { setPending(undefined); setInfo(null); }}>Undo</button>}
-        {shown && <button className="btn" onClick={() => { setPending(null); setInfo(null); }}>Follow the workspace</button>}
-        {!grouped && pending !== undefined && <button className="btn primary" onClick={() => void apply()}>Use this folder</button>}
+        {pending !== undefined && <Button onClick={() => { setPending(undefined); setInfo(null); }}>Undo</Button>}
+        {shown && <Button onClick={() => { setPending(null); setInfo(null); }}>Follow the workspace</Button>}
+        {!grouped && pending !== undefined && <Button appearance="primary" onClick={() => void apply()}>Use this folder</Button>}
       </div>
-    </div>
+    </Card>
   );
 }

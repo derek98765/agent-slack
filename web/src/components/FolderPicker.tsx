@@ -1,3 +1,4 @@
+import { Button, TextField } from './ui/Controls.tsx';
 import { useState } from 'react';
 import { api, type DirListing } from '../api.ts';
 
@@ -25,8 +26,8 @@ export default function FolderPicker({ value, info, onChange, prompt, placeholde
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <input className="field font-mono text-ui" value={value} readOnly placeholder={placeholder} aria-label="Selected folder" data-tip={value} />
-        <button type="button" className="btn shrink-0" disabled={waiting} onClick={() => void choose()}>{waiting ? 'Choosing…' : 'Browse…'}</button>
+        <TextField className="font-mono text-ui" value={value} readOnly placeholder={placeholder} aria-label="Selected folder" data-tip={value} />
+        <Button type="button" className="shrink-0" disabled={waiting} onClick={() => void choose()}>{waiting ? 'Choosing…' : 'Browse…'}</Button>
       </div>
       {value && <div className="text-ui"><GitNote info={info} /></div>}
       {error && <div className="text-xs text-danger">{error}</div>}

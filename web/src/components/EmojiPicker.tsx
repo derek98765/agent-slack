@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef } from 'react';
 
 const EMOJI = [
@@ -27,7 +28,7 @@ export default function EmojiPicker({ onPick, onClose, anchor }: { onPick: (emoj
   return (
     <div ref={box} aria-label="Pick an emoji" className="emoji-picker">
       {EMOJI.map((e) => (
-        <button key={e} type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(e)} aria-label={e}>{e}</button>
+        <Button appearance="plain" key={e} type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => onPick(e)} aria-label={e}>{e}</Button>
       ))}
     </div>
   );

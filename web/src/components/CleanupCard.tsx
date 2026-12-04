@@ -1,3 +1,4 @@
+import { Button, Pill } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import type { CleanupBlock, CleanupRow } from 'shared';
 import { api } from '../api.ts';
@@ -24,14 +25,14 @@ export default function CleanupCard({ messageId, block }: { messageId: string; b
   return (
     <div className="cleanup-card">
       {block.cleaned ? (
-        <button className="btn small" disabled={busy} onClick={() => void run(() => api.cleanupUndo(messageId))}>
+        <Button compact disabled={busy} onClick={() => void run(() => api.cleanupUndo(messageId))}>
           <Icon name="refresh" size={13} />{busy ? 'Undoing…' : 'Undo'}
-        </button>
+        </Button>
       ) : <>
-        <button className="btn small primary" disabled={busy} onClick={() => void run(() => api.cleanupAll(messageId))}>
+        <Button appearance="primary" compact disabled={busy} onClick={() => void run(() => api.cleanupAll(messageId))}>
           <Icon name="archive" size={13} />{busy ? 'Cleaning up…' : 'Clean up all'}
-        </button>
-        <button className="btn small" disabled={busy} onClick={() => openPanel({ kind: 'cleanup', messageId })}>Take a look</button>
+        </Button>
+        <Button compact disabled={busy} onClick={() => openPanel({ kind: 'cleanup', messageId })}>Take a look</Button>
       </>}
       {error && <span className="text-xs text-danger" role="alert">{error}</span>}
     </div>
@@ -61,16 +62,16 @@ export function CleanupModal({ messageId }: { messageId: string }) {
           {rows?.length === 0 && <li className="text-ui text-ink-muted">Nothing to clean up right now.</li>}
           {rows?.map((r) => (
             <li key={r.id} className="cleanup-row">
-              <button className="min-w-0 flex-1 text-left" onClick={() => { closePanel(); void openConversation(r.id); }} data-tip={`Open #${r.title}`}>
+              <Button appearance="plain" className="min-w-0 flex-1 text-left" onClick={() => { closePanel(); void openConversation(r.id); }} data-tip={`Open #${r.title}`}>
                 <div className="font-black text-sm truncate">#{r.title}</div>
                 <div className="text-xs text-ink-muted">Last activity {formatWhen(r.lastActivityAt)}</div>
-              </button>
+              </Button>
               {r.merged === null ? null : r.merged
-                ? <span className="pill success">Merged</span>
-                : <span className="pill" data-tip="Its worktree stays when it is archived">Not merged</span>}
+                ? <Pill className="success">Merged</Pill>
+                : <Pill data-tip="Its worktree stays when it is archived">Not merged</Pill>}
               {r.archived
                 ? <span className="btn small" aria-disabled="true"><Icon name="check" size={13} />Cleaned up</span>
-                : <button className="btn small" disabled={busyId === r.id} onClick={() => void clean(r)}>{busyId === r.id ? 'Cleaning up…' : 'Clean up'}</button>}
+                : <Button compact disabled={busyId === r.id} onClick={() => void clean(r)}>{busyId === r.id ? 'Cleaning up…' : 'Clean up'}</Button>}
             </li>
           ))}
         </ul>

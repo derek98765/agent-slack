@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import type { AgentFileInfo, MessageBlock } from 'shared';
 import { api } from '../api.ts';
@@ -58,13 +59,13 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
         const open = () => show({ kind: 'file', conversationId, path: f.path });
         return (
           <div key={f.path} className={`file-card ${f.exists ? '' : 'gone'}`} data-tip={f.path} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e, fileMenu(conversationId, f.path, f.exists)); }}>
-            <button className="file-card-main" onClick={open} disabled={!f.exists} aria-label={`Open ${baseName(f.path)}`}>
+            <Button appearance="plain" className="file-card-main" onClick={open} disabled={!f.exists} aria-label={`Open ${baseName(f.path)}`}>
               <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
               <span className="min-w-0 text-left">
                 <span className="file-card-name">{baseName(f.path)}</span>
                 <span className="file-card-meta">{f.exists ? `${KIND_LABEL[kind]} · ${formatBytes(f.size ?? 0)}` : 'Moved or deleted'}</span>
               </span>
-            </button>
+            </Button>
             {f.exists && (
               <a className="icon-btn" href={localFileUrl(conversationId, f.path, true)} download data-tip="Download" aria-label={`Download ${baseName(f.path)}`}><Icon name="download" size={15} /></a>
             )}
@@ -72,7 +73,7 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
         );
       })}
       {cards.length > SHOWN && (
-        <button className="file-cards-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${cards.length - SHOWN} more`}</button>
+        <Button appearance="plain" className="file-cards-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${cards.length - SHOWN} more`}</Button>
       )}
     </div>
   );

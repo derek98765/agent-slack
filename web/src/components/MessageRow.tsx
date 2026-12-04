@@ -1,3 +1,4 @@
+import { Button, Pill, TextArea } from './ui/Controls.tsx';
 import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
@@ -34,10 +35,10 @@ function ImageStrip({ images, onOpen, onError }: { images: { path: string; src: 
   return (
     <div className="msg-images">
       {images.map((img, i) => (
-        <button key={img.path} className="msg-image" onClick={() => onOpen(i)} data-tip={img.path} aria-label={`Open ${img.name}`}>
+        <Button appearance="plain" key={img.path} className="msg-image" onClick={() => onOpen(i)} data-tip={img.path} aria-label={`Open ${img.name}`}>
           <img src={img.src} alt={img.name} className={wide.has(img.path) ? 'wide' : ''} onError={() => onError?.(img.path)}
             onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w > h) setWide((s) => new Set(s).add(img.path)); }} />
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -53,10 +54,10 @@ function TaskBrief({ text, memberNames }: { text: string; memberNames: string[] 
   return (
     <div className="task-brief">
       <div className="flex items-center gap-2 flex-wrap text-sm">
-        <span className="pill framed">{m ? `Moved to ${m[1]}` : 'Task'}</span>
+        <Pill className="framed">{m ? `Moved to ${m[1]}` : 'Task'}</Pill>
         <span className="font-black min-w-0">{m ? m[2] : first}</span>
-        {conv?.taskId && conv.workspaceId && <button className="task-link text-ui" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)}>Open task</button>}
-        {rest.join('').trim() && <button className="link-btn quiet text-xs ml-auto text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</button>}
+        {conv?.taskId && conv.workspaceId && <Button appearance="plain" className="task-link text-ui" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)}>Open task</Button>}
+        {rest.join('').trim() && <Button appearance="link" className="quiet text-xs ml-auto text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</Button>}
       </div>
       {open && <div className="mt-2 text-ui"><Markdown text={rest.join('\n').trim()} memberNames={memberNames} /></div>}
     </div>
@@ -80,14 +81,14 @@ function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolea
     <div className={`ask-card ${waiting ? '' : 'answered'}`}>
       <div className="qc-meta">
         <span>Question for you</span>
-        <span className={`pill ${waiting ? 'accent' : ''}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={12} />Answered</>}</span>
+        <Pill className={`${waiting ? 'accent' : ''}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={12} />Answered</>}</Pill>
       </div>
       <Markdown text={text} memberNames={memberNames} />
       {waiting && (
         <div className="ask-reply">
-          <textarea rows={1} value={reply} placeholder="Reply…" aria-label="Reply to the question" onChange={(e) => setReply(e.target.value)}
+          <TextArea appearance="inline" rows={1} value={reply} placeholder="Reply…" aria-label="Reply to the question" onChange={(e) => setReply(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} />
-          <button className="btn primary small" disabled={!reply.trim() || sending} onClick={() => void submit()}>Reply</button>
+          <Button appearance="primary" compact disabled={!reply.trim() || sending} onClick={() => void submit()}>Reply</Button>
         </div>
       )}
     </div>
@@ -200,13 +201,13 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
-                ? <button className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
+                ? <Button appearance="plain" className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></Button>
                 : <AgentAvatar agent={agent} />)
               : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
             <div className="msg-body">
               {head && (
                 <div className="font-black leading-tight mb-0.5">
-                  {!mine && agent ? <button className="agent-link font-black" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))}>{name}</button> : name}
+                  {!mine && agent ? <Button appearance="plain" className="agent-link font-black" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))}>{name}</Button> : name}
                   <span className="msg-time">{formatTime(item.createdAt)}</span>
                   {last && cost}
                 </div>

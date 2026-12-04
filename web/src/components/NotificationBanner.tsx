@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useState } from 'react';
 import { dismissNotificationAsk, setNotifications, shouldAskForNotifications } from '../notify.ts';
 import Icon from './Icon.tsx';
@@ -10,8 +11,8 @@ export default function NotificationBanner() {
     <div className="notify-banner" role="region" aria-label="Notifications">
       <Icon name="bell" size={18} />
       <span className="min-w-0">Get a notification when an agent needs you: approvals, PM questions, @mentions and tasks ready for review. Only while this tab is in the background.</span>
-      <button className="btn primary small" onClick={() => { void setNotifications(true).finally(() => setShow(false)); }}>Turn on</button>
-      <button className="btn small" onClick={() => { dismissNotificationAsk(); setShow(false); }}>Not now</button>
+      <Button appearance="primary" compact onClick={() => { void setNotifications(true).finally(() => setShow(false)); }}>Turn on</Button>
+      <Button compact onClick={() => { dismissNotificationAsk(); setShow(false); }}>Not now</Button>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Button, IconButton, Pill } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import type { AgentEngine, SkillFolder } from 'shared';
 import { api } from '../api.ts';
@@ -44,9 +45,9 @@ export default function SkillsField({ folders, linked = [], onChange, engine }: 
     <section className="agent-section">
       <div className="agent-section-head">
         <h3>Skills</h3>
-        <button type="button" className="link-btn text-ui inline-flex items-center gap-1" disabled={waiting} onClick={() => void add()}>
+        <Button appearance="link" type="button" className="text-ui inline-flex items-center gap-1" disabled={waiting} onClick={() => void add()}>
           <Icon name="plus" size={14} />Add skill
-        </button>
+        </Button>
       </div>
       <div className="space-y-2">
         {all.length > 0 ? (
@@ -58,14 +59,14 @@ export default function SkillsField({ folders, linked = [], onChange, engine }: 
                 <div key={p} className="skill-row" role="listitem">
                   <Icon name={one ? 'file-text' : 'folder'} size={16} />
                   <span className="min-w-0 flex-1">
-                    <span className="skill-name">{one?.name ?? lastPart(p)}{x && !one && !x.error && <span className="pill square ml-2">{x.skills.length} skill{x.skills.length === 1 ? '' : 's'}</span>}</span>
+                    <span className="skill-name">{one?.name ?? lastPart(p)}{x && !one && !x.error && <Pill className="square ml-2">{x.skills.length} skill{x.skills.length === 1 ? '' : 's'}</Pill>}</span>
                     {!x ? <span className="skill-desc">…</span>
                       : x.error ? <span className="skill-desc text-danger">{x.error}</span>
                       : <span className="skill-desc">{one ? one.description || 'No description.' : x.skills.map((s) => s.name).join(', ')}</span>}
                   </span>
-                  {linked.includes(p) ? <span className="pill square flex-none" data-tip="Comes from the linked file">linked</span>
-                    : <button type="button" className="icon-btn shrink-0" onClick={() => onChange(folders.filter((f) => f !== p))}
-                      aria-label={`Remove ${lastPart(p)}`} data-tip="Remove"><Icon name="x" size={14} /></button>}
+                  {linked.includes(p) ? <Pill className="square flex-none" data-tip="Comes from the linked file">linked</Pill>
+                    : <IconButton type="button" className="shrink-0" onClick={() => onChange(folders.filter((f) => f !== p))}
+                      aria-label={`Remove ${lastPart(p)}`} data-tip="Remove"><Icon name="x" size={14} /></IconButton>}
                 </div>
               );
             })}

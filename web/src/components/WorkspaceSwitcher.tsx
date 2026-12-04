@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { WorkspaceInfo } from 'shared';
@@ -59,20 +60,20 @@ export default function WorkspaceSwitcher() {
   if (loading) return <span className="ws-stack" aria-busy="true"><Skeleton dark w={36} h={36} shape="md" /></span>;
   if (!workspaces.length) {
     return (
-      <button className="ws-stack" onClick={addWorkspace} data-tip="Create workspace" data-tip-side="right" aria-label="Create workspace">
+      <Button appearance="plain" className="ws-stack" onClick={addWorkspace} data-tip="Create workspace" data-tip-side="right" aria-label="Create workspace">
         <span className="ws-stack-empty"><Icon name="plus" size={20} /></span>
-      </button>
+      </Button>
     );
   }
   const others = workspaces.length - (current ? 1 : 0);
   return (
     <>
-      <button {...triggerProps} className="ws-stack" data-tip={current ? tooltip(current) : 'Choose a workspace'} data-tip-side="right"
+      <Button appearance="plain" {...triggerProps} className="ws-stack" data-tip={current ? tooltip(current) : 'Choose a workspace'} data-tip-side="right"
         aria-label={current ? `Workspace: ${current.name}. Switch workspace` : 'Choose a workspace'}>
         {current ? <WorkspaceAvatar ws={current} size={36} /> : <span className="ws-stack-empty"><Icon name="folder" size={20} /></span>}
         {others > 0 && <span className="ws-stack-edge" aria-hidden />}
         {others > 1 && <span className="ws-stack-edge" aria-hidden />}
-      </button>
+      </Button>
       {menu}
     </>
   );
@@ -85,10 +86,10 @@ export function WorkspaceName() {
   if (!workspaces.length) return <span className="truncate min-w-0 text-(--sb-text-strong) font-black text-base">No workspace</span>;
   return (
     <>
-      <button {...triggerProps} className="ws-name" data-tip={current ? tooltip(current) : undefined}>
+      <Button appearance="plain" {...triggerProps} className="ws-name" data-tip={current ? tooltip(current) : undefined}>
         <span className="truncate">{current?.name ?? 'Choose a workspace'}</span>
         <Icon name="chevron-down" size={14} />
-      </button>
+      </Button>
       {menu}
     </>
   );
@@ -173,7 +174,7 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
         <>
           <div className="ws-menu-list" role="group" aria-label="Switch workspace">
             {workspaces.map((w) => (
-              <button key={w.id} role="menuitemradio" aria-checked={w.id === selectedId} tabIndex={-1} className="ws-menu-item" data-tip={tooltip(w)} data-tip-side="right"
+              <Button appearance="plain" key={w.id} role="menuitemradio" aria-checked={w.id === selectedId} tabIndex={-1} className="ws-menu-item" data-tip={tooltip(w)} data-tip-side="right"
                 onClick={() => pick(() => switchTo(w.id))} onMouseMove={hover} onContextMenu={(e) => openMenuAt(e, rowMenu(w, trigger, onClose))}>
                 <span className="ws-menu-logo"><WorkspaceAvatar ws={w} size={36} /></span>
                 <span className="min-w-0 flex-1">
@@ -181,20 +182,20 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
                   <span className="ws-menu-path"><bdi>{folderOf(w)}</bdi></span>
                 </span>
                 {w.id === selectedId && <span className="ws-menu-check"><Icon name="check" size={18} /></span>}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="ws-menu-sep" role="separator" />
           {current && (
-            <button role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(openSettings)} onMouseMove={hover}>
+            <Button appearance="plain" role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(openSettings)} onMouseMove={hover}>
               <span className="ws-menu-icon"><Icon name="gear" size={18} /></span>
               <span className="text-sm">Workspace settings</span>
-            </button>
+            </Button>
           )}
-          <button role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(addWorkspace)} onMouseMove={hover}>
+          <Button appearance="plain" role="menuitem" tabIndex={-1} className="ws-menu-item" onClick={() => pick(addWorkspace)} onMouseMove={hover}>
             <span className="ws-menu-icon"><Icon name="plus" size={18} /></span>
             <span className="text-sm">Create workspace</span>
-          </button>
+          </Button>
         </>
       )}
     </DropMenu>
@@ -217,14 +218,14 @@ export function CreateMenu() {
   if (loading) return null;
   return (
     <>
-      <button {...triggerProps} className="sb-head-action" data-tip="Create" aria-label="Create"><Icon name="plus" size={18} /></button>
+      <Button appearance="plain" {...triggerProps} className="sb-head-action" data-tip="Create" aria-label="Create"><Icon name="plus" size={18} /></Button>
       {open && (
         <DropMenu trigger={trigger} onClose={close} label="Create" className="create" startOnRow={byKey}>
           {(pick) => createRows({ hasWorkspaces, selected }).map((r) => (
-            <button key={r.label} role="menuitem" tabIndex={-1} className="ws-menu-item" disabled={!!r.off} onClick={() => pick(r.action)} onMouseMove={hover}>
+            <Button appearance="plain" key={r.label} role="menuitem" tabIndex={-1} className="ws-menu-item" disabled={!!r.off} onClick={() => pick(r.action)} onMouseMove={hover}>
               <Icon name={r.icon} size={18} />
               <span className="min-w-0 text-sm">{r.label}{r.off && <span className="block text-xs">{r.off}</span>}</span>
-            </button>
+            </Button>
           ))}
         </DropMenu>
       )}

@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
@@ -19,14 +20,14 @@ function Section({ title, open, onToggle, actions = [], children }: { title: str
   return (
     <>
       <div className="sb-section">
-        <button className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
+        <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
           <span className="w-3 inline-flex sb-chevron"><Icon name="chevron-right" size={12} /></span>
           <span>{title}</span>
-        </button>
+        </Button>
         {actions.length > 0 && (
           <span className="sb-section-actions">
             {actions.map((a) => (
-              <button key={a.label} className="sb-section-action" onClick={a.onClick} data-tip={a.label} aria-label={a.label}><Icon name={a.icon} size={14} /></button>
+              <Button appearance="plain" key={a.label} className="sb-section-action" onClick={a.onClick} data-tip={a.label} aria-label={a.label}><Icon name={a.icon} size={14} /></Button>
             ))}
           </span>
         )}
@@ -51,7 +52,7 @@ function SectionHint({ hint }: { hint: Hint }) {
   return (
     <div className="sb-hint">
       <p>{hint.text}</p>
-      <button className="sb-hint-btn" onClick={() => runAction(hint.action)}>{hint.action.label}</button>
+      <Button appearance="plain" className="sb-hint-btn" onClick={() => runAction(hint.action)}>{hint.action.label}</Button>
     </div>
   );
 }
@@ -160,23 +161,23 @@ export default function Sidebar() {
   const channelRow = (c: ConversationWithMembers) => (
     <div key={c.id} className={`sb-row ${drag.dragId === c.id ? 'dragging' : ''}`} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
       {...drag.row(c)}>
-      <button className={rowClass(c)} onClick={() => void trySelect(c.id)}>
+      <Button appearance="plain" className={rowClass(c)} onClick={() => void trySelect(c.id)}>
         <span className="opacity-70">#</span><span className="truncate">{c.title}</span>
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
-      </button>
+      </Button>
       <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
     </div>
   );
   const dmRow = (c: ConversationWithMembers) => (
     <div key={c.id} className={`sb-row ${drag.dragId === c.id ? 'dragging' : ''}`} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
       {...(c.id === assistantDm?.id ? {} : drag.row(c))}>
-      <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
+      <Button appearance="plain" className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
         <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
         {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
         {c.members[0]?.admin && <span className="app-badge" data-tip="The admin: sets up the app for you and runs every channel">admin</span>}
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
-      </button>
+      </Button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
     </div>
   );
@@ -200,10 +201,10 @@ export default function Sidebar() {
           {hints.channels ? <SectionHint hint={hints.channels} /> : (
             <div {...drag.zone(channelKey)}>
               {drag.rows(channels, channelKey, (c) => channelRow(c))}
-              <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
+              <Button appearance="plain" className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
                 <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
                 <span>Create channel</span>
-              </button>
+              </Button>
             </div>
           )}
         </Section>
@@ -218,17 +219,17 @@ export default function Sidebar() {
             {assistantDm && dmRow(assistantDm)}
             {drag.rows(movableDms, 'dm', dmRow)}
             {hints.agents && <SectionHint hint={hints.agents} />}
-            <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
+            <Button appearance="plain" className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
               <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
               <span>Create agent</span>
-            </button>
+            </Button>
           </div>
         </Section>
         {archived > 0 && (
-          <button className="sb-item" onClick={() => openPanel({ kind: 'archived' })}>
+          <Button appearance="plain" className="sb-item" onClick={() => openPanel({ kind: 'archived' })}>
             <span className="w-5 inline-flex justify-center shrink-0"><Icon name="archive" size={15} /></span>
             <span>Archived</span><span className="sb-count ml-auto text-xs">{archived}</span>
-          </button>
+          </Button>
         )}
         </>}
       </nav>

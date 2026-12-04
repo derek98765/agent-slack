@@ -1,3 +1,4 @@
+import { Button, Tabs } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { ConversationMode } from 'shared';
 import Icon from './Icon.tsx';
@@ -14,14 +15,14 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
   value: ConversationMode; onChange: (mode: ConversationMode) => void; small?: boolean; disabled?: boolean;
 }) {
   return (
-    <div className={`seg${small ? ' small' : ''}`} role="group" aria-label="Channel mode">
+    <Tabs appearance="segmented" className={`${small ? ' small' : ''}`} role="group" aria-label="Channel mode">
       {(['work', 'discuss'] as const).map((m) => (
-        <button key={m} type="button" aria-pressed={value === m} disabled={disabled} data-tip={MODE_HINTS[m]}
+        <Button appearance="plain" key={m} type="button" aria-pressed={value === m} disabled={disabled} data-tip={MODE_HINTS[m]}
           onClick={() => { if (value !== m) onChange(m); }}>
           {m === 'work' ? 'Work' : 'Discuss'}
-        </button>
+        </Button>
       ))}
-    </div>
+    </Tabs>
   );
 }
 
@@ -66,19 +67,19 @@ export function ModeMenu({ value, onChange, modes = ['work', 'discuss', 'plan'],
   const current = MODE_LINES[value];
   return (
     <span className="mode-menu">
-      <button ref={btn} type="button" className={`mode-btn${value === 'plan' ? ' plan' : ''}`} aria-haspopup="menu" aria-expanded={open}
+      <Button appearance="plain" ref={btn} type="button" className={`mode-btn${value === 'plan' ? ' plan' : ''}`} aria-haspopup="menu" aria-expanded={open}
         aria-label={`Mode: ${current.label}`} data-tip={MODE_HINTS[value]} onClick={() => setOpen((o) => !o)}>
         <Icon name={current.icon} size={14} />{current.label}<Icon name="chevron-down" size={12} />
-      </button>
+      </Button>
       {open && (
         <div ref={box} role="menu" aria-label="Mode" className="mode-pop" onKeyDown={move}>
           {modes.map((m) => (
-            <button key={m} type="button" role="menuitemradio" aria-checked={value === m} data-tip={MODE_HINTS[m]} data-tip-side="left"
+            <Button appearance="plain" key={m} type="button" role="menuitemradio" aria-checked={value === m} data-tip={MODE_HINTS[m]} data-tip-side="left"
               onClick={() => { setOpen(false); if (value !== m) onChange(m); }}>
               <Icon name={MODE_LINES[m].icon} size={16} />
               <span className="mode-text"><b>{MODE_LINES[m].label}</b><span>{(dm && MODE_LINES[m].dm) || MODE_LINES[m].line}</span></span>
               <span className="mode-check">{value === m && <Icon name="check" size={14} />}</span>
-            </button>
+            </Button>
           ))}
         </div>
       )}

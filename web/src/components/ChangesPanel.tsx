@@ -1,3 +1,4 @@
+import { Button, Card } from './ui/Controls.tsx';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BranchChanges, ConversationWithMembers } from 'shared';
@@ -47,8 +48,8 @@ function Confirm({ title, children, confirmLabel, busy, error, onConfirm, onClos
         <div className="text-sm space-y-3">{children}</div>
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex justify-end gap-2">
-          <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="btn primary" onClick={onConfirm} disabled={busy} autoFocus>{busy ? 'Working…' : confirmLabel}</button>
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button appearance="primary" onClick={onConfirm} disabled={busy} autoFocus>{busy ? 'Working…' : confirmLabel}</Button>
         </div>
       </div>
     </Modal>
@@ -108,7 +109,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
         <div className="empty col">
           <div className="empty-title">Couldn't load the code changes</div>
           <div className="empty-text">{error}</div>
-          <button className="btn mt-2" onClick={() => void load()}>Try again</button>
+          <Button className="mt-2" onClick={() => void load()}>Try again</Button>
         </div>
       </div>
     );
@@ -116,10 +117,10 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
   if (!data) {
     return (
       <SkelBox label="Loading changes…" className="details-stack">
-        <div className="details-card" aria-hidden>
+        <Card appearance="details" aria-hidden>
           <Skeleton h={15} w={200} /><Skeleton h={11} w="60%" className="mt-3" />
           <span className="flex gap-2 mt-4"><Skeleton h={32} w={96} shape="md" /><Skeleton h={32} w={140} shape="md" /></span>
-        </div>
+        </Card>
         <div className="flex flex-col gap-2" aria-hidden>
           {[0, 1, 2, 3].map((i) => <div key={i} className="chg-file"><span className="flex items-center gap-3 px-3 py-2"><Skeleton h={11} w={`${35 + ((i * 19) % 40)}%`} /><Skeleton h={11} w={48} className="ml-auto" /></span></div>)}
         </div>
@@ -135,7 +136,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
           <div className="empty-text">
             The agents in this channel work on their own branch, <b>{data.branch}</b>. When they commit changes there, you can review them here and merge them into <b>{data.base}</b> or open a pull request.
           </div>
-          <button className="btn mt-2" onClick={() => void load()}>Refresh</button>
+          <Button className="mt-2" onClick={() => void load()}>Refresh</Button>
         </div>
       </div>
     );
@@ -161,7 +162,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
             {data.behind > 0 && <> · {data.base} is {data.behind} {data.behind === 1 ? 'commit' : 'commits'} ahead</>}
           </div>
         </div>
-        <button className="btn small" onClick={() => void load()}>Refresh</button>
+        <Button compact onClick={() => void load()}>Refresh</Button>
       </div>
 
       {notice && <div className="task-report">{notice}</div>}
@@ -173,10 +174,10 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
       )}
 
       <div className="flex items-center gap-2 flex-wrap">
-        <button className="btn primary" disabled={data.merged || working} data-tip={whyNot} aria-description={whyNot}
-          onClick={() => { setMoveToDone(true); setRemoveWorktree(true); setDialog('merge'); }}>Merge into {data.base}</button>
-        {data.canPr && <button className="btn" disabled={data.merged || working} onClick={() => setDialog('pr')}>Open PR</button>}
-        {data.merged && data.worktreePath && <button className="btn" disabled={working} onClick={() => void dropWorktree()}>Remove worktree</button>}
+        <Button appearance="primary" disabled={data.merged || working} data-tip={whyNot} aria-description={whyNot}
+          onClick={() => { setMoveToDone(true); setRemoveWorktree(true); setDialog('merge'); }}>Merge into {data.base}</Button>
+        {data.canPr && <Button disabled={data.merged || working} onClick={() => setDialog('pr')}>Open PR</Button>}
+        {data.merged && data.worktreePath && <Button disabled={working} onClick={() => void dropWorktree()}>Remove worktree</Button>}
       </div>
 
       {data.commits.length > 0 && (
@@ -203,11 +204,11 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
               const isOpen = openFiles.has(f.path);
               return (
                 <div key={f.path} className="chg-file">
-                  <button onClick={() => toggle(f.path)} aria-expanded={isOpen}>
+                  <Button appearance="plain" onClick={() => toggle(f.path)} aria-expanded={isOpen}>
                     <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={12} />
                     <span className="font-mono truncate flex-1 min-w-0">{f.path}</span>
                     {f.added < 0 ? <span className="text-ink-muted">binary</span> : <><span className="chg-add">+{f.added}</span><span className="chg-del">−{f.removed}</span></>}
-                  </button>
+                  </Button>
                   {isOpen && (chunk ? <Diff chunk={chunk} /> : <div className="px-3 py-2 text-xs text-ink-muted">The diff is too large to show here.</div>)}
                 </div>
               );

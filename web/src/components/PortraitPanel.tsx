@@ -1,3 +1,4 @@
+import { Button, IconButton, Tabs, TextArea, Card } from './ui/Controls.tsx';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, CodexSetupError, type CodexSetup } from '../api.ts';
@@ -36,7 +37,7 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
             <span>
               <span>Generating a new portrait…</span>
               <span className="hint">Usually 1–2 minutes · {gen.seconds}s</span>
-              <button type="button" className="btn accent small" onClick={gen.cancel}><Icon name="stop" size={14} />Stop</button>
+              <Button appearance="accent" compact type="button" onClick={gen.cancel}><Icon name="stop" size={14} />Stop</Button>
             </span>
           </span>
         )}
@@ -47,13 +48,13 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
       </div>
       {n > 0 && (
         <div className="portrait-nav">
-          <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label="Previous portrait" data-tip="Previous"><Icon name="chevron-left" size={16} /></button>
+          <IconButton type="button" onClick={() => step(-1)} aria-label="Previous portrait" data-tip="Previous"><Icon name="chevron-left" size={16} /></IconButton>
           <span aria-live="polite">{i < 0 ? `${n} to pick from` : `${i + 1} of ${n}`}</span>
-          <button type="button" className="icon-btn" onClick={() => step(1)} aria-label="Next portrait" data-tip="Next"><Icon name="chevron-right" size={16} /></button>
-          <button type="button" className="link-btn" onClick={() => setPicking(true)}>Select</button>
+          <IconButton type="button" onClick={() => step(1)} aria-label="Next portrait" data-tip="Next"><Icon name="chevron-right" size={16} /></IconButton>
+          <Button appearance="link" type="button" onClick={() => setPicking(true)}>Select</Button>
         </div>
       )}
-      {gen.error && <p className="portrait-error" role="alert">{gen.error} <button type="button" className="link-btn" onClick={gen.retry}>Try again</button></p>}
+      {gen.error && <p className="portrait-error" role="alert">{gen.error} <Button appearance="link" type="button" onClick={gen.retry}>Try again</Button></p>}
       <AnimatePresence>
       {gen.setup && <CodexSetupModal key="setup" setup={gen.setup} onClose={() => gen.setSetup(null)} onReady={() => { gen.setSetup(null); gen.retry(); }} />}
       {customizing && <PromptModal key="prompt" onClose={() => setCustomizing(false)} onGenerate={(prompt) => { setCustomizing(false); gen.start(prompt); }} />}
@@ -76,10 +77,10 @@ export function PortraitNone({ generating = false }: { generating?: boolean }) {
 
 function Tool({ icon, label, title, onClick, disabled }: { icon: string; label: string; title?: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" className="portrait-tool" onClick={onClick} disabled={disabled} data-tip={title}>
+    <Button appearance="plain" type="button" className="portrait-tool" onClick={onClick} disabled={disabled} data-tip={title}>
       <span className="portrait-tool-circle"><Icon name={icon} size={18} /></span>
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -91,16 +92,16 @@ function PortraitPicker({ list, value, onPick, onClose }: { list: Portrait[]; va
       <ModalHead title="Choose an appearance" onClose={onClose} />
       <div className="modal-body">
         <div className="portrait-grid" role="radiogroup" aria-label="Portraits">
-          <button type="button" role="radio" aria-checked={picked(null)} className="card pickable portrait-option none" onClick={() => onPick(null)}>
+          <Card as="button" pickable type="button" role="radio" aria-checked={picked(null)} className="portrait-option none" onClick={() => onPick(null)}>
             {NONE_PORTRAIT_URL ? <img src={NONE_PORTRAIT_URL} alt="" /> : <Icon name="user" size={32} stroke={1.5} />}
             <span className="portrait-option-label">None</span>
             {picked(null) === 'true' && <span className="portrait-option-check"><Icon name="check" size={12} /></span>}
-          </button>
+          </Card>
           {list.map((p, k) => (
-            <button key={p.id} type="button" role="radio" aria-checked={picked(p.id)} aria-label={`Portrait ${k + 1}`} className="card pickable portrait-option" onClick={() => onPick(p.id)}>
+            <Card as="button" pickable key={p.id} type="button" role="radio" aria-checked={picked(p.id)} aria-label={`Portrait ${k + 1}`} className="portrait-option" onClick={() => onPick(p.id)}>
               <img src={p.url} alt="" loading="lazy" />
               {picked(p.id) === 'true' && <span className="portrait-option-check"><Icon name="check" size={12} /></span>}
-            </button>
+            </Card>
           ))}
         </div>
       </div>
@@ -132,22 +133,22 @@ function PromptModal({ onGenerate, onClose }: { onGenerate: (prompt: string) => 
       <div className="px-5">
         <p className="text-sm text-ink-muted mb-3">This is the prompt Codex will draw from. Edit it to change the character, then generate.</p>
         <div className="flex items-center gap-2 mb-3">
-          <div className="seg wide gender" role="group" aria-label="Gender">
-            <button type="button" className="male" aria-pressed={gender === 'man'} onClick={() => load('man')}><Icon name="male" size={16} />Male</button>
-            <button type="button" className="female" aria-pressed={gender === 'woman'} onClick={() => load('woman')}><Icon name="female" size={16} />Female</button>
-          </div>
-          <button type="button" className="icon-btn" onClick={() => load(gender === 'person' ? undefined : gender)} disabled={loading} aria-label="Use another prompt" data-tip="Use another prompt">
+          <Tabs appearance="segmented" className="wide gender" role="group" aria-label="Gender">
+            <Button appearance="plain" type="button" className="male" aria-pressed={gender === 'man'} onClick={() => load('man')}><Icon name="male" size={16} />Male</Button>
+            <Button appearance="plain" type="button" className="female" aria-pressed={gender === 'woman'} onClick={() => load('woman')}><Icon name="female" size={16} />Female</Button>
+          </Tabs>
+          <IconButton type="button" onClick={() => load(gender === 'person' ? undefined : gender)} disabled={loading} aria-label="Use another prompt" data-tip="Use another prompt">
             <Icon name="refresh" size={16} />
-          </button>
+          </IconButton>
         </div>
         {error ? <p className="portrait-error" role="alert">{error}</p>
           : prompt === null ? <p className="text-sm text-ink-muted flex items-center gap-2"><span className="spinner small" aria-hidden />Writing a prompt…</p>
-          : <textarea className="field prompt-field" rows={12} value={text} onChange={(e) => setPrompt(e.target.value)} aria-label="Prompt" aria-busy={loading} autoFocus />}
+          : <TextArea className="prompt-field" rows={12} value={text} onChange={(e) => setPrompt(e.target.value)} aria-label="Prompt" aria-busy={loading} autoFocus />}
       </div>
       <div className="expand-foot">
         <span className="text-ui mr-auto text-ink-muted">{text.length.toLocaleString()} characters</span>
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn primary" onClick={() => onGenerate(text.trim())} disabled={loading || !text.trim() || text.length > 8000}>Generate Image</button>
+        <Button type="button" onClick={onClose}>Cancel</Button>
+        <Button appearance="primary" type="button" onClick={() => onGenerate(text.trim())} disabled={loading || !text.trim() || text.length > 8000}>Generate Image</Button>
       </div>
     </Modal>
   );

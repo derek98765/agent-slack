@@ -1,3 +1,4 @@
+import { IconButton } from './ui/Controls.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useIsPresent } from 'motion/react';
 import Icon from './Icon.tsx';
@@ -87,7 +88,7 @@ export function CornerClose({ onClose, autoFocus, lightbox = false }: {
   onClose: () => void; autoFocus?: boolean; lightbox?: boolean;
 }) {
   return (
-    <button type="button" className={`corner-close ${lightbox ? 'lightbox-btn' : 'icon-btn'}`} onClick={onClose}
-      aria-label="Close" data-tip="Close" autoFocus={autoFocus}><Icon name="x" size={lightbox ? 20 : 16} /></button>
+    <IconButton type="button" appearance={lightbox ? 'plain' : 'standard'} className={lightbox ? 'corner-close lightbox-btn' : 'corner-close'} onClick={onClose}
+      aria-label="Close" data-tip="Close" autoFocus={autoFocus}><Icon name="x" size={lightbox ? 20 : 16} /></IconButton>
   );
 }

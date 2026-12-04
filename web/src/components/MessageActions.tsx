@@ -1,3 +1,4 @@
+import { Button, IconButton, Pill } from './ui/Controls.tsx';
 import { useState } from 'react';
 import type { Reaction } from 'shared';
 import { composer } from '../composer.ts';
@@ -49,8 +50,8 @@ export default function MessageActions({ conversationId, messageId, reaction, te
       {/* Pressing a button keeps the text selected in the message, and the focus in the message box. */}
       <div className="msg-actions" role="toolbar" aria-label="Message actions" onKeyDown={onKeyDown} onMouseDown={(e) => e.preventDefault()}>
         {actions.map((a, i) => (
-          <button key={a.key} type="button" className="icon-btn" data-tip={a.tip} aria-label={a.label} aria-pressed={a.pressed}
-            tabIndex={i === Math.min(at, actions.length - 1) ? 0 : -1} onFocus={() => setAt(i)} onClick={a.run}>{a.face}</button>
+          <IconButton key={a.key} type="button" data-tip={a.tip} aria-label={a.label} aria-pressed={a.pressed}
+            tabIndex={i === Math.min(at, actions.length - 1) ? 0 : -1} onFocus={() => setAt(i)} onClick={a.run}>{a.face}</IconButton>
         ))}
       </div>
     </div>
@@ -60,13 +61,13 @@ export default function MessageActions({ conversationId, messageId, reaction, te
 /** The 👍 or 💩 under a message. A click takes it off. */
 export function ReactionPill({ conversationId, messageId, reaction, readOnly }: Pick<Props, 'conversationId' | 'messageId' | 'readOnly'> & { reaction: Reaction }) {
   const { emoji, label, undo } = FACES[reaction];
-  if (readOnly) return <span className="pill framed reaction" role="img" aria-label={label}>{emoji}</span>;
+  if (readOnly) return <Pill className="framed reaction" role="img" aria-label={label}>{emoji}</Pill>;
   return (
-    <button type="button" className="pill framed reaction" data-tip={undo} aria-label={undo}
+    <Button appearance="plain" type="button" className="pill framed reaction" data-tip={undo} aria-label={undo}
       onClick={(e) => {
         // By keyboard: the pill goes away, so the focus moves to the message's bar.
         if (e.detail === 0) e.currentTarget.closest('.msg-wrap')?.querySelector<HTMLElement>('.msg-actions [tabindex="0"]')?.focus();
         save(conversationId, messageId, null);
-      }}>{emoji}</button>
+      }}>{emoji}</Button>
   );
 }

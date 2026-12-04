@@ -1,3 +1,4 @@
+import { Button, TextField } from './ui/Controls.tsx';
 import { useState } from 'react';
 import type { DirListing } from '../api.ts';
 import { useStore } from '../store.ts';
@@ -35,12 +36,12 @@ export default function AddWorkspaceModal() {
           </div>
           <FolderPicker value={path} info={info} onChange={onFolder} prompt="Choose the workspace folder" />
           <label className="block text-ui font-black">Name
-            <input className="field mt-1" value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} placeholder={basename(path) || 'Workspace name'} aria-label="Workspace name" />
+            <TextField className="mt-1" value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} placeholder={basename(path) || 'Workspace name'} aria-label="Workspace name" />
           </label>
           {error && <div className="text-xs text-danger">{error}</div>}
           <div className="flex gap-2 justify-end">
-            <button className="btn" onClick={closePanel}>Cancel</button>
-            <button className="btn primary" disabled={saving || !path.trim().startsWith('/')} onClick={() => void submit()}>Create workspace</button>
+            <Button onClick={closePanel}>Cancel</Button>
+            <Button appearance="primary" disabled={saving || !path.trim().startsWith('/')} onClick={() => void submit()}>Create workspace</Button>
           </div>
         </div>
     </Modal>

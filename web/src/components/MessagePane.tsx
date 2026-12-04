@@ -1,3 +1,4 @@
+import { Button, Pill } from './ui/Controls.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { fade, slideUp, variants } from '../motion.ts';
@@ -103,30 +104,30 @@ export default function MessagePane() {
 
   return (
     <main className="flex flex-col min-w-0 min-h-0 bg-surface">
-      <header className="flex items-center justify-between px-5 shrink-0 border-b border-line" style={{ height: 80 }}>
+      <header className="flex h-20 items-center justify-between px-5 shrink-0 border-b border-line">
         <div className="min-w-0">
           <div className="font-black text-heading leading-tight flex items-center gap-2">
             {conv.kind === 'group' ? (
               <><span className="text-ink-muted">#</span><span className="truncate">{conv.title}</span>
                 {conv.taskId && conv.workspaceId && !archived && (
-                  <button className="pill framed link min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} data-tip="Open the task">
+                  <Button appearance="plain" className="pill framed link min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} data-tip="Open the task">
                     <Icon name="task" size={12} className="mr-1" /><span className="truncate">Task{task ? `: ${task.title}` : ''}</span>
-                  </button>
+                  </Button>
                 )}
-                {talk && !archived && <span className="pill framed" data-tip="A discussion: no task card and no branch">Discussion</span>}
-                {archived && <span className="pill framed" data-tip="Read-only until unarchived"><Icon name="archive" size={12} className="mr-1" />Archived</span>}</>
+                {talk && !archived && <Pill className="framed" data-tip="A discussion: no task card and no branch">Discussion</Pill>}
+                {archived && <Pill className="framed" data-tip="Read-only until unarchived"><Icon name="archive" size={12} className="mr-1" />Archived</Pill>}</>
             ) : (
-              <button className="flex items-center gap-3 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} data-tip={primary ? `View ${primary.name}'s page` : undefined}>
+              <Button appearance="plain" className="flex items-center gap-3 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} data-tip={primary ? `View ${primary.name}'s page` : undefined}>
                 <AgentAvatar agent={primary} size={32} /><span className="truncate agent-link-name">{conv.title}</span>
-              </button>
+              </Button>
             )}
           </div>
           <div className="text-ui truncate text-ink-muted mt-1">
             {!target && !onMinds && <Skeleton h={12} w={120} className="inline-block align-middle mr-2" />}
             {where && (
-              <button className={`link-btn quiet mr-2${target?.warning ? ' text-danger' : ''}`} data-tip={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')}>
+              <Button appearance="link" className={`quiet mr-2 ${target?.warning ? ' text-danger' : ''}`} data-tip={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')}>
                 <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
-              </button>
+              </Button>
             )}
             {onMinds && <span className="mr-2">Runs on HelloMinds</span>}
             {subtitle}
@@ -134,23 +135,23 @@ export default function MessagePane() {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {(spent > 0 || conv.maxCostUsd != null) && (
-            <button className={`pill framed num ${level === 'near' ? 'warn' : level === 'over' ? 'danger' : ''}`} onClick={() => openDetails('about')}
+            <Button appearance="plain" className={`pill framed num ${level === 'near' ? 'warn' : level === 'over' ? 'danger' : ''}`} onClick={() => openDetails('about')}
               data-tip={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
               ${spent.toFixed(2)}{conv.maxCostUsd != null && <span className="cap">&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
-            </button>
+            </Button>
           )}
           {(live || queued || pending.length > 0) && (
-            <button className="btn danger" onClick={() => void stopAll()} data-tip={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, use the × next to its name above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</button>
+            <Button appearance="danger" onClick={() => void stopAll()} data-tip={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, use the × next to its name above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</Button>
           )}
-          {conv.kind === 'group' && <button className="btn inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} data-tip="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</button>}
+          {conv.kind === 'group' && <Button className="inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} data-tip="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</Button>}
           {primary ? (
-            <button className="btn inline-flex items-center gap-1" aria-haspopup="menu"
+            <Button className="inline-flex items-center gap-1" aria-haspopup="menu"
               onClick={(e) => openMenuUnder(e.currentTarget, [
                 { icon: 'user', label: 'View Profile', onSelect: () => openAgent(primary.id) },
                 { icon: 'wrench', label: 'Edit Settings', onSelect: () => openDetails('about') },
-              ])}>More<Icon name="chevron-down" size={16} /></button>
+              ])}>More<Icon name="chevron-down" size={16} /></Button>
           ) : (
-            <button onClick={() => openDetails('about')} className="btn inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></button>
+            <Button onClick={() => openDetails('about')} className="inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></Button>
           )}
         </div>
       </header>
@@ -160,7 +161,7 @@ export default function MessagePane() {
         <motion.div key={activeId} {...variants(fade)}>
         {groups.length === 0 && (
           <div className="px-5 py-6">
-            {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar" style={{ width: 64, height: 64, fontSize: 40 }}>#</div>}
+            {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar channel-intro-avatar">#</div>}
             <h2 className="font-black text-title mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p className="text-ink-muted">
               {primary?.admin ? (
@@ -183,12 +184,12 @@ export default function MessagePane() {
               {g.items.map((i) => i.kind === 'summary' ? (
                 <div key={i.id} id={`msg-${i.id}`} className="summary-divider" role="separator">
                   <span className="summary-line" />
-                  <button className="summary-label" onClick={() => openDetails('summary')} data-tip={i.text}>Summarized up to here · View summary</button>
+                  <Button appearance="plain" className="summary-label" onClick={() => openDetails('summary')} data-tip={i.text}>Summarized up to here · View summary</Button>
                   <span className="summary-line" />
                 </div>
               ) : i.kind === 'handover' ? (
                 <div key={i.id} id={`msg-${i.id}`} className="text-center text-ui py-2 text-ink-muted">
-                  {i.text} <button className="link-btn" onClick={() => openDetails('summary')}>View summary</button>
+                  {i.text} <Button appearance="link" onClick={() => openDetails('summary')}>View summary</Button>
                 </div>
               ) : (
                 <div key={i.id} className="text-center text-ui py-2 text-ink-muted">{i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')}</div>
@@ -214,7 +215,7 @@ export default function MessagePane() {
         <div className="archived-bar" role="status">
           <Icon name="archive" size={16} />
           <span className="min-w-0 flex-1">This channel is archived, so it's read-only.{conv.taskId ? ' Its task card is archived too.' : ''}</span>
-          <button className="btn primary" onClick={() => void unarchiveItem({ conversationId: conv.id }, `#${conv.title}`)}>Unarchive to reply</button>
+          <Button appearance="primary" onClick={() => void unarchiveItem({ conversationId: conv.id }, `#${conv.title}`)}>Unarchive to reply</Button>
         </div>
       ) : <>
         <PinnedQuestions items={pinned} askable={!primary || ENGINES[primary.engine].approvals} />

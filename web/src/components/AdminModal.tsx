@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useMemo, useState } from 'react';
 import { adminBlocker, type Agent } from 'shared';
 import { api } from '../api.ts';
@@ -48,7 +49,7 @@ export default function AdminModal({ agentId }: { agentId?: string }) {
                 const blocked = adminBlocker(a);
                 return (
                   <li key={a.id}>
-                    <button type="button" role="radio" aria-checked={picked === a.id} disabled={!!blocked} className="admin-pick"
+                    <Button appearance="plain" type="button" role="radio" aria-checked={picked === a.id} disabled={!!blocked} className="admin-pick"
                       onClick={() => { setPicked(a.id); setError(null); }}>
                       <AgentAvatar agent={a} size={32} />
                       <span className="min-w-0 flex-1">
@@ -56,7 +57,7 @@ export default function AdminModal({ agentId }: { agentId?: string }) {
                         <span className="block truncate text-xs text-ink-muted">{blocked ?? (a.description || 'No description')}</span>
                       </span>
                       {picked === a.id && <Icon name="check" size={16} className="text-accent shrink-0" />}
-                    </button>
+                    </Button>
                   </li>
                 );
               })}
@@ -71,8 +72,8 @@ export default function AdminModal({ agentId }: { agentId?: string }) {
         {error && <p className="mt-3 text-ui text-danger" role="alert">{error}</p>}
       </div>
       <div className="flex gap-3 justify-end px-7 pt-6 pb-7">
-        <button className="btn" onClick={closePanel} disabled={busy}>Cancel</button>
-        <button className="btn primary" onClick={() => void save()} disabled={!next || busy}>{busy ? 'Changing…' : next ? `Make ${next.name} admin` : 'Make admin'}</button>
+        <Button onClick={closePanel} disabled={busy}>Cancel</Button>
+        <Button appearance="primary" onClick={() => void save()} disabled={!next || busy}>{busy ? 'Changing…' : next ? `Make ${next.name} admin` : 'Make admin'}</Button>
       </div>
     </Modal>
   );

@@ -230,7 +230,22 @@ Weights: **400** for text, **700** for labels, buttons and emphasis, **900** for
 weights `index.html` loads from Google Fonts (plus 400 and 700 italic for italic text in messages); any other weight
 is drawn with the nearest one, so don't write 500, 600 or 800.
 
+## Spacing
+
+Use `--space-4`, `--space-6`, `--space-8`, `--space-10`, `--space-12`, `--space-16`, `--space-20`, `--space-24`, and `--space-32` for gaps, margins and padding in authored CSS. The numbers are pixels. Use `--space-hairline` and `--space-tight` for small offsets in dense controls. `--space-section` and `--space-page-end` cover shared large page spacing. Keep breakpoints, panel sizes, and geometry that follows the size of another element with the layout they control.
+
 ## Shared pieces
+
+Use the React controls in `web/src/components/ui/Controls.tsx` for new UI. Each renders a native element so form submission, focus, keyboard handling, and labels work normally.
+
+| Component | Use |
+| --- | --- |
+| `Button` | Text actions. Choose the default neutral style or `primary`, `accent`, `danger`, or `link`; use `compact` in dense rows. Use `plain` within a compound control, such as a menu, card or tab strip that supplies its own appearance. |
+| `IconButton` | Icon actions. Supply `aria-label` and `data-tip`. Use the standard style in content and `plain` for a styled surface such as the image viewer. |
+| `TextField` and `TextArea` | Text entry. Use `inline` where a search box or inline editor supplies its own frame. Keep browser affordances for checkboxes, radio buttons and file inputs. |
+| `Tabs` | The wrapper for tabs or segmented choices. Use the appropriate style and set ARIA roles and keyboard behavior for the group according to its purpose. |
+| `Pill` | Compact status, priority or metadata labels. Use the existing tone and size classes documented below. |
+| `Card` | Surfaces for Home, settings details, Tasks and Activity. Use the feature's style and matching semantic element. The feature still handles support for dragging or selecting. |
 
 | Piece | Where | Notes |
 | --- | --- | --- |

@@ -1,3 +1,4 @@
+import { Button } from './components/ui/Controls.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { AnimatePresence, motion } from 'motion/react';
@@ -94,11 +95,11 @@ export function openSelectMenu(el: HTMLElement, spec: MenuSpec): void {
 /** The ⋯ that shows on hover. It never triggers the row it sits on. */
 export function MoreButton({ items, label = 'More actions', className = '' }: { items: () => MenuSpec; label?: string; className?: string }) {
   return (
-    <button type="button" className={`more-btn ${className}`} aria-label={label} data-tip={label} aria-haspopup="menu"
+    <Button appearance="plain" type="button" className={`more-btn ${className}`} aria-label={label} data-tip={label} aria-haspopup="menu"
       onClick={(e) => { e.stopPropagation(); e.preventDefault(); openMenuUnder(e.currentTarget, items()); }}
       onMouseDown={(e) => e.stopPropagation()}>
       <Icon name="more" size={16} />
-    </button>
+    </Button>
   );
 }
 
@@ -148,7 +149,7 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
       {items.map((it, i) => it === 'sep'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
-          <button key={i} type="button" role="menuitem" data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
+          <Button appearance="plain" key={i} type="button" role="menuitem" data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
             className={`ctx-item ${active === i ? 'active' : ''} ${it.danger ? 'danger' : ''}`}
             onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
             {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>}
@@ -157,7 +158,7 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
               ? <span className="ctx-text"><span className="truncate">{it.label}</span><span className="ctx-hint">{it.hint}</span></span>
               : <span className="truncate">{it.label}</span>}
             {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={13} /></span>}
-          </button>
+          </Button>
         ))}
     </div>
   );

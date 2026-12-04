@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import type { ConversationWithMembers } from 'shared';
 import { queueSummary } from '../format.ts';
 import { useStore, workingAgentIds } from '../store.ts';
@@ -23,10 +24,10 @@ export default function QueueStrip({ conv }: { conv: ConversationWithMembers }) 
     <span className="queue-name">
       <b>{nameOf(id)}</b>
       {canStop && (
-        <button type="button" className="queue-stop" onClick={() => void stopAgent(id, conv.id)}
+        <Button appearance="plain" type="button" className="queue-stop" onClick={() => void stopAgent(id, conv.id)}
           aria-label={`Stop ${nameOf(id)}`} data-tip={id === conv.orchestratorId ? `Stop ${nameOf(id)}: it runs this round, so everything here stops` : `Stop ${nameOf(id)} only; the others keep working`}>
           ×
-        </button>
+        </Button>
       )}
     </span>
   );

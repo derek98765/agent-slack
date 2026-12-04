@@ -1,3 +1,4 @@
+import { Card, IconButton, Pill } from './ui/Controls.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
@@ -45,9 +46,9 @@ export default function TaskBoard() {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.status === col.id ? null : d)); }}
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
-              <span className={`pill lg ${STATUS_TONE[col.id]}`}><span className={`status-dot s-${col.id}`} aria-hidden />{col.label}</span>
+              <Pill className={`lg ${STATUS_TONE[col.id]}`}><span className={`status-dot s-${col.id}`} aria-hidden />{col.label}</Pill>
               <span className="text-ui text-ink-muted">{cards.length}</span>
-              <button className="icon-btn ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task">+</button>
+              <IconButton className="ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task">+</IconButton>
             </header>
             <div className="task-col-body">
               <AnimatePresence initial={false}>
@@ -59,7 +60,7 @@ export default function TaskBoard() {
                   <motion.div key={t.id} layoutId={`task-${t.id}`} layout="position" transition={{ layout: spring }}
                     variants={listItem} custom={i} initial="initial" animate="animate" exit="exit">
                     {!hidden && at === indicatorAt && <div className="drop-line" />}
-                    <Card task={t} active={open?.mode === 'edit' && open.id === t.id} dragging={hidden}
+                    <TaskCard task={t} active={open?.mode === 'edit' && open.id === t.id} dragging={hidden}
                       onOpen={() => setOpen({ mode: 'edit', id: t.id })}
                       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); setDragId(t.id); }}
                       onDragEnd={end} />
@@ -88,15 +89,15 @@ function BoardSkeleton() {
       {TASK_STATUSES.map((col, c) => (
         <section key={col.id} className={`task-col s-${col.id}`} aria-hidden>
           <header className="task-col-head">
-            <span className={`pill lg ${STATUS_TONE[col.id]}`}><span className={`status-dot s-${col.id}`} />{col.label}</span>
+            <Pill className={`lg ${STATUS_TONE[col.id]}`}><span className={`status-dot s-${col.id}`} />{col.label}</Pill>
           </header>
           <div className="task-col-body">
             {Array.from({ length: SKEL_CARDS[c] }, (_, i) => (
-              <div key={i} className="task-card">
+              <Card appearance="task" key={i}>
                 <Skeleton h={13} w={`${70 + ((i * 13 + c * 7) % 25)}%`} />
                 <Skeleton h={13} w="40%" className="mt-2" />
                 <span className="flex items-center gap-2 mt-3"><Skeleton h={18} w={56} shape="round" /><Skeleton h={20} w={20} shape="md" className="ml-auto" /></span>
-              </div>
+              </Card>
             ))}
           </div>
         </section>
@@ -105,13 +106,13 @@ function BoardSkeleton() {
   );
 }
 
-function Card({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
+function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
   task: Task; active: boolean; dragging: boolean; onOpen: () => void;
   onDragStart: (e: DragEvent<HTMLElement>) => void; onDragEnd: () => void;
 }) {
   const agents = useTasks((s) => s.agents);
   return (
-    <article data-task-id={task.id} className={`task-card ${active ? 'active' : ''} ${dragging ? 'dragging' : ''}`} draggable tabIndex={0}
+    <Card appearance="task" as="article" data-task-id={task.id} className={`${active ? 'active' : ''} ${dragging ? 'dragging' : ''}`} draggable tabIndex={0}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       onDragStart={onDragStart} onDragEnd={onDragEnd} aria-label={task.title} onContextMenu={(e) => openMenuAt(e, taskMenu(task))}>
       <MoreButton items={() => taskMenu(task)} label={`${task.title}: more actions`} />
@@ -130,6 +131,6 @@ function Card({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
         </div>
       )}
       <StartError task={task} compact />
-    </article>
+    </Card>
   );
 }

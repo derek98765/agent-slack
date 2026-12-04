@@ -44,7 +44,7 @@ function rawColours(): string[] {
 /** Every HTML element in a .tsx file (not our components), with its attributes' names and where it is. */
 function elements(name: string, text: string) {
   const sf = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const found: { tag: string; at: string; attrs: string[]; iconOnly: boolean }[] = [];
+  const found: { tag: string; at: string; attrs: string[]; inputType?: string; iconOnly: boolean }[] = [];
   // Only icons inside, as far as the source tells: any words, or any value that could be words, and it isn't.
   const content = (n: ts.Node): ('icon' | 'text')[] => {
     if (ts.isJsxText(n)) return /[\p{L}\p{N}]/u.test(n.text) ? ['text'] : n.text.trim() ? ['icon'] : []; // "×" is an icon too
@@ -64,6 +64,9 @@ function elements(name: string, text: string) {
         found.push({
           tag, at: `${name}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`,
           attrs: n.attributes.properties.filter(ts.isJsxAttribute).map((p) => p.name.getText()),
+          inputType: n.attributes.properties.find((prop): prop is ts.JsxAttribute =>
+            ts.isJsxAttribute(prop) && prop.name.getText() === 'type' && !!prop.initializer && ts.isStringLiteral(prop.initializer),
+          )?.initializer?.getText().slice(1, -1),
           iconOnly: inside.includes('icon') && !inside.includes('text'),
         });
       }
@@ -103,7 +106,92 @@ describe('tooltips', () => {
   });
 });
 
+const isNativeInput = (type?: string) => type === 'checkbox' || type === 'radio' || type === 'file';
+
+function unsharedControls(els: ReturnType<typeof elements>) {
+  return els.filter(({ tag, inputType }) =>
+    /^(?:motion\.)?(?:button|textarea|select)$/.test(tag) || (tag === 'input' && !isNativeInput(inputType)),
+  ).map(({ at }) => at);
+}
+
+function inlineDesignValues(name: string, source: string): string[] {
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const visualProperty = /^(?:margin|padding|gap$|columnGap$|rowGap$|width$|height$|fontSize$|fontWeight$|borderRadius$|boxShadow$|textShadow$)/;
+  const arbitrarySpacing = /(?:^|[\s:])(?:[mp][trblxyse]?|gap(?:-[xy])?|space-[xy])-\[[-+.\d]+(?:px|rem|em)\]/;
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxAttribute(node)) {
+      const attribute = node.name.getText(file);
+      const value = node.initializer;
+      const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+      if (attribute === 'className' && value && arbitrarySpacing.test(value.getText(file).slice(1))) {
+        found.push(`${name}:${line}: arbitrary spacing utility`);
+      }
+      if (attribute === 'style' && value && ts.isJsxExpression(value)) {
+        const object = value.expression && ts.skipOuterExpressions(value.expression);
+        if (object && ts.isObjectLiteralExpression(object)) for (const property of object.properties) {
+          if (!ts.isPropertyAssignment(property)) continue;
+          const key = property.name.getText(file);
+          const literal = property.initializer;
+          const fixed = ts.isNumericLiteral(literal) || ts.isStringLiteral(literal) ||
+            (ts.isPrefixUnaryExpression(literal) && ts.isNumericLiteral(literal.operand));
+          if (visualProperty.test(key) && fixed && !/^(?:0$|['"](?:var\(|auto['"]|inherit['"]|unset['"]))/.test(literal.getText(file))) {
+            found.push(`${name}:${line}: inline ${key}`);
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function rawDesignValues(css: string): string[] {
+  const rules = css.replace(/^(?::root[^\n{]*|\[data-theme="\w+"\])\s*\{[\s\S]*?^\}/gm, (block) => block.replace(/[^\n]/g, ' '));
+  const values: string[] = [];
+  const spacing = /^(?:padding|margin|(?:column-|row-)?gap)(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?$/;
+  rules.split('\n').forEach((line, index) => {
+    const uncommented = line.replace(/\/\*.*?\*\//g, '');
+    for (const [, property, value] of uncommented.matchAll(/(?:^|[;{])\s*([a-z][\w-]*)\s*:\s*([^;{}]+)/g)) {
+      const length = /(?:^|[\s(,])[-+]?(?:\d*\.)?\d+(?:px|rem|em)\b/.test(value);
+      const fixedColor = /\brgba?\(\s*\d/.test(value);
+      const visualEffect = /\b(?:repeating-)?(?:linear|radial|conic)-gradient\(/.test(value);
+      const shadow = /^(?:box|text)-shadow$/.test(property) && !/^(?:var\(|none\b)/.test(value.trim());
+      const timed = /^(?:animation|transition)(?:-|$)/.test(property) && /(?:^|\s)\d*\.?\d+m?s\b/.test(value);
+      if (((spacing.test(property) || /^(?:font-size|border-radius)$/.test(property)) && length) || fixedColor || visualEffect || shadow || timed) {
+        values.push(`${index + 1}: ${property}: ${value.trim()}`);
+      }
+    }
+  });
+  return values;
+}
+
 describe('design system', () => {
+  it('uses token spacing, typography, corner radii, color, effects, and motion in authored CSS', () => {
+    expect(code.filter((f) => f.endsWith('.css')).flatMap((f) =>
+      rawDesignValues(readFileSync(f, 'utf8')).map((value) => `${rel(f)}:${value}`),
+    )).toEqual([]);
+  });
+
+  it('uses shared controls for buttons and text entry', () => {
+    const found = code.filter((f) => f.endsWith('.tsx') && rel(f) !== 'components/ui/Controls.tsx')
+      .flatMap((f) => unsharedControls(elements(rel(f), readFileSync(f, 'utf8'))));
+    expect(found).toEqual([]);
+  });
+
+  it('uses CSS tokens or scale utilities for static JSX styles', () => {
+    expect(code.filter((f) => f.endsWith('.tsx')).flatMap((f) => inlineDesignValues(rel(f), readFileSync(f, 'utf8')))).toEqual([]);
+    expect(inlineDesignValues('example.tsx', '<div className="px-[13px]" style={{ gap: 0.5, marginTop: -3, height: 0, width: draggedWidth }} />'))
+      .toEqual(['example.tsx:1: arbitrary spacing utility', 'example.tsx:1: inline gap', 'example.tsx:1: inline marginTop']);
+  });
+
+  it('finds hard-coded styles and controls while allowing native input affordances', () => {
+    expect(rawDesignValues('.form { gap: 13px; }\n.form { font-size: var(--text-ui); gap: 1em; }')).toEqual(['1: gap: 13px', '2: gap: 1em']);
+    expect(unsharedControls(elements('example.tsx', '<><button /><input /><input type="checkbox" /><TextField /></>')))
+      .toEqual(['example.tsx:1', 'example.tsx:1']);
+  });
+
   it('has no raw colours outside the theme blocks', () => {
     expect(rawColours()).toEqual([]);
   });

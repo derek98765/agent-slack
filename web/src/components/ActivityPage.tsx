@@ -1,3 +1,4 @@
+import { Button, Card, Tabs } from './ui/Controls.tsx';
 import { useEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { ActivityItem, ConversationWithMembers } from 'shared';
@@ -54,18 +55,18 @@ export default function ActivityPage() {
       <section className="act-list-pane" aria-label="Activity">
         <header className="act-list-head">
           <h1 className="font-black text-heading">Activity</h1>
-          <button className="btn ml-auto" disabled={!unread} onClick={() => void markRead()}>Mark all as read</button>
+          <Button className="ml-auto" disabled={!unread} onClick={() => void markRead()}>Mark all as read</Button>
         </header>
-        <div className="act-tabs" role="tablist">
+        <Tabs appearance="activity" role="tablist">
           {TABS.map((t) => {
             const n = tabCount(t.id);
             return (
-              <button key={t.id} role="tab" aria-selected={filter === t.id} className={`act-tab ${filter === t.id ? 'active' : ''}`} onClick={() => setFilter(t.id)}>
+              <Button appearance="plain" key={t.id} role="tab" aria-selected={filter === t.id} className={`act-tab ${filter === t.id ? 'active' : ''}`} onClick={() => setFilter(t.id)}>
                 {t.label}{n > 0 && <span className="act-tab-count">{n}</span>}{filter === t.id && <TabMark id="activity" />}
-              </button>
+              </Button>
             );
           })}
-        </div>
+        </Tabs>
         <div className="act-toolbar">
           <label className="act-unreads">
             <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> Unreads only
@@ -101,14 +102,14 @@ function ActivitySkeleton() {
     <SkelBox label="Loading activity…">
       <div className="act-day" aria-hidden><span><Skeleton h={12} w={48} /></span></div>
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="act-card" aria-hidden>
+        <Card appearance="activity" key={i} aria-hidden>
           <Skeleton w={36} h={36} shape="md" />
           <span className="flex flex-col gap-2 min-w-0">
             <span className="flex items-center gap-2"><Skeleton h={13} w={`${35 + ((i * 11) % 20)}%`} /><Skeleton h={10} w={40} className="ml-auto" /></span>
             <Skeleton h={10} w="45%" />
             <SkelLines lines={2} seed={i} h={11} />
           </span>
-        </div>
+        </Card>
       ))}
     </SkelBox>
   );
@@ -140,12 +141,12 @@ function ActivityRow({ item, conversations, selected }: { item: ActivityItem; co
   const name = isTask(item) ? 'Tasks' : agent?.name ?? 'An agent';
   const open = () => void showActivityItem(item);
   return (
-    <div role="listitem" tabIndex={0} aria-current={selected || undefined}
-      className={`act-card ${item.read ? '' : 'unread'} ${selected ? 'selected' : ''}`} onClick={open}
+    <Card appearance="activity" role="listitem" tabIndex={0} aria-current={selected || undefined}
+      className={`${item.read ? '' : 'unread'} ${selected ? 'selected' : ''}`} onClick={open}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } }}
       onContextMenu={(e) => openMenuAt(e, activityMenu(item))}>
       {isTask(item)
-        ? <span className="msg-avatar grid place-items-center" style={{ width: 36, height: 36 }} aria-hidden><Icon name="clipboard" size={18} stroke={1.6} /></span>
+        ? <span className="msg-avatar activity-task-face grid place-items-center" aria-hidden><Icon name="clipboard" size={18} stroke={1.6} /></span>
         : <AgentAvatar agent={agent} size={36} />}
       <span className="min-w-0">
         <span className="flex items-baseline gap-2">
@@ -157,7 +158,7 @@ function ActivityRow({ item, conversations, selected }: { item: ActivityItem; co
         <span className="act-text block">{item.text}</span>
       </span>
       <span className="act-more"><MoreButton items={() => activityMenu(item)} label="Activity actions" /></span>
-    </div>
+    </Card>
   );
 }
 
@@ -176,7 +177,7 @@ function SelectedPane({ item }: { item: ActivityItem | null }) {
             <Icon name="clipboard" size={40} stroke={1.4} className="mx-auto mb-3" />
             <p className="font-bold text-lead text-ink">{item.text}</p>
             <p className="mt-1 mb-4">{placeLine(item, null)}</p>
-            <button className="btn primary" onClick={() => void openActivityItem(item)}>Open the task</button>
+            <Button appearance="primary" onClick={() => void openActivityItem(item)}>Open the task</Button>
           </div>
         ) : hasConv ? null : <p>This conversation is no longer here.</p>}
     </main>

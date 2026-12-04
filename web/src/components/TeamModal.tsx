@@ -1,3 +1,4 @@
+import { Button, Pill, TextField } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import { adminOf, ENGINES, sameAgentName, templateEngine, type Agent, type AgentTemplate, type EnginesInfo, type TeamPack } from 'shared';
 import { api } from '../api.ts';
@@ -65,15 +66,15 @@ export default function TeamModal() {
           {data && (
             <ul className="pack-list">
               {pm && (
-                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><span className="pill square">admin · orchestrator</span>
+                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><Pill className="square">admin · orchestrator</Pill>
                   <span className="pack-desc">Joins every channel and assigns your messages to the team</span></li>
               )}
               {members.map(({ t, have }) => (
                 <li key={t.id}>
                   {have ? <AgentAvatar agent={have} size={26} /> : <span className="tpl-face small">{t.avatar}</span>}
                   <b>{have?.name ?? t.name}</b>
-                  {have ? <span className="pill square">already have</span> : <span className="pill square success">new</span>}
-                  {!have && engines && templateEngine(t, engines).engine !== t.engine && <span className="pill square">on Claude (no {ENGINES[t.engine].short})</span>}
+                  {have ? <Pill className="square">already have</Pill> : <Pill className="square success">new</Pill>}
+                  {!have && engines && templateEngine(t, engines).engine !== t.engine && <Pill className="square">on Claude (no {ENGINES[t.engine].short})</Pill>}
                   <span className="pack-desc">{blurb(have?.description || t.description)}</span>
                 </li>
               ))}
@@ -86,7 +87,7 @@ export default function TeamModal() {
               </div>
               <label className="block text-ui font-black">Channel name
                 <div className="flex items-center gap-1 mt-1"><span className="text-ink-muted">#</span>
-                  <input className="field" value={name} onChange={(e) => setName(e.target.value)} aria-label="Channel name" autoFocus /></div>
+                  <TextField value={name} onChange={(e) => setName(e.target.value)} aria-label="Channel name" autoFocus /></div>
               </label>
               <div>
                 <div className="text-ui font-black mb-1">Kind</div>
@@ -96,16 +97,16 @@ export default function TeamModal() {
             </>
           ) : (
             <p className="text-ui">The team's channel belongs to a workspace.{' '}
-              <button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create a workspace</button> first.</p>
+              <Button appearance="link" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create a workspace</Button> first.</p>
           ))}
         </div>
         <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">
           {error && <div className="text-ui text-danger" role="alert">{error}</div>}
           <div className="flex gap-2 justify-end">
-            <button className="btn" onClick={closePanel}>Cancel</button>
-            <button className="btn primary" disabled={!data || !ws || !name.trim() || saving} onClick={() => void submit()}>
+            <Button onClick={closePanel}>Cancel</Button>
+            <Button appearance="primary" disabled={!data || !ws || !name.trim() || saving} onClick={() => void submit()}>
               {saving ? 'Creating…' : fresh ? `Create ${fresh} agent${fresh === 1 ? '' : 's'} and #${name.trim() || 'channel'}` : `Create #${name.trim() || 'channel'}`}
-            </button>
+            </Button>
           </div>
         </div>
     </Modal>

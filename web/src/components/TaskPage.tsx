@@ -1,3 +1,4 @@
+import { Button, Tabs } from './ui/Controls.tsx';
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { DUR, EASE_IN, EASE_OUT, fade, variants } from '../motion.ts';
@@ -24,7 +25,7 @@ export default function TaskPage() {
         <div className="text-center max-w-md">
           <h2 className="font-black text-title text-ink">Tasks</h2>
           <p className="mt-2">Tasks belong to a workspace: create one first. The admin adds tasks when you ask it for work, and you can add your own.</p>
-          <button className="btn primary mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create workspace</button>
+          <Button appearance="primary" className="mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create workspace</Button>
         </div>
       </main>
     );
@@ -41,13 +42,13 @@ export default function TaskPage() {
             <span className="shrink-0">· {loaded ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` : '… tasks'}</span>
           </p>
         </header>
-        <div className="task-tabs" role="tablist" aria-label="View">
+        <Tabs appearance="tasks" role="tablist" aria-label="View">
           {([['board', 'Board', 'kanban'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
             const on = view === id;
-            return <button key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}{on && <TabMark id="task-view" kind="pill" />}</button>;
+            return <Button appearance="plain" key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}{on && <TabMark id="task-view" kind="pill" />}</Button>;
           })}
-          <button className="btn primary task-new ml-auto" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</button>
-        </div>
+          <Button appearance="primary" className="task-new ml-auto" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</Button>
+        </Tabs>
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={view} className="flex flex-col flex-1 min-h-0 min-w-0" {...variants(fade)}>

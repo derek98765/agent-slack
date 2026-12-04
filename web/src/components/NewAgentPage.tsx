@@ -1,3 +1,4 @@
+import { Button, Pill, TextField, Card } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ENGINES, engineStatus, nextFreeName, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo } from 'shared';
 import { api, type ImportSource } from '../api.ts';
@@ -75,16 +76,16 @@ export default function NewAgentPage() {
     <main className="agent-editor">
       <div className="agent-editor-inner">
         {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
-        <button className="link-btn agent-editor-back" onClick={() => (onTemplateForm && !bare ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</button>
+        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm && !bare ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</Button>
         <header className="agent-editor-head">
           <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
         <div className="agent-editor-body">
           {!bare && <nav className="new-agent-tabs" aria-label="How to start">
             {TABS.map((x) => (
-              <button key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
+              <Button appearance="plain" key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
                 <Icon name={x.icon} size={16} /><span>{x.label}</span>
-              </button>
+              </Button>
             ))}
           </nav>}
           <section className="agent-editor-card">
@@ -134,7 +135,7 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
       <div className="pb-3">
         <label className="search-field max-w-[360px]">
           <Icon name="search" size={15} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" autoFocus />
+          <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" autoFocus />
         </label>
       </div>
       <div className="pb-6">
@@ -142,33 +143,33 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
         {!templates && (
           <SkelBox label="Loading templates…" className="tpl-grid-sm">
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="card tpl-small" aria-hidden>
+              <Card key={i} className="tpl-small" aria-hidden>
                 <Skeleton w={88} h={88} shape="lg" />
                 <span className="tpl-small-body"><Skeleton h={14} w="55%" /><SkelLines lines={2} seed={i} h={10} /><Skeleton h={16} w={64} className="mt-auto" /></span>
-              </div>
+              </Card>
             ))}
           </SkelBox>
         )}
         {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No template matches “{query}”.</div>}
         <div className="tpl-grid-sm">
           {shown.map((t) => (
-            <button key={t.id} className="card pickable tpl-small" onClick={() => onPick(t)}>
+            <Card as="button" pickable key={t.id} className="tpl-small" onClick={() => onPick(t)}>
               <TemplateFace template={t} size="large" />
               <span className="tpl-small-body">
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="tpl-name truncate">{t.name}</span>
-                  {t.id === current && <span className="pill accent ml-auto flex-none">Editing</span>}
+                  {t.id === current && <Pill className="accent ml-auto flex-none">Editing</Pill>}
                 </span>
                 <span className="tpl-desc">{blurb(t.description)}</span>
                 <span className="flex gap-1.5 mt-auto pt-1">
-                  <span className="pill square">{modelLabel(t, engines)}</span>
-                  {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
+                  <Pill className="square">{modelLabel(t, engines)}</Pill>
+                  {t.disallowedTools.includes('Edit') && <Pill className="square">read-only</Pill>}
                 </span>
               </span>
-            </button>
+            </Card>
           ))}
         </div>
-        {showTeams && <button className="link-btn mt-4 text-ui" onClick={toTeams}>Teams are on the Agents page →</button>}
+        {showTeams && <Button appearance="link" className="mt-4 text-ui" onClick={toTeams}>Teams are on the Agents page →</Button>}
       </div>
     </>
   );
@@ -256,10 +257,10 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
       <div className="pb-3 space-y-3">
         <div className="import-sources" role="radiogroup" aria-label="Import from">
           {SOURCES.map((x) => (
-            <button key={x.id} role="radio" aria-checked={source === x.id} className="card pickable import-source" onClick={() => setSource(x.id)}>
+            <Card as="button" pickable key={x.id} role="radio" aria-checked={source === x.id} className="import-source" onClick={() => setSource(x.id)}>
               <span className="import-source-name"><ProviderLogo engine={x.id} size={18} />{x.name}</span>
               <span className="import-source-hint">{x.hint}</span>
-            </button>
+            </Card>
           ))}
         </div>
         <p className="text-xs text-ink-muted">{note}</p>
@@ -269,10 +270,10 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         {items === null && (
           <SkelBox label="Looking…" className="imp-grid">
             {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="card imp-card" aria-hidden>
+              <Card key={i} className="imp-card" aria-hidden>
                 <Skeleton w={20} h={20} />
                 <span className="imp-body"><Skeleton h={14} w="50%" /><SkelLines lines={2} seed={i} h={10} /></span>
-              </div>
+              </Card>
             ))}
           </SkelBox>
         )}
@@ -282,13 +283,13 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
             {items.length > 8 && (
               <label className="search-field imp-search">
                 <Icon name="search" size={15} />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={source === 'minds' ? 'Search by name or mind id' : 'Search by name'} aria-label="Search the import list" />
+                <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={source === 'minds' ? 'Search by name or mind id' : 'Search by name'} aria-label="Search the import list" />
               </label>
             )}
             <span className="imp-count" aria-live="polite">{picked.size} of {addable} selected</span>
             <span className="ml-auto flex gap-4">
-              <button className="link-btn text-ui" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</button>
-              <button className="link-btn text-ui" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</button>
+              <Button appearance="link" className="text-ui" onClick={selectAll} disabled={allPicked || busy || !!blocked}>Select all{query ? ' shown' : ''}</Button>
+              <Button appearance="link" className="text-ui" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || busy}>Clear</Button>
             </span>
           </div>
         )}
@@ -303,9 +304,9 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
       <div className="agent-editor-foot pb-5 pt-3 space-y-3 border-t border-line">
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
         <div className="flex gap-2 justify-end">
-          <button onClick={() => void submit()} className="btn primary" disabled={busy || picked.size === 0 || !!blocked}>
+          <Button appearance="primary" onClick={() => void submit()} disabled={busy || picked.size === 0 || !!blocked}>
             Import {picked.size > 0 ? `${picked.size} ${source === 'minds' ? 'Mind' : 'agent'}${picked.size === 1 ? '' : 's'}` : ''}
-          </button>
+          </Button>
         </div>
       </div>
     </>
@@ -329,18 +330,18 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
   const mindsFace = c.mind && MINDS_PORTRAIT_URL;
   const avatarUrl = mindsFace || NONE_PORTRAIT_URL;
   return (
-    <label className="card pickable imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
+    <Card as="label" pickable className="imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
       <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
       {avatarUrl && <span className={`imp-avatar portrait-face${mindsFace ? ' minds-face' : ''}`} style={{ backgroundImage: `url("${avatarUrl}")` }} aria-hidden />}
       <span className="imp-body">
         <span className="imp-name" data-tip={c.name}>{c.name}</span>
         <span className="imp-facts">
-          {c.meta && <span className="pill square" data-tip={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
-          {c.source && <span className="pill square" data-tip={`Linked to ${c.source}`}>linked</span>}
+          {c.meta && <Pill className="square" data-tip={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</Pill>}
+          {c.source && <Pill className="square" data-tip={`Linked to ${c.source}`}>linked</Pill>}
           {c.mind && (
-            <button type="button" className="imp-id" onClick={copyId} data-tip={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
+            <Button appearance="plain" type="button" className="imp-id" onClick={copyId} data-tip={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
               {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
-            </button>
+            </Button>
           )}
         </span>
         {!c.mind && c.description && <span className="imp-desc">{c.description}</span>}
@@ -352,8 +353,8 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           <span className="imp-cog-label">{level === 'out' ? 'cognition · out' : 'cognition'}</span>
         </span>
       )}
-      {c.imported ? <span className="pill success flex-none">Added</span>
+      {c.imported ? <Pill className="success flex-none">Added</Pill>
         : <span className="imp-check" aria-hidden>{picked && <Icon name="check" size={12} />}</span>}
-    </label>
+    </Card>
   );
 }

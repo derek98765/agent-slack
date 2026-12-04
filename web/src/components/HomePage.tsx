@@ -1,3 +1,4 @@
+import { Button, Card, Pill, Tabs } from './ui/Controls.tsx';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { HOME_PERIODS, onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type HomeStats, type Task, type TaskStatus } from 'shared';
 import { api } from '../api.ts';
@@ -46,8 +47,8 @@ function WelcomeSkeleton() {
     <SkelBox label="Loading…">
       <div><Skeleton h={24} w={120} /><Skeleton h={13} w={260} className="mt-2" /></div>
       <div className="welcome-grid" aria-hidden>
-        <section className="card lg welcome-card"><Skeleton h={18} w={180} className="mb-4" /><RowsSkeleton /></section>
-        <section className="card lg welcome-card"><Skeleton h={320} w="100%" shape="md" /><Skeleton h={12} w="90%" className="mt-4" /><Skeleton h={36} w="100%" shape="md" className="mt-4" /></section>
+        <Card as="section" large className="welcome-card"><Skeleton h={18} w={180} className="mb-4" /><RowsSkeleton /></Card>
+        <Card as="section" large className="welcome-card"><Skeleton h={320} w="100%" shape="md" /><Skeleton h={12} w="90%" className="mt-4" /><Skeleton h={36} w="100%" shape="md" className="mt-4" /></Card>
       </div>
     </SkelBox>
   );
@@ -75,17 +76,17 @@ function GettingStarted() {
       <h1 className="welcome-title">Welcome to Agent Chat</h1>
       <p className="welcome-lead">Work with AI agents the way you work with a team on Slack.<br />Put them in channels on your projects: the admin hands out the work, and they build and review it together.</p>
       <div className="welcome-grid">
-        <section className="card lg welcome-card" aria-labelledby="getting-started">
+        <Card as="section" large className="welcome-card" aria-labelledby="getting-started">
           <div className="flex items-baseline gap-2 mb-1">
             <h2 id="getting-started" className="font-black text-lead">Getting started</h2>
             <span className="text-xs text-ink-muted">{done} of {steps.length} done</span>
-            <button className="link-btn text-xs ml-auto" onClick={() => void useOnboarding.getState().setDismissed(true)}>Dismiss</button>
+            <Button appearance="link" className="text-xs ml-auto" onClick={() => void useOnboarding.getState().setDismissed(true)}>Dismiss</Button>
           </div>
           <div className="welcome-progress" aria-hidden><span style={{ transform: `translateX(${(done / steps.length) * 100 - 100}%)` }} /></div>
           <ol className="welcome-steps">
             {steps.map((s, i) => <StepRow key={s.id} step={s} n={i + 1} primary={s.id === next} />)}
           </ol>
-        </section>
+        </Card>
         <AssistantCard lead="Or just tell the admin what you're building and it sets this up for you." />
       </div>
     </>
@@ -101,7 +102,7 @@ function StepRow({ step, n, primary }: { step: Step; n: number; primary: boolean
         <span className="welcome-step-text">{step.text}</span>
       </span>
       {!step.done && step.action && (
-        <button className={`btn small shrink-0 ${primary ? 'primary' : ''}`} onClick={() => runAction(step.action!)}>{step.action.label}</button>
+        <Button compact className={`shrink-0 ${primary ? 'primary' : ''}`} onClick={() => runAction(step.action!)}>{step.action.label}</Button>
       )}
     </li>
   );
@@ -116,19 +117,19 @@ function AssistantCard({ lead, changeable = false }: { lead: string; changeable?
   if (!dm || !assistant) return null;
   const portrait = portraitUrl(assistant.portrait) ?? (assistant.engine === 'minds' ? MINDS_PORTRAIT_URL : null);
   return (
-    <section className="card lg assistant-card" aria-label={assistant.name}>
+    <Card as="section" large className="assistant-card" aria-label={assistant.name}>
       {portrait && <div className="portrait-frame"><img src={portrait} alt={`${assistant.name}'s portrait`} /></div>}
       <div className="assistant-card-body">
         <div className="flex items-center gap-3">
           <span className="assistant-face shrink-0"><AgentAvatar agent={assistant} size={44} /></span>
           <h2 className="font-black text-lead truncate">{assistant.name}</h2>
-          <span className="pill accent shrink-0">Admin</span>
-          {changeable && <button className="link-btn text-ui ml-auto shrink-0" onClick={() => openPanel({ kind: 'admin' })}>Change</button>}
+          <Pill className="accent shrink-0">Admin</Pill>
+          {changeable && <Button appearance="link" className="text-ui ml-auto shrink-0" onClick={() => openPanel({ kind: 'admin' })}>Change</Button>}
         </div>
         <p className="mt-2 text-ui text-ink-muted">{lead}</p>
-        <button className="btn primary assistant-cta" onClick={() => void openConversation(dm.id)}><Icon name="chat" size={16} />Message {assistant.name}</button>
+        <Button appearance="primary" className="assistant-cta" onClick={() => void openConversation(dm.id)}><Icon name="chat" size={16} />Message {assistant.name}</Button>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -162,7 +163,7 @@ function Home() {
           <Stats />
           <Tasks />
           <Team />
-          {dismissed && <button className="link-btn text-xs self-start" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}
+          {dismissed && <Button appearance="link" className="text-xs self-start" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</Button>}
         </div>
         <div className="home-side">
           <AssistantCard changeable lead="Tell the admin what you're working on: it can create workspaces, agents, teams, channels and tasks for you." />
@@ -179,7 +180,7 @@ function WsTag({ id, lead }: { id: string | null | undefined; /** Text follows i
 }
 
 function LoadFailed({ what, retry }: { what: string; retry: () => void }) {
-  return <p className="home-empty" role="alert">Couldn't load {what}.<button className="link-btn" onClick={retry}>Try again</button></p>;
+  return <p className="home-empty" role="alert">Couldn't load {what}.<Button appearance="link" onClick={retry}>Try again</Button></p>;
 }
 
 /** Everything unread in Activity, whichever workspace it's from (the same items as the rail's badge). */
@@ -195,16 +196,16 @@ function NeedsYou() {
   // A tab picked there earlier could hide some of these.
   const viewAll = () => { useActivity.getState().setFilter('all'); setView('activity'); };
   return (
-    <section className="card lg home-card" aria-labelledby="needs-you">
+    <Card appearance="home" as="section" aria-labelledby="needs-you">
       <div className="home-card-head">
         <h2 id="needs-you">Needs you</h2>
-        <span className="pill danger">{waiting.length}</span>
-        {waiting.length > ROWS && <button className="link-btn text-ui ml-auto" onClick={viewAll}>View all<Icon name="chevron-right" size={16} /></button>}
+        <Pill className="danger">{waiting.length}</Pill>
+        {waiting.length > ROWS && <Button appearance="link" className="text-ui ml-auto" onClick={viewAll}>View all<Icon name="chevron-right" size={16} /></Button>}
       </div>
       <ul className="home-rows">
         {waiting.slice(0, ROWS).map((item, i) => <NeedRow key={item.id} item={item} conv={conversations.find((c) => c.id === item.conversationId)} i={i} />)}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -216,7 +217,7 @@ function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWith
   const icon = item.kind === 'approval' ? 'flag' : item.kind === 'ask' || item.kind === 'plan' ? 'info' : item.taskId ? 'clipboard' : null;
   return (
     <motion.li variants={listItem} custom={i} initial="initial" animate="animate">
-      <button className="home-row" onClick={() => void openActivityItem(item)}>
+      <Button appearance="plain" className="home-row" onClick={() => void openActivityItem(item)}>
         {agent ? <AgentAvatar agent={agent} size={36} /> : <span className="home-tile" aria-hidden><Icon name={icon ?? 'bell'} size={18} /></span>}
         <span className="min-w-0 flex-1">
           <span className="home-row-top">
@@ -225,8 +226,8 @@ function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWith
           </span>
           {(text || workspaceId) && <span className="home-row-text"><WsTag id={workspaceId} lead={!!text} />{text}</span>}
         </span>
-        {icon && agent && <span className={`pill shrink-0 ${item.kind === 'approval' ? 'warn' : ''}`}>{item.kind === 'approval' ? 'Approval' : item.kind === 'ask' ? 'Question' : item.kind === 'plan' ? 'Plan' : 'Task'}</span>}
-      </button>
+        {icon && agent && <Pill className={`shrink-0 ${item.kind === 'approval' ? 'warn' : ''}`}>{item.kind === 'approval' ? 'Approval' : item.kind === 'ask' ? 'Question' : item.kind === 'plan' ? 'Plan' : 'Task'}</Pill>}
+      </Button>
     </motion.li>
   );
 }
@@ -250,11 +251,11 @@ function PeriodSwitch() {
     group.current?.querySelectorAll('button')[to].focus();
   };
   return (
-    <div ref={group} className="seg ml-auto shrink-0" role="radiogroup" aria-label="Period" onKeyDown={onKeyDown}>
+    <Tabs appearance="segmented" ref={group} className="ml-auto shrink-0" role="radiogroup" aria-label="Period" onKeyDown={onKeyDown}>
       {HOME_PERIODS.map((p) => (
-        <button key={p.id} type="button" role="radio" aria-checked={period === p.id} tabIndex={period === p.id ? 0 : -1} onClick={() => setPeriod(p.id)}>{p.label}</button>
+        <Button appearance="plain" key={p.id} type="button" role="radio" aria-checked={period === p.id} tabIndex={period === p.id ? 0 : -1} onClick={() => setPeriod(p.id)}>{p.label}</Button>
       ))}
-    </div>
+    </Tabs>
   );
 }
 
@@ -266,14 +267,14 @@ function Stats() {
   const failed = useHome((s) => s.statsFailed);
   const shown = HOME_PERIODS.find((p) => p.id === (stats?.period ?? period))!;
   return (
-    <section className="card lg home-card" aria-labelledby="stats" aria-busy={!failed && stats?.period !== period}>
+    <Card appearance="home" as="section" aria-labelledby="stats" aria-busy={!failed && stats?.period !== period}>
       <div className="home-card-head">
         <h2 id="stats">Stats</h2>
         <span className="text-ui text-ink-muted" role="status">{shown.covers}</span>
         <PeriodSwitch />
       </div>
       {stats ? <StatsBody stats={stats} covers={shown.covers} /> : failed ? <LoadFailed what="the stats" retry={() => void useHome.getState().loadStats()} /> : <RowsSkeleton n={3} />}
-    </section>
+    </Card>
   );
 }
 
@@ -309,7 +310,7 @@ function StatsBody({ stats, covers }: { stats: HomeStats; covers: string }) {
               <li key={c.conversationId ?? 'direct'} className="cost-row" data-tip={`${c.title ? `#${c.title}` : 'Direct messages'}: $${c.usd.toFixed(4)} over ${replies(c.replies)}`}>
                 <span className="min-w-0">
                   {c.conversationId
-                    ? <button className="link-btn quiet block max-w-full truncate text-left text-sm" onClick={() => void openConversation(c.conversationId!)}>#{c.title}{c.archived && <span className="text-ink-muted font-normal"> · archived</span>}</button>
+                    ? <Button appearance="link" className="quiet block max-w-full truncate text-left text-sm" onClick={() => void openConversation(c.conversationId!)}>#{c.title}{c.archived && <span className="text-ink-muted font-normal"> · archived</span>}</Button>
                     : <span className="block truncate text-sm">Direct messages</span>}
                   <WsTag id={c.workspaceId} />
                 </span>
@@ -363,7 +364,7 @@ function Team() {
   const openDm = (a: Agent) => { const dm = dmOf(a.id); if (dm) void openConversation(dm.id); };
 
   return (
-    <section className="card lg home-card" aria-labelledby="team">
+    <Card appearance="home" as="section" aria-labelledby="team">
       <div className="home-card-head">
         <h2 id="team">Team</h2>
         {summary && <span className="text-ui text-ink-muted">{summary}</span>}
@@ -377,7 +378,7 @@ function Team() {
             const last = lastUsed[agent.id];
             return (
               <li key={agent.id} className={`team-row ${off ? 'off' : ''}`}>
-                <button className="home-row" onClick={() => (jobs.length === 1 ? void openConversation(jobs[0].conv.id) : openDm(agent))}
+                <Button appearance="plain" className="home-row" onClick={() => (jobs.length === 1 ? void openConversation(jobs[0].conv.id) : openDm(agent))}
                   data-tip={jobs.length === 1 ? `Open ${jobs[0].conv.kind === 'group' ? `#${jobs[0].conv.title}` : 'the DM'}` : `Open DM with ${agent.name}`}>
                   <span className="home-live"><AgentAvatar agent={agent} size={36} />{jobs.length > 0 && <span className="home-live-dot" aria-hidden />}</span>
                   <span className="min-w-0 flex-1">
@@ -391,18 +392,18 @@ function Team() {
                         : `${channels ? `In ${channels} channel${channels === 1 ? '' : 's'}` : agent.admin ? 'Admin' : 'Not in a channel'} · ${last ? `last replied ${formatWhen(last)}` : 'no replies yet'}`}
                     </span>
                   </span>
-                  {jobs.length > 0 ? <span className="pill lg team-status warn shrink-0">{jobs.length > 1 ? `Working on ${jobs.length} tasks` : `Working ${since(jobs[0].turn.startedAt, now).replace(/^for /, '')}`}</span>
-                    : off ? <span className="pill lg team-status shrink-0"><span className="team-status-emoji" aria-hidden>🌴</span>On vacation</span>
-                    : <span className="pill lg team-status success shrink-0">Idle</span>}
-                </button>
+                  {jobs.length > 0 ? <Pill className="lg team-status warn shrink-0">{jobs.length > 1 ? `Working on ${jobs.length} tasks` : `Working ${since(jobs[0].turn.startedAt, now).replace(/^for /, '')}`}</Pill>
+                    : off ? <Pill className="lg team-status shrink-0"><span className="team-status-emoji" aria-hidden>🌴</span>On vacation</Pill>
+                    : <Pill className="lg team-status success shrink-0">Idle</Pill>}
+                </Button>
                 {jobs.length > 1 && (
                   <ul className="team-jobs">
                     {jobs.map((j) => (
                       <li key={j.conv.id}>
-                        <button className="team-job" onClick={() => void openConversation(j.conv.id)} data-tip={`Open ${jobWhere(j.conv)}`}>
+                        <Button appearance="plain" className="team-job" onClick={() => void openConversation(j.conv.id)} data-tip={`Open ${jobWhere(j.conv)}`}>
                           <span className="min-w-0 flex-1"><JobLine job={j} /></span>
                           <span className="home-row-when">{since(j.turn.startedAt, now).replace(/^for /, '')}</span>
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -412,7 +413,7 @@ function Team() {
           })}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -458,7 +459,7 @@ function Tasks() {
   let body: ReactNode;
   if (failed) body = <LoadFailed what="the tasks" retry={() => void useHome.getState().loadTasks()} />;
   else if (!tasks) body = <RowsSkeleton n={2} />;
-  else if (!workspaces.length) body = <p className="home-empty">Tasks belong to a workspace.<button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create workspace</button></p>;
+  else if (!workspaces.length) body = <p className="home-empty">Tasks belong to a workspace.<Button appearance="link" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create workspace</Button></p>;
   else if (!open.length) body = <p className="home-empty"><Icon name="clipboard" size={18} />No open tasks.</p>;
   else {
     body = (
@@ -466,7 +467,7 @@ function Tasks() {
         <ul className="home-rows">
           {open.slice(0, all ? undefined : ROWS).map((t, i) => (
             <motion.li key={t.id} variants={listItem} custom={i} initial="initial" animate="animate">
-              <button className="home-row compact" onClick={() => void openTask(t.id, t.workspaceId).catch((e: unknown) => void tell(errText(e)))}>
+              <Button appearance="plain" className="home-row compact" onClick={() => void openTask(t.id, t.workspaceId).catch((e: unknown) => void tell(errText(e)))}>
                 <span className={`status-dot s-${t.status}`} aria-label={TASK_STATUSES.find((s) => s.id === t.status)?.label} role="img" />
                 <span className="min-w-0 flex-1">
                   <span className="home-row-name block">{t.title}</span>
@@ -475,20 +476,20 @@ function Tasks() {
                 <PriorityBadge priority={t.priority} />
                 <WaitingFlag task={t} />
                 <TaskWork task={t} agents={agents} size={22} />
-              </button>
+              </Button>
             </motion.li>
           ))}
         </ul>
-        {open.length > ROWS && <button className="link-btn text-ui mt-2" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${open.length}`}</button>}
+        {open.length > ROWS && <Button appearance="link" className="text-ui mt-2" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${open.length}`}</Button>}
         <div className="home-boards">
           <span>Open a board:</span>
-          {boards.map(({ ws, n }) => <button key={ws.id} className="link-btn" onClick={() => void openBoard(ws.id)} aria-label={`${ws.name}'s board, ${n} open`}><WsTag id={ws.id} />({n})</button>)}
+          {boards.map(({ ws, n }) => <Button appearance="link" key={ws.id} onClick={() => void openBoard(ws.id)} aria-label={`${ws.name}'s board, ${n} open`}><WsTag id={ws.id} />({n})</Button>)}
         </div>
       </>
     );
   }
   return (
-    <section className="card lg home-card" aria-labelledby="tasks">
+    <Card appearance="home" as="section" aria-labelledby="tasks">
       <div className="home-card-head"><h2 id="tasks">Open tasks</h2></div>
       {!failed && (
         <div className="home-task-counts home-counts-3">
@@ -501,6 +502,6 @@ function Tasks() {
         </div>
       )}
       {body}
-    </section>
+    </Card>
   );
 }

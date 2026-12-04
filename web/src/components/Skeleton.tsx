@@ -1,3 +1,4 @@
+import { Card } from './ui/Controls.tsx';
 import type { CSSProperties, ReactNode } from 'react';
 
 // Loading placeholders (DESIGN.md, States → Loading): grey shimmer blocks the size of what will load, so nothing
@@ -10,8 +11,8 @@ const px = (v: Size | undefined) => (typeof v === 'number' ? `${v}px` : v);
 export function Skeleton({ w = '100%', h = 14, shape, dark = false, className = '', style }: {
   w?: Size; h?: Size; shape?: 'round' | 'md' | 'lg'; dark?: boolean; className?: string; style?: CSSProperties;
 }) {
-  return <span aria-hidden className={`skel${shape ? ` ${shape}` : ''}${dark ? ' on-dark' : ''} ${className}`}
-    style={{ width: px(w), height: px(h), flexShrink: 0, ...style }} />;
+  return <span aria-hidden className={`skel shrink-0${shape ? ` ${shape}` : ''}${dark ? ' on-dark' : ''} ${className}`}
+    style={{ width: px(w), height: px(h), ...style }} />;
 }
 
 /** The loading region: one "Loading…" for screen readers around any skeletons. */
@@ -41,7 +42,7 @@ export function SkelAvatarRow({ size = 36, lines = 1, seed = 0, round = false, d
   return (
     <div aria-hidden className={`skel-row ${className}`}>
       <Skeleton w={size} h={size} shape={round ? 'round' : 'md'} dark={dark} />
-      <span className="skel-stack" style={{ gap: 7 }}>
+      <span className="skel-stack skel-avatar-stack">
         <Skeleton h={12} w={`${30 + ((seed * 17) % 25)}%`} dark={dark} />
         {lines > 0 && <SkelLines lines={lines} seed={seed} dark={dark} />}
       </span>
@@ -55,7 +56,7 @@ export function SkelMessage({ seed = 0 }: { seed?: number }) {
   return (
     <div aria-hidden className="msg-row">
       <Skeleton w={44} h={44} shape="md" />
-      <span className="flex flex-col min-w-0" style={{ gap: 8, paddingTop: 2 }}>
+      <span className="skel-message-stack flex flex-col min-w-0">
         <span className="flex items-center gap-2"><Skeleton h={13} w={90 + ((seed * 37) % 60)} /><Skeleton h={10} w={48} /></span>
         <SkelLines lines={lines} seed={seed} />
       </span>
@@ -75,7 +76,7 @@ export function SkelMessages({ count = 5 }: { count?: number }) {
 /** A card-shaped block with a face and text, for grids of cards (templates, agents). */
 export function SkelCard({ className = '', face = 64, lines = 3, seed = 0, center = false }: { className?: string; face?: number; lines?: number; seed?: number; center?: boolean }) {
   return (
-    <div aria-hidden className={`card ${className}`}>
+    <Card aria-hidden className={className}>
       {center ? (
         <span className="flex flex-col items-center gap-2 w-full">
           <Skeleton w={face} h={face} shape="md" />
@@ -91,7 +92,7 @@ export function SkelCard({ className = '', face = 64, lines = 3, seed = 0, cente
           <span className="mt-3 flex"><SkelLines lines={lines} seed={seed} h={10} /></span>
         </>
       )}
-    </div>
+    </Card>
   );
 }
 

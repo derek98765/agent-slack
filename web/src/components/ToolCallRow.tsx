@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -15,15 +16,15 @@ function summarize({ use }: ToolCall): string {
 const status = (c: ToolCall) => (c.result ? (c.result.isError ? <Icon name="x-circle" size={13} /> : <Icon name="check" size={13} />) : '…');
 
 /** One tool call: its name and main argument, expandable to the full input and output. */
-function ToolCallRow({ call }: { call: ToolCall }) {
+export function ToolCallRow({ call }: { call: ToolCall }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="tool-row" onContextMenu={(e) => openMenuAt(e, toolMenu(call.use.input, call.result?.content))}>
-      <button onClick={() => setOpen(!open)}>
+      <Button appearance="plain" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="text-ink-muted"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarize(call)}</span>
         <span className="ml-auto text-xs">{status(call)}</span>
-      </button>
+      </Button>
       {open && (
         <div className="px-2.5 pb-2.5 space-y-2">
           <pre>{JSON.stringify(call.use.input, null, 2)}</pre>
@@ -42,12 +43,12 @@ export default function ToolCallGroup({ calls, steps = calls.map((call) => ({ ki
   const failed = calls.filter((c) => c.result?.isError).length;
   return (
     <div className="tool-group">
-      <button className="tool-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <Button appearance="plain" className="tool-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
         <span className="truncate">{summarizeCalls(calls)}{running ? '…' : ''}</span>
         {failed > 0 && <span className="text-xs text-danger">{failed} failed</span>}
         <span className="tool-group-more">{open ? 'Hide details' : 'Show details'}</span>
-      </button>
+      </Button>
       {open && (
         <div className="pl-4">
           {steps.map((s, i) => (s.kind === 'call'

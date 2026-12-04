@@ -1,3 +1,4 @@
+import { Button, Pill, TextField } from './ui/Controls.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import { answerParts, optionLabel, type Agent, type PlanBlock, type QuestionBlock } from 'shared';
 import { emptyDraft, isAnswered, pick, replyFrom, skip, typeOther, type DraftAnswer } from '../questions.ts';
@@ -71,7 +72,7 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
       <div className={`qc qc-compact ${state.done ? 'done' : ''}`} role="group" aria-label="Question">
         <div className="qc-meta">
           <span>{questions.length === 1 ? 'Question for you' : `${questions.length} questions for you`}</span>
-          <span className="pill">{state.done && status === 'answered' && <Icon name="check" size={12} />}{state.label}</span>
+          <Pill>{state.done && status === 'answered' && <Icon name="check" size={12} />}{state.label}</Pill>
         </div>
         <ul className="q-summary">{summary}</ul>
         {answerable && <div className="qc-note">Answer it above the message box.</div>}
@@ -116,9 +117,9 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
           </div>
           {questions.length > 1 && (
             <div className="qc-pager">
-              <button className="qc-icon-btn" data-tip="Previous question" aria-label="Previous question" onClick={() => show((step + questions.length - 1) % questions.length)}><Icon name="chevron-left" size={16} /></button>
+              <Button appearance="plain" className="qc-icon-btn" data-tip="Previous question" aria-label="Previous question" onClick={() => show((step + questions.length - 1) % questions.length)}><Icon name="chevron-left" size={16} /></Button>
               <span aria-live="polite">{step + 1} of {questions.length}</span>
-              <button className="qc-icon-btn" data-tip="Next question" aria-label="Next question" onClick={() => show((step + 1) % questions.length)}><Icon name="chevron-right" size={16} /></button>
+              <Button appearance="plain" className="qc-icon-btn" data-tip="Next question" aria-label="Next question" onClick={() => show((step + 1) % questions.length)}><Icon name="chevron-right" size={16} /></Button>
             </div>
           )}
         </div>
@@ -128,37 +129,37 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
             const { text, recommended } = optionLabel(o.label);
             const on = d.selected.includes(o.label);
             return (
-              <button key={oi} type="button" data-row role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={on}
+              <Button appearance="plain" key={oi} type="button" data-row role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={on}
                 className={`qc-row ${on ? 'on' : ''}`} disabled={busy} onClick={() => choose(oi)}>
                 <span className="qc-key" aria-hidden>{on && q.multiSelect ? <Icon name="check" size={14} /> : oi + 1}</span>
                 <span className="qc-text">
-                  <span className="qc-label">{text}{recommended && <span className="pill ml-2 align-[1px]">Recommended</span>}</span>
+                  <span className="qc-label">{text}{recommended && <Pill className="ml-2 align-[1px]">Recommended</Pill>}</span>
                   {o.description && <span className="qc-desc">{o.description}</span>}
                 </span>
                 {on && !q.multiSelect && <Icon name="check" size={16} className="qc-check" />}
-              </button>
+              </Button>
             );
           })}
         </div>
 
         <div className={`qc-other ${d.otherOn ? 'on' : ''}`}>
           <span className="qc-key dark" aria-hidden><Icon name="edit" size={14} /></span>
-          <input data-row type="text" value={d.otherText} placeholder="Something else" disabled={busy}
+          <TextField appearance="inline" data-row type="text" value={d.otherText} placeholder="Something else" disabled={busy}
             aria-label={`Something else: ${q.question}`}
             onChange={(e) => setDraft((cur) => typeOther(cur, step, e.target.value, q))}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && (d.otherText.trim() || (q.multiSelect && d.selected.length > 0))) { e.preventDefault(); advance(draft, step); }
             }} />
           {(q.multiSelect && d.selected.length > 0) || d.otherText.trim() ? (
-            <button className="btn primary" disabled={busy} onClick={() => advance(draft, step)}>{last ? 'Submit' : 'Next'}</button>
+            <Button appearance="primary" disabled={busy} onClick={() => advance(draft, step)}>{last ? 'Submit' : 'Next'}</Button>
           ) : (
-            <button className="btn" disabled={busy} onClick={() => advance(skip(draft, step), step)}>Skip</button>
+            <Button disabled={busy} onClick={() => advance(skip(draft, step), step)}>Skip</Button>
           )}
         </div>
       </div>
       <div className="qc-hints">
         <span>↑↓ to navigate</span><span>Enter to select</span><span>Esc to skip</span>
-        <button className="qc-decide" disabled={busy} onClick={() => void send({ decide: true })} data-tip="The agent goes with the options it recommends">Let the agent decide</button>
+        <Button appearance="plain" className="qc-decide" disabled={busy} onClick={() => void send({ decide: true })} data-tip="The agent goes with the options it recommends">Let the agent decide</Button>
       </div>
     </div>
   );
@@ -171,7 +172,7 @@ export function PinnedQuestions({ items, askable = true }: { items: { id: string
   const top = (i: (typeof items)[number], what: string) => <>
     <AgentAvatar agent={i.agent} size={18} />
     <b>{i.agent?.name ?? 'An agent'}</b><span>{what}</span>
-    <button className="link-btn quiet ml-auto" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</button>
+    <Button appearance="link" className="quiet ml-auto" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</Button>
   </>;
   return (
     <div className="q-pinned" aria-label="Questions waiting for you">

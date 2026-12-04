@@ -1,3 +1,4 @@
+import { Button, IconButton, TextField } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
@@ -197,10 +198,10 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
           {FORMATS.map((f, i) => f === 'sep' ? <span key={i} className="composer-sep" /> : f === 'link' ? (
             <LinkButton key={i} editor={editor} active={!!state?.active.link} open={linkOpen} setOpen={setLinkOpen} />
           ) : (
-            <button key={i} type="button" className="icon-btn" data-tip={`${f.name} (${shortcutLabel(f.keys)})`} aria-label={f.label}
+            <IconButton key={i} type="button" data-tip={`${f.name} (${shortcutLabel(f.keys)})`} aria-label={f.label}
               aria-pressed={!!state?.active[f.active]} onMouseDown={(e) => e.preventDefault()} onClick={() => editor && f.run(editor)}>
               <Icon name={f.icon} size={16} />
-            </button>
+            </IconButton>
           ))}
         </div>
         <EditorContent editor={editor} className="composer-input" />
@@ -209,21 +210,21 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
             {images.map((src, i) => (
               <div key={i} className="composer-thumb" onContextMenu={(e) => openMenuAt(e, imageMenu(src, `image-${i + 1}.png`, () => setImages((prev) => prev.filter((_, j) => j !== i))))}>
                 <img src={src} alt={`Pasted image ${i + 1}`} />
-                <button type="button" aria-label={`Remove image ${i + 1}`} data-tip="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</button>
+                <Button appearance="plain" type="button" aria-label={`Remove image ${i + 1}`} data-tip="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</Button>
               </div>
             ))}
           </div>
         )}
         <div className="composer-bar">
           <input ref={file} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addImages([...(e.target.files ?? [])]); e.target.value = ''; }} />
-          <button className="icon-btn composer-plus" data-tip="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></button>
+          <IconButton className="composer-plus" data-tip="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></IconButton>
           <span className="relative inline-flex">
-            <button ref={emojiBtn} className="icon-btn" data-tip="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={18} /></button>
+            <IconButton ref={emojiBtn} data-tip="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={18} /></IconButton>
             {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
           </span>
-          {isGroup && <button className="icon-btn" data-tip="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></button>}
+          {isGroup && <IconButton data-tip="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></IconButton>}
           {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
-          <button className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={16} filled /></button>
+          <Button appearance="plain" className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={16} filled /></Button>
         </div>
       </div>
     </div>
@@ -264,17 +265,17 @@ function LinkButton({ editor, active, open, setOpen }: { editor: Editor | null; 
 
   return (
     <span className="relative inline-flex" ref={box}>
-      <button type="button" className="icon-btn" data-tip="Link" aria-label="Link" aria-pressed={active} aria-haspopup="dialog" aria-expanded={open}
+      <IconButton type="button" data-tip="Link" aria-label="Link" aria-pressed={active} aria-haspopup="dialog" aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
         <Icon name="link" size={16} />
-      </button>
+      </IconButton>
       {open && (
         <div className="link-box" role="dialog" aria-label="Add a link">
-          <input autoFocus type="text" value={href} placeholder="Paste or type a link" aria-label="Link address"
+          <TextField appearance="inline" autoFocus type="text" value={href} placeholder="Paste or type a link" aria-label="Link address"
             onChange={(e) => setHref(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'Escape') { e.preventDefault(); close(); } }} />
-          {active && <button type="button" className="btn small" onClick={remove}>Remove</button>}
-          <button type="button" className="btn primary small" disabled={!href.trim()} onClick={apply}>Save</button>
+          {active && <Button compact type="button" onClick={remove}>Remove</Button>}
+          <Button appearance="primary" compact type="button" disabled={!href.trim()} onClick={apply}>Save</Button>
         </div>
       )}
     </span>

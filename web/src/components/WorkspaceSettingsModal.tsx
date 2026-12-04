@@ -1,3 +1,4 @@
+import { Button, Pill, TextField } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { Worktree } from 'shared';
 import { api } from '../api.ts';
@@ -93,21 +94,21 @@ export default function WorkspaceSettingsModal() {
           <WorkspaceAvatar ws={ws} size={64} />
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
           <div className="flex gap-2">
-            <button className="btn" onClick={() => file.current?.click()}>Upload logo</button>
-            {ws.logo && <button className="btn" onClick={() => void run('logo', () => setWorkspaceLogo(ws.id, null))}>Remove logo</button>}
+            <Button onClick={() => file.current?.click()}>Upload logo</Button>
+            {ws.logo && <Button onClick={() => void run('logo', () => setWorkspaceLogo(ws.id, null))}>Remove logo</Button>}
           </div>
         </div>
       </SettingsGroup>
       <SettingsGroup label="Name" error={errors.name}>
         <form className="settings-name" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <input className="field" value={name} onChange={(e) => { setTyped(e.target.value === ws.name ? null : e.target.value); setNameSaved(false); }} aria-label="Workspace name" />
-          <button className="btn primary" disabled={!newName || newName === ws.name}>Save name</button>
+          <TextField value={name} onChange={(e) => { setTyped(e.target.value === ws.name ? null : e.target.value); setNameSaved(false); }} aria-label="Workspace name" />
+          <Button appearance="primary" disabled={!newName || newName === ws.name}>Save name</Button>
           <span className="text-xs text-ink-muted" role="status">{nameSaved ? 'Saved' : ''}</span>
         </form>
       </SettingsGroup>
       <SettingsGroup label="Delete workspace" error={errors.delete}
         help="Deletes the workspace, its channels and their history. Your project folder and its branches stay on disk.">
-        <button className="btn danger" onClick={() => void remove()}>Delete workspace</button>
+        <Button appearance="danger" onClick={() => void remove()}>Delete workspace</Button>
       </SettingsGroup>
     </>
   );
@@ -121,13 +122,13 @@ export default function WorkspaceSettingsModal() {
               <div className="empty-title">Folder not set on this laptop</div>
               <div className="empty-text">Agents can't work in {ws.name} until you choose its folder.</div>
             </div>
-            <button className="btn primary" disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Choose folder…'}</button>
+            <Button appearance="primary" disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Choose folder…'}</Button>
           </div>
         ) : (
           <div className="settings-row boxed">
             <Icon name="folder" size={18} className="shrink-0 text-ink-muted" />
             <span className="min-w-0 flex-1 font-mono text-xs break-all">{ws.path}</span>
-            <button className="btn small" disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Change…'}</button>
+            <Button compact disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Change…'}</Button>
           </div>
         )}
         {ws.missing && (
@@ -136,7 +137,7 @@ export default function WorkspaceSettingsModal() {
               <div className="empty-title">This folder was moved or deleted</div>
               <div className="empty-text">Agents can't work in {ws.name} until you choose where it is now, or remove the workspace.</div>
             </div>
-            <button className="btn primary" disabled={choosing} onClick={() => void fixFolder()}>Fix it…</button>
+            <Button appearance="primary" disabled={choosing} onClick={() => void fixFolder()}>Fix it…</Button>
           </div>
         )}
       </SettingsGroup>
@@ -147,7 +148,7 @@ export default function WorkspaceSettingsModal() {
           {ws.isGit && (
             <div className="flex items-center gap-2 min-w-0 text-ui">
               <span className="shrink-0">Your checkout is on</span>
-              {ws.branch ? <span className="pill framed" data-tip={ws.branch}><Icon name="branch" size={13} className="shrink-0" /><span className="truncate">{ws.branch}</span></span> : <b>a detached HEAD</b>}
+              {ws.branch ? <Pill className="framed" data-tip={ws.branch}><Icon name="branch" size={13} className="shrink-0" /><span className="truncate">{ws.branch}</span></Pill> : <b>a detached HEAD</b>}
             </div>
           )}
         </SettingsGroup>
@@ -161,7 +162,7 @@ export default function WorkspaceSettingsModal() {
         {worktrees === null && (errors.worktrees ? (
           <div className="flex items-center gap-2 text-ui text-danger" role="alert">
             <span className="min-w-0 break-words">Couldn't load the worktrees: {errors.worktrees}</span>
-            <button className="btn small shrink-0" onClick={() => void loadWorktrees()}>Retry</button>
+            <Button compact className="shrink-0" onClick={() => void loadWorktrees()}>Retry</Button>
           </div>
         ) : (
           <SkelBox label="Loading worktrees…">
@@ -186,12 +187,12 @@ export default function WorkspaceSettingsModal() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="truncate font-mono text-ui font-bold" data-tip={w.branch}>{w.branch}</span>
-                    {!w.exists && <span className="pill square shrink-0">Folder missing</span>}
+                    {!w.exists && <Pill className="square shrink-0">Folder missing</Pill>}
                   </div>
                   <div className="mt-1 break-all font-mono text-xs text-ink-muted">{w.path}</div>
                   {!w.exists && <div className="mt-1 text-xs text-ink-muted">It's recreated on the next turn.</div>}
                 </div>
-                <button className="btn small" aria-label={`Remove the worktree for ${w.branch}`} onClick={() => void removeWt(w.branch)}>Remove</button>
+                <Button compact aria-label={`Remove the worktree for ${w.branch}`} onClick={() => void removeWt(w.branch)}>Remove</Button>
               </li>
             ))}
           </ul>
@@ -204,7 +205,7 @@ export default function WorkspaceSettingsModal() {
             {legacyWorktrees.map((p) => (
               <li key={p} className="settings-row">
                 <span className="min-w-0 flex-1 break-all font-mono text-xs text-ink-muted">{p}</span>
-                <button className="btn small" aria-label={`Remove ${p}`} onClick={() => void removeLegacy(p)}>Remove</button>
+                <Button compact aria-label={`Remove ${p}`} onClick={() => void removeLegacy(p)}>Remove</Button>
               </li>
             ))}
           </ul>

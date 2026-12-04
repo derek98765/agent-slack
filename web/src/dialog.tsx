@@ -1,3 +1,4 @@
+import { Button, TextField } from './components/ui/Controls.tsx';
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { create } from 'zustand';
@@ -82,16 +83,16 @@ function Dialog({ d }: { d: Open }) {
       <form className="px-6 pb-6" onSubmit={(e) => { e.preventDefault(); ok(); }}>
         {d.opts.body && <div className="dialog-body">{d.opts.body.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}
         {d.kind === 'prompt' && (
-          <input className="field mt-3" value={value} onChange={(e) => setValue(e.target.value)} placeholder={d.opts.placeholder}
+          <TextField className="mt-3" value={value} onChange={(e) => setValue(e.target.value)} placeholder={d.opts.placeholder}
             autoFocus onFocus={(e) => e.currentTarget.select()} aria-label={d.opts.title} />
         )}
         <div className="flex gap-3 justify-end pt-6">
-          {d.kind !== 'tell' && <button type="button" className="btn" onClick={cancel} autoFocus={danger}>{('cancelLabel' in d.opts && d.opts.cancelLabel) || 'Cancel'}</button>}
+          {d.kind !== 'tell' && <Button type="button" onClick={cancel} autoFocus={danger}>{('cancelLabel' in d.opts && d.opts.cancelLabel) || 'Cancel'}</Button>}
           {d.kind === 'choice' && d.opts.choices.map((c, i) => (
-            <button key={c.value} type="button" className={`btn ${c.danger ? 'danger' : i === 0 ? 'primary' : ''}`} autoFocus={i === 0} onClick={() => d.done(c.value)}>{c.label}</button>
+            <Button key={c.value} type="button" className={`${c.danger ? 'danger' : i === 0 ? 'primary' : ''}`} autoFocus={i === 0} onClick={() => d.done(c.value)}>{c.label}</Button>
           ))}
-          {d.kind !== 'choice' && <button type="submit" className={`btn ${danger ? 'danger' : 'primary'}`} autoFocus={d.kind !== 'prompt' && !danger}
-            disabled={d.kind === 'prompt' && !value.trim()}>{d.opts.confirmLabel ?? (d.kind === 'tell' ? 'OK' : 'Confirm')}</button>}
+          {d.kind !== 'choice' && <Button type="submit" className={`${danger ? 'danger' : 'primary'}`} autoFocus={d.kind !== 'prompt' && !danger}
+            disabled={d.kind === 'prompt' && !value.trim()}>{d.opts.confirmLabel ?? (d.kind === 'tell' ? 'OK' : 'Confirm')}</Button>}
         </div>
       </form>
     </Modal>

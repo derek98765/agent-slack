@@ -1,3 +1,4 @@
+import { Button, Pill, TextArea } from './ui/Controls.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
@@ -45,8 +46,8 @@ export default function PlanCard({ messageId, block, preview = false, top, askab
         <div className="qc-meta">
           <Icon name="clipboard" size={14} />
           <span>Plan for you</span>
-          <span className="pill">{status === 'answered' && block.reply?.approve && <Icon name="check" size={12} />}{status === 'answered' && block.reply ? planReplyText(block.reply) : state.label}</span>
-          {!preview && <button className="link-btn quiet ml-auto" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide plan' : 'Show plan'}</button>}
+          <Pill>{status === 'answered' && block.reply?.approve && <Icon name="check" size={12} />}{status === 'answered' && block.reply ? planReplyText(block.reply) : state.label}</Pill>
+          {!preview && <Button appearance="link" className="quiet ml-auto" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide plan' : 'Show plan'}</Button>}
         </div>
         {(shown || preview) && <PlanText text={block.plan} clip={preview} />}
         {answerable && <div className="qc-note">Answer it above the message box.</div>}
@@ -64,7 +65,7 @@ export default function PlanCard({ messageId, block, preview = false, top, askab
       <PlanText text={block.plan} />
       {changing ? (
         <div className="plan-change">
-          <textarea ref={noteBox} className="field" rows={3} value={note} disabled={busy} autoFocus
+          <TextArea ref={noteBox} rows={3} value={note} disabled={busy} autoFocus
             placeholder="What should change in the plan?" aria-label="What should change in the plan"
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => {
@@ -72,17 +73,17 @@ export default function PlanCard({ messageId, block, preview = false, top, askab
               if (e.key === 'Escape') { e.preventDefault(); setChanging(false); }
             }} />
           <div className="plan-actions">
-            <button className="btn" disabled={busy} onClick={() => setChanging(false)}>Cancel</button>
-            <button className="btn primary" disabled={busy || !note.trim()} onClick={sendBack}>Send back</button>
+            <Button disabled={busy} onClick={() => setChanging(false)}>Cancel</Button>
+            <Button appearance="primary" disabled={busy || !note.trim()} onClick={sendBack}>Send back</Button>
           </div>
         </div>
       ) : (
         <div className="plan-actions">
-          <button className="btn primary" disabled={busy} data-tip="Carry it out; file edits don't ask first (⌘Enter)"
-            onClick={() => void send({ approve: true, edits: 'auto' })}><Icon name="check" size={14} />Approve</button>
-          {askable && <button className="btn" disabled={busy} data-tip="Carry it out, asking before each file edit"
-            onClick={() => void send({ approve: true, edits: 'ask' })}>Approve, ask before edits</button>}
-          <button className="btn ml-auto" disabled={busy} onClick={() => setChanging(true)}><Icon name="edit" size={14} />Keep planning</button>
+          <Button appearance="primary" disabled={busy} data-tip="Carry it out; file edits don't ask first (⌘Enter)"
+            onClick={() => void send({ approve: true, edits: 'auto' })}><Icon name="check" size={14} />Approve</Button>
+          {askable && <Button disabled={busy} data-tip="Carry it out, asking before each file edit"
+            onClick={() => void send({ approve: true, edits: 'ask' })}>Approve, ask before edits</Button>}
+          <Button className="ml-auto" disabled={busy} onClick={() => setChanging(true)}><Icon name="edit" size={14} />Keep planning</Button>
         </div>
       )}
     </div>
