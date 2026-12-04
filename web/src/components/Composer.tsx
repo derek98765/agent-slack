@@ -14,7 +14,7 @@ import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
 import { ModeMenu, modesFor } from './ModeSwitch.tsx';
 
-/** `mode`/`onMode`: the conversation's mode, picked at the top right of the toolbar: Work / Discuss / Plan in a work
+/** `mode`/`onMode`: the conversation's mode, picked in the bottom bar, immediately left of Send: Work / Discuss / Plan in a work
  *  channel, Work / Plan in a DM, none in a discussion. */
 interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void }
 
