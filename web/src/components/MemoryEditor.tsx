@@ -55,7 +55,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
   /** The file changed since it was loaded (an agent wrote to it). "Keep editing" saves nothing and keeps the edits and
    *  what they were based on, so the next save asks again. */
   const askOverwrite = (name: string) => ask({ title: `${name} changed since you opened it`, danger: true, confirmLabel: 'Overwrite', cancelLabel: 'Keep editing',
-    body: `An agent may have written to it. Overwrite replaces the saved file with your version, and what was added to it is lost.\n\nKeep editing saves nothing for now. Your edits stay here.` });
+    body: `The file changed since you opened it, so an agent may have written to it. Overwrite replaces the saved file with your version, and what was added to it is lost.\n\nKeep editing saves nothing for now. Your edits stay here.` });
   /** Saves the index; false when the user chose not to overwrite a newer version. */
   const persist = async (): Promise<boolean> => {
     if (text === null) return false;
