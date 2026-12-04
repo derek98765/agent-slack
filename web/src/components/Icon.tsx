@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import ChatBubblesIcon from './ChatBubblesIcon.tsx';
-import TaskListIcon from './TaskListIcon.tsx';
 
 /** Flat line icons (24px grid, 2px stroke). `filled` is the selected state; only icons that have one honour it. */
 const OUTLINE: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
-  task: <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m8 12 3 3 5-6" /></>,
-  home: <><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></>,
-  bell: <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
+  // `home`, `users`, `task` and `bell` are the rail's set, with `chats`: closed, rounded shapes about 18 units tall.
+  task: <><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4.5" /><path d="m8.2 12.4 2.7 2.7 4.9-5.8" /></>,
+  home: <><path d="M3.8 10.9a2.5 2.5 0 0 1 .95-1.96l5.7-4.5a2.5 2.5 0 0 1 3.1 0l5.7 4.5a2.5 2.5 0 0 1 .95 1.96v6.9a2.7 2.7 0 0 1-2.7 2.7h-11a2.7 2.7 0 0 1-2.7-2.7z" /><path d="M9.5 20.5v-3.6a2.5 2.5 0 0 1 5 0v3.6" /></>,
+  bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
   'chevron-right': <path d="m9 18 6-6-6-6" />,
@@ -65,7 +65,7 @@ const OUTLINE: Record<string, ReactNode> = {
   palette: <><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H15a2 2 0 0 0-1.5 3.3c.4.5.5.9.5 1.3 0 .9-.8 1.4-2 1.4z" /><path d="M7 12.5h.01M8.5 8h.01M13 6h.01M17 9.5h.01" strokeWidth="2.5" /></>,
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" /></>,
   bot: <><rect x="3" y="8" width="18" height="12" rx="3" /><path d="M12 8V4M9 14h.01M15 14h.01" /></>,
-  users: <><circle cx="12" cy="9" r="3" /><path d="M6.5 19.5a5.5 5.5 0 0 1 11 0" /><circle cx="5.5" cy="7.5" r="2.25" /><path d="M1.5 15.5a4 4 0 0 1 5-3.9" /><circle cx="18.5" cy="7.5" r="2.25" /><path d="M22.5 15.5a4 4 0 0 0-5-3.9" /></>,
+  users: <><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.3 3.9a3.6 3.6 0 0 1 0 6.8M17.6 13.9c2.1.6 3.6 2.1 3.6 4.2 0 1.3-1 2.2-2.3 2.2" /></>,
   // A board like Notion's: columns of stacked cards, a different number in each (solid, the same picked or not).
   kanban: <g fill="currentColor" stroke="none"><rect x="3" y="3" width="4.67" height="4.67" rx="1.2" /><rect x="3" y="9.67" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="3" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="9.67" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="16.33" width="4.67" height="4.67" rx="1.2" /><rect x="16.33" y="3" width="4.67" height="4.67" rx="1.2" /></g>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" /></>,
@@ -91,19 +91,20 @@ const OUTLINE: Record<string, ReactNode> = {
 
 const FILLED: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="currentColor" />,
-  task: <><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" /><path d="m8 12 3 3 5-6" stroke="var(--icon-cut, var(--rail-bg))" /></>,
-  bell: <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" fill="currentColor" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
+  // The check and the door are real holes, so the picked box shows through them in every theme.
+  task: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M8.3 3h7.4A5.3 5.3 0 0 1 21 8.3v7.4a5.3 5.3 0 0 1-5.3 5.3H8.3A5.3 5.3 0 0 1 3 15.7V8.3A5.3 5.3 0 0 1 8.3 3zM8.91 11.69 10.84 13.62 15.04 8.65a1 1 0 0 1 1.52 1.3l-4.9 5.8a1 1 0 0 1-1.47.06l-2.7-2.7a1 1 0 0 1 1.42-1.42z" />,
+  home: <path fill="currentColor" stroke="none" d="M3 10.9a3.3 3.3 0 0 1 1.26-2.59l5.7-4.5a3.3 3.3 0 0 1 4.08 0l5.7 4.5A3.3 3.3 0 0 1 21 10.9v6.9a3.5 3.5 0 0 1-3.5 3.5h-3.2v-4.4a2.3 2.3 0 0 0-4.6 0v4.4H6.5A3.5 3.5 0 0 1 3 17.8z" />,
+  bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" fill="currentColor" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
-  users: <><circle cx="12" cy="9" r="3" fill="currentColor" /><path d="M6.5 19.5a5.5 5.5 0 0 1 11 0z" fill="currentColor" /><circle cx="5.5" cy="7.5" r="2.25" fill="currentColor" /><path d="M1.5 15.5a4 4 0 0 1 5-3.9" /><circle cx="18.5" cy="7.5" r="2.25" fill="currentColor" /><path d="M22.5 15.5a4 4 0 0 0-5-3.9" /></>,
+  users: <g fill="currentColor"><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.9 4.2a3.4 3.4 0 0 1 0 6.2zM18.1 14.4c1.9.6 3.1 2 3.1 3.7 0 1.2-.9 2.1-2.2 2.2.1-2-.1-4.2-.9-5.9z" /></g>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" fill="currentColor" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" fill="currentColor" /></>,
   star: <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" fill="currentColor" />,
 };
 
-/** Icons drawn in their own component (the rail's chat bubbles and task list). */
+/** Icons drawn in their own component (the rail's chat bubbles). */
 const SPECIAL: Record<string, (p: { size: number; filled: boolean }) => ReactNode> = {
   chats: ({ size, filled }) => <ChatBubblesIcon size={size} filled={filled} />,
-  'task-list': ({ size, filled }) => <TaskListIcon size={size} filled={filled} />,
 };
 
 /** `stroke` is the line width on the 24px grid (2 by default; the rail's big icons use a lighter line). */

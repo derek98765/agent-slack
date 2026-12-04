@@ -8,7 +8,7 @@ import Icon from './Icon.tsx';
 const ITEMS: { view: View; icon: string; label: string }[] = [
   { view: 'chat', icon: 'chats', label: 'Chat' },
   { view: 'agents', icon: 'users', label: 'Agents' },
-  { view: 'task', icon: 'task-list', label: 'Task' },
+  { view: 'task', icon: 'task', label: 'Task' },
   { view: 'activity', icon: 'bell', label: 'Activity' },
 ];
 
