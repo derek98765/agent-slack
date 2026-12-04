@@ -220,7 +220,7 @@
 .tpl-big { display:flex; flex-direction:column; padding:14px; min-height:170px; }
 /* "+ Create" shows only while the card is hovered or has focus; the card and the button do the same thing. */
 .tpl-create { display:inline-flex; align-items:center; gap:4px; }
-.btn.primary.tpl-create { background:var(--grad-green); box-shadow:var(--shadow-green); }
+.btn.primary.tpl-create { background:var(--grad-green); color:var(--white); box-shadow:var(--shadow-green); }
 .btn.primary.tpl-create:hover { background:var(--grad-green-hover); }
 .tpl-big:hover .tpl-create, .tpl-big:focus-within .tpl-create, .tpl-big:focus-visible .tpl-create { visibility:visible; opacity:1; }
 .tpl-chips { display:flex; flex-wrap:wrap; gap:6px; }
@@ -398,7 +398,7 @@
 .copy-code { display:inline-flex; align-items:center; gap:2px; vertical-align:middle; }
 .copy-code code { padding:1px 6px; border-radius:var(--r-sm); background:var(--surface-muted); color:var(--ink); }
 .copy-code .icon-btn { width:22px; height:22px; }
-.spinner.small { width:14px; height:14px; border-width:2px; border-color:rgba(255,255,255,.4); border-top-color:var(--white); }
+.spinner.small { width:14px; height:14px; border-width:2px; border-color:color-mix(in srgb, currentColor 40%, transparent); border-top-color:currentColor; }
 
 /* Agent profile page (AgentPage.tsx): a hero, the figures and lists on the left, the portrait on the right. */
 .agent-profile { overflow-y:auto; min-height:0; min-width:0; background:var(--surface-muted); container-type:inline-size; }

@@ -3,6 +3,10 @@ export const THEMES = [
   { id: 'slack', name: 'Slack' },
   { id: 'light', name: 'Light' },
   { id: 'dark', name: 'Dark' },
+  { id: 'midnight', name: 'Midnight' },
+  { id: 'sky', name: 'Sky blue' },
+  { id: 'forest', name: 'Forest' },
+  { id: 'sunset', name: 'Sunset' },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]['id'];
 

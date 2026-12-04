@@ -39,7 +39,7 @@ below are the Slack theme's.
 
 ### Themes
 
-Account settings → Appearance has three. `web/src/theme.ts` lists them and saves the pick in this browser
+Account settings → Appearance has seven. `web/src/theme.ts` lists them and saves the pick in this browser
 (`localStorage` `theme`); a script in `index.html` sets `data-theme` on `<html>` before the first paint. Nothing saved,
 or a value we don't know, is Slack.
 
@@ -49,17 +49,25 @@ or a value we don't know, is Slack.
 | `light` | Like Codex: light grey frame, black text, white chat; hover and picked rows are neutral greys | The frame tokens; the neutral and purple grey steps (no purple tint); `--accent-soft`, `--accent-line`, `--accent-bright` and `--info-soft` as greys; the picked row (`--item-*`); flat `--grad-picked` / `--grad-surface`; neutral shadows; a darker `--ink-faint`, `--danger`, `--warn`, `--green`, `--female` and three `--code-*` colours for contrast |
 | `dark` | Dark grey frame with a fine grain (`--grain`, an inline SVG noise tile under `--app-grad` and `--sb-grad`), charcoal-black chat | `color-scheme`; the frame tokens; the grey steps turned around (`--gray-0` is the darkest); `--surface-raised`; every colour family (light text colours, dark soft fills); `--danger-fill`; `--portrait-*`; all `--code-*`; black shadows with a hairline |
 
-Purple stays the accent (links, focus ring, picked border) and teal the primary button in all three.
+| `midnight` | Navy frame, charcoal chat with a blue cast, ivory text, one soft gold. Dark | As `dark`, plus the accent and `--grad-primary` in gold with dark text on it (`--primary-ink`); navy `--grad-item`; an orange `--warn` and `--yellow`, so "needs you" never reads as the gold |
+| `sky` | Pale sky frame, pure white chat, cool greys, one clear blue. Light | As `light`, plus a blue accent, primary button and picked row; a white search box and rail icon box; blue shadows |
+| `forest` | Deep green frame, cream paper instead of white, terracotta. Light chat | The frame; every grey step in cream (`--gray-0` isn't white, so `--white` is set); a terracotta accent and picked row with a green primary button; a golden `--warn` and a crimson `--danger`, one on each side of the terracotta |
+| `sunset` | Mauve fading to coral and peach, with dark plum text on it; white chat with a warm blush. Light | The frame; blush greys; a berry accent; a coral-to-peach primary button with plum text (`--primary-ink`); a true red `--danger` and a golden `--warn`, away from the berry and the coral |
+
+Purple is the accent (links, focus ring, picked border) and teal the primary button in Slack, light and dark. The other
+four have their own. Whether a theme is dark or light is its `color-scheme` and its tokens, never a list of names.
 
 Tokens that exist so a theme can differ:
 
 | Token | Use |
 | --- | --- |
-| `--frame` | Three numbers: white in Slack and dark, black in light. Anything see-through on the frame is mixed from it: `rgb(var(--frame) / .2)` |
+| `--frame` | Three numbers: light on a dark frame, dark on a light one (white in Slack and dark, black in light, plum in sunset). Anything see-through on the frame is mixed from it: `rgb(var(--frame) / .2)` |
 | `--sb-text-strong` | Strong text, icons and focus rings on the frame (not `--white`) |
 | `--rail-hover`, `--rail-active`, `--stage-line`, `--logo-filter` | The rail icon's box, the line around the panel, the white logo |
 | `--item-bg`, `--item-ink`, `--item-shadow` | The picked row in the sidebar and in side tabs: `--grad-item` in Slack, grey in the others |
-| `--surface-raised` | What floats over the page: menus, popovers, banners, modals. A step lighter than the page in dark |
+| `--placeholder` | The example text in an empty field: half the text colour in Slack, light and dark; `--ink-faint` in the others and in any new theme, so it passes AA |
+| `--primary-ink` | Text and icons on `--grad-primary`: white, or dark where the button is gold or coral |
+| `--surface-raised` | What floats over the page: menus, popovers, banners, modals. A step lighter than the page in dark themes |
 | `--danger-fill` | Red behind white text (badges, a danger menu row). `--danger` is for text and borders |
 | `--grad-tag`, `--grad-item-hover` | Purple behind white text: the Orchestrator pill, `.btn.accent` on hover |
 | `--glass`, `--scroll` | Three numbers each: Activity cards over their gradient, scrollbar thumbs |
@@ -72,12 +80,18 @@ sets nothing for them (see Tooltip).
 Adding a colour:
 
 1. Use an existing role token; it already works in every theme.
-2. If none fits, add a token named for its role to the first block, then look at it in light and dark and override it in
-   their blocks where it doesn't hold: 4.5:1 for text, 3:1 for icons.
+2. If none fits, add a token named for its role to the first block, then look at it in every theme and override it in
+   the blocks where it doesn't hold: 4.5:1 for text, 3:1 for icons. Add the pair to `web/test/themeContrast.test.ts`.
 3. Never write a `[data-theme="dark"] .something` rule: give the piece a token instead.
-4. `--white` is only for text on a fill that is dark in every theme (`--grad-primary`, `--grad-item`, `--danger-fill`).
-   On `--ink`, `--accent` or `--success`, which turn light in dark, the text is `--surface`. A gap cut around an avatar
+4. `--white` is only for text on a fill that is dark in every theme (`--grad-item`, `--grad-green`, `--danger-fill`). On
+   `--grad-primary` the text is `--primary-ink`.
+   On `--ink`, `--accent` or `--success`, which turn light in a dark theme, the text is `--surface`. A gap cut around an avatar
    or a badge is `--surface` too.
+
+Adding a theme: a `[data-theme="<id>"]` block in `theme.css` and a line in `THEMES` (`theme.ts`). Nothing else lists
+themes: the card in Appearance, the script in `index.html` and the tests follow. `themeContrast.test.ts` works out each
+text on each surface it sits on and fails under AA, and fails when the accent, danger, warn and done colours come too
+close to tell apart. Run it with `THEME_REPORT=1` to see a theme's lowest pairs.
 
 ### Greys
 
@@ -107,7 +121,7 @@ Role tokens:
 | `--ink` | gray-900 | Main text |
 | `--ink-muted` | gray-700 | Secondary text, labels, icons |
 | `--ink-faint` | gray-600 | Placeholders, disabled text |
-| `--white` | gray-0 (#FFFFFF in dark) | Text and icons on a fill that is dark in every theme |
+| `--white` | gray-0 (#FFFFFF where gray-0 isn't white) | Text and icons on a fill that is dark in every theme |
 | `--line-strong` | gray-500 | Borders of inputs and buttons, hover border of plain cards |
 | `--line-dashed` | gray-400 | Dashed "add" and empty boxes, unticked checkboxes |
 | `--line` | gray-300 | Borders of cards, panels, dividers |
@@ -146,7 +160,7 @@ for text on the soft background.
 ### Gradients
 
 Gradients are for brand surfaces, the primary button, picked states, headers, bars and empty states. Never behind
-body text in a list, never inside dense lists. White text goes only on `--grad-primary`, `--grad-green`, `--grad-item` and
+body text in a list, never inside dense lists. White text goes only on `--grad-green`, `--grad-item` and
 `--grad-brand` (each stop passes AA, 4.5:1).
 
 | Token | Use |
@@ -225,7 +239,7 @@ is drawn with the nearest one, so don't write 500, 600 or 800.
 | Modal | `<Modal>` and `<ModalHead>` in `components/Modal.tsx` | Backdrop, box, Esc and a click on the backdrop close it, focus stays inside and goes back where it was. `busy` blocks closing; `top` puts a confirm above another modal. Size the box with `className` (`w-[480px]` small, 520–680 forms, 1120px wide). Creating and editing an agent are pages, not modals (see Agent pages) |
 | Settings modal | `SettingsModal.tsx` (`<SettingsModal>`, `<SettingsGroup>`; `.settings-modal`, `.settings-nav`, `.settings-pane`, `.settings-group`, `.settings-list`, `.settings-row`) | The frame of every settings modal, like Slack's Preferences: 960px wide, 85vh up to 720px tall. The title (with an optional avatar) and × sit over a 1px `--line`; under it a 208px `--surface-muted` column lists the sections (`.new-agent-tab`: icon and label, the picked one filled with `--item-bg`), and only the picked section shows on the right, scrolling by itself. Pass `sections` (`id`, `label`, `icon`, `content`) and hold which one is picked. A section can have a `count` at the end of its row and `unsaved`: a dot on the row, and closing (×, Esc, the backdrop) asks before discarding, naming the sections. `busy` blocks closing while a save runs. Every section stays mounted, so switching never loses what was typed. `fill` makes a section as tall as the modal, for an editor that scrolls inside itself. Inside a section, each setting is a `<SettingsGroup>`: a 15px black label, an optional line of muted 14px help, the control, then its own error; groups are split by a 1px `--line`, with no cards. A list of things with an action each is a `.settings-list` of `.settings-row`s; `.settings-row.boxed` is one on its own. No footer: each setting has its own button next to it |
 | Workspace settings | `WorkspaceSettingsModal.tsx` | A settings modal with General (logo, name, Delete workspace last), Folder (the path in full, Change…; an `.empty` box with a primary Choose folder… when it isn't set on this laptop; when the saved folder was moved or deleted, a second `.empty` box under the path says so with a primary Fix it…, the same prompt as the banner (`resolveMissingFolder`), and the Git group is left out; the git branch), Worktrees (a row per branch with its path, a "Folder missing" `.pill.square`; old per-agent worktrees in a second group) and Team memory (`MemoryEditor` with `fill`: files on the left with + New topic always in view under them, the text taking the height, the size line and Save under it; an edited file says "Unsaved" in place of its size; saving over a file an agent changed asks Overwrite or Keep editing, which keeps the edits) |
-| Account settings | `AccountSettingsModal.tsx` | A settings modal for what is yours in every workspace: Profile (display name with Save name; a 160px photo beside Upload photo, Remove photo and the avatar grid, then Save photo, with Cancel while a pick isn't saved), Appearance (the theme: three `.card.pickable.theme-card`s in a row, each with a 112px `.theme-preview` of its sidebar and chat and its name; native radios, so the arrow keys move and pick; applied right away), Notifications (one checkbox, saved right away; why it's off when the browser blocks it) and Tips. It is the only place to edit the profile. The avatar menu's two rows are two doors into it: Profile opens the Profile section, Account settings opens Appearance, the first one after it. It is the store's `account`, not a `panel`, so it opens over the create and edit agent pages and their unsaved edits stay. A new section is an id in `AccountSection`, a component built from `<SettingsGroup>`s and a line in `sections` |
+| Account settings | `AccountSettingsModal.tsx` | A settings modal for what is yours in every workspace: Profile (display name with Save name; a 160px photo beside Upload photo, Remove photo and the avatar grid, then Save photo, with Cancel while a pick isn't saved), Appearance (the theme: a `.card.pickable.theme-card` per theme, four in a row, each with a 112px `.theme-preview` of its sidebar and chat and its name; native radios, so the arrow keys move and pick; applied right away), Notifications (one checkbox, saved right away; why it's off when the browser blocks it) and Tips. It is the only place to edit the profile. The avatar menu's two rows are two doors into it: Profile opens the Profile section, Account settings opens Appearance, the first one after it. It is the store's `account`, not a `panel`, so it opens over the create and edit agent pages and their unsaved edits stay. A new section is an id in `AccountSection`, a component built from `<SettingsGroup>`s and a line in `sections` |
 | Profile menu | `MeMenu` in `Rail.tsx` (`.me-menu`) | Opened by your avatar at the bottom of the rail: your photo and name, a line, then Profile (`user`) and Account settings (`sliders`), each with its 18px icon first. 240px wide, 6px padding above and below and 10px at the sides. The marked row (hovered or focused) is `--accent-soft` with `--accent-ink` text and icon, like the right-click menus. ↑ ↓ Home End move, Enter picks, Esc closes; focus goes back to the avatar, also after the modal it opened. Its rows are `.ws-menu-item`s styled under `.me-menu` only |
 | Dialogs | `ask`, `tell`, `promptText` in `dialog.tsx`, drawn by `<DialogHost />` in `App.tsx` | Our confirm, alert and prompt: never the browser's `confirm()`, `alert()` or `prompt()`. Each returns a promise (`if (!(await ask({ ... }))) return;`). A `top` 480px `<Modal>`: a short question as the title ("Delete #launch?"), a muted body (`.dialog-body`, long paths wrap, paragraphs 12px apart) saying what happens and what is kept, then Cancel and the action named on its button ("Delete", "Clear history", never "OK"). `danger: true` for deleting, clearing or overwriting: a red `.btn.danger` and focus starts on Cancel. `tell` has one OK button (errors, titled "Something went wrong" unless given). `promptText` adds one `.field`, trimmed, the button off while empty. `choose` offers several actions after Cancel (the first is primary, one may be `danger`) and resolves to the picked `value`, or null on Cancel: the missing-folder prompt (`resolveMissingFolder` in `menus.ts`: "Choose new location…" or "Remove workspace", which keeps the confirm that history is deleted) uses it. A missing folder also gets a one-line warn banner (`MissingFolderBanner` in `LaptopBanners.tsx`: "<name>'s folder was moved or deleted.", the name truncating, no path) with "Fix it…", which opens the same prompt, and "Not now". "Not now" or a cancelled prompt hides it for that workspace and path until the app reloads or the folder is found again. `.wrap-any` lets a long path wrap. Shared confirms (delete agent, clear a DM, remove a workspace) live in `menus.ts` |
 | Expert cards | `AgentsPage.tsx` `Templates`, the create page's Templates tab | Each template's face is `TemplateFace` (in `Avatar.tsx`): a head crop of the portrait it starts with, picked from its id. On the Agents page's Explore cards it is 64px (`size="medium"`), centred beside the name and category. On the create page's Templates tab the search box is 360px wide and each card (`.tpl-small`) has the face large (88px, `TemplateFace size="large"`) in its own left column, with the name, description and tags stacked on the right (`.tpl-small-body`). Teams (chip, cards, the create page's link to them) are hidden until `showTeams` is passed |
