@@ -590,8 +590,10 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .seg { display:inline-flex; border:1px solid var(--line-strong); border-radius:var(--r-sm); overflow:hidden; }
 .seg button { height:30px; padding:0 14px; font-size:var(--text-ui); font-weight:700; background:var(--surface); color:var(--ink); }
 .seg button + button { border-left:1px solid var(--line-strong); }
-.seg button[aria-pressed="true"] { background: var(--grad-item); color:var(--white); }
+.seg button:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--grad-item); color:var(--white); }
 .seg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+/* Radios: the focus is on the picked one, where the purple ring would not show. */
+.seg button[aria-checked="true"]:focus-visible { outline-color:var(--white); outline-offset:-4px; }
 .seg.small button { height:26px; padding:0 10px; font-size:var(--text-xs); }
 .seg.wide button { min-width:96px; height:36px; }
 .seg button:disabled { opacity:.5; cursor:default; }

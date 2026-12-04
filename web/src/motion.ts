@@ -57,7 +57,7 @@ export const toast: Variants = {
 /** How the stage (App.tsx) moves between pages. `swipe` is for a full page (Create agent, Edit agent): `dir` 1 going
  *  in (the page slides in from the right while fading in; the view behind stays put and fades out), -1 coming back
  *  (the page slides back out to the right while fading out; the view fades back in). `fade` is for views side by side
- *  (Chat, Tasks, Activity, Agents). */
+ *  (Home, Chat, Tasks, Activity, Agents). */
 export type StageMove = { kind: 'swipe' | 'fade'; dir: number };
 
 const SWIPE = t(0.3, [0.22, 1, 0.36, 1]);

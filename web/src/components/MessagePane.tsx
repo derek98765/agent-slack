@@ -17,8 +17,16 @@ import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
 import TipCard from './TipCard.tsx';
-import Welcome from './Welcome.tsx';
 import { unarchiveItem } from '../menus.ts';
+
+/** Chat opens the last conversation, so this is only for when there is none at all. */
+function NothingOpen() {
+  return (
+    <main className="grid place-items-center p-8">
+      <div className="empty col"><p className="empty-title">Nothing to open yet</p><p className="empty-text">Create a channel or an agent in the sidebar to start chatting.</p></div>
+    </main>
+  );
+}
 
 /** Replaces the home folder with ~ so paths fit the header. */
 function shorten(p: string): string {
@@ -63,7 +71,7 @@ export default function MessagePane() {
     if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
   }, [list.length, liveKey, pending.length, activeId]);
 
-  if (!conv) return loaded ? <Welcome /> : <ChatSkeleton />;
+  if (!conv) return loaded ? <NothingOpen /> : <ChatSkeleton />;
   // A former member (an old admin, say) keeps its name and face on what it wrote here.
   const agentById = new Map([...conversations.flatMap((c) => c.members), ...conv.members].map((a) => [a.id, a]));
   const archived = !!conv.archivedAt;

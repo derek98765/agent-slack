@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
-import { onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type Task, type TaskStatus, type WorkspaceCost } from 'shared';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { HOME_PERIODS, onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type HomeStats, type Task, type TaskStatus } from 'shared';
 import { api } from '../api.ts';
 import { checklistSteps, onboardingOver, runAction, useOnboarding, type Step } from '../onboarding.ts';
-import { adminDm, useStore, visibleConversations, type LiveTurn } from '../store.ts';
-import { formatWhen, useTasks } from '../tasks.ts';
-import { headline, useActivity } from '../activity.ts';
+import { adminDm, serverEventListeners, useStore, type LiveTurn } from '../store.ts';
+import { useHome, watchHome } from '../home.ts';
+import { formatWhen } from '../tasks.ts';
+import { headline, unreadItems, useActivity } from '../activity.ts';
 import { openActivityItem } from '../notify.ts';
 import { dmOf } from '../menus.ts';
 import { plainText } from '../format.ts';
 import { MINDS_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
+import { errText, tell } from '../dialog.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge, TaskWork, WaitingFlag } from './TaskBits.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
@@ -17,18 +19,20 @@ import { motion } from 'motion/react';
 import { fade, listItem, variants } from '../motion.ts';
 import { Skeleton, SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 
-/** The main pane when no conversation is open. Someone new gets a short intro and the Getting started checklist; once
- *  every step is done (or they dismiss it) it is Home: an overview of the selected workspace. */
-export default function Welcome() {
+/** The Home rail item: an overview of every workspace. Someone new gets a short intro and the Getting started checklist
+ *  here instead, until every step is done or they dismiss it. */
+export default function HomePage() {
+  const loaded = useStore((s) => s.loaded);
   const state = useOnboarding((s) => s.state);
   // Steps can tick from anywhere (another tab, the admin, the other laptop): look again whenever the page shows.
   useEffect(() => { void useOnboarding.getState().refresh(); }, []);
+  const start = !!state && !onboardingOver(state);
   return (
     <main className="welcome-page min-w-0 min-h-0 overflow-y-auto">
-      <div className={`welcome-inner ${state && onboardingOver(state) ? 'is-home' : ''}`}>
-        {!state ? <WelcomeSkeleton /> : (
-          <motion.div key={onboardingOver(state) ? 'home' : 'start'} className="welcome-body" {...variants(fade)}>
-            {onboardingOver(state) ? <Home /> : <GettingStarted />}
+      <div className={`welcome-inner ${loaded && !start ? 'is-home' : ''}`}>
+        {!loaded ? <WelcomeSkeleton /> : (
+          <motion.div key={start ? 'start' : 'home'} className="welcome-body" {...variants(fade)}>
+            {start ? <GettingStarted /> : <Home />}
           </motion.div>
         )}
       </div>
@@ -40,7 +44,7 @@ export default function Welcome() {
 function WelcomeSkeleton() {
   return (
     <SkelBox label="Loading…">
-      <div className="flex items-center gap-4"><Skeleton w={48} h={48} shape="lg" /><span className="flex-1"><Skeleton h={24} w={220} /><Skeleton h={13} w={340} className="mt-2" /></span></div>
+      <div><Skeleton h={24} w={120} /><Skeleton h={13} w={260} className="mt-2" /></div>
       <div className="welcome-grid" aria-hidden>
         <section className="card lg welcome-card"><Skeleton h={18} w={180} className="mb-4" /><RowsSkeleton /></section>
         <section className="card lg welcome-card"><Skeleton h={320} w="100%" shape="md" /><Skeleton h={12} w="90%" className="mt-4" /><Skeleton h={36} w="100%" shape="md" className="mt-4" /></section>
@@ -137,44 +141,27 @@ function since(iso: string | undefined, now: number): string {
 
 const OPEN_ORDER: TaskStatus[] = ['review', 'in_progress', 'backlog'];
 const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
+const ROWS = 5;
 
-/** Home: an overview of the selected workspace. What needs you, its tasks, what it has cost and what each agent is doing, with the
- *  admin on the right. The sidebar is for going somewhere; this page is for seeing how things stand. */
+/** Home: how things stand in every workspace. What needs you, the stats over a period, the open tasks and what each agent
+ *  is doing, with the admin on the right. Only the stats follow the period; the rest is always now. It doesn't depend on
+ *  the selected workspace, so every row says which one it belongs to. */
 function Home() {
-  const ws = useStore((s) => s.workspaces.find((w) => w.id === s.selectedWorkspaceId));
-  const conversations = useStore((s) => s.conversations);
-  const openPanel = useStore((s) => s.openPanel);
-  const setView = useStore((s) => s.setView);
+  const count = useStore((s) => s.workspaces.length);
   const dismissed = useOnboarding((s) => s.state?.dismissed && !Object.values(s.state.steps).every(Boolean));
-  const visible = visibleConversations(conversations, ws?.id ?? null);
-  const newTask = () => { setView('task'); useTasks.getState().setOpen({ mode: 'new', status: 'backlog' }); };
-
+  useEffect(() => watchHome(serverEventListeners), []);
   return (
     <>
-      <header className="home-head">
-        {ws && <WorkspaceAvatar ws={ws} size={48} />}
-        <div className="min-w-0 flex-1">
-          <h1 className="welcome-title truncate">{ws?.name ?? 'Home'}</h1>
-          {ws && (
-            <div className="home-meta">
-              <span className="font-mono truncate" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
-              {ws.branch && <span className="pill framed shrink-0"><Icon name="branch" size={13} />{ws.branch}</span>}
-            </div>
-          )}
-        </div>
-        {ws && (
-          <div className="home-actions">
-            <button className="btn home-action" onClick={newTask}><Icon name="task" size={16} />New task</button>
-            <button className="btn home-action" onClick={() => openPanel({ kind: 'newChannel' })}><Icon name="plus" size={16} />Create channel</button>
-          </div>
-        )}
+      <header>
+        <h1 className="welcome-title">Home</h1>
+        <p className="home-lead">{count > 1 ? `Everything across your ${count} workspaces` : count ? 'Everything in your workspace' : 'No workspace yet'}</p>
       </header>
       <div className="welcome-grid">
         <div className="home-main">
-          <NeedsYou conversations={visible} workspaceId={ws?.id ?? null} />
-          {ws && <Tasks workspaceId={ws.id} onNew={newTask} />}
-          {ws && <Cost workspaceId={ws.id} />}
-          <Team conversations={visible} />
+          <NeedsYou />
+          <Stats />
+          <Tasks />
+          <Team />
           {dismissed && <button className="link-btn text-xs self-start" onClick={() => void useOnboarding.getState().setDismissed(false)}>Show Getting started again</button>}
         </div>
         <div className="home-side">
@@ -185,31 +172,37 @@ function Home() {
   );
 }
 
-function CardHead({ title, count, tone, action }: { title: string; count?: number; tone?: string; action?: { label: string; onClick: () => void } }) {
-  return (
-    <div className="home-card-head">
-      <h2>{title}</h2>
-      {count != null && count > 0 && <span className={`pill ${tone ?? ''}`}>{count}</span>}
-      {action && <button className="link-btn text-ui ml-auto" onClick={action.onClick}>{action.label}<Icon name="chevron-right" size={16} /></button>}
-    </div>
-  );
+/** Which workspace something belongs to: its logo and name. Nothing for a DM, which isn't in one. */
+function WsTag({ id, lead }: { id: string | null | undefined; /** Text follows it on the same line. */ lead?: boolean }) {
+  const ws = useStore((s) => s.workspaces.find((w) => w.id === id));
+  return ws ? <span className={`ws-tag ${lead ? 'lead' : ''}`}><WorkspaceAvatar ws={ws} size={16} /><span className="truncate">{ws.name}</span></span> : null;
 }
 
-/** Unread approvals, questions, mentions and tasks waiting for review, in this workspace (DMs count too). */
-function NeedsYou({ conversations, workspaceId }: { conversations: ConversationWithMembers[]; workspaceId: string | null }) {
+function LoadFailed({ what, retry }: { what: string; retry: () => void }) {
+  return <p className="home-empty" role="alert">Couldn't load {what}.<button className="link-btn" onClick={retry}>Try again</button></p>;
+}
+
+/** Everything unread in Activity, whichever workspace it's from (the same items as the rail's badge). */
+function NeedsYou() {
   const loaded = useActivity((s) => s.loaded);
   const items = useActivity((s) => s.items);
+  const conversations = useStore((s) => s.conversations);
   const setView = useStore((s) => s.setView);
-  const ids = new Set(conversations.map((c) => c.id));
-  const waiting = items.filter((i) => !i.read && ((i.conversationId && ids.has(i.conversationId)) || (!i.conversationId && i.workspaceId === workspaceId)));
+  const waiting = unreadItems(items);
   // Nothing waiting: a quiet green banner instead of an empty card. Nothing at all until Activity has loaded.
   if (!loaded) return null;
   if (waiting.length === 0) return <p className="home-clear" role="status"><span className="home-clear-mark" aria-hidden><Icon name="check" size={12} stroke={3} /></span>You're all caught up.</p>;
+  // A tab picked there earlier could hide some of these.
+  const viewAll = () => { useActivity.getState().setFilter('all'); setView('activity'); };
   return (
     <section className="card lg home-card" aria-labelledby="needs-you">
-      <CardHead title="Needs you" count={waiting.length} tone="danger" action={waiting.length > 5 ? { label: 'View all', onClick: () => setView('activity') } : undefined} />
+      <div className="home-card-head">
+        <h2 id="needs-you">Needs you</h2>
+        <span className="pill danger">{waiting.length}</span>
+        {waiting.length > ROWS && <button className="link-btn text-ui ml-auto" onClick={viewAll}>View all<Icon name="chevron-right" size={16} /></button>}
+      </div>
       <ul className="home-rows">
-        {waiting.slice(0, 5).map((item, i) => <NeedRow key={item.id} item={item} conv={conversations.find((c) => c.id === item.conversationId)} i={i} />)}
+        {waiting.slice(0, ROWS).map((item, i) => <NeedRow key={item.id} item={item} conv={conversations.find((c) => c.id === item.conversationId)} i={i} />)}
       </ul>
     </section>
   );
@@ -218,6 +211,8 @@ function NeedsYou({ conversations, workspaceId }: { conversations: ConversationW
 function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWithMembers | undefined; i: number }) {
   const agent = item.agentId ? conv?.members.find((m) => m.id === item.agentId) : undefined;
   const where = conv?.kind === 'group' ? `#${conv.title}` : null;
+  const workspaceId = conv ? conv.kind === 'group' ? conv.workspaceId : null : item.workspaceId;
+  const text = item.text && plainText(item.text);
   const icon = item.kind === 'approval' ? 'flag' : item.kind === 'ask' || item.kind === 'plan' ? 'info' : item.taskId ? 'clipboard' : null;
   return (
     <motion.li variants={listItem} custom={i} initial="initial" animate="animate">
@@ -228,7 +223,7 @@ function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWith
             <span className="home-row-name">{headline(item, agent?.name ?? 'An agent', where)}</span>
             <span className="home-row-when">{formatWhen(item.createdAt)}</span>
           </span>
-          {item.text && <span className="home-row-text">{plainText(item.text)}</span>}
+          {(text || workspaceId) && <span className="home-row-text"><WsTag id={workspaceId} lead={!!text} />{text}</span>}
         </span>
         {icon && agent && <span className={`pill shrink-0 ${item.kind === 'approval' ? 'warn' : ''}`}>{item.kind === 'approval' ? 'Approval' : item.kind === 'ask' ? 'Question' : item.kind === 'plan' ? 'Plan' : 'Task'}</span>}
       </button>
@@ -237,67 +232,107 @@ function NeedRow({ item, conv, i }: { item: ActivityItem; conv: ConversationWith
 }
 
 const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
-const COST_ROWS = 5;
+const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`;
 
-/** What the agents' replies in this workspace's channels have cost (like the agent page's Spend): three figures, then
- *  the costliest channels as bars. Refetched whenever a turn starts or ends. */
-function Cost({ workspaceId }: { workspaceId: string }) {
-  const running = useStore((s) => Object.keys(s.liveTurns).length);
-  const openConversation = useStore((s) => s.openConversation);
-  const [data, setData] = useState<WorkspaceCost | null>(null);
-  useEffect(() => { api.workspaceCost(workspaceId).then(setData).catch(() => setData({ totalUsd: 0, last7dUsd: 0, replies: 0, byChannel: [] })); }, [workspaceId, running]);
-  const rows = data?.byChannel.slice(0, COST_ROWS) ?? [];
-  const max = Math.max(0, ...rows.map((c) => c.usd));
-  const cells = data ? [
-    { label: 'Total cost', value: usd(data.totalUsd), sub: `${data.replies} ${data.replies === 1 ? 'reply' : 'replies'}` },
-    { label: 'Last 7 days', value: usd(data.last7dUsd), sub: 'spent' },
-    { label: 'Per reply', value: data.replies ? usd(data.totalUsd / data.replies) : '—', sub: 'average' },
-  ] : [];
+/** Weekly, Monthly or All time. A radio group: Tab reaches the picked one, the arrow keys, Home and End pick another. */
+function PeriodSwitch() {
+  const period = useHome((s) => s.period);
+  const setPeriod = useHome((s) => s.setPeriod);
+  const group = useRef<HTMLDivElement>(null);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const at = HOME_PERIODS.findIndex((p) => p.id === period), n = HOME_PERIODS.length;
+    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (at + 1) % n
+      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (at + n - 1) % n
+      : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    setPeriod(HOME_PERIODS[to].id);
+    group.current?.querySelectorAll('button')[to].focus();
+  };
   return (
-    <section className="card lg home-card" aria-labelledby="cost">
-      <div className="home-card-head"><h2 id="cost">Cost</h2></div>
-      {!data ? <RowsSkeleton n={2} /> : (
-        <>
-          <div className="home-task-counts home-cost-stats">
-            {cells.map((c) => (
-              <div key={c.label} className="home-task-count">
-                <span className="home-task-count-label">{c.label}</span>
-                <span className="home-task-count-num">{c.value}</span>
-                <span className="home-stat-sub">{c.sub}</span>
-              </div>
-            ))}
+    <div ref={group} className="seg ml-auto shrink-0" role="radiogroup" aria-label="Period" onKeyDown={onKeyDown}>
+      {HOME_PERIODS.map((p) => (
+        <button key={p.id} type="button" role="radio" aria-checked={period === p.id} tabIndex={period === p.id ? 0 : -1} onClick={() => setPeriod(p.id)}>{p.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** What happened in the period: what the agents' replies cost, how many there were and how many tasks were finished,
+ *  then where the money went. While another period loads, the figures on show keep saying what they cover. */
+function Stats() {
+  const period = useHome((s) => s.period);
+  const stats = useHome((s) => s.stats);
+  const failed = useHome((s) => s.statsFailed);
+  const shown = HOME_PERIODS.find((p) => p.id === (stats?.period ?? period))!;
+  return (
+    <section className="card lg home-card" aria-labelledby="stats" aria-busy={!failed && stats?.period !== period}>
+      <div className="home-card-head">
+        <h2 id="stats">Stats</h2>
+        <span className="text-ui text-ink-muted" role="status">{shown.covers}</span>
+        <PeriodSwitch />
+      </div>
+      {stats ? <StatsBody stats={stats} covers={shown.covers} /> : failed ? <LoadFailed what="the stats" retry={() => void useHome.getState().loadStats()} /> : <RowsSkeleton n={3} />}
+    </section>
+  );
+}
+
+function StatsBody({ stats, covers }: { stats: HomeStats; covers: string }) {
+  const openConversation = useStore((s) => s.openConversation);
+  const cells = [
+    { label: 'Cost', value: usd(stats.usd), sub: stats.usd ? `${usd(stats.usd / stats.replies)} per reply` : 'nothing spent' },
+    { label: 'Replies', value: stats.replies, sub: 'from agents' },
+    { label: 'Tasks finished', value: stats.finishedTasks, sub: 'moved to Done' },
+  ];
+  // The DMs are one row among the channels: they aren't in a workspace.
+  const places: (Partial<HomeStats['channels'][number]> & { usd: number; replies: number })[] =
+    [...stats.channels, ...(stats.direct.replies ? [stats.direct] : [])].sort((a, b) => b.usd - a.usd || b.replies - a.replies);
+  const max = places[0]?.usd ?? 0;
+  return (
+    <>
+      <div className="home-task-counts home-counts-3">
+        {cells.map((c) => (
+          <div key={c.label} className="home-task-count">
+            <span className="home-task-count-label">{c.label}</span>
+            <span className="home-task-count-num">{c.value}</span>
+            <span className="home-stat-sub">{c.sub}</span>
           </div>
-          {rows.length === 0 ? (
-            <p className="home-empty"><Icon name="info" size={18} />No replies in this workspace's channels yet, so nothing spent.</p>
-          ) : (
-            <>
-              <h3 className="home-sub">By channel</h3>
-              <ul className="cost-list">
-                {rows.map((c) => (
-                  <li key={c.conversationId} className="cost-row" data-tip={`#${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
-                    <button className="link-btn quiet truncate text-left text-sm" onClick={() => void openConversation(c.conversationId)}>#{c.title}{c.archived && <span className="text-ink-muted font-normal"> · archived</span>}</button>
-                    <div className="cost-track"><div className="cost-bar" style={{ width: `${max ? Math.max(2, (c.usd / max) * 100) : 0}%` }} /></div>
-                    <span className="text-sm font-bold tabular-nums text-right">{usd(c.usd)}</span>
-                    <span className="text-xs tabular-nums text-right text-ink-muted">{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
-                  </li>
-                ))}
-              </ul>
-              {data.byChannel.length > COST_ROWS && <p className="text-xs text-ink-muted pt-2">and {data.byChannel.length - COST_ROWS} more channels</p>}
-            </>
-          )}
+        ))}
+      </div>
+      {places.length === 0 ? (
+        <p className="home-empty"><Icon name="info" size={18} />{stats.period === 'all' ? 'No replies yet.' : `No replies in the ${covers.toLowerCase()}.`}</p>
+      ) : (
+        <>
+          <h3 className="home-sub">By channel</h3>
+          <ul className="cost-list">
+            {places.slice(0, ROWS).map((c) => (
+              <li key={c.conversationId ?? 'direct'} className="cost-row" data-tip={`${c.title ? `#${c.title}` : 'Direct messages'}: $${c.usd.toFixed(4)} over ${replies(c.replies)}`}>
+                <span className="min-w-0">
+                  {c.conversationId
+                    ? <button className="link-btn quiet block max-w-full truncate text-left text-sm" onClick={() => void openConversation(c.conversationId!)}>#{c.title}{c.archived && <span className="text-ink-muted font-normal"> · archived</span>}</button>
+                    : <span className="block truncate text-sm">Direct messages</span>}
+                  <WsTag id={c.workspaceId} />
+                </span>
+                <div className="cost-track"><div className="cost-bar" style={{ width: `${c.usd ? Math.max(2, (c.usd / max) * 100) : 0}%` }} /></div>
+                <span className="text-sm font-bold tabular-nums text-right">{usd(c.usd)}</span>
+                <span className="text-xs tabular-nums text-right text-ink-muted">{replies(c.replies)}</span>
+              </li>
+            ))}
+          </ul>
+          {places.length > ROWS && <p className="text-xs text-ink-muted pt-2">and {places.length - ROWS} more</p>}
         </>
       )}
-    </section>
+    </>
   );
 }
 
 type Job = { conv: ConversationWithMembers; turn: LiveTurn };
 type Member = { agent: Agent; jobs: Job[]; channels: number };
 
-/** Everyone on this workspace (in one of its channels, plus the admin): who is working and on what, who is idle and
- *  who is on vacation. One agent can work in several channels at once, each on its own branch and worktree, so a
- *  working agent lists every one of those jobs under its name. */
-function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
+/** Every agent: who is working and on what, who is idle and who is on vacation. One agent can work in several channels at
+ *  once, each on its own branch and worktree, so a working agent lists every one of those jobs under its name. */
+function Team() {
+  const conversations = useStore((s) => s.conversations);
   const liveTurns = useStore((s) => s.liveTurns);
   const openConversation = useStore((s) => s.openConversation);
   const [now, setNow] = useState(() => Date.now());
@@ -308,9 +343,7 @@ function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
 
   const members = new Map<string, Member>();
   const add = (agent: Agent) => members.get(agent.id) ?? members.set(agent.id, { agent, jobs: [], channels: 0 }).get(agent.id)!;
-  for (const c of conversations) if (c.kind === 'group') for (const a of c.members) add(a).channels++;
-  const admin = conversations.find((c) => c.kind === 'direct' && c.members[0]?.admin)?.members[0];
-  if (admin) add(admin);
+  for (const c of conversations) for (const a of c.members) { const m = add(a); if (c.kind === 'group' && !c.archivedAt) m.channels++; }
   // The oldest turn per agent and conversation (a second one there is queued work in the same place).
   const seen = new Set<string>();
   for (const t of [...Object.values(liveTurns)].sort((x, y) => (x.startedAt ?? '').localeCompare(y.startedAt ?? ''))) {
@@ -336,7 +369,7 @@ function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
         {summary && <span className="text-ui text-ink-muted">{summary}</span>}
       </div>
       {!lastUsed ? <RowsSkeleton n={3} /> : list.length === 0 ? (
-        <p className="home-empty"><Icon name="users" size={18} />No agents in this workspace yet. Add some to a channel to put them to work.</p>
+        <p className="home-empty"><Icon name="users" size={18} />No agents yet.</p>
       ) : (
         <ul className="home-rows">
           {list.map(({ agent, jobs, channels }) => {
@@ -345,7 +378,7 @@ function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
             return (
               <li key={agent.id} className={`team-row ${off ? 'off' : ''}`}>
                 <button className="home-row" onClick={() => (jobs.length === 1 ? void openConversation(jobs[0].conv.id) : openDm(agent))}
-                  data-tip={jobs.length === 1 ? `Open #${jobs[0].conv.title}` : `Open DM with ${agent.name}`}>
+                  data-tip={jobs.length === 1 ? `Open ${jobs[0].conv.kind === 'group' ? `#${jobs[0].conv.title}` : 'the DM'}` : `Open DM with ${agent.name}`}>
                   <span className="home-live"><AgentAvatar agent={agent} size={36} />{jobs.length > 0 && <span className="home-live-dot" aria-hidden />}</span>
                   <span className="min-w-0 flex-1">
                     <span className="home-row-top">
@@ -355,7 +388,7 @@ function Team({ conversations }: { conversations: ConversationWithMembers[] }) {
                       {jobs.length === 1 ? <JobLine job={jobs[0]} />
                         : jobs.length > 1 ? `In ${jobs.map((j) => jobWhere(j.conv)).join(', ')}`
                         : off ? "Won't reply or work until set back to At work"
-                        : `${channels ? `In ${channels} channel${channels === 1 ? '' : 's'}` : 'Admin'} · ${last ? `last replied ${formatWhen(last)}` : 'no replies yet'}`}
+                        : `${channels ? `In ${channels} channel${channels === 1 ? '' : 's'}` : agent.admin ? 'Admin' : 'Not in a channel'} · ${last ? `last replied ${formatWhen(last)}` : 'no replies yet'}`}
                     </span>
                   </span>
                   {jobs.length > 0 ? <span className="pill lg team-status warn shrink-0">{jobs.length > 1 ? `Working on ${jobs.length} tasks` : `Working ${since(jobs[0].turn.startedAt, now).replace(/^for /, '')}`}</span>
@@ -391,6 +424,7 @@ function JobLine({ job }: { job: Job }) {
   const said = turn.liveText ? plainText(turn.liveText.split('\n').filter(Boolean).pop() ?? '') : 'Working…';
   return (
     <>
+      <WsTag id={conv.kind === 'group' ? conv.workspaceId : null} lead />
       <span className="font-bold text-ink">{jobWhere(conv)}</span>
       {conv.branch && <span className="team-branch"><Icon name="branch" size={12} />{conv.branch}</span>}
       <span> · {said}</span>
@@ -398,47 +432,72 @@ function JobLine({ job }: { job: Job }) {
   );
 }
 
-/** How the workspace's board stands: a count per column, then the open tasks (Review first, then by priority). */
-function Tasks({ workspaceId, onNew }: { workspaceId: string; onNew: () => void }) {
-  const setView = useStore((s) => s.setView);
-  const mine = useTasks((s) => s.workspaceId === workspaceId);
-  const loaded = useTasks((s) => s.loaded) && mine;
-  const tasks = useTasks((s) => s.tasks);
-  const agents = useTasks((s) => s.agents);
-  useEffect(() => { void useTasks.getState().load(workspaceId); }, [workspaceId]);
-  const list: Task[] = mine ? tasks : [];
-  const open = list.filter((t) => t.status !== 'done')
-    .sort((a, b) => OPEN_ORDER.indexOf(a.status) - OPEN_ORDER.indexOf(b.status) || PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority));
-  const openTask = (t: Task) => { setView('task'); useTasks.getState().setOpen({ mode: 'edit', id: t.id }); };
-  return (
-    <section className="card lg home-card" aria-labelledby="tasks">
-      <CardHead title="Tasks" action={{ label: 'Open board', onClick: () => setView('task') }} />
-      <div className="home-task-counts">
-        {TASK_STATUSES.map((s) => (
-          <div key={s.id} className="home-task-count">
-            <span className="home-task-count-label"><span className={`status-dot s-${s.id}`} aria-hidden />{s.label}</span>
-            <span className="home-task-count-num">{loaded ? list.filter((t) => t.status === s.id).length : '…'}</span>
-          </div>
-        ))}
-      </div>
-      {!loaded ? <RowsSkeleton n={2} /> : open.length === 0 ? (
-        <p className="home-empty"><Icon name="clipboard" size={18} />No open tasks.<button className="link-btn" onClick={onNew}>New task</button></p>
-      ) : (
+const OPEN_STATUSES = TASK_STATUSES.filter((t) => t.id !== 'done');
+
+/** Every workspace's open tasks: a count per column, then the tasks (Review first, then by priority). "Show all" opens the
+ *  rest here, and the links at the bottom each open one workspace's board, since no board covers them all. */
+function Tasks() {
+  const tasks = useHome((s) => s.tasks);
+  const failed = useHome((s) => s.tasksFailed);
+  const conversations = useStore((s) => s.conversations);
+  const workspaces = useStore((s) => s.workspaces);
+  const openPanel = useStore((s) => s.openPanel);
+  const openTask = useStore((s) => s.openTask);
+  const [all, setAll] = useState(false);
+  const agents = useMemo(() => [...new Map(conversations.flatMap((c) => c.members).map((a) => [a.id, a])).values()], [conversations]);
+  const open = [...(tasks ?? [])].sort((a, b) => OPEN_ORDER.indexOf(a.status) - OPEN_ORDER.indexOf(b.status) || PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority));
+  const boards = workspaces.map((ws) => ({ ws, n: open.filter((t) => t.workspaceId === ws.id).length })).filter((b) => b.n > 0);
+  const openBoard = async (id: string) => {
+    const s = useStore.getState();
+    try { await s.selectWorkspace(id); } catch (e) { void tell(errText(e)); return; }
+    s.setView('task');
+  };
+  let body: ReactNode;
+  if (failed) body = <LoadFailed what="the tasks" retry={() => void useHome.getState().loadTasks()} />;
+  else if (!tasks) body = <RowsSkeleton n={2} />;
+  else if (!workspaces.length) body = <p className="home-empty">Tasks belong to a workspace.<button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create workspace</button></p>;
+  else if (!open.length) body = <p className="home-empty"><Icon name="clipboard" size={18} />No open tasks.</p>;
+  else {
+    body = (
+      <>
         <ul className="home-rows">
-          {open.slice(0, 5).map((t, i) => (
+          {open.slice(0, all ? undefined : ROWS).map((t, i) => (
             <motion.li key={t.id} variants={listItem} custom={i} initial="initial" animate="animate">
-              <button className="home-row compact" onClick={() => openTask(t)}>
-                <span className={`status-dot s-${t.status}`} aria-label={TASK_STATUSES.find((s) => s.id === t.status)?.label} />
-                <span className="home-row-name flex-1">{t.title}</span>
+              <button className="home-row compact" onClick={() => void openTask(t.id, t.workspaceId).catch((e: unknown) => void tell(errText(e)))}>
+                <span className={`status-dot s-${t.status}`} aria-label={TASK_STATUSES.find((s) => s.id === t.status)?.label} role="img" />
+                <span className="min-w-0 flex-1">
+                  <span className="home-row-name block">{t.title}</span>
+                  <span className="home-row-text"><WsTag id={t.workspaceId} /></span>
+                </span>
                 <PriorityBadge priority={t.priority} />
                 <WaitingFlag task={t} />
                 <TaskWork task={t} agents={agents} size={22} />
               </button>
             </motion.li>
           ))}
-          {open.length > 5 && <li className="text-xs text-ink-muted px-3 pt-2">and {open.length - 5} more on the board</li>}
         </ul>
+        {open.length > ROWS && <button className="link-btn text-ui mt-2" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${open.length}`}</button>}
+        <div className="home-boards">
+          <span>Open a board:</span>
+          {boards.map(({ ws, n }) => <button key={ws.id} className="link-btn" onClick={() => void openBoard(ws.id)} aria-label={`${ws.name}'s board, ${n} open`}><WsTag id={ws.id} />({n})</button>)}
+        </div>
+      </>
+    );
+  }
+  return (
+    <section className="card lg home-card" aria-labelledby="tasks">
+      <div className="home-card-head"><h2 id="tasks">Open tasks</h2></div>
+      {!failed && (
+        <div className="home-task-counts home-counts-3">
+          {OPEN_STATUSES.map((s) => (
+            <div key={s.id} className="home-task-count">
+              <span className="home-task-count-label"><span className={`status-dot s-${s.id}`} aria-hidden />{s.label}</span>
+              <span className="home-task-count-num">{tasks ? open.filter((t) => t.status === s.id).length : '…'}</span>
+            </div>
+          ))}
+        </div>
       )}
+      {body}
     </section>
   );
 }

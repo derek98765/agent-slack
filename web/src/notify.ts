@@ -57,8 +57,7 @@ export async function openActivityItem(item: ActivityItem): Promise<void> {
     return;
   }
   if (!item.conversationId) return;
-  s.setView('chat');
-  await s.jumpToMessage(item.conversationId, item.messageId);
+  await s.showInChat(item.conversationId, item.messageId);
 }
 
 /** Shows an item on the right of the Activity page: its conversation, scrolled to the message. Viewing it reads it. */

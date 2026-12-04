@@ -9,7 +9,7 @@ import { useTasks } from '../src/tasks.ts';
 import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
 import { createRows } from '../src/components/WorkspaceSwitcher.tsx';
-import Welcome from '../src/components/Welcome.tsx';
+import HomePage from '../src/components/HomePage.tsx';
 
 const state = (steps: Partial<OnboardingState['steps']> = {}, dismissed = false): OnboardingState =>
   ({ steps: { workspace: false, agents: false, channel: false, request: false, ...steps }, dismissed });
@@ -60,7 +60,7 @@ describe('stage 31: Getting started checklist', () => {
     expect(onboardingOver(state({}, true))).toBe(true);
   });
 
-  it('Dismiss sticks: the page becomes the short home', () => {
+  it('Dismiss sticks: Home becomes the overview', () => {
     useOnboarding.setState({ state: state({ workspace: true }) });
     const stub = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify({ ...state({ workspace: true }), dismissed: JSON.parse(String(init?.body)).dismissed })));
     vi.stubGlobal('fetch', stub);
@@ -70,11 +70,11 @@ describe('stage 31: Getting started checklist', () => {
     });
   });
 
-  it('renders the checklist for someone new, and the short home once it is over', () => {
+  it('renders the checklist for someone new, and the overview once it is over', () => {
     const admin = agent(PM_ID, { name: 'PM', admin: true });
-    ssrSet(useStore, { conversations: [conv('dm-a', 'direct', [admin])], workspaces: [] });
+    ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [admin])], workspaces: [] });
     ssrSet(useOnboarding, { state: state({ agents: true }) });
-    let html = renderToStaticMarkup(createElement(Welcome));
+    let html = renderToStaticMarkup(createElement(HomePage));
     expect(html).toContain('Getting started');
     expect(html).toContain('1 of 4 done');
     expect(html).toContain('Create workspace first');
@@ -82,7 +82,7 @@ describe('stage 31: Getting started checklist', () => {
     expect(html).toContain('Message PM');
     ssrSet(useOnboarding, { state: state({}, true) });
     ssrSet(useActivity, { loaded: true, items: [] });
-    html = renderToStaticMarkup(createElement(Welcome));
+    html = renderToStaticMarkup(createElement(HomePage));
     expect(html).not.toContain('Getting started</h2>');
     // Nothing waiting: the green banner, no Needs you title.
     expect(html).toContain('You&#x27;re all caught up.'); expect(html).not.toContain('Needs you</h2>');
@@ -148,7 +148,7 @@ describe('stage 31: empty states', () => {
     expect(useStore.getState().panel).toBeNull();
   });
 
-  it('the welcome page stays up while things change around it (another tab, the admin)', async () => {
+  it('nothing opens by itself while things change around it (another tab, the admin)', async () => {
     const list = [conv('dm-a', 'direct', [agent(PM_ID, { admin: true })])];
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(list))));
     useStore.setState({ activeId: null });

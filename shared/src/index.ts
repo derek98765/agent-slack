@@ -513,13 +513,27 @@ export function splitAttachments(text: string): { text: string; images: string[]
   return { text: kept.join('\n').trim(), images };
 }
 
-/** What a workspace's Home shows under Cost: what its channels' agent replies cost (DMs aren't in a workspace). Replies
- *  on a plan (the coding CLIs) or Minds count as replies with no $ figure. */
-export interface WorkspaceCost {
-  totalUsd: number;
-  last7dUsd: number;
+/** The periods Home's stats can cover, counted back from now; `days` null is everything. */
+export const HOME_PERIODS = [
+  { id: 'week', label: 'Weekly', covers: 'Last 7 days', days: 7 },
+  { id: 'month', label: 'Monthly', covers: 'Last 30 days', days: 30 },
+  { id: 'all', label: 'All time', covers: 'Since the start', days: null },
+] as const;
+export type HomePeriod = (typeof HOME_PERIODS)[number]['id'];
+
+/** Home's stats over a period, across every workspace: what the agents' replies cost, how many there were, and how many
+ *  tasks were finished. Replies on a plan (the coding CLIs) or Minds count as replies with no $ figure. What was deleted
+ *  (a workspace, a channel, a cleared history) isn't counted: its messages are gone. */
+export interface HomeStats {
+  period: HomePeriod;
+  usd: number;
   replies: number;
-  byChannel: { conversationId: string; title: string; usd: number; replies: number; archived: boolean }[];
+  /** Tasks in Done (archived ones too) that last got there in the period. */
+  finishedTasks: number;
+  /** The channels with replies in the period, the costliest first. */
+  channels: { conversationId: string; title: string; workspaceId: string | null; usd: number; replies: number; archived: boolean }[];
+  /** Every DM together: they aren't in a workspace. */
+  direct: { usd: number; replies: number };
 }
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */

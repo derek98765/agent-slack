@@ -130,7 +130,7 @@ function useRowDrag(move: (id: string, index: number) => Promise<void>) {
 }
 
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, goHome, agentPage, moveConversation, loaded } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, moveConversation, loaded } = useStore();
   const drag = useRowDrag(moveConversation);
   const items = useActivity((s) => s.items);
   const [showStarred, setShowStarred] = useState(true);
@@ -188,9 +188,6 @@ export default function Sidebar() {
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
         {!loaded ? <SidebarSkeleton /> : <>
-        <button className={`sb-item ${!activeId && !agentPage ? 'active' : ''}`} onClick={goHome}>
-          <span className="w-5 inline-flex justify-center shrink-0"><Icon name="home" size={16} /></span><span>Home</span>
-        </button>
         {starredChannels.length > 0 && (
           <Section title="Starred" open={showStarred} onToggle={() => setShowStarred(!showStarred)}>
             <div {...drag.zone(starKey)}>{drag.rows(starredChannels, starKey, (c) => channelRow(c))}</div>
@@ -254,7 +251,6 @@ function SidebarSkeleton() {
   );
   return (
     <SkelBox label="Loading conversations…">
-      <div className="sb-item pointer-events-none" aria-hidden><Skeleton dark w={16} h={16} /><Skeleton dark h={11} w="30%" /></div>
       {section(3, false, 1)}
       {section(6, true, 3)}
     </SkelBox>

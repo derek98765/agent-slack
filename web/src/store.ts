@@ -3,6 +3,7 @@ import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Ap
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, BusyError, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useTasks } from './tasks.ts';
+import { useHome } from './home.ts';
 import { onboardingOver, useOnboarding } from './onboarding.ts';
 import { ask } from './dialog.tsx';
 
@@ -26,9 +27,10 @@ export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'tips'
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
 
-/** The left rail: Chat is the messaging UI, Task the workspace's board, Activity what needs the user, Agents your
- *  agents and the templates. */
-export type View = 'chat' | 'task' | 'activity' | 'agents';
+/** The left rail: Home is the overview of every workspace (and where someone new starts), Chat the messaging UI, Task the
+ *  workspace's board, Activity what needs the user, Agents your agents and the templates. Only the user moves between
+ *  them: loading, another tab or a deletion may change the open conversation under a view, never the view. */
+export type View = 'home' | 'chat' | 'task' | 'activity' | 'agents';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
 export type DetailsTab = 'about' | 'memory' | 'changes' | 'summary';
@@ -48,8 +50,6 @@ interface State {
   /** The agent whose detail page fills the main area (chat view), instead of a conversation. */
   agentPage: string | null;
   openAgent: (agentId: string) => void;
-  /** Leaves the open conversation: the main pane shows the welcome page (or the short home once onboarding is over). */
-  goHome: () => void;
   /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
   send: (text: string, images?: string[]) => Promise<boolean>;
   handle: (e: ServerEvent) => void;
@@ -74,6 +74,9 @@ interface State {
   openTask: (taskId: string, workspaceId: string) => Promise<void>;
   /** Opens a conversation in the chat view (switching workspace for a channel of another one). */
   openConversation: (conversationId: string) => Promise<void>;
+  /** Shows a conversation, or one message in it, in Chat from any view. Unlike openConversation it doesn't close a create
+   *  or edit agent page. */
+  showInChat: (conversationId: string, messageId: string | null) => Promise<void>;
   closeDetails: () => void;
   /** The channel whose Members modal is open (from the header's member count, or Details' Members button). */
   membersFor: string | null;
@@ -176,25 +179,27 @@ export const useStore = create<State>((set, get) => ({
   load: async () => {
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
-    const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
-    set({ conversations, profile, unread, loaded: true });
-    await useOnboarding.getState().load().catch(() => { /* an older server: no checklist */ });
+    const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread(),
+      useOnboarding.getState().load().catch(() => { /* an older server: no checklist */ })]);
+    // Someone new starts on Home, with the checklist, unless they already went somewhere while this loaded. Everyone else
+    // starts in Chat. Nothing after this point may change the view.
+    const onboarding = useOnboarding.getState().state;
+    const isNew = !!onboarding && !onboardingOver(onboarding);
+    set((s) => ({ conversations, profile, unread, loaded: true, view: isNew && s.view === 'chat' && !s.activeId && !s.agentPage ? 'home' : s.view }));
     void get().loadQueues();
     void useActivity.getState().load();
     // The selected workspace's tasks are always at hand: task channels show their task in the header.
     void useTasks.getState().load(get().selectedWorkspaceId);
-    // Someone new lands on the welcome page; after that, the app opens on a conversation as before.
-    const onboarding = useOnboarding.getState().state;
-    if (onboarding && !onboardingOver(onboarding)) return;
-    const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
-    if (!get().activeId && first) await get().select(first.id);
+    // Chat reopens the last conversation, whichever view is on screen.
+    const open = conversationToOpen(get());
+    if (!get().activeId && open) await get().select(open.id);
   },
 
   agentPage: null,
   openAgent: (agentId) => set((s) => ({ agentPage: agentId, view: 'chat', ...withoutEditor(s) })),
-  goHome: () => set({ activeId: null, agentPage: null, view: 'chat' }),
   select: async (id) => {
     set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null }));
+    try { localStorage.setItem(LAST_KEY, id); } catch { /* Chat starts on the first channel instead */ }
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
     set((s) => ({ messages: { ...s.messages, [id]: messages }, loadedMsgs: { ...s.loadedMsgs, [id]: true }, approvals: { ...s.approvals, [id]: approvals } }));
     void get().loadTarget(id);
@@ -246,9 +251,9 @@ export const useStore = create<State>((set, get) => ({
     void useTasks.getState().load(selectedWorkspaceId);
     const { conversations, activeId } = get();
     const active = conversations.find((c) => c.id === activeId);
-    // A channel of another workspace is hidden now: move to the first visible conversation.
+    // A channel of another workspace is hidden now: move to one that isn't.
     if (active?.kind === 'group' && active.workspaceId !== selectedWorkspaceId) {
-      const first = visibleConversations(conversations, selectedWorkspaceId)[0];
+      const first = conversationToOpen(get());
       if (first) await get().select(first.id); else set({ activeId: null });
     } else if (activeId) {
       // A DM's target moved with the workspace.
@@ -275,7 +280,7 @@ export const useStore = create<State>((set, get) => ({
     await get().refresh();
     const { conversations, selectedWorkspaceId, activeId } = get();
     if (!activeId || !visibleConversations(conversations, selectedWorkspaceId).some((c) => c.id === activeId)) {
-      const first = visibleConversations(conversations, selectedWorkspaceId)[0];
+      const first = conversationToOpen(get());
       if (first) await get().select(first.id); else set({ activeId: null });
     }
   },
@@ -287,7 +292,14 @@ export const useStore = create<State>((set, get) => ({
     } catch { /* the header just shows nothing */ }
   },
   view: 'chat',
-  setView: (view) => { set({ view }); if (view !== 'task') get().onVisible(); },
+  setView: (view) => {
+    set({ view });
+    if (view !== 'task') get().onVisible();
+    // Chat with nothing open opens something.
+    const s = get();
+    const open = view === 'chat' && s.loaded && !s.activeId && !s.agentPage ? conversationToOpen(s) : undefined;
+    if (open) void s.select(open.id);
+  },
 
   send: async (text, images = []) => {
     const id = get().activeId;
@@ -392,7 +404,7 @@ export const useStore = create<State>((set, get) => ({
     // The other laptop's data replaced this one's: start over from it.
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
-      const first = visibleConversations(get().conversations, get().selectedWorkspaceId)[0];
+      const first = conversationToOpen(get());
       if (first) void get().select(first.id); else set({ activeId: null });
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
@@ -416,8 +428,17 @@ export const useStore = create<State>((set, get) => ({
   },
   openConversation: async (conversationId) => {
     set(withoutEditor);
-    get().setView('chat');
-    await get().jumpToMessage(conversationId, null);
+    await get().showInChat(conversationId, null);
+  },
+  showInChat: async (conversationId, messageId) => {
+    const from = get().view;
+    const conv = get().conversations.find((c) => c.id === conversationId);
+    if (conv?.kind === 'group' && conv.workspaceId && conv.workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(conv.workspaceId);
+    // The conversation first, then the view, so Back goes straight to where the user was. Someone who went elsewhere while
+    // the workspace switched stays there.
+    const shown = get().jumpToMessage(conversationId, messageId);
+    if (get().view === from) get().setView('chat');
+    await shown;
   },
 
   searchQuery: '',
@@ -450,7 +471,7 @@ export const useStore = create<State>((set, get) => ({
     if (!workspaceId) throw new Error('Create a workspace first: channels belong to one.');
     const conv = await api.createConversation({ title, memberIds, workspaceId, branch, kind });
     await get().refresh();
-    await get().select(conv.id);
+    await get().showInChat(conv.id, null);
   },
   archive: async ({ conversationId, taskId }) => {
     const run = (stop: boolean) => (conversationId ? api.archiveConversation(conversationId, stop) : api.archiveTask(taskId!, stop));
@@ -546,7 +567,7 @@ export const useStore = create<State>((set, get) => ({
   // Switch to the hit's conversation, flash the message, and dismiss the search.
   jumpTo: async (hit) => {
     set({ searchQuery: '', searchHits: [] });
-    await get().jumpToMessage(hit.message.conversationId, hit.message.id);
+    await get().showInChat(hit.message.conversationId, hit.message.id);
   },
   jumpToMessage: async (conversationId, messageId) => {
     const conv = get().conversations.find((c) => c.id === conversationId);
@@ -567,13 +588,13 @@ export const useStore = create<State>((set, get) => ({
   leaveEditor: (action) => { const guard = get().editorGuard; if (guard) guard(action); else action(); },
 
   // Reload the conversation list after an agent is created/edited/deleted; keep the selection if it still exists.
-  // With nothing open (the welcome page or home), nothing gets opened.
+  // With nothing open, nothing gets opened.
   refresh: async () => {
     const conversations = await api.conversations();
     const activeId = get().activeId;
     set({ conversations });
     if (!activeId || conversations.some((c) => c.id === activeId)) return;
-    const first = visibleConversations(conversations, get().selectedWorkspaceId)[0];
+    const first = conversationToOpen(get());
     if (first) await get().select(first.id);
     else set({ activeId: null });
   },
@@ -645,6 +666,19 @@ export function visibleConversations(conversations: ConversationWithMembers[], w
   return conversations.filter((c) => c.kind === 'direct' || (c.workspaceId === workspaceId && !c.archivedAt));
 }
 
+const LAST_KEY = 'agent-chat.lastConversation';
+
+/** What Chat opens when no conversation is: the last one open in this browser, if the sidebar still shows it, else the
+ *  sidebar's first channel, else the admin's DM (a workspace without channels), else any DM. */
+export function conversationToOpen({ conversations, selectedWorkspaceId: ws }: Pick<State, 'conversations' | 'selectedWorkspaceId'>): ConversationWithMembers | undefined {
+  const visible = visibleConversations(conversations, ws);
+  let last: string | null = null;
+  try { last = localStorage.getItem(LAST_KEY); } catch { /* not remembered */ }
+  return visible.find((c) => c.id === last)
+    ?? ['starred', 'task', 'own'].flatMap((section) => sidebarColumnOf(visible, `${ws}:${section}`))[0]
+    ?? adminDm(visible) ?? visible[0];
+}
+
 /** The selected workspace's archived channels, newest archive first (the Archived list). */
 export function archivedChannels(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
   return conversations.filter((c) => c.kind === 'group' && c.workspaceId === workspaceId && c.archivedAt)
@@ -682,6 +716,7 @@ export function connectWebSocket(): () => void {
       void useActivity.getState().load();
       const t = useTasks.getState();
       if (t.workspaceId) void t.load(t.workspaceId);
+      if (s.view === 'home') void useHome.getState().load();
     };
     ws.onmessage = (ev) => {
       const e = JSON.parse(ev.data) as ServerEvent;

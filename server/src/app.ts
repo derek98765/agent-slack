@@ -7,13 +7,13 @@ import {
   isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type OnboardingState, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, CLI_ENGINES, PORTRAIT_AVATAR, templateEngine, sidebarColumn,
+  ENGINES, CLI_ENGINES, HOME_PERIODS, PORTRAIT_AVATAR, templateEngine, sidebarColumn,
 } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, parseBranch, type ChannelKind } from './channels.ts';
 import { CleanupReminder } from './cleanup.ts';
 import { ActivityStore } from './activity.ts';
-import { agentOverview, workspaceCost } from './agentStats.ts';
+import { agentOverview, homeStats } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
@@ -544,7 +544,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(await mindDetails(agent.mindId));
   });
 
-  app.get('/api/workspaces/:id/cost', async (c) => c.json(await workspaceCost(db.sql, c.req.param('id'))));
+  /** Home, across every workspace: the stats over a period, and the open tasks. */
+  app.get('/api/overview', async (c) => {
+    const period = HOME_PERIODS.find((p) => p.id === c.req.query('period'))?.id;
+    if (!period) return c.json({ error: `period must be one of: ${HOME_PERIODS.map((p) => p.id).join(', ')}` }, 400);
+    return c.json(await homeStats(db.sql, period));
+  });
+  app.get('/api/tasks', async (c) => c.json(await tasks.listOpen()));
 
   app.get('/api/agents/:id/overview', async (c) => {
     const id = c.req.param('id');

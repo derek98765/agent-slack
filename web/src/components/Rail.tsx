@@ -6,6 +6,7 @@ import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
 import Icon from './Icon.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
+  { view: 'home', icon: 'home', label: 'Home' },
   { view: 'chat', icon: 'chats', label: 'Chat' },
   { view: 'agents', icon: 'users', label: 'Agents' },
   { view: 'task', icon: 'task', label: 'Task' },
@@ -23,6 +24,7 @@ export default function Rail() {
   const items = useActivity((s) => s.items);
   const waiting = waitingByConversation(items);
   const counts: Record<View, number> = {
+    home: 0,
     chat: conversations.reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
     task: 0,
     activity: unreadItems(items).length,
