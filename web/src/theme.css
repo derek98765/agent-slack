@@ -230,6 +230,7 @@ button { cursor: pointer; }
 .emoji-picker button { width:32px; height:32px; border-radius:var(--r-md); font-size:20px; line-height:1; display:grid; place-items:center; }
 .emoji-picker button:hover, .emoji-picker button:focus-visible { background:var(--surface-hover); outline:none; }
 .mode-menu { position:relative; margin-left:auto; }
+.mode-menu + .send-btn { margin-left:8px; }
 .mode-btn { display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 8px 0 9px; border-radius:var(--r-md); border:1px solid var(--line); font-size:var(--text-xs); font-weight:700; color:var(--ink); background:var(--surface); }
 .mode-btn:hover, .mode-btn[aria-expanded="true"] { background:var(--surface-hover); }
 .mode-btn.plan { background:var(--accent-soft); border-color:transparent; color:var(--accent-ink); }

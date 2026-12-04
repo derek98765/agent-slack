@@ -201,7 +201,6 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
               <Icon name={f.icon} size={16} />
             </button>
           ))}
-          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
         </div>
         <EditorContent editor={editor} className="composer-input" />
         {images.length > 0 && (
@@ -222,6 +221,7 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
             {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
           </span>
           {isGroup && <button className="icon-btn" title="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></button>}
+          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
           <button className="send-btn" aria-label="Send" title="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={16} filled /></button>
         </div>
       </div>

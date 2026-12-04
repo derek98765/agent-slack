@@ -35,7 +35,7 @@ const MODE_LINES: Record<ConversationMode, { label: string; line: string; dm?: s
 /** The modes a conversation can pick from: a DM has no Discuss. */
 export const modesFor = (kind: 'direct' | 'group'): ConversationMode[] => (kind === 'direct' ? ['work', 'plan'] : ['work', 'discuss', 'plan']);
 
-/** The channel's mode as a menu at the top right of the composer, like a mode picker: the button shows the current
+/** The channel's mode as a menu in the composer's bottom bar, just left of Send, like a mode picker: the button shows the current
  *  mode, the menu opens above it with a line on each. Esc or a click outside closes it. */
 export function ModeMenu({ value, onChange, modes = ['work', 'discuss', 'plan'], dm = false }: {
   value: ConversationMode; onChange: (mode: ConversationMode) => void; modes?: ConversationMode[]; dm?: boolean;
