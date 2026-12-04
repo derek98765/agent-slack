@@ -89,10 +89,8 @@
 .skel.on-dark { background:linear-gradient(90deg, rgba(255,255,255,.08) 25%, rgba(255,255,255,.16) 50%, rgba(255,255,255,.08) 75%); background-size:200% 100%; }
 /* TabMark.tsx: the sliding mark behind or under the picked tab. */
 .tab, .act-tab, .task-tab, .new-agent-tab { position:relative; isolation:isolate; }
-.rail-icon { position:relative; isolation:isolate; }
+.rail-icon { position:relative; }
 .rail-icon > .rail-badge { top:-10px; right:-14px; } /* the same spot as before, now measured from the icon */
-.rail-icon .tab-mark.pill { background:rgba(255,255,255,.22); }
-.rail-item.active .rail-icon:has(> .tab-mark) { background:transparent; }
 .sb-chevron { transition:transform var(--dur-fast) var(--ease-out); }
 [aria-expanded="true"] > .sb-chevron { transform:rotate(90deg); }
 .tab-mark { position:absolute; z-index:-1; pointer-events:none; }
@@ -256,6 +254,7 @@ button { cursor: pointer; }
 .emoji-picker button { width:32px; height:32px; border-radius:var(--r-md); font-size:20px; line-height:1; display:grid; place-items:center; }
 .emoji-picker button:hover, .emoji-picker button:focus-visible { background:var(--surface-hover); outline:none; }
 .mode-menu { position:relative; margin-left:auto; }
+.mode-menu + .send-btn { margin-left:8px; }
 .mode-btn { display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 8px 0 9px; border-radius:var(--r-md); border:1px solid var(--line); font-size:var(--text-xs); font-weight:700; color:var(--ink); background:var(--surface); }
 .mode-btn:hover, .mode-btn[aria-expanded="true"] { background:var(--surface-hover); }
 .mode-btn.plan { background:var(--accent-soft); border-color:transparent; color:var(--accent-ink); }
