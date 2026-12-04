@@ -1,7 +1,17 @@
 import type { ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, WorkspaceCost, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, PlanReply, SkillFolder } from 'shared';
 
+/** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
+export class FolderMissingError extends Error {}
+
+/** Throws what a failed response says: a FolderMissingError for a moved folder, else an Error with the server's message. */
+async function fail(res: Response): Promise<never> {
+  const b = await res.json().catch(() => ({}));
+  if (b.folderMissing) throw new FolderMissingError(b.error);
+  throw new Error(b.error ?? res.statusText);
+}
+
 async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
+  if (!res.ok) await fail(res);
   return res.json() as Promise<T>;
 }
 
@@ -51,7 +61,7 @@ export interface ImportCandidate { file: string; name: string; description: stri
 
 const post = (url: string, method: string, body?: unknown) =>
   fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-const noBody = async (r: Response) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.statusText); };
+const noBody = async (r: Response) => { if (!r.ok) await fail(r); };
 /** Like json(), but a 409 with `busy` is a BusyError. */
 async function orBusy<T>(r: Response): Promise<T> {
   if (r.status === 409) { const b = await r.json().catch(() => ({})); throw b.busy ? new BusyError(b.error) : new Error(b.error ?? r.statusText); }

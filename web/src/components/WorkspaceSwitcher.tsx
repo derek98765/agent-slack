@@ -6,7 +6,7 @@ import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import Icon from './Icon.tsx';
 import { openMenuAt, type MenuSpec } from '../menu.tsx';
-import { workspaceMenu } from '../menus.ts';
+import { resolveMissingFolder, workspaceMenu } from '../menus.ts';
 import { errText, tell } from '../dialog.tsx';
 
 const folderOf = (w: WorkspaceInfo) => w.path ?? 'Folder not set on this laptop';
@@ -90,7 +90,11 @@ const addWorkspace = () => leaveEditor(() => useStore.getState().openPanel({ kin
 const openSettings = () => leaveEditor(() => useStore.getState().openPanel({ kind: 'workspaceSettings' }));
 const switchTo = (id: string) => {
   if (id === useStore.getState().selectedWorkspaceId) return;
-  leaveEditor(() => { useStore.getState().selectWorkspace(id).catch((e: unknown) => void tell(errText(e))); });
+  leaveEditor(() => { useStore.getState().selectWorkspace(id).then(() => {
+      // A folder that was moved or deleted is found out here, before the first action in it fails.
+      const ws = useStore.getState().workspaces.find((w) => w.id === id);
+      if (ws?.missing) void resolveMissingFolder(ws);
+    }).catch((e: unknown) => void tell(errText(e))); });
 };
 
 /** The workspace menu: one row per workspace (right-click for more), then settings for the active one and Add workspace.

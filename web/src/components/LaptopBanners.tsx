@@ -6,8 +6,8 @@ import Icon from './Icon.tsx';
 import { ask } from '../dialog.tsx';
 
 /** Asks for the workspace's folder on this laptop and saves it. Resolves to false when the user cancelled. */
-export async function chooseWorkspaceFolder(ws: WorkspaceInfo): Promise<boolean> {
-  const r = await api.pickFolder(`Where is ${ws.name} on this laptop?`);
+export async function chooseWorkspaceFolder(ws: WorkspaceInfo, question = `Where is ${ws.name} on this laptop?`): Promise<boolean> {
+  const r = await api.pickFolder(question);
   if (!r.path) return false;
   await api.setWorkspacePath(ws.id, r.path);
   await useStore.getState().loadWorkspaces();

@@ -20,6 +20,7 @@ export interface Workspace {
 export interface WorkspaceInfo extends Workspace {
   isGit: boolean;
   branch: string | null; // the user's current branch (null when not a repo or detached)
+  missing: boolean; // a folder is saved for this laptop but it was moved or deleted
 }
 
 /** A registered worktree: <data>/worktrees/<workspace-id>/<branch-slug>, shared by every agent working on that branch. */
