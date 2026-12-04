@@ -5,12 +5,19 @@ import { useStore } from '../store.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import Icon from './Icon.tsx';
-import { openMenuAt } from '../menu.tsx';
+import { openMenuAt, type MenuSpec } from '../menu.tsx';
 import { workspaceMenu } from '../menus.ts';
 import { errText, tell } from '../dialog.tsx';
 
 const folderOf = (w: WorkspaceInfo) => w.path ?? 'Folder not set on this laptop';
 const tooltip = (w: WorkspaceInfo) => `${w.name}\n${folderOf(w)}${w.path === null ? '' : w.isGit ? `\nBranch: ${w.branch ?? 'detached'}` : '\nNot a git repo'}`;
+
+/** A workspace's right-click menu, opened from the switcher. Picking a row by mouse or keyboard first closes the workspace
+ *  menu and gives its trigger the focus back, so a modal the pick opens isn't covered and returns the focus there. */
+const rowMenu = (w: WorkspaceInfo, trigger: RefObject<HTMLButtonElement | null>, close: () => void): MenuSpec =>
+  workspaceMenu(w).map((it) => it && it !== 'sep'
+    ? { ...it, onSelect: () => { trigger.current?.focus(); close(); return it.onSelect?.(); } }
+    : it);
 
 /** What both triggers share: the workspaces, the selected one, and whether the menu is open. */
 function useSwitcher() {
@@ -26,7 +33,7 @@ function useSwitcher() {
     ref: trigger,
     onClick: () => setOpen((o) => !o),
     onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } },
-    onContextMenu: current ? (e: React.MouseEvent) => { setOpen(false); openMenuAt(e, workspaceMenu(current)); } : undefined,
+    onContextMenu: current ? (e: React.MouseEvent) => { setOpen(false); openMenuAt(e, rowMenu(current, trigger, close)); } : undefined,
     'aria-haspopup': 'menu' as const,
     'aria-expanded': open,
   };
@@ -136,7 +143,7 @@ function WorkspaceMenu({ trigger, onClose }: { trigger: RefObject<HTMLButtonElem
       <div className="ws-menu-list" role="group" aria-label="Switch workspace">
         {workspaces.map((w) => (
           <button key={w.id} role="menuitemradio" aria-checked={w.id === selectedId} tabIndex={-1} className="ws-menu-item" title={tooltip(w)}
-            onClick={() => pick(() => switchTo(w.id))} onMouseMove={hover} onContextMenu={(e) => openMenuAt(e, workspaceMenu(w))}>
+            onClick={() => pick(() => switchTo(w.id))} onMouseMove={hover} onContextMenu={(e) => openMenuAt(e, rowMenu(w, trigger, onClose))}>
             <span className="ws-menu-logo"><WorkspaceAvatar ws={w} size={36} /></span>
             <span className="min-w-0 flex-1">
               <span className="block font-black text-sm truncate">{w.name}</span>
