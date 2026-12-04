@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
-import { badgeFor, useStore, type View } from '../store.ts';
+import { badgeFor, useStore, type AccountSection, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
 import TabMark from './TabMark.tsx';
 import Icon from './Icon.tsx';
@@ -13,7 +13,7 @@ const ITEMS: { view: View; icon: string; label: string }[] = [
 ];
 
 /** The rail beside the workspace bar, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread
- *  items. Your avatar sits at the bottom and opens profile and settings. */
+ *  items. Your avatar sits at the bottom and opens your profile and account settings. */
 export default function Rail() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
@@ -47,13 +47,15 @@ export default function Rail() {
   );
 }
 
-/** Your avatar at the bottom of the rail; opens a menu with your profile and the workspace settings. */
+/** Your avatar at the bottom of the rail; opens a menu with Profile and Account settings. They are one modal, so the
+ *  profile has one form: Profile opens it on your profile, Account settings on the settings after it. A workspace's
+ *  settings are in the workspace menu. */
 function MeMenu() {
   const profile = useStore((s) => s.profile);
-  const openPanel = useStore((s) => s.openPanel);
-  const hasWorkspace = useStore((s) => s.workspaces.some((w) => w.id === s.selectedWorkspaceId));
+  const openAccount = useStore((s) => s.openAccount);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const avatar = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -64,11 +66,12 @@ function MeMenu() {
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const go = (panel: 'profile' | 'workspaceSettings') => { setOpen(false); openPanel({ kind: panel }); };
+  // Focus goes to the avatar first, so that's where the modal puts it back.
+  const go = (section: AccountSection) => { avatar.current?.focus(); setOpen(false); openAccount(section); };
 
   return (
     <div ref={root} className="mt-auto">
-      <button className="rail-me" onClick={() => setOpen(!open)} title={profile.displayName} aria-label="Profile and settings" aria-haspopup="menu" aria-expanded={open}>
+      <button ref={avatar} className="rail-me" onClick={() => setOpen(!open)} title={profile.displayName} aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
         <UserAvatar profile={profile} size={42} />
       </button>
       {open && (
@@ -79,7 +82,7 @@ function MeMenu() {
           </div>
           <div className="my-1 border-t border-line" />
           <button role="menuitem" className="ws-menu-item text-sm" onClick={() => go('profile')}>Profile</button>
-          {hasWorkspace && <button role="menuitem" className="ws-menu-item text-sm" onClick={() => go('workspaceSettings')}>Workspace settings</button>}
+          <button role="menuitem" className="ws-menu-item text-sm" onClick={() => go('notifications')}>Account settings</button>
         </div>
       )}
     </div>

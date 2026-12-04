@@ -17,8 +17,11 @@ export interface LiveTurn {
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'profile' } | { kind: 'archived' }
+  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'archived' }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
+
+/** Account settings' sections, in their order. */
+export type AccountSection = 'profile' | 'notifications' | 'tips';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
@@ -54,6 +57,11 @@ interface State {
   panel: Panel;
   openPanel: (p: Panel) => void;
   closePanel: () => void;
+  /** The section Account settings was opened on. Not a `panel`, because the create agent page is one: this opens on top
+   *  of it (and of the edit page), so unsaved agent edits stay where they are. */
+  account: AccountSection | null;
+  openAccount: (section: AccountSection) => void;
+  closeAccount: () => void;
   /** Set by the open create or edit agent page: runs `action` after leaving the page, asking first about unsaved edits. */
   editorGuard: ((action: () => void) => void) | null;
   /** Runs `action`, leaving the create or edit agent page first (which may ask to discard unsaved edits). */
@@ -545,6 +553,9 @@ export const useStore = create<State>((set, get) => ({
   panel: null,
   openPanel: (panel) => set({ panel }),
   closePanel: () => set({ panel: null }),
+  account: null,
+  openAccount: (account) => set({ account }),
+  closeAccount: () => set({ account: null }),
   editorGuard: null,
   leaveEditor: (action) => { const guard = get().editorGuard; if (guard) guard(action); else action(); },
 

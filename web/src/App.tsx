@@ -15,7 +15,7 @@ import EditAgentPage from './components/EditAgentPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
 import WorkspaceBar from './components/WorkspaceBar.tsx';
-import ProfileModal from './components/ProfileModal.tsx';
+import AccountSettingsModal from './components/AccountSettingsModal.tsx';
 import NotificationBanner from './components/NotificationBanner.tsx';
 import LaptopBanners from './components/LaptopBanners.tsx';
 import Sidebar from './components/Sidebar.tsx';
@@ -62,6 +62,7 @@ export default function App() {
   const closeMembers = useStore((s) => s.closeMembers);
   const agentPage = useStore((s) => s.agentPage);
   const panel = useStore((s) => s.panel);
+  const account = useStore((s) => s.account);
   const view = useStore((s) => s.view);
   // Creating or editing an agent is a page of its own: it replaces the view (and the sidebar) until you leave it.
   const editor = useStore(agentEditor);
@@ -115,7 +116,7 @@ export default function App() {
         {panel?.kind === 'team' && <TeamModal key="team" />}
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" />}
-        {panel?.kind === 'profile' && <ProfileModal key="profile" />}
+        {account && <AccountSettingsModal key="account" initial={account} />}
         {panel?.kind === 'archived' && <ArchivedModal key="archived" />}
         {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId ?? ''}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}

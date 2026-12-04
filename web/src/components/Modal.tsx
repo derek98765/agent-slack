@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useIsPresent } from 'motion/react';
 import Icon from './Icon.tsx';
 import { fade, modal, variants } from '../motion.ts';
@@ -15,6 +15,8 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
   label?: string; labelledBy?: string; onClose: () => void; busy?: boolean; className?: string; top?: boolean; children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  // Read while rendering: by the time effects run, a field's autoFocus has already taken the focus.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
   const close = useRef(onClose); close.current = onClose;
   const blocked = useRef(busy); blocked.current = busy;
   const downOnBackdrop = useRef(false);
@@ -24,7 +26,6 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
 
   useEffect(() => {
     const me = {}; stack.push(me);
-    const before = document.activeElement as HTMLElement | null;
     const el = box.current!;
     // Keep a field's autoFocus (it runs before this); otherwise focus the box, so Tab starts at the first control.
     if (!el.contains(document.activeElement)) el.focus();
@@ -47,7 +48,7 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
     return () => {
       document.removeEventListener('keydown', onKey);
       stack.splice(stack.indexOf(me), 1);
-      if (before?.isConnected) before.focus();
+      if (!el.isConnected && before?.isConnected) before.focus(); // not on StrictMode's trial unmount
     };
   }, []);
 

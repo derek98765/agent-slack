@@ -20,10 +20,13 @@ export interface SettingsSection<Id extends string = string> {
 /** The frame of a settings modal, like Slack's Preferences: the title on top, the sections listed on the left, the
  *  picked one on the right. Every section stays mounted, so switching keeps what was typed. Build a section from
  *  `<SettingsGroup>`s. */
-export default function SettingsModal<Id extends string>({ title, lead, sections, section, onSection, onClose }: {
+export default function SettingsModal<Id extends string>({ title, lead, sections, section, onSection, onClose, busy }: {
   title: string; lead?: ReactNode; sections: SettingsSection<Id>[]; section: Id; onSection: (id: Id) => void; onClose: () => void;
+  /** A save is in flight: closing waits for it. */
+  busy?: boolean;
 }) {
   const close = async () => {
+    if (busy) return;
     const unsaved = sections.filter((s) => s.unsaved).map((s) => s.label);
     if (unsaved.length && !(await ask({
       title: 'Discard your unsaved changes?', danger: true, confirmLabel: 'Discard changes', cancelLabel: 'Keep editing',
@@ -32,7 +35,7 @@ export default function SettingsModal<Id extends string>({ title, lead, sections
     onClose();
   };
   return (
-    <Modal label={title} onClose={() => void close()} className="settings-modal">
+    <Modal label={title} onClose={() => void close()} busy={busy} className="settings-modal">
       <ModalHead title={<span title={title}>{title}</span>} lead={lead} onClose={() => void close()} className="px-6 py-5" />
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
