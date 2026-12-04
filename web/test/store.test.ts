@@ -238,3 +238,21 @@ describe('loading flags', () => {
     expect(useActivity.getInitialState().loaded).toBe(false);
   });
 });
+
+describe('switching to a workspace whose folder moved while the app was open', () => {
+  const info = (missing: boolean) => ({ id: 'w9', name: 'Docs', path: '/gone', color: '#000', logo: '', createdAt: '', isGit: false, branch: null, missing });
+  it('reloads the list before checking, and prompts only while that workspace is still selected', async () => {
+    const { promptIfFolderMissing } = await import('../src/menus.ts');
+    const { useDialogs } = await import('../src/dialog.tsx');
+    useStore.setState({ workspaces: [info(false)], selectedWorkspaceId: 'w9' });
+    globalThis.fetch = (async () => new Response(JSON.stringify({ workspaces: [info(true)], selectedId: 'w9', legacyWorktrees: [] }))) as typeof fetch;
+    void promptIfFolderMissing('w9');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(useDialogs.getState().list.map((d) => d.opts.title)).toEqual(["Docs's folder is missing"]);
+    useDialogs.setState({ list: [] });
+    // the user switched away meanwhile: the server now says another workspace is selected
+    globalThis.fetch = (async () => new Response(JSON.stringify({ workspaces: [info(true)], selectedId: 'other', legacyWorktrees: [] }))) as typeof fetch;
+    await promptIfFolderMissing('w9');
+    expect(useDialogs.getState().list).toEqual([]);
+  });
+});

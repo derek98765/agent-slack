@@ -94,8 +94,8 @@ export const confirmDeleteAgent = (agent: Pick<Agent, 'name'>) => ask({ title: `
   body: `${agent.name} and its chat history are deleted for good. Its MEMORY.md stays on disk.` });
 export const confirmClearDm = (name: string) => ask({ title: `Clear history with ${name}?`, danger: true, confirmLabel: 'Clear history',
   body: 'Every message in this DM is deleted. The agent starts a fresh session next time; MEMORY.md is kept.' });
-export const confirmDeleteWorkspace = (ws: Pick<WorkspaceInfo, 'name' | 'path'>, what: string) => ask({ title: `Remove ${ws.name}?`, danger: true, confirmLabel: 'Remove workspace',
-  body: `This deletes the workspace${what}. ${ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.` });
+export const confirmDeleteWorkspace = (ws: Pick<WorkspaceInfo, 'name' | 'path'> & { missing?: boolean }, what: string) => ask({ title: `Remove ${ws.name}?`, danger: true, confirmLabel: 'Remove workspace',
+  body: `This deletes the workspace${what}. ${ws.missing ? 'Nothing on disk is deleted' : ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.` });
 
 /** Removes the workspace after the confirm that says channels and history go. The folder itself is never touched. */
 export async function removeWorkspace(ws: WorkspaceInfo): Promise<boolean> {
@@ -121,6 +121,15 @@ export async function resolveMissingFolder(ws: WorkspaceInfo): Promise<boolean> 
       try { if (await removeWorkspace(ws)) return false; } catch (e) { await tell(errText(e)); }
     } else return false;
   }
+}
+
+/** After switching to a workspace: reload the list (its folder may have moved while the app was open), and if that
+ *  workspace is still the selected one and its folder is missing, show the prompt. */
+export async function promptIfFolderMissing(id: string): Promise<void> {
+  await st().loadWorkspaces();
+  if (st().selectedWorkspaceId !== id) return;
+  const ws = st().workspaces.find((w) => w.id === id);
+  if (ws?.missing) await resolveMissingFolder(ws);
 }
 
 /** Opens the workspace folder in Finder; a moved folder gets the prompt, then Finder opens at the new place. */

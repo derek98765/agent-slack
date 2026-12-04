@@ -40,7 +40,7 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
       ) : (
         <div className="text-ui">
           {ws ? (
-            <>Follows the selected workspace <b>{ws.name}</b>{target?.mode === 'worktree' && <>, on branch <code>{target.branch}</code> in its own worktree</>}{target?.mode === 'dir' && <> (not a git repo, so directly in <code className="break-all">{ws.path}</code>)</>}.</>
+            <>Follows the selected workspace <b>{ws.name}</b>{target?.mode === 'worktree' && <>, on branch <code>{target.branch}</code> in its own worktree</>}{target?.mode === 'dir' && ws.missing && <> (its folder <code className="break-all">{ws.path}</code> was moved or deleted)</>}{target?.mode === 'dir' && !ws.missing && <> (not a git repo, so directly in <code className="break-all">{ws.path}</code>)</>}.</>
           ) : (
             <>No workspace selected: the agent runs in <code>data/workspace</code>.</>
           )}

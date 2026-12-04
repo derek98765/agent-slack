@@ -4,6 +4,7 @@ import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import Icon from './Icon.tsx';
 import { ask } from '../dialog.tsx';
+import { resolveMissingFolder } from '../menus.ts';
 
 /** Asks for the workspace's folder on this laptop and saves it. Resolves to false when the user cancelled. */
 export async function chooseWorkspaceFolder(ws: WorkspaceInfo, question = `Where is ${ws.name} on this laptop?`): Promise<boolean> {
@@ -35,6 +36,24 @@ function NeedsPathBanner() {
         {error && <span className="block text-danger">{error}</span>}
       </span>
       <button className="btn primary small" disabled={busy} onClick={() => void choose()}>{busy ? 'Choosing…' : 'Choose folder…'}</button>
+    </div>
+  );
+}
+
+/** The workspace on screen has a saved folder that was moved or deleted since it was set: the same prompt as switching to it. */
+function MissingFolderBanner() {
+  const { workspaces, selectedWorkspaceId, conversations, activeId } = useStore();
+  const active = conversations.find((c) => c.id === activeId);
+  const wsId = active?.kind === 'group' ? active.workspaceId : selectedWorkspaceId;
+  const ws = workspaces.find((w) => w.id === wsId);
+  if (!ws || !ws.missing) return null; // a workspace with no path at all gets NeedsPathBanner instead
+  return (
+    <div className="notify-banner warn" role="region" aria-label="Workspace folder">
+      <Icon name="folder" size={18} />
+      <span className="min-w-0 break-all">
+        The folder of <b>{ws.name}</b> ({ws.path}) was moved or deleted. Agents can't work in it until you choose its new location.
+      </span>
+      <button className="btn primary small" onClick={() => void resolveMissingFolder(ws)}>Fix it…</button>
     </div>
   );
 }
@@ -71,5 +90,5 @@ function SyncBanner() {
 }
 
 export default function LaptopBanners() {
-  return <><SyncBanner /><NeedsPathBanner /></>;
+  return <><SyncBanner /><NeedsPathBanner /><MissingFolderBanner /></>;
 }

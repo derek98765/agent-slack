@@ -111,7 +111,8 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
                 : <span className="hint mono truncate" title={target.cwd}>Worktree: {target.cwd}</span>)}
             </label>
           )}
-          {ws && !ws.isGit && <div className="text-ui text-ink-muted"><b className="text-ink">{ws.name}</b> is not a git repo, so agents work straight in <code>{ws.path}</code>.</div>}
+          {ws?.missing && <div className="text-ui text-danger">The folder of <b>{ws.name}</b> ({ws.path}) was moved or deleted.</div>}
+          {ws && !ws.isGit && !ws.missing && <div className="text-ui text-ink-muted"><b className="text-ink">{ws.name}</b> is not a git repo, so agents work straight in <code>{ws.path}</code>.</div>}
           {!ws && <div className="text-ui text-danger">This channel's workspace no longer exists; agents run in the fallback folder.</div>}
         </div>
       )}

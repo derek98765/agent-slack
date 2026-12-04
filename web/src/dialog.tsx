@@ -33,7 +33,7 @@ type Open =
   | { id: number; kind: 'tell'; opts: AskOptions; done: () => void }
   | { id: number; kind: 'prompt'; opts: PromptOptions; done: (v: string | null) => void };
 
-const useDialogs = create<{ list: Open[] }>(() => ({ list: [] }));
+export const useDialogs = create<{ list: Open[] }>(() => ({ list: [] }));
 let nextId = 1;
 const push = (d: Open) => useDialogs.setState((s) => ({ list: [...s.list, d] }));
 const drop = (id: number) => useDialogs.setState((s) => ({ list: s.list.filter((d) => d.id !== id) }));
