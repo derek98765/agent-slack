@@ -212,9 +212,9 @@
   --accent: #0A68B4; --accent-hover: #07548F; --accent-soft: #E4F2FE; --accent-line: #B2D9F7; --accent-ink: #08528E; --quiet: 92%; --fade-min: 90%; --brand: var(--accent);
   --accent-bright: #086FC6; --accent-bright-soft: #D8EEFF; --info-soft: #F1F9FF;
   --primary: #0B72C4;
-  --danger: #C42B55; --warn: #B35C00; --green: #15803D; --female: #C93480; --backdrop: rgba(8,44,80,.38);
+  --danger: #C42B55; --warn: #B35C00; --yellow: #B98300; --green: #15803D; --female: #C93480; --backdrop: rgba(8,44,80,.38);
   --grad-primary: linear-gradient(135deg, #1277CC 0%, #0870AE 100%); --grad-primary-hover: linear-gradient(135deg, #0D66B2 0%, #075F95 100%);
-  --grad-item: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --grad-accent: linear-gradient(90deg, #5DB5F2 0%, #1478CC 100%); --grad-tag: var(--grad-item);
+  --grad-item: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --grad-accent: linear-gradient(90deg, #3490D6 0%, #1478CC 100%); --grad-tag: var(--grad-item);
   --grad-brand: radial-gradient(120% 140% at 100% 0%, #1E78BE 0%, transparent 50%), linear-gradient(135deg, #0C64AC 0%, #083E70 100%);
   --grad-picked: linear-gradient(180deg, #F8FCFF 0%, #EAF5FE 100%); --grad-surface: linear-gradient(180deg, #F8FCFF 0%, #EFF7FE 100%);
   --code-bg: var(--surface-muted); --code-keyword: #C4303F; --code-builtin: #B34700; --code-tag: #1B7030; --code-comment: #5C6B7A;
@@ -245,10 +245,10 @@
   --primary: #2B6A48;
   --success: #1C7043; --success-soft: #DAE8CD; --success-faint: #E9EFD8; --success-line: #B4CFA5; --success-ink: #1B5A38; --green: #247A48;
   --danger: #B50E4A; --danger-soft: #F7DBE0; --danger-line: #E5AFBB; --danger-ink: #930C3C; --danger-fill: #B50E4A; --female: #B92D73;
-  --warn: #B07A00; --warn-soft: #F8E3A8; --warn-faint: #FAF0D0; --warn-line: #DFC06C; --warn-ink: #694500; --yellow: #D9A21B;
+  --warn: #B07A00; --warn-soft: #F8E3A8; --warn-faint: #FAF0D0; --warn-line: #DFC06C; --warn-ink: #694500; --yellow: #A87900;
   --highlight: #F8E9B4; --highlight-flash: #F3D87C; --backdrop: rgba(20,30,18,.5);
   --grad-primary: linear-gradient(135deg, #2F7350 0%, #215C4B 100%); --grad-primary-hover: linear-gradient(135deg, #265F42 0%, #1A4B3D 100%);
-  --grad-item: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --grad-accent: linear-gradient(90deg, #D9885C 0%, #A04525 100%); --grad-tag: var(--grad-item);
+  --grad-item: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --grad-accent: linear-gradient(90deg, #C06C3C 0%, #A04525 100%); --grad-tag: var(--grad-item);
   --grad-warn: linear-gradient(90deg, #E8B73A 0%, #C98A0C 100%);
   --grad-brand: radial-gradient(120% 140% at 100% 0%, #A04525 0%, transparent 50%), linear-gradient(135deg, #23503B 0%, #0E2218 100%);
   --grad-picked: linear-gradient(180deg, #FDF4E6 0%, #F8E8D7 100%); --grad-surface: linear-gradient(180deg, #F8F0DE 0%, #F3EAD3 100%);
@@ -282,10 +282,10 @@
   --accent-bright: #C42A78; --accent-bright-soft: #FFE0EC; --info-soft: #FDF1F7;
   --primary: #FF8D6E; --primary-ink: #3B0A25;
   --danger: #C4201C; --danger-soft: #FDE7E3; --danger-line: #F4BDB5; --danger-ink: #9C1612; --danger-fill: #C4201C; --female: #C93480;
-  --warn: #A86A00; --warn-soft: #FFEDBF; --warn-faint: #FFF8E2; --warn-line: #EFCF80; --warn-ink: #744700; --yellow: #E8AC1C; --green: #15803D;
+  --warn: #A86A00; --warn-soft: #FFEDBF; --warn-faint: #FFF8E2; --warn-line: #EFCF80; --warn-ink: #744700; --yellow: #B98300; --green: #15803D;
   --highlight: #FFF3CC; --highlight-flash: #FFE08A; --backdrop: rgba(44,8,38,.42);
   --grad-primary: linear-gradient(135deg, #FF8A70 0%, #FFB171 100%); --grad-primary-hover: linear-gradient(135deg, #FA785C 0%, #FBA15C 100%);
-  --grad-item: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --grad-accent: linear-gradient(90deg, #D977B0 0%, #96286C 100%); --grad-tag: var(--grad-item);
+  --grad-item: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --grad-accent: linear-gradient(90deg, #C8609D 0%, #96286C 100%); --grad-tag: var(--grad-item);
   --grad-warn: linear-gradient(90deg, #F5C04A 0%, #E0940F 100%);
   --grad-brand: radial-gradient(120% 140% at 100% 0%, #C2452F 0%, transparent 55%), linear-gradient(135deg, #5C1D57 0%, #9C2D5E 100%);
   --grad-picked: linear-gradient(180deg, #FFFAF8 0%, #FCEEF3 100%); --grad-surface: linear-gradient(180deg, #FFFAF7 0%, #FFF1EA 100%);
@@ -423,7 +423,9 @@
 /* The + after the name (CreateMenu). */
 .sb-head-action { width:28px; height:28px; margin-right:-6px; border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
 .sb-head-action:is(:hover, [aria-expanded="true"]) { background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
-.ws-stack:focus-visible, .ws-name:focus-visible, .sb-head-action:focus-visible { outline:2px solid var(--sb-text-strong); outline-offset:2px; }
+/* The same strong ring on all three, drawn by the shared focus rule (.on-frame). */
+.ws-stack, .ws-name, .sb-head-action { --focus-ring:var(--sb-text-strong); }
+:is(.ws-stack, .ws-name, .sb-head-action):focus-visible { outline-offset:2px; }
 .ws-menu { position:fixed; z-index:40; display:flex; flex-direction:column; width:340px; max-height:calc(100vh - 120px); padding:6px; background:var(--surface-raised); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); outline:0; }
 .ws-menu.create { width:220px; }
 .ws-menu-list { min-height:0; overflow-y:auto; }
@@ -752,7 +754,7 @@ button.btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
 .seg button + button { border-left:1px solid var(--line-strong); }
 .seg button:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--grad-item); color:var(--white); }
 .seg button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-/* Radios: the focus is on the picked one, where the purple ring would not show. */
+/* Radios: the focus is on the picked one, where the accent ring would not show. --grad-item is dark in every theme. */
 .seg button[aria-checked="true"]:focus-visible { outline-color:var(--white); outline-offset:-4px; }
 .seg.small button { height:26px; padding:0 10px; font-size:var(--text-xs); }
 .seg.wide button { min-width:96px; height:36px; }

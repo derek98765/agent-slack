@@ -40,7 +40,9 @@ const TEXT: [string, string[]][] = [
 const MARKS: [string, string[]][] = [
   ...each('--accent', [...PAGE, '--purple-200']), ...each('--warn', ['--surface', '--warn-faint', '--surface-raised']),
   ...each('--danger', ['--purple-200']), ...each('--green', ['--surface', '--success-faint']), ...each('--male', ['--surface']), ...each('--female', ['--surface']),
-  ...each('--gray-600', ['--surface', '--surface-muted']), ['--sb-text-strong', ['--app-grad']], ['--sb-text-strong', ['--sb-grad']],
+  ...each('--gray-600', ['--surface', '--surface-muted']),
+  // Home: a task's status is only its dot there, also on a hovered row (backlog is the line above, review is --accent); a cost bar on its track
+  ...each('--yellow', ['--surface', '--surface-muted']), ...each('--grad-accent', ['--surface-hover']), ['--sb-text-strong', ['--app-grad']], ['--sb-text-strong', ['--sb-grad']],
   // On the frame: the working dot on a row, a hovered one and the picked one, and the focus ring
   ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
@@ -71,6 +73,7 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '::placeholder': [['', ['--surface']]],
   '.top-nav button': [['', BAR, 3]],
   'components/Sidebar.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3]], // a channel's #
+  'button.btn[aria-disabled="true"]': 'a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened", '.team-row.off .home-live': 'an avatar',
@@ -108,7 +111,7 @@ const failingParts = (id: string) => {
   }))).filter((r) => r.got < r.min).map((r) => `${r.pair}: ${r.got.toFixed(2)}`);
 };
 
-/** Below AA in the older themes, which keep their look. Nothing may join this list. */
+/** Below AA in the older themes, which keep their look. Nothing may join this list, unless the test starts to measure something they already had. */
 const FADED = ['.ctx-item.active .ctx-hint on --danger-fill', '::placeholder on --surface', ...['--surface-muted', '--warn-soft', '--danger-soft'].map((bg) => `.pill.num > .cap on ${bg}`)];
 const KNOWN: Record<string, string[]> = {
   slack: [
@@ -116,10 +119,11 @@ const KNOWN: Record<string, string[]> = {
     '--code-builtin on --code-bg', '--code-tag on --code-add-bg', '--warn on --surface', '--warn on --warn-faint', '--warn on --surface-raised', '--green on --success-faint',
     '--item-ink on --sb-grad + --item-bg + --item-badge', '--item-ring on --sb-grad + --item-bg',
     ...FADED,
+    '--yellow on --surface', '--yellow on --surface-muted',
     '--item-live on --sb-grad + --item-bg', '--sb-ring on --app-grad', '--sb-ring on --sb-grad', '--sb-ring on --sb-grad + --sb-bg-hover',
   ],
-  light: FADED,
-  dark: ['--item-live on --sb-grad + --item-bg', '.ctx-item.active .ctx-hint on --danger-fill'],
+  light: [...FADED, '--yellow on --surface', '--yellow on --surface-muted'],
+  dark: ['--grad-accent on --surface-hover', '--item-live on --sb-grad + --item-bg', '.ctx-item.active .ctx-hint on --danger-fill'],
 };
 const known = (id: string, found: string[]) => found.filter((f) => !KNOWN[id]?.includes(f.slice(0, f.lastIndexOf(':'))));
 

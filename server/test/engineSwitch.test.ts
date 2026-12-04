@@ -253,6 +253,29 @@ describe('switching an agent that is replying', () => {
     expect((await items()).map((i) => i.messageId)).toEqual([reply.id]);
   });
 
+  it('a like stays on its message, and neither the old engine nor the new one is told about it', async () => {
+    const run = async (reaction: 'like' | 'dislike' | null) => {
+      const t = await setup();
+      await t.say(t.dm.id, 'earlier');
+      const liked = (await t.db.listMessages(t.dm.id)).at(-1)!;
+      if (reaction) expect((await t.call('PUT', `/api/messages/${liked.id}/reaction`, { reaction })).status).toBe(200);
+      await t.start(t.dm.id, 'find the bug');
+      await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [t.dm.id] } });
+      t.finish(t.dm.id);
+      await t.switcher.whenIdle();
+      await t.say(t.dm.id, 'go on');
+      expect((await t.db.getMessage(liked.id))!.reaction).toBe(reaction);
+      expect((await t.notes(t.dm.id)).map((m) => [m.kind, m.reaction])).toEqual([['handover', null]]);
+      expect(t.calls.map((c) => c.agent.engine)).toEqual(['claude', 'claude', 'claude', 'codex']);
+      return t.calls.map((c) => c.prompt);
+    };
+    const plain = await run(null);
+    expect(plain[2]).toMatch(HANDOVER);
+    expect(plain[3]).toContain('[Builder]: claude reply 1'); // the liked reply is in what Codex reads
+    expect(await run('like')).toEqual(plain);
+    expect(await run('dislike')).toEqual(plain);
+  });
+
   it('now: only this reply is stopped, the summary is written from that session, and queued messages stay for Codex', async () => {
     const t = await setup();
     const other = t.db.createAgent({ name: 'Other' });

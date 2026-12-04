@@ -70,7 +70,7 @@ Tokens that exist so a theme can differ:
 | `--placeholder` | The example text in an empty field: half the text colour in Slack, light and dark; `--ink-faint` in the others and in any new theme, so it passes AA |
 | `--primary-ink` | Text and icons on `--grad-primary`: white, or dark where the button is gold or coral |
 | `--sb-live`, `--item-live` | The working dot on a sidebar row, and on the picked row (`.sb-live`). `--green` in Slack, light and dark; a theme whose `--green` is made for its page sets its own here, 3:1 on both |
-| `--sb-ring` | The focus ring of every control on the frame: `--accent`, or `--sb-text-strong` where the accent doesn't show on the frame (forest). The top bar, the rail and the sidebar have `.on-frame`, which hands it to the shared focus rule, so a new control there needs no ring of its own |
+| `--sb-ring` | The focus ring of every control on the frame: `--accent`, or `--sb-text-strong` where the accent doesn't show on the frame (forest). The top bar, the rail and the sidebar have `.on-frame`, which hands it to the shared focus rule, so a new control there needs no ring of its own. The workspace's logo, its name and the + set `--focus-ring` to the stronger `--sb-text-strong` in every theme |
 | `--item-badge`, `--item-ring` | On the picked row: the fill of the ADMIN badge, and the focus ring of the ⋯ button. Text and icons on that row are always `--item-ink`, never `--sb-text-strong` |
 | `--quiet` | How strong the second line is on a marked row (the @ mention list, menus, a red Delete row): 80%, more where that fails 4.5:1 |
 | `--fade-min` | The least strength for the other faded text, written `opacity:max(70%, var(--fade-min))`: the cost cap in a channel's header, the Archived count. None in Slack, light and dark |
@@ -161,7 +161,7 @@ for text on the soft background.
 | Danger (red) | `--danger` #D2335F, `--danger-soft` #FCEDF2, `--danger-line` #F2C2D1, `--danger-ink` #A1183F | Delete, errors, unread badges, inline code |
 | Warn (amber) | `--warn` #E8912D, `--warn-soft` #FFF1DB, `--warn-faint` #FFF9F0, `--warn-line` #F3D29A, `--warn-ink` #8A4B00 | Only "needs you now": an approval waiting, cost near its cap, a memory warning, the In progress status |
 | Gender | `--male` #2F6FDB, `--female` #D63F8C | Only the Male / Female tabs in Customize appearance: the `male` / `female` icon in its colour, and the picked tab filled with it |
-| Yellow | `--yellow` #ECB22E | The In progress status dot and usage bar only |
+| Yellow | `--yellow` #ECB22E | The In progress status dot and usage bar only. On Home the dot alone says a task's status, so a new theme's is 3:1 on the page (a deeper gold on a light one) |
 | Highlight | `--highlight` #FFF9E0, `--highlight-flash` #FFE58A | A message opened from a link, briefly |
 | Backdrop | `--backdrop` | Behind a modal |
 
@@ -176,7 +176,7 @@ body text in a list, never inside dense lists. White text goes only on `--grad-g
 | `--grad-primary` / `--grad-primary-hover` | Primary button and Send (teal-green) |
 | `--grad-green` / `--grad-green-hover` | Green. The "+ Create" button on expert and team cards (with `--shadow-green`); white text |
 | `--grad-item` | Purple. Selected sidebar item, selected side tab (create agent page), the picked `.seg` button |
-| `--grad-accent` | Purple. Progress, cost and usage bars; no text on it |
+| `--grad-accent` | Purple. Progress, cost and usage bars; no text on it. In a new theme every stop is 3:1 on the bar's track (`--surface-hover`) |
 | `--grad-warn` | A bar near its cap |
 | `--grad-brand` | Big brand headers (Welcome hero); white text |
 | `--grad-picked` | Background of a picked card: a faint purple wash (#FCFAFC → #F6EFF7), light enough that the card's text and the border carry the pick |
