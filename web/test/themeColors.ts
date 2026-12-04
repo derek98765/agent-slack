@@ -37,6 +37,8 @@ function value(tokens: Record<string, string>, text: string): string {
 function parse(text: string): Rgba {
   if (text === 'transparent') return [0, 0, 0, 0];
   if (text.startsWith('#')) { const n = parseInt(text.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255, 1]; }
+  const part = /^color-mix\(in \w+, (.+) (\d+)%, transparent\)$/.exec(text); // a colour at part strength
+  if (part) { const [r, g, b, a] = parse(part[1]); return [r, g, b, a * Number(part[2]) / 100]; }
   const m = /^rgba?\(([^)]*)\)$/.exec(text);
   if (!m) throw new Error(`Not a colour: ${text}`);
   const [r, g, b, a = 1] = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);

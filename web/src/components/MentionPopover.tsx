@@ -16,7 +16,7 @@ export default function MentionPopover({ candidates, selected, onPick }: { candi
           {a.id === 'channel'
             ? <><span className="grid place-items-center shrink-0" style={{ width: 20, height: 20 }}><Icon name="at" size={16} /></span><span className="font-bold">@channel</span></>
             : <><AgentAvatar agent={a} size={20} /><span className="font-bold">{a.name}</span></>}
-          <span className={`truncate text-xs ${i === selected ? 'text-surface/80' : 'text-ink-muted'}`}>{a.persona.split('\n')[0]}</span>
+          <span className={`truncate text-xs ${i === selected ? 'quiet' : 'text-ink-muted'}`}>{a.persona.split('\n')[0]}</span>
         </button>
       ))}
     </div>

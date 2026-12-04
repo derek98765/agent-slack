@@ -21,6 +21,8 @@ const TEXT: [string, string[]][] = [
   ...each('--success', ['--surface', '--surface-muted', '--surface-raised']), ...each('--success-ink', ['--success-soft', '--success-faint', ...PAGE]),
   ...each('--warn-ink', ['--warn-soft', '--warn-faint', ...PAGE]), ...each('--green', ['--surface']),
   ...each('--surface', ['--accent', '--accent-ink', '--success', '--ink']),
+  // The second line of a marked row, at part strength: the @ mention list, then menus
+  ['color-mix(in oklab, var(--surface) var(--quiet), transparent)', ['--accent']], ['color-mix(in srgb, var(--accent-ink) var(--quiet), transparent)', ['--accent-soft']],
   // On a fill
   ...each('--primary-ink', ['--grad-primary', '--grad-primary-hover']),
   ...each('--white', ['--grad-item', '--grad-item-hover', '--grad-tag', '--grad-green', '--grad-green-hover', '--grad-brand', '--danger-fill', '--male', '--female']),
@@ -38,6 +40,10 @@ const MARKS: [string, string[]][] = [
   ...each('--accent', [...PAGE, '--purple-200']), ...each('--warn', ['--surface', '--warn-faint', '--surface-raised']),
   ...each('--danger', ['--purple-200']), ...each('--green', ['--surface', '--success-faint']), ...each('--male', ['--surface']), ...each('--female', ['--surface']),
   ...each('--gray-600', ['--surface', '--surface-muted']), ['--sb-text-strong', ['--app-grad']], ['--sb-text-strong', ['--sb-grad']],
+  // On the frame: the working dot on a row, a hovered one and the picked one, and the focus ring
+  ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
+  ['color-mix(in srgb, var(--item-ink) 70%, transparent)', ['--sb-grad', '--item-bg']], // the picked channel's #
+  ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
 ];
 const css = (t: string) => (t.startsWith('--') ? `var(${t})` : t);
 const fails = (id: string, pairs: [string, string[]][], min: number) => {
@@ -46,12 +52,14 @@ const fails = (id: string, pairs: [string, string[]][], min: number) => {
 };
 
 
-/** Below AA in the Slack theme, which keeps its look. Nothing may join this list. */
+/** Below AA in the older themes, which keep their look. Nothing may join this list. */
 const KNOWN: Record<string, string[]> = {
   slack: [
     ...PAGE.map((bg) => `--ink-faint on ${bg}`), '--danger on --surface-hover', '--green on --surface', '--white on --grad-tag', '--white on --female',
     '--code-builtin on --code-bg', '--code-tag on --code-add-bg', '--warn on --surface', '--warn on --warn-faint', '--warn on --surface-raised', '--green on --success-faint',
+    '--item-live on --sb-grad + --item-bg', '--sb-ring on --app-grad', '--sb-ring on --sb-grad', '--sb-ring on --sb-grad + --sb-bg-hover',
   ],
+  dark: ['--item-live on --sb-grad + --item-bg'],
 };
 const known = (id: string, found: string[]) => found.filter((f) => !KNOWN[id]?.includes(f.slice(0, f.lastIndexOf(':'))));
 

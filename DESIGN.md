@@ -24,7 +24,7 @@ any UI. If something you need isn't covered here, add it here in the same change
    class. A class used by two screens goes in `theme.css` as a shared piece.
 4. **Sizes only from the type scale** below. No `text-[Npx]`.
 5. **Focus ring on everything clickable**: `:focus-visible { outline:2px solid var(--accent); outline-offset:1px }`
-   (`--sb-text-strong` on the frame).
+   (on the frame, `.on-frame` makes it `--sb-ring`).
 6. **No yellow or amber for normal UI.** Amber (`--warn`) is only for "this needs you now" (an approval waiting,
    cost near its cap). Questions, tips and hints use neutral or blue.
 7. **Tooltips only with `data-tip`**, never the browser's own `title`. Every icon button has one, and an `aria-label`
@@ -67,6 +67,9 @@ Tokens that exist so a theme can differ:
 | `--item-bg`, `--item-ink`, `--item-shadow` | The picked row in the sidebar and in side tabs: `--grad-item` in Slack, grey in the others |
 | `--placeholder` | The example text in an empty field: half the text colour in Slack, light and dark; `--ink-faint` in the others and in any new theme, so it passes AA |
 | `--primary-ink` | Text and icons on `--grad-primary`: white, or dark where the button is gold or coral |
+| `--sb-live`, `--item-live` | The working dot on a sidebar row, and on the picked row (`.sb-live`). `--green` in Slack, light and dark; a theme whose `--green` is made for its page sets its own here, 3:1 on both |
+| `--sb-ring` | The focus ring of every control on the frame: `--accent`, or `--sb-text-strong` where the accent doesn't show on the frame (forest). The top bar, the rail and the sidebar have `.on-frame`, which hands it to the shared focus rule, so a new control there needs no ring of its own |
+| `--quiet` | How strong the second line is on a marked row (the @ mention list, menus): 80%, more where that fails 4.5:1 |
 | `--surface-raised` | What floats over the page: menus, popovers, banners, modals. A step lighter than the page in dark themes |
 | `--danger-fill` | Red behind white text (badges, a danger menu row). `--danger` is for text and borders |
 | `--grad-tag`, `--grad-item-hover` | Purple behind white text: the Orchestrator pill, `.btn.accent` on hover |

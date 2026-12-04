@@ -61,7 +61,7 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
   if (!live && !badge) return null;
   return (
     <span className="ml-auto flex items-center gap-1.5 shrink-0">
-      {live && <span className="w-2 h-2 rounded-full bg-(--green)" />}
+      {live && <span className="sb-live" />}
       {badge > 0 && <span key={badge} className="sb-badge" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
     </span>
   );
@@ -181,7 +181,7 @@ export default function Sidebar() {
     </div>
   );
   return (
-    <aside className="flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
+    <aside className="on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
       <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
         <WorkspaceName />
       </div>

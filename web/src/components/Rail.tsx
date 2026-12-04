@@ -31,7 +31,7 @@ export default function Rail() {
   // The browser tab shows what needs you, like Slack's "(3) Slack", so a turn that finishes in the background is visible.
   useEffect(() => { document.title = counts.activity ? `(${counts.activity}) Agent Chat` : 'Agent Chat'; }, [counts.activity]);
   return (
-    <nav className="flex flex-col items-center gap-1 pt-2 relative" aria-label="Sections">
+    <nav className="on-frame flex flex-col items-center gap-1 pt-2 relative" aria-label="Sections">
       <WorkspaceSwitcher />
       {ITEMS.map((it) => {
         const n = counts[it.view];
