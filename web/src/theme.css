@@ -794,7 +794,11 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .mem-warn { display:flex; align-items:center; gap:10px; font-size:var(--text-xs); padding:8px 10px; border-radius:var(--r-md); background:var(--warn-faint); color:var(--warn-ink); border:1px solid var(--warn-line); }
 .mem-editor { display:flex; flex-direction:column; gap:8px; }
 .mem-grid { display:grid; grid-template-columns: 180px minmax(0,1fr); gap:10px; }
-.mem-files { display:flex; flex-direction:column; gap:2px; max-height:22rem; overflow-y:auto; }
+/* The files scroll; "+ New topic" under them stays in view. */
+.mem-side { display:flex; flex-direction:column; gap:2px; min-height:0; max-height:22rem; }
+.mem-files { display:flex; flex-direction:column; gap:2px; min-height:0; overflow-y:auto; }
+.mem-side .mem-file { flex-shrink:0; }
+.mem-note { min-width:0; overflow-wrap:anywhere; }
 .mem-file { display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left; font-size:var(--text-xs); padding:4px 8px; border-radius:var(--r-md); }
 .mem-file > span:last-child { color: var(--ink-muted); font-size:var(--text-2xs); flex-shrink:0; }
 .mem-file:hover { background: var(--surface-muted); }
@@ -803,9 +807,9 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 /* `.fill`: as tall as what's around it (Workspace settings); the files and the text each scroll by themselves. */
 .mem-editor.fill { flex:1; min-height:0; }
 .mem-editor.fill .mem-grid { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); gap:16px; }
-.mem-editor.fill .mem-files { max-height:none; }
+.mem-editor.fill .mem-side { max-height:none; }
 .mem-editor.fill .mem-text { flex:1; height:auto; min-height:0; resize:none; }
-@media (max-width: 640px) { .mem-grid { grid-template-columns: 1fr; } .mem-files { max-height:8rem; } }
+@media (max-width: 640px) { .mem-grid { grid-template-columns: 1fr; } .mem-side { max-height:8rem; } }
 .summary-divider { display:flex; align-items:center; gap:10px; padding:10px 20px; }
 .summary-line { flex:1; height:1px; background: var(--line); }
 .summary-label { font-size:var(--text-xs); font-weight:700; color: var(--ink-muted); padding:2px 10px; border:1px solid var(--line); border-radius:var(--r-pill); background:var(--surface); }

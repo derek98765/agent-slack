@@ -23,7 +23,8 @@ export default function WorkspaceSettingsModal() {
   const [wsId] = useState(selectedWorkspaceId);
   const ws = workspaces.find((w) => w.id === wsId);
   const [section, setSection] = useState<Section>('general');
-  const [name, setName] = useState(ws?.name ?? '');
+  // What was typed; null follows the workspace's own name, also when it's renamed elsewhere.
+  const [typed, setTyped] = useState<string | null>(null);
   const [nameSaved, setNameSaved] = useState(false);
   const [memoryDirty, setMemoryDirty] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -42,10 +43,11 @@ export default function WorkspaceSettingsModal() {
   useEffect(() => { void loadWorktrees(); }, [wsId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ws) return null;
 
+  const name = typed ?? ws.name;
   const newName = name.trim();
   const save = async () => {
     if (!newName || newName === ws.name) return;
-    if (await run('name', () => renameWorkspace(ws.id, newName))) { setName(newName); setNameSaved(true); }
+    if (await run('name', () => renameWorkspace(ws.id, newName))) { setTyped(null); setNameSaved(true); }
   };
   const pickLogo = async (f: File | undefined) => {
     if (!f) return;
@@ -88,7 +90,7 @@ export default function WorkspaceSettingsModal() {
       </SettingsGroup>
       <SettingsGroup label="Name" error={errors.name}>
         <form className="settings-name" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <input className="field" value={name} onChange={(e) => { setName(e.target.value); setNameSaved(false); }} aria-label="Workspace name" />
+          <input className="field" value={name} onChange={(e) => { setTyped(e.target.value === ws.name ? null : e.target.value); setNameSaved(false); }} aria-label="Workspace name" />
           <button className="btn primary" disabled={!newName || newName === ws.name}>Save name</button>
           <span className="text-xs text-ink-muted" role="status">{nameSaved ? 'Saved' : ''}</span>
         </form>
@@ -199,7 +201,7 @@ export default function WorkspaceSettingsModal() {
 
   return (
     <SettingsModal<Section> title={`${ws.name} settings`} lead={<WorkspaceAvatar ws={ws} size={32} />} section={section} onSection={setSection} onClose={closePanel} sections={[
-      { id: 'general', label: 'General', icon: 'sliders', unsaved: newName !== ws.name, content: general },
+      { id: 'general', label: 'General', icon: 'sliders', unsaved: typed !== null && newName !== ws.name, content: general },
       { id: 'folder', label: 'Folder', icon: 'folder', content: folder },
       { id: 'worktrees', label: 'Worktrees', icon: 'branch', count: worktrees ? worktrees.length + legacyWorktrees.length : undefined, content: worktreeList },
       { id: 'memory', label: 'Team memory', icon: 'file-text', unsaved: memoryDirty, fill: true, content: memory },

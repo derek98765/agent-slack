@@ -52,20 +52,24 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
     }).catch(() => { /* keep what is shown */ });
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Saves unless the file changed since it was loaded (the agent wrote to it); then asks before overwriting,
-   *  or shows what is there now. */
-  const persist = async () => {
-    if (text === null) return;
+  /** The file changed since it was loaded (an agent wrote to it). "Keep editing" saves nothing and keeps the edits and
+   *  what they were based on, so the next save asks again. */
+  const askOverwrite = (name: string) => ask({ title: `${name} changed since you opened it`, danger: true, confirmLabel: 'Overwrite', cancelLabel: 'Keep editing',
+    body: `An agent may have written to it. Overwrite replaces the saved file with your version, and what was added to it is lost.\n\nKeep editing saves nothing for now. Your edits stay here.` });
+  /** Saves the index; false when the user chose not to overwrite a newer version. */
+  const persist = async (): Promise<boolean> => {
+    if (text === null) return false;
     try {
       const r = await mem.put(text, saved); setSaved(text); setStatus(r.status);
     } catch (e) {
       if (!(e instanceof ChangedError)) throw e;
-      if (await ask({ title: `${indexName} changed`, confirmLabel: 'Overwrite', danger: true, body: `${indexName} changed since you opened it (the agent may have written to it). Overwrite it with your version?` })) {
-        const r = await mem.put(text); setSaved(text); setStatus(r.status);
-      } else { setText(e.text); setSaved(e.text); }
+      if (!(await askOverwrite(indexName))) return false;
+      const r = await mem.put(text); setSaved(text); setStatus(r.status);
     }
+    return true;
   };
-  const grouped = useSaver(`memory:${base}`, { dirty: text !== null && text !== saved, save: persist });
+  // An empty error stops the group's save quietly (saveAll), so the page stays open with the edits.
+  const grouped = useSaver(`memory:${base}`, { dirty: text !== null && text !== saved, save: async () => { if (!(await persist())) throw new Error(''); } });
   const topicDirty = open !== null && topicText !== topicSaved;
   const dirty = topicDirty || (text !== null && text !== saved);
   useEffect(() => onDirty?.(dirty), [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -87,9 +91,8 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
       const r = await mem.putTopic(open, topicText, topicSaved); setTopicSaved(topicText); setStatus(r.status); flash('Saved');
     } catch (e) {
       if (!(e instanceof ChangedError)) { fail(e); return; }
-      if (await ask({ title: `${open} changed`, confirmLabel: 'Overwrite', danger: true, body: `${open} changed since you opened it (the agent may have written to it). Overwrite it with your version?` })) {
-        try { const r = await mem.putTopic(open, topicText); setTopicSaved(topicText); setStatus(r.status); flash('Saved'); } catch (e2) { fail(e2); }
-      } else { setTopicText(e.text); setTopicSaved(e.text); }
+      if (!(await askOverwrite(open))) return;
+      try { const r = await mem.putTopic(open, topicText); setTopicSaved(topicText); setStatus(r.status); flash('Saved'); } catch (e2) { fail(e2); }
     }
   };
   const removeTopic = async () => {
@@ -98,6 +101,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
   };
   const newTopic = async () => {
     if (topicDirty && !(await discardTopic())) return;
+    setError(null);
     const raw = (await promptText({ title: 'New topic file', placeholder: 'deploy', confirmLabel: 'Create', body: 'A name for the file, for example "deploy" or "code-style".' }))?.replace(/\.md$/, '');
     if (!raw) return;
     if (!NEW_TOPIC.test(raw)) { setError('Use letters, digits, - _ and . only.'); return; }
@@ -148,15 +152,17 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
         </div>
       )}
       <div className="mem-grid">
-        <nav className="mem-files" aria-label="Memory files">
-          <button className={`mem-file ${open === null ? 'active' : ''}`} aria-current={open === null || undefined} onClick={() => void openTopic(null)}>
-            <span className="truncate font-bold">{indexName}</span><span>{fill && text !== saved ? 'Unsaved' : kb(status.indexChars)}</span>
-          </button>
-          {status.topics.map((t) => (
-            <button key={t.name} className={`mem-file ${open === t.name ? 'active' : ''}`} aria-current={open === t.name || undefined} onClick={() => void openTopic(t.name)} title={`${folder}/${t.name}`}>
-              <span className="truncate">{t.name}</span><span>{fill && open === t.name && topicDirty ? 'Unsaved' : kb(t.chars)}</span>
+        <nav className="mem-side" aria-label="Memory files">
+          <div className="mem-files">
+            <button className={`mem-file ${open === null ? 'active' : ''}`} aria-current={open === null || undefined} onClick={() => void openTopic(null)}>
+              <span className="truncate font-bold">{indexName}</span><span>{fill && text !== saved ? 'Unsaved' : kb(status.indexChars)}</span>
             </button>
-          ))}
+            {status.topics.map((t) => (
+              <button key={t.name} className={`mem-file ${open === t.name ? 'active' : ''}`} aria-current={open === t.name || undefined} onClick={() => void openTopic(t.name)} title={`${folder}/${t.name}`}>
+                <span className="truncate">{t.name}</span><span>{fill && open === t.name && topicDirty ? 'Unsaved' : kb(t.chars)}</span>
+              </button>
+            ))}
+          </div>
           <button className="mem-file text-accent" onClick={() => void newTopic()}>+ New topic</button>
         </nav>
         <div className="min-w-0 min-h-0 flex flex-col gap-2">
@@ -166,10 +172,10 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
             <textarea className="field font-mono mem-text" value={topicText} onChange={(e) => setTopicText(e.target.value)} aria-label={open} />
           )}
           <div className="flex items-center gap-2 justify-end">
-            <span className={`text-xs mr-auto min-w-0 ${error ? 'text-danger' : 'text-ink-muted'}`}>{error ?? (note || (fill && size))}</span>
-            {open !== null && <button className="btn small danger" onClick={() => void removeTopic()}>Delete topic</button>}
-            {open !== null && <button className="btn small primary" disabled={!topicDirty} onClick={() => void saveTopic()}>Save topic</button>}
-            {open === null && !grouped && <button className="btn small primary" disabled={text === saved} onClick={() => { setError(null); void persist().then(() => flash('Saved')).catch(fail); }}>Save {indexName}</button>}
+            <span className={`mem-note text-xs mr-auto ${error ? 'text-danger' : 'text-ink-muted'}`}>{error ?? (note || (fill && size))}</span>
+            {open !== null && <button className="btn small shrink-0 whitespace-nowrap danger" onClick={() => void removeTopic()}>Delete topic</button>}
+            {open !== null && <button className="btn small shrink-0 whitespace-nowrap primary" disabled={!topicDirty} onClick={() => void saveTopic()}>Save topic</button>}
+            {open === null && !grouped && <button className="btn small shrink-0 whitespace-nowrap primary" disabled={text === saved} onClick={() => { setError(null); void persist().then((ok) => { if (ok) flash('Saved'); }).catch(fail); }}>Save {indexName}</button>}
           </div>
         </div>
       </div>
