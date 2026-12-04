@@ -41,6 +41,8 @@ export default function WorkspaceSettingsModal() {
   };
   const loadWorktrees = () => run('worktrees', async () => { if (wsId) setWorktrees(await api.worktrees(wsId)); });
   useEffect(() => { void loadWorktrees(); }, [wsId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The folder may have been moved, deleted or put back since the list was loaded.
+  useEffect(() => { void loadWorkspaces().catch(() => { /* keeps what's shown */ }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ws) return null;
 
   const name = typed ?? ws.name;
