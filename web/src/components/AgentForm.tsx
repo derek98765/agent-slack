@@ -161,6 +161,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const engineGrid = useRef<HTMLDivElement>(null);
   // Text the user typed (not the engine fallback above), so a template pick can ask before replacing it.
   const typed = !!upload || (['name', 'avatar', 'description', 'persona', 'languageCustom', 'toneCustom', 'maxBudgetUsd', 'askPatterns', 'disallowedTools', 'skills'] as const)
     .some((k) => f[k] !== saved[k]);
@@ -274,7 +275,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         </div>
         <div>
           <div className="text-ui font-bold" id={`${uid}-engine`}>Runs on</div>
-          <div className="engine-grid mt-1" role="radiogroup" aria-labelledby={`${uid}-engine`}>
+          <div ref={engineGrid} className="engine-grid mt-1" role="radiogroup" aria-labelledby={`${uid}-engine`}>
             {/* Minds are only added from the Import tab; an agent that already is a Mind keeps the option. */}
             {AGENT_ENGINES.filter((e) => ENGINES[e].pickable || agent?.engine === e).map((e) => {
               const status = engineStatus(engines, e);
@@ -300,7 +301,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               );
             })}
           </div>
-          {agent && <SwitchNotice agent={agent} />}
+          {agent && <SwitchNotice agent={agent} focusNext={() => engineGrid.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()} />}
           <span className="hint">
             {facts.sandbox
               ? <>Replies come straight from the {facts.short} CLI{cli?.version ? ` (${cli.version})` : ''}. {CLI_READS[f.engine]}</>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ENGINES, switchLabel, type AgentHandover, type ConversationSummary, type ConversationWithMembers } from 'shared';
@@ -66,6 +66,10 @@ function Handover({ handover: h, name, main, onSaved }: { handover: AgentHandove
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Saving or cancelling takes the text box away: the focus goes back to Edit, where it came from.
+  const editButton = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
+  useEffect(() => { if (draft === null && back.current) { back.current = false; editButton.current?.focus(); } }, [draft]);
   const dirty = draft !== null && draft !== h.text;
   const save = async () => {
     if (draft === null) return;
@@ -76,15 +80,16 @@ function Handover({ handover: h, name, main, onSaved }: { handover: AgentHandove
   };
   useSaver(`handover-${h.conversationId}-${h.agentId}`, { dirty, save });
   const submit = async () => {
+    if (saving) return;
     setSaving(true); setError(null);
-    try { await save(); } catch (e) { setError(errText(e)); } finally { setSaving(false); }
+    try { back.current = true; await save(); } catch (e) { back.current = false; setError(errText(e)); } finally { setSaving(false); }
   };
   const label = `${name}'s switch ${switchLabel(h.fromEngine, h.toEngine)}`;
   return (
     <div className="details-card">
       <div className="details-card-title">
         <span className="min-w-0">{label}</span>
-        {draft === null && <button type="button" className="btn small" onClick={() => { setError(null); setDraft(h.text); }}>Edit</button>}
+        {draft === null && <button ref={editButton} type="button" className="btn small" onClick={() => { setError(null); setDraft(h.text); }}>Edit</button>}
       </div>
       <div className="text-xs text-ink-muted mb-3">
         Written by {ENGINES[h.fromEngine].short} {formatWhen(h.createdAt)}{h.updatedAt !== h.createdAt ? `, edited ${formatWhen(h.updatedAt)}` : ''}. {h.read
@@ -97,8 +102,8 @@ function Handover({ handover: h, name, main, onSaved }: { handover: AgentHandove
           <textarea className="field" rows={16} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus aria-label={label} />
           {error && <div className="text-ui text-danger mt-2" role="alert">{error}</div>}
           <div className="flex gap-2 justify-end mt-3">
-            <button type="button" className="btn" disabled={saving} onClick={() => { setDraft(null); setError(null); }}>Cancel</button>
-            <button type="button" className={`btn ${main ? 'primary' : ''}`} disabled={saving || !dirty} onClick={() => void submit()}>{saving ? 'Saving…' : 'Save summary'}</button>
+            <button type="button" className="btn" disabled={saving} onClick={() => { back.current = true; setDraft(null); setError(null); }}>Cancel</button>
+            <button type="button" className={`btn ${main ? 'primary' : ''}`} disabled={!dirty} aria-disabled={saving} onClick={() => void submit()}>{saving ? 'Saving…' : 'Save summary'}</button>
           </div>
         </>}
     </div>

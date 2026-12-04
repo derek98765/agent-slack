@@ -48,6 +48,9 @@ export interface StartTurnOptions {
    *  (a fresh one would know nothing), without tools, and shows nothing in the chat whatever happens: the result says why
    *  it failed. */
   handover?: boolean;
+  /** Run in this scope (WorkspaceService.scopeFor) whatever workspace is selected by now: the session and the folder of the
+   *  work this turn belongs to. Default: the conversation's scope now. */
+  scope?: string;
   /** Plan mode (stage 40): the agent only reads, asks what's unclear and presents a plan to approve. */
   plan?: boolean;
   /** After a plan was approved: file edits skip ask patterns ('auto') or always ask ('ask'). */
@@ -207,9 +210,10 @@ export class TurnCoordinator {
     bus.emit({ type: 'turn.started', turnId, conversationId, agentId, startedAt });
     const prep = (async () => {
       if (agent.linked?.error) throw new Error(`${agent.name} can't work: ${agent.linked.error}`);
-      const conv = await db.getConversation(conversationId);
-      if (!conv) throw new Error(`Unknown conversation ${conversationId}`);
-      const scope = await this.workspaces.scopeFor(conv);
+      const stored = await db.getConversation(conversationId);
+      if (!stored) throw new Error(`Unknown conversation ${conversationId}`);
+      const scope = opts.scope ?? await this.workspaces.scopeFor(stored);
+      const conv = this.workspaces.pin(stored, scope);
       const team = await this.teamFor(conv);
       const teamBefore = team ? snapshotDir(team.dir) : null;
       const session = await db.getSession(conversationId, agentId, scope);

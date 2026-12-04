@@ -10,7 +10,8 @@ CREATE TABLE agent_handovers (
 );
 
 -- A switch that waits for a reply or its summary, so a restart carries on with it. It belongs to the laptop whose
--- session writes the summary. `target` is the settings to apply (JSON), `conversation_ids` a JSON list.
+-- session writes the summary. `target` is the settings to apply (JSON). `conversation_ids` is a JSON
+-- object: each chat it was replying in, and the session scope (the workspace) that reply ran in.
 CREATE TABLE engine_switches (
   agent_id TEXT NOT NULL, machine_id TEXT NOT NULL, from_engine TEXT NOT NULL, target TEXT NOT NULL,
   conversation_ids TEXT NOT NULL, created_at TEXT NOT NULL,

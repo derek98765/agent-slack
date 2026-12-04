@@ -112,9 +112,10 @@ export class Orchestrator {
   /** Waves queued behind the running one, per conversation, so the UI can show "Next: …". */
   private waiting = new Map<string, Wave[]>();
   private waveIds = 0;
-  /** Jobs running now: per agent, how many in each conversation. A job is the whole thing (prompt, turn, bookkeeping and a
-   *  rolling summary after it), so an agent between two of those still counts as working. */
-  private jobs = new Map<string, Map<string, number>>();
+  /** Jobs running now: per agent, how many in each conversation, and the scope they run in (null until it is known). A job
+   *  is the whole thing (prompt, turn, bookkeeping and a rolling summary after it), so an agent between two of those still
+   *  counts as working. */
+  private jobs = new Map<string, Map<string, { n: number; scope: string | null }>>();
   /** Agents that may not start a job now (an engine switch is under way), by how many ask for it. */
   private holds = new Map<string, number>();
   /** Everyone waiting in `until`, told to look again. */
@@ -264,9 +265,10 @@ export class Orchestrator {
     this.enqueueWave(dm.id, [{
       agentId,
       run: async () => {
-        await this.deps.turns.startTurn(dm.id, agentId, prompt, { usageKind: 'tidy' }).done;
+        const scope = await this.ranIn(dm, agentId);
+        await this.deps.turns.startTurn(dm.id, agentId, prompt, { usageKind: 'tidy', scope }).done;
         const last = (await db.listMessages(dm.id, { last: 1 })).at(-1);
-        await db.upsertSession({ conversationId: dm.id, agentId, workspaceId: await this.deps.turns.workspaces.scopeFor(dm), lastSeenMessageId: last?.id ?? null });
+        await db.upsertSession({ conversationId: dm.id, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
         return [];
       },
     }]);
@@ -275,6 +277,20 @@ export class Orchestrator {
   /** The conversations where the agent is working now (replying, not just queued). */
   workingIn(agentId: string): string[] {
     return [...this.jobs.get(agentId)?.keys() ?? []];
+  }
+
+  /** The scope the agent's work in a conversation runs in: null while it isn't known yet, undefined when it isn't working
+   *  there. */
+  scopeOf(agentId: string, conversationId: string): string | null | undefined {
+    return this.jobs.get(agentId)?.get(conversationId)?.scope;
+  }
+
+  /** The scope for a job that starts now. It holds for the whole job, also when another workspace is selected meanwhile. */
+  private async ranIn(conv: ConversationWithMembers, agentId: string): Promise<string> {
+    const scope = await this.deps.turns.workspaces.scopeFor(conv);
+    const job = this.jobs.get(agentId)?.get(conv.id);
+    if (job) { job.scope = scope; this.wake(); }
+    return scope;
   }
 
   /** Keeps the agent from starting anything new; what it is doing carries on, and its queued work waits. Returns the
@@ -310,12 +326,14 @@ export class Orchestrator {
       await this.until(() => !this.holds.has(agentId) || dropped());
       if (dropped() || onVacation(this.deps.db.getAgent(agentId))) return [];
     }
-    const mine = this.jobs.get(agentId) ?? new Map<string, number>();
+    const mine = this.jobs.get(agentId) ?? new Map<string, { n: number; scope: string | null }>();
     this.jobs.set(agentId, mine);
-    mine.set(conversationId, (mine.get(conversationId) ?? 0) + 1);
+    const here = mine.get(conversationId) ?? { n: 0, scope: null };
+    mine.set(conversationId, here);
+    here.n += 1;
     try { return await job.run(); } finally {
-      const left = mine.get(conversationId)! - 1;
-      if (left) mine.set(conversationId, left); else mine.delete(conversationId);
+      here.n -= 1;
+      if (!here.n) mine.delete(conversationId);
       if (!mine.size) this.jobs.delete(agentId);
       this.wake();
     }
@@ -492,7 +510,7 @@ export class Orchestrator {
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
     if (!conv || !agent || await this.costCapped(conv, this.state(conversationId))) return [];
-    const scope = await turns.workspaces.scopeFor(conv);
+    const scope = await this.ranIn(conv, agentId);
     const { session } = await this.sessionFor(conversationId, agent, scope);
     const messages = await db.listMessages(conversationId);
     const summary = await db.summaries.get(conversationId);
@@ -513,9 +531,9 @@ export class Orchestrator {
       if (lines.length) return `(Earlier in this conversation, before this session started:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
       return text;
     };
-    const result = await turns.startTurn(conversationId, agentId, build(!!session), { freshPrompt: () => build(false), plan, edits: this.state(conversationId).edits }).done;
+    const result = await turns.startTurn(conversationId, agentId, build(!!session), { scope, freshPrompt: () => build(false), plan, edits: this.state(conversationId).edits }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
-    await this.maybeSummarize(conversationId, agentId, result, !session);
+    await this.maybeSummarize(conversationId, agentId, scope, result, !session);
     return [];
   }
 
@@ -531,7 +549,7 @@ export class Orchestrator {
     const gen = st.gen;
     if (chained && await this.capReached(conv, st)) return [];
     if (await this.costCapped(conv, st)) return [];
-    const scope = await turns.workspaces.scopeFor(conv);
+    const scope = await this.ranIn(conv, pmId);
     const { session, seen } = await this.sessionFor(conversationId, pm, scope);
     const messages = await db.listMessages(conversationId);
     const summary = await db.summaries.get(conversationId);
@@ -557,11 +575,11 @@ export class Orchestrator {
     if (chained) st.chained += 1;
     const box: { parsed: ParsedReply | null } = { parsed: null };
     const pmResult = await turns.startTurn(conversationId, pmId, prompt, {
-      freshPrompt: () => build(false).prompt,
+      scope, freshPrompt: () => build(false).prompt,
       finalize: (r) => { box.parsed = parseRoutingReply(r.text, pool, pm); return shapeReply(box.parsed, r.text); },
     }).done;
     await db.upsertSession({ conversationId, agentId: pmId, workspaceId: scope, lastSeenMessageId: upTo });
-    await this.maybeSummarize(conversationId, pmId, pmResult, !session);
+    await this.maybeSummarize(conversationId, pmId, scope, pmResult, !session);
     if (box.parsed) for (const fn of this.pmReplyListeners) {
       try { fn(conversationId, box.parsed); } catch (err) { console.error(`PM reply listener for ${conversationId} failed:`, err); }
     }
@@ -622,7 +640,7 @@ export class Orchestrator {
    *  cached), the app posts a "summarized up to here" divider carrying that cost, and the agent's next turn starts a
    *  fresh session from the summary. Other agents keep their sessions until theirs pass the threshold too. A turn that
    *  itself started a fresh session is never summarized: its context is only the base prompt plus the summary. */
-  private async maybeSummarize(conversationId: string, agentId: string, result: RunTurnResult | null, freshSession: boolean): Promise<void> {
+  private async maybeSummarize(conversationId: string, agentId: string, scope: string, result: RunTurnResult | null, freshSession: boolean): Promise<void> {
     // Not when a switch to another engine waits: its handover comes next, from this same session.
     if (freshSession || !result || result.error || !result.sessionId || this.holds.has(agentId) || (result.usage?.contextTokens ?? 0) < SUMMARY_THRESHOLD) return;
     const { db, bus, turns } = this.deps;
@@ -632,7 +650,7 @@ export class Orchestrator {
     const st = this.state(conversationId);
     const gen = st.gen;
     const written = await turns.startTurn(conversationId, agentId, buildSummaryPrompt(conv.title, conv.kind === 'group'), {
-      finalize: () => 'drop', usageKind: 'summary', noTools: true,
+      scope, finalize: () => 'drop', usageKind: 'summary', noTools: true,
     }).done;
     if (!written || written.error || written.apiError || st.gen !== gen || !written.text.trim()) return;
     const upTo = (await db.listMessages(conversationId)).filter((m) => m.sender !== 'system').at(-1);
@@ -645,7 +663,7 @@ export class Orchestrator {
       text: `Summarized up to here: ${agent.name}'s context reached ${k}k tokens, so it continues in a fresh session that starts from the summary.`,
     });
     bus.emit({ type: 'message.created', message: divider });
-    await db.upsertSession({ conversationId, agentId, workspaceId: await turns.workspaces.scopeFor(conv), claudeSessionId: null, costUsd: 0, lastSeenMessageId: divider.id });
+    await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0, lastSeenMessageId: divider.id });
   }
 
   /** An agent reads what's new and replies. In a discussion (`turn` set) its reply ends with the discussion note, a PASS
@@ -659,7 +677,7 @@ export class Orchestrator {
     const gen = st.gen;
     if (chained && await this.capReached(conv, st)) return [];
     if (await this.costCapped(conv, st)) return [];
-    const scope = await turns.workspaces.scopeFor(conv);
+    const scope = await this.ranIn(conv, agentId);
     const { session, seen } = await this.sessionFor(conversationId, agent, scope);
     const messages = await db.listMessages(conversationId);
     const summary = await db.summaries.get(conversationId);
@@ -678,12 +696,12 @@ export class Orchestrator {
     if (chained) st.chained += 1;
     // If the stored session is gone, the fresh one gets the header and everything from the start (or the summary).
     const result = await turns.startTurn(conversationId, agentId, bundle, {
-      freshPrompt: () => build(false).bundle,
+      scope, freshPrompt: () => build(false).bundle,
       plan, edits: st.edits,
       ...(turn ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
     }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
-    await this.maybeSummarize(conversationId, agentId, result, !session);
+    await this.maybeSummarize(conversationId, agentId, scope, result, !session);
     if (turn) {
       if (result && !result.error && !result.stopped && result.text.trim() && !isPass(result.text)) turn.onSaid();
       return [];

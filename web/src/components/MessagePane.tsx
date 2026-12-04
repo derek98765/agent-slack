@@ -14,6 +14,7 @@ import LiveIndicators from './LiveIndicators.tsx';
 import MessageRow from './MessageRow.tsx';
 import QueueStrip from './QueueStrip.tsx';
 import SwitchNotice from './SwitchNotice.tsx';
+import { composer } from '../composer.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
@@ -210,7 +211,7 @@ export default function MessagePane() {
       ) : <>
         <PinnedQuestions items={pinned} askable={!primary || ENGINES[primary.engine].approvals} />
         <QueueStrip conv={conv} />
-        {conv.members.map((m) => <SwitchNotice key={m.id} agent={m} here={conv.id} />)}
+        {conv.members.map((m) => <SwitchNotice key={m.id} agent={m} here={conv.id} focusNext={() => composer.focus?.()} />)}
         <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
         {/* A discussion stays in Discuss mode: it has no mode switch (make it a task to put agents to work). A DM picks
             Work or Plan. */}

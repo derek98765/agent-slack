@@ -89,11 +89,13 @@ async function setup(opts: { db?: Db; dataDir?: string; timeoutMs?: number } = {
     await post(id, text);
     await until('the reply started', () => calls.length > before && turns.isAgentBusyIn(id, bot.id));
   };
+  /** Ends the reply being written there; the next one waits too. */
+  const step = (id: string) => finishers.get(id)?.();
   const finish = (id: string) => { state.hold.delete(id); finishers.get(id)?.(); };
   const put = (body: object) => call('PUT', `/api/agents/${bot.id}`, body);
   const notes = async (id: string) => (await db.listMessages(id)).filter((m) => m.sender === 'system');
   const agent = () => db.getAgent(bot.id)!;
-  return { db, bus, events, dataDir, ws, calls, state, turns, orchestrator, switcher, bot, dm, call, channel, post, say, start, finish, put, notes, agent };
+  return { db, bus, events, dataDir, ws, calls, state, turns, orchestrator, switcher, bot, dm, call, channel, post, say, start, step, finish, put, notes, agent };
 }
 
 describe('the new engine always gets the history', () => {
@@ -331,6 +333,149 @@ describe('switching an agent that is replying', () => {
     expect((await t.db.summaries.get(t.dm.id))!.text).toBe('ROLLING');
     expect(await t.db.handovers.get(t.dm.id, t.bot.id)).toBeNull();
   });
+});
+
+describe('the workspace a reply ran in', () => {
+  const twoWorkspaces = async () => {
+    const t = await setup();
+    const other = await t.db.createWorkspace({ name: 'Other', path: mkdtempSync(join(tmpdir(), 'other-')) });
+    const select = (id: string) => t.db.setSetting('selected_workspace_id', id);
+    await select(other.id);
+    await t.say(t.dm.id, 'something else, in Other');
+    await select(t.ws.id);
+    await t.say(t.dm.id, 'first');
+    const session = (id: string) => t.db.getSession(t.dm.id, t.bot.id, id).then((s) => s!.claudeSessionId);
+    return { ...t, other, select, right: await session(t.ws.id), wrong: await session(other.id) };
+  };
+  const handovers = (calls: RunTurnInput[]) => calls.filter((c) => HANDOVER.test(c.prompt)).map((c) => [c.sessionId, c.cwd]);
+
+  it('the summary comes from there, when another one is selected while the switch waits', async () => {
+    const t = await twoWorkspaces();
+    expect(t.right).not.toBe(t.wrong);
+    await t.start(t.dm.id, 'find the bug');
+    await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [t.dm.id] } });
+    await t.select(t.other.id);
+    t.finish(t.dm.id);
+    await t.switcher.whenIdle();
+    expect(handovers(t.calls)).toEqual([[t.right, t.ws.path]]);
+    expect((await t.notes(t.dm.id)).map((m) => [m.kind, m.text])).toEqual([['handover', 'Builder switched from Claude to Codex.']]);
+  });
+
+  it('also when the reply ended, and the workspace changed, before the user answered', async () => {
+    const t = await twoWorkspaces();
+    await t.start(t.dm.id, 'find the bug');
+    expect((await t.put({ engine: 'codex' })).status).toBe(409);
+    t.finish(t.dm.id);
+    await t.orchestrator.whenIdle(t.dm.id);
+    await t.select(t.other.id);
+    await t.put({ engine: 'codex', handover: { when: 'now', conversationIds: [t.dm.id] } });
+    await t.switcher.whenIdle();
+    expect(handovers(t.calls)).toEqual([[t.right, t.ws.path]]);
+  });
+
+  it('also after a restart', async () => {
+    const t = await twoWorkspaces();
+    await t.start(t.dm.id, 'cut off');
+    await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [t.dm.id] } });
+    t.switcher.close();
+    t.turns.stopAll();
+    await t.orchestrator.whenIdle(t.dm.id);
+    t.db.switching.clear();
+    // The killed reply never got to note its session: the other workspace's looks like the latest.
+    await t.db.sql.run('UPDATE agent_sessions SET updated_at = $1 WHERE workspace_id = $2', ['2000', t.ws.id]);
+    const again = await setup({ db: t.db, dataDir: t.dataDir });
+    await t.select(t.other.id);
+    await again.switcher.resume();
+    await again.switcher.whenIdle();
+    expect(handovers(again.calls)).toEqual([[t.right, t.ws.path]]);
+  });
+});
+
+describe('what was already read', () => {
+  /** Three messages; the second turn answers the last two, so the third one's turn has nothing left to do. */
+  const readAhead = async (engine: 'claude' | 'minds') => {
+    const t = await setup();
+    if (engine === 'minds') t.db.updateAgent(t.bot.id, { engine, mindId: 'm-1' });
+    else t.state.handover = async () => ({ apiError: 'usage limit reached', text: 'usage limit reached' });
+    const ch = await t.channel('launch');
+    await t.start(ch, '@Builder one');
+    await t.post(ch, '@Builder two');
+    await t.post(ch, '@Builder three');
+    t.step(ch);
+    await until('the second turn', () => t.calls.length === 2 && t.turns.isAgentBusyIn(ch, t.bot.id));
+    expect(t.calls[1].prompt).toContain('@Builder three');
+    await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [ch] } });
+    t.finish(ch);
+    await t.switcher.whenIdle();
+    await t.orchestrator.whenIdle(ch);
+    return { ...t, ch };
+  };
+
+  for (const [name, engine] of [['after the usage-limit backup', 'claude'], ['after leaving a Mind', 'minds']] as const) {
+    it(`is not answered again ${name}, and the next turn still gets all of it`, async () => {
+      const t = await readAhead(engine);
+      expect(t.agent().engine).toBe('codex');
+      expect(t.calls.filter((c) => c.agent.engine === 'codex')).toHaveLength(0);
+      await t.say(t.ch, '@Builder four');
+      const p = t.calls.at(-1)!.prompt;
+      expect(t.calls.filter((c) => c.agent.engine === 'codex')).toHaveLength(1);
+      for (const line of ['[Derek]: @Builder one', `[Builder (you)]: ${engine} reply 1`, '[Derek]: @Builder three', `[Builder (you)]: ${engine} reply 2`, '[Derek]: @Builder four']) expect(p).toContain(line);
+    });
+  }
+});
+
+describe('the last switch note in a chat is right', () => {
+  it('when the agent switches back before it replied there, with and without a summary', async () => {
+    const t = await setup();
+    const ch = await t.channel('launch');
+    const quiet = await t.channel('never-been-there');
+    await t.say(ch, '@Builder hi');
+    await t.start(t.dm.id, 'a');
+    await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [t.dm.id] } });
+    t.finish(t.dm.id);
+    await t.switcher.whenIdle();
+    await t.put({ engine: 'claude' });
+    await t.put({ engine: 'grok' });
+    const heads = async (id: string) => (await t.notes(id)).map((m) => m.text.split('. ')[0].replace(/\.$/, ''));
+    const all = ['Builder switched from Claude to Codex', 'Builder switched from Codex to Claude', 'Builder switched from Claude to Grok'];
+    expect(await heads(t.dm.id)).toEqual(all);
+    expect(await heads(ch)).toEqual(all);
+    expect(await heads(quiet)).toEqual([]);
+    expect((await t.notes(t.dm.id)).at(-1)!.text).toBe('Builder switched from Claude to Grok. Grok starts from its earlier summary and the messages since.');
+  });
+
+  it('also after a rename, and in a channel archived meanwhile', async () => {
+    const t = await setup();
+    const ch = await t.channel('launch');
+    await t.say(ch, '@Builder hi');
+    await t.put({ engine: 'codex' });
+    await t.db.updateConversation(ch, { archivedAt: new Date().toISOString() });
+    await t.put({ name: 'Maker', engine: 'claude' });
+    expect((await t.notes(ch)).at(-1)!.text).toMatch(/^Maker switched from Codex to Claude\./);
+  });
+});
+
+describe('cancelling at the very moment it happens', () => {
+  for (const what of ['cancel', 'another target'] as const) {
+    it(`${what}: either it counts, or the answer says it was too late`, async () => {
+      const t = await setup();
+      await t.start(t.dm.id, 'a');
+      await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [t.dm.id] } });
+      // The first thing the move reads from the database: the request arrives while that is on its way.
+      const real = t.db.liveSessions.bind(t.db);
+      let answer: ReturnType<typeof t.call> | undefined;
+      t.db.liveSessions = async (id) => {
+        const r = await real(id);
+        if (!answer) { answer = what === 'cancel' ? t.call('DELETE', `/api/agents/${t.bot.id}/switch`) : t.put({ engine: 'grok' }); await new Promise((x) => setTimeout(x, 10)); }
+        return r;
+      };
+      t.finish(t.dm.id);
+      await t.switcher.whenIdle();
+      const r = await answer!;
+      if (what === 'cancel') expect([r.status, t.agent().engine]).toEqual([409, 'codex']);
+      else expect([r.status, t.agent().engine, t.agent().switching]).toEqual([200, 'grok', undefined]);
+    });
+  }
 });
 
 describe('the backup: no summary', () => {

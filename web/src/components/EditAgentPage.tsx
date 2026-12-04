@@ -35,6 +35,7 @@ export default function EditAgentPage() {
   const { leave, discard } = useLeaveGuard(() => dirty, closeDetails);
 
   const save = async () => {
+    if (saving) return;
     setSaving(true); setError(null);
     const problem = await saveAll();
     setSaving(false);
@@ -98,7 +99,7 @@ export default function EditAgentPage() {
           <aside className="agent-editor-side">
             <PortraitPanel value={portrait} onChange={setPortrait} />
             <div className="form-actions flex gap-2 justify-end items-center">
-              <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
+              <button className="btn primary" disabled={!dirty} aria-disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
             </div>
             {error && <div className="text-ui text-danger" role="alert">{error}</div>}
           </aside>

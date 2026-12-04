@@ -15,8 +15,13 @@ type Start =
 
 interface Waiting {
   from: Agent;
+  /** The chats it was replying in, and the scope (workspace) each reply ran in: its session is there, also when another
+   *  workspace is selected by the time the handover is written. */
+  scopes: Record<string, string>;
   /** Set once it is cancelled or the server is stopping: nothing more happens to the agent. */
   over: boolean;
+  /** Resolves once it is in the database. */
+  recorded: Promise<void>;
   /** Resolves when it has finished, whatever the outcome, and the agent may work again. */
   done: Promise<void>;
 }
@@ -67,12 +72,26 @@ export class EngineSwitcher {
     const { db } = this.d;
     const release = this.d.orchestrator.hold(agent.id);
     db.switching.set(agent.id, { to, phase: this.replyingIn(agent.id).length ? 'replying' : 'summary', conversationIds });
-    const saved = db.sql.run(`INSERT INTO engine_switches (agent_id, machine_id, from_engine, target, conversation_ids, created_at) VALUES ($1, $2, $3, $4, $5, $6)
-      ON CONFLICT (agent_id, machine_id) DO UPDATE SET from_engine = EXCLUDED.from_engine, target = EXCLUDED.target,
-      conversation_ids = EXCLUDED.conversation_ids, created_at = EXCLUDED.created_at`,
-    [agent.id, db.machineId, agent.engine, JSON.stringify(to), JSON.stringify(conversationIds), new Date().toISOString()]);
-    this.start(agent, when, release, saved);
-    await saved;
+    const w = this.start(agent, when, release, {}, async () => {
+      for (const id of conversationIds) w.scopes[id] = await this.scopeOf(agent.id, id);
+      const sw = db.switching.get(agent.id);
+      if (!sw) return; // cancelled meanwhile
+      await db.sql.run(`INSERT INTO engine_switches (agent_id, machine_id, from_engine, target, conversation_ids, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (agent_id, machine_id) DO UPDATE SET from_engine = EXCLUDED.from_engine, target = EXCLUDED.target,
+        conversation_ids = EXCLUDED.conversation_ids, created_at = EXCLUDED.created_at`,
+      [agent.id, db.machineId, agent.engine, JSON.stringify(sw.to), JSON.stringify(w.scopes), new Date().toISOString()]);
+    });
+    await w.recorded;
+  }
+
+  /** Where the reply in this chat runs, or ran when it has just ended. */
+  private async scopeOf(agentId: string, conversationId: string): Promise<string> {
+    const { db, orchestrator, turns } = this.d;
+    await orchestrator.until(() => orchestrator.scopeOf(agentId, conversationId) !== null);
+    const now = orchestrator.scopeOf(agentId, conversationId) ?? await db.lastScope(conversationId, agentId);
+    if (now != null) return now;
+    const conv = await db.getConversation(conversationId);
+    return conv ? turns.workspaces.scopeFor(conv) : '';
   }
 
   /** The user picked another target (or model) while the switch waits. */
@@ -94,8 +113,8 @@ export class EngineSwitcher {
     // A handover being written is of no use now. The replies themselves carry on.
     if (sw.phase === 'summary') for (const id of sw.conversationIds) this.d.turns.stopAgent(id, agentId);
     this.d.orchestrator.wake();
-    await this.forget(agentId);
     await w.done;
+    await this.forget(agentId); // last: the row may only have been written while this waited
     this.d.bus.emit({ type: 'agents.changed' });
     return true;
   }
@@ -110,8 +129,9 @@ export class EngineSwitcher {
       const agent = db.getAgent(r.agent_id);
       // Deleted or moved some other way since: nothing to do.
       if (!agent || agent.engine !== r.from_engine) { await this.forget(r.agent_id); continue; }
-      db.switching.set(agent.id, { to: JSON.parse(r.target) as EngineSettings, phase: 'summary', conversationIds: JSON.parse(r.conversation_ids) as string[] });
-      this.start(agent, 'done', orchestrator.hold(agent.id));
+      const scopes = JSON.parse(r.conversation_ids) as Record<string, string>;
+      db.switching.set(agent.id, { to: JSON.parse(r.target) as EngineSettings, phase: 'summary', conversationIds: Object.keys(scopes) });
+      this.start(agent, 'done', orchestrator.hold(agent.id), scopes, async () => {});
     }
   }
 
@@ -130,10 +150,12 @@ export class EngineSwitcher {
     return this.d.db.sql.run('DELETE FROM engine_switches WHERE agent_id = $1 AND machine_id = $2', [agentId, this.d.db.machineId]);
   }
 
-  private start(agent: Agent, when: SwitchWhen, release: () => void, saved: Promise<unknown> = Promise.resolve()): void {
-    const w: Waiting = { from: agent, over: false, done: Promise.resolve() };
+  /** `record` writes the switch down; nothing happens to the agent before it has. */
+  private start(agent: Agent, when: SwitchWhen, release: () => void, scopes: Record<string, string>, record: () => Promise<void>): Waiting {
+    const w: Waiting = { from: agent, scopes, over: false, recorded: Promise.resolve(), done: Promise.resolve() };
     this.waiting.set(agent.id, w);
-    w.done = saved.then(() => this.carryOut(w, when))
+    w.recorded = Promise.resolve().then(record);
+    w.done = w.recorded.then(() => this.carryOut(w, when))
       .catch(async (err: unknown) => {
         console.error(`Switching ${agent.name} failed:`, err);
         // It stays on its engine rather than held for ever.
@@ -142,6 +164,7 @@ export class EngineSwitcher {
         this.d.bus.emit({ type: 'agents.changed' });
       })
       .finally(() => { this.waiting.delete(agent.id); release(); });
+    return w;
   }
 
   private async carryOut(w: Waiting, when: SwitchWhen): Promise<void> {
@@ -160,6 +183,8 @@ export class EngineSwitcher {
     if (sw.phase !== 'summary') { db.switching.set(id, { ...sw, phase: 'summary' }); bus.emit({ type: 'agents.changed' }); }
     // Each conversation has its own session, so they can be written side by side.
     const starts = new Map(await Promise.all(sw.conversationIds.map(async (cv) => [cv, await this.handover(cv, w)] as const)));
+    // From this check to the move inside `apply` nothing is awaited: a cancel or another target comes before it and counts,
+    // or after it and is told that the switch has happened.
     if (w.over) return;
     const now = db.getAgent(id);
     const target = db.switching.get(id)!.to;
@@ -178,14 +203,15 @@ export class EngineSwitcher {
       // A Mind works in the chat only: no files, no commands, so there is nothing it did that isn't there. (And a reply it
       // was stopped in still arrives on HelloMinds, where it would be taken for the handover.)
       if (!ENGINES[agent.engine].localFiles) return { kind: 'history', why: null };
-      const session = await db.getSession(conversationId, agent.id, await turns.workspaces.scopeFor(conv));
+      const scope = w.scopes[conversationId];
+      const session = await db.getSession(conversationId, agent.id, scope);
       if (!session?.claudeSessionId) {
         // It has just summarized the conversation and was to start fresh from that anyway.
         const last = session?.lastSeenMessageId ? await db.getMessage(session.lastSeenMessageId) : null;
         return last?.kind === 'summary' ? { kind: 'summary' } : { kind: 'history', why: 'it had only just started' };
       }
       if (w.over) return { kind: 'history', why: null };
-      const { done } = turns.startTurn(conversationId, agent.id, buildHandoverPrompt(conv.title, conv.kind === 'group'), { handover: true });
+      const { done } = turns.startTurn(conversationId, agent.id, buildHandoverPrompt(conv.title, conv.kind === 'group'), { handover: true, scope });
       const result = await this.inTime(conversationId, agent.id, done, w);
       if (result === 'late') return { kind: 'history', why: 'it took too long' };
       if (!result || result.stopped) return { kind: 'history', why: 'it was stopped' };
@@ -214,12 +240,14 @@ export class EngineSwitcher {
     } finally { ended = true; for (const t of timers) clearTimeout(t); }
   }
 
-  /** The move itself: the new settings, fresh sessions, the handovers, and a note in each chat where it starts over. */
+  /** The move itself: the new settings, fresh sessions, the handovers, and a note in each chat where it starts over or where
+   *  the last note about its engine would now be wrong. The agent has moved by the time the first await is reached. */
   private async apply(agent: Agent, to: EngineSettings, starts: Map<string, Start>): Promise<void> {
     const { db, bus } = this.d;
-    const before = await db.liveSessions(agent.id);
-    db.updateAgent(agent.id, to);
+    const name = db.updateAgent(agent.id, to)?.name ?? agent.name; // it may have been renamed in the same save
     db.switching.delete(agent.id);
+    const before = (await db.liveSessions(agent.id)).map((s) => s.conversationId);
+    const noted = new Set(await db.switchNoteConversations(agent.id));
     await db.sql.tx(async () => {
       for (const [conversationId, s] of starts) {
         if (s.kind === 'text') await db.handovers.set({ conversationId, agentId: agent.id, text: s.text, fromEngine: agent.engine, toEngine: to.engine, upToMessageId: s.upTo });
@@ -230,16 +258,16 @@ export class EngineSwitcher {
     });
     bus.emit({ type: 'agents.changed' });
     // Everywhere else it had a session, it starts over from the chat.
-    for (const s of before) if (!starts.has(s.conversationId)) starts.set(s.conversationId, { kind: 'history', why: null });
+    for (const id of [...before, ...noted]) if (!starts.has(id)) starts.set(id, { kind: 'history', why: null });
     const [old, next] = [ENGINES[agent.engine].short, ENGINES[to.engine].short];
     for (const [conversationId, s] of starts) {
       const conv = await db.getConversation(conversationId);
-      if (!conv || conv.archivedAt || !conv.members.some((m) => m.id === agent.id)) continue;
+      if (!conv || (conv.archivedAt && !noted.has(conversationId)) || !conv.members.some((m) => m.id === agent.id)) continue;
       const history = await db.handovers.get(conversationId, agent.id) ? 'its earlier summary and the messages since'
         : await db.summaries.get(conversationId) ? "this chat's summary and the messages since" : 'the full chat history';
-      const switched = `${agent.name} switched ${switchLabel(agent.engine, to.engine)}.`;
+      const switched = `${name} switched ${switchLabel(agent.engine, to.engine)}.`;
       const message = await db.insertMessage({
-        conversationId, sender: 'system', kind: s.kind === 'history' ? 'chat' : 'handover', costUsd: s.kind === 'text' ? s.costUsd : null,
+        conversationId, sender: 'system', agentId: agent.id, kind: s.kind === 'history' ? 'chat' : 'handover', costUsd: s.kind === 'text' ? s.costUsd : null,
         text: s.kind !== 'history' ? switched
           : s.why ? `${switched} ${old} couldn't write a summary (${s.why}), so ${next} starts from ${history}.`
           : `${switched} ${agent.engine === to.engine ? 'It' : next} starts from ${history}.`,

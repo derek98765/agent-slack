@@ -392,16 +392,26 @@ export class Db {
     return r ? sessionFromRow(r) : null;
   }
   /** Forgets every session of one agent, in every conversation: after an engine switch it starts fresh and re-reads history.
+   *  How far it had read stays: it doesn't shorten what a fresh session gets, it only tells what was already answered.
    *  This and resetSessions clear the other laptop's rows too: the reason (engine switch, new branch, cleared history)
    *  holds there as well. */
   async resetAgentSessions(agentId: string): Promise<void> {
-    await this.sql.run('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = $1 WHERE agent_id = $2',
+    await this.sql.run('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, updated_at = $1 WHERE agent_id = $2',
       [now(), agentId]);
   }
   /** The agent's sessions on this laptop that could be resumed, newest first. */
   async liveSessions(agentId: string): Promise<AgentSession[]> {
     return (await this.sql.many<SessionRow>(`SELECT * FROM agent_sessions WHERE agent_id = $1 AND machine_id = $2 AND claude_session_id IS NOT NULL
       ORDER BY updated_at DESC`, [agentId, this.machineId])).map(sessionFromRow);
+  }
+  /** The scope the agent last worked in here, on this laptop (null: never). */
+  async lastScope(conversationId: string, agentId: string): Promise<string | null> {
+    return (await this.sql.one<{ s: string }>(`SELECT workspace_id AS s FROM agent_sessions WHERE conversation_id = $1 AND agent_id = $2 AND machine_id = $3
+      ORDER BY updated_at DESC LIMIT 1`, [conversationId, agentId, this.machineId]))?.s ?? null;
+  }
+  /** The conversations with a note about this agent switching engines: system messages that name an agent are only those. */
+  async switchNoteConversations(agentId: string): Promise<string[]> {
+    return (await this.sql.many<{ id: string }>("SELECT DISTINCT conversation_id AS id FROM messages WHERE sender = 'system' AND agent_id = $1", [agentId])).map((r) => r.id);
   }
   /** Forgets every Claude session of the conversation, in every workspace. */
   async resetSessions(conversationId: string): Promise<void> {

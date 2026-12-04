@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import type { AgentEngine, Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
@@ -38,6 +38,13 @@ export class WorkspaceService {
     return (await this.workspaceFor(conv))?.id ?? '';
   }
 
+  /** The conversation as it was when its scope was `scope`: a DM follows the selected workspace, and what belongs to a turn
+   *  that ran before (its session, its folder) must not move with a later selection. */
+  pin<T extends Conversation>(conv: T, scope: string): T {
+    if (conv.kind !== 'direct') return conv;
+    return isAbsolute(scope) ? { ...conv, cwdOverride: scope } : { ...conv, cwdOverride: null, workspaceId: scope || null };
+  }
+
   /** The project instructions a turn in `cwd` would miss (see missingProjectFiles). */
   async projectFilesFor(conv: Conversation, cwd: string, engine: AgentEngine): Promise<string[]> {
     if (conv.kind === 'direct' && conv.cwdOverride) return [];
@@ -45,7 +52,8 @@ export class WorkspaceService {
   }
 
   private async workspaceFor(conv: Conversation): Promise<Workspace | null> {
-    if (conv.kind === 'group') return conv.workspaceId ? this.db.getWorkspace(conv.workspaceId) : null;
+    if (conv.workspaceId) return this.db.getWorkspace(conv.workspaceId); // a channel's own, or a pinned DM's
+    if (conv.kind === 'group') return null;
     return this.selected();
   }
 
