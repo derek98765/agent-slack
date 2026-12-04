@@ -330,10 +330,12 @@ export function taskMenu(task: Task): MenuSpec {
   ];
 }
 
-/** A workspace icon in the workspace bar. */
+/** A row of the workspace menu, the logo in the rail or the name in the sidebar. */
 export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
   return [
-    { icon: 'sliders', label: 'Workspace settings', onSelect: async () => { await st().selectWorkspace(ws.id); st().openPanel({ kind: 'workspaceSettings' }); } },
+    { icon: 'sliders', label: 'Workspace settings', onSelect: () => st().leaveEditor(() => {
+      st().selectWorkspace(ws.id).then(() => st().openPanel({ kind: 'workspaceSettings' }), (e: unknown) => void tell(errText(e)));
+    }) },
     { icon: 'folder', label: 'Open in Finder', onSelect: () => api.revealWorkspace(ws.id) },
     ws.path === null
       ? { icon: 'folder', label: 'Choose its folder on this laptop…', onSelect: () => chooseWorkspaceFolder(ws) }

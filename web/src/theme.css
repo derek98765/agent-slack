@@ -3,7 +3,6 @@
   --sb-bg: var(--purple-900); --sb-bg-hover: rgba(255,255,255,.1); --sb-active: var(--accent); --sb-text: var(--purple-300); --sb-text-strong: var(--white);
   --sb-border: rgba(255,255,255,.12); --top-bg: #3A0E3F; --top-search: rgba(255,255,255,.2); --rail-bg: var(--purple-800); --brand: var(--purple-500);
   --app-grad: linear-gradient(160deg, #4A1250 0%, #2F0B35 55%, #200722 100%);
-  --rail-grad: linear-gradient(180deg, #52185A 0%, #3A0D3F 100%);
   --sb-grad: linear-gradient(180deg, #34103A 0%, #230826 100%);
 
   /* Two grey sets (DESIGN.md): neutral (a hint of purple) for the content area, purple for brand surfaces. Roles
@@ -66,7 +65,7 @@
 
 /* Hover and press: colours ease in, buttons and cards give a little under the pointer. */
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-hint-btn, .rail-item, .rail-icon,
-  .ws-menu-item, .ws-bar-item, .tab, .task-tab, .act-tab, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
+  .ws-menu-item, .ws-stack-edge, .ws-stack-empty, .tab, .task-tab, .act-tab, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
   .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .home-row, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .agent-card-plus, .add-member-icon,
@@ -86,7 +85,7 @@
 .skel.round { border-radius:var(--r-pill); }
 .skel.md { border-radius:var(--r-md); }
 .skel.lg { border-radius:var(--r-lg); }
-/* On the purple frame (sidebar, workspace bar): a faint white block instead of grey. */
+/* On the purple frame (sidebar, rail): a faint white block instead of grey. */
 .skel.on-dark { background:linear-gradient(90deg, rgba(255,255,255,.08) 25%, rgba(255,255,255,.16) 50%, rgba(255,255,255,.08) 75%); background-size:200% 100%; }
 /* TabMark.tsx: the sliding mark behind or under the picked tab. */
 .tab, .act-tab, .task-tab, .new-agent-tab { position:relative; isolation:isolate; }
@@ -147,9 +146,36 @@
 .rail-item .rail-icon { width:42px; height:42px; border-radius:var(--r-md); display:grid; place-items:center; font-size:18px; }
 .rail-item:hover .rail-icon { background: rgba(255,255,255,.12); }
 .rail-item.active .rail-icon { background: rgba(255,255,255,.22); }
-.ws-menu { position:absolute; top:36px; left:0; width:320px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-pop); padding:6px; z-index:25; }
 .ws-menu-item { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:6px 8px; border-radius:var(--r-md); }
 .ws-menu-item:hover { background: var(--surface-muted); }
+
+/* The workspace switcher (WorkspaceSwitcher.tsx): the logo in the rail with the edges of other tiles under it, the name
+   in the sidebar, and the menu both open. Only the list of workspaces scrolls. */
+.ws-stack { display:flex; flex-direction:column; align-items:center; gap:1px; width:36px; height:44px; margin-bottom:8px; border-radius:var(--r-md); }
+.ws-stack > :first-child { border-radius:var(--r-md); }
+.ws-stack-edge { width:28px; height:3px; flex-shrink:0; border-radius:0 0 var(--r-sm) var(--r-sm); background:rgba(255,255,255,.5); }
+.ws-stack-edge + .ws-stack-edge { width:20px; background:rgba(255,255,255,.3); }
+.ws-stack:is(:hover, [aria-expanded="true"]) .ws-stack-edge { background:rgba(255,255,255,.8); }
+.ws-stack:is(:hover, [aria-expanded="true"]) .ws-stack-edge + .ws-stack-edge { background:rgba(255,255,255,.55); }
+.ws-stack-empty { width:36px; height:36px; display:grid; place-items:center; color:rgba(255,255,255,.7); border:1px solid rgba(255,255,255,.35); }
+.ws-stack:hover .ws-stack-empty { color:var(--white); background:rgba(255,255,255,.12); }
+.ws-name { display:flex; align-items:center; gap:8px; max-width:100%; min-width:0; color:var(--white); font-size:var(--text-heading); font-weight:900; border-radius:var(--r-sm); }
+.ws-name > svg { flex-shrink:0; }
+.ws-stack:focus-visible, .ws-name:focus-visible { outline:2px solid var(--white); outline-offset:2px; }
+.ws-menu { position:fixed; z-index:40; display:flex; flex-direction:column; width:340px; max-height:calc(100vh - 120px); padding:6px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); }
+.ws-menu-list { min-height:0; overflow-y:auto; }
+.ws-menu .ws-menu-item { flex-shrink:0; gap:12px; padding:8px; outline:0; }
+.ws-menu .ws-menu-item:hover { background:none; }
+.ws-menu .ws-menu-item:focus { background:var(--accent-soft); }
+.ws-menu .ws-menu-item:focus-visible { box-shadow:inset 0 0 0 2px var(--accent); }
+.ws-menu-logo { flex-shrink:0; line-height:0; border-radius:var(--r-md); }
+.ws-menu-logo > * { border-radius:var(--r-md); line-height:1; }
+[aria-checked="true"] > .ws-menu-logo { box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+/* A long path is cut at its start, so the folder's own name stays in view (the <bdi> keeps the path left to right). */
+.ws-menu-path { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; direction:rtl; text-align:left; font-size:var(--text-xs); color:var(--ink-muted); }
+.ws-menu-check { flex-shrink:0; color:var(--accent); }
+.ws-menu-icon { width:36px; display:grid; place-items:center; flex-shrink:0; color:var(--ink-muted); }
+.ws-menu-sep { flex-shrink:0; margin:6px 0; border-top:1px solid var(--line); }
 body { font-family: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: var(--text-base); color: var(--ink); background: var(--surface); }
 button { cursor: pointer; }
 /* The focus ring (DESIGN.md): on everything clickable, unless a piece sets its own (white on the purple frame). */
@@ -518,14 +544,7 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
   .act-list-pane { border-right:0; border-bottom:1px solid var(--line); }
 }
 
-.ws-bar { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:12px; background:transparent; overflow-y:auto; }
-.ws-bar-item { width:46px; height:46px; border-radius:var(--r-lg); display:grid; place-items:center; flex-shrink:0; opacity:.75; }
-.ws-bar-item > span, .ws-bar-item > img { border-radius:var(--r-md); }
-.ws-bar-item:hover { opacity:1; }
-.ws-bar-item.active { opacity:1; box-shadow: 0 0 0 2px var(--top-bg), 0 0 0 4px var(--white); }
-.ws-bar-add { color: rgba(255,255,255,.7); font-size:29px; border:1px solid rgba(255,255,255,.35); }
-.ws-bar-add:hover { color:var(--white); background: rgba(255,255,255,.12); }
-.ws-bar-item:focus-visible, .rail-me:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+.rail-me:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
 .rail-me { border-radius:var(--r-md); line-height:0; margin:auto 0 14px; }
 .rail-me .msg-avatar { border-radius:var(--r-md); }
 .me-menu { position:absolute; left:calc(100% + 6px); bottom:10px; width:240px; background:var(--surface); color: var(--ink); border-radius:var(--r-md); box-shadow:var(--shadow-pop); padding:6px; z-index:40; }
@@ -549,11 +568,10 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .agent-link:has(.avatar-wrap, .msg-avatar):hover { text-decoration: none; }
 .agent-link:hover > .agent-link-name { text-decoration: underline; }
 
-/* The content area under the top bar: a rounded box with a hairline border and a little air on the right and bottom, like Slack. */
-.app-body { position:relative; display:grid; min-height:0; min-width:0; overflow:hidden; overflow:clip; margin:0 6px 6px 0; border-radius:var(--r-md); border:1px solid rgba(255,255,255,.22); }
-.app-body > main, .app-page > main { background:var(--surface); }
-/* The pages under the rail (App.tsx): each one fills the stage; two overlap only while one swipes or fades over the other. */
-.app-stage { position:relative; min-width:0; min-height:0; overflow:hidden; overflow:clip; }
+/* The panel beside the rail: the sidebar and the page in one rounded box with a hairline border and a little air on the
+   right and bottom, like Slack. Each page (App.tsx) fills it; two overlap only while one swipes or fades over the other. */
+.app-stage { position:relative; min-height:0; min-width:0; overflow:hidden; overflow:clip; margin:0 6px 6px 0; border-radius:var(--r-lg); border:1px solid rgba(255,255,255,.22); }
+.app-page > main { background:var(--surface); }
 .app-page { position:absolute; inset:0; display:grid; grid-template-rows:minmax(0,1fr); grid-template-columns:minmax(0,1fr); min-width:0; min-height:0; }
 .app-page.chat { background:var(--surface); }
 .top-nav { position:absolute; left:12px; top:50%; transform:translateY(-50%); display:flex; align-items:center; gap:4px; color:var(--white); }
@@ -813,7 +831,7 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .file-md hr { border:0; border-top:1px solid var(--line); margin:16px 0; }
 
 /* Themed scrollbars, app-wide: thin, rounded, on a clear track with a little margin so the thumb never reaches a
-   rounded corner. Dark surfaces (sidebar, rail, workspace bar) get a white thumb. Chrome/Safari use the webkit rules;
+   rounded corner. Dark surfaces (sidebar, rail) get a white thumb. Chrome/Safari use the webkit rules;
    scrollbar-color is for Firefox only, because in Chrome it would override them. Places that hide their scrollbar
    (scrollbar-width:none, like .act-tabs) keep it hidden. */
 ::-webkit-scrollbar { width:8px; height:8px; }
@@ -821,8 +839,8 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 ::-webkit-scrollbar-corner { background:transparent; }
 ::-webkit-scrollbar-thumb { background:rgba(29,28,29,.25); border-radius:var(--r-md); }
 ::-webkit-scrollbar-thumb:hover { background:rgba(29,28,29,.45); }
-.dark-scroll::-webkit-scrollbar-thumb, .ws-bar::-webkit-scrollbar-thumb, nav[aria-label="Sections"]::-webkit-scrollbar-thumb { background:rgba(255,255,255,.28); }
-.dark-scroll::-webkit-scrollbar-thumb:hover, .ws-bar::-webkit-scrollbar-thumb:hover, nav[aria-label="Sections"]::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.5); }
+.dark-scroll::-webkit-scrollbar-thumb, nav[aria-label="Sections"]::-webkit-scrollbar-thumb { background:rgba(255,255,255,.28); }
+.dark-scroll::-webkit-scrollbar-thumb:hover, nav[aria-label="Sections"]::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.5); }
 /* Stage 39: an archived channel's read-only bar (in place of the message box), the admin's cleanup reminder, and the
    rows of the Take a look and Archived lists. */
 .archived-bar { display:flex; align-items:center; gap:12px; margin:0 20px 24px; padding:12px 16px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-muted); color:var(--ink-muted); font-size:var(--text-ui); }
@@ -836,6 +854,6 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width:thin; scrollbar-color:rgba(29,28,29,.25) transparent; }
-  .dark-scroll, .ws-bar, nav[aria-label="Sections"] { scrollbar-color:rgba(255,255,255,.28) transparent; }
+  .dark-scroll, nav[aria-label="Sections"] { scrollbar-color:rgba(255,255,255,.28) transparent; }
   .act-tabs { scrollbar-width:none; }
 }

@@ -3,6 +3,7 @@ import { unreadItems, useActivity, waitingByConversation } from '../activity.ts'
 import { badgeFor, useStore, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
 import TabMark from './TabMark.tsx';
+import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
 import Icon from './Icon.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
@@ -12,7 +13,7 @@ const ITEMS: { view: View; icon: string; label: string }[] = [
   { view: 'activity', icon: 'bell', label: 'Activity' },
 ];
 
-/** The rail beside the workspace bar, like Slack's. Chat shows the sum of the sidebar badges, Activity the unread
+/** The far-left column, like Slack's: the workspace switcher, then the views. Chat shows the sum of the sidebar badges, Activity the unread
  *  items. Your avatar sits at the bottom and opens profile and settings. */
 export default function Rail() {
   const view = useStore((s) => s.view);
@@ -31,7 +32,8 @@ export default function Rail() {
   // The browser tab shows what needs you, like Slack's "(3) Slack", so a turn that finishes in the background is visible.
   useEffect(() => { document.title = counts.activity ? `(${counts.activity}) Agent Chat` : 'Agent Chat'; }, [counts.activity]);
   return (
-    <nav className="flex flex-col items-center gap-1 pt-3 relative bg-(image:--rail-grad)" aria-label="Sections">
+    <nav className="flex flex-col items-center gap-1 pt-2 relative" aria-label="Sections">
+      <WorkspaceSwitcher />
       {ITEMS.map((it) => {
         const n = counts[it.view];
         return (
