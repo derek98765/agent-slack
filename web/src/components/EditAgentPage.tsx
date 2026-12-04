@@ -35,6 +35,7 @@ export default function EditAgentPage() {
   const { leave, discard } = useLeaveGuard(() => dirty, closeDetails);
 
   const save = async () => {
+    if (saving) return;
     setSaving(true); setError(null);
     const problem = await saveAll();
     setSaving(false);
@@ -73,7 +74,7 @@ export default function EditAgentPage() {
               <button className={`tab ${tab === 'summary' ? 'active' : ''}`} onClick={() => openDetails('summary', conv.id)}>Summary{tab === 'summary' && <TabMark id="edit-agent" />}</button>
             </div>
             <Provider>
-              {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}
+              {/* The tabs stay mounted so switching tabs never drops unsaved edits. */}
               <div className="details-stack" hidden={tab !== 'about'}>
                 <div className="details-card"><AgentForm key={agent.id} agent={agent} portrait={portrait} /></div>
                 {ENGINES[agent.engine].localFiles && <FolderField key={`folder-${conv.id}`} conv={conv} />}
@@ -81,7 +82,7 @@ export default function EditAgentPage() {
                 <LimitsForm key={conv.id} conv={conv} />
                 <UsagePanel conv={conv} />
                 <div className="details-card rows">
-                  <button className="details-row" onClick={() => void clear()} disabled={working} title={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
+                  <button className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
                     <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
                   </button>
                   {!permanent(agent) && (
@@ -91,14 +92,14 @@ export default function EditAgentPage() {
                   )}
                 </div>
               </div>
-              {tab === 'summary' && <SummaryPanel key={`summary-${conv.id}`} conv={conv} />}
+              <div hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
               <div className="details-stack" hidden={tab !== 'memory'}><div className="details-card"><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={!keepsNotes(agent) ? undefined : () => api.tidyMemory(agent.id)} /></div></div>
             </Provider>
           </section>
           <aside className="agent-editor-side">
             <PortraitPanel value={portrait} onChange={setPortrait} />
             <div className="form-actions flex gap-2 justify-end items-center">
-              <button className="btn primary" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
+              <button className="btn primary" disabled={!dirty} aria-disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
             </div>
             {error && <div className="text-ui text-danger" role="alert">{error}</div>}
           </aside>

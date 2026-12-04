@@ -30,7 +30,7 @@ export default function UsagePanel({ conv }: { conv: ConversationWithMembers }) 
           return (
             <div key={a.agentId} className="usage-row text-xs">
               <span className="truncate font-bold">{name(a.agentId)}</span>
-              <span className="usage-bar" title={`Context now ${formatTokens(a.lastContextTokens)} tokens; the conversation is summarized at ${formatTokens(data.summaryThreshold)}`}>
+              <span className="usage-bar" data-tip={`Context now ${formatTokens(a.lastContextTokens)} tokens; the conversation is summarized at ${formatTokens(data.summaryThreshold)}`}>
                 <span style={{ width: `${pct}%`, background: pct >= 80 ? 'var(--yellow)' : 'var(--accent)' }} />
               </span>
               <span className="text-ink-muted">{formatTokens(a.lastContextTokens)} context · {cacheShareLabel(a)} cached{a.costUsd > 0 ? ` · $${a.costUsd.toFixed(3)}` : ''}</span>

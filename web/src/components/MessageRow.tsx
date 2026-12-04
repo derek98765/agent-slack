@@ -14,7 +14,8 @@ import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
 import QuestionCard from './QuestionCard.tsx';
 import PlanCard from './PlanCard.tsx';
-import { MoreButton, openMenuAt, type MenuSpec } from '../menu.tsx';
+import MessageActions, { ReactionPill } from './MessageActions.tsx';
+import { openMenuAt, type MenuSpec } from '../menu.tsx';
 import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
 
 /** Images an agent made or mentioned (screenshots included): a file that cannot be served (deleted, out of reach) simply
@@ -33,7 +34,7 @@ function ImageStrip({ images, onOpen, onError }: { images: { path: string; src: 
   return (
     <div className="msg-images">
       {images.map((img, i) => (
-        <button key={img.path} className="msg-image" onClick={() => onOpen(i)} title={img.path} aria-label={`Open ${img.name}`}>
+        <button key={img.path} className="msg-image" onClick={() => onOpen(i)} data-tip={img.path} aria-label={`Open ${img.name}`}>
           <img src={img.src} alt={img.name} className={wide.has(img.path) ? 'wide' : ''} onError={() => onError?.(img.path)}
             onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w > h) setWide((s) => new Set(s).add(img.path)); }} />
         </button>
@@ -139,7 +140,8 @@ interface Props {
 }
 
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
- *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost on the last row of the message. */
+ *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
+ *  user's 👍 or 💩 on the last row of the message. */
 export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
@@ -167,9 +169,10 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   if (!parts.length) return null;
   const isLive = item.liveText !== undefined;
   const shownText = attached ? attached.text : item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n\n');
-  const msgItems = (selection: string): MenuSpec =>
-    isLive || !activeId ? [] : messageMenu({ id: messageId, conversationId: activeId, text: shownText, sender: group.sender }, mine ? undefined : agent, selection);
-  const members = conversations.find((c) => c.id === activeId)?.members ?? [];
+  const msgItems = (selection: string): MenuSpec => (isLive ? [] : messageMenu(shownText, selection));
+  const conv = conversations.find((c) => c.id === activeId);
+  const members = conv?.members ?? [];
+  const actsOn = !isLive && conv ? { conversationId: conv.id, messageId, readOnly: !!conv.archivedAt } : null;
 
   /** Right-click: a link, an image, a code block or an @mention gets its own menu; anything else the message's. */
   const onContextMenu = (e: React.MouseEvent) => {
@@ -190,7 +193,6 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
 
   return (
     <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap ${highlighted ? 'highlight' : ''}`} onContextMenu={onContextMenu}>
-      {!isLive && <MoreButton items={() => msgItems(selectionIn(wrap.current))} label="Message actions" />}
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
@@ -198,7 +200,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
-                ? <button className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} title={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
+                ? <button className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
                 : <AgentAvatar agent={agent} />)
               : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
             <div className="msg-body">
@@ -229,11 +231,13 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} />
                 </>
               )}
+              {last && actsOn && item.reaction && !item.more && <ReactionPill {...actsOn} reaction={item.reaction} />}
               {!head && last && cost}
             </div>
           </div>
         );
       })}
+      {actsOn && <MessageActions {...actsOn} reaction={item.reaction ?? null} text={shownText} selection={() => selectionIn(wrap.current)} />}
     </div>
   );
 }

@@ -98,7 +98,7 @@ function ProfileSection({ onUnsaved, onSaving }: { onUnsaved: (v: boolean) => vo
               {AVATAR_TEMPLATES.map((t) => {
                 const value = `tpl:${t.id}`, label = t.id === 'initials' ? 'Your initial' : t.id;
                 return (
-                  <button key={t.id} type="button" role="radio" aria-checked={photo === value} title={label} aria-label={label}
+                  <button key={t.id} type="button" role="radio" aria-checked={photo === value} data-tip={label} aria-label={label}
                     className={`avatar-choice ${photo === value ? 'picked' : ''}`} onClick={() => pick(value)}>
                     <AvatarFace avatar={value} name={faceName} size={40} />
                   </button>

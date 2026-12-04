@@ -83,13 +83,10 @@ export class ActivityStore {
     return seq;
   }
 
-  /** Moves the read position back so the conversation shows unread again: to just before `messageId` ("mark unread
-   *  from here"), or to just before the latest reply. Returns the resulting unread count (0 when there is no reply to
-   *  mark, e.g. from the user's own last message). */
-  async markConversationUnread(conversationId: string, messageId?: string): Promise<number> {
-    const row = messageId
-      ? await this.sql.one<{ seq: number }>('SELECT seq FROM messages WHERE id = $1 AND conversation_id = $2', [messageId, conversationId])
-      : await this.sql.one<{ seq: number | null }>("SELECT MAX(seq) AS seq FROM messages WHERE conversation_id = $1 AND sender != 'user'", [conversationId]);
+  /** Moves the read position back so the conversation shows unread again: to just before the latest reply.
+   *  Returns the resulting unread count (0 when there is no reply to mark). */
+  async markConversationUnread(conversationId: string): Promise<number> {
+    const row = await this.sql.one<{ seq: number | null }>("SELECT MAX(seq) AS seq FROM messages WHERE conversation_id = $1 AND sender != 'user'", [conversationId]);
     if (!row || row.seq == null) return (await this.unreadCounts())[conversationId] ?? 0;
     const lastReadSeq = row.seq - 1;
     await this.setReadSeq(conversationId, lastReadSeq);

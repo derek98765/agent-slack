@@ -63,7 +63,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
                   <Icon name="search" size={15} />
                   <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search agents to add" aria-label="Search agents to add" autoFocus
                     onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeSearch(); } }} />
-                  <button className="icon-btn" onClick={closeSearch} aria-label="Close search" title="Close search"><Icon name="x" size={14} /></button>
+                  <button className="icon-btn" onClick={closeSearch} aria-label="Close search" data-tip="Close search"><Icon name="x" size={14} /></button>
                 </label>
               ) : (
                 <button className="add-member-row" onClick={() => setSearching(true)}>

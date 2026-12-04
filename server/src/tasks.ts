@@ -55,6 +55,11 @@ export class TaskStore {
     return this.many('WHERE t.workspace_id = $1 AND t.archived_at IS NULL ORDER BY t.status, t.position', [workspaceId]);
   }
 
+  /** Every workspace's tasks that are still open and not archived (Home). */
+  listOpen(): Promise<Task[]> {
+    return this.many("WHERE t.archived_at IS NULL AND t.status <> 'done' ORDER BY t.status, t.position, t.created_at", []);
+  }
+
   /** The workspace's archived tasks, newest archive first (the Archived list). */
   listArchived(workspaceId: string): Promise<Task[]> {
     return this.many('WHERE t.workspace_id = $1 AND t.archived_at IS NOT NULL ORDER BY t.archived_at DESC', [workspaceId]);
@@ -113,13 +118,13 @@ export class TaskStore {
     const id = randomUUID();
     const position = await this.placeAt(workspaceId, f.status, index ?? Infinity);
     const ts = new Date().toISOString();
-    await this.sql.run(`INSERT INTO tasks (id, workspace_id, title, description, status, assignee, priority, branch, conversation_id, position, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
-    [id, workspaceId, f.title, f.description, f.status, f.assignee, f.priority, f.branch, f.conversationId, position, ts]);
+    await this.sql.run(`INSERT INTO tasks (id, workspace_id, title, description, status, assignee, priority, branch, conversation_id, position, created_at, updated_at, finished_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12)`,
+    [id, workspaceId, f.title, f.description, f.status, f.assignee, f.priority, f.branch, f.conversationId, position, ts, f.status === 'done' ? ts : null]);
     return (await this.get(id))!;
   }
 
-  /** Applies a patch. A status change without an index lands at the bottom of the new column; an index places it there. */
+  /** Applies a patch. Moving to Done notes when (`finished_at`), moving out of it forgets that. A status change without an index lands at the bottom of the new column; an index places it there. */
   async update(id: string, patch: Partial<TaskFields>, index?: number): Promise<Task | null> {
     const cur = await this.get(id);
     if (!cur) return null;
@@ -128,7 +133,8 @@ export class TaskStore {
     if (index !== undefined) position = await this.placeAt(cur.workspaceId, next.status, index, id);
     else if (next.status !== cur.status) position = await this.placeAt(cur.workspaceId, next.status, Infinity, id);
     await this.sql.run(`UPDATE tasks SET title = $1, description = $2, status = $3, assignee = $4, priority = $5, branch = $6, conversation_id = $7,
-      position = $8, updated_at = $9 WHERE id = $10`,
+      position = $8, updated_at = $9,
+      finished_at = CASE WHEN $3 <> 'done' THEN NULL WHEN status = 'done' THEN finished_at ELSE $9 END WHERE id = $10`,
     [next.title, next.description, next.status, next.assignee, next.priority, next.branch, next.conversationId, position, new Date().toISOString(), id]);
     return this.get(id);
   }

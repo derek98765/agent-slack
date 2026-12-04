@@ -54,7 +54,7 @@ function ProviderBadge({ engine, size }: { engine: string; size: number }) {
   const f = engineFacts(engine);
   const title = f.id === 'minds' ? 'HelloMinds Mind' : `${f.label} (${f.provider})`;
   return (
-    <span className="provider-badge" title={title} style={{ width: box, height: box }} aria-hidden>
+    <span className="provider-badge" data-tip={title} style={{ width: box, height: box }} aria-hidden>
       <ProviderLogo engine={engine} size={box} />
     </span>
   );

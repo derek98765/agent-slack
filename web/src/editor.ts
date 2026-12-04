@@ -1,4 +1,4 @@
-import { Extension, type AnyExtension, type Editor, type JSONContent } from '@tiptap/core';
+import { Extension, type AnyExtension, type Attribute, type Editor, type JSONContent, type Mark } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import Mention from '@tiptap/extension-mention';
@@ -61,7 +61,14 @@ export interface ComposerOptions {
  *  underline). Mentions are sent as plain `@Name`, so the server's parseMentions reads them like typed text. */
 export function composerExtensions({ keys, placeholder, suggestion }: ComposerOptions = {}): AnyExtension[] {
   return [
-    StarterKit.configure({
+    StarterKit.extend({
+      // A link pasted from a web page can carry a `title`, which the browser would show in its own tooltip (tooltip.tsx).
+      addExtensions() {
+        return (this.parent?.() ?? []).map((e) => (e.name === 'link' ? (e as Mark).extend({
+          addAttributes() { const { title: _, ...rest } = (this.parent?.() ?? {}) as Record<string, Attribute>; return rest; },
+        }) : e));
+      },
+    }).configure({
       heading: false,
       horizontalRule: false,
       underline: false,

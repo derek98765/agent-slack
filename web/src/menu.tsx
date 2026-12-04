@@ -94,7 +94,7 @@ export function openSelectMenu(el: HTMLElement, spec: MenuSpec): void {
 /** The ⋯ that shows on hover. It never triggers the row it sits on. */
 export function MoreButton({ items, label = 'More actions', className = '' }: { items: () => MenuSpec; label?: string; className?: string }) {
   return (
-    <button type="button" className={`more-btn ${className}`} aria-label={label} title={label} aria-haspopup="menu"
+    <button type="button" className={`more-btn ${className}`} aria-label={label} data-tip={label} aria-haspopup="menu"
       onClick={(e) => { e.stopPropagation(); e.preventDefault(); openMenuUnder(e.currentTarget, items()); }}
       onMouseDown={(e) => e.stopPropagation()}>
       <Icon name="more" size={16} />

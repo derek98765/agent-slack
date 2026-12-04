@@ -12,7 +12,7 @@ export const APP_TOOLS: readonly AppToolInfo[] = [
   { name: 'list_templates', label: 'See the templates and teams', ask: false },
   { name: 'list_channels', label: 'See your channels', ask: false },
   { name: 'list_tasks', label: "See a workspace's tasks", ask: false, channel: true },
-  { name: 'add_workspace', label: 'Add a workspace from a folder', ask: false },
+  { name: 'add_workspace', label: 'Create a workspace from a folder', ask: false },
   { name: 'create_agent', label: 'Create an agent, blank or from a template', ask: false },
   { name: 'use_team', label: 'Set up a team with its channel', ask: false },
   { name: 'create_channel', label: 'Create a channel', ask: false },

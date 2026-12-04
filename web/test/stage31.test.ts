@@ -8,7 +8,8 @@ import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
 import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
-import Welcome from '../src/components/Welcome.tsx';
+import { createRows } from '../src/components/WorkspaceSwitcher.tsx';
+import HomePage from '../src/components/HomePage.tsx';
 
 const state = (steps: Partial<OnboardingState['steps']> = {}, dismissed = false): OnboardingState =>
   ({ steps: { workspace: false, agents: false, channel: false, request: false, ...steps }, dismissed });
@@ -38,17 +39,17 @@ describe('stage 31: Getting started checklist', () => {
       expect(steps.filter((s) => s.done).map((s) => s.id)).toEqual([id]);
     }
     expect(checklistSteps(state(), { hasWorkspace: false, firstChannelId: null }).map((s) => s.title))
-      .toEqual(['Add a workspace', 'Meet your agents', 'Start a channel', 'Send your first request']);
+      .toEqual(['Create a workspace', 'Meet your agents', 'Start a channel', 'Send your first request']);
   });
 
   it('each step button leads to the right place; a channel needs a workspace first', () => {
     const none = checklistSteps(state(), { hasWorkspace: false, firstChannelId: null });
-    expect(none[0].action).toMatchObject({ label: 'Add workspace', panel: { kind: 'addWorkspace' } });
+    expect(none[0].action).toMatchObject({ label: 'Create workspace', panel: { kind: 'addWorkspace' } });
     expect(none[1].action).toMatchObject({ label: 'Open Agents', view: 'agents' });
-    expect(none[2].action).toMatchObject({ label: 'Add workspace first', panel: { kind: 'addWorkspace' } });
+    expect(none[2].action).toMatchObject({ label: 'Create workspace first', panel: { kind: 'addWorkspace' } });
     expect(none[3].action).toBeNull();
     const some = checklistSteps(state({ workspace: true }), { hasWorkspace: true, firstChannelId: 'c1' });
-    expect(some[2].action).toMatchObject({ label: 'Add channel', panel: { kind: 'newChannel' } });
+    expect(some[2].action).toMatchObject({ label: 'Create channel', panel: { kind: 'newChannel' } });
     expect(some[3].action).toMatchObject({ conversationId: 'c1' });
   });
 
@@ -59,7 +60,7 @@ describe('stage 31: Getting started checklist', () => {
     expect(onboardingOver(state({}, true))).toBe(true);
   });
 
-  it('Dismiss sticks: the page becomes the short home', () => {
+  it('Dismiss sticks: Home becomes the overview', () => {
     useOnboarding.setState({ state: state({ workspace: true }) });
     const stub = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify({ ...state({ workspace: true }), dismissed: JSON.parse(String(init?.body)).dismissed })));
     vi.stubGlobal('fetch', stub);
@@ -69,19 +70,19 @@ describe('stage 31: Getting started checklist', () => {
     });
   });
 
-  it('renders the checklist for someone new, and the short home once it is over', () => {
+  it('renders the checklist for someone new, and the overview once it is over', () => {
     const admin = agent(PM_ID, { name: 'PM', admin: true });
-    ssrSet(useStore, { conversations: [conv('dm-a', 'direct', [admin])], workspaces: [] });
+    ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [admin])], workspaces: [] });
     ssrSet(useOnboarding, { state: state({ agents: true }) });
-    let html = renderToStaticMarkup(createElement(Welcome));
+    let html = renderToStaticMarkup(createElement(HomePage));
     expect(html).toContain('Getting started');
     expect(html).toContain('1 of 4 done');
-    expect(html).toContain('Add workspace first');
+    expect(html).toContain('Create workspace first');
     expect(html).toContain('tell the admin what you&#x27;re building');
     expect(html).toContain('Message PM');
     ssrSet(useOnboarding, { state: state({}, true) });
     ssrSet(useActivity, { loaded: true, items: [] });
-    html = renderToStaticMarkup(createElement(Welcome));
+    html = renderToStaticMarkup(createElement(HomePage));
     expect(html).not.toContain('Getting started</h2>');
     // Nothing waiting: the green banner, no Needs you title.
     expect(html).toContain('You&#x27;re all caught up.'); expect(html).not.toContain('Needs you</h2>');
@@ -95,14 +96,14 @@ describe('stage 31: Getting started checklist', () => {
 describe('stage 31: empty states', () => {
   it('the sidebar explains each empty section, with its button', () => {
     expect(sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 3 })).toEqual({
-      channels: { text: 'Workspaces are project folders. Add one to create channels.', action: { label: 'Add workspace', panel: { kind: 'addWorkspace' } } },
+      channels: { text: 'Workspaces are project folders. Create one to start a channel.', action: { label: 'Create workspace', panel: { kind: 'addWorkspace' } } },
       agents: null,
     });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 1 }).channels)
-      .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Add channel', panel: { kind: 'newChannel' } } });
+      .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
-      .toEqual({ text: 'Add agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } });
+      .toEqual({ text: 'Create agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } });
     expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 
@@ -124,13 +125,30 @@ describe('stage 31: empty states', () => {
     const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
     ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })], selectedWorkspaceId: null });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    expect(html).toContain('Workspaces are project folders. Add one to create channels.');
-    expect(html).not.toContain('Add a workspace first');
+    expect(html).toContain('Workspaces are project folders. Create one to start a channel.');
+    expect(html).not.toContain('Create a workspace first');
     expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
     expect(html).toContain('app-badge');
   });
 
-  it('the welcome page stays up while things change around it (another tab, the admin)', async () => {
+  it('the + next to the workspace name creates an agent, a channel or a workspace; a channel needs a workspace', () => {
+    const rows = createRows({ hasWorkspaces: true, selected: true });
+    expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create workspace']);
+    expect(rows.some((r) => r.off)).toBe(false);
+    expect(createRows({ hasWorkspaces: false, selected: false }).map((r) => r.off)).toEqual([undefined, 'Create a workspace first', undefined]);
+    expect(createRows({ hasWorkspaces: true, selected: false })[1].off).toBe('Choose a workspace first');
+    const opened = rows.map((r) => { r.action(); return useStore.getState().panel?.kind; });
+    expect(opened).toEqual(['new', 'newChannel', 'addWorkspace']);
+    // An open agent page is asked first, so its unsaved edits aren't dropped.
+    const guard = vi.fn();
+    useStore.setState({ panel: null, editorGuard: guard });
+    rows.forEach((r) => r.action());
+    useStore.setState({ editorGuard: null });
+    expect(guard).toHaveBeenCalledTimes(3);
+    expect(useStore.getState().panel).toBeNull();
+  });
+
+  it('nothing opens by itself while things change around it (another tab, the admin)', async () => {
     const list = [conv('dm-a', 'direct', [agent(PM_ID, { admin: true })])];
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(list))));
     useStore.setState({ activeId: null });

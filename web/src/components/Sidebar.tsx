@@ -5,7 +5,7 @@ import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { adminDm as findAdminDm, archivedChannels, badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
-import { WorkspaceName } from './WorkspaceSwitcher.tsx';
+import { CreateMenu, WorkspaceName } from './WorkspaceSwitcher.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
@@ -26,7 +26,7 @@ function Section({ title, open, onToggle, actions = [], children }: { title: str
         {actions.length > 0 && (
           <span className="sb-section-actions">
             {actions.map((a) => (
-              <button key={a.label} className="sb-section-action" onClick={a.onClick} title={a.label} aria-label={a.label}><Icon name={a.icon} size={14} /></button>
+              <button key={a.label} className="sb-section-action" onClick={a.onClick} data-tip={a.label} aria-label={a.label}><Icon name={a.icon} size={14} /></button>
             ))}
           </span>
         )}
@@ -61,7 +61,7 @@ function RowEnd({ live, badge }: { live: boolean; badge: number }) {
   if (!live && !badge) return null;
   return (
     <span className="ml-auto flex items-center gap-1.5 shrink-0">
-      {live && <span className="w-2 h-2 rounded-full bg-(--green)" />}
+      {live && <span className="sb-live" />}
       {badge > 0 && <span key={badge} className="sb-badge" aria-label={`${badge} unread`}>{badge > 99 ? '99+' : badge}</span>}
     </span>
   );
@@ -130,7 +130,7 @@ function useRowDrag(move: (id: string, index: number) => Promise<void>) {
 }
 
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, goHome, agentPage, moveConversation, loaded } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, selectedWorkspaceId, unread, moveConversation, loaded } = useStore();
   const drag = useRowDrag(moveConversation);
   const items = useActivity((s) => s.items);
   const [showStarred, setShowStarred] = useState(true);
@@ -173,23 +173,21 @@ export default function Sidebar() {
       <button className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
         <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
-        {onVacation(c.members[0]) && <span className="shrink-0" title="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-        {c.members[0]?.admin && <span className="app-badge" title="The admin: sets up the app for you and runs every channel">admin</span>}
+        {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
+        {c.members[0]?.admin && <span className="app-badge" data-tip="The admin: sets up the app for you and runs every channel">admin</span>}
         <RowEnd live={liveTurnsFor(liveTurns, c.id).length > 0} badge={badgeFor(c, unread, waiting)} />
       </button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
     </div>
   );
   return (
-    <aside className="flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
-      <div className="flex items-center justify-between gap-2 px-4 shrink-0" style={{ height: 49, borderBottom: '1px solid var(--sb-border)' }}>
+    <aside className="on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
+      <div className="sb-head">
         <WorkspaceName />
+        <CreateMenu />
       </div>
       <nav className="flex-1 overflow-y-auto py-2 dark-scroll">
         {!loaded ? <SidebarSkeleton /> : <>
-        <button className={`sb-item ${!activeId && !agentPage ? 'active' : ''}`} onClick={goHome}>
-          <span className="w-5 inline-flex justify-center shrink-0"><Icon name="home" size={16} /></span><span>Home</span>
-        </button>
         {starredChannels.length > 0 && (
           <Section title="Starred" open={showStarred} onToggle={() => setShowStarred(!showStarred)}>
             <div {...drag.zone(starKey)}>{drag.rows(starredChannels, starKey, (c) => channelRow(c))}</div>
@@ -197,14 +195,14 @@ export default function Sidebar() {
         )}
         <Section title="Channels" open={showChannels} onToggle={() => setShowChannels(!showChannels)}
           actions={[selectedWorkspaceId
-            ? { icon: 'plus', label: 'Add channel', onClick: () => openPanel({ kind: 'newChannel' }) }
-            : { icon: 'plus', label: 'Add workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
+            ? { icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }
+            : { icon: 'plus', label: 'Create workspace', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
           {hints.channels ? <SectionHint hint={hints.channels} /> : (
             <div {...drag.zone(channelKey)}>
               {drag.rows(channels, channelKey, (c) => channelRow(c))}
               <button className="sb-item" onClick={() => openPanel({ kind: 'newChannel' })}>
                 <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
-                <span>Add channel</span>
+                <span>Create channel</span>
               </button>
             </div>
           )}
@@ -215,21 +213,21 @@ export default function Sidebar() {
           </Section>
         )}
         <Section title="My Agents" open={showDMs} onToggle={() => setShowDMs(!showDMs)}
-          actions={[{ icon: 'plus', label: 'Add agent', onClick: () => openPanel({ kind: 'new' }) }]}>
+          actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
           <div {...drag.zone('dm')}>
             {assistantDm && dmRow(assistantDm)}
             {drag.rows(movableDms, 'dm', dmRow)}
             {hints.agents && <SectionHint hint={hints.agents} />}
             <button className="sb-item" onClick={() => openPanel({ kind: 'new' })}>
               <span className="w-5 h-5 rounded-sm bg-[rgb(var(--frame)/.2)] grid place-items-center text-ui shrink-0">+</span>
-              <span>Add agent</span>
+              <span>Create agent</span>
             </button>
           </div>
         </Section>
         {archived > 0 && (
           <button className="sb-item" onClick={() => openPanel({ kind: 'archived' })}>
             <span className="w-5 inline-flex justify-center shrink-0"><Icon name="archive" size={15} /></span>
-            <span>Archived</span><span className="ml-auto text-xs opacity-70">{archived}</span>
+            <span>Archived</span><span className="sb-count ml-auto text-xs">{archived}</span>
           </button>
         )}
         </>}
@@ -253,7 +251,6 @@ function SidebarSkeleton() {
   );
   return (
     <SkelBox label="Loading conversations…">
-      <div className="sb-item pointer-events-none" aria-hidden><Skeleton dark w={16} h={16} /><Skeleton dark h={11} w="30%" /></div>
       {section(3, false, 1)}
       {section(6, true, 3)}
     </SkelBox>

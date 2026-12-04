@@ -54,14 +54,14 @@ function Lightbox({ images, start }: { images: { src: string; name: string }[]; 
         <span className="truncate min-w-0">{img.name}</span>
         {n > 1 && <span className="shrink-0 opacity-70">{i + 1} / {n}</span>}
         <span className="flex-1" />
-        <a className="lightbox-btn" href={img.src} target="_blank" rel="noreferrer" title="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={18} /></a>
-        <button className="lightbox-btn" onClick={close} title="Close" aria-label="Close" autoFocus><Icon name="x" size={20} /></button>
+        <a className="lightbox-btn" href={img.src} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={18} /></a>
+        <button className="lightbox-btn" onClick={close} data-tip="Close" aria-label="Close" autoFocus><Icon name="x" size={20} /></button>
       </div>
-      {n > 1 && <button className="lightbox-nav left" onClick={(e) => { e.stopPropagation(); go(-1); }} aria-label="Previous image"><Icon name="chevron-left" size={28} /></button>}
+      {n > 1 && <button className="lightbox-nav left" onClick={(e) => { e.stopPropagation(); go(-1); }} data-tip="Previous image" data-tip-side="right" aria-label="Previous image"><Icon name="chevron-left" size={28} /></button>}
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.img key={img.src} src={img.src} alt={img.name} {...variants(pop)} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => { e.stopPropagation(); openMenuAt(e, imageMenu(img.src, img.name)); }} />
       </AnimatePresence>
-      {n > 1 && <button className="lightbox-nav right" onClick={(e) => { e.stopPropagation(); go(1); }} aria-label="Next image"><Icon name="chevron-right" size={28} /></button>}
+      {n > 1 && <button className="lightbox-nav right" onClick={(e) => { e.stopPropagation(); go(1); }} data-tip="Next image" data-tip-side="left" aria-label="Next image"><Icon name="chevron-right" size={28} /></button>}
     </motion.div>
   );
 }
@@ -100,7 +100,7 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
           <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
           <div className="min-w-0 flex-1">
             <div className="font-black truncate">{baseName(path)}</div>
-            <div className="text-2xs truncate text-ink-muted" title={path}>{path}{info?.size != null ? ` · ${formatBytes(info.size)}` : ''}</div>
+            <div className="text-2xs truncate text-ink-muted" data-tip={path}>{path}{info?.size != null ? ` · ${formatBytes(info.size)}` : ''}</div>
           </div>
           {kind === 'markdown' && text != null && (
             <div className="seg shrink-0" role="group" aria-label="View">
@@ -108,16 +108,16 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
               <button aria-pressed={source} onClick={() => setSource(true)}>Source</button>
             </div>
           )}
-          {(kind === 'html' || kind === 'pdf') && info && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" title="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={15} /></a>}
-          {info && <a className="icon-btn" href={localFileUrl(conversationId, path, true)} download title="Download" aria-label="Download"><Icon name="download" size={15} /></a>}
-          <button className="icon-btn" onClick={(e) => openMenuAt(e, fileMenu(conversationId, path, !!info))} title="More" aria-label="More actions"><Icon name="more" size={15} /></button>
-          <button className="icon-btn" onClick={close} title="Close" aria-label="Close" autoFocus><Icon name="x" size={16} /></button>
+          {(kind === 'html' || kind === 'pdf') && info && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={15} /></a>}
+          {info && <a className="icon-btn" href={localFileUrl(conversationId, path, true)} download data-tip="Download" aria-label="Download"><Icon name="download" size={15} /></a>}
+          <button className="icon-btn" onClick={(e) => openMenuAt(e, fileMenu(conversationId, path, !!info))} data-tip="More" aria-label="More actions"><Icon name="more" size={15} /></button>
+          <button className="icon-btn" onClick={close} data-tip="Close" aria-label="Close" autoFocus><Icon name="x" size={16} /></button>
         </div>
         <div className="file-panel-body">
           {error ? <p className="file-panel-note">{error}</p>
             : !info ? <FileSkeleton />
-              : kind === 'html' ? <iframe className="file-frame" title={baseName(path)} src={url} sandbox="allow-scripts allow-forms allow-popups allow-modals" />
-                : kind === 'pdf' ? <iframe className="file-frame" title={baseName(path)} src={url} />
+              : kind === 'html' ? <iframe className="file-frame" aria-label={baseName(path)} src={url} sandbox="allow-scripts allow-forms allow-popups allow-modals" />
+                : kind === 'pdf' ? <iframe className="file-frame" aria-label={baseName(path)} src={url} />
                   : kind === 'image' ? <div className="p-4"><img src={url} alt={baseName(path)} className="max-w-full" /></div>
                     : !textual ? <p className="file-panel-note">No preview for this kind of file. <a className="underline" href={localFileUrl(conversationId, path, true)} download>Download it</a>.</p>
                       : text == null ? <FileSkeleton />

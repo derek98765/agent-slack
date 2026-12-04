@@ -67,14 +67,14 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
         <div className="agent-row">
           <button className="card pickable agent-card new" onClick={() => openPanel({ kind: 'new' })}>
             <span className="agent-card-plus"><Icon name="plus" size={22} /></span>
-            <span className="agent-card-name">New agent</span>
+            <span className="agent-card-name">Create agent</span>
           </button>
           {!loaded && [0, 1, 2, 3].map((i) => <SkelCard key={i} center face={44} className="agent-card" />)}
           {recent.map((a) => <AgentCard key={a.id} agent={a} still />)}
         </div>
         {loaded && ownAgents(agents).length === 0 && (
           <p className="hint-box mt-3" role="note">
-            <Icon name="arrow-down" size={14} /> You only have the admin so far. Pick a template below to add a teammate, or a team to add a few at once.
+            <Icon name="arrow-down" size={14} /> You only have the admin so far. Pick a template below to create a teammate, or a team to create a few at once.
           </p>
         )}
       </section>
@@ -102,7 +102,7 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
             options={AGENT_SORTS.map((s) => ({ value: s.id, label: s.label }))} />
         </div>
         <button className="btn agents-new primary inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new' })}>
-          <Icon name="plus" size={18} />New agent
+          <Icon name="plus" size={18} />Create agent
         </button>
       </div>
       <div className="agent-grid">
@@ -123,12 +123,12 @@ function AgentCard({ agent, index = 0, still = false }: { agent: Agent; index?: 
   const open = () => { const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
   const body = (
     <>
-      <button className="card pickable agent-card" onClick={open} title={`Open DM with ${agent.name}`}>
+      <button className="card pickable agent-card" onClick={open} data-tip={`Open DM with ${agent.name}`}>
         <span className="relative inline-block leading-none">
           <AgentAvatar agent={agent} size={44} />
-          {running && <span className="agent-live" aria-label="Running" title="Running" />}
+          {running && <span className="agent-live" aria-label="Running" data-tip="Running" />}
         </span>
-        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" title="The admin: sets up the app and runs every channel">admin</span>}</span>
+        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" data-tip="The admin: sets up the app and runs every channel">admin</span>}</span>
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
       </button>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
@@ -228,7 +228,7 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
                   </div>
                   <p className="tpl-desc three">{p.description}</p>
                   <div className="flex items-center gap-2 mt-auto pt-2">
-                    <span className="tpl-members" title={members.map((m) => m.name).join(', ')}>{members.map((m) => m.avatar).join(' ')}</span>
+                    <span className="tpl-members" data-tip={members.map((m) => m.name).join(', ')}>{members.map((m) => m.avatar).join(' ')}</span>
                     <button className="btn small primary tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); openPanel({ kind: 'team', packId: p.id }); }}><Icon name="plus" size={14} />Create team</button>
                   </div>
                 </div>

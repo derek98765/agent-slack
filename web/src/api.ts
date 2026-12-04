@@ -1,4 +1,4 @@
-import type { ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, WorkspaceCost, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, PlanReply, SkillFolder } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, OnboardingState, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -21,6 +21,8 @@ export interface AgentBody {
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
   engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
   status?: AgentStatus; useChrome?: boolean;
+  /** What to do about the replies an engine switch would interrupt (after a ReplyingError). */
+  handover?: { when: SwitchWhen; conversationIds: string[] };
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {
@@ -33,6 +35,11 @@ export type ChannelKind = 'work' | 'discuss';
 export interface ArchiveResult { conversation: ConversationWithMembers | null; task: Task | null; keptWorktree: string | null; warning: string | null }
 /** Whether a channel's branch has work that isn't merged (for the archive and delete confirms). */
 export interface BranchState { git: boolean; branch: string | null; merged: boolean | null; worktree: string | null; dirty: boolean }
+/** An engine switch refused, with nothing saved, because the agent is replying in these chats: ask, then save again with
+ *  `handover`. */
+export class ReplyingError extends Error {
+  constructor(message: string, readonly chats: { id: string; title: string; kind: 'direct' | 'group' }[]) { super(message); }
+}
 /** Refused because agents are working: ask, then call again with `stop`. */
 export class BusyError extends Error {}
 export interface WorkspaceList { workspaces: WorkspaceInfo[]; selectedId: string | null; legacyWorktrees: string[] }
@@ -165,7 +172,16 @@ export const api = {
   pickFolder: (prompt?: string, showHidden?: boolean) => post('/api/fs/pick', 'POST', { prompt, showHidden }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
   dirs: (path?: string) => fetch(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`).then((r) => json<DirListing>(r)),
   uploadAgentAvatar: (id: string, dataUrl: string) => post(`/api/agents/${id}/avatar`, 'PUT', { dataUrl }).then((r) => json<Agent>(r)),
-  updateAgent: (id: string, b: AgentBody) => post(`/api/agents/${id}`, 'PUT', b).then((r) => json<Agent>(r)),
+  updateAgent: async (id: string, b: AgentBody) => {
+    const r = await post(`/api/agents/${id}`, 'PUT', b);
+    if (r.status === 409) { const e = await r.json().catch(() => ({})); throw e.replying ? new ReplyingError(e.error, e.replying) : new Error(e.error ?? r.statusText); }
+    return json<Agent>(r);
+  },
+  /** Cancels an engine switch that is still waiting. */
+  cancelSwitch: (id: string) => post(`/api/agents/${id}/switch`, 'DELETE').then((r) => json<Agent>(r)),
+  /** What agents' old engines wrote for their new ones in a conversation, newest first. */
+  handovers: (id: string) => fetch(`/api/conversations/${id}/handovers`).then((r) => json<AgentHandover[]>(r)),
+  putHandover: (id: string, agentId: string, text: string) => post(`/api/conversations/${id}/handovers/${agentId}`, 'PUT', { text }).then((r) => json<AgentHandover>(r)),
   clearHistory: (id: string) => post(`/api/conversations/${id}/messages`, 'DELETE').then(noBody),
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
@@ -186,7 +202,8 @@ export const api = {
   loginCodex: () => post('/api/portraits/codex/login', 'POST').then(noBody),
   inspectSkills: (paths: string[]) => post('/api/skills/inspect', 'POST', { paths }).then((r) => json<SkillFolder[]>(r)),
   mindDetails: (id: string) => fetch(`/api/agents/${id}/mind`).then((r) => json<MindDetails>(r)),
-  workspaceCost: (id: string) => fetch(`/api/workspaces/${id}/cost`).then((r) => json<WorkspaceCost>(r)),
+  overview: (period: HomePeriod) => fetch(`/api/overview?period=${period}`).then((r) => json<HomeStats>(r)),
+  openTasks: () => fetch('/api/tasks').then((r) => json<Task[]>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
   getMemory: (id: string) => memoryApi(`/api/agents/${id}/memory`).get(),
   putMemory: (id: string, text: string) => memoryApi(`/api/agents/${id}/memory`).put(text),
@@ -204,7 +221,7 @@ export const api = {
     post(`/api/conversations/${conversationId}/merge`, 'POST', b).then((r) => json<{ commit: string; task: Task | null; worktreeError: string | null }>(r)),
   openPr: (conversationId: string) => post(`/api/conversations/${conversationId}/pr`, 'POST').then((r) => json<{ url: string; task: Task | null }>(r)),
   unread: () => fetch('/api/unread').then((r) => json<UnreadCounts>(r)),
-  markUnread: (id: string, messageId?: string) => post(`/api/conversations/${id}/unread`, 'POST', messageId ? { messageId } : {}).then((r) => json<{ unread: number }>(r)),
+  markUnread: (id: string) => post(`/api/conversations/${id}/unread`, 'POST').then((r) => json<{ unread: number }>(r)),
   markActivityUnread: (ids: string[]) => post('/api/activity/unread', 'POST', { ids }).then((r) => json<{ ids: string[] }>(r)),
   revealWorkspace: (id: string) => post(`/api/workspaces/${id}/reveal`, 'POST').then(noBody),
   markRead: (id: string) => post(`/api/conversations/${id}/read`, 'POST').then((r) => json<{ lastReadSeq: number }>(r)),
@@ -215,4 +232,5 @@ export const api = {
   recent: () => fetch('/api/conversations-recent').then((r) => json<Message[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string, images: string[] = []) => post(`/api/conversations/${id}/messages`, 'POST', { text, images }).then((r) => json<{ message: Message }>(r)),
+  setReaction: (messageId: string, reaction: Reaction | null) => post(`/api/messages/${messageId}/reaction`, 'PUT', { reaction }).then((r) => json<Message>(r)),
 };

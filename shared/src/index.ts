@@ -114,9 +114,35 @@ export interface Agent {
   /** Worked out when read, not stored in AGENT.md: this agent holds the admin badge (stage 39). Exactly one agent does:
    *  it sets up the app from its DM, and is in every channel as its orchestrator. */
   admin?: boolean;
+  /** Worked out when read, not stored in AGENT.md: a switch to another engine that hasn't happened yet. */
+  switching?: EngineSwitch;
   createdAt: string;
   updatedAt: string;
 }
+
+/** The settings that change with the engine: they wait together when a switch waits. */
+export const ENGINE_FIELDS = ['engine', 'model', 'sandbox', 'networkAccess', 'mindId'] as const;
+export type EngineSettings = Pick<Agent, (typeof ENGINE_FIELDS)[number]>;
+
+/** An agent's switch to another engine while it waits: first for the replies it is writing ('replying'), then for the old
+ *  engine's summary of each ('summary'). Until it's done the agent takes no new turns. */
+export interface EngineSwitch {
+  to: EngineSettings;
+  phase: 'replying' | 'summary';
+  /** The chats it was replying in: each gets its own summary. */
+  conversationIds: string[];
+}
+
+/** When to switch an agent that is replying: after the replies it is writing, or now, which stops them. */
+export type SwitchWhen = 'done' | 'now';
+
+/** Whether moving from one to the other starts fresh sessions: another engine, or another Mind. */
+export const leavesEngine = (from: Pick<Agent, 'engine' | 'mindId'>, to: Pick<Agent, 'engine' | 'mindId'>): boolean =>
+  from.engine !== to.engine || (from.engine === 'minds' && from.mindId !== to.mindId);
+
+/** "from Claude to Codex", or "to another Mind". */
+export const switchLabel = (from: AgentEngine, to: AgentEngine): string =>
+  (from === to ? 'to another Mind' : `from ${ENGINES[from].short} to ${ENGINES[to].short}`);
 
 export interface LinkedAgent {
   skills: string[];
@@ -256,8 +282,13 @@ export const POST_UPDATE_TOOL = `mcp__${UPDATES_SERVER}__post_update`;
 // 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the admin like any user message.
 // 'relay' = a message the admin posted in a channel for the user (post_message, from its DM): agents read it as the user's.
 // 'cleanup' = the admin's cleanup reminder in its DM (a `cleanup` block).
-/** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. */
-export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary' | 'relay' | 'cleanup';
+/** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. `handover` is
+ *  the note that an agent switched engines and left a summary for the new one (the chat links to it). */
+export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary' | 'relay' | 'cleanup' | 'handover';
+
+/** The user's 👍 (`like`) or 💩 (`dislike`) on a message: one or the other. It has no effect yet and agents never see it. */
+export const REACTIONS = ['like', 'dislike'] as const;
+export type Reaction = (typeof REACTIONS)[number];
 
 export interface Message {
   id: string;
@@ -269,6 +300,7 @@ export interface Message {
   blocks: MessageBlock[]; // full ordered trace
   costUsd: number | null;
   createdAt: string;
+  reaction?: Reaction | null;
 }
 
 /** Tokens one turn used. `contextTokens` is how big the session's context was at the end of the turn (the last model
@@ -312,6 +344,22 @@ export interface ConversationSummary {
   agentId: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What an agent's old engine wrote for the new one when it switched: that agent's first session on the new engine starts
+ *  from it. One per agent in a conversation; other agents keep using the conversation's own summary. */
+export interface AgentHandover {
+  conversationId: string;
+  agentId: string;
+  text: string;
+  fromEngine: AgentEngine;
+  toEngine: AgentEngine;
+  /** The last message its old session had read. */
+  upToMessageId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The agent already has a session that started from it: an edit only counts if it starts fresh again. */
+  read?: boolean;
 }
 
 /** One Claude session per (conversation, agent, workspace): resuming from another cwd is not guaranteed, so a DM keeps
@@ -513,13 +561,27 @@ export function splitAttachments(text: string): { text: string; images: string[]
   return { text: kept.join('\n').trim(), images };
 }
 
-/** What a workspace's Home shows under Cost: what its channels' agent replies cost (DMs aren't in a workspace). Replies
- *  on a plan (the coding CLIs) or Minds count as replies with no $ figure. */
-export interface WorkspaceCost {
-  totalUsd: number;
-  last7dUsd: number;
+/** The periods Home's stats can cover, counted back from now; `days` null is everything. */
+export const HOME_PERIODS = [
+  { id: 'week', label: 'Weekly', covers: 'Last 7 days', days: 7 },
+  { id: 'month', label: 'Monthly', covers: 'Last 30 days', days: 30 },
+  { id: 'all', label: 'All time', covers: 'Since the start', days: null },
+] as const;
+export type HomePeriod = (typeof HOME_PERIODS)[number]['id'];
+
+/** Home's stats over a period, across every workspace: what the agents' replies cost, how many there were, and how many
+ *  tasks were finished. Replies on a plan (the coding CLIs) or Minds count as replies with no $ figure. What was deleted
+ *  (a workspace, a channel, a cleared history) isn't counted: its messages are gone. */
+export interface HomeStats {
+  period: HomePeriod;
+  usd: number;
   replies: number;
-  byChannel: { conversationId: string; title: string; usd: number; replies: number; archived: boolean }[];
+  /** Tasks in Done (archived ones too) that last got there in the period. */
+  finishedTasks: number;
+  /** The channels with replies in the period, the costliest first. */
+  channels: { conversationId: string; title: string; workspaceId: string | null; usd: number; replies: number; archived: boolean }[];
+  /** Every DM together: they aren't in a workspace. */
+  direct: { usd: number; replies: number };
 }
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */

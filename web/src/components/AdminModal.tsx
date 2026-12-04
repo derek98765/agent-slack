@@ -42,7 +42,7 @@ export default function AdminModal({ agentId }: { agentId?: string }) {
       <ModalHead title={title} onClose={closePanel} className="px-7 pt-7 pb-2" />
       <div className="px-7 overflow-y-auto min-h-0">
         {!agentId && (
-          choices.length === 0 ? <p className="text-ui text-ink-muted">You have no other agents yet. Add one on the Agents page first.</p> : (
+          choices.length === 0 ? <p className="text-ui text-ink-muted">You have no other agents yet. Create one on the Agents page first.</p> : (
             <ul className="admin-picks" role="radiogroup" aria-label="New admin">
               {choices.map((a) => {
                 const blocked = adminBlocker(a);

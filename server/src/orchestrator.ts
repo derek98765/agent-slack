@@ -1,4 +1,4 @@
-import { onVacation, runsReadOnly, type Agent, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { onVacation, runsReadOnly, sessionEngine, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -10,7 +10,7 @@ import type { TurnCoordinator } from './turns.ts';
 import { agentMemory, memoryStatus } from './memoryIndex.ts';
 import { buildTidyPrompt } from './prompt.ts';
 import type { RunTurnResult } from './runner.ts';
-import { buildSummaryPrompt, summaryContext, tailBefore } from './summaries.ts';
+import { buildSummaryPrompt, handoverContext, handoverNotes, summaryContext, tailBefore } from './summaries.ts';
 import type { ConversationSummary } from 'shared';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 
@@ -39,24 +39,28 @@ export const fromUser = (m: Message) => m.sender === 'user' || m.kind === 'relay
 /** The note the app posts when a turn is stopped (turns.ts). */
 const STOP_NOTE = /^.+ was stopped\.$/;
 
-/** The messages an agent hasn't seen yet, as "[Name]: text" lines. Its own replies and system notes are skipped. */
+/** The messages an agent hasn't seen yet, as "[Name]: text" lines. Its own replies and system notes are skipped, except in
+ *  a fresh session (`own`): that one never heard what the agent said, so its replies are there, marked as its own.
+ *  `news` is false when there is nothing from anyone else to react to. */
 export function buildCatchUp(
   messages: Message[], agent: Agent, members: Agent[], lastSeenId: string | null,
-  userName: string, includeHeader: boolean, title: string,
-): { bundle: string; upTo: string | null } {
+  userName: string, includeHeader: boolean, title: string, own = false,
+): { bundle: string; upTo: string | null; news: boolean } {
   const start = lastSeenId ? messages.findIndex((m) => m.id === lastSeenId) + 1 : 0;
   const fresh = messages.slice(start);
   const names = new Map(members.map((a) => [a.id, a.name]));
   // System notes are skipped, except "X was stopped.": the PM's wrap-up should know an agent didn't finish.
   // Its own relayed posts are the user's request, so the admin reads those too.
-  const lines = fresh
-    .filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text)) && !(m.sender === 'agent' && m.agentId === agent.id && !fromUser(m)))
-    .map((m) => `[${fromUser(m) ? userName : m.sender === 'system' ? 'System' : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
-  if (!lines.length) return { bundle: '', upTo: fresh.at(-1)?.id ?? lastSeenId };
+  const mine = (m: Message) => m.sender === 'agent' && m.agentId === agent.id && !fromUser(m);
+  const shown = fresh.filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text)) && (own || !mine(m)));
+  const news = shown.some((m) => !mine(m));
+  const lines = shown
+    .map((m) => `[${fromUser(m) ? userName : m.sender === 'system' ? 'System' : mine(m) ? `${agent.name} (you)` : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
+  if (!lines.length) return { bundle: '', upTo: fresh.at(-1)?.id ?? lastSeenId, news };
   const header = includeHeader
     ? `(You are in the group chat #${title} with ${[userName, ...members.map((a) => a.name).sort()].join(', ')}. New messages since you last looked:)\n`
     : '';
-  return { bundle: header + lines.join('\n'), upTo: fresh.at(-1)!.id };
+  return { bundle: header + lines.join('\n'), upTo: fresh.at(-1)!.id, news };
 }
 
 /** A Discuss-mode round in progress. `speakers` speak in this order, once per round; `said` is true once someone in the
@@ -108,6 +112,14 @@ export class Orchestrator {
   /** Waves queued behind the running one, per conversation, so the UI can show "Next: …". */
   private waiting = new Map<string, Wave[]>();
   private waveIds = 0;
+  /** Jobs running now: per agent, how many in each conversation, and the scope they run in (null until it is known). A job
+   *  is the whole thing (prompt, turn, bookkeeping and a rolling summary after it), so an agent between two of those still
+   *  counts as working. */
+  private jobs = new Map<string, Map<string, { n: number; scope: string | null }>>();
+  /** Agents that may not start a job now (an engine switch is under way), by how many ask for it. */
+  private holds = new Map<string, number>();
+  /** Everyone waiting in `until`, told to look again. */
+  private wakers = new Set<() => void>();
   private discussionIds = 0;
   private idleListeners: IdleListener[] = [];
   private pmReplyListeners: PmReplyListener[] = [];
@@ -151,7 +163,7 @@ export class Orchestrator {
     this.resetRound(conv.id);
     if (conv.kind === 'direct') {
       const agent = conv.members[0];
-      if (agent) this.enqueueWave(conv.id, [{ agentId: agent.id, run: () => this.runDirect(conv.id, agent.id, message.text, conv.mode === 'plan') }]);
+      if (agent) this.enqueueWave(conv.id, [{ agentId: agent.id, run: () => this.runDirect(conv.id, agent.id, message, conv.mode === 'plan') }]);
       return;
     }
     if (conv.mode === 'discuss') { this.discuss(conv, message); return; }
@@ -253,12 +265,78 @@ export class Orchestrator {
     this.enqueueWave(dm.id, [{
       agentId,
       run: async () => {
-        await this.deps.turns.startTurn(dm.id, agentId, prompt, { usageKind: 'tidy' }).done;
+        const scope = await this.ranIn(dm, agentId);
+        await this.deps.turns.startTurn(dm.id, agentId, prompt, { usageKind: 'tidy', scope }).done;
         const last = (await db.listMessages(dm.id, { last: 1 })).at(-1);
-        await db.upsertSession({ conversationId: dm.id, agentId, workspaceId: await this.deps.turns.workspaces.scopeFor(dm), lastSeenMessageId: last?.id ?? null });
+        await db.upsertSession({ conversationId: dm.id, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
         return [];
       },
     }]);
+  }
+
+  /** The conversations where the agent is working now (replying, not just queued). */
+  workingIn(agentId: string): string[] {
+    return [...this.jobs.get(agentId)?.keys() ?? []];
+  }
+
+  /** The scope the agent's work in a conversation runs in: null while it isn't known yet, undefined when it isn't working
+   *  there. */
+  scopeOf(agentId: string, conversationId: string): string | null | undefined {
+    return this.jobs.get(agentId)?.get(conversationId)?.scope;
+  }
+
+  /** The scope for a job that starts now. It holds for the whole job, also when another workspace is selected meanwhile. */
+  private async ranIn(conv: ConversationWithMembers, agentId: string): Promise<string> {
+    const scope = await this.deps.turns.workspaces.scopeFor(conv);
+    const job = this.jobs.get(agentId)?.get(conv.id);
+    if (job) { job.scope = scope; this.wake(); }
+    return scope;
+  }
+
+  /** Keeps the agent from starting anything new; what it is doing carries on, and its queued work waits. Returns the
+   *  release. */
+  hold(agentId: string): () => void {
+    this.holds.set(agentId, (this.holds.get(agentId) ?? 0) + 1);
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      const left = this.holds.get(agentId)! - 1;
+      if (left) this.holds.set(agentId, left); else this.holds.delete(agentId);
+      this.wake();
+    };
+  }
+
+  /** Resolves once `done()` is true. It is checked again whenever a job ends, a hold is released, work is stopped, or
+   *  `wake()` is called. */
+  async until(done: () => boolean): Promise<void> {
+    while (!done()) await new Promise<void>((resolve) => this.wakers.add(resolve));
+  }
+
+  wake(): void {
+    const all = [...this.wakers];
+    this.wakers.clear();
+    for (const fn of all) fn();
+  }
+
+  /** Runs one job once its agent may start; dropped if it was stopped (or left on vacation) while it waited. */
+  private async runJob(conversationId: string, job: Job, dropped: () => boolean): Promise<Agent[]> {
+    const { agentId } = job;
+    if (this.holds.has(agentId)) {
+      await this.until(() => !this.holds.has(agentId) || dropped());
+      if (dropped() || onVacation(this.deps.db.getAgent(agentId))) return [];
+    }
+    const mine = this.jobs.get(agentId) ?? new Map<string, { n: number; scope: string | null }>();
+    this.jobs.set(agentId, mine);
+    const here = mine.get(conversationId) ?? { n: 0, scope: null };
+    mine.set(conversationId, here);
+    here.n += 1;
+    try { return await job.run(); } finally {
+      here.n -= 1;
+      if (!here.n) mine.delete(conversationId);
+      if (!mine.size) this.jobs.delete(agentId);
+      this.wake();
+    }
   }
 
   /** True while the conversation has queued or running work. */
@@ -278,6 +356,7 @@ export class Orchestrator {
     st.discussion = null;
     if (this.waiting.get(conversationId)?.length) this.setWaiting(conversationId, []);
     this.deps.turns.stop(conversationId);
+    this.wake();
   }
 
   /** Stops one agent in a channel: its running turn is aborted (only its approvals denied) and it is taken out of every
@@ -302,6 +381,7 @@ export class Orchestrator {
       }
     }
     this.deps.turns.stopAgent(conversationId, agentId);
+    this.wake();
   }
 
   /** The agent ids of each wave waiting behind the running one, in order. */
@@ -363,11 +443,14 @@ export class Orchestrator {
     const prev = this.queues.get(conversationId) ?? Promise.resolve();
     const next = prev
       .then(async () => {
+        // Work for agents that are switching engines stays queued ("Next: …", and Stop can drop it) until one is ready.
+        const ready = () => st.gen !== gen || !wave.agentIds.length || wave.agentIds.some((id) => !this.holds.has(id));
+        if (!ready()) await this.until(ready);
         const list = this.waiting.get(conversationId) ?? [];
         if (list.some((w) => w.id === wave.id)) this.setWaiting(conversationId, list.filter((w) => w.id !== wave.id));
         if (st.gen !== gen) return;
         const live = jobs.filter((job) => !wave.skip.has(job.agentId));
-        const results = await Promise.all(live.map((job) => job.run().catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
+        const results = await Promise.all(live.map((job) => this.runJob(conversationId, job, () => st.gen !== gen || st.stopped.has(job.agentId)).catch((err: unknown) => { console.error(`turn in ${conversationId} failed:`, err); return [] as Agent[]; })));
         if (st.gen !== gen) return;
         const seen = new Set<string>();
         // A reply that @mentions the orchestrator while its follow-up turn is already queued doesn't get an extra
@@ -421,31 +504,36 @@ export class Orchestrator {
 
   /** A DM turn. One Claude session per workspace: the first turn in a new workspace gets the earlier transcript as a
    *  catch-up bundle (both sides, since that session never saw any of it), then every turn is just the user's text. */
-  private async runDirect(conversationId: string, agentId: string, text: string, plan = false): Promise<Agent[]> {
+  private async runDirect(conversationId: string, agentId: string, asked: Message, plan = false): Promise<Agent[]> {
     const { db, turns } = this.deps;
+    const { text } = asked;
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
     if (!conv || !agent || await this.costCapped(conv, this.state(conversationId))) return [];
-    const scope = await turns.workspaces.scopeFor(conv);
-    const session = await db.getSession(conversationId, agentId, scope);
+    const scope = await this.ranIn(conv, agentId);
+    const { session } = await this.sessionFor(conversationId, agent, scope);
     const messages = await db.listMessages(conversationId);
     const summary = await db.summaries.get(conversationId);
+    const handover = await db.handovers.get(conversationId, agentId);
     const last = messages.at(-1) ?? null;
-    const build = (resumed: boolean, lastSeen: string | null) => {
+    const build = (resumed: boolean) => {
       if (resumed) return text;
       const nameOf = (m: Message) => (m.sender === 'user' ? this.userName : agent.name);
+      // The message this turn answers is the prompt itself, and the ones the user sent after it get their own turn. They
+      // may not be the last: a reply to an earlier message can come after them.
+      const at = messages.findIndex((m) => m.id === asked.id);
+      const past = (m: Message, i: number) => m.sender !== 'system' && (at < 0 || i < at || (i > at && m.sender !== 'user'));
       // With a summary, a fresh session gets it plus the last few messages instead of the whole transcript.
-      const { from, context } = this.freshStart(summary, messages, lastSeen, nameOf);
-      const earlier = messages.slice(context ? from : 0, -1).filter((m) => m.sender !== 'system');
+      const { from, context } = this.freshStart(summary, handover, messages, nameOf, past);
+      const earlier = messages.filter((m, i) => i >= from && past(m, i));
       const lines = earlier.map((m) => `[${nameOf(m)}]: ${m.text}`);
       if (context) return `${context}\n\n${lines.length ? `(Since then:)\n${lines.join('\n')}\n\n` : ''}(Now:)\n${text}`;
       if (lines.length) return `(Earlier in this conversation, before this session started:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
       return text;
     };
-    const prompt = build(!!session?.claudeSessionId, session?.lastSeenMessageId ?? null);
-    const result = await turns.startTurn(conversationId, agentId, prompt, { freshPrompt: () => build(false, null), plan, edits: this.state(conversationId).edits }).done;
+    const result = await turns.startTurn(conversationId, agentId, build(!!session), { scope, freshPrompt: () => build(false), plan, edits: this.state(conversationId).edits }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
-    await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
+    await this.maybeSummarize(conversationId, agentId, scope, result, !session);
     return [];
   }
 
@@ -461,18 +549,19 @@ export class Orchestrator {
     const gen = st.gen;
     if (chained && await this.capReached(conv, st)) return [];
     if (await this.costCapped(conv, st)) return [];
-    const scope = await turns.workspaces.scopeFor(conv);
-    const session = await db.getSession(conversationId, pmId, scope);
+    const scope = await this.ranIn(conv, pmId);
+    const { session, seen } = await this.sessionFor(conversationId, pm, scope);
     const messages = await db.listMessages(conversationId);
     const summary = await db.summaries.get(conversationId);
+    const handover = await db.handovers.get(conversationId, pmId);
     // In a task channel the PM staffs the task: it may assign any agent, and whoever it picks joins the channel.
     // A wrap-up assigns nobody, so no line can parse as an assignment.
     // Agents on vacation aren't offered.
     const pool = (purpose === 'wrapup' ? [] : conv.taskId ? db.listAgents() : conv.members).filter((a) => !onVacation(a));
-    const build = (resumed: boolean, lastSeen: string | null) => {
-      const fresh = resumed ? null : this.freshStart(summary, messages, lastSeen, this.namer(conv.members));
-      const since = fresh?.context ? messages[fresh.from - 1]?.id ?? null : lastSeen;
-      const caught = buildCatchUp(messages, pm, conv.members, since, this.userName, false, conv.title);
+    const build = (resumed: boolean) => {
+      const fresh = resumed ? null : this.freshStart(summary, handover, messages, this.namer(conv.members));
+      const since = fresh ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
+      const caught = buildCatchUp(messages, pm, conv.members, since, this.userName, false, conv.title, !resumed);
       const bundle = fresh?.context ? `${fresh.context}\n\n(New since then:)\n${caught.bundle}` : caught.bundle;
       const base = { title: conv.title, self: pm, userName: this.userName, bundle };
       const prompt = purpose === 'wrapup' ? buildWrapUpPrompt(base)
@@ -480,17 +569,17 @@ export class Orchestrator {
         : buildOrchestratorPrompt({ ...base, members: pool, anyAgent: !!conv.taskId });
       return { caught, prompt };
     };
-    const { caught, prompt } = build(!!session?.claudeSessionId, session?.lastSeenMessageId ?? null);
-    if (!caught.bundle) { if (purpose === 'pick') st.discussion = null; return []; }
+    const { caught, prompt } = build(!!session);
+    if (!caught.news || !buildCatchUp(messages, pm, conv.members, seen, this.userName, false, conv.title).news) { if (purpose === 'pick') st.discussion = null; return []; }
     const { upTo } = caught;
     if (chained) st.chained += 1;
     const box: { parsed: ParsedReply | null } = { parsed: null };
     const pmResult = await turns.startTurn(conversationId, pmId, prompt, {
-      freshPrompt: () => build(false, null).prompt,
+      scope, freshPrompt: () => build(false).prompt,
       finalize: (r) => { box.parsed = parseRoutingReply(r.text, pool, pm); return shapeReply(box.parsed, r.text); },
     }).done;
     await db.upsertSession({ conversationId, agentId: pmId, workspaceId: scope, lastSeenMessageId: upTo });
-    await this.maybeSummarize(conversationId, pmId, pmResult, !session?.claudeSessionId);
+    await this.maybeSummarize(conversationId, pmId, scope, pmResult, !session);
     if (box.parsed) for (const fn of this.pmReplyListeners) {
       try { fn(conversationId, box.parsed); } catch (err) { console.error(`PM reply listener for ${conversationId} failed:`, err); }
     }
@@ -522,23 +611,38 @@ export class Orchestrator {
     return (m) => (fromUser(m) ? this.userName : names.get(m.agentId ?? '') ?? 'Agent');
   }
 
-  /** Where a fresh session starts reading when the conversation has a summary: after what the summary covers (or after
-   *  what the agent already saw, if later), with the summary and the last few messages before that point as context.
-   *  Without a summary: from the agent's last seen message, no context. */
-  private freshStart(summary: ConversationSummary | null, messages: Message[], lastSeenId: string | null, nameOf: (m: Message) => string): { from: number; context: string } {
-    const seenAt = lastSeenId ? messages.findIndex((m) => m.id === lastSeenId) + 1 : 0;
-    if (!summary) return { from: seenAt, context: '' };
-    const coveredAt = summary.upToMessageId ? messages.findIndex((m) => m.id === summary.upToMessageId) + 1 : 0;
-    const from = Math.max(seenAt, coveredAt);
-    return { from, context: summaryContext(summary, tailBefore(messages, from), nameOf) };
+  /** The agent's session here, when its engine can resume it. Anything else starts fresh, and a fresh session has read
+   *  nothing, whatever the agent had seen before it (`seen`: the last message, which only tells whether there is news). */
+  private async sessionFor(conversationId: string, agent: Agent, scope: string): Promise<{ session: AgentSession | null; seen: string | null }> {
+    const s = await this.deps.db.getSession(conversationId, agent.id, scope);
+    return { session: s?.claudeSessionId && sessionEngine(s.claudeSessionId) === agent.engine ? s : null, seen: s?.lastSeenMessageId ?? null };
+  }
+
+  /** Where a fresh session starts reading: after what the agent's handover from another engine covers, or the
+   *  conversation's summary when that one is newer, with the text and the last few messages before that point as
+   *  context (the handover's notes too, next to a newer summary). With neither: from the start, no context.
+   *  `keep` picks the messages that may be repeated word for word. */
+  private freshStart(summary: ConversationSummary | null, handover: AgentHandover | null, messages: Message[], nameOf: (m: Message) => string,
+    keep: (m: Message, i: number) => boolean = () => true): { from: number; context: string } {
+    const after = (id: string | null) => (id ? messages.findIndex((m) => m.id === id) + 1 : 0);
+    const tail = (from: number) => tailBefore(messages.filter((m, i) => i < from && keep(m, i)), from);
+    const coveredAt = summary ? after(summary.upToMessageId) : 0;
+    if (handover) {
+      const from = after(handover.upToMessageId);
+      if (!summary || from >= coveredAt) return { from, context: handoverContext(handover, tail(from), nameOf) };
+    }
+    if (!summary) return { from: 0, context: '' };
+    const context = summaryContext(summary, tail(coveredAt), nameOf);
+    return { from: coveredAt, context: handover ? `${handoverNotes(handover)}\n\n${context}` : context };
   }
 
   /** After a turn whose context passed the threshold: the agent writes a summary from its own session (cheap, it is all
    *  cached), the app posts a "summarized up to here" divider carrying that cost, and the agent's next turn starts a
    *  fresh session from the summary. Other agents keep their sessions until theirs pass the threshold too. A turn that
    *  itself started a fresh session is never summarized: its context is only the base prompt plus the summary. */
-  private async maybeSummarize(conversationId: string, agentId: string, result: RunTurnResult | null, freshSession: boolean): Promise<void> {
-    if (freshSession || !result || result.error || !result.sessionId || (result.usage?.contextTokens ?? 0) < SUMMARY_THRESHOLD) return;
+  private async maybeSummarize(conversationId: string, agentId: string, scope: string, result: RunTurnResult | null, freshSession: boolean): Promise<void> {
+    // Not when a switch to another engine waits: its handover comes next, from this same session.
+    if (freshSession || !result || result.error || !result.sessionId || this.holds.has(agentId) || (result.usage?.contextTokens ?? 0) < SUMMARY_THRESHOLD) return;
     const { db, bus, turns } = this.deps;
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
@@ -546,18 +650,20 @@ export class Orchestrator {
     const st = this.state(conversationId);
     const gen = st.gen;
     const written = await turns.startTurn(conversationId, agentId, buildSummaryPrompt(conv.title, conv.kind === 'group'), {
-      finalize: () => 'drop', usageKind: 'summary', noTools: true,
+      scope, finalize: () => 'drop', usageKind: 'summary', noTools: true,
     }).done;
-    if (!written || written.error || st.gen !== gen || !written.text.trim()) return;
+    if (!written || written.error || written.apiError || st.gen !== gen || !written.text.trim()) return;
     const upTo = (await db.listMessages(conversationId)).filter((m) => m.sender !== 'system').at(-1);
     await db.summaries.set(conversationId, written.text.trim(), upTo?.id ?? null, agentId);
+    // This session started from the agent's handover, if it had one, so the summary carries it on.
+    await db.handovers.delete(conversationId, agentId);
     const k = Math.round((result.usage?.contextTokens ?? 0) / 1000);
     const divider = await db.insertMessage({
       conversationId, sender: 'system', kind: 'summary', costUsd: written.turnCostUsd ?? null,
       text: `Summarized up to here: ${agent.name}'s context reached ${k}k tokens, so it continues in a fresh session that starts from the summary.`,
     });
     bus.emit({ type: 'message.created', message: divider });
-    await db.upsertSession({ conversationId, agentId, workspaceId: await turns.workspaces.scopeFor(conv), claudeSessionId: null, costUsd: 0, lastSeenMessageId: divider.id });
+    await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0, lastSeenMessageId: divider.id });
   }
 
   /** An agent reads what's new and replies. In a discussion (`turn` set) its reply ends with the discussion note, a PASS
@@ -571,30 +677,31 @@ export class Orchestrator {
     const gen = st.gen;
     if (chained && await this.capReached(conv, st)) return [];
     if (await this.costCapped(conv, st)) return [];
-    const scope = await turns.workspaces.scopeFor(conv);
-    const session = await db.getSession(conversationId, agentId, scope);
+    const scope = await this.ranIn(conv, agentId);
+    const { session, seen } = await this.sessionFor(conversationId, agent, scope);
     const messages = await db.listMessages(conversationId);
     const summary = await db.summaries.get(conversationId);
-    const build = (resumed: boolean, lastSeen: string | null) => {
-      const fresh = resumed ? null : this.freshStart(summary, messages, lastSeen, this.namer(conv.members));
-      const since = fresh?.context ? messages[fresh.from - 1]?.id ?? null : lastSeen;
-      const caught = buildCatchUp(messages, agent, conv.members, since, this.userName, !resumed, conv.title);
+    const handover = await db.handovers.get(conversationId, agentId);
+    const build = (resumed: boolean) => {
+      const fresh = resumed ? null : this.freshStart(summary, handover, messages, this.namer(conv.members));
+      const since = fresh ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
+      const caught = buildCatchUp(messages, agent, conv.members, since, this.userName, !resumed, conv.title, !resumed);
       const bundle = fresh?.context ? `${fresh.context}\n\n${caught.bundle}` : caught.bundle;
       const note = caught.bundle && turn ? buildDiscussNote({ ...turn, title: conv.title, userName: this.userName }) : null;
       return { caught, bundle: note ? `${bundle}\n\n${note}` : bundle };
     };
-    const { caught, bundle } = build(!!session?.claudeSessionId, session?.lastSeenMessageId ?? null);
-    if (!caught.bundle) return [];
+    const { caught, bundle } = build(!!session);
+    if (!caught.news || !buildCatchUp(messages, agent, conv.members, seen, this.userName, false, conv.title).news) return [];
     const { upTo } = caught;
     if (chained) st.chained += 1;
     // If the stored session is gone, the fresh one gets the header and everything from the start (or the summary).
     const result = await turns.startTurn(conversationId, agentId, bundle, {
-      freshPrompt: () => build(false, null).bundle,
+      scope, freshPrompt: () => build(false).bundle,
       plan, edits: st.edits,
       ...(turn ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
     }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
-    await this.maybeSummarize(conversationId, agentId, result, !session?.claudeSessionId);
+    await this.maybeSummarize(conversationId, agentId, scope, result, !session);
     if (turn) {
       if (result && !result.error && !result.stopped && result.text.trim() && !isPass(result.text)) turn.onSaid();
       return [];

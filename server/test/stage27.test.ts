@@ -168,10 +168,11 @@ describe('stage 27: the database as text', () => {
     const ws = await db.createWorkspace({ name: 'Site', path: '/x' });
     const conv = await db.createConversation({ kind: 'group', title: 'launch', workspaceId: ws.id });
     for (let i = 0; i < 3; i++) await db.insertMessage({ conversationId: conv.id, sender: 'user', text: `hello ${i}` });
+    await db.setReaction((await db.listMessages(conv.id))[1].id, 'like');
     const dump = await dumpDb(db.sql);
     expect(await dumpDb(db.sql)).toEqual(dump);
     expect([...dump.keys()]).toContain(`db/messages/${conv.id}.jsonl`);
-    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql', '005_archive.sql']);
+    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql', '005_archive.sql', '007_engine_switch.sql', '008_message_reaction.sql', '009_task_finished_at.sql']);
     const dir = tmp('dump-');
     writeDump(dir, dump);
 
@@ -180,6 +181,7 @@ describe('stage 27: the database as text', () => {
     await loadDb(other.sql, dir);
     expect((await other.listWorkspaces()).map((w) => w.name)).toEqual(['Site']);
     expect((await other.listMessages(conv.id)).map((m) => m.text)).toEqual(['hello 0', 'hello 1', 'hello 2']);
+    expect((await other.listMessages(conv.id)).map((m) => m.reaction)).toEqual([null, 'like', null]);
     expect(await other.searchMessages('hello')).toHaveLength(3); // the generated search column is rebuilt
     // New messages keep counting after the loaded ones.
     await other.insertMessage({ conversationId: conv.id, sender: 'user', text: 'after' });

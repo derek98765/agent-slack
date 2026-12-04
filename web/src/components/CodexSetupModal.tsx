@@ -82,7 +82,7 @@ function CopyCode({ text }: { text: string }) {
   return (
     <span className="copy-code">
       <code>{text}</code>
-      <button type="button" className="icon-btn" aria-label={`Copy ${text}`} title={copied ? 'Copied' : 'Copy'}
+      <button type="button" className="icon-btn" aria-label={`Copy ${text}`} data-tip={copied ? 'Copied' : 'Copy'}
         onClick={() => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
         <Icon name={copied ? 'check' : 'copy'} size={14} />
       </button>

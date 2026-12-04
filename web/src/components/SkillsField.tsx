@@ -63,9 +63,9 @@ export default function SkillsField({ folders, linked = [], onChange, engine }: 
                       : x.error ? <span className="skill-desc text-danger">{x.error}</span>
                       : <span className="skill-desc">{one ? one.description || 'No description.' : x.skills.map((s) => s.name).join(', ')}</span>}
                   </span>
-                  {linked.includes(p) ? <span className="pill square flex-none" title="Comes from the linked file">linked</span>
+                  {linked.includes(p) ? <span className="pill square flex-none" data-tip="Comes from the linked file">linked</span>
                     : <button type="button" className="icon-btn shrink-0" onClick={() => onChange(folders.filter((f) => f !== p))}
-                      aria-label={`Remove ${lastPart(p)}`} title="Remove"><Icon name="x" size={14} /></button>}
+                      aria-label={`Remove ${lastPart(p)}`} data-tip="Remove"><Icon name="x" size={14} /></button>}
                 </div>
               );
             })}

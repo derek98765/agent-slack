@@ -12,6 +12,7 @@ import MembersModal from './components/MembersModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
+import HomePage from './components/HomePage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
 import AccountSettingsModal from './components/AccountSettingsModal.tsx';
@@ -29,6 +30,7 @@ import Viewer from './components/Viewer.tsx';
 import { startNotifications } from './notify.ts';
 import { stage, type StageMove } from './motion.ts';
 import { DialogHost } from './dialog.tsx';
+import { TooltipHost } from './tooltip.tsx';
 
 const SB_KEY = 'sidebarWidth';
 const SB_MIN = 200;
@@ -82,7 +84,7 @@ export default function App() {
   }, []);
   const chat = view === 'chat' && !editor;
   // Which page fills the stage beside the rail. A full page (Create / Edit agent) swipes in from the right over the
-  // view it came from and swipes back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
+  // view it came from and swipes back out; the side-by-side views (Home, Chat, Tasks, Activity, Agents) fade into each other.
   const pageKey = editor ?? view;
   const move = useStageMove(pageKey, editor !== null);
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
@@ -101,6 +103,7 @@ export default function App() {
             {chat && <ChatMain agentPage={agentPage} />}
             {editor === 'new' && <NewAgentPage />}
             {editor === 'edit' && <EditAgentPage />}
+            {!editor && view === 'home' && <HomePage />}
             {!editor && view === 'task' && <TaskPage />}
             {!editor && view === 'activity' && <ActivityPage />}
             {!editor && view === 'agents' && <AgentsPage />}
@@ -123,6 +126,7 @@ export default function App() {
       <Viewer />
       <ContextMenu />
       <DialogHost />
+      <TooltipHost />
     </div>
     </MotionConfig>
   );

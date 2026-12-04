@@ -47,9 +47,9 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
       </div>
       {n > 0 && (
         <div className="portrait-nav">
-          <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label="Previous portrait" title="Previous"><Icon name="chevron-left" size={16} /></button>
+          <button type="button" className="icon-btn" onClick={() => step(-1)} aria-label="Previous portrait" data-tip="Previous"><Icon name="chevron-left" size={16} /></button>
           <span aria-live="polite">{i < 0 ? `${n} to pick from` : `${i + 1} of ${n}`}</span>
-          <button type="button" className="icon-btn" onClick={() => step(1)} aria-label="Next portrait" title="Next"><Icon name="chevron-right" size={16} /></button>
+          <button type="button" className="icon-btn" onClick={() => step(1)} aria-label="Next portrait" data-tip="Next"><Icon name="chevron-right" size={16} /></button>
           <button type="button" className="link-btn" onClick={() => setPicking(true)}>Select</button>
         </div>
       )}
@@ -76,7 +76,7 @@ export function PortraitNone({ generating = false }: { generating?: boolean }) {
 
 function Tool({ icon, label, title, onClick, disabled }: { icon: string; label: string; title?: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" className="portrait-tool" onClick={onClick} disabled={disabled} title={title}>
+    <button type="button" className="portrait-tool" onClick={onClick} disabled={disabled} data-tip={title}>
       <span className="portrait-tool-circle"><Icon name={icon} size={18} /></span>
       <span>{label}</span>
     </button>
@@ -136,7 +136,7 @@ function PromptModal({ onGenerate, onClose }: { onGenerate: (prompt: string) => 
             <button type="button" className="male" aria-pressed={gender === 'man'} onClick={() => load('man')}><Icon name="male" size={16} />Male</button>
             <button type="button" className="female" aria-pressed={gender === 'woman'} onClick={() => load('woman')}><Icon name="female" size={16} />Female</button>
           </div>
-          <button type="button" className="icon-btn" onClick={() => load(gender === 'person' ? undefined : gender)} disabled={loading} aria-label="Use another prompt" title="Use another prompt">
+          <button type="button" className="icon-btn" onClick={() => load(gender === 'person' ? undefined : gender)} disabled={loading} aria-label="Use another prompt" data-tip="Use another prompt">
             <Icon name="refresh" size={16} />
           </button>
         </div>

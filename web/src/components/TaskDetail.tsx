@@ -95,7 +95,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
       <div className="flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
         <span className="font-black text-lead">{isNew ? 'New task' : 'Task'}</span>
-        <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
+        <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" data-tip="Close"><Icon name="x" size={16} /></button>
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         <input className="task-title-input" value={title} placeholder="Task title" aria-label="Title" autoFocus={isNew}
@@ -186,8 +186,8 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         ) : (
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
-            <button className="btn ml-auto" onClick={archive} title={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</button>
-            <button className="btn danger" onClick={del} title={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</button>
+            <button className="btn ml-auto" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</button>
+            <button className="btn danger" onClick={del} data-tip={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</button>
           </div>
         )}
       </div>

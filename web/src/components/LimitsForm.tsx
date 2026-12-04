@@ -108,7 +108,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
               <span className="hint">Agents work here, never on {ws.branch === 'master' ? 'master' : 'main'}. Leave blank for <code>chat/{slugOf(conv.title)}</code>.</span>
               {target?.mode === 'worktree' && (target.warning
                 ? <span className="hint text-danger">{target.warning}</span>
-                : <span className="hint mono truncate" title={target.cwd}>Worktree: {target.cwd}</span>)}
+                : <span className="hint mono truncate" data-tip={target.cwd}>Worktree: {target.cwd}</span>)}
             </label>
           )}
           {ws?.missing && <div className="text-ui text-danger wrap-any">The folder of <b>{ws.name}</b> ({ws.path}) was moved or deleted.</div>}

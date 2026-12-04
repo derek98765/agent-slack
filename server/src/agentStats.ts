@@ -1,4 +1,4 @@
-import type { AgentOverview, ConversationKind, WorkspaceCost } from 'shared';
+import { HOME_PERIODS, type AgentOverview, type ConversationKind, type HomePeriod, type HomeStats } from 'shared';
 import type { Sql } from './pg.ts';
 import type { TaskStore } from './tasks.ts';
 import type { UsageStore } from './usage.ts';
@@ -38,17 +38,22 @@ export async function agentOverview(sql: Sql, tasks: TaskStore, usage: UsageStor
   };
 }
 
-/** What the agents' replies in one workspace's channels cost: totals, the last 7 days, and per channel. */
-export async function workspaceCost(sql: Sql, workspaceId: string, now = new Date()): Promise<WorkspaceCost> {
-  const since7d = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString();
-  const totals = (await sql.one<{ usd: number; n: number; week: number }>(`SELECT COALESCE(SUM(m.cost_usd), 0) AS usd, COUNT(*) AS n,
-      COALESCE(SUM(CASE WHEN m.created_at >= $1 THEN m.cost_usd END), 0) AS week
+/** Home's stats across every workspace, for what happened in the period (counted back from `now`). */
+export async function homeStats(sql: Sql, period: HomePeriod, now = new Date()): Promise<HomeStats> {
+  const days = HOME_PERIODS.find((p) => p.id === period)!.days;
+  const since = days === null ? '' : new Date(now.getTime() - days * 24 * 3600 * 1000).toISOString(); // '' sorts before any time
+  const rows = (await sql.many<HomeStats['channels'][number] & { kind: ConversationKind }>(`SELECT m.conversation_id AS "conversationId", c.kind, c.title,
+      c.workspace_id AS "workspaceId", COALESCE(SUM(m.cost_usd), 0) AS usd, COUNT(*) AS replies, (c.archived_at IS NOT NULL) AS archived
     FROM messages m JOIN conversations c ON c.id = m.conversation_id
-    WHERE m.sender = 'agent' AND c.workspace_id = $2`, [since7d, workspaceId]))!;
-  const byChannel = await sql.many<WorkspaceCost['byChannel'][number]>(`SELECT m.conversation_id AS "conversationId", c.title,
-      COALESCE(SUM(m.cost_usd), 0) AS usd, COUNT(*) AS replies, (c.archived_at IS NOT NULL) AS archived
-    FROM messages m JOIN conversations c ON c.id = m.conversation_id
-    WHERE m.sender = 'agent' AND c.workspace_id = $1
-    GROUP BY m.conversation_id, c.title, c.archived_at ORDER BY usd DESC, replies DESC`, [workspaceId]);
-  return { totalUsd: Number(totals.usd), last7dUsd: Number(totals.week), replies: Number(totals.n), byChannel: byChannel.map((r) => ({ ...r, usd: Number(r.usd), replies: Number(r.replies) })) };
+    WHERE m.sender = 'agent' AND m.created_at >= $1
+    GROUP BY m.conversation_id, c.kind, c.title, c.workspace_id, c.archived_at ORDER BY usd DESC, replies DESC, c.title`, [since]))
+    .map((r) => ({ ...r, usd: Number(r.usd), replies: Number(r.replies) }));
+  // A finished task whose date isn't known (from before it was kept) counts in All time only.
+  const finished = (await sql.one<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE status = 'done'${days === null ? '' : ' AND finished_at >= $1'}`, days === null ? [] : [since]))!;
+  const total = (list: { usd: number; replies: number }[]) => list.reduce((t, r) => ({ usd: t.usd + r.usd, replies: t.replies + r.replies }), { usd: 0, replies: 0 });
+  return {
+    period, ...total(rows), finishedTasks: Number(finished.n),
+    channels: rows.filter((r) => r.kind === 'group').map(({ kind: _kind, ...r }) => r),
+    direct: total(rows.filter((r) => r.kind === 'direct')),
+  };
 }

@@ -21,7 +21,7 @@ export function ChannelKindSwitch({ value, onChange }: { value: ChannelKind; onC
   return (
     <div className="seg" role="group" aria-label="Kind of channel">
       {(['work', 'discuss'] as const).map((k) => (
-        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} title={KIND_HINTS[k]}>
+        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} data-tip={KIND_HINTS[k]}>
           {k === 'work' ? 'Work channel' : 'Discussion'}
         </button>
       ))}
@@ -78,7 +78,7 @@ export default function NewChannelModal() {
                 <div className="new-channel-ws">
                   <WorkspaceAvatar ws={ws} size={20} />
                   <span className="font-bold text-ink shrink-0">{ws.name}</span>
-                  <span className="truncate font-mono text-xs text-ink-muted" title={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
+                  <span className="truncate font-mono text-xs text-ink-muted" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
                 </div>
               )}
               <label className="details-field">
@@ -113,7 +113,7 @@ export default function NewChannelModal() {
                 <Icon name="search" size={15} />
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search agents" aria-label="Search agents"
                   onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
-                {query && <button type="button" className="icon-btn" onClick={() => setQuery('')} aria-label="Clear search" title="Clear search"><Icon name="x" size={14} /></button>}
+                {query && <button type="button" className="icon-btn" onClick={() => setQuery('')} aria-label="Clear search" data-tip="Clear search"><Icon name="x" size={14} /></button>}
               </label>
               <ul className="space-y-4">
                 {admin && !q && (
@@ -125,7 +125,7 @@ export default function NewChannelModal() {
                       </div>
                       <div className="text-xs truncate text-ink-muted">Joins every channel and hands your messages to the agents.</div>
                     </div>
-                    <span className="btn small member-pick" aria-disabled="true" title="The admin is in every channel"><Icon name="check" size={14} />Always in</span>
+                    <span className="btn small member-pick" aria-disabled="true" data-tip="The admin is in every channel"><Icon name="check" size={14} />Always in</span>
                   </li>
                 )}
                 {shown.map((a) => {
@@ -138,7 +138,7 @@ export default function NewChannelModal() {
                         <div className="text-xs truncate text-ink-muted">{a.description || a.persona.split('\n')[0]}</div>
                       </div>
                       <button type="button" className="btn small member-pick" aria-pressed={on} onClick={() => toggle(a.id)}
-                        aria-label={on ? `Remove ${a.name}` : `Add ${a.name}`} title={on ? 'Click to remove' : undefined}>
+                        aria-label={on ? `Remove ${a.name}` : `Add ${a.name}`} data-tip={on ? 'Click to remove' : undefined}>
                         <Icon name={on ? 'check' : 'plus'} size={14} />{on ? 'Added' : 'Add'}
                       </button>
                     </li>

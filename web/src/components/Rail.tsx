@@ -6,9 +6,10 @@ import WorkspaceSwitcher from './WorkspaceSwitcher.tsx';
 import Icon from './Icon.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
+  { view: 'home', icon: 'home', label: 'Home' },
   { view: 'chat', icon: 'chats', label: 'Chat' },
   { view: 'agents', icon: 'users', label: 'Agents' },
-  { view: 'task', icon: 'task-list', label: 'Task' },
+  { view: 'task', icon: 'task', label: 'Task' },
   { view: 'activity', icon: 'bell', label: 'Activity' },
 ];
 
@@ -23,6 +24,7 @@ export default function Rail() {
   const items = useActivity((s) => s.items);
   const waiting = waitingByConversation(items);
   const counts: Record<View, number> = {
+    home: 0,
     chat: conversations.reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
     task: 0,
     activity: unreadItems(items).length,
@@ -31,7 +33,7 @@ export default function Rail() {
   // The browser tab shows what needs you, like Slack's "(3) Slack", so a turn that finishes in the background is visible.
   useEffect(() => { document.title = counts.activity ? `(${counts.activity}) Agent Chat` : 'Agent Chat'; }, [counts.activity]);
   return (
-    <nav className="flex flex-col items-center gap-1 pt-2 relative" aria-label="Sections">
+    <nav className="on-frame flex flex-col items-center gap-1 pt-2 relative" aria-label="Sections">
       <WorkspaceSwitcher />
       {ITEMS.map((it) => {
         const n = counts[it.view];
@@ -100,7 +102,7 @@ function MeMenu() {
 
   return (
     <div ref={root} className="mt-auto" onKeyDown={onKeyDown}>
-      <button ref={avatar} className="rail-me" onClick={(e) => (open ? close() : show(e.detail === 0))} title={profile.displayName} aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
+      <button ref={avatar} className="rail-me" onClick={(e) => (open ? close() : show(e.detail === 0))} data-tip={profile.displayName} data-tip-side="right" aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
         <UserAvatar profile={profile} size={42} />
       </button>
       {open && (
@@ -111,7 +113,7 @@ function MeMenu() {
           </div>
           <div className="my-1 border-t border-line" />
           {row('user', 'Profile', 'profile')}
-          {row('sliders', 'Account settings', 'appearance')}
+          {row('gear', 'Account settings', 'appearance')}
         </div>
       )}
     </div>

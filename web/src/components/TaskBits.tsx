@@ -17,7 +17,7 @@ export function WaitingFlag({ task }: { task: Pick<Task, 'assignee'> }) {
   const profile = useStore((s) => s.profile);
   if (task.assignee !== 'user') return null;
   return (
-    <span className="pill warn" title={`Waiting on ${profile.displayName}`}>
+    <span className="pill warn" data-tip={`Waiting on ${profile.displayName}`}>
       <AvatarFace avatar={profile.avatar} name={profile.displayName} size={14} className="task-face" />Waiting on you
     </span>
   );
@@ -34,7 +34,7 @@ export function TaskWork({ task, agents, size = 20 }: { task: Task; agents: Agen
   const faces = ids.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => !!a && (live || !a.admin));
   if (!faces.length) return null;
   return (
-    <span className={`task-work ${live ? 'live' : ''}`} title={live ? `Working: ${faces.map((a) => a.name).join(', ')}` : `In the channel: ${faces.map((a) => a.name).join(', ')}`}>
+    <span className={`task-work ${live ? 'live' : ''}`} data-tip={live ? `Working: ${faces.map((a) => a.name).join(', ')}` : `In the channel: ${faces.map((a) => a.name).join(', ')}`}>
       <span className="task-stack">{faces.slice(0, 4).map((a) => <AgentAvatar key={a.id} agent={a} size={size} className="task-face" />)}</span>
       {live && <span className="task-working">working…</span>}
     </span>
@@ -49,7 +49,7 @@ export function ChannelLink({ conversationId, className = '' }: { conversationId
   const openConversation = useStore((s) => s.openConversation);
   if (!conv) return null;
   return (
-    <button className={`task-link ${className}`} title={`Open #${conv.title}`}
+    <button className={`task-link ${className}`} data-tip={`Open #${conv.title}`}
       onClick={(e) => { e.stopPropagation(); void openConversation(conv.id); }}>#{conv.title}</button>
   );
 }

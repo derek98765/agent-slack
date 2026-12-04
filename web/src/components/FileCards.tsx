@@ -57,7 +57,7 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
         const kind = fileKind(f.path);
         const open = () => show({ kind: 'file', conversationId, path: f.path });
         return (
-          <div key={f.path} className={`file-card ${f.exists ? '' : 'gone'}`} title={f.path} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e, fileMenu(conversationId, f.path, f.exists)); }}>
+          <div key={f.path} className={`file-card ${f.exists ? '' : 'gone'}`} data-tip={f.path} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e, fileMenu(conversationId, f.path, f.exists)); }}>
             <button className="file-card-main" onClick={open} disabled={!f.exists} aria-label={`Open ${baseName(f.path)}`}>
               <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
               <span className="min-w-0 text-left">
@@ -66,7 +66,7 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
               </span>
             </button>
             {f.exists && (
-              <a className="icon-btn" href={localFileUrl(conversationId, f.path, true)} download title="Download" aria-label={`Download ${baseName(f.path)}`}><Icon name="download" size={15} /></a>
+              <a className="icon-btn" href={localFileUrl(conversationId, f.path, true)} download data-tip="Download" aria-label={`Download ${baseName(f.path)}`}><Icon name="download" size={15} /></a>
             )}
           </div>
         );

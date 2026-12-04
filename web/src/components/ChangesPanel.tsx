@@ -144,6 +144,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
   const pieces = splitPatch(data.patch);
   const added = data.files.reduce((n, f) => n + Math.max(0, f.added), 0);
   const removed = data.files.reduce((n, f) => n + Math.max(0, f.removed), 0);
+  const whyNot = working ? 'Agents are still working in this channel' : data.merged ? `Nothing to merge into ${data.base}` : undefined;
   const toggle = (p: string) => setOpenFiles((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; });
 
   return (
@@ -172,7 +173,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
       )}
 
       <div className="flex items-center gap-2 flex-wrap">
-        <button className="btn primary" disabled={data.merged || working} title={working ? 'Agents are still working in this channel' : data.merged ? `Nothing to merge into ${data.base}` : undefined}
+        <button className="btn primary" disabled={data.merged || working} data-tip={whyNot} aria-description={whyNot}
           onClick={() => { setMoveToDone(true); setRemoveWorktree(true); setDialog('merge'); }}>Merge into {data.base}</button>
         {data.canPr && <button className="btn" disabled={data.merged || working} onClick={() => setDialog('pr')}>Open PR</button>}
         {data.merged && data.worktreePath && <button className="btn" disabled={working} onClick={() => void dropWorktree()}>Remove worktree</button>}
@@ -185,7 +186,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
             {data.commits.map((c) => (
               <li key={c.hash} className="flex gap-2 min-w-0">
                 <span className="font-mono text-2xs pt-0.5 text-ink-muted">{c.hash.slice(0, 7)}</span>
-                <span className="truncate flex-1 min-w-0" title={c.subject}>{c.subject}</span>
+                <span className="truncate flex-1 min-w-0" data-tip={c.subject}>{c.subject}</span>
                 <span className="shrink-0 text-xs text-ink-muted">{c.author} · {formatWhen(c.date)}</span>
               </li>
             ))}

@@ -75,7 +75,7 @@ export function ModalHead({ title, id, onClose, small = false, lead, className =
       {lead}
       <h2 id={id} className={`modal-title ${small ? 'text-heading' : 'text-title'}`}>{title}</h2>
       {children}
-      <button className="icon-btn shrink-0" onClick={onClose} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
+      <button className="icon-btn shrink-0" onClick={onClose} aria-label="Close" data-tip="Close"><Icon name="x" size={16} /></button>
     </div>
   );
 }

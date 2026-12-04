@@ -60,7 +60,7 @@ export default function TeamModal() {
             <h2 className="font-black text-heading truncate">{data?.pack.name ?? 'Team'}</h2>
             {data && <p className="text-ui text-ink-muted">{data.pack.description}. Every agent also gets its own DM, and you can edit each one afterwards.</p>}
           </div>
-          <button className="icon-btn shrink-0" onClick={closePanel} aria-label="Close" title="Close"><Icon name="x" size={16} /></button>
+          <button className="icon-btn shrink-0" onClick={closePanel} aria-label="Close" data-tip="Close"><Icon name="x" size={16} /></button>
         </header>
         <div className="modal-body px-6 pb-3 space-y-4">
           {!data && !error && (
@@ -102,7 +102,7 @@ export default function TeamModal() {
             </>
           ) : (
             <p className="text-ui">The team's channel belongs to a workspace.{' '}
-              <button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Add a workspace</button> first.</p>
+              <button className="link-btn" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create a workspace</button> first.</p>
           ))}
         </div>
         <div className="px-6 pb-5 pt-3 space-y-3 shrink-0 border-t border-line">

@@ -19,16 +19,16 @@ export function runAction(a: Action): void {
 
 export interface Step { id: keyof OnboardingState['steps']; title: string; text: string; done: boolean; action: Action | null }
 
-/** The Getting started checklist, in order. Buttons follow what exists: no workspace yet means "Add workspace first". */
+/** The Getting started checklist, in order. Buttons follow what exists: no workspace yet means "Create workspace first". */
 export function checklistSteps(state: OnboardingState, ctx: { hasWorkspace: boolean; firstChannelId: string | null }): Step[] {
   const s = state.steps;
   return [
-    { id: 'workspace', title: 'Add a workspace', text: 'A project folder your agents work in.', done: s.workspace,
-      action: { label: 'Add workspace', panel: { kind: 'addWorkspace' } } },
-    { id: 'agents', title: 'Meet your agents', text: 'See who is on your team, and add more from templates.', done: s.agents,
+    { id: 'workspace', title: 'Create a workspace', text: 'A project folder your agents work in.', done: s.workspace,
+      action: { label: 'Create workspace', panel: { kind: 'addWorkspace' } } },
+    { id: 'agents', title: 'Meet your agents', text: 'See who is on your team, and create more from templates.', done: s.agents,
       action: { label: 'Open Agents', view: 'agents' } },
     { id: 'channel', title: 'Start a channel', text: 'A team of agents on one project, with the admin handing out the work.', done: s.channel,
-      action: ctx.hasWorkspace ? { label: 'Add channel', panel: { kind: 'newChannel' } } : { label: 'Add workspace first', panel: { kind: 'addWorkspace' } } },
+      action: ctx.hasWorkspace ? { label: 'Create channel', panel: { kind: 'newChannel' } } : { label: 'Create workspace first', panel: { kind: 'addWorkspace' } } },
     { id: 'request', title: 'Send your first request', text: 'Say what you need in a channel.', done: s.request,
       action: ctx.firstChannelId ? { label: 'Open a channel', conversationId: ctx.firstChannelId } : null },
   ];
@@ -46,12 +46,12 @@ export interface Hint { text: string; action: Action }
 export function sidebarHints(ctx: { hasWorkspace: boolean; channelCount: number; ownAgentCount: number }): { channels: Hint | null; agents: Hint | null } {
   return {
     channels: !ctx.hasWorkspace
-      ? { text: 'Workspaces are project folders. Add one to create channels.', action: { label: 'Add workspace', panel: { kind: 'addWorkspace' } } }
+      ? { text: 'Workspaces are project folders. Create one to start a channel.', action: { label: 'Create workspace', panel: { kind: 'addWorkspace' } } }
       : ctx.channelCount === 0
-        ? { text: 'Channels are where a team of agents works on this project.', action: { label: 'Add channel', panel: { kind: 'newChannel' } } }
+        ? { text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } }
         : null,
     agents: ctx.ownAgentCount === 0
-      ? { text: 'Add agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } }
+      ? { text: 'Create agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } }
       : null,
   };
 }

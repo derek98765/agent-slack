@@ -27,8 +27,8 @@ export default function AddWorkspaceModal() {
   };
 
   return (
-    <Modal label="Add workspace" onClose={closePanel} busy={saving} className="w-[600px]">
-        <ModalHead title="Add workspace" onClose={closePanel} className="px-5 pt-5 pb-1" />
+    <Modal label="Create a workspace" onClose={closePanel} busy={saving} className="w-[600px]">
+        <ModalHead title="Create a workspace" onClose={closePanel} className="px-5 pt-5 pb-1" />
         <div className="modal-body px-5 pb-5 space-y-4">
           <div>
             <p className="text-ui text-ink-muted">A workspace is a folder on this Mac, usually a project's git repo. Its channels and their agents work inside it.</p>
@@ -40,7 +40,7 @@ export default function AddWorkspaceModal() {
           {error && <div className="text-xs text-danger">{error}</div>}
           <div className="flex gap-2 justify-end">
             <button className="btn" onClick={closePanel}>Cancel</button>
-            <button className="btn primary" disabled={saving || !path.trim().startsWith('/')} onClick={() => void submit()}>Add workspace</button>
+            <button className="btn primary" disabled={saving || !path.trim().startsWith('/')} onClick={() => void submit()}>Create workspace</button>
           </div>
         </div>
     </Modal>

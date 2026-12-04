@@ -239,20 +239,14 @@ export function selectionIn(el: HTMLElement | null): string {
   return el.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.toString() : '';
 }
 
-/** A message. `selection` is the text selected in it (Copy selection comes first). */
-export function messageMenu(m: { id: string; conversationId: string; text: string; sender: Message['sender'] }, sender: Agent | undefined, selection: string): MenuSpec {
-  const conv = st().conversations.find((c) => c.id === m.conversationId);
-  const inChannel = conv?.kind === 'group';
+/** A message's right-click menu. `selection` is the text selected in it (Copy selection comes first). The rest of its
+ *  actions are in its hover bar (MessageActions.tsx). */
+export function messageMenu(text: string, selection: string): MenuSpec {
   return [
     selection && { icon: 'copy', label: 'Copy selection', onSelect: () => copyText(selection) },
     selection && 'sep',
-    m.text && { icon: 'type', label: 'Copy text', onSelect: () => copyText(m.text, 'Text copied') },
-    { icon: 'link', label: 'Copy link', onSelect: () => copyText(linkTo(m.conversationId, m.id), 'Link copied') },
-    'sep',
-    composer.quote && m.text && { icon: 'reply', label: 'Reply with quote', onSelect: () => composer.quote?.(selection || m.text) },
-    inChannel && sender && composer.mention && { icon: 'at', label: `Mention ${sender.name}`, onSelect: () => composer.mention?.(sender.name) },
-    'sep',
-    { icon: 'unread', label: 'Mark unread from here', onSelect: () => st().markUnread(m.conversationId, m.id) },
+    text && { icon: 'type', label: 'Copy text', onSelect: () => copyText(text, 'Text copied') },
+    composer.quote && text && { icon: 'reply', label: 'Reply with quote', onSelect: () => composer.quote?.(selection || text) },
   ];
 }
 
@@ -377,7 +371,7 @@ export function taskMenu(task: Task): MenuSpec {
 /** A row of the workspace menu, the logo in the rail or the name in the sidebar. */
 export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
   return [
-    { icon: 'sliders', label: 'Workspace settings', onSelect: () => st().leaveEditor(() => {
+    { icon: 'gear', label: 'Workspace settings', onSelect: () => st().leaveEditor(() => {
       st().selectWorkspace(ws.id).then(() => st().openPanel({ kind: 'workspaceSettings' }), (e: unknown) => void tell(errText(e)));
     }) },
     { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },

@@ -55,6 +55,15 @@ describe('markdown round trips', () => {
     expect(toMarkdown(e)).toBe('snake_case, a < b & c, [1], 2 * 3');
   });
 
+  it("drops a link's title, so the browser has none to show in its own tooltip", () => {
+    const e = make('see [the docs](https://example.com "Docs") now');
+    expect(e.view.dom.querySelector('a')?.getAttribute('href')).toBe('https://example.com');
+    expect(e.view.dom.querySelector('[title]')).toBeNull();
+    e.commands.setContent('<p><a href="https://example.com" title="Docs">docs</a></p>', { contentType: 'html' });
+    expect(e.view.dom.querySelector('[title]')).toBeNull();
+    expect(toMarkdown(e)).toBe('[docs](https://example.com)');
+  });
+
   it('italic written with underscores comes back with stars (renders the same)', () => {
     expect(toMarkdown(make('_i_'))).toBe('*i*');
   });

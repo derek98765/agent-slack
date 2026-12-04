@@ -333,12 +333,12 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
       <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
       {avatarUrl && <span className={`imp-avatar portrait-face${mindsFace ? ' minds-face' : ''}`} style={{ backgroundImage: `url("${avatarUrl}")` }} aria-hidden />}
       <span className="imp-body">
-        <span className="imp-name" title={c.name}>{c.name}</span>
+        <span className="imp-name" data-tip={c.name}>{c.name}</span>
         <span className="imp-facts">
-          {c.meta && <span className="pill square" title={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
-          {c.source && <span className="pill square" title={`Linked to ${c.source}`}>linked</span>}
+          {c.meta && <span className="pill square" data-tip={`Model: ${c.meta}`}>{c.mind ? c.meta.split('/').pop() : c.meta}</span>}
+          {c.source && <span className="pill square" data-tip={`Linked to ${c.source}`}>linked</span>}
           {c.mind && (
-            <button type="button" className="imp-id" onClick={copyId} title={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
+            <button type="button" className="imp-id" onClick={copyId} data-tip={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
               {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
             </button>
           )}
@@ -346,7 +346,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
         {!c.mind && c.description && <span className="imp-desc">{c.description}</span>}
       </span>
       {c.mind && (
-        <span className="imp-cog" data-level={level} title={level === 'out' ? 'Out of cognition: it won\'t reply until topped up' : 'Cognition balance on HelloMinds'}>
+        <span className="imp-cog" data-level={level} data-tip={level === 'out' ? 'Out of cognition: it won\'t reply until topped up' : 'Cognition balance on HelloMinds'}>
           {cognition === undefined ? <span className="imp-skel" aria-label="Loading cognition" />
             : <span className="imp-cog-num">{cognition === null ? '—' : cognitionText(cognition)}</span>}
           <span className="imp-cog-label">{level === 'out' ? 'cognition · out' : 'cognition'}</span>

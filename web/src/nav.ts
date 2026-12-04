@@ -11,19 +11,28 @@ interface Nav {
   forward: () => void;
 }
 
-let applying = false;
+/** Back and Forward moves not finished yet: what shows on the way is no new place. */
+let applying = 0;
 
 const same = (a: Place, b: Place) => a.view === b.view && a.activeId === b.activeId && a.agentPage === b.agentPage;
 
-/** Moves the app to a remembered place. A conversation that is gone is skipped by the caller. */
-async function go(p: Place) {
-  applying = true;
-  try {
-    const s = useStore.getState();
-    if (p.activeId && p.activeId !== s.activeId) await s.select(p.activeId);
-    useStore.setState({ agentPage: p.agentPage });
-    useStore.getState().setView(p.view);
-  } finally { applying = false; }
+/** Moves the app to a remembered place, one at a time: two quick presses must not mix their workspaces. */
+let moving: Promise<void> = Promise.resolve();
+function go(p: Place) {
+  applying++;
+  moving = moving.then(() => move(p)).catch(() => { /* the server is away: the next press tries again */ }).finally(() => { applying--; });
+}
+
+/** A conversation that is gone is skipped by the caller. */
+async function move(p: Place) {
+  const s = useStore.getState();
+  const shown = p.activeId && p.activeId !== s.activeId ? s.select(p.activeId) : null;
+  // The sidebar goes along with a channel of another workspace. After select(), so no other conversation shows between.
+  const conv = s.conversations.find((c) => c.id === p.activeId);
+  if (conv?.kind === 'group' && conv.workspaceId) await s.selectWorkspace(conv.workspaceId);
+  await shown;
+  if (p.view === 'chat') useStore.setState({ agentPage: p.agentPage });
+  useStore.getState().setView(p.view);
 }
 
 const exists = (p: Place) => !p.activeId || useStore.getState().conversations.some((c) => c.id === p.activeId);
@@ -37,7 +46,7 @@ export const useNav = create<Nav>((set, get) => ({
     while (i >= 0 && !exists(get().places[i])) i--;
     if (i < 0) return;
     set({ index: i });
-    void go(get().places[i]);
+    go(get().places[i]);
   },
   forward: () => {
     const { places } = get();
@@ -45,7 +54,7 @@ export const useNav = create<Nav>((set, get) => ({
     while (i < places.length && !exists(places[i])) i++;
     if (i >= places.length) return;
     set({ index: i });
-    void go(places[i]);
+    go(places[i]);
   },
 }));
 
@@ -54,7 +63,10 @@ export function trackNav(): () => void {
   const record = () => {
     if (applying) return;
     const s = useStore.getState();
-    const here: Place = { view: s.view, activeId: s.activeId, agentPage: s.agentPage };
+    if (s.view === 'chat' && !s.activeId && !s.agentPage) return; // still loading
+    // Only Chat and Activity show a conversation: one that changes under another view is no new place.
+    const shows = s.view === 'chat' || s.view === 'activity';
+    const here: Place = { view: s.view, activeId: shows ? s.activeId : null, agentPage: s.view === 'chat' ? s.agentPage : null };
     const { places, index } = useNav.getState();
     if (index >= 0 && same(places[index], here)) return;
     useNav.setState({ places: [...places.slice(0, index + 1), here].slice(-50), index: Math.min(index + 1, 49) });
@@ -63,13 +75,14 @@ export function trackNav(): () => void {
   return useStore.subscribe(record);
 }
 
-/** A link to a conversation, or to one message in it: `#/c/<conversation>/m/<message>`. */
-export function linkTo(conversationId: string, messageId?: string | null): string {
-  const hash = `#/c/${encodeURIComponent(conversationId)}${messageId ? `/m/${encodeURIComponent(messageId)}` : ''}`;
+/** A link to a conversation: `#/c/<conversation>`. */
+export function linkTo(conversationId: string): string {
+  const hash = `#/c/${encodeURIComponent(conversationId)}`;
   return typeof location === 'undefined' ? hash : `${location.origin}${location.pathname}${hash}`;
 }
 
-/** The conversation and message a hash points at, or null when it isn't one of our links. */
+/** The conversation a hash points at, and the message in links copied when messages had their own
+ *  (`#/c/<conversation>/m/<message>`), or null when it isn't one of our links. */
 export function parseLink(hash: string): { conversationId: string; messageId: string | null } | null {
   const m = /^#\/c\/([^/]+)(?:\/m\/([^/]+))?\/?$/.exec(hash);
   if (!m) return null;

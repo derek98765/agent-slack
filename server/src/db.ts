@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationMode, ConversationWithMembers,
-  Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
+  EngineSwitch, Message, MessageBlock, MessageKind, Reaction, Sender, Workspace, Worktree,
 } from 'shared';
 import { DEFAULT_AGENT_TURNS, positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
 import { AgentStore, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 import { migrate, openSql, openTestSql, type Sql } from './pg.ts';
 import { UsageStore } from './usage.ts';
-import { SummaryStore } from './summaries.ts';
+import { HandoverStore, SummaryStore } from './summaries.ts';
 
 export { slugify };
 export type { NewAgent, Sql };
@@ -54,7 +54,7 @@ type ConversationRow = {
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
 type MessageRow = {
   id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
-  text: string; blocks: string; cost_usd: number | null; created_at: string;
+  text: string; blocks: string; cost_usd: number | null; created_at: string; reaction: Reaction | null;
 };
 type SessionRow = {
   conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
@@ -76,7 +76,7 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
-  text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at,
+  text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at, reaction: r.reaction,
 });
 const sessionFromRow = (r: SessionRow): AgentSession => ({
   conversationId: r.conversation_id, agentId: r.agent_id, workspaceId: r.workspace_id, claudeSessionId: r.claude_session_id,
@@ -117,6 +117,10 @@ export class Db {
   readonly usage: UsageStore;
   /** Rolling summaries of long conversations (stage 19). */
   readonly summaries: SummaryStore;
+  /** What an agent's old engine wrote for its new one. */
+  readonly handovers: HandoverStore;
+  /** Switches to another engine that haven't happened yet, by agent id (engineSwitch.ts): agent reads are synchronous. */
+  readonly switching = new Map<string, EngineSwitch>();
   private readonly CONVERSATIONS: string;
   private readonly WORKSPACES: string;
   /** Who holds the admin badge (the `admin_id` setting), read by loadAdmin(): agent reads are synchronous. */
@@ -125,6 +129,7 @@ export class Db {
     if (!/^[\w-]+$/.test(machineId)) throw new Error(`bad machine id ${machineId}`);
     this.usage = new UsageStore(sql);
     this.summaries = new SummaryStore(sql);
+    this.handovers = new HandoverStore(sql);
     this.CONVERSATIONS = conversationsQuery(machineId);
     this.WORKSPACES = workspacesQuery(machineId);
   }
@@ -152,8 +157,12 @@ export class Db {
 
   close(): Promise<void> { return this.sql.close(); }
 
-  // ---- agents (files; see agents.ts). Every agent read goes through `mark`, which adds the admin badge.
-  private mark = (a: Agent): Agent => (a.id === this.adminId ? { ...a, admin: true } : a);
+  // ---- agents (files; see agents.ts). Every agent read goes through `mark`, which adds the admin badge and a waiting
+  // engine switch.
+  private mark = (a: Agent): Agent => {
+    const switching = this.switching.get(a.id);
+    return { ...a, ...(a.id === this.adminId ? { admin: true } : {}), ...(switching ? { switching } : {}) };
+  };
   createAgent(input: NewAgent): Agent { return this.mark(this.agents.create(input)); }
   getAgent(id: string): Agent | null { const a = this.agents.get(id); return a && this.mark(a); }
   listAgents(): Agent[] { return this.agents.list().map(this.mark); }
@@ -185,6 +194,7 @@ export class Db {
       await this.sql.run('DELETE FROM conversation_members WHERE agent_id = $1', [id]);
       await this.sql.run('DELETE FROM agent_sessions WHERE agent_id = $1', [id]);
       await this.sql.run('DELETE FROM approvals WHERE agent_id = $1', [id]);
+      await this.sql.run('DELETE FROM agent_handovers WHERE agent_id = $1', [id]);
       await this.sql.run('UPDATE conversations SET orchestrator_id = NULL WHERE orchestrator_id = $1', [id]);
     });
     this.agents.delete(id);
@@ -196,7 +206,7 @@ export class Db {
     if (!this.agents.get(from)) throw new Error(`no agent ${from}`);
     if (existsSync(join(this.agents.dir, to))) throw new Error(`the folder for ${to} already exists`);
     await this.sql.tx(async () => {
-      for (const table of ['conversation_members', 'messages', 'agent_sessions', 'approvals', 'turn_usage', 'conversation_summaries', 'activity']) {
+      for (const table of ['conversation_members', 'messages', 'agent_sessions', 'approvals', 'turn_usage', 'conversation_summaries', 'agent_handovers', 'activity']) {
         await this.sql.run(`UPDATE ${table} SET agent_id = $1 WHERE agent_id = $2`, [to, from]);
       }
       await this.sql.run('UPDATE conversations SET orchestrator_id = $1 WHERE orchestrator_id = $2', [to, from]);
@@ -267,6 +277,7 @@ export class Db {
     await this.sql.tx(async () => {
       await this.usage.deleteConversation(id);
       await this.summaries.delete(id);
+      await this.handovers.deleteAll(id);
       await this.sql.run('DELETE FROM messages WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM approvals WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM agent_sessions WHERE conversation_id = $1', [id]);
@@ -333,6 +344,11 @@ export class Db {
         [patch.text, JSON.stringify(patch.blocks), id]);
     return r ? messageFromRow(r) : null;
   }
+  /** The user's like or dislike (null takes it off). Null when the message is gone. */
+  async setReaction(id: string, reaction: Reaction | null): Promise<Message | null> {
+    const r = await this.sql.one<MessageRow>(`UPDATE messages SET reaction = $1 WHERE id = $2 RETURNING ${MESSAGE_COLUMNS}`, [reaction, id]);
+    return r ? messageFromRow(r) : null;
+  }
   /** The newest message of every conversation that has one. */
   async lastMessages(): Promise<Map<string, Message>> {
     const rows = await this.sql.many<MessageRow>(`SELECT DISTINCT ON (conversation_id) ${MESSAGE_COLUMNS} FROM messages
@@ -358,6 +374,7 @@ export class Db {
   async deleteMessages(conversationId: string): Promise<void> {
     await this.sql.tx(async () => {
       await this.summaries.delete(conversationId);
+      await this.handovers.deleteAll(conversationId);
       await this.sql.run('DELETE FROM messages WHERE conversation_id = $1', [conversationId]);
       await this.sql.run('DELETE FROM approvals WHERE conversation_id = $1', [conversationId]);
     });
@@ -380,11 +397,33 @@ export class Db {
     return r ? sessionFromRow(r) : null;
   }
   /** Forgets every session of one agent, in every conversation: after an engine switch it starts fresh and re-reads history.
+   *  How far it had read stays: it doesn't shorten what a fresh session gets, it only tells what was already answered.
    *  This and resetSessions clear the other laptop's rows too: the reason (engine switch, new branch, cleared history)
    *  holds there as well. */
   async resetAgentSessions(agentId: string): Promise<void> {
-    await this.sql.run('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = $1 WHERE agent_id = $2',
+    await this.sql.run('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, updated_at = $1 WHERE agent_id = $2',
       [now(), agentId]);
+  }
+  /** The agent's sessions on this laptop that could be resumed, newest first. */
+  async liveSessions(agentId: string): Promise<AgentSession[]> {
+    return (await this.sql.many<SessionRow>(`SELECT * FROM agent_sessions WHERE agent_id = $1 AND machine_id = $2 AND claude_session_id IS NOT NULL
+      ORDER BY updated_at DESC`, [agentId, this.machineId])).map(sessionFromRow);
+  }
+  /** The scope the agent last worked in here, on this laptop (null: never). */
+  async lastScope(conversationId: string, agentId: string): Promise<string | null> {
+    return (await this.sql.one<{ s: string }>(`SELECT workspace_id AS s FROM agent_sessions WHERE conversation_id = $1 AND agent_id = $2 AND machine_id = $3
+      ORDER BY updated_at DESC LIMIT 1`, [conversationId, agentId, this.machineId]))?.s ?? null;
+  }
+  /** Every conversation the agent has worked in: it read or replied there, whether or not it has a session now (a rolling
+   *  summary and a new branch end one). Posts the app wrote in its name (the admin's) don't count. */
+  async workedIn(agentId: string): Promise<string[]> {
+    return (await this.sql.many<{ id: string }>(`SELECT conversation_id AS id FROM agent_sessions
+        WHERE agent_id = $1 AND (claude_session_id IS NOT NULL OR last_seen_message_id IS NOT NULL)
+      UNION SELECT conversation_id FROM messages WHERE sender = 'agent' AND agent_id = $1 AND kind NOT IN ('relay', 'cleanup')`, [agentId])).map((r) => r.id);
+  }
+  /** The conversations with a note about this agent switching engines: system messages that name an agent are only those. */
+  async switchNoteConversations(agentId: string): Promise<string[]> {
+    return (await this.sql.many<{ id: string }>("SELECT DISTINCT conversation_id AS id FROM messages WHERE sender = 'system' AND agent_id = $1", [agentId])).map((r) => r.id);
   }
   /** Forgets every Claude session of the conversation, in every workspace. */
   async resetSessions(conversationId: string): Promise<void> {
@@ -505,7 +544,7 @@ export class Db {
 }
 
 /** Every column but the search vector, which is only for the WHERE clause. */
-const MESSAGE_COLUMNS = 'id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, created_at';
+const MESSAGE_COLUMNS = 'id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, created_at, reaction';
 
 /** Opens the database (`DATABASE_URL`, else PGlite in `pgDir`), brings its schema up to date and claims rows from
  *  before stage 27 for this laptop. `agentsDir` is where AGENT.md files live (data/agents). `beforeMigrate` runs on the
