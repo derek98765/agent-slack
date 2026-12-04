@@ -28,7 +28,9 @@ const TEXT: [string, string[]][] = [
   ...each('--white', ['--grad-item', '--grad-item-hover', '--grad-tag', '--grad-green', '--grad-green-hover', '--grad-brand', '--danger-fill', '--male', '--female']),
   // The frame: the sidebar, then the rail and the top bar
   ...['--sb-text', '--sb-text-strong'].flatMap((t): [string, string[]][] => [[t, ['--sb-grad']], [t, ['--sb-grad', '--sb-bg-hover']]]),
-  ['--item-ink', ['--sb-grad', '--item-bg']], ['--item-ink', ['--surface-muted', '--item-bg']],
+  ['--item-ink', ['--sb-grad', '--item-bg']], ['--item-ink', ['--sb-grad', '--item-bg', '--item-badge']], // the picked row and its ADMIN badge
+  ['--sb-text-strong', ['--sb-grad', 'rgb(var(--frame) / .18)']], ['--sb-text-strong', ['--sb-grad', '--sb-bg-hover', 'rgb(var(--frame) / .18)']], // the badge on the other rows
+  ['--item-ink', ['--surface-muted', '--item-bg']],
   ['rgb(var(--frame) / .7)', ['--app-grad']], ['--sb-text-strong', ['--app-grad', '--rail-active']],
   ['rgb(var(--frame) / .75)', ['--app-grad', '--top-search']],
   // Code and diffs
@@ -43,6 +45,7 @@ const MARKS: [string, string[]][] = [
   // On the frame: the working dot on a row, a hovered one and the picked one, and the focus ring
   ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
   ['color-mix(in srgb, var(--item-ink) 70%, transparent)', ['--sb-grad', '--item-bg']], // the picked channel's #
+  ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
   ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
 ];
 const css = (t: string) => (t.startsWith('--') ? `var(${t})` : t);
@@ -57,6 +60,7 @@ const KNOWN: Record<string, string[]> = {
   slack: [
     ...PAGE.map((bg) => `--ink-faint on ${bg}`), '--danger on --surface-hover', '--green on --surface', '--white on --grad-tag', '--white on --female',
     '--code-builtin on --code-bg', '--code-tag on --code-add-bg', '--warn on --surface', '--warn on --warn-faint', '--warn on --surface-raised', '--green on --success-faint',
+    '--item-ink on --sb-grad + --item-bg + --item-badge', '--item-ring on --sb-grad + --item-bg',
     '--item-live on --sb-grad + --item-bg', '--sb-ring on --app-grad', '--sb-ring on --sb-grad', '--sb-ring on --sb-grad + --sb-bg-hover',
   ],
   dark: ['--item-live on --sb-grad + --item-bg'],

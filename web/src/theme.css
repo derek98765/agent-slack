@@ -14,6 +14,7 @@
   --item-bg: var(--grad-item); --item-ink: var(--white); --item-shadow: var(--shadow-item);
   --sb-live: var(--green); --item-live: var(--green); /* the working dot on a sidebar row, and on the picked one */
   --sb-ring: var(--accent); /* the focus ring of what sits on the frame (.on-frame) */
+  --item-ring: var(--accent); --item-badge: rgb(var(--frame) / .18); /* on the picked row: the ⋯ button's focus ring, the ADMIN badge's fill */
 
   /* Two grey sets (DESIGN.md): neutral (a hint of purple) for the content area, purple for brand surfaces. Roles
      point at a step. */
@@ -160,7 +161,7 @@
   --sb-border: rgba(236,232,222,.1); --top-bg: #0E182E; --top-search: rgba(236,232,222,.09); --rail-bg: #0B1427; --rail-hover: rgba(236,232,222,.08);
   --rail-active: rgba(226,182,94,.26); --stage-line: rgba(217,188,130,.24);
   --app-grad: linear-gradient(160deg, #13213F 0%, #0A1225 55%, #060B17 100%); --sb-grad: linear-gradient(180deg, #152443 0%, #0C1529 100%);
-  --item-bg: linear-gradient(90deg, #6A4F2B 0%, #3F332C 100%); --item-ink: #F8E7BF; --item-shadow: inset 0 0 0 1px rgba(226,190,118,.42); --item-live: #6FE0A4;
+  --item-bg: linear-gradient(90deg, #6A4F2B 0%, #3F332C 100%); --item-ink: #F8E7BF; --item-shadow: inset 0 0 0 1px rgba(226,190,118,.42); --item-live: #6FE0A4; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
 
   --gray-0: #161A22; --gray-50: #1B202A; --gray-100: #242A35; --gray-200: #2F3643; --gray-300: #323A48; --gray-400: #465061;
   --gray-500: #566276; --gray-600: #707C91; --gray-700: #AEB6C5; --gray-900: #EEEBE3;
@@ -200,7 +201,7 @@
   --sb-border: rgba(10,98,172,.14); --top-bg: #D3ECFE; --top-search: rgba(255,255,255,.72); --rail-bg: #C6E6FD;
   --rail-hover: rgba(255,255,255,.5); --rail-active: rgba(255,255,255,.9); --stage-line: rgba(10,98,172,.16); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.8);
   --app-grad: linear-gradient(165deg, #DDF1FF 0%, #BFE3FD 60%, #D2ECFE 100%); --sb-grad: linear-gradient(180deg, #F5FBFF 0%, #E2F2FE 100%);
-  --item-bg: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --item-live: #9BF5BE;
+  --item-bg: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --item-live: #9BF5BE; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
 
   --gray-50: #F6FAFE; --gray-100: #ECF4FB; --gray-200: #E0ECF6; --gray-300: #D5E3F0; --gray-400: #BACFE1;
   --gray-500: #A6BED3; --gray-600: #738DA5; --gray-700: #48617A; --gray-900: #0F2438;
@@ -231,7 +232,7 @@
   --sb-border: rgba(246,238,218,.14); --top-bg: #1C4131; --top-search: rgba(246,238,218,.07); --rail-bg: #173527; --rail-hover: rgba(246,238,218,.12);
   --rail-active: rgba(246,238,218,.2); --stage-line: rgba(246,238,218,.2);
   --app-grad: linear-gradient(160deg, #23503B 0%, #163425 55%, #0E2218 100%); --sb-grad: linear-gradient(180deg, #1E4433 0%, #132C20 100%);
-  --item-bg: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --item-ink: #FFFAF0; --sb-live: #5CCB8C; --item-live: #A6F2C0; --sb-ring: var(--sb-text-strong);
+  --item-bg: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --item-ink: #FFFAF0; --sb-live: #5CCB8C; --item-live: #A6F2C0; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24); --sb-ring: var(--sb-text-strong);
 
   --gray-0: #FBF5E6; --gray-50: #F5EDD9; --gray-100: #EEE4CC; --gray-200: #E6DABF; --gray-300: #DDD0B3; --gray-400: #C8B997;
   --gray-500: #B4A381; --gray-600: #89795A; --gray-700: #5A4E39; --gray-900: #261F14;
@@ -269,7 +270,7 @@
   --sb-border: rgba(80,14,60,.16); --top-bg: #E3A9CB; --top-search: rgba(255,255,255,.45); --rail-bg: #F9AFA0;
   --rail-hover: rgba(255,255,255,.28); --rail-active: rgba(255,255,255,.55); --stage-line: rgba(80,14,60,.2); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.8);
   --app-grad: linear-gradient(180deg, #D9A0CC 0%, #FF9F8E 55%, #FFCB94 100%); --sb-grad: linear-gradient(180deg, #F0CCE0 0%, #FFC9B8 50%, #FFE2BF 100%);
-  --item-bg: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --item-live: #8DEBB0;
+  --item-bg: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --item-live: #8DEBB0; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
 
   --gray-0: #FFFDFC; --gray-50: #FFF7F3; --gray-100: #FCEDE6; --gray-200: #F7E2DA; --gray-300: #F0D6CD; --gray-400: #DFBFB7;
   --gray-500: #CEAAA6; --gray-600: #9C777B; --gray-700: #6B4855; --gray-900: #2A1120;
@@ -812,6 +813,7 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .rail-item { position:relative; }
 .rail-badge { position:absolute; top:-4px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:var(--r-pill); background:var(--danger-fill); color:var(--white); font-size:var(--text-2xs); font-weight:700; display:grid; place-items:center; border:2px solid var(--rail-bg); box-sizing:content-box; line-height:1; }
 .sb-item.unread { color:var(--sb-text-strong); font-weight:700; }
+.sb-item.active.unread { color:var(--item-ink); }
 .sb-badge { min-width:18px; height:18px; padding:0 6px; border-radius:var(--r-pill); background:var(--danger-fill); color:var(--white); font-size:var(--text-2xs); font-weight:700; display:grid; place-items:center; flex-shrink:0; }
 /* Activity: Slack's split, the list on the left and the selected item's conversation on the right. */
 .act-page { display:grid; grid-template-columns: minmax(300px, 380px) minmax(0,1fr); min-height:0; min-width:0; background:var(--surface); }
@@ -1091,6 +1093,7 @@ button.pill.reaction:hover { border-color:var(--accent); }
 .drop-line.on-dark { background: var(--sb-text-strong); margin:-2px 16px; }
 .sb-row > .more-btn { position:absolute; right:14px; top:50%; translate:0 -50%; width:22px; height:22px; border-radius:var(--r-sm); background:transparent; border:0; color: var(--sb-text-strong); }
 .sb-row > .more-btn:hover { background: rgb(var(--frame) / .2); }
+.sb-item.active + .more-btn { color:var(--item-ink); --focus-ring:var(--item-ring); }
 .sb-row:hover > .more-btn, .sb-row > .more-btn:focus-visible { visibility:visible; opacity:1; }
 .sb-row:hover > .sb-item { padding-right:40px; }
 .task-card { position:relative; }

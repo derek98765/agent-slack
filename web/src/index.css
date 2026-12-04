@@ -369,6 +369,7 @@
 .sb-hint-btn:hover { background:rgb(var(--frame) / .24); }
 .sb-hint-btn:focus-visible { outline:2px solid var(--sb-text-strong); outline-offset:1px; }
 .app-badge { display:inline-flex; align-items:center; gap:3px; flex-shrink:0; font-size:var(--text-2xs); font-weight:900; letter-spacing:.04em; text-transform:uppercase; line-height:1; padding:3px 5px; border-radius:var(--r-sm); background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
+.sb-item.active > .app-badge { background:var(--item-badge); color:var(--item-ink); }
 .app-badge.light { background:var(--accent-soft); color:var(--accent-ink); border:1px solid var(--accent-line); }
 
 /* Empty states on the task board and the Agents page */

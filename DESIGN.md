@@ -69,6 +69,7 @@ Tokens that exist so a theme can differ:
 | `--primary-ink` | Text and icons on `--grad-primary`: white, or dark where the button is gold or coral |
 | `--sb-live`, `--item-live` | The working dot on a sidebar row, and on the picked row (`.sb-live`). `--green` in Slack, light and dark; a theme whose `--green` is made for its page sets its own here, 3:1 on both |
 | `--sb-ring` | The focus ring of every control on the frame: `--accent`, or `--sb-text-strong` where the accent doesn't show on the frame (forest). The top bar, the rail and the sidebar have `.on-frame`, which hands it to the shared focus rule, so a new control there needs no ring of its own |
+| `--item-badge`, `--item-ring` | On the picked row: the fill of the ADMIN badge, and the focus ring of the ⋯ button. Text and icons on that row are always `--item-ink`, never `--sb-text-strong` |
 | `--quiet` | How strong the second line is on a marked row (the @ mention list, menus): 80%, more where that fails 4.5:1 |
 | `--surface-raised` | What floats over the page: menus, popovers, banners, modals. A step lighter than the page in dark themes |
 | `--danger-fill` | Red behind white text (badges, a danger menu row). `--danger` is for text and borders |
