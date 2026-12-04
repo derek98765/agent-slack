@@ -454,8 +454,9 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .btn.accent { display:inline-flex; align-items:center; gap:6px; background:var(--grad-item); color:var(--white); border-color:transparent; box-shadow:var(--shadow-item); }
 .btn.accent:hover:not(:disabled) { background:var(--grad-item-hover); }
 .btn:disabled { opacity:.5; cursor:default; }
-/* Busy with what it was pressed for: looks disabled but keeps the focus. The handler ignores another press. */
-.btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
+/* Busy with what it was pressed for: looks disabled but keeps the focus. The handler ignores another press. Buttons only:
+   a label that looks like one ("Always in", "Cleaned up") is a span with aria-disabled and keeps its own look. */
+button.btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
 .tab { padding:13px 0; margin-right:24px; font-weight:700; font-size:var(--text-sm); color: var(--ink-muted); border-bottom:2px solid transparent; }
 .tab.active { color: var(--accent); border-color: var(--accent); }
 /* The Details modal's top-row member summary: stacked avatars + a "Members (N)" chevron link, right of the tabs. */

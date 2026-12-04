@@ -409,6 +409,13 @@ export class Db {
     return (await this.sql.one<{ s: string }>(`SELECT workspace_id AS s FROM agent_sessions WHERE conversation_id = $1 AND agent_id = $2 AND machine_id = $3
       ORDER BY updated_at DESC LIMIT 1`, [conversationId, agentId, this.machineId]))?.s ?? null;
   }
+  /** Every conversation the agent has worked in: it read or replied there, whether or not it has a session now (a rolling
+   *  summary and a new branch end one). Posts the app wrote in its name (the admin's) don't count. */
+  async workedIn(agentId: string): Promise<string[]> {
+    return (await this.sql.many<{ id: string }>(`SELECT conversation_id AS id FROM agent_sessions
+        WHERE agent_id = $1 AND (claude_session_id IS NOT NULL OR last_seen_message_id IS NOT NULL)
+      UNION SELECT conversation_id FROM messages WHERE sender = 'agent' AND agent_id = $1 AND kind NOT IN ('relay', 'cleanup')`, [agentId])).map((r) => r.id);
+  }
   /** The conversations with a note about this agent switching engines: system messages that name an agent are only those. */
   async switchNoteConversations(agentId: string): Promise<string[]> {
     return (await this.sql.many<{ id: string }>("SELECT DISTINCT conversation_id AS id FROM messages WHERE sender = 'system' AND agent_id = $1", [agentId])).map((r) => r.id);

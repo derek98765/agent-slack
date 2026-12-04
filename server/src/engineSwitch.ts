@@ -240,13 +240,13 @@ export class EngineSwitcher {
     } finally { ended = true; for (const t of timers) clearTimeout(t); }
   }
 
-  /** The move itself: the new settings, fresh sessions, the handovers, and a note in each chat where it starts over or where
-   *  the last note about its engine would now be wrong. The agent has moved by the time the first await is reached. */
+  /** The move itself: the new settings, fresh sessions, the handovers, and a note in each chat it has worked in, or where the
+   *  last note about its engine would now be wrong. The agent has moved by the time the first await is reached. */
   private async apply(agent: Agent, to: EngineSettings, starts: Map<string, Start>): Promise<void> {
     const { db, bus } = this.d;
     const name = db.updateAgent(agent.id, to)?.name ?? agent.name; // it may have been renamed in the same save
     db.switching.delete(agent.id);
-    const before = (await db.liveSessions(agent.id)).map((s) => s.conversationId);
+    const worked = await db.workedIn(agent.id);
     const noted = new Set(await db.switchNoteConversations(agent.id));
     await db.sql.tx(async () => {
       for (const [conversationId, s] of starts) {
@@ -257,8 +257,8 @@ export class EngineSwitcher {
       await this.forget(agent.id);
     });
     bus.emit({ type: 'agents.changed' });
-    // Everywhere else it had a session, it starts over from the chat.
-    for (const id of [...before, ...noted]) if (!starts.has(id)) starts.set(id, { kind: 'history', why: null });
+    // Everywhere else it has worked, it starts over from the chat.
+    for (const id of [...worked, ...noted]) if (!starts.has(id)) starts.set(id, { kind: 'history', why: null });
     const [old, next] = [ENGINES[agent.engine].short, ENGINES[to.engine].short];
     for (const [conversationId, s] of starts) {
       const conv = await db.getConversation(conversationId);

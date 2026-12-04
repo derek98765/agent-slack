@@ -444,6 +444,37 @@ describe('the last switch note in a chat is right', () => {
     expect((await t.notes(t.dm.id)).at(-1)!.text).toBe('Builder switched from Claude to Grok. Grok starts from its earlier summary and the messages since.');
   });
 
+  for (const kind of ['DM', 'channel'] as const) {
+    it(`when the last reply in a ${kind} ended in a rolling summary, which leaves no session`, async () => {
+      const t = await setup();
+      const id = kind === 'DM' ? t.dm.id : await t.channel('launch');
+      await t.say(id, '@Builder one');
+      t.state.context = SUMMARY_THRESHOLD + 1;
+      await t.say(id, '@Builder two');
+      t.state.context = 1000;
+      expect((await t.notes(id)).map((m) => m.kind)).toEqual(['summary']);
+      expect(await t.db.liveSessions(t.bot.id)).toEqual([]);
+      await t.put({ engine: 'codex' });
+      expect((await t.notes(id)).slice(1).map((m) => m.text)).toEqual(["Builder switched from Claude to Codex. Codex starts from this chat's summary and the messages since."]);
+      // The rest stays quiet: the chat it never wrote in.
+      const other = kind === 'DM' ? await t.channel('never-been-there') : t.dm.id;
+      expect(await t.notes(other)).toEqual([]);
+    });
+  }
+
+  it('in a channel whose sessions a new branch ended, and not in one it was removed from or whose history was cleared', async () => {
+    const t = await setup();
+    const [moved, left] = [await t.channel('moved'), await t.channel('left')];
+    for (const id of [moved, left, t.dm.id]) await t.say(id, '@Builder hi');
+    await t.db.resetSessions(moved);
+    await t.db.removeMember(left, t.bot.id);
+    await t.call('DELETE', `/api/conversations/${t.dm.id}/messages`);
+    await t.put({ engine: 'codex' });
+    expect(await t.notes(moved)).toHaveLength(1);
+    expect(await t.notes(left)).toEqual([]);
+    expect(await t.notes(t.dm.id)).toEqual([]);
+  });
+
   it('also after a rename, and in a channel archived meanwhile', async () => {
     const t = await setup();
     const ch = await t.channel('launch');
@@ -462,9 +493,9 @@ describe('cancelling at the very moment it happens', () => {
       await t.start(t.dm.id, 'a');
       await t.put({ engine: 'codex', handover: { when: 'done', conversationIds: [t.dm.id] } });
       // The first thing the move reads from the database: the request arrives while that is on its way.
-      const real = t.db.liveSessions.bind(t.db);
+      const real = t.db.workedIn.bind(t.db);
       let answer: ReturnType<typeof t.call> | undefined;
-      t.db.liveSessions = async (id) => {
+      t.db.workedIn = async (id) => {
         const r = await real(id);
         if (!answer) { answer = what === 'cancel' ? t.call('DELETE', `/api/agents/${t.bot.id}/switch`) : t.put({ engine: 'grok' }); await new Promise((x) => setTimeout(x, 10)); }
         return r;
