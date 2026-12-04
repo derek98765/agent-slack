@@ -56,33 +56,61 @@ function MeMenu() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const avatar = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  // Opened with the keyboard: start on the first row. With the mouse no row is marked until you point at one.
+  const byKey = useRef(false);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+    (byKey.current ? rows()[0] : menu.current)?.focus();
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
+  const rows = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  const show = (keyboard: boolean) => { byKey.current = keyboard; setOpen(true); };
+  const close = () => { avatar.current?.focus(); setOpen(false); };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); show(true); }
+      return;
+    }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key === 'Tab') { close(); return; } // moves on from the avatar
+    const all = rows(), at = all.indexOf(document.activeElement as HTMLElement);
+    const to = e.key === 'ArrowDown' ? (at + 1) % all.length
+      : e.key === 'ArrowUp' ? (at <= 0 ? all.length : at) - 1
+      : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    all[to].focus();
+  };
+
   // Focus goes to the avatar first, so that's where the modal puts it back.
-  const go = (section: AccountSection) => { avatar.current?.focus(); setOpen(false); openAccount(section); };
+  const go = (section: AccountSection) => { close(); openAccount(section); };
+  // Pointing at a row focuses it, so the mouse and the arrow keys never mark two rows.
+  const row = (icon: string, label: string, section: AccountSection) => (
+    <button role="menuitem" tabIndex={-1} className="ws-menu-item text-sm" onClick={() => go(section)}
+      onMouseEnter={(e) => e.currentTarget.focus()} onMouseLeave={() => menu.current?.focus()}>
+      <Icon name={icon} size={18} />{label}
+    </button>
+  );
 
   return (
-    <div ref={root} className="mt-auto">
-      <button ref={avatar} className="rail-me" onClick={() => setOpen(!open)} title={profile.displayName} aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
+    <div ref={root} className="mt-auto" onKeyDown={onKeyDown}>
+      <button ref={avatar} className="rail-me" onClick={(e) => (open ? close() : show(e.detail === 0))} title={profile.displayName} aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
         <UserAvatar profile={profile} size={42} />
       </button>
       {open && (
-        <div className="me-menu" role="menu">
+        <div ref={menu} className="me-menu" role="menu" aria-label="Profile and account settings" tabIndex={-1}>
           <div className="flex items-center gap-2.5 px-2 py-1.5">
             <UserAvatar profile={profile} size={36} />
             <span className="font-black text-base truncate">{profile.displayName}</span>
           </div>
           <div className="my-1 border-t border-line" />
-          <button role="menuitem" className="ws-menu-item text-sm" onClick={() => go('profile')}>Profile</button>
-          <button role="menuitem" className="ws-menu-item text-sm" onClick={() => go('notifications')}>Account settings</button>
+          {row('user', 'Profile', 'profile')}
+          {row('sliders', 'Account settings', 'notifications')}
         </div>
       )}
     </div>
