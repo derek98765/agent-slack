@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINES, allDisallowed, allSkills, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type EditsMode, type MessageKind } from 'shared';
+import { ENGINES, allDisallowed, allSkills, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type EditsMode, type MessageKind } from 'shared';
 import { ensureMemoryDir } from './linked.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -41,9 +41,13 @@ export interface StartTurnOptions {
   usageKind?: UsageKind;
   /** Every tool call is refused (writing a summary). */
   noTools?: boolean;
-  /** The prompt to send instead when the stored session turns out to be gone and the turn starts a fresh one: a
-   *  catch-up that assumed the agent remembered earlier messages must now include them. Default: the same prompt. */
+  /** The prompt to send instead when the turn starts a fresh session, because the stored one is gone or belongs to another
+   *  engine: a catch-up that assumed the agent remembered earlier messages must now include them. Default: the same prompt. */
   freshPrompt?: () => string;
+  /** The old engine writes its handover before the agent moves to another one. It only runs in the session the agent has
+   *  (a fresh one would know nothing), without tools, and shows nothing in the chat whatever happens: the result says why
+   *  it failed. */
+  handover?: boolean;
   /** Plan mode (stage 40): the agent only reads, asks what's unclear and presents a plan to approve. */
   plan?: boolean;
   /** After a plan was approved: file edits skip ask patterns ('auto') or always ask ('ask'). */
@@ -146,6 +150,13 @@ export class TurnCoordinator {
     r.abort.abort();
   }
 
+  /** Gives up on a turn that ignored its abort, so the agent can take another one. What it still returns is dropped. */
+  abandon(conversationId: string, agentId: string): void {
+    const byAgent = this.running.get(conversationId);
+    byAgent?.delete(agentId);
+    if (byAgent?.size === 0) this.running.delete(conversationId);
+  }
+
   /** On boot: a conversation whose last message is from the user (on this laptop) and still owed a reply was cut off by a restart. Say so.
    *  Direct chats always owe a reply; channels only when a mentioned member never caught up to that message. */
   async recoverOrphanedTurns(): Promise<void> {
@@ -186,7 +197,8 @@ export class TurnCoordinator {
     const memoryDir = agent.linked?.error ? agentDir : this.agentMemoryDir(agentId);
     // The coding CLIs never ask: their sandbox is the guardrail, so the approval broker is for engines with approvals.
     const facts = ENGINES[agent.engine];
-    const plan = !!opts.plan && !opts.noTools;
+    const noTools = !!opts.noTools || !!opts.handover;
+    const plan = !!opts.plan && !noTools;
     const turnId = randomUUID();
     const abort = new AbortController();
     if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
@@ -209,7 +221,7 @@ export class TurnCoordinator {
       const cwd = !facts.localFiles ? agentDir : await this.workspaces.ensureCwd(conv, agent.slug);
       const projectFiles = facts.localFiles ? await this.workspaces.projectFilesFor(conv, cwd, agent.engine) : [];
       // The browser tool is for engines with browserTools; a summary turn has no tools at all.
-      const tools = this.deps.tools && facts.browserTools && !opts.noTools ? this.deps.tools(cwd, !!agent.useChrome && facts.chrome) : undefined;
+      const tools = this.deps.tools && facts.browserTools && !noTools ? this.deps.tools(cwd, !!agent.useChrome && facts.chrome) : undefined;
       // Only the admin can change the app. In a channel it reads and coordinates: no writing tools, only the channel's
       // app tools (its members and tasks). Everything else is for its DM. Planning, it may write its plan file (only
       // that: plansOnly), and it plans on Opus. A sandboxed engine plans read-only.
@@ -226,13 +238,13 @@ export class TurnCoordinator {
         disallowedTools: plan ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
         ...(inChannel ? { inChannel } : {}),
         ...(plan && agent.admin ? { model: ADMIN_PLAN_MODEL } : {}),
-        ...(plan && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
+        ...((plan || opts.handover) && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
       };
       const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly };
-      const canUseTool = opts.noTools
+      const canUseTool = noTools
         ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
         : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions, policy, handOff: inChannel }) : undefined;
-      const appServer = this.deps.appTools && agent.admin && facts.assistant && !opts.noTools ? this.deps.appTools(inChannel ? conv.id : null).server : undefined;
+      const appServer = this.deps.appTools && agent.admin && facts.assistant && !noTools ? this.deps.appTools(inChannel ? conv.id : null).server : undefined;
       try {
         return await this.run({
           agent: runAgent,
@@ -250,11 +262,12 @@ export class TurnCoordinator {
           tools,
           appServer,
           signal: abort.signal,
-          noTools: opts.noTools,
+          noTools,
           canUseTool,
           plan,
           policy,
           onEvent: (e) => {
+            if (opts.handover) return; // nothing of it shows in the chat but that the agent is thinking
             if (e.type === 'delta') bus.emit({ type: 'turn.delta', turnId, text: e.text });
             else {
               // Every runner stores the same object it sends here, so the saved reply keeps this time too.
@@ -276,9 +289,12 @@ export class TurnCoordinator {
         // A session id from the other engine (the agent switched engines by a hand edit) can't be resumed.
         const storedSessionId = session?.claudeSessionId && sessionEngine(session.claudeSessionId) === agent.engine ? session.claudeSessionId : null;
         if (agent.engine === 'minds' && storedSessionId) await this.postLateMindReplies(conversationId, agentId);
+        if (opts.handover && !storedSessionId) throw new Error('it has no session here to write from');
         // Posting late replies moves the stored Minds session on: read it again.
         const first = await runOnce(p, agent.engine === 'minds' && storedSessionId
-          ? (await db.getSession(conversationId, agentId, scope))?.claudeSessionId ?? storedSessionId : storedSessionId);
+          ? (await db.getSession(conversationId, agentId, scope))?.claudeSessionId ?? storedSessionId : storedSessionId,
+        storedSessionId ? prompt : opts.freshPrompt?.() ?? prompt);
+        if (opts.handover && first.sessionNotFound) throw new Error('its session is gone');
         // A stored id that no longer resolves means "start over" (MEMORY.md is re-injected).
         if (storedSessionId && first.sessionNotFound) {
           await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0 });
@@ -292,9 +308,19 @@ export class TurnCoordinator {
         // The coding CLIs report no dollar cost (they bill the user's plan or key): the message stores none.
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
         result.turnCostUsd = turnCost;
-        if (result.sessionId) await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: result.costUsd ?? 0 });
+        // The agent moved to another engine (or Mind) while this turn ran: its session is of no use any more, and saving it
+        // would make the next turn look like one that remembers the chat.
+        const now = db.getAgent(agentId);
+        const moved = !!now && leavesEngine(agent, now);
+        if (result.sessionId && !moved) await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: Math.max(priorTotal, result.costUsd ?? 0) }); // a stopped turn reports no total
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
         let messageId: string | null = null;
+        if (opts.handover) {
+          result.stopped = this.wasStopped(conversationId, turnId);
+          if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: 'summary', usage: result.usage, costUsd: turnCost });
+          bus.emit({ type: 'turn.silent', turnId, conversationId });
+          return result;
+        }
         if (shaped === 'drop') {
           bus.emit({ type: 'turn.silent', turnId, conversationId });
         } else if (result.blocks.length || result.text) {
@@ -302,7 +328,7 @@ export class TurnCoordinator {
           // Engines without an ask tool can't pause mid-turn: they ask in a QUESTION block, answered by a new message. The
           // PM's ASK may carry options too (its finalize parses them). Claude agents use AskUserQuestion instead.
           // In Plan mode they present the plan in a PLAN block the same way (a Claude agent calls ExitPlanMode).
-          const textBlocks = !facts.askTool && !opts.noTools;
+          const textBlocks = !facts.askTool && !noTools;
           const planned = !shaped && textBlocks && plan ? parsePlanBlock(text) : null;
           const asked = planned ? null : shaped ? shaped.questions ?? null : textBlocks ? parseQuestionBlocks(text) : null;
           const others = result.blocks.filter((b) => b.type !== 'text');
@@ -323,6 +349,11 @@ export class TurnCoordinator {
         return result;
       })
       .catch(async (err: unknown) => {
+        if (opts.handover) {
+          bus.emit({ type: 'turn.silent', turnId, conversationId });
+          const error = err instanceof Error ? err.message : String(err);
+          return { text: '', blocks: [], sessionId: null, costUsd: null, error, stopped: this.wasStopped(conversationId, turnId) };
+        }
         // Reporting the error can itself fail (the db is closing); log it rather than leave an unhandled rejection.
         try {
           if (this.wasStopped(conversationId, turnId)) await this.stopped(conversationId, agentId, turnId);
@@ -333,9 +364,7 @@ export class TurnCoordinator {
         return null;
       })
       .finally(() => {
-        const byAgent = this.running.get(conversationId);
-        byAgent?.delete(agentId);
-        if (byAgent && byAgent.size === 0) this.running.delete(conversationId);
+        if (this.running.get(conversationId)?.get(agentId)?.turnId === turnId) this.abandon(conversationId, agentId);
         // A Mind may answer after the wait, or send a second message: look again a few times.
         if (agent.engine === 'minds') this.scheduleMindsRecheck(conversationId, agentId);
       });

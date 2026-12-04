@@ -23,6 +23,7 @@ import { DevServers } from './devServers.ts';
 import { loadMachine } from './machine.ts';
 import { DatabaseUnreachable } from './pg.ts';
 import { DataSync, isSyncSetUp } from './sync.ts';
+import { EngineSwitcher } from './engineSwitch.ts';
 
 const PORT = Number(process.env.PORT ?? 3001);
 const DATA_DIR = resolve(process.env.DATA_DIR ?? join(import.meta.dirname, '..', '..', 'data'));
@@ -45,7 +46,7 @@ const profile = new ProfileStore(db, DATA_DIR);
 if (sync) {
   sync.configure({
     bus,
-    isIdle: () => !turns.anyBusy() && !orchestrator.anyActive(),
+    isIdle: () => !turns.anyBusy() && !orchestrator.anyActive() && !db.switching.size,
     onLoaded: async () => { await profile.load(); await ensureAdmin(db); bus.emit({ type: 'data.reloaded' }); },
   });
   await sync.start();
@@ -81,8 +82,11 @@ const turns = new TurnCoordinator({
 });
 await turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
+const switcher = new EngineSwitcher({ db, bus, turns, orchestrator });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync, startCleanup: true });
+const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync, switcher, startCleanup: true });
+// Engine switches that were waiting when the server stopped. Before it listens, so no message starts the agent first.
+await switcher.resume();
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: '127.0.0.1' }, (info) => {
   console.log(`server listening on http://localhost:${info.port}  (data: ${DATA_DIR})`);
@@ -95,7 +99,7 @@ let stopping = false;
 const shutdown = () => {
   if (stopping) return;
   stopping = true;
-  stopWatchingAgents(); turns.stopAll(); devServers.stopAll(); void closeBrowser();
+  stopWatchingAgents(); switcher.close(); turns.stopAll(); devServers.stopAll(); void closeBrowser();
   // The sync commits this laptop's last changes (and pushes if it can do so quickly) before the database closes.
   void (sync?.stop() ?? Promise.resolve()).finally(() => db.close()).finally(() => process.exit(0));
 };

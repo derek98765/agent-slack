@@ -822,6 +822,8 @@ select.field { appearance:none; padding-right:36px; background-image:url("data:i
 .queue-strip { display:flex; align-items:center; gap:8px; margin:0 20px 6px; padding:5px 10px; border-radius:var(--r-md); background:var(--surface-hover); font-size:var(--text-ui); color: var(--ink-muted); min-width:0; }
 .queue-strip b { color: var(--ink); font-weight:700; }
 .queue-strip .btn { margin-left:auto; flex-shrink:0; }
+/* An agent's engine switch that waits (SwitchNotice): the text wraps, Cancel stays whole on the right. */
+.switch-notice > .btn { margin-left:auto; flex-shrink:0; }
 .queue-names { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .queue-name { display:inline-flex; align-items:center; gap:1px; }
 .queue-stop { width:18px; height:18px; border-radius:var(--r-sm); display:inline-grid; place-items:center; font-size:var(--text-sm); line-height:1; color: var(--ink-muted); }

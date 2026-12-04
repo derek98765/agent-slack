@@ -73,7 +73,7 @@ export default function EditAgentPage() {
               <button className={`tab ${tab === 'summary' ? 'active' : ''}`} onClick={() => openDetails('summary', conv.id)}>Summary{tab === 'summary' && <TabMark id="edit-agent" />}</button>
             </div>
             <Provider>
-              {/* The About and Memory tabs stay mounted so switching tabs never drops unsaved edits. */}
+              {/* The tabs stay mounted so switching tabs never drops unsaved edits. */}
               <div className="details-stack" hidden={tab !== 'about'}>
                 <div className="details-card"><AgentForm key={agent.id} agent={agent} portrait={portrait} /></div>
                 {ENGINES[agent.engine].localFiles && <FolderField key={`folder-${conv.id}`} conv={conv} />}
@@ -91,7 +91,7 @@ export default function EditAgentPage() {
                   )}
                 </div>
               </div>
-              {tab === 'summary' && <SummaryPanel key={`summary-${conv.id}`} conv={conv} />}
+              <div hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
               <div className="details-stack" hidden={tab !== 'memory'}><div className="details-card"><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={!keepsNotes(agent) ? undefined : () => api.tidyMemory(agent.id)} /></div></div>
             </Provider>
           </section>

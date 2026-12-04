@@ -2,8 +2,8 @@ import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AGENT_ENGINES, CLAUDE_MODELS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
-import { api, type AgentBody } from '../api.ts';
+import { AGENT_ENGINES, CLAUDE_MODELS, ENGINE_FIELDS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { api, ReplyingError, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
@@ -14,7 +14,9 @@ import Icon from './Icon.tsx';
 import Modal from './Modal.tsx';
 import Select from './Select.tsx';
 import SkillsField from './SkillsField.tsx';
-import { errText, tell } from '../dialog.tsx';
+import SwitchNotice from './SwitchNotice.tsx';
+import { choose, errText, tell } from '../dialog.tsx';
+import { switchQuestion } from '../engineSwitch.ts';
 
 /** The coding CLIs whose probe sits in EnginesInfo under their own name. */
 type CliEngine = 'codex' | 'gemini' | 'grok';
@@ -86,6 +88,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/** The engine's settings as the form holds them. With a switch waiting, what the user picked is where the agent is going. */
+const engineOf = (a: Agent) => {
+  const e = a.switching?.to ?? a;
+  return { engine: e.engine, model: e.model ?? '', sandbox: e.sandbox, networkAccess: e.networkAccess, mindId: e.mindId ?? '' };
+};
+
 /** Edits `agent`, or makes a new one, starting from `template` when one was picked. `portrait`: the page's pick,
  *  which it shows beside the form and this form saves. */
 export default function AgentForm({ agent, template, onTyped, portrait, actionsIn }: {
@@ -116,7 +124,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (src?.disallowedTools ?? []).join('\n'), maxBudgetUsd: src?.maxBudgetUsd?.toString() ?? '',
     engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
-    mindId: agent?.mindId ?? '', skills: agent?.skills ?? ([] as string[]), useChrome: agent?.useChrome ?? false,
+    mindId: agent?.mindId ?? '', ...(agent ? engineOf(agent) : {}), skills: agent?.skills ?? ([] as string[]), useChrome: agent?.useChrome ?? false,
   });
   const [expanded, setExpanded] = useState(false);
   /** The portrait to save and to crop the photo from: the create modal's pick, or the agent's own. */
@@ -138,6 +146,16 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   const firstMind = () => (minds?.minds.find((m) => m.isEnabled) ?? minds?.minds[0])?.mindId ?? '';
   const mind = minds?.minds.find((m) => m.mindId === f.mindId);
   const [saved, setSaved] = useState(f); // what's on disk, to tell whether there's anything to save
+  const engineTouched = ENGINE_FIELDS.some((k) => f[k] !== saved[k]);
+  // The engine can change under the open form (a waiting switch happens, or is cancelled): follow it, unless the user has
+  // picked something here.
+  const stored = JSON.stringify(agent ? engineOf(agent) : null);
+  useEffect(() => {
+    if (!agent) return;
+    const now = engineOf(agent);
+    if (!engineTouched) setF((cur) => ({ ...cur, ...now }));
+    setSaved((cur) => ({ ...cur, ...now }));
+  }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
   const [upload, setUpload] = useState<string | null>(null); // a picked image, sent after the agent is saved
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
@@ -175,12 +193,25 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
     engine: f.engine, sandbox: f.sandbox, networkAccess: f.networkAccess,
     ...(f.engine === 'minds' ? { mindId: f.mindId || null } : {}),
+    // Saving something else never touches the engine, so it can't cancel a switch that started meanwhile.
+    ...(agent && !engineTouched ? Object.fromEntries(ENGINE_FIELDS.map((k) => [k, undefined])) : {}),
     skills: f.skills, useChrome: f.useChrome,
   });
+  /** Saves the agent. Another engine while it is replying asks first: an empty error when the user backs out, with nothing
+   *  saved (the save group stops quietly on it). */
+  const update = async (a: Agent, b: AgentBody): Promise<Agent> => {
+    try { return await api.updateAgent(a.id, b); }
+    catch (e) {
+      if (!(e instanceof ReplyingError)) throw e;
+      const when = await choose(switchQuestion(a, f, e.chats));
+      if (when !== 'done' && when !== 'now') throw new Error('');
+      return api.updateAgent(a.id, { ...b, handover: { when, conversationIds: e.chats.map((c) => c.id) } });
+    }
+  };
   /** Edit mode: writes the agent (and a picked image), then refreshes. Throws on failure. */
   const saveEdit = async (a: Agent) => {
-    const b = body();
-    const out = upload ? await api.uploadAgentAvatar(a.id, upload).then(() => api.updateAgent(a.id, b)) : await api.updateAgent(a.id, b);
+    const changed = await update(a, body());
+    const out = upload ? await api.uploadAgentAvatar(a.id, upload) : changed;
     const next = { ...f, avatar: out.avatar };
     setF(next); setSaved(next); setUpload(null);
     await refresh();
@@ -257,7 +288,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
                   // The model names differ per engine, so a switch starts from that engine's default.
                   onClick={() => {
                     if (f.engine === e) return;
-                    setF({ ...f, engine: e, model: e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
+                    setF({ ...f, engine: e, model: e === saved.engine ? saved.model : e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
                   }}>
                   <span className="engine-radio" aria-hidden />
                   <ProviderLogo engine={e} size={20} />
@@ -269,6 +300,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               );
             })}
           </div>
+          {agent && <SwitchNotice agent={agent} />}
           <span className="hint">
             {facts.sandbox
               ? <>Replies come straight from the {facts.short} CLI{cli?.version ? ` (${cli.version})` : ''}. {CLI_READS[f.engine]}</>

@@ -76,6 +76,9 @@ export interface RunTurnResult {
   stopped?: boolean;
   /** The stored session could not be resumed: the coordinator starts a fresh one and re-sends history. */
   sessionNotFound?: boolean;
+  /** Claude ended the turn with an API error (the usage limit, say) that the CLI wrote out as the reply: `text` is that
+   *  message, shown in the chat as it is, and not something the agent said. */
+  apiError?: string;
   error: string | null;
 }
 
@@ -150,6 +153,7 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   };
 
   let sawResult = false;
+  let apiError: string | undefined;
   let usage: TokenUsage | undefined;
   // The context size: the last model call's input (fresh + cached) plus what it wrote back.
   let lastCall = { input: 0, output: 0 };
@@ -214,7 +218,7 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
         if (msg.subtype !== 'success') {
           const details = 'errors' in msg && Array.isArray(msg.errors) ? msg.errors.join('; ') : '';
           error = `${msg.subtype}${details ? `: ${details}` : ''}`;
-        }
+        } else if (msg.is_error) apiError = msg.result || 'the API returned an error';
         break;
       }
       default:
@@ -231,5 +235,5 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   const text = blocks.flatMap((b) => (b.type === 'text' || b.type === 'update' ? [b.text] : [])).join('\n\n');
   // Claude Code prunes old transcripts; a stored id that no longer resolves means "start over".
   const sessionNotFound = !!input.sessionId && !blocks.length && /no conversation found/i.test(error ?? '');
-  return { text, blocks, sessionId, costUsd, usage, error, sessionNotFound };
+  return { text, blocks, sessionId, costUsd, usage, error, sessionNotFound, ...(apiError ? { apiError } : {}) };
 }

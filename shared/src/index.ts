@@ -114,9 +114,35 @@ export interface Agent {
   /** Worked out when read, not stored in AGENT.md: this agent holds the admin badge (stage 39). Exactly one agent does:
    *  it sets up the app from its DM, and is in every channel as its orchestrator. */
   admin?: boolean;
+  /** Worked out when read, not stored in AGENT.md: a switch to another engine that hasn't happened yet. */
+  switching?: EngineSwitch;
   createdAt: string;
   updatedAt: string;
 }
+
+/** The settings that change with the engine: they wait together when a switch waits. */
+export const ENGINE_FIELDS = ['engine', 'model', 'sandbox', 'networkAccess', 'mindId'] as const;
+export type EngineSettings = Pick<Agent, (typeof ENGINE_FIELDS)[number]>;
+
+/** An agent's switch to another engine while it waits: first for the replies it is writing ('replying'), then for the old
+ *  engine's summary of each ('summary'). Until it's done the agent takes no new turns. */
+export interface EngineSwitch {
+  to: EngineSettings;
+  phase: 'replying' | 'summary';
+  /** The chats it was replying in: each gets its own summary. */
+  conversationIds: string[];
+}
+
+/** When to switch an agent that is replying: after the replies it is writing, or now, which stops them. */
+export type SwitchWhen = 'done' | 'now';
+
+/** Whether moving from one to the other starts fresh sessions: another engine, or another Mind. */
+export const leavesEngine = (from: Pick<Agent, 'engine' | 'mindId'>, to: Pick<Agent, 'engine' | 'mindId'>): boolean =>
+  from.engine !== to.engine || (from.engine === 'minds' && from.mindId !== to.mindId);
+
+/** "from Claude to Codex", or "to another Mind". */
+export const switchLabel = (from: AgentEngine, to: AgentEngine): string =>
+  (from === to ? 'to another Mind' : `from ${ENGINES[from].short} to ${ENGINES[to].short}`);
 
 export interface LinkedAgent {
   skills: string[];
@@ -256,8 +282,9 @@ export const POST_UPDATE_TOOL = `mcp__${UPDATES_SERVER}__post_update`;
 // 'task' = a brief the app writes for the user when a task card moves; shown as a task card, sent to the admin like any user message.
 // 'relay' = a message the admin posted in a channel for the user (post_message, from its DM): agents read it as the user's.
 // 'cleanup' = the admin's cleanup reminder in its DM (a `cleanup` block).
-/** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. */
-export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary' | 'relay' | 'cleanup';
+/** `summary` is the "summarized up to here" divider the app posts when it summarizes a long conversation. `handover` is
+ *  the note that an agent switched engines and left a summary for the new one (the chat links to it). */
+export type MessageKind = 'chat' | 'routing' | 'ask' | 'task' | 'summary' | 'relay' | 'cleanup' | 'handover';
 
 export interface Message {
   id: string;
@@ -312,6 +339,22 @@ export interface ConversationSummary {
   agentId: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What an agent's old engine wrote for the new one when it switched: that agent's first session on the new engine starts
+ *  from it. One per agent in a conversation; other agents keep using the conversation's own summary. */
+export interface AgentHandover {
+  conversationId: string;
+  agentId: string;
+  text: string;
+  fromEngine: AgentEngine;
+  toEngine: AgentEngine;
+  /** The last message its old session had read. */
+  upToMessageId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The agent already has a session that started from it: an edit only counts if it starts fresh again. */
+  read?: boolean;
 }
 
 /** One Claude session per (conversation, agent, workspace): resuming from another cwd is not guaranteed, so a DM keeps

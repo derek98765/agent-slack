@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationMode, ConversationWithMembers,
-  Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
+  EngineSwitch, Message, MessageBlock, MessageKind, Sender, Workspace, Worktree,
 } from 'shared';
 import { DEFAULT_AGENT_TURNS, positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
 import { AgentStore, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 import { migrate, openSql, openTestSql, type Sql } from './pg.ts';
 import { UsageStore } from './usage.ts';
-import { SummaryStore } from './summaries.ts';
+import { HandoverStore, SummaryStore } from './summaries.ts';
 
 export { slugify };
 export type { NewAgent, Sql };
@@ -117,6 +117,10 @@ export class Db {
   readonly usage: UsageStore;
   /** Rolling summaries of long conversations (stage 19). */
   readonly summaries: SummaryStore;
+  /** What an agent's old engine wrote for its new one. */
+  readonly handovers: HandoverStore;
+  /** Switches to another engine that haven't happened yet, by agent id (engineSwitch.ts): agent reads are synchronous. */
+  readonly switching = new Map<string, EngineSwitch>();
   private readonly CONVERSATIONS: string;
   private readonly WORKSPACES: string;
   /** Who holds the admin badge (the `admin_id` setting), read by loadAdmin(): agent reads are synchronous. */
@@ -125,6 +129,7 @@ export class Db {
     if (!/^[\w-]+$/.test(machineId)) throw new Error(`bad machine id ${machineId}`);
     this.usage = new UsageStore(sql);
     this.summaries = new SummaryStore(sql);
+    this.handovers = new HandoverStore(sql);
     this.CONVERSATIONS = conversationsQuery(machineId);
     this.WORKSPACES = workspacesQuery(machineId);
   }
@@ -152,8 +157,12 @@ export class Db {
 
   close(): Promise<void> { return this.sql.close(); }
 
-  // ---- agents (files; see agents.ts). Every agent read goes through `mark`, which adds the admin badge.
-  private mark = (a: Agent): Agent => (a.id === this.adminId ? { ...a, admin: true } : a);
+  // ---- agents (files; see agents.ts). Every agent read goes through `mark`, which adds the admin badge and a waiting
+  // engine switch.
+  private mark = (a: Agent): Agent => {
+    const switching = this.switching.get(a.id);
+    return { ...a, ...(a.id === this.adminId ? { admin: true } : {}), ...(switching ? { switching } : {}) };
+  };
   createAgent(input: NewAgent): Agent { return this.mark(this.agents.create(input)); }
   getAgent(id: string): Agent | null { const a = this.agents.get(id); return a && this.mark(a); }
   listAgents(): Agent[] { return this.agents.list().map(this.mark); }
@@ -185,6 +194,7 @@ export class Db {
       await this.sql.run('DELETE FROM conversation_members WHERE agent_id = $1', [id]);
       await this.sql.run('DELETE FROM agent_sessions WHERE agent_id = $1', [id]);
       await this.sql.run('DELETE FROM approvals WHERE agent_id = $1', [id]);
+      await this.sql.run('DELETE FROM agent_handovers WHERE agent_id = $1', [id]);
       await this.sql.run('UPDATE conversations SET orchestrator_id = NULL WHERE orchestrator_id = $1', [id]);
     });
     this.agents.delete(id);
@@ -196,7 +206,7 @@ export class Db {
     if (!this.agents.get(from)) throw new Error(`no agent ${from}`);
     if (existsSync(join(this.agents.dir, to))) throw new Error(`the folder for ${to} already exists`);
     await this.sql.tx(async () => {
-      for (const table of ['conversation_members', 'messages', 'agent_sessions', 'approvals', 'turn_usage', 'conversation_summaries', 'activity']) {
+      for (const table of ['conversation_members', 'messages', 'agent_sessions', 'approvals', 'turn_usage', 'conversation_summaries', 'agent_handovers', 'activity']) {
         await this.sql.run(`UPDATE ${table} SET agent_id = $1 WHERE agent_id = $2`, [to, from]);
       }
       await this.sql.run('UPDATE conversations SET orchestrator_id = $1 WHERE orchestrator_id = $2', [to, from]);
@@ -267,6 +277,7 @@ export class Db {
     await this.sql.tx(async () => {
       await this.usage.deleteConversation(id);
       await this.summaries.delete(id);
+      await this.handovers.deleteAll(id);
       await this.sql.run('DELETE FROM messages WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM approvals WHERE conversation_id = $1', [id]);
       await this.sql.run('DELETE FROM agent_sessions WHERE conversation_id = $1', [id]);
@@ -358,6 +369,7 @@ export class Db {
   async deleteMessages(conversationId: string): Promise<void> {
     await this.sql.tx(async () => {
       await this.summaries.delete(conversationId);
+      await this.handovers.deleteAll(conversationId);
       await this.sql.run('DELETE FROM messages WHERE conversation_id = $1', [conversationId]);
       await this.sql.run('DELETE FROM approvals WHERE conversation_id = $1', [conversationId]);
     });
@@ -385,6 +397,11 @@ export class Db {
   async resetAgentSessions(agentId: string): Promise<void> {
     await this.sql.run('UPDATE agent_sessions SET claude_session_id = NULL, cost_usd = 0, last_seen_message_id = NULL, updated_at = $1 WHERE agent_id = $2',
       [now(), agentId]);
+  }
+  /** The agent's sessions on this laptop that could be resumed, newest first. */
+  async liveSessions(agentId: string): Promise<AgentSession[]> {
+    return (await this.sql.many<SessionRow>(`SELECT * FROM agent_sessions WHERE agent_id = $1 AND machine_id = $2 AND claude_session_id IS NOT NULL
+      ORDER BY updated_at DESC`, [agentId, this.machineId])).map(sessionFromRow);
   }
   /** Forgets every Claude session of the conversation, in every workspace. */
   async resetSessions(conversationId: string): Promise<void> {
