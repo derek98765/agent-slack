@@ -40,17 +40,16 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
   answers = {
-    '/api/workspaces': { workspaces: [ws('A'), ws('B')], selectedId: 'A', legacyWorktrees: [] },
+    '/api/workspaces': { workspaces: [ws('A'), ws('B')], legacyWorktrees: [] },
     '/api/conversations': CONVERSATIONS, '/api/profile': { displayName: 'Sam', avatar: 'tpl:initials' }, '/api/unread': {},
     '/api/settings': { tipsSeen: [] }, '/api/agents-last-used': {}, '/api/activity': [], '/api/tasks': [],
     '/api/overview?period=week': stats('week'), '/api/overview?period=month': stats('month'), '/api/overview?period=all': stats('all'),
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === '/api/settings' && init?.method === 'PUT') return Response.json({ selectedWorkspaceId: (JSON.parse(String(init.body)) as { selectedWorkspaceId: string }).selectedWorkspaceId });
     const a = answers[url];
     return Response.json((typeof a === 'function' ? await (a as () => unknown)() : a) ?? []);
   }));
-  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], selectedWorkspaceId: 'A', panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null });
+  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null });
   useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useActivity.setState({ items: [], loaded: false, filter: 'all' });
   useHome.setState({ period: 'week', stats: null, tasks: null, statsFailed: false, tasksFailed: false });
@@ -97,16 +96,13 @@ describe('where the app opens', () => {
     expect(s().activeId).toBe('a2');
   });
 
-  it('a deleted conversation changes what is open behind Home, not the view; another selected project changes neither', async () => {
+  it('a deleted conversation changes what is open behind Home, not the view', async () => {
     await s().load();
     await s().select('a1');
     s().setView('home');
     s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
     await settle();
     expect(s()).toMatchObject({ view: 'home', activeId: 'dm-admin' });
-    await s().select('a2');
-    await s().applyWorkspace('B');
-    expect(s()).toMatchObject({ view: 'home', activeId: 'a2', selectedWorkspaceId: 'B' });
   });
 });
 
@@ -134,22 +130,22 @@ describe('going somewhere from Home', () => {
     s().setView('home');
     await s().openConversation('a2');
     await s().openConversation('dm-bea');
-    const now = () => [s().view, s().activeId, s().selectedWorkspaceId];
+    const now = () => [s().view, s().activeId];
     const { back, forward } = useNav.getState();
-    expect(now()).toEqual(['chat', 'dm-bea', 'A']);
+    expect(now()).toEqual(['chat', 'dm-bea']);
     back(); back(); await settle();
-    expect(now()).toEqual(['home', 'a2', 'A']);
+    expect(now()).toEqual(['home', 'a2']);
     back(); await settle();
-    expect(now()).toEqual(['chat', 'b1', 'A']);
+    expect(now()).toEqual(['chat', 'b1']);
     forward(); forward(); await settle();
-    expect(now()).toEqual(['chat', 'a2', 'A']);
+    expect(now()).toEqual(['chat', 'a2']);
     // A link back into a closed group opens it.
     s().toggleProject('B');
     back(); back(); back(); forward(); await settle();
-    expect(now()).toEqual(['chat', 'b1', 'A']);
+    expect(now()).toEqual(['chat', 'b1']);
     expect(s().closedProjects).toEqual([]);
     await s().openConversation('dm-bea');
-    expect(now()).toEqual(['chat', 'dm-bea', 'A']);
+    expect(now()).toEqual(['chat', 'dm-bea']);
     expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['dm-admin', 'b1', 'dm-bea']);
     stop();
   });
@@ -176,7 +172,7 @@ describe('going somewhere from Home', () => {
     answers['/api/tasks?all=1'] = [task('ta', 'A'), task('tb', 'B')];
     useTasks.getState().setFilter('A'); // a filter that would hide it is cleared
     await s().openTask('tb', 'B');
-    expect(s()).toMatchObject({ view: 'task', selectedWorkspaceId: 'A' });
+    expect(s().view).toBe('task');
     expect(useTasks.getState()).toMatchObject({ filter: null, open: { mode: 'edit', id: 'tb' } });
     expect(useTasks.getState().tasks.map((t) => t.id)).toEqual(['ta', 'tb']);
   });
@@ -253,7 +249,7 @@ describe('the Home page', () => {
   });
   afterEach(async () => { await act(() => root.unmount()); });
 
-  it('says which workspace each item, channel, task and job belongs to, and the same whichever workspace is selected', async () => {
+  it('says which workspace each item, channel, task and job belongs to', async () => {
     expect(text()).toContain('Everything across your 2 projects');
     expect(section('needs-you').textContent).toContain('Bea mentioned you in #b1');
     expect(section('needs-you').textContent).toContain('Workspace B');
@@ -263,9 +259,6 @@ describe('the Home page', () => {
     expect(section('tasks').querySelector('li')!.textContent).toBe('lookWWorkspace BLow');
     expect(section('team').textContent).toContain('1 working · 1 idle');
     expect(section('team').querySelector('li')!.textContent).toContain('WWorkspace B#b1Reading the code');
-    const before = text();
-    await act(async () => { await s().applyWorkspace('B'); });
-    expect(text()).toBe(before);
   });
 
   it('the period switch works with the arrow keys and says what it covers; tasks and team stay as they are', async () => {
@@ -294,7 +287,7 @@ describe('the Home page', () => {
     const boards = [...section('tasks').querySelectorAll<HTMLElement>('.home-boards button')];
     expect(boards.map((b) => b.getAttribute('aria-label'))).toEqual(["Workspace A's board, 5 open", "Workspace B's board, 1 open"]);
     await act(async () => { boards[1].click(); await settle(); });
-    expect(s()).toMatchObject({ view: 'task', selectedWorkspaceId: 'A' });
+    expect(s().view).toBe('task');
     expect(useTasks.getState().filter).toBe('B');
     useTasks.getState().setFilter(null);
   });

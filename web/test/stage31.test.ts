@@ -27,7 +27,7 @@ function ssrSet<T extends object>(store: { getInitialState: () => T; setState: (
   store.setState(patch);
 }
 
-afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 'chat', activeId: null, conversations: [], workspaces: [], selectedWorkspaceId: null }); });
+afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 'chat', activeId: null, conversations: [], workspaces: [] }); });
 
 it('renders Home as the overview without a setup checklist', () => {
   const admin = agent(PM_ID, { name: 'PM', admin: true });
@@ -71,7 +71,7 @@ describe('stage 31: empty states', () => {
   it('renders the sidebar hints in place of greyed-out rows, and the admin first with its badge', () => {
     const other = agent('assistant', { name: 'Assistant', createdAt: '1' });
     const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
-    ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })], selectedWorkspaceId: null });
+    ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })] });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('Add a project folder to start a channel.');
     expect(html).not.toContain('Create a project first');
@@ -129,7 +129,7 @@ describe('stage 31: tips', () => {
   });
 
   it('a tip stays where it showed until closed, and never shows again after', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ selectedWorkspaceId: null, tipsSeen: ['channel'] }))));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tipsSeen: ['channel'] }))));
     useOnboarding.setState({ tipsSeen: [], tipOpen: {} });
     const s = () => useOnboarding.getState();
     s().showTip('channel', 'c1');
@@ -142,7 +142,7 @@ describe('stage 31: tips', () => {
   });
 
   it('"Show tips again" brings them all back', async () => {
-    const stub = vi.fn(async () => new Response(JSON.stringify({ selectedWorkspaceId: null, tipsSeen: [] })));
+    const stub = vi.fn(async () => new Response(JSON.stringify({ tipsSeen: [] })));
     vi.stubGlobal('fetch', stub);
     useOnboarding.setState({ tipsSeen: ['channel', 'dm', 'approval'], tipOpen: { dm: 'd1' } });
     await useOnboarding.getState().showTipsAgain();

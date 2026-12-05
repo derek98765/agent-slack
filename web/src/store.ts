@@ -119,19 +119,12 @@ interface State {
   revealConversation: (conversationId: string) => void;
   /** Moves a project to `index` of the sidebar's Projects (counted without it), right away, then asks the server. */
   moveWorkspace: (id: string, index: number) => Promise<void>;
-  /** The project DM turns still follow until each DM gets its own (stage 47 lane B). Nothing else in the app reads it:
-   *  the sidebar, the rail, links and the Tasks page cover every project. */
-  selectedWorkspaceId: string | null;
   legacyWorktrees: string[];
-  /** Reloads the workspace list; a selection changed in another tab is applied here too. */
+  /** Reloads the project list. */
   loadWorkspaces: () => Promise<void>;
   /** Missing-folder banners hidden until the app reloads or the folder is found again, as `<workspace id>:<saved path>`. */
   dismissedMissing: string[];
   dismissMissing: (ws: { id: string; path: string | null }) => void;
-  /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
-  selectWorkspace: (id: string) => Promise<void>;
-  /** Applies a selection the server already has: the board and the DM target follow it. The open conversation stays. */
-  applyWorkspace: (id: string | null) => Promise<void>;
   addWorkspace: (b: { path: string; name?: string }) => Promise<WorkspaceInfo>;
   /** Moves a DM to another project (null: No project); the server posts the note. */
   moveDm: (conversationId: string, workspaceId: string | null) => Promise<void>;
@@ -172,8 +165,6 @@ interface State {
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** Where the closed project groups are saved in this browser. Above `create`, which reads it while the module loads. */
 const CLOSED_KEY = 'agent-chat.closedProjects';
-/** The first workspace load takes the server's selection as is; later loads apply a change made in another tab. */
-let workspacesLoaded = false;
 
 /** Code outside the store that reacts to server events (notifications). */
 export const serverEventListeners = new Set<(e: ServerEvent) => void>();
@@ -270,32 +261,16 @@ export const useStore = create<State>((set, get) => ({
   },
   dismissedMissing: [],
   dismissMissing: (ws) => set((s) => ({ dismissedMissing: [...s.dismissedMissing, `${ws.id}:${ws.path}`] })),
-  selectedWorkspaceId: null,
   legacyWorktrees: [],
   loadWorkspaces: async () => {
-    const { workspaces, selectedId, legacyWorktrees } = await api.workspaces();
-    const first = !workspacesLoaded;
-    workspacesLoaded = true;
+    const { workspaces, legacyWorktrees } = await api.workspaces();
     // A folder that is found again forgets its dismissal, so it shows the banner if it goes missing again at the same path.
     const stillMissing = new Set(workspaces.filter((w) => w.missing).map((w) => w.id));
     set((st) => ({ workspaces, legacyWorktrees, dismissedMissing: st.dismissedMissing.filter((k) => stillMissing.has(k.slice(0, k.indexOf(':')))) }));
-    if (first) set({ selectedWorkspaceId: selectedId });
-    else await get().applyWorkspace(selectedId);
-  },
-  selectWorkspace: async (id) => {
-    if (id === get().selectedWorkspaceId) return;
-    const { selectedWorkspaceId } = await api.selectWorkspace(id);
-    await get().applyWorkspace(selectedWorkspaceId);
-  },
-  applyWorkspace: async (selectedWorkspaceId) => {
-    if (selectedWorkspaceId === get().selectedWorkspaceId) return;
-    // Every project's channels show at once and each DM has its own project (stage 47): nothing follows it.
-    set({ selectedWorkspaceId });
   },
   addWorkspace: async (b) => {
     const ws = await api.createWorkspace(b);
     await get().loadWorkspaces();
-    await get().selectWorkspace(ws.id);
     const setup = useSetup.getState();
     if (setup.state?.page === 'app' && setup.state.guidedStep === 'project' && setup.state.conversationId === get().activeId) {
       setup.setState(await api.advanceSetup('project'));

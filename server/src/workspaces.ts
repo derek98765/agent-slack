@@ -22,12 +22,6 @@ export function missingProjectFiles(repoPath: string | null, cwd: string, engine
 export class WorkspaceService {
   constructor(private readonly db: Db, private readonly dataDir: string) {}
 
-  /** The project selected in the UI (the Tasks page still shows one at a time). DMs no longer follow it: each has its own. */
-  async selected(): Promise<Workspace | null> {
-    const id = await this.db.getSetting('selected_workspace_id');
-    return (id && await this.db.getWorkspace(id)) || (await this.db.listWorkspaces())[0] || null;
-  }
-
   info(ws: Workspace): WorkspaceInfo {
     const isGit = ws.path !== null && isGitRepo(ws.path);
     return { ...ws, isGit, branch: isGit ? currentBranch(ws.path!) : null, missing: ws.path !== null && !existsSync(ws.path) };

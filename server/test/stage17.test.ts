@@ -140,8 +140,6 @@ describe('multi-tab events', () => {
     expect(events.filter((e) => e.type === 'conversation.changed').at(-1)).toMatchObject({ conversation: { id: conv.id, maxAgentTurns: 7 } });
 
     events.length = 0;
-    await call('PUT', '/api/settings', { selectedWorkspaceId: ws.id }); // already selected: nothing to say
-    expect(types()).not.toContain('workspaces.changed');
     await call('PUT', `/api/workspaces/${ws.id}`, { name: 'Renamed' });
     expect(types()).toContain('workspaces.changed');
 

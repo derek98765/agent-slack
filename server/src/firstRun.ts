@@ -41,9 +41,7 @@ function parseDraft(value: Partial<SetupDraft>): SetupDraft | null {
 async function startFirstProject(db: Db, path: string) {
   mkdirSync(path, { recursive: true });
   const existing = (await db.listWorkspaces()).find((project) => project.path === path);
-  const project = existing ?? await db.createWorkspace({ name: title, path });
-  await db.setSetting('selected_workspace_id', project.id);
-  return project;
+  return existing ?? await db.createWorkspace({ name: title, path });
 }
 
 async function createStarterAgents(db: Db, draft: SetupDraft): Promise<Agent[]> {

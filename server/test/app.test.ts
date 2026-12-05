@@ -500,10 +500,8 @@ describe('REST', () => {
 
     const list = await (await call('GET', '/api/workspaces')).json();
     expect(list.workspaces.map((w: { name: string }) => w.name)).toEqual(['Default', 'plain-project', 'App']);
-    expect(list.selectedId).toBe(list.workspaces[0].id); // the selection is unchanged by adding more
-    expect((await call('PUT', '/api/settings', { selectedWorkspaceId: 'nope' })).status).toBe(400);
-    expect(await (await call('PUT', '/api/settings', { selectedWorkspaceId: git.id })).json()).toEqual({ selectedWorkspaceId: git.id, tipsSeen: [] });
-    expect((await (await call('GET', '/api/settings')).json()).selectedWorkspaceId).toBe(git.id);
+    expect(list).not.toHaveProperty('selectedId'); // stage 47: no selected project
+    expect(await (await call('GET', '/api/settings')).json()).toEqual({ tipsSeen: [] });
 
     expect((await call('PUT', `/api/workspaces/${git.id}`, { color: 'red' })).status).toBe(400);
     expect(await (await call('PUT', `/api/workspaces/${git.id}`, { name: 'Renamed' })).json()).toMatchObject({ name: 'Renamed', color: '#1264A3' });
@@ -515,7 +513,6 @@ describe('REST', () => {
     expect((await call('DELETE', `/api/workspaces/${git.id}`)).status).toBe(204);
     expect((await db.getConversation(chan.id))).toBeNull();
     expect((await call('DELETE', `/api/workspaces/${git.id}`)).status).toBe(404);
-    expect((await (await call('GET', '/api/workspaces')).json()).selectedId).toBe(list.workspaces[0].id); // the selection falls back to the first
   });
 
   it('channels need a workspace; the branch is validated and never main; changing it resets sessions', async () => {

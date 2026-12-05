@@ -1210,7 +1210,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   // ---- workspaces
   const workspaceList = async () => ({
     workspaces: (await db.listWorkspaces()).map((w) => turns.workspaces.info(w)),
-    selectedId: (await turns.workspaces.selected())?.id ?? null,
     legacyWorktrees: (await turns.workspaces.legacyWorktrees()),
   });
   app.get('/api/workspaces', async (c) => c.json(await workspaceList()));
@@ -1228,7 +1227,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const { ws, main } = await db.sql.tx(async () => {
       const ws = await db.createWorkspace({ name, path, color: body.color as string | undefined });
       const main = await ensureMainChannel(db, ws);
-      if (!(await db.getSetting('selected_workspace_id'))) await db.setSetting('selected_workspace_id', ws.id);
       return { ws, main };
     });
     bus.emit({ type: 'conversation.created', conversation: main });
@@ -1502,11 +1500,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     try { const v = JSON.parse((await db.getSetting('tips_seen')) ?? '[]'); return Array.isArray(v) ? v.filter((k): k is TipKind => TIP_KINDS.includes(k)) : []; }
     catch { return []; }
   };
-  const settings = async () => ({ selectedWorkspaceId: (await turns.workspaces.selected())?.id ?? null, tipsSeen: await tipsSeen() });
+  const settings = async () => ({ tipsSeen: await tipsSeen() });
   app.get('/api/settings', async (c) => c.json(await settings()));
   /** `tipSeen` marks one tip as shown; `tipsSeen: []` ("Show tips again") brings them all back. */
   app.put('/api/settings', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { selectedWorkspaceId?: unknown; tipSeen?: unknown; tipsSeen?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { tipSeen?: unknown; tipsSeen?: unknown };
     if (body.tipSeen !== undefined) {
       if (!TIP_KINDS.includes(body.tipSeen as TipKind)) return c.json({ error: `tipSeen must be one of ${TIP_KINDS.join(', ')}` }, 400);
       const seen = await tipsSeen();
@@ -1515,14 +1513,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.tipsSeen !== undefined) {
       if (!Array.isArray(body.tipsSeen) || !body.tipsSeen.every((k) => TIP_KINDS.includes(k as TipKind))) return c.json({ error: `tipsSeen must be a list of ${TIP_KINDS.join(', ')}` }, 400);
       await db.setSetting('tips_seen', body.tipsSeen.length ? JSON.stringify([...new Set(body.tipsSeen)]) : null);
-    }
-    if (body.selectedWorkspaceId !== undefined) {
-      const id = body.selectedWorkspaceId;
-      if (id !== null && (typeof id !== 'string' || !(await db.getWorkspace(id)))) return c.json({ error: 'selectedWorkspaceId must be an existing project or null' }, 400);
-      if (id !== (await db.getSetting('selected_workspace_id'))) {
-        (await db.setSetting('selected_workspace_id', id as string | null));
-        bus.emit({ type: 'workspaces.changed' });
-      }
     }
     return c.json(await settings());
   });

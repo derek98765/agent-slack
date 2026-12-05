@@ -28,7 +28,8 @@ export interface NewMessage {
   createdAt?: string;
 }
 
-/** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. `tips_seen` is
+/** Settings keys. `selected_workspace_id` is legacy: nothing writes or reads it since stage 47 (each DM has its own
+ *  project, and migration 013 used it once to give old DMs theirs), so an old row is harmless. `tips_seen` is
  *  the tip kinds already shown (JSON list); `onboarding_dismissed` and `agents_page_seen` feed the welcome checklist.
  *  Settings are synced between laptops with the rest of the data. */
 export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
@@ -153,7 +154,6 @@ export class Db {
     const ws = await this.createWorkspace({ name: 'Default', path });
     await this.sql.run("UPDATE conversations SET workspace_id = $1 WHERE kind = 'group' AND workspace_id IS NULL", [ws.id]);
     await this.sql.run("UPDATE agent_sessions SET workspace_id = $1 WHERE workspace_id = ''", [ws.id]);
-    await this.setSetting('selected_workspace_id', ws.id);
     return ws;
   }
 
@@ -533,7 +533,6 @@ export class Db {
       await this.sql.run('DELETE FROM worktrees WHERE workspace_id = $1', [id]);
       await this.sql.run('DELETE FROM workspace_paths WHERE workspace_id = $1', [id]);
       await this.sql.run('DELETE FROM workspaces WHERE id = $1', [id]);
-      await this.sql.run("DELETE FROM settings WHERE key = 'selected_workspace_id' AND value = $1", [id]);
     });
   }
   async registerWorktree(input: { workspaceId: string; branch: string; path: string }): Promise<void> {

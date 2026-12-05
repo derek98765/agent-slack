@@ -28,12 +28,12 @@ describe('the menus under the sidebar\'s + and your photo, with the keyboard', (
     root = createRoot(document.getElementById('host')!);
     // In a browser the menu is up, listening on the document, before the key that opened it gets there.
     document.body.addEventListener('keydown', flush);
-    useStore.setState({ loaded: true, workspaces: [ws('One'), ws('Two')], selectedWorkspaceId: 'One' });
+    useStore.setState({ loaded: true, workspaces: [ws('One'), ws('Two')] });
   });
   afterEach(async () => {
     await act(() => root.unmount());
     document.body.removeEventListener('keydown', flush);
-    useStore.setState({ loaded: false, workspaces: [], selectedWorkspaceId: null });
+    useStore.setState({ loaded: false, workspaces: [] });
     vi.unstubAllGlobals();
   });
 

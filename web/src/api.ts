@@ -44,7 +44,7 @@ export class ReplyingError extends Error {
 }
 /** Refused because agents are working: ask, then call again with `stop`. */
 export class BusyError extends Error {}
-export interface WorkspaceList { workspaces: WorkspaceInfo[]; selectedId: string | null; legacyWorktrees: string[] }
+export interface WorkspaceList { workspaces: WorkspaceInfo[]; legacyWorktrees: string[] }
 export interface DirListing {
   path: string; parent: string | null; exists: boolean; isGit: boolean; branch: string | null; defaultBranch: string | null;
   dirs: { name: string; path: string; isGit: boolean }[];
@@ -169,8 +169,7 @@ export const api = {
   moveWorkspace: (id: string, index: number) => post(`/api/workspaces/${id}/move`, 'POST', { index }).then((r) => json<{ workspaces: WorkspaceInfo[] }>(r)),
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
-  selectWorkspace: (id: string | null) => post('/api/settings', 'PUT', { selectedWorkspaceId: id }).then((r) => json<{ selectedWorkspaceId: string | null }>(r)),
-  settings: () => fetch('/api/settings').then((r) => json<{ selectedWorkspaceId: string | null; tipsSeen: TipKind[] }>(r)),
+  settings: () => fetch('/api/settings').then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   /** Marks one tip as shown, or with `null` brings every tip back ("Show tips again"). */
   tipSeen: (kind: TipKind | null) => post('/api/settings', 'PUT', kind ? { tipSeen: kind } : { tipsSeen: [] }).then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   pickFolder: (prompt?: string, showHidden?: boolean) => post('/api/fs/pick', 'POST', { prompt, showHidden }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),

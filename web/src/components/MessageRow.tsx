@@ -11,7 +11,7 @@ import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
-import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import WsTag from './WsTag.tsx';
 import FileCards from './FileCards.tsx';
 import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
@@ -147,13 +147,9 @@ interface Props {
 
 /** The project a DM reply ran in, after its name: the project's 16px logo and name, or "No project". */
 function ReplyProject({ id }: { id: string | null }) {
-  const ws = useStore((s) => (id ? s.workspaces.find((w) => w.id === id) : undefined));
-  if (id && !ws) return null; // a project removed since
-  return (
-    <span className="ws-tag msg-project">
-      {ws ? <><WorkspaceAvatar ws={ws} size={16} /><span className="truncate">{ws.name}</span></> : <><Icon name="folder" size={14} /><span>No project</span></>}
-    </span>
-  );
+  // A project's tag is the shared one (nothing for a project removed since); No project has no logo, so a folder.
+  if (id) return <WsTag id={id} className="msg-project" />;
+  return <span className="ws-tag msg-project"><Icon name="folder" size={14} /><span>No project</span></span>;
 }
 
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live

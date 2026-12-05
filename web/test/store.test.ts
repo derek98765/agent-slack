@@ -141,29 +141,6 @@ describe('workspaces', () => {
     expect(visibleConversations(all).map((c) => c.id)).toEqual(['g1', 'g2', 'd1']);
   });
 
-  it('switching workspace persists the selection and keeps the open channel; a DM keeps its own project and target', async () => {
-    const calls: { url: string; method: string }[] = [];
-    globalThis.fetch = (async (url: string, init?: RequestInit) => {
-      calls.push({ url: String(url), method: init?.method ?? 'GET' });
-      const u = String(url);
-      const body = u.endsWith('/api/settings') ? JSON.stringify({ selectedWorkspaceId: JSON.parse(String(init?.body)).selectedWorkspaceId })
-        : u.endsWith('/target') ? '{"cwd":"/x","mode":"worktree","workspaceId":"w2","branch":"chat/bot","warning":null}'
-        : '[]';
-      return new Response(body, { headers: { 'content-type': 'application/json' } });
-    }) as unknown as typeof fetch;
-    useStore.setState({ conversations: [conv('g1', 'group', 'w1'), conv('g2', 'group', 'w2'), conv('d1', 'direct', null)], selectedWorkspaceId: 'w1', activeId: 'g1', targets: {} });
-    await useStore.getState().selectWorkspace('w2');
-    expect(calls.some((c) => c.url.endsWith('/api/settings') && c.method === 'PUT')).toBe(true);
-    expect(useStore.getState().selectedWorkspaceId).toBe('w2');
-    expect(useStore.getState().activeId).toBe('g1'); // every project is in the sidebar: nothing moves
-    calls.length = 0;
-    useStore.setState({ activeId: 'd1', targets: { d1: { cwd: '/old', mode: 'worktree', workspaceId: 'w2', branch: 'chat/bot', warning: null } } });
-    await useStore.getState().selectWorkspace('w1'); // a DM stays visible in every workspace and doesn't follow the selection (stage 47)
-    await new Promise((r) => setTimeout(r, 0));
-    expect(calls.some((c) => c.url.endsWith('/api/conversations/d1/target'))).toBe(false);
-    expect(useStore.getState().targets.d1?.cwd).toBe('/old');
-  });
-
   it('a DM that moves to another project, from here or from a #mention elsewhere, refetches where its agent runs', async () => {
     const calls: string[] = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -193,7 +170,6 @@ describe('workspaces', () => {
       const body = String(url).endsWith('/api/conversations') && init?.method === 'POST' ? '{"id":"g9","kind":"group","title":"x","members":[],"workspaceId":"w1"}' : '[]';
       return new Response(body, { headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
-    useStore.setState({ selectedWorkspaceId: 'w2' });
     await useStore.getState().createChannel('w1', 'x', ['a', 'b'], 'feature/x', 'work');
     expect(bodies[0]).toEqual({ title: 'x', memberIds: ['a', 'b'], workspaceId: 'w1', branch: 'feature/x', kind: 'work' });
   });
@@ -276,7 +252,7 @@ describe('a project whose folder moved while the app was open', () => {
   it('a dismissed missing-folder banner is forgotten once the folder is found again', async () => {
     const ws = (missing: boolean) => ({ id: 'w1', name: 'W', path: '/p', missing, isGit: true, branch: null });
     let list = [ws(true)];
-    globalThis.fetch = (async () => new Response(JSON.stringify({ workspaces: list, selectedId: 'w1', legacyWorktrees: [] }), { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ workspaces: list, legacyWorktrees: [] }), { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
     useStore.setState({ dismissedMissing: [] });
     useStore.getState().dismissMissing({ id: 'w1', path: '/p' });
     await useStore.getState().loadWorkspaces();
