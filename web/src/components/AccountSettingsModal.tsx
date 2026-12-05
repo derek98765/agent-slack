@@ -1,3 +1,4 @@
+import { Button, TextField, Card } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TEMPLATES } from 'shared';
 import { notificationState, setNotifications } from '../notify.ts';
@@ -77,9 +78,9 @@ function ProfileSection({ onUnsaved, onSaving }: { onUnsaved: (v: boolean) => vo
       <SettingsGroup label="Display name" error={nameError ?? errors.name}
         help="Shown on your messages and used when agents talk about you. Leave blank to use your Mac username.">
         <form className="settings-name" onSubmit={(e) => { e.preventDefault(); if (nameChanged && !nameError) void saveName(); }}>
-          <input className="field" value={name} maxLength={MAX_NAME} onChange={(e) => { setTyped(e.target.value); setSaved(null); setError('name'); }}
+          <TextField value={name} maxLength={MAX_NAME} onChange={(e) => { setTyped(e.target.value); setSaved(null); setError('name'); }}
             autoFocus aria-label="Display name" aria-invalid={!!nameError} />
-          <button className="btn primary" disabled={!nameChanged || !!nameError || !!saving}>{saving === 'name' ? 'Saving…' : 'Save name'}</button>
+          <Button appearance="primary" disabled={!nameChanged || !!nameError || !!saving}>{saving === 'name' ? 'Saving…' : 'Save name'}</Button>
           <span className="text-xs text-ink-muted" role="status">{saved === 'name' ? 'Saved' : ''}</span>
         </form>
       </SettingsGroup>
@@ -91,25 +92,25 @@ function ProfileSection({ onUnsaved, onSaving }: { onUnsaved: (v: boolean) => vo
           <div className="min-w-0">
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="flex gap-2">
-              <button ref={uploadBtn} type="button" className="btn" onClick={() => file.current?.click()}>Upload photo</button>
-              {(profile.avatar.startsWith('img:') || upload) && <button type="button" className="btn" onClick={() => { pick('tpl:initials'); uploadBtn.current?.focus(); }}>Remove photo</button>}
+              <Button ref={uploadBtn} type="button" onClick={() => file.current?.click()}>Upload photo</Button>
+              {(profile.avatar.startsWith('img:') || upload) && <Button type="button" onClick={() => { pick('tpl:initials'); uploadBtn.current?.focus(); }}>Remove photo</Button>}
             </div>
             <div className="grid grid-cols-8 gap-2 mt-4 w-fit" role="radiogroup" aria-label="Avatar">
               {AVATAR_TEMPLATES.map((t) => {
                 const value = `tpl:${t.id}`, label = t.id === 'initials' ? 'Your initial' : t.id;
                 return (
-                  <button key={t.id} type="button" role="radio" aria-checked={photo === value} data-tip={label} aria-label={label}
+                  <Button appearance="plain" key={t.id} type="button" role="radio" aria-checked={photo === value} data-tip={label} aria-label={label}
                     className={`avatar-choice ${photo === value ? 'picked' : ''}`} onClick={() => pick(value)}>
                     <AvatarFace avatar={value} name={faceName} size={40} />
-                  </button>
+                  </Button>
                 );
               })}
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2 mt-5">
-          <button type="button" className="btn primary" disabled={!photoChanged || !!saving} onClick={() => void savePhoto()}>{saving === 'photo' ? 'Saving…' : 'Save photo'}</button>
-          {photoChanged && !saving && <button type="button" className="btn" onClick={() => { pick(null); uploadBtn.current?.focus(); }}>Cancel</button>}
+          <Button appearance="primary" type="button" disabled={!photoChanged || !!saving} onClick={() => void savePhoto()}>{saving === 'photo' ? 'Saving…' : 'Save photo'}</Button>
+          {photoChanged && !saving && <Button type="button" onClick={() => { pick(null); uploadBtn.current?.focus(); }}>Cancel</Button>}
           <span className="text-xs text-ink-muted" role="status">{saved === 'photo' ? 'Saved' : ''}</span>
         </div>
       </SettingsGroup>
@@ -124,14 +125,14 @@ function AppearanceSection() {
     <SettingsGroup label="Theme" help="Applies right away. Saved in this browser.">
       <div className="theme-cards" role="radiogroup" aria-label="Theme">
         {THEMES.map((t) => (
-          <label key={t.id} className="card pickable theme-card" data-picked={theme === t.id}>
+          <Card as="label" pickable key={t.id} className="theme-card" data-picked={theme === t.id}>
             <input type="radio" name="theme" className="sr-only" checked={theme === t.id} onChange={() => { setTheme(t.id); pick(t.id); }} />
             <span className="theme-preview" data-theme={t.id} aria-hidden>
               <span className="theme-preview-side"><i /><i className="picked" /><i /><i /></span>
               <span className="theme-preview-chat"><i className="name" /><i /><i className="short" /><i className="send" /></span>
             </span>
             <span className="theme-name">{t.name}{t.id === 'slack' && <small>Default</small>}</span>
-          </label>
+          </Card>
         ))}
       </div>
     </SettingsGroup>
@@ -145,7 +146,7 @@ function NotificationsSection() {
       <label className="flex items-start gap-2 text-sm max-w-[640px]">
         <input type="checkbox" className="mt-1" checked={notify === 'on'} disabled={notify === 'unsupported' || notify === 'blocked'}
           onChange={(e) => { void setNotifications(e.target.checked).then(setNotify); }} />
-        <span>Notify me when an agent needs me: approval requests, PM questions, @mentions and tasks ready for review.
+        <span>Notify me when an agent needs me: approval requests, Chief of Staff questions, @mentions and tasks ready for review.
           {(notify === 'blocked' || notify === 'unsupported') && (
             <span className="block mt-1 text-ui text-ink-muted">
               {notify === 'blocked' ? 'This browser blocks notifications for this site. Allow them in the browser’s site settings, then come back here.'
@@ -170,7 +171,7 @@ function TipsSection() {
     <SettingsGroup label="Tips" error={error}
       help="Short tips show once, above the message box: in your first channel, your first DM with an agent, and your first approval request.">
       <div className="flex items-center gap-3">
-        <button type="button" className="btn" disabled={!tipsSeen} onClick={showAgain}>Show tips again</button>
+        <Button type="button" disabled={!tipsSeen} onClick={showAgain}>Show tips again</Button>
         <span className="text-xs text-ink-muted" role="status">{tipsSeen ? '' : note || 'No tips have shown yet.'}</span>
       </div>
     </SettingsGroup>

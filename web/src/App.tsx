@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import FirstRun from './components/FirstRun.tsx';
+import { useSetup } from './setup.ts';
 import ActivityPage from './components/ActivityPage.tsx';
 import AdminModal from './components/AdminModal.tsx';
 import ArchivedModal from './components/ArchivedModal.tsx';
@@ -38,6 +40,10 @@ const SB_MAX = 480;
 const clampSb = (n: number) => Math.min(SB_MAX, Math.max(SB_MIN, n));
 
 export default function App() {
+  return <FirstRun><AgentChat /></FirstRun>;
+}
+
+function AgentChat() {
   const [sbWidth, setSbWidth] = useState(() => {
     try { return clampSb(Number(localStorage.getItem(SB_KEY)) || 260); } catch { return 260; }
   });
@@ -68,7 +74,14 @@ export default function App() {
   // Creating or editing an agent is a page of its own: it replaces the view (and the sidebar) until you leave it.
   const editor = useStore(agentEditor);
   useEffect(() => {
-    void load().then(followHash);
+    void load().then(async () => {
+      const setup = useSetup.getState().state;
+      if (!location.hash && setup?.page === 'app' && setup.guidedStep && setup.conversationId) {
+        await useStore.getState().openConversation(setup.conversationId);
+      } else {
+        await followHash();
+      }
+    });
     const onHash = () => void followHash();
     window.addEventListener('hashchange', onHash);
     const stopWs = connectWebSocket();

@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useState } from 'react';
 import type { WorkspaceInfo } from 'shared';
 import { api } from '../api.ts';
@@ -29,13 +30,13 @@ function NeedsPathBanner() {
     try { await chooseWorkspaceFolder(ws); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
-    <div className="notify-banner warn" role="region" aria-label="Workspace folder">
+    <div className="notify-banner warn" role="region" aria-label="Project folder">
       <Icon name="folder" size={18} />
       <span className="min-w-0">
         Where is <b>{ws.name}</b> on this laptop? Agents can't work in it until you pick its folder.
         {error && <span className="block text-danger">{error}</span>}
       </span>
-      <button className="btn primary small" disabled={busy} onClick={() => void choose()}>{busy ? 'Choosing…' : 'Choose folder…'}</button>
+      <Button appearance="primary" compact disabled={busy} onClick={() => void choose()}>{busy ? 'Choosing…' : 'Choose folder…'}</Button>
     </div>
   );
 }
@@ -51,13 +52,13 @@ function MissingFolderBanner() {
   if (dismissedMissing.includes(`${ws.id}:${ws.path}`)) return null; // keyed by path too: fixed, then missing again, shows it again
   const hide = () => dismissMissing(ws);
   return (
-    <div className="notify-banner warn" role="region" aria-label="Workspace folder">
+    <div className="notify-banner warn" role="region" aria-label="Project folder">
       <Icon name="folder" size={18} />
       <span className="min-w-0 flex flex-1">
         <b className="truncate">{ws.name}</b><span className="shrink-0">'s folder was moved or deleted.</span>
       </span>
-      <button className="btn primary small" onClick={() => void resolveMissingFolder(ws)}>Fix it…</button>
-      <button className="btn small" onClick={hide}>Not now</button>
+      <Button appearance="primary" compact onClick={() => void resolveMissingFolder(ws)}>Fix it…</Button>
+      <Button compact onClick={hide}>Not now</Button>
     </div>
   );
 }
@@ -85,10 +86,10 @@ function SyncBanner() {
         {error && <span className="block text-danger">{error}</span>}
       </span>
       {sync.state === 'conflict' && <>
-        <button className="btn small" disabled={busy} onClick={() => void keep('this')}>Keep this laptop's</button>
-        <button className="btn small" disabled={busy} onClick={() => void keep('other')}>Keep {sync.otherMachine ?? 'the other'}'s</button>
+        <Button compact disabled={busy} onClick={() => void keep('this')}>Keep this laptop's</Button>
+        <Button compact disabled={busy} onClick={() => void keep('other')}>Keep {sync.otherMachine ?? 'the other'}'s</Button>
       </>}
-      {sync.state === 'offline' && <button className="btn small" disabled={busy} onClick={() => { setBusy(true); void api.syncNow().then((s) => useStore.setState({ sync: s })).finally(() => setBusy(false)); }}>Try again</button>}
+      {sync.state === 'offline' && <Button compact disabled={busy} onClick={() => { setBusy(true); void api.syncNow().then((s) => useStore.setState({ sync: s })).finally(() => setBusy(false)); }}>Try again</Button>}
     </div>
   );
 }

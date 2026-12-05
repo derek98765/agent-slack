@@ -269,8 +269,9 @@ describe('stage 41: fix rounds', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'd-'));
     const ws = await db.createWorkspace({ name: 'W', path: mkdtempSync(join(tmpdir(), 'ws-')) });
     const deps = { db, bus, tasks: new TaskStore(db.sql), workspaces: new WorkspaceService(db, dataDir), dataDir, userName: () => 'Derek' };
-    const cap = async (kind: 'work' | 'discuss' | 'task') => (await createChannel(deps, { kind, title: kind, workspaceId: ws.id, memberIds: [worker.id] })).conversation.maxAgentTurns;
-    expect([await cap('work'), await cap('task'), await cap('discuss')]).toEqual([TASK_AGENT_TURNS, TASK_AGENT_TURNS, DEFAULT_AGENT_TURNS]);
+    const cap = async (kind: 'work' | 'task') => (await createChannel(deps, { kind, title: kind, workspaceId: ws.id, memberIds: [worker.id] })).conversation.maxAgentTurns;
+    const legacy = await db.createConversation({ kind: 'group', title: 'discussion', workspaceId: ws.id, mode: 'discuss' });
+    expect([await cap('work'), await cap('task'), legacy.maxAgentTurns]).toEqual([TASK_AGENT_TURNS, TASK_AGENT_TURNS, DEFAULT_AGENT_TURNS]);
     expect(TASK_AGENT_TURNS).toBe(10);
   });
 

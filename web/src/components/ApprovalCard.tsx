@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useState } from 'react';
 import { appToolOf, type Agent, type Approval } from 'shared';
 import type { Decision } from '../api.ts';
@@ -31,9 +32,9 @@ export default function ApprovalCard({ approval, agent }: { approval: Approval; 
             <details className="text-xs"><summary className="text-ink-muted cursor-pointer">Full input</summary><pre>{full}</pre></details>
           )}
           <div className="flex gap-2 pt-1">
-            <button className="btn primary" disabled={busy} onClick={() => void act('allow')}>Allow</button>
-            <button className="btn" disabled={busy} onClick={() => void act('always')} data-tip="Allow this and remember a rule for it on the agent">Always allow</button>
-            <button className="btn danger" disabled={busy} onClick={() => void act('deny')}>Deny</button>
+            <Button appearance="primary" disabled={busy} onClick={() => void act('allow')}>Allow</Button>
+            <Button disabled={busy} onClick={() => void act('always')} data-tip="Allow this and remember a rule for it on the agent">Always allow</Button>
+            <Button appearance="danger" disabled={busy} onClick={() => void act('deny')}>Deny</Button>
           </div>
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { ownAgents } from '../onboarding.ts';
+import { Button, Pill, TextField, Card } from './ui/Controls.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { TEMPLATE_CATEGORIES, nextFreeName, type Agent, type AgentTemplate, type EnginesInfo, type TeamPack } from 'shared';
 import { api } from '../api.ts';
@@ -8,7 +10,6 @@ import { useStore } from '../store.ts';
 import { AgentAvatar, TemplateFace } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
-import { ownAgents, useOnboarding } from '../onboarding.ts';
 import { AnimatePresence, motion } from 'motion/react';
 import { listItem, spring } from '../motion.ts';
 import { SkelBox, SkelCard } from './Skeleton.tsx';
@@ -38,7 +39,6 @@ export default function AgentsPage() {
   const agents = useAgents();
   const lastUsed = useLastUsed();
   // Opening this page ticks "Meet your agents" on the welcome checklist.
-  useEffect(() => { useOnboarding.getState().agentsPageSeen(); }, []);
   return (
     <main className="agents-page">
       <div className="agents-inner">
@@ -58,23 +58,23 @@ function Home({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<string, 
       <section aria-labelledby="your-agents">
         <div className="agents-sec-head">
           <h2 id="your-agents">Your agents</h2>
-          <button className="btn small ml-auto inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'import' })}>
+          <Button compact className="ml-auto inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'import' })}>
             <Icon name="download" size={14} />Import
-          </button>
-          <button className="btn small" onClick={() => set({ showAll: true })}>Show all ({agents.length})</button>
+          </Button>
+          <Button compact onClick={() => set({ showAll: true })}>Show all ({agents.length})</Button>
         </div>
         {/* One row: the grid clips every card that doesn't fit on the first line. */}
         <div className="agent-row">
-          <button className="card pickable agent-card new" onClick={() => openPanel({ kind: 'new' })}>
+          <Card as="button" pickable className="agent-card new" onClick={() => openPanel({ kind: 'new' })}>
             <span className="agent-card-plus"><Icon name="plus" size={22} /></span>
             <span className="agent-card-name">Create agent</span>
-          </button>
+          </Card>
           {!loaded && [0, 1, 2, 3].map((i) => <SkelCard key={i} center face={44} className="agent-card" />)}
           {recent.map((a) => <AgentCard key={a.id} agent={a} still />)}
         </div>
         {loaded && ownAgents(agents).length === 0 && (
           <p className="hint-box mt-3" role="note">
-            <Icon name="arrow-down" size={14} /> You only have the admin so far. Pick a template below to create a teammate, or a team to create a few at once.
+            <Icon name="arrow-down" size={14} /> You only have the Chief of Staff so far. Pick a template below to create a teammate, or a team to create a few at once.
           </p>
         )}
       </section>
@@ -90,9 +90,9 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
   const sorted = sortAgents(agents, sort, lastUsed);
   return (
     <>
-      <button className="link-btn text-ui font-bold inline-flex items-center gap-1" onClick={() => set({ showAll: false })}>
+      <Button appearance="link" className="text-ui font-bold inline-flex items-center gap-1" onClick={() => set({ showAll: false })}>
         <Icon name="arrow-left" size={14} />Agents
-      </button>
+      </Button>
       <div className="agents-sec-head mt-1">
         <h1 className="agents-title !m-0">Your agents <span className="agents-count">{agents.length}</span></h1>
         <div className="ml-auto flex items-center gap-2 text-ui text-ink-muted">
@@ -101,9 +101,9 @@ function AllAgents({ agents, lastUsed }: { agents: Agent[]; lastUsed: Record<str
           <Select aria-label="Sort" className="!w-auto agents-sort-select" value={sort} onChange={(v) => set({ sort: v as AgentSort })}
             options={AGENT_SORTS.map((s) => ({ value: s.id, label: s.label }))} />
         </div>
-        <button className="btn agents-new primary inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new' })}>
+        <Button appearance="primary" className="agents-new inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new' })}>
           <Icon name="plus" size={18} />Create agent
-        </button>
+        </Button>
       </div>
       <div className="agent-grid">
         <AnimatePresence mode="popLayout">
@@ -123,14 +123,14 @@ function AgentCard({ agent, index = 0, still = false }: { agent: Agent; index?: 
   const open = () => { const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
   const body = (
     <>
-      <button className="card pickable agent-card" onClick={open} data-tip={`Open DM with ${agent.name}`}>
+      <Card as="button" pickable className="agent-card" onClick={open} data-tip={`Open DM with ${agent.name}`}>
         <span className="relative inline-block leading-none">
           <AgentAvatar agent={agent} size={44} />
           {running && <span className="agent-live" aria-label="Running" data-tip="Running" />}
         </span>
-        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" data-tip="The admin: sets up the app and runs every channel">admin</span>}</span>
+        <span className="agent-card-name">{agent.name}{agent.admin && <span className="app-badge light ml-1.5 align-middle" data-tip="The Chief of Staff: sets up the app and runs every channel">Chief of Staff</span>}</span>
         <span className="agent-card-desc">{agent.description ? blurb(agent.description) : 'No description'}</span>
-      </button>
+      </Card>
       <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
     </>
   );
@@ -169,11 +169,11 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
       <div className="agents-sec-head"><h2 id="templates">Explore our experts</h2></div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="tpl-chips" role="group" aria-label="Category">
-          {chips.map((c) => <button key={c} className="tpl-chip" aria-pressed={chip === c} onClick={() => set({ chip: c })}>{c}</button>)}
+          {chips.map((c) => <Button appearance="plain" key={c} className="tpl-chip" aria-pressed={chip === c} onClick={() => set({ chip: c })}>{c}</Button>)}
         </div>
         <label className="search-field ml-auto w-[260px] max-w-full">
           <Icon name="search" size={15} />
-          <input value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search experts" aria-label="Search experts" />
+          <TextField appearance="inline" value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search experts" aria-label="Search experts" />
         </label>
       </div>
       {error && <div className="text-ui text-danger" role="alert">{error}</div>}
@@ -189,7 +189,7 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
           <AnimatePresence mode="popLayout">
           {templates.map((t, i) => (
             <motion.div key={t.id} className="grid" layout="position" transition={{ layout: spring }} variants={listItem} custom={i} initial="initial" animate="animate" exit="exit">
-            <div className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
+            <Card pickable className="tpl-big" role="button" tabIndex={0} onClick={() => use(t)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); use(t); } }}>
               <div className="flex items-center gap-3">
                 <TemplateFace template={t} size="medium" />
@@ -200,11 +200,11 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
               </div>
               <p className="tpl-desc three">{blurb(t.description)}</p>
               <div className="flex items-center gap-2 mt-auto pt-2">
-                <span className="pill square">{modelLabel(t, engines)}</span>
-                {t.disallowedTools.includes('Edit') && <span className="pill square">read-only</span>}
-                <button className="btn small primary tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}><Icon name="plus" size={14} />Create</button>
+                <Pill className="square">{modelLabel(t, engines)}</Pill>
+                {t.disallowedTools.includes('Edit') && <Pill className="square">read-only</Pill>}
+                <Button appearance="primary" compact className="tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); use(t); }}><Icon name="plus" size={14} />Create</Button>
               </div>
-            </div>
+            </Card>
             </motion.div>
           ))}
           </AnimatePresence>
@@ -217,21 +217,21 @@ function Templates({ showTeams = false }: { showTeams?: boolean }) {
             {packs.map((p) => {
               const members = p.templateIds.map(byId).filter((t): t is AgentTemplate => !!t);
               return (
-                <div key={p.id} className="card pickable tpl-big" role="button" tabIndex={0} onClick={() => openPanel({ kind: 'team', packId: p.id })}
+                <Card pickable key={p.id} className="tpl-big" role="button" tabIndex={0} onClick={() => openPanel({ kind: 'team', packId: p.id })}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPanel({ kind: 'team', packId: p.id }); } }}>
                   <div className="flex items-center gap-3">
                     <span className="tpl-face medium">{p.avatar}</span>
                     <span className="min-w-0 flex-1">
                       <span className="tpl-name">{p.name}</span>
-                      <span className="tpl-cat">{members.length} agents + admin</span>
+                      <span className="tpl-cat">{members.length} agents and the Chief of Staff</span>
                     </span>
                   </div>
                   <p className="tpl-desc three">{p.description}</p>
                   <div className="flex items-center gap-2 mt-auto pt-2">
                     <span className="tpl-members" data-tip={members.map((m) => m.name).join(', ')}>{members.map((m) => m.avatar).join(' ')}</span>
-                    <button className="btn small primary tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); openPanel({ kind: 'team', packId: p.id }); }}><Icon name="plus" size={14} />Create team</button>
+                    <Button appearance="primary" compact className="tpl-create ml-auto" onClick={(e) => { e.stopPropagation(); openPanel({ kind: 'team', packId: p.id }); }}><Icon name="plus" size={14} />Create team</Button>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>

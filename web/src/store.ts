@@ -1,20 +1,13 @@
 import { create } from 'zustand';
-import { positionAt, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
+import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
-import { api, BusyError, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
+import { api, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
+import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
 import { useHome } from './home.ts';
-import { onboardingOver, useOnboarding } from './onboarding.ts';
-import { ask } from './dialog.tsx';
+import { useOnboarding } from './onboarding.ts';
 
-export interface LiveTurn {
-  turnId: string;
-  conversationId: string;
-  agentId: string;
-  blocks: MessageBlock[]; // finalized blocks so far
-  liveText: string; // streaming text not yet finalized into a block; only its finished paragraphs are shown (format.ts)
-  startedAt?: string; // ISO; the live row's time and its place among the messages (format.ts groupMessages)
-}
+export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
@@ -43,6 +36,7 @@ interface State {
   messages: Record<string, Message[]>;
   /** Conversations whose history select() has fetched: until then the chat shows skeleton messages. */
   loadedMsgs: Record<string, true>;
+  teamRounds: Record<string, TeamRound>;
   liveTurns: Record<string, LiveTurn>; // keyed by turnId; several agents can run in one channel at once
   error: string | null;
   load: () => Promise<void>;
@@ -53,7 +47,6 @@ interface State {
   /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
   send: (text: string, images?: string[]) => Promise<boolean>;
   handle: (e: ServerEvent) => void;
-  resetLive: () => void;
   panel: Panel;
   openPanel: (p: Panel) => void;
   closePanel: () => void;
@@ -109,9 +102,8 @@ interface State {
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
   createChannel: (title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
-  /** Archives a channel and its card, from either side. Asks before stopping agents that are working; false when the
-   *  user said no. The result says whether a worktree was kept for unmerged work. */
-  archive: (target: { conversationId?: string; taskId?: string }) => Promise<ArchiveResult | null>;
+  /** Archives a channel and its card after confirmation. 'stop' is set only when the user agreed to stop active turns. */
+  archive: (target: { conversationId?: string; taskId?: string }, stop?: boolean) => Promise<ArchiveResult>;
   unarchive: (target: { conversationId?: string; taskId?: string }) => Promise<void>;
   /** The data sync between laptops (null until loaded). */
   sync: SyncStatus | null;
@@ -162,7 +154,6 @@ interface State {
 }
 
 /** How long the first load waits for the Getting started checklist. */
-const CHECKLIST_WAIT_MS = 1000;
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** The first workspace load takes the server's selection as is; later loads apply a change made in another tab. */
@@ -179,20 +170,16 @@ export const useStore = create<State>((set, get) => ({
   messages: {},
   loadedMsgs: {},
   liveTurns: {},
+  teamRounds: {},
   error: null,
 
   load: async () => {
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
     // The checklist only decides where someone new starts, so the app never waits long for it: late, it still shows on Home.
-    const checklist = useOnboarding.getState().load().catch(() => { /* an older server: no checklist */ });
-    const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread(),
-      Promise.race([checklist, new Promise<void>((r) => { setTimeout(r, CHECKLIST_WAIT_MS); })])]);
-    // Someone new starts on Home, with the checklist, unless they already went somewhere while this loaded. Everyone else
-    // starts in Chat. Nothing after this point may change the view.
-    const onboarding = useOnboarding.getState().state;
-    const isNew = !!onboarding && !onboardingOver(onboarding);
-    set((s) => ({ conversations, profile, unread, loaded: true, view: isNew && s.view === 'chat' && !s.activeId && !s.agentPage ? 'home' : s.view }));
+    void useOnboarding.getState().load().catch(() => { /* Tips may not be loaded yet. */ });
+    const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
+    set({ conversations, profile, unread, loaded: true });
     void get().loadQueues();
     void useActivity.getState().load();
     // The selected workspace's tasks are always at hand: task channels show their task in the header.
@@ -282,6 +269,10 @@ export const useStore = create<State>((set, get) => ({
     const ws = await api.createWorkspace(b);
     await get().loadWorkspaces();
     await get().selectWorkspace(ws.id);
+    const setup = useSetup.getState();
+    if (setup.state?.page === 'app' && setup.state.guidedStep === 'project' && setup.state.conversationId === get().activeId) {
+      setup.setState(await api.advanceSetup('project'));
+    }
   },
   renameWorkspace: async (id, name) => {
     await api.updateWorkspace(id, { name });
@@ -333,7 +324,12 @@ export const useStore = create<State>((set, get) => ({
 
   handle: (e) => {
     set((s) => {
+      const liveTurns = reduceLiveTurns(s.liveTurns, e);
       switch (e.type) {
+        case 'turn.snapshot':
+          return { liveTurns, teamRounds: Object.fromEntries((e.teamRounds ?? []).map((round) => [round.conversationId, round])) };
+        case 'team.round':
+          return { teamRounds: { ...s.teamRounds, [e.round.conversationId]: e.round } };
         case 'message.created': {
           const list = s.messages[e.message.conversationId] ?? [];
           if (list.some((m) => m.id === e.message.id)) return s;
@@ -344,34 +340,15 @@ export const useStore = create<State>((set, get) => ({
           if (!list?.some((m) => m.id === e.message.id)) return s;
           return { messages: { ...s.messages, [e.message.conversationId]: list.map((m) => (m.id === e.message.id ? e.message : m)) } };
         }
-        case 'turn.started':
-          return { liveTurns: { ...s.liveTurns, [e.turnId]: { turnId: e.turnId, conversationId: e.conversationId, agentId: e.agentId, blocks: [], liveText: '', startedAt: e.startedAt ?? new Date().toISOString() } } };
-        case 'turn.delta': {
-          const t = s.liveTurns[e.turnId];
-          if (!t) return s;
-          return { liveTurns: { ...s.liveTurns, [e.turnId]: { ...t, liveText: t.liveText + e.text } } };
-        }
-        case 'turn.block': {
-          const t = s.liveTurns[e.turnId];
-          if (!t) return s;
-          const liveText = e.block.type === 'text' ? '' : t.liveText;
-          return { liveTurns: { ...s.liveTurns, [e.turnId]: { ...t, blocks: [...t.blocks, e.block], liveText } } };
-        }
         case 'turn.done': {
           const list = s.messages[e.message.conversationId] ?? [];
-          const { [e.turnId]: _drop, ...rest } = s.liveTurns;
           const seen = list.some((m) => m.id === e.message.id);
           const messages = seen ? list : [...list, e.message];
-          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns: rest, unread: seen ? s.unread : bump(s.unread, e.message) };
-        }
-        case 'turn.error':
-        case 'turn.silent': {
-          const { [e.turnId]: _drop, ...rest } = s.liveTurns;
-          return { liveTurns: rest };
+          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns, unread: seen ? s.unread : bump(s.unread, e.message) };
         }
         case 'conversation.cleared': {
-          const liveTurns = Object.fromEntries(Object.entries(s.liveTurns).filter(([, t]) => t.conversationId !== e.conversationId));
-          return { messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] }, unread: { ...s.unread, [e.conversationId]: 0 } };
+          const { [e.conversationId]: _round, ...teamRounds } = s.teamRounds;
+          return { teamRounds, messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] }, unread: { ...s.unread, [e.conversationId]: 0 } };
         }
         case 'conversation.read':
           return { unread: { ...s.unread, [e.conversationId]: 0 } };
@@ -396,14 +373,16 @@ export const useStore = create<State>((set, get) => ({
           const cid = e.approval.conversationId;
           return { approvals: { ...s.approvals, [cid]: (s.approvals[cid] ?? []).filter((a) => a.id !== e.approval.id) } };
         }
-        case 'conversation.deleted':
-          return { conversations: s.conversations.filter((c) => c.id !== e.conversationId) };
+        case 'conversation.deleted': {
+          const { [e.conversationId]: _round, ...teamRounds } = s.teamRounds;
+          return { conversations: s.conversations.filter((c) => c.id !== e.conversationId), liveTurns, teamRounds };
+        }
         case 'queue.changed': {
           const { [e.conversationId]: _drop, ...rest } = s.queues;
           return { queues: e.waves.length ? { ...rest, [e.conversationId]: e.waves } : rest };
         }
         default:
-          return s;
+          return liveTurns === s.liveTurns ? s : { liveTurns };
       }
     });
     // The conversation on screen is read as its replies arrive.
@@ -411,13 +390,10 @@ export const useStore = create<State>((set, get) => ({
       const s = get();
       if (e.message.conversationId === s.activeId && canMarkRead(s) && s.holdUnread !== s.activeId) s.markRead(s.activeId);
     }
-    // Something that may tick a Getting started step (from this tab, another one, or the admin posting for you).
-    const ob = useOnboarding.getState().state;
-    if (ob && !onboardingOver(ob) && (e.type === 'workspaces.changed' || e.type === 'conversation.created' || e.type === 'agents.changed'
-      || (e.type === 'message.created' && (e.message.sender === 'user' || e.message.kind === 'relay')))) void useOnboarding.getState().refresh();
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
     if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
+    if (e.type === 'profile.changed') void useSetup.getState().load();
     // The other laptop's data replaced this one's: start over from it.
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
@@ -426,9 +402,6 @@ export const useStore = create<State>((set, get) => ({
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
-
-  // After a reconnect, any turn we were watching may have finished or died while we were away.
-  resetLive: () => set({ liveTurns: {} }),
 
   details: { open: false, tab: 'about', conversationId: null },
   openDetails: (tab = 'about', conversationId) => set({ details: { open: true, tab, conversationId: conversationId ?? get().activeId } }),
@@ -490,15 +463,8 @@ export const useStore = create<State>((set, get) => ({
     await get().refresh();
     await get().showInChat(conv.id, null);
   },
-  archive: async ({ conversationId, taskId }) => {
-    const run = (stop: boolean) => (conversationId ? api.archiveConversation(conversationId, stop) : api.archiveTask(taskId!, stop));
-    let r: ArchiveResult;
-    try { r = await run(false); }
-    catch (e) {
-      if (!(e instanceof BusyError)) throw e;
-      if (!(await ask({ title: 'Stop them and archive?', body: `${e.message}.`, confirmLabel: 'Stop and archive', danger: true }))) return null;
-      r = await run(true);
-    }
+  archive: async ({ conversationId, taskId }, stop = false) => {
+    const r = conversationId ? await api.archiveConversation(conversationId, stop) : await api.archiveTask(taskId!, stop);
     if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
     return r;
   },
@@ -720,14 +686,15 @@ export function connectWebSocket(): () => void {
   let closed = false;
   let opened = false;
   const open = () => {
+    if (closed) return;
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     ws.onopen = () => {
+      if (closed) return;
       const s = useStore.getState();
       // After a reconnect, anything may have changed while we were away (the first open races load(), which covers it).
       if (opened) { void s.refresh().catch(() => {}); void s.loadWorkspaces().catch(() => {}); }
       opened = true;
       void s.loadQueues();
-      s.resetLive();
       if (s.activeId) void s.select(s.activeId);
       void s.loadUnread();
       void useActivity.getState().load();
@@ -736,6 +703,7 @@ export function connectWebSocket(): () => void {
       if (s.view === 'home') void useHome.getState().load();
     };
     ws.onmessage = (ev) => {
+      if (closed) return;
       const e = JSON.parse(ev.data) as ServerEvent;
       useStore.getState().handle(e);
       useTasks.getState().handle(e);

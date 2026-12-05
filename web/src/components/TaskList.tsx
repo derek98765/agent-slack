@@ -1,3 +1,4 @@
+import { IconButton } from './ui/Controls.tsx';
 import { TASK_STATUSES } from 'shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { columnOf, formatWhen, useTasks } from '../tasks.ts';
@@ -24,7 +25,7 @@ export default function TaskList() {
             <div className="task-group-row" role="row">
               <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
               <span className="font-normal text-ink-muted">{loaded ? rows.length : '…'}</span>
-              <button className="icon-btn task-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={20} /></button>
+              <IconButton className="task-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={20} /></IconButton>
             </div>
             <AnimatePresence initial={false}>
             {!loaded && col.id === TASK_STATUSES[0].id && <ListSkeleton key="skel" />}

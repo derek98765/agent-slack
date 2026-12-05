@@ -1,3 +1,4 @@
+import { Button, IconButton } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import type { Task } from 'shared';
 import { api } from '../api.ts';
@@ -22,16 +23,16 @@ export default function ArchivedModal() {
       <ModalHead title="Archived" onClose={closePanel} className="px-6 pt-6 pb-4 border-b border-line" />
       <div className="overflow-y-auto p-6">
         <p className="text-ui text-ink-muted mb-4">Archived channels are read-only and out of the sidebar; their cards are off the board. Their branches are kept.</p>
-        {empty && <p className="text-ui text-ink-muted">Nothing is archived in this workspace.</p>}
+        {empty && <p className="text-ui text-ink-muted">Nothing is archived in this project.</p>}
         <ul className="space-y-3">
           {channels.map((c) => (
             <li key={c.id} className="cleanup-row">
-              <button className="min-w-0 flex-1 text-left" onClick={() => { closePanel(); void openConversation(c.id); }} data-tip={`Open #${c.title}`}>
+              <Button appearance="plain" className="min-w-0 flex-1 text-left" onClick={() => { closePanel(); void openConversation(c.id); }} data-tip={`Open #${c.title}`}>
                 <div className="font-black text-sm truncate">#{c.title}</div>
                 <div className="text-xs text-ink-muted">{c.taskId ? 'With its task card · ' : ''}Archived {formatWhen(c.archivedAt!)}</div>
-              </button>
-              <button className="btn small" onClick={() => void unarchiveItem({ conversationId: c.id }, `#${c.title}`)}><Icon name="archive" size={13} />Unarchive</button>
-              <button className="icon-btn" data-tip="Delete" aria-label={`Delete #${c.title}`} onClick={() => void deleteChannelAndTask(c, c.taskId ? { id: c.taskId, title: c.title } : null)}><Icon name="trash" size={15} /></button>
+              </Button>
+              <Button compact onClick={() => void unarchiveItem({ conversationId: c.id }, `#${c.title}`)}><Icon name="archive" size={13} />Unarchive</Button>
+              <IconButton data-tip="Delete" aria-label={`Delete #${c.title}`} onClick={() => void deleteChannelAndTask(c, c.taskId ? { id: c.taskId, title: c.title } : null)}><Icon name="trash" size={15} /></IconButton>
             </li>
           ))}
           {cardsOnly.map((t) => (
@@ -40,8 +41,8 @@ export default function ArchivedModal() {
                 <div className="font-black text-sm truncate"><Icon name="task" size={13} className="inline -mt-0.5 mr-1" />{t.title}</div>
                 <div className="text-xs text-ink-muted">Card only · Archived {formatWhen(t.archivedAt!)}</div>
               </div>
-              <button className="btn small" onClick={async () => { await unarchiveItem({ taskId: t.id }, `"${t.title}"`); load(); }}><Icon name="archive" size={13} />Unarchive</button>
-              <button className="icon-btn" data-tip="Delete" aria-label={`Delete ${t.title}`} onClick={async () => { await deleteChannelAndTask(undefined, t); load(); }}><Icon name="trash" size={15} /></button>
+              <Button compact onClick={async () => { await unarchiveItem({ taskId: t.id }, `"${t.title}"`); load(); }}><Icon name="archive" size={13} />Unarchive</Button>
+              <IconButton data-tip="Delete" aria-label={`Delete ${t.title}`} onClick={async () => { await deleteChannelAndTask(undefined, t); load(); }}><Icon name="trash" size={15} /></IconButton>
             </li>
           ))}
         </ul>

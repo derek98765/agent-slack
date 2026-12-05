@@ -16,7 +16,7 @@ export function AvatarFace({ avatar, name, size = 44, className = 'msg-avatar' }
   const tpl = AVATAR_TEMPLATES.find((t) => `tpl:${t.id}` === avatar) ?? AVATAR_TEMPLATES[0];
   if (tpl.emoji) return <div className={className} style={{ ...style, background: tpl.color }} aria-hidden>{tpl.emoji}</div>;
   return (
-    <div className={className} style={{ ...style, background: tpl.color, color: 'var(--white)', fontWeight: 900, fontSize: Math.round(size * 0.5) }} aria-hidden>
+    <div className={`${className} font-black`} style={{ ...style, background: tpl.color, color: 'var(--white)', fontSize: Math.round(size * 0.5) }} aria-hidden>
       {(name.trim()[0] ?? '?').toUpperCase()}
     </div>
   );
@@ -87,7 +87,7 @@ function AgentFaceOnly({ agent, size, className, preview }: { agent: AgentFace |
   }
   if (agent.avatar && agent.avatar !== PORTRAIT_AVATAR) return <div className={className} style={style} aria-hidden>{agent.avatar}</div>;
   return (
-    <div className={className} style={{ ...style, background: placeholderColor(agent.name.trim()), color: 'var(--white)', fontWeight: 900, fontSize: Math.round(size * 0.5) }} aria-hidden>
+    <div className={`${className} font-black`} style={{ ...style, background: placeholderColor(agent.name.trim()), color: 'var(--white)', fontSize: Math.round(size * 0.5) }} aria-hidden>
       {(agent.name.trim()[0] ?? '').toUpperCase()}
     </div>
   );

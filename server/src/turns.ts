@@ -20,6 +20,7 @@ import { planModeNote, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
 import { parsePlanBlock, parseQuestionBlocks, planMessage, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
 import type { AppTools } from './appTool.ts';
+import { beginTurnFileChanges } from './fileChanges.ts';
 
 /** Each engine's runner. Session ids carry the engine's prefix (ENGINES[e].sessionPrefix), so a session is never
  *  resumed by the wrong engine. */
@@ -55,10 +56,13 @@ export interface StartTurnOptions {
   plan?: boolean;
   /** After a plan was approved: file edits skip ask patterns ('auto') or always ask ('ask'). */
   edits?: EditsMode | null;
+  /** The task the coordinator assigned this turn. Retained in the live and saved traces. */
+  task?: string;
+  workSourceId?: string;
 }
 
 /** The model the admin plans with, whatever its own model is. */
-export const ADMIN_PLAN_MODEL = 'opus';
+const ADMIN_PLAN_MODELS: Partial<Record<AgentEngine, string>> = { claude: 'opus', codex: 'gpt-6.2-sol' };
 
 export interface TurnCoordinatorDeps {
   db: Db;
@@ -77,7 +81,7 @@ export interface TurnCoordinatorDeps {
   tools?: (cwd: string, backup: boolean) => AgentTools;
   /** Builds the app tools (appTool.ts), given to the admin's turns only: all of them in its DM, or with a channel id,
    *  just that channel's. Omitted = none (tests). */
-  appTools?: (channelId: string | null) => AppTools;
+  appTools?: (channelId: string | null, main?: boolean, workSourceId?: string) => AppTools;
   /** Reads Mind messages that arrived after the app last looked (tests pass a fake). Default: the minds CLI. */
   lateMinds?: typeof lateMindReplies;
   /** When to look again for a Mind's late reply after a turn, in ms (tests pass []). */
@@ -156,8 +160,13 @@ export class TurnCoordinator {
   /** Gives up on a turn that ignored its abort, so the agent can take another one. What it still returns is dropped. */
   abandon(conversationId: string, agentId: string): void {
     const byAgent = this.running.get(conversationId);
+    const running = byAgent?.get(agentId);
     byAgent?.delete(agentId);
     if (byAgent?.size === 0) this.running.delete(conversationId);
+    // An abandoned turn may never reach its normal terminal event.
+    if (running && this.deps.bus.hasLiveTurn(running.turnId)) {
+      this.deps.bus.emit({ type: 'turn.silent', turnId: running.turnId, conversationId });
+    }
   }
 
   /** On boot: a conversation whose last message is from the user (on this laptop) and still owed a reply was cut off by a restart. Say so.
@@ -198,7 +207,7 @@ export class TurnCoordinator {
     // A linked agent whose file is gone has no instructions: its turn is refused in `prep`, and no notes folder is made for it.
     const agentDir = this.agentDir(agentId);
     const memoryDir = agent.linked?.error ? agentDir : this.agentMemoryDir(agentId);
-    // The coding CLIs never ask: their sandbox is the guardrail, so the approval broker is for engines with approvals.
+    // The SDK hook handles Claude tools. The Codex app server asks separately; shell tools stay sandboxed.
     const facts = ENGINES[agent.engine];
     const noTools = !!opts.noTools || !!opts.handover;
     const plan = !!opts.plan && !noTools;
@@ -207,7 +216,7 @@ export class TurnCoordinator {
     if (!this.running.has(conversationId)) this.running.set(conversationId, new Map());
     this.running.get(conversationId)!.set(agentId, { turnId, agentId, abort, stopped: false });
     const startedAt = new Date().toISOString();
-    bus.emit({ type: 'turn.started', turnId, conversationId, agentId, startedAt });
+    bus.emit({ type: 'turn.started', turnId, conversationId, agentId, startedAt, ...(opts.task ? { task: opts.task } : {}) });
     const prep = (async () => {
       if (agent.linked?.error) throw new Error(`${agent.name} can't work: ${agent.linked.error}`);
       const stored = await db.getConversation(conversationId);
@@ -225,36 +234,56 @@ export class TurnCoordinator {
       const cwd = !facts.localFiles ? agentDir : await this.workspaces.ensureCwd(conv, agent.slug);
       const projectFiles = facts.localFiles ? await this.workspaces.projectFilesFor(conv, cwd, agent.engine) : [];
       // The browser tool is for engines with browserTools; a summary turn has no tools at all.
-      const tools = this.deps.tools && facts.browserTools && !noTools ? this.deps.tools(cwd, !!agent.useChrome && facts.chrome) : undefined;
+      const projectReadOnly = conv.isMain === true;
+      const tools = this.deps.tools && facts.browserTools && !noTools && !projectReadOnly ? this.deps.tools(cwd, !!agent.useChrome && facts.chrome) : undefined;
       // Only the admin can change the app. In a channel it reads and coordinates: no writing tools, only the channel's
       // app tools (its members and tasks). Everything else is for its DM. Planning, it may write its plan file (only
       // that: plansOnly), and it plans on Opus. A sandboxed engine plans read-only.
       // A planning turn needs Write/Edit for its plan file only (the policy refuses any other file edit), so they are
       // lifted from the hard deny list; an agent that can't normally write stays unable to after approval (readOnly).
       const inChannel = !!agent.admin && conv.kind === 'group';
-      const disallowed = [...new Set([...allDisallowed(agent), ...(inChannel ? WRITE_TOOLS : [])])];
+      const disallowed = [...new Set([...allDisallowed(agent), ...(inChannel || projectReadOnly ? WRITE_TOOLS : [])])];
       const readOnly = disallowed.includes('Write') || disallowed.includes('Edit');
       const runAgent: RunAgent = {
         ...agent,
         // The linked file's skills and tool limits are folded in here, so the runners see one list of each.
-        skills: allSkills(agent),
+        skills: projectReadOnly ? [] : allSkills(agent),
+        ...(projectReadOnly ? { useChrome: false } : {}),
         ...(agent.linked ? { linked: { ...agent.linked, skills: [], disallowedTools: [] } } : {}),
-        disallowedTools: plan ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
+        disallowedTools: plan && !projectReadOnly ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
         ...(inChannel ? { inChannel } : {}),
-        ...(plan && agent.admin ? { model: ADMIN_PLAN_MODEL } : {}),
-        ...((plan || opts.handover) && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
+        ...(plan && agent.admin ? { model: ADMIN_PLAN_MODELS[agent.engine] ?? agent.model } : {}),
+        ...((plan || opts.handover || projectReadOnly || (inChannel && agent.engine === 'codex')) && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
       };
-      const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly };
+      const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly, projectReadOnly };
       const canUseTool = noTools
         ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
         : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions, policy, handOff: inChannel }) : undefined;
-      const appServer = this.deps.appTools && agent.admin && facts.assistant && !noTools ? this.deps.appTools(inChannel ? conv.id : null).server : undefined;
+      const appTools = this.deps.appTools && agent.admin && facts.assistant && !noTools ? this.deps.appTools(inChannel ? conv.id : null, conv.isMain, opts.workSourceId) : undefined;
+      const codexAppPolicy = agent.engine === 'codex' && appTools && this.deps.approvals
+        ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db })
+        : undefined;
+      const authorizeAppTool = codexAppPolicy ? async (name: string, input: Record<string, unknown>, signal: AbortSignal) => {
+        const isCurrentAdmin = () => db.admin()?.id === agent.id && !abort.signal.aborted;
+        if (!isCurrentAdmin()) return 'This app tool is only available to the active admin turn.';
+        const id = randomUUID();
+        const permission = await codexAppPolicy(name, input, { signal, suggestions: [], toolUseID: id, requestId: id });
+        if (!isCurrentAdmin()) return 'This app tool is only available to the active admin turn.';
+        return permission?.behavior === 'allow' ? null : permission?.message ?? 'This tool was not approved.';
+      } : undefined;
+      const fileChanges = facts.localFiles
+        ? beginTurnFileChanges(cwd, agent.engine, !noTools && !projectReadOnly && (!facts.sandbox || runAgent.sandbox !== 'read-only'))
+        : undefined;
       try {
-        return await this.run({
+        const result = await this.run({
           agent: runAgent,
           conversationId,
           cwd,
-          prompt: plan ? `${planModeNote(facts.askTool ? 'tool' : 'block', inChannel)}\n\n${text}` : text,
+          prompt: [
+            ...(projectReadOnly ? ['This is #general, the project’s main channel. Read the current project files as needed. Do not change project files here.'] : []),
+            ...(plan ? [planModeNote(facts.askTool ? 'tool' : 'block', inChannel)] : []),
+            text,
+          ].join('\n\n'),
           sessionId,
           userName: this.userName(),
           memoryDir,
@@ -264,7 +293,9 @@ export class TurnCoordinator {
           uploadsDir: join(this.deps.dataDir, 'uploads'),
           toolImagesDir: join(this.deps.dataDir, 'screenshots'),
           tools,
-          appServer,
+          appServer: agent.engine === 'claude' ? appTools?.server : undefined,
+          appToolDefinitions: authorizeAppTool ? appTools?.definitions : undefined,
+          authorizeAppTool,
           signal: abort.signal,
           noTools,
           canUseTool,
@@ -276,11 +307,18 @@ export class TurnCoordinator {
             else {
               // Every runner stores the same object it sends here, so the saved reply keeps this time too.
               e.block.at = new Date().toISOString();
+              fileChanges?.accept(e.block);
               bus.emit({ type: 'turn.block', turnId, block: e.block });
             }
           },
         });
+        const preview = fileChanges?.finish();
+        if (!preview) return result;
+        const block = { ...preview, at: new Date().toISOString() };
+        bus.emit({ type: 'turn.block', turnId, block });
+        return { ...result, blocks: [...result.blocks, block] };
       } finally {
+        fileChanges?.close();
         await tools?.close();
       }
     };
@@ -338,12 +376,15 @@ export class TurnCoordinator {
           const others = result.blocks.filter((b) => b.type !== 'text');
           const q = planned ? planMessage(planned, 'open', others) : asked ? questionMessage(asked, 'open', others) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
+          const trace = q?.blocks ?? blocks;
           const message = await db.insertMessage({
-            conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text, blocks: q?.blocks ?? blocks, costUsd: turnCost,
+            conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text,
+            blocks: opts.task ? [{ type: 'assignment', task: opts.task }, ...trace] : trace, costUsd: turnCost,
             createdAt: startedAt, // where the reply showed while live (the chat sorts by time)
           });
           messageId = message.id;
-          bus.emit({ type: 'turn.done', turnId, message });
+          const outcome = result.stopped || this.wasStopped(conversationId, turnId) ? 'stopped' : result.error ? 'failed' : undefined;
+          bus.emit({ type: 'turn.done', turnId, message, ...(outcome ? { outcome } : {}) });
         }
         if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
         if (team && teamBefore) await this.noteTeamEdits(conversationId, agent.name, team, teamBefore, result.blocks);

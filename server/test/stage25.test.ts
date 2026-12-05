@@ -236,13 +236,13 @@ describe('stage 25: Minds agents in the app', () => {
     expect((await (await call('GET', `/api/agents/${made.id}/mind`)).json())).toMatchObject({ cognition: 4.2, skills: ['Research'] });
   });
 
-  it('refuses Minds when it is not available, and keeps the PM on Claude', async () => {
+  it('refuses Minds when it is not available and as a provider for the PM', async () => {
     const off = (await setup(async () => reply('minds:x|'), { minds: false }));
     expect((await off.call('POST', '/api/agents', { name: 'Sage', engine: 'minds', mindId: 'm-1' })).status).toBe(400);
     const { call } = (await setup(async () => reply('minds:x|')));
     const res = await call('PUT', `/api/agents/${PM_ID}`, { engine: 'minds', mindId: 'm-1' });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toMatch(/admin runs on Claude/);
+    expect(((await res.json()) as { error: string }).error).toMatch(/Claude or Codex/);
   });
 
   it('a DM turn runs without a worktree or approvals, stores no cost, and posts late replies first', async () => {

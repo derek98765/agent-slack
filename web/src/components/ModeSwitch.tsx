@@ -1,12 +1,13 @@
+import { Button, Tabs } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { ConversationMode } from 'shared';
 import Icon from './Icon.tsx';
 
 /** What each channel mode does, for titles and hints. */
 export const MODE_HINTS: Record<ConversationMode, string> = {
-  work: 'Work: agents do the task. The admin, as orchestrator, picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
+  work: 'Work: agents do the task. The Chief of Staff, as orchestrator, picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
   discuss: 'Discuss: agents take turns on your message, one at a time, each reading what the others said, for a few rounds. The orchestrator sums up.',
-  plan: 'Plan: nothing changes yet. The agent (in a channel, the admin) reads, asks you what is unclear and shows a plan. Approving it switches to Work.',
+  plan: 'Plan: nothing changes yet. The agent (in a channel, the Chief of Staff) reads, asks you what is unclear and shows a plan. Approving it switches to Work.',
 };
 
 /** The Work / Discuss toggle: in the channel header (small) and the new-channel form. */
@@ -14,14 +15,14 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
   value: ConversationMode; onChange: (mode: ConversationMode) => void; small?: boolean; disabled?: boolean;
 }) {
   return (
-    <div className={`seg${small ? ' small' : ''}`} role="group" aria-label="Channel mode">
+    <Tabs appearance="segmented" className={`${small ? ' small' : ''}`} role="group" aria-label="Channel mode">
       {(['work', 'discuss'] as const).map((m) => (
-        <button key={m} type="button" aria-pressed={value === m} disabled={disabled} data-tip={MODE_HINTS[m]}
+        <Button appearance="plain" key={m} type="button" aria-pressed={value === m} disabled={disabled} data-tip={MODE_HINTS[m]}
           onClick={() => { if (value !== m) onChange(m); }}>
           {m === 'work' ? 'Work' : 'Discuss'}
-        </button>
+        </Button>
       ))}
-    </div>
+    </Tabs>
   );
 }
 
@@ -29,7 +30,7 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
 const MODE_LINES: Record<ConversationMode, { label: string; line: string; dm?: string; icon: 'briefcase' | 'chat' | 'clipboard' }> = {
   work: { label: 'Work', line: 'Agents take on the task. The orchestrator picks who.', dm: 'The agent does the work, asking only as its settings say.', icon: 'briefcase' },
   discuss: { label: 'Discuss', line: 'Agents take turns and reply to each other, for a few rounds.', icon: 'chat' },
-  plan: { label: 'Plan', line: 'The admin asks what’s unclear and writes a plan for you to approve. Then the team does it.', dm: 'The agent asks what’s unclear and shows a plan. Nothing changes until you approve it.', icon: 'clipboard' },
+  plan: { label: 'Plan', line: 'The Chief of Staff asks what’s unclear and writes a plan for you to approve. Then the team does it.', dm: 'The agent asks what’s unclear and shows a plan. Nothing changes until you approve it.', icon: 'clipboard' },
 };
 
 /** The modes a conversation can pick from: a DM has no Discuss. */
@@ -66,19 +67,19 @@ export function ModeMenu({ value, onChange, modes = ['work', 'discuss', 'plan'],
   const current = MODE_LINES[value];
   return (
     <span className="mode-menu">
-      <button ref={btn} type="button" className={`mode-btn${value === 'plan' ? ' plan' : ''}`} aria-haspopup="menu" aria-expanded={open}
+      <Button appearance="plain" ref={btn} type="button" className={`mode-btn${value === 'plan' ? ' plan' : ''}`} aria-haspopup="menu" aria-expanded={open}
         aria-label={`Mode: ${current.label}`} data-tip={MODE_HINTS[value]} onClick={() => setOpen((o) => !o)}>
         <Icon name={current.icon} size={14} />{current.label}<Icon name="chevron-down" size={12} />
-      </button>
+      </Button>
       {open && (
         <div ref={box} role="menu" aria-label="Mode" className="mode-pop" onKeyDown={move}>
           {modes.map((m) => (
-            <button key={m} type="button" role="menuitemradio" aria-checked={value === m} data-tip={MODE_HINTS[m]} data-tip-side="left"
+            <Button appearance="plain" key={m} type="button" role="menuitemradio" aria-checked={value === m} data-tip={MODE_HINTS[m]} data-tip-side="left"
               onClick={() => { setOpen(false); if (value !== m) onChange(m); }}>
               <Icon name={MODE_LINES[m].icon} size={16} />
               <span className="mode-text"><b>{MODE_LINES[m].label}</b><span>{(dm && MODE_LINES[m].dm) || MODE_LINES[m].line}</span></span>
               <span className="mode-check">{value === m && <Icon name="check" size={14} />}</span>
-            </button>
+            </Button>
           ))}
         </div>
       )}

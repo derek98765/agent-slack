@@ -6,7 +6,7 @@ import type {
   Agent, AgentSession, Approval, ApprovalStatus, Conversation, ConversationKind, ConversationMode, ConversationWithMembers,
   EngineSwitch, Message, MessageBlock, MessageKind, Reaction, Sender, Workspace, Worktree,
 } from 'shared';
-import { DEFAULT_AGENT_TURNS, positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
+import { DEFAULT_AGENT_TURNS, MAIN_CHANNEL_TITLE, positionAt, sidebarColumn, sidebarColumnOf } from 'shared';
 import { AgentStore, slugify, type AgentPatch, type NewAgent } from './agents.ts';
 import { migrate, openSql, openTestSql, type Sql } from './pg.ts';
 import { UsageStore } from './usage.ts';
@@ -32,7 +32,7 @@ export interface NewMessage {
  *  Settings are synced between laptops with the rest of the data. */
 export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
   /** Stage 39: the agent holding the admin badge; the cleanup reminder's message; channels given cards on upgrade. */
-  | 'admin_id' | 'cleanup_message_id' | 'work_cards_done';
+  | 'admin_id' | 'cleanup_message_id' | 'work_cards_done' | 'first_run_started' | 'guided_setup_step' | 'starter_agent_ids';
 
 const now = () => new Date().toISOString();
 
@@ -48,7 +48,7 @@ type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
   cwd_override: string | null; mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number;
-  archived_at: string | null; created_at: string;
+  archived_at: string | null; created_at: string; is_main: boolean;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
@@ -72,6 +72,7 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
   maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, workspaceId: r.workspace_id, branch: r.branch,
   cwdOverride: r.cwd_override, mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position,
   archivedAt: r.archived_at ?? null, createdAt: r.created_at,
+  ...(r.is_main ? { isMain: true } : {}),
 });
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
@@ -228,6 +229,23 @@ export class Db {
     [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now(), input.maxAgentTurns ?? DEFAULT_AGENT_TURNS]);
     return conversationFromRow({ ...r!, cwd_override: null });
   }
+
+  /** The workspace id gives both laptops the same main channel when they upgrade independently. */
+  async ensureMainChannel(workspaceId: string, chiefId: string | undefined, starterIds: readonly string[], addStarters = false): Promise<ConversationWithMembers> {
+    return this.sql.tx(async () => {
+      const existing = await this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]);
+      const created = existing ? undefined : await this.sql.one<{ id: string }>(`INSERT INTO conversations
+        (id, kind, title, workspace_id, position, created_at, is_main)
+        VALUES ($1, 'group', $2, $3, 0, $4, TRUE)
+        ON CONFLICT DO NOTHING RETURNING id`,
+      [`general-${workspaceId}`, MAIN_CHANNEL_TITLE, workspaceId, now()]);
+      const main = created ?? existing ?? (await this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]))!;
+      const members = new Set(created || addStarters ? starterIds : []);
+      if (chiefId) members.add(chiefId);
+      for (const id of members) await this.addMember(main.id, id);
+      return (await this.getConversation(main.id))!;
+    });
+  }
   /** Moves a channel or DM to `index` of its sidebar section (the index counts the section without it). Halving the gap
    *  on every drop would run out of precision, so a section whose gap got too small is renumbered 1, 2, 3… first, as
    *  the task board does. Returns every conversation whose position changed, or null when it's missing or can't move
@@ -287,7 +305,7 @@ export class Db {
     });
   }
   listConversations(): Promise<ConversationWithMembers[]> {
-    return this.loadConversations('ORDER BY c.position, c.created_at');
+    return this.loadConversations('ORDER BY c.is_main DESC, c.position, c.created_at');
   }
   async updateConversation(id: string, patch: {
     maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
@@ -314,7 +332,7 @@ export class Db {
   }
   /** Channels of one workspace (DMs have none). */
   conversationsInWorkspace(workspaceId: string): Promise<ConversationWithMembers[]> {
-    return this.loadConversations('WHERE c.workspace_id = $1 ORDER BY c.created_at', [workspaceId]);
+    return this.loadConversations('WHERE c.workspace_id = $1 ORDER BY c.is_main DESC, c.created_at', [workspaceId]);
   }
   /** Total spend so far: the sum of every message's cost in the conversation. */
   async conversationCost(id: string): Promise<number> {

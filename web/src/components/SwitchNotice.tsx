@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Agent, EngineSwitch } from 'shared';
 import { api } from '../api.ts';
@@ -41,7 +42,7 @@ function Notice({ agent, switching, here, focusNext }: { agent: Agent; switching
   return (
     <div className={here ? 'queue-strip switch-notice' : 'hint-box switch-notice mt-2'} role="status">
       <span className="min-w-0">{switchStatus({ ...agent, switching }, live.length ? live : chats, here)}</span>
-      <button ref={button} type="button" className="btn small" aria-disabled={cancelling} onClick={() => void cancel()}>Cancel switch</button>
+      <Button compact ref={button} type="button" aria-disabled={cancelling} onClick={() => void cancel()}>Cancel switch</Button>
     </div>
   );
 }

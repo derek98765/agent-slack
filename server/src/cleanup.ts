@@ -115,13 +115,16 @@ export class CleanupReminder {
 
   /** Clean up all: archives each listed channel (stopping nothing: a Done channel that is busy is skipped). Channels
    *  with unmerged work keep their worktree, and the message names them. */
-  async cleanAll(messageId: string): Promise<Message> {
+  async cleanAll(messageId: string, confirmedIds?: string[]): Promise<Message> {
     const m = await this.own(messageId);
     const block = cleanupOf(m)!;
     if (block.cleaned) throw new ChannelError('already cleaned up', 409);
+    const confirmed = confirmedIds ? new Set(confirmedIds) : null;
+    const ids = confirmed ? block.channelIds.filter((id) => confirmed.has(id)) : block.channelIds;
+    if (!ids.length) throw new ChannelError('the inactive channels changed; check the reminder again', 409);
     const cleaned: string[] = [];
     const kept: string[] = [];
-    for (const id of block.channelIds) {
+    for (const id of ids) {
       try {
         const r = await this.d.ops.archive(await this.d.ops.fromConversation(id));
         cleaned.push(id);

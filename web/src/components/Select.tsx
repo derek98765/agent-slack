@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { openSelectMenu, type MenuSpec } from '../menu.tsx';
 import Icon from './Icon.tsx';
 
@@ -11,10 +12,10 @@ export default function Select({ value, onChange, options, placeholder = '', cla
   const current = options.find((o) => o.value === value);
   const items: MenuSpec = options.map((o) => ({ label: o.label, checked: o.value === value, onSelect: () => onChange(o.value) }));
   return (
-    <button type="button" className={`field select-field ${className}`} aria-label={ariaLabel} aria-haspopup="listbox"
+    <Button appearance="plain" type="button" className={`field select-field ${className}`} aria-label={ariaLabel} aria-haspopup="listbox"
       onClick={(e) => openSelectMenu(e.currentTarget, items)}>
       <span className="truncate">{current?.label ?? placeholder}</span>
       <Icon name="chevron-down" size={16} className="select-chevron" />
-    </button>
+    </Button>
   );
 }

@@ -196,13 +196,12 @@ describe('stage 23: mode API', () => {
     return { db, ws, a, b, dm, call };
   }
 
-  it('creates a discussion or a work channel; a work channel switches mode with a note; a discussion stays in Discuss', async () => {
+  it('switches a work channel to Discuss with a note and keeps an old discussion in Discuss', async () => {
     const s = await app();
-    const res = await s.call('POST', '/api/conversations', { title: 'x', memberIds: [s.a.id, s.b.id], workspaceId: s.ws.id, mode: 'discuss' });
-    expect(res.status).toBe(201);
-    const talk = await res.json();
+    const legacy = await s.db.createConversation({ kind: 'group', title: 'x', workspaceId: s.ws.id, mode: 'discuss' });
+    const talk = await s.db.getConversation(legacy.id);
     expect(talk).toMatchObject({ mode: 'discuss', discussRounds: 2, taskId: null, branch: null });
-    expect((await s.call('PUT', `/api/conversations/${talk.id}`, { mode: 'work' })).status).toBe(400);
+    expect((await s.call('PUT', `/api/conversations/${legacy.id}`, { mode: 'work' })).status).toBe(400);
     const work = await (await s.call('POST', '/api/conversations', { title: 'y', memberIds: [s.a.id], workspaceId: s.ws.id })).json();
     expect(work.mode).toBe('work');
     expect(work.taskId).toBeTruthy();

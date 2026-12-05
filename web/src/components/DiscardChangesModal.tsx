@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useStore } from '../store.ts';
@@ -10,8 +11,8 @@ export default function DiscardChangesModal({ onCancel, onDiscard }: { onCancel:
       <ModalHead title="Discard your unsaved changes?" onClose={onCancel} className="px-7 pt-7 pb-2" />
       <p className="px-7 text-sm text-ink-muted">Your edits haven't been saved. If you leave now, they'll be lost.</p>
       <div className="flex gap-3 justify-end px-7 pt-8 pb-7">
-        <button className="btn" onClick={onCancel} autoFocus>Continue Editing</button>
-        <button className="btn danger" onClick={onDiscard}>Discard Changes</button>
+        <Button onClick={onCancel} autoFocus>Continue Editing</Button>
+        <Button appearance="danger" onClick={onDiscard}>Discard Changes</Button>
       </div>
     </Modal>
   );

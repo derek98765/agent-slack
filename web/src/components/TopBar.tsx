@@ -1,3 +1,4 @@
+import { Button, TextField } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store.ts';
 import { formatTime } from '../format.ts';
@@ -47,12 +48,12 @@ export default function TopBar() {
     <header ref={root} className="on-frame relative flex items-center justify-center col-span-full">
       <div className="top-nav">
         <img src={snackLogo} alt="Snack" className="top-nav-logo" />
-        <button onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" data-tip="Back"><Icon name="arrow-left" size={18} /></button>
-        <button onClick={() => leaveEditor(forward)} disabled={index >= places.length - 1} aria-label="Forward" data-tip="Forward"><Icon name="arrow-right" size={18} /></button>
+        <Button appearance="plain" onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" data-tip="Back"><Icon name="arrow-left" size={18} /></Button>
+        <Button appearance="plain" onClick={() => leaveEditor(forward)} disabled={index >= places.length - 1} aria-label="Forward" data-tip="Forward"><Icon name="arrow-right" size={18} /></Button>
       </div>
       <div className="search-wrap">
       <Icon name="search" size={15} className="search-icon" />
-      <input
+      <TextField appearance="inline"
         className="search-input"
         placeholder="Search Agent Chat"
         value={searchQuery}
@@ -79,7 +80,7 @@ export default function TopBar() {
           )}
           {!searching && searchHits.length === 0 && <div className="px-4 py-3 text-ui text-ink-muted">No messages match “{searchQuery}”</div>}
           {searchHits.map((h, i) => (
-            <button key={h.message.id} id={`hit-${h.message.id}`} role="option" aria-selected={i === active}
+            <Button appearance="plain" key={h.message.id} id={`hit-${h.message.id}`} role="option" aria-selected={i === active}
               className={`search-hit ${i === active ? 'active' : ''}`} onClick={() => leaveEditor(() => void jumpTo(h))} onMouseEnter={() => setActive(i)}
               ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}>
               <div className="flex items-baseline gap-2 text-ui">
@@ -88,7 +89,7 @@ export default function TopBar() {
                 <span className="ml-auto text-ink-muted">{formatTime(h.message.createdAt)}</span>
               </div>
               <div className="text-sm truncate"><Snippet text={h.message.text} q={searchQuery.trim()} /></div>
-            </button>
+            </Button>
           ))}
         </div>
       )}

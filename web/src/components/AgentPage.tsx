@@ -1,3 +1,4 @@
+import { Button, IconButton, Pill, Card } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import { APP_TOOLS, TASK_STATUSES, engineFacts, keepsNotes, type AgentOverview, type MindDetails, type Task } from 'shared';
 import { api } from '../api.ts';
@@ -30,16 +31,16 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 function ProfileSkeleton() {
   return (
     <SkelBox label="Loading…" className="flex flex-col gap-5">
-      <section className="card lg profile-stats" aria-hidden>
+      <Card as="section" large className="profile-stats" aria-hidden>
         <div className="profile-card-title"><Skeleton h={16} w={80} /></div>
         <div className="profile-stat-row" style={{ '--cells': 4 } as React.CSSProperties}>
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="profile-stat"><Skeleton h={11} w="50%" /><Skeleton h={24} w="70%" className="mt-2" /><Skeleton h={10} w="40%" className="mt-2" /></div>
           ))}
         </div>
-      </section>
+      </Card>
       {[0, 1].map((c) => (
-        <section key={c} className="card lg profile-card" aria-hidden>
+        <Card as="section" large key={c} className="profile-card" aria-hidden>
           <Skeleton h={16} w={180} className="mb-5" />
           <div className="flex flex-col gap-5">
             {[0, 1, 2].map((i) => (
@@ -49,7 +50,7 @@ function ProfileSkeleton() {
               </div>
             ))}
           </div>
-        </section>
+        </Card>
       ))}
     </SkelBox>
   );
@@ -59,22 +60,22 @@ function ProfileSkeleton() {
 function Stats({ title, children }: { title: string; children: React.ReactNode[] }) {
   const cells = children.flat().filter(Boolean);
   return (
-    <section className="card lg profile-stats">
+    <Card as="section" large className="profile-stats">
       <h2 className="profile-card-title">{title}</h2>
       <div className="profile-stat-row" style={{ '--cells': cells.length } as React.CSSProperties}>{cells}</div>
-    </section>
+    </Card>
   );
 }
 
-function Card({ title, aside, children }: { title: string; aside?: string; children: React.ReactNode }) {
+function ProfileCard({ title, aside, children }: { title: string; aside?: string; children: React.ReactNode }) {
   return (
-    <section className="card lg profile-card">
+    <Card as="section" large className="profile-card">
       <div className="profile-card-head">
         <h2 className="profile-card-title">{title}</h2>
         {aside && <span className="text-xs text-ink-muted">{aside}</span>}
       </div>
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -98,14 +99,14 @@ function Pager({ page, pages, total, onPage }: { page: number; pages: number; to
     <nav className="pager" aria-label="Pages">
       <span className="pager-range">{page * PAGE + 1}–{Math.min(total, page * PAGE + PAGE)} of {total}</span>
       <div className="pager-pages">
-        <button className="icon-btn" disabled={page === 0} onClick={() => onPage(page - 1)} data-tip="Previous page" aria-label="Previous page"><Icon name="chevron-left" size={16} /></button>
+        <IconButton disabled={page === 0} onClick={() => onPage(page - 1)} data-tip="Previous page" aria-label="Previous page"><Icon name="chevron-left" size={16} /></IconButton>
         {shown.map((i, k) => (
           <span key={i} className="contents">
             {k > 0 && i - shown[k - 1] > 1 && <span className="pager-gap" aria-hidden>…</span>}
-            <button className="pager-num" aria-current={i === page ? 'page' : undefined} onClick={() => onPage(i)}>{i + 1}</button>
+            <Button appearance="plain" className="pager-num" aria-current={i === page ? 'page' : undefined} onClick={() => onPage(i)}>{i + 1}</Button>
           </span>
         ))}
-        <button className="icon-btn" disabled={page === pages - 1} onClick={() => onPage(page + 1)} data-tip="Next page" aria-label="Next page"><Icon name="chevron-right" size={16} /></button>
+        <IconButton disabled={page === pages - 1} onClick={() => onPage(page + 1)} data-tip="Next page" aria-label="Next page"><Icon name="chevron-right" size={16} /></IconButton>
       </div>
     </nav>
   );
@@ -167,27 +168,27 @@ export default function AgentPage() {
   return (
     <main className={`agent-profile${portrait || NONE_PORTRAIT_URL ? ' has-portrait' : ''}`}>
       <div className="profile-inner">
-        {dm && <button className="link-btn agent-editor-back" onClick={() => void trySelect(dm.id)}><Icon name="arrow-left" size={16} />Back</button>}
+        {dm && <Button appearance="link" className="agent-editor-back" onClick={() => void trySelect(dm.id)}><Icon name="arrow-left" size={16} />Back</Button>}
         <header className="profile-hero">
           <span className="profile-avatar"><AgentAvatar agent={agent} size={72} /></span>
           <div className="min-w-0 flex-1">
-            <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" data-tip="The admin: sets up the app for you and runs every channel">admin</span>}</h1>
+            <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" data-tip="The Chief of Staff: sets up the app for you and runs every channel">Chief of Staff</span>}</h1>
             <p className="profile-desc">{agent.description || agent.persona.split('\n')[0]}</p>
             <div className="profile-tags">
               {agent.engine === 'minds'
-                ? <span className="pill framed">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</span>
-                : <span className="pill framed">{facts.label} · {agent.model || 'default model'}</span>}
-              {mind?.mind && !mind.mind.isEnabled && <span className="pill framed danger">turned off</span>}
-              {facts.sandbox && <span className="pill framed">{agent.sandbox.replace(/-/g, ' ')}{facts.networkToggle && agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</span>}
-              <span className="pill framed">{agent.replyLength} replies</span>
-              {agent.language && <span className="pill framed">{agent.language}</span>}
-              {facts.costUsd && agent.maxBudgetUsd != null && <span className="pill framed">max {usd(agent.maxBudgetUsd)} / turn</span>}
+                ? <Pill className="framed">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</Pill>
+                : <Pill className="framed">{facts.label} · {agent.model || 'default model'}</Pill>}
+              {mind?.mind && !mind.mind.isEnabled && <Pill className="framed danger">turned off</Pill>}
+              {facts.sandbox && <Pill className="framed">{agent.sandbox.replace(/-/g, ' ')}{facts.networkToggle && agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</Pill>}
+              <Pill className="framed">{agent.replyLength} replies</Pill>
+              {agent.language && <Pill className="framed">{agent.language}</Pill>}
+              {facts.costUsd && agent.maxBudgetUsd != null && <Pill className="framed">max {usd(agent.maxBudgetUsd)} / turn</Pill>}
             </div>
           </div>
           {dm && (
             <div className="profile-actions">
-              <button className="btn" onClick={() => void trySelect(dm.id)}><Icon name="chat" size={16} />Message</button>
-              <button className="btn primary" onClick={edit}><Icon name="wrench" size={16} />Edit Settings</button>
+              <Button onClick={() => void trySelect(dm.id)}><Icon name="chat" size={16} />Message</Button>
+              <Button appearance="primary" onClick={edit}><Icon name="wrench" size={16} />Edit Settings</Button>
             </div>
           )}
         </header>
@@ -198,12 +199,12 @@ export default function AgentPage() {
               <div className="mem-warn" role="alert">
                 <span className="min-w-0">{tidyNote || `${agent.name}'s memory is over its cap: ${memProblems.join('; ')}.`}</span>
                 {!tidyNote && keepsNotes(agent) && (
-                  <button className="btn small shrink-0" onClick={() => api.tidyMemory(agent.id).then(() => setTidyNote('Asked to tidy. The reply shows in the direct chat.')).catch((e) => setTidyNote(String(e)))}>Tidy memory</button>
+                  <Button compact className="shrink-0" onClick={() => api.tidyMemory(agent.id).then(() => setTidyNote('Asked to tidy. The reply shows in the direct chat.')).catch((e) => setTidyNote(String(e)))}>Tidy memory</Button>
                 )}
               </div>
             )}
             {agent.admin && (
-              <Card title="What it can do in the app" aside="the admin only; in channels just the channel ones">
+              <ProfileCard title="What it can do in the app" aside="the Chief of Staff only; in channels just the channel ones">
                 <div className="grid gap-4 md:grid-cols-2 text-ui">
                   {([['Right away', false], ['Asks you first', true]] as const).map(([label, ask]) => (
                     <div key={label}>
@@ -217,7 +218,7 @@ export default function AgentPage() {
                   ))}
                 </div>
                 <p className="text-xs mt-3 text-ink-muted">Everything it does goes through the app like your own clicks, so you see it happen. It isn't a channel member: it can post in a channel for you.</p>
-              </Card>
+              </ProfileCard>
             )}
             {error && <div className="text-ui text-danger">{error}</div>}
             {!data && !error && <ProfileSkeleton />}
@@ -245,24 +246,24 @@ export default function AgentPage() {
                 </Stats>
 
                 {agent.engine === 'minds' && mind && (
-                  <Card title="On HelloMinds" aside="change these on HelloMinds">
+                  <ProfileCard title="On HelloMinds" aside="change these on HelloMinds">
                     {mind.error && <p className="text-ui mb-2 text-danger">{mind.error}</p>}
                     <div className="text-ui space-y-2">
                       <p><span className="font-bold">Skills: </span>{mind.skills == null ? '—' : mind.skills.length ? mind.skills.join(', ') : 'none'}</p>
                       <p><span className="font-bold">Apps: </span>{mind.apps == null ? '—' : mind.apps.length ? mind.apps.join(', ') : 'none'}</p>
                       <p className="text-ink-muted">It runs on HelloMinds, so it can't see or change this project's files. It keeps its own memory there.</p>
                     </div>
-                  </Card>
+                  </ProfileCard>
                 )}
 
-                <Card title={byReplies ? 'Replies by conversation' : 'Cost by conversation'}>
+                <ProfileCard title={byReplies ? 'Replies by conversation' : 'Cost by conversation'}>
                   {data.cost.byConversation.length === 0 ? (
                     <p className="text-ui text-ink-muted">No replies yet, so nothing spent.</p>
                   ) : (
                     <ul className="cost-list">
                       {data.cost.byConversation.map((c) => (
                         <li key={c.conversationId} className="cost-row" data-tip={`${c.kind === 'group' ? '#' : ''}${c.title}: $${c.usd.toFixed(4)} over ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`}>
-                          <button className="link-btn quiet truncate text-left text-sm" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</button>
+                          <Button appearance="link" className="quiet truncate text-left text-sm" onClick={() => void trySelect(c.conversationId)}>{c.kind === 'group' ? '#' : ''}{c.title}</Button>
                           <div className="cost-track"><div className="cost-bar" style={{ width: `${maxConv ? Math.max(2, (measure(c) / maxConv) * 100) : 0}%` }} /></div>
                           <span className="text-sm font-bold tabular-nums text-right">{byReplies ? (c.usd > 0 ? usd(c.usd) : '') : usd(c.usd)}</span>
                           <span className="text-xs tabular-nums text-right text-ink-muted">{c.replies} {c.replies === 1 ? 'reply' : 'replies'}</span>
@@ -270,9 +271,9 @@ export default function AgentPage() {
                       ))}
                     </ul>
                   )}
-                </Card>
+                </ProfileCard>
 
-                <Card title="Recent activity">
+                <ProfileCard title="Recent activity">
                   {data.recent.length === 0 ? (
                     <p className="text-ui text-ink-muted">{agent.name} hasn't replied anywhere yet.</p>
                   ) : (
@@ -280,7 +281,7 @@ export default function AgentPage() {
                       <ul className="profile-list">
                         {recentPage.items.map((r) => (
                           <li key={r.messageId}>
-                            <button className="activity-row" onClick={() => void jumpToMessage(r.conversationId, r.messageId)}>
+                            <Button appearance="plain" className="activity-row" onClick={() => void jumpToMessage(r.conversationId, r.messageId)}>
                               <div className="min-w-0">
                                 <div className="activity-meta">
                                   <span className="activity-where">{r.kind === 'group' && <Icon name="hash" size={14} />}{r.title}</span>
@@ -289,16 +290,16 @@ export default function AgentPage() {
                                 <p className="activity-text">{r.text ? plainText(r.text) : <i>(tool calls only)</i>}</p>
                               </div>
                               {r.costUsd != null && <span className="activity-cost">{usd(r.costUsd)}</span>}
-                            </button>
+                            </Button>
                           </li>
                         ))}
                       </ul>
                       {recentPage.pager}
                     </>
                   )}
-                </Card>
+                </ProfileCard>
 
-                <Card title="Tasks" aside={`${data.tasks.done.length} done · ${data.tasks.open.length} open`}>
+                <ProfileCard title="Tasks" aside={`${data.tasks.done.length} done · ${data.tasks.open.length} open`}>
                   {data.tasks.open.length + data.tasks.done.length === 0 ? (
                     <p className="text-ui text-ink-muted">No tasks assigned to {agent.name}.</p>
                   ) : (
@@ -307,19 +308,19 @@ export default function AgentPage() {
                         {taskPage.items.map(({ t, group }, i) => (
                           <li key={t.id}>
                             {(i === 0 || taskPage.items[i - 1].group !== group) && <div className="profile-list-group">{group}</div>}
-                            <button className="agent-activity flex items-center gap-2" onClick={() => void openTask(t)}>
+                            <Button appearance="plain" className="agent-activity flex items-center gap-2" onClick={() => void openTask(t)}>
                               <span className={`text-sm truncate flex-1 ${t.status === 'done' ? 'line-through text-ink-muted' : ''}`}>{t.title}</span>
-                              {t.status !== 'done' && <span className="pill framed">{statusLabel(t.status)}</span>}
+                              {t.status !== 'done' && <Pill className="framed">{statusLabel(t.status)}</Pill>}
                               <PriorityBadge priority={t.priority} />
                               <span className="text-xs shrink-0 text-ink-muted">{formatWhen(t.updatedAt)}</span>
-                            </button>
+                            </Button>
                           </li>
                         ))}
                       </ul>
                       {taskPage.pager}
                     </>
                   )}
-                </Card>
+                </ProfileCard>
               </motion.div>
             )}
           </div>

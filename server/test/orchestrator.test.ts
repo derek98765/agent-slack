@@ -60,7 +60,7 @@ async function setup(run: (i: RunTurnInput) => Promise<RunTurnResult>) {
     const message = (await db.insertMessage({ conversationId: conv.id, sender: 'user', text }));
     orch.handleUserMessage((await db.getConversation(conv.id))!, message);
   };
-  return { db, a, b, conv, orch, post };
+  return { db, bus, a, b, conv, orch, post };
 }
 
 /** Like (await setup()), plus a PM member set as the channel's orchestrator. `replies` maps agent name → reply text (or a function). */
@@ -147,7 +147,7 @@ describe('Orchestrator waves (parallel agents)', () => {
 
   it('THEN in a PM reply runs the steps in order, agents within a step together', async () => {
     const g = gated({ PM: (n) => (n === 1 ? '@Planner: draft\nTHEN\n@Reviewer: critique the draft' : 'DONE') });
-    const { db, conv, orch, post } = (await setup(g.run));
+    const { db, bus, a, b, conv, orch, post } = (await setup(g.run));
     const pm = db.createAgent({ name: 'PM' });
     (await db.addMember(conv.id, pm.id));
     await makeAdmin(db, pm.id);
@@ -156,6 +156,11 @@ describe('Orchestrator waves (parallel agents)', () => {
     g.release('PM');
     await g.tick();
     expect(g.started).toEqual(['PM', 'Planner']); // Reviewer waits for the first step
+    const snapshot = bus.liveTurnSnapshot();
+    expect(snapshot.type === 'turn.snapshot' && snapshot.teamRounds?.[0].jobs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ agentId: a.id, fromAgentId: pm.id, task: 'draft', phase: 'working', handedAt: expect.any(String) }),
+      expect.objectContaining({ agentId: b.id, fromAgentId: pm.id, task: 'critique the draft', waitingFor: [a.id], phase: 'queued' }),
+    ]));
     g.release('Planner');
     await g.tick();
     expect(g.started).toEqual(['PM', 'Planner', 'Reviewer']);
@@ -164,6 +169,11 @@ describe('Orchestrator waves (parallel agents)', () => {
     g.release('PM');
     await orch.whenIdle(conv.id);
     expect(g.started).toEqual(['PM', 'Planner', 'Reviewer', 'PM']);
+    const finished = bus.liveTurnSnapshot();
+    expect(finished.type === 'turn.snapshot' && finished.teamRounds?.[0].jobs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ agentId: a.id, phase: 'done', returnedAt: expect.any(String), messageId: expect.any(String) }),
+      expect.objectContaining({ agentId: b.id, phase: 'done', returnedAt: expect.any(String) }),
+    ]));
   });
 
   it('stop aborts every running turn in the wave and drops what follows', async () => {
@@ -204,6 +214,7 @@ describe('Orchestrator with a PM', () => {
       ['agent', 'routing', '@Reviewer: check the plan'],
       ['agent', 'chat', 'Looks fine.'],
     ]);
+    expect(msgs[2].blocks[0]).toEqual({ type: 'assignment', task: 'check the plan' });
   });
 
   it('keeps a preamble, misspelled names and SAY/ASK lines as text; no assignment means no follow-up', async () => {

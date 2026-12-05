@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ENGINES, type Agent, type ConversationWithMembers, type OnboardingState, type TipKind } from 'shared';
+import { ENGINES, type Agent, type ConversationWithMembers, type TipKind } from 'shared';
 import { api } from './api.ts';
 import { useStore, type Panel, type View } from './store.ts';
 import { useTasks } from './tasks.ts';
@@ -17,26 +17,6 @@ export function runAction(a: Action): void {
   else { s.setView('task'); useTasks.getState().setOpen({ mode: 'new', status: 'backlog' }); }
 }
 
-export interface Step { id: keyof OnboardingState['steps']; title: string; text: string; done: boolean; action: Action | null }
-
-/** The Getting started checklist, in order. Buttons follow what exists: no workspace yet means "Create workspace first". */
-export function checklistSteps(state: OnboardingState, ctx: { hasWorkspace: boolean; firstChannelId: string | null }): Step[] {
-  const s = state.steps;
-  return [
-    { id: 'workspace', title: 'Create a workspace', text: 'A project folder your agents work in.', done: s.workspace,
-      action: { label: 'Create workspace', panel: { kind: 'addWorkspace' } } },
-    { id: 'agents', title: 'Meet your agents', text: 'See who is on your team, and create more from templates.', done: s.agents,
-      action: { label: 'Open Agents', view: 'agents' } },
-    { id: 'channel', title: 'Start a channel', text: 'A team of agents on one project, with the admin handing out the work.', done: s.channel,
-      action: ctx.hasWorkspace ? { label: 'Create channel', panel: { kind: 'newChannel' } } : { label: 'Create workspace first', panel: { kind: 'addWorkspace' } } },
-    { id: 'request', title: 'Send your first request', text: 'Say what you need in a channel.', done: s.request,
-      action: ctx.firstChannelId ? { label: 'Open a channel', conversationId: ctx.firstChannelId } : null },
-  ];
-}
-
-/** Every step done, or the user dismissed the list: the welcome page is a short home instead. */
-export const onboardingOver = (state: OnboardingState) => state.dismissed || Object.values(state.steps).every(Boolean);
-
 /** Agents the user added: everyone but the admin. */
 export const ownAgents = (agents: Agent[]) => agents.filter((a) => !a.admin);
 
@@ -46,18 +26,21 @@ export interface Hint { text: string; action: Action }
 export function sidebarHints(ctx: { hasWorkspace: boolean; channelCount: number; ownAgentCount: number }): { channels: Hint | null; agents: Hint | null } {
   return {
     channels: !ctx.hasWorkspace
-      ? { text: 'Workspaces are project folders. Create one to start a channel.', action: { label: 'Create workspace', panel: { kind: 'addWorkspace' } } }
+      ? { text: 'Add a project folder to start a channel.', action: { label: 'Create project', panel: { kind: 'addWorkspace' } } }
       : ctx.channelCount === 0
         ? { text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } }
         : null,
     agents: ctx.ownAgentCount === 0
-      ? { text: 'Create agents from templates, or ask the admin.', action: { label: 'Browse templates', view: 'agents' } }
+      ? { text: 'Create agents from templates, or ask the Chief of Staff.', action: { label: 'Browse templates', view: 'agents' } }
       : null,
   };
 }
 
 export const TIP_TEXT: Record<TipKind, string> = {
-  channel: 'Say what you need and the admin assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
+  tasks: 'Open a task to see its channel, add details or change its status. Move it to In progress when it is ready for work.',
+  skills: 'Skills give this agent instructions for a specific kind of work. Add a folder containing a SKILL.md to make it available.',
+  memory: 'Agents can save useful notes between conversations. Open the agent settings to review or edit its memory.',
+  channel: 'Say what you need and the Chief of Staff assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
   dm: 'This agent works in {folder}. It asks before running risky commands.',
   approval: 'Allow runs it this once. Always allow runs it and stops asking for this kind of action. Deny stops it, and the agent is told you said no.',
 };
@@ -81,16 +64,11 @@ export function tipFor(ctx: {
 }
 
 interface OnboardingStore {
-  state: OnboardingState | null;
   /** The tip kinds already shown (synced as the `tips_seen` setting); null until loaded. */
   tipsSeen: TipKind[] | null;
   /** Tips on screen now, by the conversation they showed in: they stay there until closed. */
   tipOpen: Partial<Record<TipKind, string>>;
   load: () => Promise<void>;
-  /** Re-reads the checklist (after something that may tick a step). */
-  refresh: () => Promise<void>;
-  setDismissed: (dismissed: boolean) => Promise<void>;
-  agentsPageSeen: () => void;
   /** A tip appeared in a conversation: it counts as seen from now on. */
   showTip: (kind: TipKind, conversationId: string) => void;
   closeTip: (kind: TipKind) => void;
@@ -98,19 +76,9 @@ interface OnboardingStore {
 }
 
 export const useOnboarding = create<OnboardingStore>((set, get) => ({
-  state: null,
   tipsSeen: null,
   tipOpen: {},
-  load: async () => {
-    const [state, settings] = await Promise.all([api.onboarding(), api.settings()]);
-    set({ state, tipsSeen: settings.tipsSeen });
-  },
-  refresh: async () => { try { set({ state: await api.onboarding() }); } catch { /* the list shows what it had */ } },
-  setDismissed: async (dismissed) => set({ state: await api.updateOnboarding({ dismissed }) }),
-  agentsPageSeen: () => {
-    if (get().state?.steps.agents) return;
-    api.updateOnboarding({ agentsPageSeen: true }).then((state) => set({ state })).catch(() => { /* ticks on the next message instead */ });
-  },
+  load: async () => set({ tipsSeen: (await api.settings()).tipsSeen }),
   showTip: (kind, conversationId) => {
     if (get().tipOpen[kind] === conversationId) return;
     set((s) => ({ tipOpen: { ...s.tipOpen, [kind]: conversationId }, tipsSeen: [...new Set([...(s.tipsSeen ?? []), kind])] }));

@@ -1,3 +1,4 @@
+import { Button, Card } from './ui/Controls.tsx';
 import { useState } from 'react';
 import type { ConversationWithMembers } from 'shared';
 import type { DirListing } from '../api.ts';
@@ -25,11 +26,11 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
 
   const shown = pending === undefined ? conv.cwdOverride : pending;
   return (
-    <div className="details-card space-y-2">
+    <Card appearance="details" className="space-y-2">
       <div className="text-ui font-black">Folder</div>
       {pending !== undefined ? (
         <div className="text-ui text-ink-muted">
-          {pending ? <>After saving, works directly in the folder below.</> : <>After saving, follows the selected workspace{ws ? <> <b>{ws.name}</b></> : null}.</>}
+          {pending ? <>After saving, works directly in the folder below.</> : <>After saving, follows the selected project{ws ? <> <b>{ws.name}</b></> : null}.</>}
         </div>
       ) : conv.cwdOverride ? (
         <div className="text-ui">
@@ -40,20 +41,20 @@ export default function FolderField({ conv }: { conv: ConversationWithMembers })
       ) : (
         <div className="text-ui wrap-any">
           {ws ? (
-            <>Follows the selected workspace <b>{ws.name}</b>{target?.mode === 'worktree' && <>, on branch <code>{target.branch}</code> in its own worktree</>}{target?.mode === 'dir' && ws.missing && <> (its folder <code className="break-all">{ws.path}</code> was moved or deleted)</>}{target?.mode === 'dir' && !ws.missing && <> (not a git repo, so directly in <code className="break-all">{ws.path}</code>)</>}.</>
+            <>Follows the selected project <b>{ws.name}</b>{target?.mode === 'worktree' && <>, on branch <code>{target.branch}</code> in its own worktree</>}{target?.mode === 'dir' && ws.missing && <> (its folder <code className="break-all">{ws.path}</code> was moved or deleted)</>}{target?.mode === 'dir' && !ws.missing && <> (not a git repo, so directly in <code className="break-all">{ws.path}</code>)</>}.</>
           ) : (
-            <>No workspace selected: the agent runs in <code>data/workspace</code>.</>
+            <>No project selected: the agent runs in <code>data/workspace</code>.</>
           )}
           {target?.warning && <div className="text-xs mt-1 text-danger">{target.warning}</div>}
         </div>
       )}
-      <FolderPicker value={shown ?? ''} info={pending ? info : null} onChange={(p, i) => { setPending(p); setInfo(i); }} prompt="Choose the folder this agent works in" placeholder="Follows the workspace" />
+      <FolderPicker value={shown ?? ''} info={pending ? info : null} onChange={(p, i) => { setPending(p); setInfo(i); }} prompt="Choose the folder this agent works in" placeholder="Follows the project" />
       {error && <div className="text-xs text-danger">{error}</div>}
       <div className="flex gap-2 justify-end">
-        {pending !== undefined && <button className="btn" onClick={() => { setPending(undefined); setInfo(null); }}>Undo</button>}
-        {shown && <button className="btn" onClick={() => { setPending(null); setInfo(null); }}>Follow the workspace</button>}
-        {!grouped && pending !== undefined && <button className="btn primary" onClick={() => void apply()}>Use this folder</button>}
+        {pending !== undefined && <Button onClick={() => { setPending(undefined); setInfo(null); }}>Undo</Button>}
+        {shown && <Button onClick={() => { setPending(null); setInfo(null); }}>Follow the project</Button>}
+        {!grouped && pending !== undefined && <Button appearance="primary" onClick={() => void apply()}>Use this folder</Button>}
       </div>
-    </div>
+    </Card>
   );
 }

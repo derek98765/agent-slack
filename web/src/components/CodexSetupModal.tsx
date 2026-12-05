@@ -1,3 +1,4 @@
+import { Button, IconButton } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import { api, type CodexSetup } from '../api.ts';
 import Icon from './Icon.tsx';
@@ -42,9 +43,9 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
               {installed ? <p>Installed.</p> : (
                 <>
                   <p>Runs <CopyCode text={setup.installCommand} /> for you, or run it in a terminal yourself.</p>
-                  <button type="button" className="btn primary" onClick={install} disabled={installing}>
+                  <Button appearance="primary" type="button" onClick={install} disabled={installing}>
                     {installing ? <><span className="spinner small" aria-hidden />Installing…</> : 'Install Codex'}
-                  </button>
+                  </Button>
                   {output && <pre className="codex-output">{output}</pre>}
                 </>
               )}
@@ -58,9 +59,9 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
                 <>
                   <p>Opens your browser to sign in with ChatGPT, or run <CopyCode text="codex login" /> in a terminal.</p>
                   {installed && (
-                    <button type="button" className="btn primary" onClick={login} disabled={waitingLogin}>
+                    <Button appearance="primary" type="button" onClick={login} disabled={waitingLogin}>
                       {waitingLogin ? <><span className="spinner small" aria-hidden />Waiting for the browser…</> : 'Sign in'}
-                    </button>
+                    </Button>
                   )}
                 </>
               )}
@@ -70,8 +71,8 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
         {error && <p className="text-danger" role="alert">{error}</p>}
       </div>
       <div className="flex gap-3 justify-end px-7 pt-6 pb-7">
-        <button type="button" className="btn" onClick={onClose} disabled={installing}>{ready ? 'Close' : 'Not now'}</button>
-        <button type="button" className="btn primary inline-flex items-center gap-1.5" onClick={onReady} disabled={!ready}><Icon name="sparkle" size={14} />Generate Image</button>
+        <Button type="button" onClick={onClose} disabled={installing}>{ready ? 'Close' : 'Not now'}</Button>
+        <Button appearance="primary" type="button" className="inline-flex items-center gap-1.5" onClick={onReady} disabled={!ready}><Icon name="sparkle" size={14} />Generate Image</Button>
       </div>
     </Modal>
   );
@@ -82,10 +83,10 @@ function CopyCode({ text }: { text: string }) {
   return (
     <span className="copy-code">
       <code>{text}</code>
-      <button type="button" className="icon-btn" aria-label={`Copy ${text}`} data-tip={copied ? 'Copied' : 'Copy'}
+      <IconButton type="button" aria-label={`Copy ${text}`} data-tip={copied ? 'Copied' : 'Copy'}
         onClick={() => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
         <Icon name={copied ? 'check' : 'copy'} size={14} />
-      </button>
+      </IconButton>
     </span>
   );
 }

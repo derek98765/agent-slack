@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import type { CanUseTool, HookCallbackMatcher, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import { APP_ASK_TOOLS, APP_SERVER, UPDATES_SERVER, allDisallowed, keepPlanningText, type Agent, type Approval, type ApprovalStatus, type EditsMode } from 'shared';
+import { APP_ASK_TOOLS, APP_SERVER, POST_UPDATE_TOOL, UPDATES_SERVER, WRITE_TOOLS, allDisallowed, keepPlanningText, type Agent, type Approval, type ApprovalStatus, type EditsMode } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { isRepoGuidance } from './linked.ts';
@@ -101,11 +101,14 @@ export function writesPlanFile(toolName: string, input: Record<string, unknown>,
  *  always ask ('ask'). `planning`: a Plan mode turn, which may write its plan file even when the agent can't normally
  *  write. `plansOnly`: no other file edits. `readOnly`: the agent can't normally edit files, so plansOnly stays on after
  *  approval. Mutable: approving a plan mid-turn changes it for the rest of that turn (see createCanUseTool). */
-export interface TurnPolicy { edits: EditsMode | null; planning?: boolean; plansOnly?: boolean; readOnly?: boolean; plansDir?: string }
+export interface TurnPolicy { edits: EditsMode | null; planning?: boolean; plansOnly?: boolean; readOnly?: boolean; plansDir?: string; projectReadOnly?: boolean }
+
+const MAIN_CHANNEL_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', ...ALWAYS_LISTED, POST_UPDATE_TOOL]);
 
 /** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit, or an ask-first app tool) → ask;
  *  anything else is hands-off. A plan file is always allowed; the turn's policy decides other file edits first. */
 export function decide(agent: Agent, toolName: string, input: Record<string, unknown>, policy?: TurnPolicy | null): Decision {
+  if (policy?.projectReadOnly && !MAIN_CHANNEL_TOOLS.has(toolName) && !toolName.startsWith(`mcp__${APP_SERVER}__`)) return 'deny';
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
   if (policy?.planning && writesPlanFile(toolName, input, policy.plansDir)) return 'allow';
   if (hit(allDisallowed(agent)) || offList(agent, toolName, input)) return 'deny';
@@ -117,15 +120,41 @@ export function decide(agent: Agent, toolName: string, input: Record<string, unk
   return 'allow';
 }
 
+const APP_TOOL_PREFIX = `mcp__${APP_SERVER}__`;
+const STARTS_WORK = new Set([...WRITE_TOOLS, 'PowerShell', 'Agent', 'Task', 'mcp__browser__dev_server']);
+const FIRST_UPDATE_REQUIRED = `Post a short first update with ${POST_UPDATE_TOOL} (kind "plan"), then retry. Post it before starting commands or making changes.`;
+
+function startsWork(toolName: string): boolean {
+  return STARTS_WORK.has(toolName) || (toolName.startsWith(APP_TOOL_PREFIX) && !toolName.startsWith(`${APP_TOOL_PREFIX}list_`));
+}
+
+/** A skill can run inline shell commands without a Bash tool call. Leave commands explicitly invoked by the user alone. */
+export function createSkillShellUpdateHook(firstUpdatePosted: () => boolean, projectReadOnly = false): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name !== 'PreSkillShellCommand') return {};
+      if (projectReadOnly) {
+        return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: '#general reads project files and cannot run shell commands.' } };
+      }
+      if (input.invoked_by === 'user' || firstUpdatePosted()) return {};
+      return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };
+    }],
+  };
+}
+
 /** PreToolUse hook carrying the agent's policy. The CLI applies its own allow rules (including the user's ~/.claude
  *  settings, often `Bash(*)`) before it would ever call canUseTool, which would silently skip ask patterns. A hook
  *  decision runs ahead of those rules: "ask" routes the call to canUseTool, "deny" blocks it, no decision = hands-off. */
-export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null): HookCallbackMatcher {
+export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, firstUpdatePosted?: () => boolean): HookCallbackMatcher {
   return {
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreToolUse') return {};
       const toolInput = (input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {}) as Record<string, unknown>;
       const verdict = decide(agent, input.tool_name, toolInput, policy);
+      // Existing denials are final. Otherwise ask for the update before showing any tool approval card.
+      if (verdict !== 'deny' && firstUpdatePosted && !firstUpdatePosted() && startsWork(input.tool_name)) {
+        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };
+      }
       if (verdict === 'allow') return {};
       return {
         hookSpecificOutput: {
@@ -158,7 +187,7 @@ export class ApprovalResolvedError extends Error {
   constructor(id: string) { super(`approval ${id} was already answered`); }
 }
 
-/** Persists approval requests, tells the UI, and holds the SDK's permission callback until someone answers. */
+/** Persists approval requests, tells the UI, and holds the requesting tool until someone answers. */
 export class ApprovalBroker {
   private waiting = new Map<string, (status: Resolved) => void>();
 
@@ -166,10 +195,13 @@ export class ApprovalBroker {
 
   async request(a: { conversationId: string; agentId: string; toolName: string; input: Record<string, unknown>; signal?: AbortSignal }): Promise<Resolved> {
     const approval = await this.deps.db.insertApproval(a);
-    this.deps.bus.emit({ type: 'approval.requested', approval });
     return new Promise((resolve) => {
-      this.waiting.set(approval.id, resolve);
       const deny = () => { this.settle(approval.id, 'denied').catch((err) => console.error('approval:', err)); };
+      this.waiting.set(approval.id, (status) => {
+        a.signal?.removeEventListener('abort', deny);
+        resolve(status);
+      });
+      this.deps.bus.emit({ type: 'approval.requested', approval });
       // The turn may have been stopped while the request was being saved.
       if (a.signal?.aborted) deny();
       else a.signal?.addEventListener('abort', deny, { once: true });
@@ -247,6 +279,7 @@ export function createCanUseTool(a: { agent: Agent; conversationId: string; brok
     if (verdict === 'allow') return { behavior: 'allow' };
 
     const status = await a.broker.request({ conversationId: a.conversationId, agentId: agent.id, toolName, input, signal: options.signal });
+    if (options.signal.aborted) return { behavior: 'deny', message: 'This approval expired or the turn was stopped.' };
     if (status === 'denied') return { behavior: 'deny', message: 'The user denied this action.' };
     if (status === 'allowed') return { behavior: 'allow' };
 

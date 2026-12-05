@@ -1,3 +1,4 @@
+import { Button, Card, Pill, TextField } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { adminOf, DISCUSS_ROUNDS_MAX, ENGINES, isDiscussionChannel, type ConversationWithMembers } from 'shared';
 import { api } from '../api.ts';
@@ -42,7 +43,8 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   const talk = isDiscussionChannel(conv);
   const admin = adminOf(conv.members);
   const [making, setMaking] = useState(false);
-  const branchChanged = conv.kind === 'group' && !talk && (branch.trim() || null) !== conv.branch;
+  const hasBranchSettings = conv.kind === 'group' && !conv.isMain && !talk;
+  const branchChanged = hasBranchSettings && (branch.trim() || null) !== conv.branch;
   const dirty = turns !== String(conv.maxAgentTurns) || cost !== (conv.maxCostUsd?.toString() ?? '')
     || branchChanged || rounds !== String(conv.discussRounds);
   const makeTask = async () => {
@@ -92,19 +94,19 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
   return (
     <>
       {conv.kind === 'group' && talk && (
-        <div className="details-card">
+        <Card appearance="details">
           <div className="details-card-title">Branch</div>
           <div className="text-ui text-ink-muted">This is a discussion: it has no task card and no branch, so agents talk here but don't work on the code.</div>
-          <div className="mt-3"><button className="btn" disabled={making || !!conv.archivedAt} onClick={() => void makeTask()}>{making ? 'Making it a task…' : 'Make this a task'}</button></div>
-        </div>
+          <div className="mt-3"><Button disabled={making || !!conv.archivedAt} onClick={() => void makeTask()}>{making ? 'Making it a task…' : 'Make this a task'}</Button></div>
+        </Card>
       )}
-      {conv.kind === 'group' && !talk && (
-        <div className="details-card">
+      {hasBranchSettings && (
+        <Card appearance="details">
           <div className="details-card-title">Branch</div>
           {ws?.isGit && (
             <label className="details-field">
               <span className="details-label">Branch in {ws.name}</span>
-              <input className="field mono" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />
+              <TextField className="mono" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={`chat/${slugOf(conv.title)}`} aria-label="Branch" spellCheck={false} />
               <span className="hint">Agents work here, never on {ws.branch === 'master' ? 'master' : 'main'}. Leave blank for <code>chat/{slugOf(conv.title)}</code>.</span>
               {target?.mode === 'worktree' && (target.warning
                 ? <span className="hint text-danger">{target.warning}</span>
@@ -113,51 +115,51 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
           )}
           {ws?.missing && <div className="text-ui text-danger wrap-any">The folder of <b>{ws.name}</b> ({ws.path}) was moved or deleted.</div>}
           {ws && !ws.isGit && !ws.missing && <div className="text-ui text-ink-muted"><b className="text-ink">{ws.name}</b> is not a git repo, so agents work straight in <code>{ws.path}</code>.</div>}
-          {!ws && <div className="text-ui text-danger">This channel's workspace no longer exists; agents run in the fallback folder.</div>}
-        </div>
+          {!ws && <div className="text-ui text-danger">This channel's project no longer exists; agents run in the fallback folder.</div>}
+        </Card>
       )}
       {conv.kind === 'group' && (
-        <div className="details-card">
+        <Card appearance="details">
           <div className="details-card-title">Agents</div>
           <div className="details-field">
             <span className="details-label">Orchestrator</span>
             {admin ? (
-              <span className="flex items-center gap-2 text-ui"><AgentAvatar agent={admin} size={22} /><b>{admin.name}</b><span className="pill orchestrator">Admin · Orchestrator</span></span>
-            ) : <span className="text-ui text-danger">No admin in this channel.</span>}
-            <span className="hint">The admin is in every channel and answers messages that don't @mention anyone. To change who, right-click an agent and pick Set as admin.</span>
+              <span className="flex items-center gap-2 text-ui"><AgentAvatar agent={admin} size={22} /><b>{admin.name}</b><Pill className="orchestrator">Chief of Staff · Orchestrator</Pill></span>
+            ) : <span className="text-ui text-danger">There is no Chief of Staff in this channel.</span>}
+            <span className="hint">The Chief of Staff is in every channel and answers messages that don't @mention anyone. To change who, right-click an agent and pick Set as Chief of Staff.</span>
           </div>
           <div className="details-grid">
             <label className="details-field">
               <span className="details-label">Discussion rounds</span>
-              <input className="field" value={rounds} onChange={(e) => setRounds(e.target.value)} inputMode="numeric" aria-label="Discussion rounds" />
+              <TextField value={rounds} onChange={(e) => setRounds(e.target.value)} inputMode="numeric" aria-label="Discussion rounds" />
               <span className="hint">Turns each agent takes in Discuss mode, 1–{DISCUSS_ROUNDS_MAX}.</span>
             </label>
             <label className="details-field">
               <span className="details-label">Max turns per message</span>
-              <input className="field" value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" aria-label="Max turns per message" />
+              <TextField value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" aria-label="Max turns per message" />
               <span className="hint">Agent-to-agent replies in Work mode.</span>
             </label>
           </div>
-        </div>
+        </Card>
       )}
-      <div className="details-card">
+      <Card appearance="details">
         <div className="details-card-title">
           <span>Cost</span>
-          <span className="pill num">${spent.toFixed(2)} spent</span>
+          <Pill className="num">${spent.toFixed(2)} spent</Pill>
         </div>
         <label className="details-field">
           <span className="details-label">Cost cap (USD)</span>
-          <input className="field details-short" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" placeholder="No cap" aria-label="Cost cap (USD)" />
+          <TextField className="details-short" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" placeholder="No cap" aria-label="Cost cap (USD)" />
           <span className="hint">Agents stop when this conversation reaches it.{billingNote ? ` ${billingNote}` : ''}</span>
         </label>
         {error && <div className="text-xs text-danger mt-3">{error}</div>}
         {!grouped && (
           <div className="flex gap-2 justify-end items-center mt-4">
             <span className="text-xs mr-auto text-ink-muted">{status}</span>
-            <button onClick={() => void save()} disabled={saving} className="btn primary">Save</button>
+            <Button appearance="primary" onClick={() => void save()} disabled={saving}>Save</Button>
           </div>
         )}
-      </div>
+      </Card>
     </>
   );
 }

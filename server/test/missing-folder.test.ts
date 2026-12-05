@@ -58,7 +58,7 @@ describe('a workspace whose saved folder was moved or deleted', () => {
     expect(existsSync(moved)).toBe(true);
   });
 
-  it('keeps the folder picker errors clear: not a folder, or already another workspace', async () => {
+  it('keeps the folder picker errors clear: not a folder, or already another project', async () => {
     const { ws, other, repo, moved, send } = await setup();
     renameSync(repo, moved);
     const gone = await send('PUT', `/api/workspaces/${ws.id}/path`, { path: join(moved, 'nope') });
@@ -66,7 +66,7 @@ describe('a workspace whose saved folder was moved or deleted', () => {
     expect((await gone.json()).error).toContain('not a folder');
     const taken = await send('PUT', `/api/workspaces/${ws.id}/path`, { path: other.path });
     expect(taken.status).toBe(400);
-    expect((await taken.json()).error).toContain('already another workspace');
+    expect((await taken.json()).error).toContain('already another project');
     expect(((await (await send('GET', '/api/workspaces')).json()) as { workspaces: { id: string; missing: boolean }[] }).workspaces.find((w) => w.id === ws.id)!.missing).toBe(true);
   });
 

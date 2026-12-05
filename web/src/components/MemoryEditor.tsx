@@ -1,3 +1,4 @@
+import { Button, TextArea } from './ui/Controls.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import type { MemoryStatus } from 'shared';
 import { ChangedError, memoryApi } from '../api.ts';
@@ -134,7 +135,7 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
   if (text === null || !status) {
     return (
       <div className="text-sm flex items-center gap-2 text-ink-muted">
-        {error ? <>Couldn't load memory: {error} <button className="btn small" onClick={() => { setError(null); void reload(); }}>Retry</button></> : 'Loading memory…'}
+        {error ? <>Couldn't load memory: {error} <Button compact onClick={() => { setError(null); void reload(); }}>Retry</Button></> : 'Loading memory…'}
       </div>
     );
   }
@@ -148,34 +149,34 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
       {status.problems.length > 0 && (
         <div className="mem-warn" role="alert">
           <span className="min-w-0">Memory is over its cap: {status.problems.join('; ')}.{onTidy ? ' Tidying has the agent merge duplicates, drop stale notes and shorten the index.' : ''}</span>
-          {onTidy && <button className="btn small shrink-0" disabled={tidying} onClick={() => void tidy()}>{tidying ? 'Asking…' : 'Tidy memory'}</button>}
+          {onTidy && <Button compact className="shrink-0" disabled={tidying} onClick={() => void tidy()}>{tidying ? 'Asking…' : 'Tidy memory'}</Button>}
         </div>
       )}
       <div className="mem-grid">
         <nav className="mem-side" aria-label="Memory files">
           <div className="mem-files">
-            <button className={`mem-file ${open === null ? 'active' : ''}`} aria-current={open === null || undefined} onClick={() => void openTopic(null)}>
+            <Button appearance="plain" className={`mem-file ${open === null ? 'active' : ''}`} aria-current={open === null || undefined} onClick={() => void openTopic(null)}>
               <span className="truncate font-bold">{indexName}</span><span>{fill && text !== saved ? 'Unsaved' : kb(status.indexChars)}</span>
-            </button>
+            </Button>
             {status.topics.map((t) => (
-              <button key={t.name} className={`mem-file ${open === t.name ? 'active' : ''}`} aria-current={open === t.name || undefined} onClick={() => void openTopic(t.name)} data-tip={`${folder}/${t.name}`}>
+              <Button appearance="plain" key={t.name} className={`mem-file ${open === t.name ? 'active' : ''}`} aria-current={open === t.name || undefined} onClick={() => void openTopic(t.name)} data-tip={`${folder}/${t.name}`}>
                 <span className="truncate">{t.name}</span><span>{fill && open === t.name && topicDirty ? 'Unsaved' : kb(t.chars)}</span>
-              </button>
+              </Button>
             ))}
           </div>
-          <button className="mem-file text-accent" onClick={() => void newTopic()}>+ New topic</button>
+          <Button appearance="plain" className="mem-file text-accent" onClick={() => void newTopic()}>+ New topic</Button>
         </nav>
         <div className="min-w-0 min-h-0 flex flex-col gap-2">
           {open === null ? (
-            <textarea className="field font-mono mem-text" value={text} onChange={(e) => setText(e.target.value)} aria-label={indexName} />
+            <TextArea className="font-mono mem-text" value={text} onChange={(e) => setText(e.target.value)} aria-label={indexName} />
           ) : (
-            <textarea className="field font-mono mem-text" value={topicText} onChange={(e) => setTopicText(e.target.value)} aria-label={open} />
+            <TextArea className="font-mono mem-text" value={topicText} onChange={(e) => setTopicText(e.target.value)} aria-label={open} />
           )}
           <div className="flex items-center gap-2 justify-end">
             <span className={`mem-note text-xs mr-auto ${error ? 'text-danger' : 'text-ink-muted'}`}>{error ?? (note || (fill && size))}</span>
-            {open !== null && <button className="btn small shrink-0 whitespace-nowrap danger" onClick={() => void removeTopic()}>Delete topic</button>}
-            {open !== null && <button className="btn small shrink-0 whitespace-nowrap primary" disabled={!topicDirty} onClick={() => void saveTopic()}>Save topic</button>}
-            {open === null && !grouped && <button className="btn small shrink-0 whitespace-nowrap primary" disabled={text === saved} onClick={() => { setError(null); void persist().then((ok) => { if (ok) flash('Saved'); }).catch(fail); }}>Save {indexName}</button>}
+            {open !== null && <Button appearance="danger" compact className="shrink-0 whitespace-nowrap" onClick={() => void removeTopic()}>Delete topic</Button>}
+            {open !== null && <Button appearance="primary" compact className="shrink-0 whitespace-nowrap" disabled={!topicDirty} onClick={() => void saveTopic()}>Save topic</Button>}
+            {open === null && !grouped && <Button appearance="primary" compact className="shrink-0 whitespace-nowrap" disabled={text === saved} onClick={() => { setError(null); void persist().then((ok) => { if (ok) flash('Saved'); }).catch(fail); }}>Save {indexName}</Button>}
           </div>
         </div>
       </div>

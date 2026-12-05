@@ -1,9 +1,11 @@
+import { Button, Pill, TextArea } from './ui/Controls.tsx';
 import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, planOf, questionOf, splitAttachments, type Agent } from 'shared';
+import { cleanupOf, planOf, questionOf, sessionReviewOf, splitAttachments, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
+import SessionReviewCard from './SessionReviewCard.tsx';
 import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
@@ -34,10 +36,10 @@ function ImageStrip({ images, onOpen, onError }: { images: { path: string; src: 
   return (
     <div className="msg-images">
       {images.map((img, i) => (
-        <button key={img.path} className="msg-image" onClick={() => onOpen(i)} data-tip={img.path} aria-label={`Open ${img.name}`}>
+        <Button appearance="plain" key={img.path} className="msg-image" onClick={() => onOpen(i)} data-tip={img.path} aria-label={`Open ${img.name}`}>
           <img src={img.src} alt={img.name} className={wide.has(img.path) ? 'wide' : ''} onError={() => onError?.(img.path)}
             onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w > h) setWide((s) => new Set(s).add(img.path)); }} />
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -53,10 +55,10 @@ function TaskBrief({ text, memberNames }: { text: string; memberNames: string[] 
   return (
     <div className="task-brief">
       <div className="flex items-center gap-2 flex-wrap text-sm">
-        <span className="pill framed">{m ? `Moved to ${m[1]}` : 'Task'}</span>
+        <Pill className="framed">{m ? `Moved to ${m[1]}` : 'Task'}</Pill>
         <span className="font-black min-w-0">{m ? m[2] : first}</span>
-        {conv?.taskId && conv.workspaceId && <button className="task-link text-ui" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)}>Open task</button>}
-        {rest.join('').trim() && <button className="link-btn quiet text-xs ml-auto text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</button>}
+        {conv?.taskId && conv.workspaceId && <Button appearance="plain" className="task-link text-ui" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)}>Open task</Button>}
+        {rest.join('').trim() && <Button appearance="link" className="quiet text-xs ml-auto text-ink-muted" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide brief' : 'Show brief'}</Button>}
       </div>
       {open && <div className="mt-2 text-ui"><Markdown text={rest.join('\n').trim()} memberNames={memberNames} /></div>}
     </div>
@@ -80,14 +82,14 @@ function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolea
     <div className={`ask-card ${waiting ? '' : 'answered'}`}>
       <div className="qc-meta">
         <span>Question for you</span>
-        <span className={`pill ${waiting ? 'accent' : ''}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={12} />Answered</>}</span>
+        <Pill className={`${waiting ? 'accent' : ''}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={12} />Answered</>}</Pill>
       </div>
       <Markdown text={text} memberNames={memberNames} />
       {waiting && (
         <div className="ask-reply">
-          <textarea rows={1} value={reply} placeholder="Reply…" aria-label="Reply to the question" onChange={(e) => setReply(e.target.value)}
+          <TextArea appearance="inline" rows={1} value={reply} placeholder="Reply…" aria-label="Reply to the question" onChange={(e) => setReply(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); } }} />
-          <button className="btn primary small" disabled={!reply.trim() || sending} onClick={() => void submit()}>Reply</button>
+          <Button appearance="primary" compact disabled={!reply.trim() || sending} onClick={() => void submit()}>Reply</Button>
         </div>
       )}
     </div>
@@ -137,12 +139,13 @@ interface Props {
   waiting?: boolean;
   /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
+  onActivity?: (button: HTMLButtonElement) => void;
 }
 
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
  *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -158,11 +161,12 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const question = questionOf(item);
   const plan = planOf(item);
   const cleanup = cleanupOf(item);
-  const qParts = question || plan ? messageParts(item.blocks) : [];
+  const review = sessionReviewOf(item);
+  const qParts = question || plan || review ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const parts: Part[] = attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
-    : question || plan ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
+    : question || plan || review ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
       : messageParts(item.blocks, item.liveText, !item.cont);
@@ -200,20 +204,20 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
-                ? <button className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></button>
+                ? <Button appearance="plain" className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></Button>
                 : <AgentAvatar agent={agent} />)
               : <div className="hover-time">{i === 0 ? formatTime(item.createdAt) : ''}</div>}
             <div className="msg-body">
               {head && (
                 <div className="font-black leading-tight mb-0.5">
-                  {!mine && agent ? <button className="agent-link font-black" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))}>{name}</button> : name}
+                  {!mine && agent ? <Button appearance="plain" className="agent-link font-black" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))}>{name}</Button> : name}
                   <span className="msg-time">{formatTime(item.createdAt)}</span>
                   {last && cost}
                 </div>
               )}
               {item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
-                : item.kind === 'ask' && !question && !plan
+                : item.kind === 'ask' && !question && !plan && !review
                   ? <AskCard text={item.text} waiting={waiting} memberNames={memberNames} />
                   : item.kind === 'task'
                     ? <TaskBrief text={item.text} memberNames={memberNames} />
@@ -221,6 +225,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
               {last && cleanup && <CleanupCard messageId={messageId} block={cleanup} />}
+              {last && review && <SessionReviewCard messageId={messageId} review={review} />}
               {last && attached && attached.images.length > 0 && (() => {
                 const imgs = attached.images.map((p) => ({ path: p, src: `/api/uploads/${p.split('/').pop()}`, name: 'Attached image' }));
                 return <ImageStrip images={imgs} onOpen={(i) => useViewer.getState().show({ kind: 'images', images: imgs, index: i })} />;
@@ -237,7 +242,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
           </div>
         );
       })}
-      {actsOn && <MessageActions {...actsOn} reaction={item.reaction ?? null} text={shownText} selection={() => selectionIn(wrap.current)} />}
+      {actsOn && <MessageActions {...actsOn} reaction={item.reaction ?? null} text={shownText} selection={() => selectionIn(wrap.current)} onActivity={onActivity} />}
     </div>
   );
 }

@@ -4,7 +4,7 @@
  *  profile can say what it can do, and the approval card can say it in words. */
 export const APP_SERVER = 'app';
 
-export interface AppToolInfo { name: string; label: string; ask: boolean; channel?: boolean }
+export interface AppToolInfo { name: string; label: string; ask: boolean; channel?: boolean; main?: boolean }
 
 export const APP_TOOLS: readonly AppToolInfo[] = [
   { name: 'list_workspaces', label: 'See your workspaces', ask: false },
@@ -16,6 +16,8 @@ export const APP_TOOLS: readonly AppToolInfo[] = [
   { name: 'create_agent', label: 'Create an agent, blank or from a template', ask: false },
   { name: 'use_team', label: 'Set up a team with its channel', ask: false },
   { name: 'create_channel', label: 'Create a channel', ask: false },
+  { name: 'open_requested_work', label: 'Open requested work', ask: false, main: true },
+  { name: 'open_suggested_work', label: 'Open a suggested work channel', ask: true, main: true },
   { name: 'create_task', label: 'Create a task', ask: false, channel: true },
   { name: 'add_member', label: 'Add an agent to a channel', ask: false, channel: true },
   { name: 'post_message', label: 'Post a message in a channel', ask: false },

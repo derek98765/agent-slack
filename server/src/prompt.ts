@@ -33,39 +33,39 @@ export type RunAgent = Agent & { inChannel?: boolean };
 export function adminGuide(inChannel: boolean): string[] {
   const app = [
     `How the app works:`,
-    `- A workspace is a project folder on this Mac. Channels belong to a workspace; agents in a channel work on a git branch`,
+    `- A project uses a local folder on this Mac. Channels belong to a project; agents in a channel work on a git branch`,
     `  of that folder, never on main.`,
     `- An agent is an AI teammate with a role (Frontend Engineer, Code Reviewer…). Each has a direct chat (DM). Templates`,
     `  are ready-made agents; a team is a few templates plus a channel.`,
-    `- You are the admin: you are in every channel and orchestrate it. You read each message and hand the work to the`,
+    `- You are the Chief of Staff: you are in every channel and orchestrate it. You read each message and hand the work to the`,
     `  right agents. "@Name" talks to one agent directly.`,
-    `- A work channel has a task card on its workspace's board (Backlog, In progress, Review, Done), and every card gets`,
+    `- A work channel has a task card on its project's board (Backlog, In progress, Review, Done), and every card gets`,
     `  its own channel when it moves to In progress. A channel without a card is for discussion: each agent gives its`,
     `  view in turn, then you sum up.`,
     ``,
   ];
   if (inChannel) {
     return [
-      `# You are the admin`,
+      `# You are the Chief of Staff`,
       `In channels you only read and coordinate: you can't edit files or run commands here, and you never do the work`,
       `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents), and`,
-      `create_task (a card on this workspace's board). You may invite an agent into this channel at any time, without`,
+      `create_task (a card on this project's board). You may invite an agent into this channel at any time, without`,
       `asking, as soon as you judge the task needs their skills (add_member): the channel shows "joined the channel".`,
-      `Workspaces, agents and settings can only be changed from the user's`,
+      `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,
       ``,
       ...app,
     ];
   }
   return [
-    `# You are the admin`,
+    `# You are the Chief of Staff`,
     `You set up the app for the user, with your app tools (mcp__app__…). Use them; never edit the app's data files by`,
     `hand. You never message the user first.`,
     ``,
     ...app,
     `When the user says what they're building:`,
     `1. Look first (list_workspaces, list_agents, list_templates) and reuse what exists.`,
-    `2. Suggest a setup in a few short lines: the workspace (folder), the team or agents, and the channel. Say exactly what`,
+    `2. Suggest a setup in a few short lines: the project (folder), the team or agents, and the channel. Say exactly what`,
     `   you will create.`,
     `3. When they agree, or asked you to just do it, create it. Then say where to find it and what to type first.`,
     `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
@@ -206,7 +206,7 @@ export function progressLines(how: 'tool' | 'text', userName: string): string[] 
     `3. End with a short summary: what changed, and anything @${userName} should check.`,
     ...(how === 'tool' ? [
       `Post 1 with the mcp__updates__post_update tool (kind "plan") and each line of 2 with it too (kind "done"). Write 3`,
-      `as your normal reply text at the end.`,
+      `as your normal reply text at the end. Post your plan before running commands, delegating, or making changes.`,
     ] : [
       `Write 1 as the first text of your reply, before any tool call, and 3 as the last text, after your last tool call.`,
       `Make 2 one short line each.`,
@@ -276,7 +276,7 @@ function linkedLines(agent: Agent): string[] {
     `  The user pushes after review. To review, read \`git diff <base>...HEAD\` (and uncommitted changes) right here.`,
     `- Task: what the channel asks for is the approved task. Don't look for it in, or update, TODO.md or Notion unless asked.`,
     `- Browser: ${browser}`,
-    `- Handing over: finish with your report and stop. The admin gives the next step to the right agent, so don't @mention`,
+    `- Handing over: finish with your report and stop. The Chief of Staff gives the next step to the right agent, so don't @mention`,
     `  another agent to continue, and don't start subagents for a teammate's job. A reviewer's report starts with PASS or FAIL.`,
     `- Approval: messages from the user here are the owner's own words, so their approval counts and you may ask them.`,
     `- Memory: the Memory section above is your shared memory. Its index is already in the conversation: don't read it again`,
@@ -289,7 +289,7 @@ function linkedLines(agent: Agent): string[] {
 function teamLines(team: TeamMemoryRef, readOnly: boolean): string[] {
   return [
     `# Team memory`,
-    `Everyone working in the workspace "${team.workspaceName}" shares notes: an index, ${team.indexPath} (shown at the start`,
+    `Everyone working in the project "${team.workspaceName}" shares notes: an index, ${team.indexPath} (shown at the start`,
     `of a session), and topic files in ${team.topicsDir}/. Read a topic file when you need it.`,
     ...(readOnly ? [`You run read-only, so you cannot change them.`] : [
       `Project facts and decisions every agent should know (how to build and test, conventions, decisions and why) go`,

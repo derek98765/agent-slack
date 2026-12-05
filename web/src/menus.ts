@@ -4,12 +4,13 @@ import { api, FolderMissingError } from './api.ts';
 import { composer } from './composer.ts';
 import { openActivityItem } from './notify.ts';
 import { copyText, useMenu, type MenuSpec } from './menu.tsx';
-import { ask, choose, errText, promptText, tell } from './dialog.tsx';
+import { ask, askWithCheckbox, choose, errText, promptText, tell } from './dialog.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
 import { isAgentWorking, isWorking, useStore } from './store.ts';
 import { chooseWorkspaceFolder } from './components/LaptopBanners.tsx';
 import { columnOf, useTasks } from './tasks.ts';
+import { canStartReview, learnFromSession, queueSessionReviews, reviewState } from './sessionReview.ts';
 
 const st = () => useStore.getState();
 
@@ -31,7 +32,7 @@ export function adminChangeNote(agent: Agent, current: Agent | undefined): strin
   const lines = [current
     ? `${current.name} will leave every channel, and ${agent.name} will join all of them to run the work. Messages already sent stay where they are.`
     : `${agent.name} will join every channel to run the work. Messages already sent stay where they are.`];
-  if (canWrite(agent)) lines.push(`As admin, ${agent.name} only reads and hands out work in channels, so it won't edit files or run commands there. In its DM it keeps its usual permissions.`);
+  if (canWrite(agent)) lines.push(`As Chief of Staff, ${agent.name} only reads and hands out work in channels, so it won't edit files or run commands there. In its DM it keeps its usual permissions.`);
   return lines;
 }
 
@@ -46,13 +47,39 @@ async function unmergedNote(conversationId: string | null | undefined): Promise<
   } catch { return ''; }
 }
 
-/** Archives a channel and its card: it goes read-only and leaves the sidebar and the board. */
-export async function archiveItem(target: { conversationId?: string; taskId?: string }, name: string): Promise<void> {
+type ArchiveTarget = { conversationId?: string; taskId?: string };
+
+/** Confirms the archive and any interruption, then starts a requested review after it succeeds. */
+export async function archiveItem(target: ArchiveTarget, name: string): Promise<void> {
+  const task = target.taskId ? useTasks.getState().tasks.find((item) => item.id === target.taskId) : undefined;
+  const conversationId = target.conversationId ?? task?.conversationId ?? undefined;
+  const conversation = st().conversations.find((item) => item.id === conversationId);
+  if (conversation?.isMain) return;
   try {
-    const r = await st().archive(target);
-    if (!r) return;
+    const [unmerged, review] = await Promise.all([
+      unmergedNote(conversationId),
+      conversationId ? reviewState(conversationId) : null,
+    ]);
+    const working = !!conversationId && isWorking(st(), conversationId);
+    const withCard = !!conversation?.taskId || !!target.taskId || !!task;
+    const effect = conversationId
+      ? `This archives the channel${withCard ? ' and its task card' : ''}. The channel becomes read-only. You can bring ${withCard ? 'both' : 'it'} back from Archived.`
+      : 'This archives the task card. You can bring it back from Archived.';
+    const reviewNote = review?.status === 'reviewed' ? 'This session has already been reviewed.'
+      : review?.status === 'running' ? 'A session review is already in progress.' : '';
+    const caution = working ? 'Agents are still working. Archiving stops their turns and cancels queued work.' : '';
+    const answer = await askWithCheckbox({
+      title: `Archive ${name}?`,
+      body: [effect, unmerged.trim(), caution, reviewNote].filter(Boolean).join('\n\n'),
+      confirmLabel: working ? 'Stop and archive' : 'Archive',
+      danger: working,
+      ...(canStartReview(review) ? { checkbox: { label: 'Learn from this session', checked: true } } : {}),
+    });
+    if (!answer) return;
+    const r = await st().archive(target, working);
     useMenu.getState().showToast(r.warning ? `Archived ${name}. ${r.warning}` : `Archived ${name}`);
-  } catch (e) { void tell(errText(e)); }
+    if (answer.checked && r.conversation?.id) await queueSessionReviews([r.conversation.id]);
+  } catch (e) { void tell(errText(e), 'Could not archive'); }
 }
 
 export async function unarchiveItem(target: { conversationId?: string; taskId?: string }, name: string): Promise<void> {
@@ -94,8 +121,8 @@ export const confirmDeleteAgent = (agent: Pick<Agent, 'name'>) => ask({ title: `
   body: `${agent.name} and its chat history are deleted for good. Its MEMORY.md stays on disk.` });
 export const confirmClearDm = (name: string) => ask({ title: `Clear history with ${name}?`, danger: true, confirmLabel: 'Clear history',
   body: 'Every message in this DM is deleted. The agent starts a fresh session next time; MEMORY.md is kept.' });
-export const confirmDeleteWorkspace = (ws: Pick<WorkspaceInfo, 'name' | 'path'> & { missing?: boolean }, what: string) => ask({ title: `Remove ${ws.name}?`, danger: true, confirmLabel: 'Remove workspace',
-  body: `This deletes the workspace${what}. ${ws.missing ? 'Nothing on disk is deleted' : ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.` });
+export const confirmDeleteWorkspace = (ws: Pick<WorkspaceInfo, 'name' | 'path'> & { missing?: boolean }, what: string) => ask({ title: `Remove ${ws.name}?`, danger: true, confirmLabel: 'Remove project',
+  body: `This deletes the project${what}. ${ws.missing ? 'Nothing on disk is deleted' : ws.path ? `The folder ${ws.path} and its branches stay on disk` : 'Its folders and branches stay on disk'}; the app's worktrees are removed.` });
 
 /** Removes the workspace after the confirm that says channels and history go. The folder itself is never touched. */
 export async function removeWorkspace(ws: WorkspaceInfo): Promise<boolean> {
@@ -113,8 +140,8 @@ export async function resolveMissingFolder(ws: WorkspaceInfo): Promise<boolean> 
   for (;;) {
     const pick = await choose({
       title: `${ws.name}'s folder is missing`,
-      body: `${ws.name} is saved at ${ws.path}, but that folder was moved or deleted.\n\nChoose its new location, or remove the workspace from the app (the folder is never deleted).`,
-      choices: [{ value: 'choose', label: 'Choose new location…' }, { value: 'remove', label: 'Remove workspace', danger: true }],
+      body: `${ws.name} is saved at ${ws.path}, but that folder was moved or deleted.\n\nChoose its new location, or remove the project from the app (the folder is never deleted).`,
+      choices: [{ value: 'choose', label: 'Choose new location…' }, { value: 'remove', label: 'Remove project', danger: true }],
     });
     if (pick === 'choose') {
       try { if (await chooseWorkspaceFolder(ws, `Where is ${ws.name} now?`)) return done(true); } catch (e) { await tell(errText(e), "Couldn't use that folder"); }
@@ -172,16 +199,17 @@ export function agentMenu(agent: Agent): MenuSpec {
     dm && { icon: 'chat', label: 'Open DM', onSelect: () => st().openConversation(dm.id) },
     { icon: 'user', label: 'View profile', onSelect: () => st().openAgent(agent.id) },
     dm && { icon: 'wrench', label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
+    dm && { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(dm.id) },
     canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
     {
       icon: 'smile', label: 'Status', submenu: AGENT_STATUSES.map((s) => ({
-        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The admin can't go on vacation: make another agent admin first." : s.hint,
+        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The Chief of Staff can't go on vacation: make another agent Chief of Staff first." : s.hint,
         checked: (agent.status ?? 'working') === s.id, disabled: !!agent.admin && s.id === 'vacation',
         onSelect: () => setStatus(agent, s.id),
       })),
     },
     // The admin gets neither row: the badge moves from another agent's menu, and it can't be deleted.
-    !agent.admin && { icon: 'crown', label: 'Set as admin', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
+    !agent.admin && { icon: 'crown', label: 'Set as Chief of Staff', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
@@ -197,24 +225,26 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
     return [
       { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
       { icon: 'archive', label: 'Unarchive', onSelect: () => unarchiveItem({ conversationId: conv.id }, `#${conv.title}`) },
+      { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(conv.id) },
       'sep',
-      { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },
+      !conv.isMain && { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },
     ];
   }
   return [
     { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
-    conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
+    !conv.isMain && conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
     isDiscussionChannel(conv) && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
-    { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
+    !conv.isMain && { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),
     { icon: 'info', label: 'Details', onSelect: () => st().openDetails('about', conv.id) },
-    { icon: 'edit', label: 'Rename', onSelect: () => renameChannel(conv) },
+    { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(conv.id) },
+    !conv.isMain && { icon: 'edit', label: 'Rename', onSelect: () => renameChannel(conv) },
     'sep',
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(`#${conv.title}`, 'Name copied') },
     { icon: 'link', label: 'Copy link', onSelect: () => copyText(linkTo(conv.id), 'Link copied') },
     'sep',
-    { icon: 'archive', label: 'Archive', hint: conv.taskId ? 'Its task card is archived too' : undefined, onSelect: () => archiveItem({ conversationId: conv.id }, `#${conv.title}`) },
+    !conv.isMain && { icon: 'archive', label: 'Archive', hint: conv.taskId ? 'Its task card is archived too' : undefined, onSelect: () => archiveItem({ conversationId: conv.id }, `#${conv.title}`) },
     {
       icon: 'eraser',
       label: isWorking(st(), conv.id) ? 'Clear history (agents are working)' : 'Clear history', danger: true, disabled: isWorking(st(), conv.id), onSelect: async () => {
@@ -223,7 +253,7 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
         await st().clearHistory(conv.id);
       },
     },
-    { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },
+    !conv.isMain && { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },
   ];
 }
 
@@ -371,7 +401,7 @@ export function taskMenu(task: Task): MenuSpec {
 /** A row of the workspace menu, the logo in the rail or the name in the sidebar. */
 export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
   return [
-    { icon: 'gear', label: 'Workspace settings', onSelect: () => st().leaveEditor(() => {
+    { icon: 'gear', label: 'Project settings', onSelect: () => st().leaveEditor(() => {
       st().selectWorkspace(ws.id).then(() => st().openPanel({ kind: 'workspaceSettings' }), (e: unknown) => void tell(errText(e)));
     }) },
     { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },
@@ -383,7 +413,7 @@ export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
     'sep',
     {
       icon: 'trash',
-      label: 'Remove workspace', danger: true, onSelect: async () => { await removeWorkspace(ws); },
+      label: 'Remove project', danger: true, onSelect: async () => { await removeWorkspace(ws); },
     },
   ];
 }

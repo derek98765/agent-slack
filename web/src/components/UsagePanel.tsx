@@ -1,3 +1,4 @@
+import { Card } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import type { ConversationUsage, ConversationWithMembers } from 'shared';
 import { api } from '../api.ts';
@@ -18,7 +19,7 @@ export default function UsagePanel({ conv }: { conv: ConversationWithMembers }) 
   const t = data.totals;
   const name = (id: string) => conv.members.find((m) => m.id === id)?.name ?? 'Former member';
   return (
-    <div className="details-card space-y-2">
+    <Card appearance="details" className="space-y-2">
       <div className="text-ui font-black">Usage</div>
       <div className="text-xs text-ink-muted">
         {t.turns} measured {t.turns === 1 ? 'turn' : 'turns'} · {formatTokens(t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens)} input tokens, {cacheShareLabel(t)} from the cache · {formatTokens(t.outputTokens)} output
@@ -38,6 +39,6 @@ export default function UsagePanel({ conv }: { conv: ConversationWithMembers }) 
           );
         })}
       </div>
-    </div>
+    </Card>
   );
 }

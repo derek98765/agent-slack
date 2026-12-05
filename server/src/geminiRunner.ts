@@ -41,7 +41,7 @@ export function geminiArgs(input: RunTurnInput, text: string, resumeId: string |
   const { agent } = input;
   // Read-only is Gemini's plan mode. Otherwise every tool runs without asking (headless can't ask), and "Workspace
   // write" adds the macOS sandbox, which only lets it write the working folder and the --include-directories.
-  const mode = agent.sandbox === 'read-only' ? ['--approval-mode', 'plan']
+  const mode = agent.sandbox === 'read-only' ? ['--approval-mode', 'plan', ...(input.policy?.projectReadOnly ? ['--sandbox'] : [])]
     : agent.sandbox === 'workspace-write' ? ['--approval-mode', 'yolo', '--sandbox'] : ['--approval-mode', 'yolo'];
   return [
     '-p', text, '--output-format', 'stream-json', '--skip-trust', ...mode,

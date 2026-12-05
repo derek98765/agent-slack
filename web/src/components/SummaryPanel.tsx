@@ -1,3 +1,4 @@
+import { Button, Card, TextArea } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -48,13 +49,13 @@ export default function SummaryPanel({ conv, active }: { conv: ConversationWithM
           onSaved={(text, updatedAt) => setHandovers((all) => all.map((x) => (x.agentId === h.agentId ? { ...x, text, updatedAt } : x)))} />
       ))}
       {summary && (
-        <div className="details-card">
+        <Card appearance="details">
           {handovers.length > 0 && <div className="details-card-title">The conversation so far</div>}
           <div className="text-xs text-ink-muted mb-3">
             Written {by ? `by ${by} ` : ''}{formatWhen(summary.updatedAt)}. Fresh sessions start from this plus the last few messages.
           </div>
           <div className="msg-body details-summary"><ReactMarkdown remarkPlugins={[remarkGfm]}>{summary.text}</ReactMarkdown></div>
-        </div>
+        </Card>
       )}
     </div>
   );
@@ -86,10 +87,10 @@ function Handover({ handover: h, name, main, onSaved }: { handover: AgentHandove
   };
   const label = `${name}'s switch ${switchLabel(h.fromEngine, h.toEngine)}`;
   return (
-    <div className="details-card">
+    <Card appearance="details">
       <div className="details-card-title">
         <span className="min-w-0">{label}</span>
-        {draft === null && <button ref={editButton} type="button" className="btn small" onClick={() => { setError(null); setDraft(h.text); }}>Edit</button>}
+        {draft === null && <Button compact ref={editButton} type="button" onClick={() => { setError(null); setDraft(h.text); }}>Edit</Button>}
       </div>
       <div className="text-xs text-ink-muted mb-3">
         Written by {ENGINES[h.fromEngine].short} {formatWhen(h.createdAt)}{h.updatedAt !== h.createdAt ? `, edited ${formatWhen(h.updatedAt)}` : ''}. {h.read
@@ -99,13 +100,13 @@ function Handover({ handover: h, name, main, onSaved }: { handover: AgentHandove
       {draft === null
         ? <div className="msg-body details-summary"><ReactMarkdown remarkPlugins={[remarkGfm]}>{h.text}</ReactMarkdown></div>
         : <>
-          <textarea className="field" rows={16} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus aria-label={label} />
+          <TextArea rows={16} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus aria-label={label} />
           {error && <div className="text-ui text-danger mt-2" role="alert">{error}</div>}
           <div className="flex gap-2 justify-end mt-3">
-            <button type="button" className="btn" disabled={saving} onClick={() => { back.current = true; setDraft(null); setError(null); }}>Cancel</button>
-            <button type="button" className={`btn ${main ? 'primary' : ''}`} disabled={!dirty} aria-disabled={saving} onClick={() => void submit()}>{saving ? 'Saving…' : 'Save summary'}</button>
+            <Button type="button" disabled={saving} onClick={() => { back.current = true; setDraft(null); setError(null); }}>Cancel</Button>
+            <Button type="button" className={`${main ? 'primary' : ''}`} disabled={!dirty} aria-disabled={saving} onClick={() => void submit()}>{saving ? 'Saving…' : 'Save summary'}</Button>
           </div>
         </>}
-    </div>
+    </Card>
   );
 }

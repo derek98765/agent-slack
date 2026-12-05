@@ -95,14 +95,14 @@ describe('stage 31/39: the admin', () => {
     expect(inChannel).toMatch(/In channels you only read and coordinate/);
     expect(inChannel).not.toMatch(/You set up the app/);
     const dev = db.listAgents().find((a) => a.name === 'Developer')!;
-    expect(buildPersonaAppend(dev, '/m/MEMORY.md', 'Derek')).not.toMatch(/You are the admin/);
+    expect(buildPersonaAppend(dev, '/m/MEMORY.md', 'Derek')).not.toMatch(/You are the Chief of Staff/);
   });
 });
 
 describe('stage 31: app tools', () => {
   it('every tool in the shared list exists, and only the edits and removals ask first', async () => {
     const { appTools, db } = await setup();
-    expect(appTools().definitions.map((d) => d.name).sort()).toEqual(APP_TOOLS.map((t) => t.name).sort());
+    expect(appTools().definitions.map((d) => d.name).sort()).toEqual(APP_TOOLS.filter((t) => !t.main).map((t) => t.name).sort());
     const admin = db.admin()!;
     for (const t of APP_TOOLS) expect(decide(admin, appToolName(t.name), {})).toBe(t.ask ? 'ask' : 'allow');
   });
@@ -129,10 +129,10 @@ describe('stage 31: app tools', () => {
     expect(out(await tool('create_agent', { name: 'Scribe', description: 'Takes notes', avatar: '🖊️' }))).toMatch(/Created Scribe/);
     expect(events.filter((e) => e.type === 'agents.changed').length).toBeGreaterThanOrEqual(4);
 
-    r = await tool('create_channel', { name: '#web', members: ['Generalist', 'developer'], kind: 'discuss' });
+    r = await tool('create_channel', { name: '#web', members: ['Generalist', 'developer'] });
     expect(out(r)).toMatch(/Created #web/);
     const web = (await db.listConversations()).find((c) => c.title === 'web')!;
-    expect(web).toMatchObject({ kind: 'group', workspaceId: ws.id, orchestratorId: PM_ID, mode: 'discuss', taskId: null });
+    expect(web).toMatchObject({ kind: 'group', workspaceId: ws.id, orchestratorId: PM_ID, mode: 'work', taskId: expect.any(String) });
     expect(web.members.map((m) => m.name).sort()).toEqual(['Developer', 'Generalist', 'PM']);
     expect(events.some((e) => e.type === 'conversation.created')).toBe(true);
     expect((await tool('create_channel', { name: 'solo', members: ['Nobody'] })).isError).toBe(true);
@@ -147,7 +147,7 @@ describe('stage 31: app tools', () => {
     expect(tasks.find((t) => t.title === 'Build the cart')).toMatchObject({ priority: 'high', status: 'backlog', assignee: 'user' });
 
     expect(out(await tool('list_workspaces', {}))).toMatch(/Shop .*\[selected\]/);
-    expect(out(await tool('list_agents', {}))).toMatch(/PM \(id pm\) \[admin: you\]/);
+    expect(out(await tool('list_agents', {}))).toMatch(/PM \(id pm\) \[Chief of Staff: you\]/);
     expect(out(await tool('list_templates', {}))).toMatch(/Web app team/);
     expect(out(await tool('list_channels', { workspace: 'Shop' }))).toMatch(/#web .*#?discovery|#launch[\s\S]*#web|#web[\s\S]*#launch/);
     expect(out(await tool('list_tasks', {}))).toMatch(/Build the cart .*high .*waiting on the user/);
@@ -193,7 +193,7 @@ describe('stage 31: app tools', () => {
     expect((await tool('remove_agent', { agent: 'PM' })).isError).toBe(true);
     expect(out(await tool('remove_channel', { channel: 'site' }))).toMatch(/Deleted #site/);
     expect((await db.listConversations()).some((c) => c.title === 'site')).toBe(false);
-    expect(out(await tool('remove_workspace', { workspace: 'B' }))).toMatch(/Removed the workspace B/);
+    expect(out(await tool('remove_workspace', { workspace: 'B' }))).toMatch(/Removed the project B/);
     expect((await db.listWorkspaces()).map((w) => w.name)).toEqual(['A']);
     await call('PUT', '/api/settings', { tipSeen: 'channel' });
     expect(out(await tool('change_settings', { displayName: 'Dee', showTipsAgain: true }))).toMatch(/display name is Dee/);
@@ -263,55 +263,7 @@ describe('stage 31: app tools', () => {
   });
 });
 
-describe('stage 31: onboarding and tips', () => {
-  it('ticks each checklist step from real data, on its own', async () => {
-    const { call, db } = await setup();
-    const get = async () => (await (await call('GET', '/api/onboarding')).json());
-    expect(await get()).toEqual({ steps: { workspace: false, agents: false, channel: false, request: false }, dismissed: false });
-    await call('POST', '/api/workspaces', { path: mkdtempSync(join(tmpdir(), 'ws-')) });
-    expect((await get()).steps).toEqual({ workspace: true, agents: false, channel: false, request: false });
-    await call('PUT', '/api/onboarding', { agentsPageSeen: true });
-    expect((await get()).steps.agents).toBe(true);
-    const wsId = (await db.listWorkspaces())[0].id;
-    const fe = db.listAgents().find((a) => a.name === 'Developer')!;
-    const ch = await (await call('POST', '/api/conversations', { title: 'web', memberIds: [fe.id], workspaceId: wsId })).json();
-    expect((await get()).steps).toEqual({ workspace: true, agents: true, channel: true, request: false });
-    await db.insertMessage({ conversationId: ch.id, sender: 'user', text: 'Build it' });
-    expect((await get()).steps.request).toBe(true);
-  });
-
-  it('messaging any agent ticks "Meet your agents"; the admin posting for you ticks the first request', async () => {
-    const { call, db } = await setup();
-    await db.insertMessage({ conversationId: (await dmOf(db, PM_ID)).id, sender: 'user', text: 'hi' });
-    expect((await (await call('GET', '/api/onboarding')).json()).steps).toMatchObject({ agents: true, request: false });
-    const ws = await db.createWorkspace({ name: 'W', path: mkdtempSync(join(tmpdir(), 'ws-')) });
-    const ch = await db.createConversation({ kind: 'group', title: 'x', workspaceId: ws.id });
-    await db.insertMessage({ conversationId: ch.id, sender: 'agent', agentId: PM_ID, text: 'ok' });
-    expect((await (await call('GET', '/api/onboarding')).json()).steps.request).toBe(false);
-    await db.insertMessage({ conversationId: ch.id, sender: 'agent', agentId: PM_ID, kind: 'relay', text: 'Build it' });
-    expect((await (await call('GET', '/api/onboarding')).json()).steps.request).toBe(true);
-  });
-
-  it('a synced install that already has everything is done from the start', async () => {
-    const db = await openTestDb();
-    await db.setSetting('seeded', '1');
-    const a = db.createAgent({ name: 'Builder' });
-    const ws = await db.createWorkspace({ name: 'W', path: mkdtempSync(join(tmpdir(), 'ws-')) });
-    const ch = await db.createConversation({ kind: 'group', title: 'x', workspaceId: ws.id });
-    await db.addMember(ch.id, a.id);
-    await db.insertMessage({ conversationId: ch.id, sender: 'user', text: 'go' });
-    const { call } = await setup({ db });
-    expect((await (await call('GET', '/api/onboarding')).json()).steps).toEqual({ workspace: true, agents: true, channel: true, request: true });
-  });
-
-  it('Dismiss sticks until undone', async () => {
-    const { call } = await setup();
-    expect((await (await call('PUT', '/api/onboarding', { dismissed: true })).json()).dismissed).toBe(true);
-    expect((await (await call('GET', '/api/onboarding')).json()).dismissed).toBe(true);
-    expect((await call('PUT', '/api/onboarding', { dismissed: 'yes' })).status).toBe(400);
-    expect((await (await call('PUT', '/api/onboarding', { dismissed: false })).json()).dismissed).toBe(false);
-  });
-
+describe('stage 31: one-time tips', () => {
   it('remembers each tip once, and "Show tips again" brings them back', async () => {
     const { call } = await setup();
     const seen = async () => (await (await call('GET', '/api/settings')).json()).tipsSeen;

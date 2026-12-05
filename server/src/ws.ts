@@ -9,9 +9,12 @@ export function attachWebSocket(server: Server, bus: EventBus): WebSocketServer 
     path: '/ws',
     verifyClient: (info: { origin: string }) => isLocalOrigin(info.origin),
   });
-  bus.subscribe((event) => {
+  // Capture and queue the first frame synchronously. Later broadcasts are ordered after it on this socket.
+  wss.on('connection', (client) => client.send(JSON.stringify(bus.liveTurnSnapshot())));
+  const unsubscribe = bus.subscribe((event) => {
     const payload = JSON.stringify(event);
     for (const client of wss.clients) if (client.readyState === client.OPEN) client.send(payload);
   });
+  wss.on('close', unsubscribe);
   return wss;
 }

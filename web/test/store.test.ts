@@ -14,11 +14,26 @@ describe('store events', () => {
     expect(useStore.getState().messages.c1.map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('resetLive clears every live turn so the composer is usable after a reconnect', () => {
+  it('replaces stale turns with the server trace and continues streaming it', () => {
     const s = useStore.getState();
-    s.handle({ type: 'turn.started', turnId: 't2', conversationId: 'c2', agentId: 'a1' });
-    expect(useStore.getState().liveTurns.t2).toBeTruthy();
-    useStore.getState().resetLive();
+    s.handle({ type: 'turn.started', turnId: 'finished-offline', conversationId: 'c2', agentId: 'a1' });
+    const restored = {
+      turnId: 't2', conversationId: 'c2', agentId: 'a2', startedAt: '2026-12-05T02:00:00.000Z',
+      blocks: [{ type: 'tool_use', id: 'u1', name: 'Read', input: {} } as const],
+      liveText: 'part',
+    };
+    s.handle({ type: 'turn.snapshot', turns: [restored] });
+    expect(useStore.getState().liveTurns).toEqual({ t2: restored });
+    const result = { type: 'tool_result', toolUseId: 'u1', content: 'read result', isError: false } as const;
+    s.handle({ type: 'turn.block', turnId: 't2', block: result });
+    s.handle({ type: 'turn.delta', turnId: 't2', text: 'ial' });
+    expect(useStore.getState().liveTurns.t2.liveText).toBe('partial');
+    const finalText = { type: 'text', text: 'partial' } as const;
+    s.handle({ type: 'turn.block', turnId: 't2', block: finalText });
+    expect(useStore.getState().liveTurns.t2).toEqual({
+      ...restored, blocks: [...restored.blocks, result, finalText], liveText: '',
+    });
+    s.handle({ type: 'turn.snapshot', turns: [] });
     expect(useStore.getState().liveTurns).toEqual({});
   });
 

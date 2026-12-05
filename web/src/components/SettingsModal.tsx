@@ -1,3 +1,4 @@
+import { Button } from './ui/Controls.tsx';
 import type { ReactNode } from 'react';
 import Icon from './Icon.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
@@ -39,11 +40,11 @@ export default function SettingsModal<Id extends string>({ title, lead, sections
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
           {sections.map((s) => (
-            <button key={s.id} className="new-agent-tab" aria-current={s.id === section ? 'page' : undefined} onClick={() => onSection(s.id)}>
+            <Button appearance="plain" key={s.id} className="new-agent-tab" aria-current={s.id === section ? 'page' : undefined} onClick={() => onSection(s.id)}>
               <Icon name={s.icon} size={16} /><span className="min-w-0 flex-1 truncate">{s.label}</span>
               {s.unsaved && <span className="settings-dot" role="img" aria-label="unsaved changes" data-tip="Unsaved changes" />}
               {!!s.count && <span className="settings-count">{s.count}</span>}
-            </button>
+            </Button>
           ))}
         </nav>
         {sections.map((s) => (

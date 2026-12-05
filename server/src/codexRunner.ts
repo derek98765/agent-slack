@@ -1,13 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
-import { splitAttachments, type MessageBlock } from 'shared';
+import { APP_SERVER, splitAttachments, type MessageBlock } from 'shared';
 import { cliBinary, clipOutput, guardAgentFile } from './cliProcess.ts';
 import { memoryPath, readMemory } from './memory.ts';
 import { readTeamIndex } from './memoryIndex.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend } from './prompt.ts';
 import type { RunTurnInput, RunTurnResult } from './runner.ts';
+import { CHANNEL_NOTES_FILE, openCodexAppTools } from './codexAppTools.ts';
+import { TURN_MCP_TOKEN_ENV, TURN_MCP_TOOL_TIMEOUT_SEC } from './turnMcp.ts';
 
 /** Codex thread ids are stored as `codex:<id>` so a Claude session is never handed to Codex, or the other way round. */
 export const CODEX_PREFIX = 'codex:';
@@ -63,23 +65,18 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
   const images = splitAttachments(text).images.filter((p) => existsSync(p));
   const inputs: Input = [{ type: 'text', text }, ...images.map((path) => ({ type: 'local_image' as const, path }))];
 
-  const writable = agent.sandbox === 'workspace-write';
+  const sandbox = agent.admin && agent.inChannel ? 'read-only' : agent.sandbox;
+  const writable = sandbox === 'workspace-write';
   const git = writable ? gitCommonDir(input.cwd) : null;
   const threadOptions: ThreadOptions = {
     workingDirectory: input.cwd,
     skipGitRepoCheck: true,
-    sandboxMode: agent.sandbox,
+    sandboxMode: sandbox,
     approvalPolicy: 'never',
     additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(git ? [git] : [])],
     ...(writable ? { networkAccessEnabled: agent.networkAccess } : {}),
     ...(agent.model ? { model: agent.model } : {}),
   };
-  const codex = deps.createCodex({
-    codexPathOverride: codexBinary(),
-    config: { developer_instructions: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team, input.agentDir, input.projectFiles) },
-  });
-  const thread = resumeId ? codex.resumeThread(resumeId, threadOptions) : codex.startThread(threadOptions);
-
   const restoreAgentFile = guardAgentFile(input.agentDir ?? input.memoryDir, `${agent.name} (Codex)`);
 
   const blocks: MessageBlock[] = [];
@@ -112,7 +109,7 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
         break;
       case 'mcp_tool_call':
         open(item.id, `mcp__${item.server}__${item.tool}`, item.arguments);
-        if (phase === 'completed') close(item.id, mcpResultText(item), item.status === 'failed' || !!item.error);
+        if (phase === 'completed') close(item.id, mcpResultText(item), item.status === 'failed' || !!item.error || Boolean((item.result as { isError?: boolean } | null | undefined)?.isError));
         break;
       case 'web_search':
         open(item.id, 'WebSearch', { query: item.query });
@@ -128,7 +125,32 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
     }
   };
 
+  let appMcp: Awaited<ReturnType<typeof openCodexAppTools>> = null;
   try {
+    appMcp = await openCodexAppTools(input);
+    const instructions = buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team, input.agentDir, input.projectFiles);
+    const extraInstructions = appMcp && agent.inChannel && !input.plan
+      ? `
+
+You can save short, durable notes in your own memory with mcp__app__remember_note. Read those notes at ${join(input.memoryDir, 'memory', CHANNEL_NOTES_FILE)} when relevant. Never put secrets in them.`
+      : '';
+    const env = appMcp
+      ? { ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), [TURN_MCP_TOKEN_ENV]: appMcp.token }
+      : undefined;
+    const codex = deps.createCodex({
+      codexPathOverride: codexBinary(),
+      config: {
+        developer_instructions: instructions + extraInstructions,
+        ...(agent.admin ? { features: { multi_agent: false } } : {}),
+        ...(appMcp ? { mcp_servers: { [APP_SERVER]: {
+          url: appMcp.url, bearer_token_env_var: TURN_MCP_TOKEN_ENV, required: true, tool_timeout_sec: TURN_MCP_TOOL_TIMEOUT_SEC,
+          // The private app server owns approval for these calls. Codex keeps its normal policy for all other tools.
+          default_tools_approval_mode: 'approve',
+        } } } : {}),
+      },
+      env,
+    });
+    const thread = resumeId ? codex.resumeThread(resumeId, threadOptions) : codex.startThread(threadOptions);
     const { events } = await thread.runStreamed(inputs, { signal: input.signal });
     for await (const e of events) {
       if (e.type === 'thread.started') sessionId = `${CODEX_PREFIX}${e.thread_id}`;
@@ -148,6 +170,7 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
   } catch (err) {
     error = input.signal?.aborted ? 'stopped' : err instanceof Error ? err.message : String(err);
   } finally {
+    await appMcp?.close().catch(() => {});
     restoreAgentFile();
   }
 

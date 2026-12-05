@@ -94,7 +94,7 @@ describe('moving a task card', () => {
     const moved = await s.move(t.id, 'in_progress');
     expect(moved.startError).toBeNull();
     const conv = (await s.db.getConversation(moved.conversationId!))!;
-    expect(conv).toMatchObject({ title: 'task-fix-login', branch: 'task/fix-login', workspaceId: s.ws.id, orchestratorId: 'pm', taskId: t.id });
+    expect(conv).toMatchObject({ title: 'fix-login', branch: 'fix-login', workspaceId: s.ws.id, orchestratorId: 'pm', taskId: t.id });
     expect(s.events.some((e) => e.type === 'conversation.created' && e.conversation.id === conv.id)).toBe(true);
     await s.idle(conv.id);
 
@@ -104,7 +104,7 @@ describe('moving a task card', () => {
     expect(s.calls[0].prompt).toContain('Priority: High');
     expect(s.calls[0].prompt).toContain('The login button does nothing.');
     expect(s.calls[0].prompt).toContain(`never merge or push to \`${s.base}\``);
-    expect(s.calls[1].cwd).toContain('task-fix-login');
+    expect(s.calls[1].cwd).toContain('fix-login');
     const msgs = (await s.db.listMessages(conv.id));
     expect(msgs[0]).toMatchObject({ sender: 'user', kind: 'task' });
     expect(msgs.map((m: Message) => m.text)).toContain('@Builder joined the channel, invited by PM.');
@@ -154,8 +154,8 @@ describe('moving a task card', () => {
     const a = await s.move((await s.add('Same')).id, 'in_progress');
     const b = await s.move((await s.add('Same')).id, 'in_progress');
     await s.idle(a.conversationId); await s.idle(b.conversationId);
-    expect((await s.db.getConversation(a.conversationId!))).toMatchObject({ title: 'task-same', branch: 'task/same' });
-    expect((await s.db.getConversation(b.conversationId!))).toMatchObject({ title: 'task-same-2', branch: 'task/same-2' });
+    expect((await s.db.getConversation(a.conversationId!))).toMatchObject({ title: 'same', branch: 'same' });
+    expect((await s.db.getConversation(b.conversationId!))).toMatchObject({ title: 'same-2', branch: 'same-2' });
     expect(s.items('task_ready')).toHaveLength(0);
   });
 
@@ -164,7 +164,7 @@ describe('moving a task card', () => {
     const t = await s.add('Login page');
     const moved = await s.move(t.id, 'in_progress');
     await s.idle(moved.conversationId);
-    expect(moved.branch).toBe('task/login-page');
+    expect(moved.branch).toBe('login-page');
     const renamed = (await s.call('PUT', `/api/tasks/${t.id}`, { branch: 'feature/login' })).body as Task;
     expect(renamed.branch).toBe('feature/login');
     expect((await s.db.getConversation(moved.conversationId!))!.branch).toBe('feature/login');
@@ -219,7 +219,7 @@ describe('changes, merge and PR routes', () => {
     await s.idle(conv);
     const ch = await s.call('GET', `/api/conversations/${conv}/changes`);
     expect(ch.status).toBe(200);
-    expect(ch.body).toMatchObject({ base: s.base, branch: 'task/add-c', ahead: 1, merged: false, canPr: false, uncommitted: [] });
+    expect(ch.body).toMatchObject({ base: s.base, branch: 'add-c', ahead: 1, merged: false, canPr: false, uncommitted: [] });
     expect(ch.body.files).toEqual([{ path: 'c.txt', added: 1, removed: 0 }]);
     expect((await s.call('GET', '/api/conversations/nope/changes')).status).toBe(404);
     const dm = (await s.db.listConversations()).find((c: ConversationWithMembers) => c.kind === 'direct')!;
@@ -243,17 +243,17 @@ describe('changes, merge and PR routes', () => {
     expect(refused.body.error).toMatch(/uncommitted changes/);
     git(s.repo, 'checkout', '--', 'README');
 
-    const worktree = (await s.db.getWorktree(s.ws.id, 'task/add-c'))!.path;
+    const worktree = (await s.db.getWorktree(s.ws.id, 'add-c'))!.path;
     const ok = await s.call('POST', `/api/conversations/${conv}/merge`, { moveToDone: true, removeWorktree: true });
     expect(ok.status).toBe(200);
     expect(ok.body.task.status).toBe('done');
     expect(ok.body.worktreeError).toBeNull();
     expect(existsSync(join(s.repo, 'c.txt'))).toBe(true);
-    expect(git(s.repo, 'log', '-1', '--format=%s')).toBe('Merge task/add-c: Add c');
+    expect(git(s.repo, 'log', '-1', '--format=%s')).toBe('Merge add-c: Add c');
     expect(existsSync(worktree)).toBe(false);
-    expect((await s.db.getWorktree(s.ws.id, 'task/add-c'))).toBeNull();
+    expect((await s.db.getWorktree(s.ws.id, 'add-c'))).toBeNull();
     const texts = (await s.db.listMessages(conv)).map((m) => m.text);
-    expect(texts.some((x) => /^derek merged task\/add-c into /.test(x))).toBe(true);
+    expect(texts.some((x) => /^derek merged add-c into /.test(x))).toBe(true);
     expect(texts.at(-1)).toBe('derek moved this to Done.');
   });
 });

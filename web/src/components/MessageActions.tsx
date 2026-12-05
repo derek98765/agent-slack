@@ -1,3 +1,4 @@
+import { Button, IconButton, Pill } from './ui/Controls.tsx';
 import { useState } from 'react';
 import type { Reaction } from 'shared';
 import { composer } from '../composer.ts';
@@ -22,10 +23,11 @@ interface Props {
   selection: () => string;
   /** An archived channel: only copying is left. */
   readOnly: boolean;
+  onActivity?: (button: HTMLButtonElement) => void;
 }
 
 /** The small bar at a message's top right, shown on hover or focus. One Tab stop per message: ← → move inside it. */
-export default function MessageActions({ conversationId, messageId, reaction, text, selection, readOnly }: Props) {
+export default function MessageActions({ conversationId, messageId, reaction, text, selection, readOnly, onActivity }: Props) {
   const [at, setAt] = useState(0);
   const react = (r: Reaction) => ({
     key: r, label: FACES[r].label, tip: reaction === r ? FACES[r].undo : FACES[r].label, pressed: reaction === r, face: FACES[r].emoji,
@@ -35,6 +37,7 @@ export default function MessageActions({ conversationId, messageId, reaction, te
     ...(readOnly ? [] : [react('like'), react('dislike')]),
     ...(text ? [{ key: 'copy', label: 'Copy text', tip: 'Copy text', pressed: undefined, face: <Icon name="copy" size={16} />, run: () => void copyText(text, 'Text copied') }] : []),
     ...(text && !readOnly ? [{ key: 'reply', label: 'Reply with quote', tip: 'Reply with quote', pressed: undefined, face: <Icon name="reply" size={16} />, run: () => composer.quote?.(selection() || text) }] : []),
+    ...(onActivity ? [{ key: 'activity', label: 'View activity', tip: 'View activity', pressed: undefined, face: <Icon name="terminal" size={16} />, run: onActivity }] : []),
   ];
   if (!actions.length) return null;
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -49,8 +52,8 @@ export default function MessageActions({ conversationId, messageId, reaction, te
       {/* Pressing a button keeps the text selected in the message, and the focus in the message box. */}
       <div className="msg-actions" role="toolbar" aria-label="Message actions" onKeyDown={onKeyDown} onMouseDown={(e) => e.preventDefault()}>
         {actions.map((a, i) => (
-          <button key={a.key} type="button" className="icon-btn" data-tip={a.tip} aria-label={a.label} aria-pressed={a.pressed}
-            tabIndex={i === Math.min(at, actions.length - 1) ? 0 : -1} onFocus={() => setAt(i)} onClick={a.run}>{a.face}</button>
+          <IconButton key={a.key} type="button" data-tip={a.tip} aria-label={a.label} aria-pressed={a.pressed}
+            tabIndex={i === Math.min(at, actions.length - 1) ? 0 : -1} onFocus={() => setAt(i)} onClick={(e) => a.run(e.currentTarget)}>{a.face}</IconButton>
         ))}
       </div>
     </div>
@@ -60,13 +63,13 @@ export default function MessageActions({ conversationId, messageId, reaction, te
 /** The 👍 or 💩 under a message. A click takes it off. */
 export function ReactionPill({ conversationId, messageId, reaction, readOnly }: Pick<Props, 'conversationId' | 'messageId' | 'readOnly'> & { reaction: Reaction }) {
   const { emoji, label, undo } = FACES[reaction];
-  if (readOnly) return <span className="pill framed reaction" role="img" aria-label={label}>{emoji}</span>;
+  if (readOnly) return <Pill className="framed reaction" role="img" aria-label={label}>{emoji}</Pill>;
   return (
-    <button type="button" className="pill framed reaction" data-tip={undo} aria-label={undo}
+    <Button appearance="plain" type="button" className="pill framed reaction" data-tip={undo} aria-label={undo}
       onClick={(e) => {
         // By keyboard: the pill goes away, so the focus moves to the message's bar.
         if (e.detail === 0) e.currentTarget.closest('.msg-wrap')?.querySelector<HTMLElement>('.msg-actions [tabindex="0"]')?.focus();
         save(conversationId, messageId, null);
-      }}>{emoji}</button>
+      }}>{emoji}</Button>
   );
 }

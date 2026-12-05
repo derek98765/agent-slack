@@ -1,3 +1,5 @@
+import { ContextTip } from './TipCard.tsx';
+import { Button, IconButton, Tabs, TextArea, TextField, Card } from './ui/Controls.tsx';
 import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
@@ -65,15 +67,15 @@ function ExpandedText({ title, value, placeholder, readOnly, onChange, onClose }
     <Modal labelledBy={id} onClose={onClose} top className="w-[1120px] expand-modal">
       {/* A step inside the form, not a separate dialog: ← goes back to it. */}
       <div className="modal-head px-5 pt-5 pb-3">
-        <button type="button" className="icon-btn shrink-0" onClick={onClose} aria-label="Back to the form" data-tip="Back"><Icon name="arrow-left" size={18} /></button>
+        <IconButton type="button" className="shrink-0" onClick={onClose} aria-label="Back to the form" data-tip="Back"><Icon name="arrow-left" size={18} /></IconButton>
         <h2 id={id} className="modal-title text-title">{title}</h2>
       </div>
       <div className="expand-body">
-        <textarea className="field expand-field" value={value} placeholder={placeholder} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} autoFocus aria-label={title} />
+        <TextArea className="expand-field" value={value} placeholder={placeholder} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} autoFocus aria-label={title} />
       </div>
       <div className="expand-foot">
         <span className="text-ui mr-auto text-ink-muted">{value.length.toLocaleString()} characters</span>
-        <button type="button" className="btn primary" onClick={onClose}>Done</button>
+        <Button appearance="primary" type="button" onClick={onClose}>Done</Button>
       </div>
     </Modal>
   );
@@ -104,7 +106,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   onTyped?: (typed: boolean) => void;
 }) {
   const { closePanel, refresh, select } = useStore();
-  // The admin's app tools are Claude tools, and it orchestrates every channel.
+  // The Chief of Staff uses app tools and coordinates every channel.
   const isAssistant = !!agent?.admin;
   // Linked to an agent file (stage 41): its description and instructions are that file's, shown here to read.
   const source = agent?.source;
@@ -257,19 +259,19 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         <div className="identity-row">
           <div className="identity-fields">
             <label className="block text-ui font-bold">Name
-              <input className="field mt-1" value={f.name} onChange={set('name')} autoFocus={!agent} /></label>
+              <TextField className="mt-1" value={f.name} onChange={set('name')} autoFocus={!agent} /></label>
             <label className="block text-ui font-bold">Description
-              <textarea className="field mt-1" rows={4} placeholder="e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} readOnly={!!source} />
+              <TextArea className="mt-1" rows={4} placeholder="e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} readOnly={!!source} />
               <span className="hint">The orchestrator assigns work by this line.{source && ' It comes from the linked file.'}</span></label>
           </div>
           <div className="identity-photo">
             <span className="identity-photo-label text-ui font-bold">Avatar</span>
             <div className="identity-photo-frame">
               <AgentAvatar agent={face} size={128} className="msg-avatar photo-face" preview={upload} />
-              {!initial && <button type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" data-tip="Remove photo"><Icon name="x" size={12} /></button>}
+              {!initial && <Button appearance="plain" type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" data-tip="Remove photo"><Icon name="x" size={12} /></Button>}
             </div>
-            <button type="button" className="btn w-full" onClick={() => file.current?.click()}>Upload photo</button>
-            {!isDefault && <button type="button" className="link-btn text-ui" onClick={useDefault}>Reset to default</button>}
+            <Button type="button" className="w-full" onClick={() => file.current?.click()}>Upload photo</Button>
+            {!isDefault && <Button appearance="link" type="button" className="text-ui" onClick={useDefault}>Reset to default</Button>}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
         </div>
@@ -281,11 +283,11 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               const status = engineStatus(engines, e);
               const missing = !!engines && !status.available;
               const blocked = f.engine !== e && ((orchestrates && !ENGINES[e].orchestrate) || (isAssistant && !ENGINES[e].assistant) || missing);
-              const why = isAssistant ? 'The admin runs on Claude.'
+              const why = isAssistant && !ENGINES[e].assistant ? `${ENGINES[e].short} is unavailable for the Chief of Staff.`
                 : [status.reason, ENGINES[e].install && !status.version ? `Install: ${ENGINES[e].install}` : null].filter(Boolean).join(' ');
               return (
-                <button key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} data-tip={blocked ? why : undefined} aria-description={blocked ? why : undefined}
-                  className="card pickable engine-card" data-off={blocked || undefined}
+                <Card as="button" pickable key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} data-tip={blocked ? why : undefined} aria-description={blocked ? why : undefined}
+                  className="engine-card" data-off={blocked || undefined}
                   // The model names differ per engine, so a switch starts from that engine's default.
                   onClick={() => {
                     if (f.engine === e) return;
@@ -297,7 +299,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
                     <span className="engine-card-name">{ENGINES[e].label}</span>
                     <span className="engine-card-sub">{missing ? 'Not installed' : ENGINES[e].provider}</span>
                   </span>
-                </button>
+                </Card>
               );
             })}
           </div>
@@ -307,7 +309,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               ? <>Replies come straight from the {facts.short} CLI{cli?.version ? ` (${cli.version})` : ''}. {CLI_READS[f.engine]}</>
               : f.engine === 'minds'
               ? <>One of your Minds on HelloMinds, reached through the minds CLI{minds?.version ? ` (${minds.version})` : ''}. It joins chats to discuss, advise, research and write; it can't see or change this project's files.</>
-              : isAssistant ? 'This agent is the admin: it runs on Claude, since the app tools need it. Make another agent admin to switch.'
+              : isAssistant ? 'The Chief of Staff coordinates channels and can set up the app from its direct chat.'
               : fellBack && src ? `This template runs on ${ENGINES[src.engine].short}, which isn't available here (${engineStatus(engines, src.engine).reason ?? 'not installed'}), so it starts on Claude.`
               : 'A Claude Code session with your ~/.claude settings.'}
           </span>
@@ -327,9 +329,9 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         <div>
           <div className="flex items-center justify-between">
             <label className="text-ui font-bold" htmlFor={`${uid}-instructions`}>Instructions</label>
-            <button type="button" className="icon-btn" onClick={() => setExpanded(true)} aria-label="Expand instructions" data-tip="Expand to full view"><Icon name="maximize" size={16} /></button>
+            <IconButton type="button" onClick={() => setExpanded(true)} aria-label="Expand instructions" data-tip="Expand to full view"><Icon name="maximize" size={16} /></IconButton>
           </div>
-          <textarea id={`${uid}-instructions`} className="field mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} readOnly={!!source} />
+          <TextArea id={`${uid}-instructions`} className="mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} readOnly={!!source} />
           {source
             ? <span className="hint break-words">Linked to <code>{source}</code>. Edit that file to change them, here and in Claude Code and Codex; the next reply uses it.</span>
             : <span className="hint">Its main prompt: what it does, how it works, what to avoid. Style below sets how it talks.</span>}
@@ -349,15 +351,15 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               ...LANGUAGE_PRESETS.map((l) => ({ value: l, label: l })),
               { value: CUSTOM, label: 'Custom…' },
             ]} /></label>
-          {f.language === CUSTOM && <input className="field mt-2" placeholder="e.g. Portuguese (Brazil)" value={f.languageCustom} onChange={set('languageCustom')} aria-label="Custom language" maxLength={60} />}
+          {f.language === CUSTOM && <TextField className="mt-2" placeholder="e.g. Portuguese (Brazil)" value={f.languageCustom} onChange={set('languageCustom')} aria-label="Custom language" maxLength={60} />}
         </div>
         <div>
           <div className="text-ui font-bold" id={`${uid}-length`}>Reply length</div>
-          <div className="seg wide mt-1" role="group" aria-labelledby={`${uid}-length`}>
+          <Tabs appearance="segmented" className="wide mt-1" role="group" aria-labelledby={`${uid}-length`}>
             {REPLY_LENGTHS.map((l) => (
-              <button key={l} type="button" aria-pressed={f.replyLength === l} onClick={() => setF({ ...f, replyLength: l })}>{l[0].toUpperCase() + l.slice(1)}</button>
+              <Button appearance="plain" key={l} type="button" aria-pressed={f.replyLength === l} onClick={() => setF({ ...f, replyLength: l })}>{l[0].toUpperCase() + l.slice(1)}</Button>
             ))}
-          </div>
+          </Tabs>
           <span className="hint">{LENGTH_HINT[f.replyLength]}</span>
         </div>
         </div>
@@ -368,14 +370,15 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               ...TONE_PRESETS.map((t) => ({ value: t.id, label: t.label })),
               { value: CUSTOM, label: 'Custom…' },
             ]} /></label>
-          {f.tone === CUSTOM && <textarea className="field mt-2" rows={2} placeholder="e.g. Dry British humor, never uses exclamation marks" value={f.toneCustom} onChange={set('toneCustom')} aria-label="Custom tone" maxLength={300} />}
+          {f.tone === CUSTOM && <TextArea className="mt-2" rows={2} placeholder="e.g. Dry British humor, never uses exclamation marks" value={f.toneCustom} onChange={set('toneCustom')} aria-label="Custom tone" maxLength={300} />}
         </div>
         <p className="hint">Applies to conversation. Routing lines, code and commit messages keep their own format.</p>
       </Section>
 
-      {f.engine !== 'minds' && (
+      {f.engine !== 'minds' && <>
+        {agent && <ContextTip kind="skills" ready scope={agent.id} />}
         <SkillsField folders={f.skills} linked={agent?.linked?.skills} engine={f.engine} onChange={(skills) => setF((cur) => ({ ...cur, skills }))} />
-      )}
+      </>}
 
       {f.engine === 'minds' ? (
       <Section title="Permissions">
@@ -399,10 +402,10 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
       ) : (
       <Section title="Permissions">
         <label className="block text-ui font-bold">Ask before running
-          <textarea className="field mono mt-1" rows={4} value={f.askPatterns} onChange={set('askPatterns')} spellCheck={false} />
+          <TextArea className="mono mt-1" rows={4} value={f.askPatterns} onChange={set('askPatterns')} spellCheck={false} />
           <span className="hint">One pattern per line, like <code>Bash(rm *)</code>. A match pauses for your approval.</span></label>
         <label className="block text-ui font-bold">Disallowed tools
-          <textarea className="field mono mt-1" rows={4} value={f.disallowedTools} onChange={set('disallowedTools')} spellCheck={false} />
+          <TextArea className="mono mt-1" rows={4} value={f.disallowedTools} onChange={set('disallowedTools')} spellCheck={false} />
           <span className="hint">One per line, like <code>WebSearch</code>.{!!agent?.linked?.disallowedTools.length && <> The linked file also blocks {agent.linked.disallowedTools.join(', ')}.</>}{agent?.linked?.tools && <> The linked file allows only {agent.linked.tools.join(', ')}.</>}</span></label>
         {facts.chrome && (
           <label className="flex items-start gap-2 text-ui font-bold">
@@ -431,7 +434,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
             <ModelSelect value={f.model} models={CLAUDE_MODELS} onChange={(model) => setF((cur) => ({ ...cur, model }))} />
             <span className="hint">Auto uses Claude Code's default model.</span></label>
           <label className="block w-[160px] text-ui font-bold">Max $ per turn
-            <input className="field mt-1" placeholder="No limit" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} inputMode="decimal" /></label>
+            <TextField className="mt-1" placeholder="No limit" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} inputMode="decimal" /></label>
         </div>
       </Section>
       )}
@@ -440,7 +443,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         {agent
           ? source ? <>These settings are stored in <code>data/agents/{agent.id}/AGENT.md</code>. The instructions and memory stay with the linked file.</>
             : <>Stored in <code>data/agents/{agent.id}/AGENT.md</code>. Edit it there with any editor; changes apply on the next reply.</>
-          : <>Where it works is decided per conversation: a channel's branch in its workspace, or for a direct chat the selected workspace (changeable in the agent's settings).</>}
+          : <>Where it works is decided per conversation: a channel's branch in its project, or for a direct chat the selected project (changeable in the agent's settings).</>}
       </p>
       {error && <div className="text-ui text-danger" role="alert">{error}</div>}
     </div>
@@ -449,7 +452,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   const actions = (
     <div className="form-actions flex gap-2 justify-end items-center">
       <span className="text-ui mr-auto text-ink-muted" role="status">{status}</span>
-      <button onClick={() => void submit()} disabled={saving || !f.name.trim()} className="btn primary">{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</button>
+      <Button appearance="primary" onClick={() => void submit()} disabled={saving || !f.name.trim()}>{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</Button>
     </div>
   );
 

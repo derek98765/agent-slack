@@ -1,3 +1,4 @@
+import { Button, IconButton, Pill, TextField } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import type { Agent, ConversationWithMembers } from 'shared';
 import { api } from '../api.ts';
@@ -61,15 +62,15 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
               {searching ? (
                 <label className="search-field">
                   <Icon name="search" size={15} />
-                  <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search agents to add" aria-label="Search agents to add" autoFocus
+                  <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search agents to add" aria-label="Search agents to add" autoFocus
                     onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeSearch(); } }} />
-                  <button className="icon-btn" onClick={closeSearch} aria-label="Close search" data-tip="Close search"><Icon name="x" size={14} /></button>
+                  <IconButton onClick={closeSearch} aria-label="Close search" data-tip="Close search"><Icon name="x" size={14} /></IconButton>
                 </label>
               ) : (
-                <button className="add-member-row" onClick={() => setSearching(true)}>
+                <Button appearance="plain" className="add-member-row" onClick={() => setSearching(true)}>
                   <span className="add-member-icon" aria-hidden><Icon name="plus" size={20} /></span>
                   <span className="font-black text-sm">Add agents</span>
-                </button>
+                </Button>
               )}
             </li>
           )}
@@ -82,10 +83,10 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
                 <div className="text-ui truncate text-ink-muted">{a.description || a.persona.split('\n')[0]}</div>
               </div>
               {added
-                ? <button className="btn small inline-flex items-center gap-1" disabled><Icon name="check" size={14} />Added</button>
-                : <button className="btn small inline-flex items-center gap-1" disabled={busy} onClick={() => void add(a)} aria-label={`Add ${a.name}`}>
+                ? <Button compact className="inline-flex items-center gap-1" disabled><Icon name="check" size={14} />Added</Button>
+                : <Button compact className="inline-flex items-center gap-1" disabled={busy} onClick={() => void add(a)} aria-label={`Add ${a.name}`}>
                     <Icon name="plus" size={14} />{addingId === a.id ? 'Adding…' : 'Add'}
-                  </button>}
+                  </Button>}
             </li>
           ))}
           {!query.trim() && isGroup && (
@@ -93,7 +94,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
               <AvatarFace avatar={profile.avatar} name={profile.displayName} size={44} />
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight truncate">{profile.displayName} (You)</div>
-                <div className="text-ui truncate text-ink-muted">Your messages go to the admin, or to the agents you @mention.</div>
+                <div className="text-ui truncate text-ink-muted">Your messages go to the Chief of Staff, or to the agents you @mention.</div>
               </div>
             </li>
           )}
@@ -103,7 +104,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight flex items-center gap-2">
                   <span className="truncate">{m.name}</span>
-                  {isGroup && m.admin && <span className="pill orchestrator">Admin · Orchestrator</span>}
+                  {isGroup && m.admin && <Pill className="orchestrator">Chief of Staff · Orchestrator</Pill>}
                   {working.split(',').includes(m.id) && <span className="text-xs font-normal text-ink-muted">working…</span>}
                 </div>
                 <div className="text-ui truncate text-ink-muted">{m.description || m.persona.split('\n')[0]}</div>

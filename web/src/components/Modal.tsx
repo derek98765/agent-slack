@@ -1,3 +1,4 @@
+import { IconButton } from './ui/Controls.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useIsPresent } from 'motion/react';
 import Icon from './Icon.tsx';
@@ -65,17 +66,29 @@ export default function Modal({ label, labelledBy, onClose, busy = false, classN
   );
 }
 
-/** The title row: an optional avatar (`lead`), a title, anything else you pass (a subtitle, tabs' extras), and the close button.
+/** The title row: an optional avatar (`lead`), a title and description, extra controls, and the corner close button.
  *  `className` sets the padding (default `px-5 pt-5 pb-3`) and anything else around it. */
-export function ModalHead({ title, id, onClose, small = false, lead, className = 'px-5 pt-5 pb-3', children }: {
-  title: ReactNode; id?: string; onClose: () => void; small?: boolean; lead?: ReactNode; className?: string; children?: ReactNode;
+export function ModalHead({ title, id, onClose, small = false, lead, description, className = 'px-5 pt-5 pb-3', children }: {
+  title: ReactNode; id?: string; onClose: () => void; small?: boolean; lead?: ReactNode; description?: ReactNode; className?: string; children?: ReactNode;
 }) {
   return (
-    <div className={`modal-head ${className}`}>
+    <div className={`modal-head corner-close-head ${className}`}>
       {lead}
-      <h2 id={id} className={`modal-title ${small ? 'text-heading' : 'text-title'}`}>{title}</h2>
+      <div className="modal-head-copy">
+        <h2 id={id} className={`modal-title ${small ? 'text-heading' : 'text-title'}`}>{title}</h2>
+        {description && <p className="modal-description text-ui text-ink-muted">{description}</p>}
+      </div>
       {children}
-      <button className="icon-btn shrink-0" onClick={onClose} aria-label="Close" data-tip="Close"><Icon name="x" size={16} /></button>
+      <CornerClose onClose={onClose} />
     </div>
+  );
+}
+
+export function CornerClose({ onClose, autoFocus, lightbox = false }: {
+  onClose: () => void; autoFocus?: boolean; lightbox?: boolean;
+}) {
+  return (
+    <IconButton type="button" appearance={lightbox ? 'plain' : 'standard'} className={lightbox ? 'corner-close lightbox-btn' : 'corner-close'} onClick={onClose}
+      aria-label="Close" data-tip="Close" autoFocus={autoFocus}><Icon name="x" size={lightbox ? 20 : 16} /></IconButton>
   );
 }

@@ -1,3 +1,4 @@
+import { Button, TextArea, TextField } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -7,6 +8,7 @@ import { useStore } from '../store.ts';
 import { formatWhen, useTasks } from '../tasks.ts';
 import { archiveItem, deleteChannelAndTask } from '../menus.ts';
 import Icon from './Icon.tsx';
+import { CornerClose } from './Modal.tsx';
 import Select from './Select.tsx';
 import { ChannelLink, formatCost, StartError, TaskWork } from './TaskBits.tsx';
 
@@ -93,12 +95,12 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
   return (
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
-      <div className="flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
+      <div className="corner-close-head flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
         <span className="font-black text-lead">{isNew ? 'New task' : 'Task'}</span>
-        <button className="icon-btn ml-auto" onClick={() => setOpen(null)} aria-label="Close" data-tip="Close"><Icon name="x" size={16} /></button>
+        <CornerClose onClose={() => setOpen(null)} />
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        <input className="task-title-input" value={title} placeholder="Task title" aria-label="Title" autoFocus={isNew}
+        <TextField appearance="inline" className="task-title-input" value={title} placeholder="Task title" aria-label="Title" autoFocus={isNew}
           onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (isNew) void submit(); else (e.target as HTMLInputElement).blur(); } }} />
 
@@ -118,17 +120,17 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           {(ws?.isGit || branch) && <>
             <label>Branch</label>
             <div>
-              <input className="field font-mono text-ui" value={branch} placeholder="blank = from main" aria-label="Branch" spellCheck={false}
+              <TextField className="font-mono text-ui" value={branch} placeholder="Use the task name" aria-label="Branch" spellCheck={false}
                 onChange={(e) => setBranch(e.target.value)} onBlur={saveBranch}
                 onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
               <span className="block text-xs mt-1 text-ink-muted">
-                The branch agents work on. Blank means a fresh task/… branch is made from main when the card moves to In progress.
+                A new task channel and its branch share a name. Leave this blank to use the task title.
               </span>
             </div>
           </>}
           {!isNew && <>
             <label>Channel</label>
-            <div className="pt-[9px] text-ui min-w-0">
+            <div className="pt-2 text-ui min-w-0">
               {task!.conversationId && task!.channel ? (
                 <div className="flex items-center gap-2 min-w-0 flex-wrap">
                   <ChannelLink conversationId={task!.conversationId} className="min-w-0" />
@@ -136,7 +138,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
                   <span className="ml-auto"><TaskWork task={task!} agents={agents} /></span>
                 </div>
               ) : (
-                <span className="text-ink-muted">Made when the card moves to In progress; the admin picks the agents, who become its members.</span>
+                <span className="text-ink-muted">Made when the card moves to In progress; the Chief of Staff picks the agents, who become its members.</span>
               )}
             </div>
           </>}
@@ -148,7 +150,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         )}
         {task?.conversationId && task.channel && (
           <div className="flex items-center gap-2 flex-wrap">
-            {ws?.isGit && <button className="btn" onClick={() => void viewChanges()}>View changes</button>}
+            {ws?.isGit && <Button onClick={() => void viewChanges()}>View changes</Button>}
             {task.prUrl && <a className="btn" href={task.prUrl} target="_blank" rel="noreferrer">Open pull request ↗</a>}
           </div>
         )}
@@ -156,23 +158,23 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         <div>
           <div className="flex items-center mb-1">
             <span className="text-ui font-black">Description</span>
-            {!isNew && !editingDesc && description.trim() && <button className="btn ml-auto" onClick={() => setEditingDesc(true)}>Edit</button>}
+            {!isNew && !editingDesc && description.trim() && <Button className="ml-auto" onClick={() => setEditingDesc(true)}>Edit</Button>}
           </div>
           {editingDesc ? (
             <>
-              <textarea className="field font-mono text-ui" rows={10} value={description} placeholder="Markdown: steps to reproduce, what done looks like…" aria-label="Description"
+              <TextArea className="font-mono text-ui" rows={10} value={description} placeholder="Markdown: steps to reproduce, what done looks like…" aria-label="Description"
                 onChange={(e) => setDescription(e.target.value)} />
               {!isNew && (
                 <div className="flex gap-2 justify-end mt-2">
-                  <button className="btn" onClick={() => { setDescription(task!.description); setEditingDesc(false); }}>Cancel</button>
-                  <button className="btn primary" onClick={() => void saveDescription()}>Save</button>
+                  <Button onClick={() => { setDescription(task!.description); setEditingDesc(false); }}>Cancel</Button>
+                  <Button appearance="primary" onClick={() => void saveDescription()}>Save</Button>
                 </div>
               )}
             </>
           ) : description.trim() ? (
             <div className="msg-body task-desc"><ReactMarkdown remarkPlugins={[remarkGfm]}>{description}</ReactMarkdown></div>
           ) : (
-            <button className="task-desc-empty" onClick={() => setEditingDesc(true)}>Add a description…</button>
+            <Button appearance="plain" className="task-desc-empty" onClick={() => setEditingDesc(true)}>Add a description…</Button>
           )}
         </div>
 
@@ -180,14 +182,14 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
         {isNew ? (
           <div className="flex gap-2 justify-end">
-            <button className="btn" onClick={() => setOpen(null)}>Cancel</button>
-            <button className="btn primary" disabled={!title.trim() || saving} onClick={() => void submit()}>Create task</button>
+            <Button onClick={() => setOpen(null)}>Cancel</Button>
+            <Button appearance="primary" disabled={!title.trim() || saving} onClick={() => void submit()}>Create task</Button>
           </div>
         ) : (
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
-            <button className="btn ml-auto" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</button>
-            <button className="btn danger" onClick={del} data-tip={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</button>
+            <Button className="ml-auto" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</Button>
+            <Button appearance="danger" onClick={del} data-tip={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</Button>
           </div>
         )}
       </div>

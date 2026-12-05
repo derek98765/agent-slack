@@ -1,3 +1,4 @@
+import { Button, Card, Pill } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import { ENGINES, keepsNotes } from 'shared';
 import { api } from '../api.ts';
@@ -57,49 +58,49 @@ export default function EditAgentPage() {
   return (
     <main className="agent-editor">
       <div className="agent-editor-inner">
-        <button className="link-btn agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={16} />Back</button>
+        <Button appearance="link" className="agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={16} />Back</Button>
         <header className="agent-editor-head">
           <AgentAvatar agent={agent} size={36} />
           <h1 className="agent-editor-title flex-1">
             Edit {agent.name}
-            {agent.engine !== 'claude' && <span className="pill framed ml-2 align-middle">{ENGINES[agent.engine].label}</span>}
+            {agent.engine !== 'claude' && <Pill className="framed ml-2 align-middle">{ENGINES[agent.engine].label}</Pill>}
           </h1>
-          <button className="btn agent-editor-profile" onClick={() => leave(() => openAgent(agent.id))}><Icon name="user" size={16} />View Profile</button>
+          <Button className="agent-editor-profile" onClick={() => leave(() => openAgent(agent.id))}><Icon name="user" size={16} />View Profile</Button>
         </header>
         <div className="agent-editor-body">
           <section className="flex-1 min-w-0">
             <div className="flex border-b border-line">
-              <button className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About{tab === 'about' && <TabMark id="edit-agent" />}</button>
-              <button className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory{tab === 'memory' && <TabMark id="edit-agent" />}</button>
-              <button className={`tab ${tab === 'summary' ? 'active' : ''}`} onClick={() => openDetails('summary', conv.id)}>Summary{tab === 'summary' && <TabMark id="edit-agent" />}</button>
+              <Button appearance="plain" className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About{tab === 'about' && <TabMark id="edit-agent" />}</Button>
+              <Button appearance="plain" className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory{tab === 'memory' && <TabMark id="edit-agent" />}</Button>
+              <Button appearance="plain" className={`tab ${tab === 'summary' ? 'active' : ''}`} onClick={() => openDetails('summary', conv.id)}>Summary{tab === 'summary' && <TabMark id="edit-agent" />}</Button>
             </div>
             <Provider>
               {/* The tabs stay mounted so switching tabs never drops unsaved edits. */}
               <div className="details-stack" hidden={tab !== 'about'}>
-                <div className="details-card"><AgentForm key={agent.id} agent={agent} portrait={portrait} /></div>
+                <Card appearance="details"><AgentForm key={agent.id} agent={agent} portrait={portrait} /></Card>
                 {ENGINES[agent.engine].localFiles && <FolderField key={`folder-${conv.id}`} conv={conv} />}
                 {/* A change from another tab updates the untouched fields; unsaved edits stay. */}
                 <LimitsForm key={conv.id} conv={conv} />
                 <UsagePanel conv={conv} />
-                <div className="details-card rows">
-                  <button className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
+                <Card appearance="details" className="rows">
+                  <Button appearance="plain" className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
                     <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
-                  </button>
+                  </Button>
                   {!permanent(agent) && (
-                    <button className="details-row text-danger" onClick={() => void remove()}>
+                    <Button appearance="plain" className="details-row text-danger" onClick={() => void remove()}>
                       <span>Delete agent</span><Icon name="chevron-right" size={16} />
-                    </button>
+                    </Button>
                   )}
-                </div>
+                </Card>
               </div>
               <div hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
-              <div className="details-stack" hidden={tab !== 'memory'}><div className="details-card"><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={!keepsNotes(agent) ? undefined : () => api.tidyMemory(agent.id)} /></div></div>
+              <div className="details-stack" hidden={tab !== 'memory'}><Card appearance="details"><MemoryEditor key={agent.id} base={`/api/agents/${agent.id}/memory`} indexName="MEMORY.md" folder="memory" active={tab === 'memory'} intro="The agent's permanent notes: MEMORY.md is a short index that goes into every new session; the topic files are read when needed. The agent keeps them up to date itself." onTidy={!keepsNotes(agent) ? undefined : () => api.tidyMemory(agent.id)} /></Card></div>
             </Provider>
           </section>
           <aside className="agent-editor-side">
             <PortraitPanel value={portrait} onChange={setPortrait} />
             <div className="form-actions flex gap-2 justify-end items-center">
-              <button className="btn primary" disabled={!dirty} aria-disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button>
+              <Button appearance="primary" disabled={!dirty} aria-disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</Button>
             </div>
             {error && <div className="text-ui text-danger" role="alert">{error}</div>}
           </aside>

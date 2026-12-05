@@ -17,7 +17,7 @@ export interface EngineFacts {
   sessionPrefix: string;
   /** Offered in the agent form's engine switch. A Mind is added from the import tab instead. */
   pickable: boolean;
-  /** Pauses mid-turn on approval cards (ask patterns, "Always allow"). The others run hands-off inside their sandbox. */
+  /** Sends regular tool approval callbacks to the app. Codex app-tool approvals are handled in their own server. */
   approvals: boolean;
   /** Asks the user with a tool and waits in the same turn. The others end the reply with QUESTION blocks. */
   askTool: boolean;
@@ -55,7 +55,7 @@ export const ENGINES: Record<AgentEngine, EngineFacts> = {
   },
   codex: {
     id: 'codex', label: 'OpenAI Codex', short: 'Codex', provider: 'OpenAI', sessionPrefix: 'codex:', pickable: true,
-    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: true, assistant: true, browserTools: false, chrome: false, costUsd: false, sandbox: true,
     networkToggle: true, billing: 'your ChatGPT plan', localFiles: true, install: 'brew install codex', defaultModel: 'Default (from ~/.codex/config.toml)',
   },
   gemini: {

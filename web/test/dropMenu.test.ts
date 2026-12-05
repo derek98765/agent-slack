@@ -45,7 +45,7 @@ describe('the menus under the workspace name, the + and your photo, with the key
     expect(focused()).toBe('Create channel');
     await press('ArrowUp');
     await press('ArrowUp');
-    expect(focused()).toBe('Create workspace');
+    expect(focused()).toBe('Create project');
   });
 
   it('↓ opens the workspace menu on the workspace you are in', async () => {
