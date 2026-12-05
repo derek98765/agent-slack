@@ -9,6 +9,9 @@ import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator, saidElsewhere } from '../src/orchestrator.ts';
 import { convertFolderOverrides, mentionedProject, moveDmProject } from '../src/dmProject.ts';
 import { gitCommonDir } from '../src/codexRunner.ts';
+import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { WorkspaceService } from '../src/workspaces.ts';
 import { tempRepo } from './helpers.ts';
 
 const MIGRATION = readFileSync(join(import.meta.dirname, '..', 'migrations', '013_dm_projects.sql'), 'utf8');
@@ -117,6 +120,40 @@ describe('stage 47: direct messages without a project', () => {
     expect((await db.getConversation(dm3.id))!.workspaceId).toBeNull();
     expect(await db.folderOverrides()).toEqual([]);
     expect((await db.listMessages(dm2.id)).at(-1)?.text).toBe(`Moved to ${made.name}`);
+  });
+
+  it('a reply records the project its turn ran in, also when the DM moves while it runs', async () => {
+    const db = await openTestDb();
+    const bus = new EventBus();
+    const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const run = async (): Promise<RunTurnResult> => { await held; return { text: 'done', blocks: [{ type: 'text', text: 'done' }], sessionId: 's1', costUsd: 0, error: null }; };
+    const turns = new TurnCoordinator({ db, bus, run, dataDir });
+    const bot = db.createAgent({ name: 'Bot' });
+    const beta = await db.createWorkspace({ name: 'Beta', path: tempRepo() });
+    const alpha = await db.createWorkspace({ name: 'Alpha', path: tempRepo() });
+    const dm = await db.createConversation({ kind: 'direct', title: 'Bot', workspaceId: beta.id });
+    await db.addMember(dm.id, bot.id);
+    const { done } = turns.startTurn(dm.id, bot.id, 'run pwd');
+    await new Promise((r) => setTimeout(r, 300)); // the turn has its scope and folder
+    await moveDmProject(db, bus, (await db.getConversation(dm.id))!, alpha.id);
+    release();
+    await done;
+    const reply = (await db.listMessages(dm.id)).find((m) => m.sender === 'agent')!;
+    expect(reply.blocks.at(-1)).toEqual({ type: 'ran_in', workspaceId: beta.id });
+  });
+
+  it('a scratch folder made inside a repo is its own repo: git there never reaches the repo around it', async () => {
+    const repo = tempRepo();
+    const db = await openTestDb();
+    const svc = new WorkspaceService(db, join(repo, 'data'));
+    const dm = await db.createConversation({ kind: 'direct', title: 'Bot' });
+    const cwd = await svc.ensureCwd(dm);
+    expect(cwd).toBe(join(repo, 'data', 'scratch', dm.id));
+    const top = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+    expect(realpathSync(top)).toBe(realpathSync(cwd));
+    expect(await svc.ensureCwd(dm)).toBe(cwd); // again: left as it is
   });
 
   it('a scratch folder inside another repo gives the sandbox no git folder; a worktree does', () => {

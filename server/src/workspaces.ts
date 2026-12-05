@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { AgentEngine, Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
@@ -83,7 +84,11 @@ export class WorkspaceService {
   /** The cwd for a turn, creating the worktree (or fallback folder) when needed. Throws with a readable reason. */
   async ensureCwd(conv: Conversation, agentSlug?: string): Promise<string> {
     const t = await this.targetFor(conv, agentSlug);
-    if (t.mode === 'fallback' || t.mode === 'scratch') { mkdirSync(t.cwd, { recursive: true }); return t.cwd; }
+    if (t.mode === 'fallback' || t.mode === 'scratch') {
+      mkdirSync(t.cwd, { recursive: true });
+      if (t.mode === 'scratch') isolateFromRepos(t.cwd);
+      return t.cwd;
+    }
     if (t.needsPath) throw new Error(t.warning!);
     if (t.mode === 'dir') {
       if (!existsSync(t.cwd)) throw new Error(`the workspace folder ${t.cwd} no longer exists`);
@@ -157,6 +162,14 @@ export class WorkspaceService {
     }
     rmSync(path, { recursive: true, force: true });
   }
+}
+
+/** A scratch folder gets an empty git repo of its own, so git run in it (`status`, `add`, `commit`) never reaches a repo
+ *  around it: the app's data folder is often inside the app's own repo, and a Claude agent has no OS sandbox. */
+export function isolateFromRepos(dir: string): void {
+  if (existsSync(join(dir, '.git'))) return;
+  try { execFileSync('git', ['init', '-q'], { cwd: dir, stdio: 'ignore' }); }
+  catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`could not set up the scratch folder ${dir}: ${e instanceof Error ? e.message : e}`); }
 }
 
 /** "Where is <name> on this laptop?": the workspace's folder hasn't been set here yet. */

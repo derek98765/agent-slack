@@ -4,10 +4,10 @@ import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/r
 import type { JSONContent } from '@tiptap/core';
 import type { SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
 import { PluginKey } from '@tiptap/pm/state';
-import type { Agent, ConversationMode, WorkspaceInfo } from 'shared';
+import { mentionedProject, type Agent, type ConversationMode, type WorkspaceInfo } from 'shared';
 import { useStore } from '../store.ts';
 import MentionPopover, { ProjectMentionPopover } from './MentionPopover.tsx';
-import { fixFolderBeforeMove } from '../dmProject.ts';
+import { fixFolderBeforeMove, refreshProjects } from '../dmProject.ts';
 import Icon from './Icon.tsx';
 import EmojiPicker from './EmojiPicker.tsx';
 import { composer, quoteText } from '../composer.ts';
@@ -94,7 +94,7 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
         setMention(hidden ? null : open(p));
       };
       return {
-        onStart: (p) => { setSelected(0); show(p); },
+        onStart: (p) => { setSelected(0); show(p); if (char === '#') void refreshProjects(); },
         onUpdate: (p) => { setSelected(0); show(p); },
         onExit: () => { setMention(null); latest.current.dismissedAt = -1; },
         onKeyDown: ({ event }) => {
@@ -153,10 +153,13 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
     if (!editor) return;
     const t = toMarkdown(editor);
     if (!t && !images.length) return;
-    // A `#project` whose folder is missing on this laptop is fixed first; the draft stays until it is.
-    const named = lastProjectMention(editor.getJSON());
-    const ws = named ? latest.current.projects?.find((w) => w.id === named) : undefined;
-    if (ws && !(await fixFolderBeforeMove(ws))) return;
+    // A `#project`, picked or typed, whose folder is missing on this laptop is fixed first; the draft stays until it is.
+    // Read the same way the server will read it, from the projects as they are now.
+    if (latest.current.projects && mentionedProject(t, latest.current.projects)) {
+      await refreshProjects();
+      const ws = mentionedProject(t, useStore.getState().workspaces);
+      if (ws && !(await fixFolderBeforeMove(ws))) return;
+    }
     const draft: JSONContent = editor.getJSON();
     const imgs = images;
     editor.commands.clearContent(true); setImages([]);
@@ -259,17 +262,6 @@ function pickAt(m: MentionState, i: number): void {
 
 /** The same slug the server makes from a name, so `#hello-minds` finds "Hello Minds". */
 const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-
-/** The project of the last `#` chip in the message (the one the server moves the DM to), if any. */
-function lastProjectMention(doc: JSONContent): string | null {
-  let found: string | null = null;
-  const walk = (n: JSONContent) => {
-    if (n.type === 'mention' && n.attrs?.mentionSuggestionChar === '#') found = (n.attrs.id as string | null) ?? found;
-    n.content?.forEach(walk);
-  };
-  walk(doc);
-  return found;
-}
 
 /** The link button and its small address box. With text selected it links that text; otherwise it puts the address in
  *  as the text. Inside a link it edits that link's address, or removes it. */

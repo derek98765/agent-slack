@@ -1,4 +1,4 @@
-import { movedTo, type ConversationWithMembers, type Message, type WorkspaceInfo } from 'shared';
+import { movedTo, ranIn, type ConversationWithMembers, type Message, type WorkspaceInfo } from 'shared';
 import type { MenuSpec } from './menu.tsx';
 import { resolveMissingFolder } from './menus.ts';
 import { useStore } from './store.ts';
@@ -29,21 +29,32 @@ export function projectMenu(conv: Pick<ConversationWithMembers, 'id' | 'workspac
       hint: ws.missing ? 'Folder missing on this laptop' : ws.path === null ? 'No folder on this laptop yet' : undefined,
       onSelect: () => moveDm(conv, ws),
     })),
-    { icon: 'folder', label: 'No project', checked: conv.workspaceId === null, hint: 'Its own empty scratch folder, no repo', onSelect: () => moveDm(conv, null) },
+    { icon: 'folder', label: 'No project', checked: conv.workspaceId === null, hint: 'Its own empty scratch folder, outside every project', onSelect: () => moveDm(conv, null) },
     'sep',
     { icon: 'plus', label: 'Add project…', onSelect: () => leaveEditor(() => openPanel({ kind: 'addWorkspace', moveDm: conv.id })) },
   ];
 }
 
-/** The project each agent reply in a DM ran in, by message id: the last "Moved to …" note before it (null: No project).
- *  Replies before the DM's first move aren't in the map: where they ran isn't recorded. */
+/** The project each agent reply in a DM ran in, by message id (null: No project), once the DM has moved at all: before
+ *  that every reply is in the one project the chip shows. A reply records where its turn ran (`ran_in`), which a move
+ *  during the turn doesn't change. An older reply without it gets the last "Moved to …" note before it, and none
+ *  before the first note. */
 export function replyProjects(list: Message[]): Map<string, string | null> {
   const out = new Map<string, string | null>();
+  if (!list.some((m) => movedTo(m) !== undefined)) return out;
   let here: string | null | undefined;
   for (const m of list) {
     const moved = movedTo(m);
-    if (moved !== undefined) here = moved;
-    else if (m.sender === 'agent' && here !== undefined) out.set(m.id, here);
+    if (moved !== undefined) { here = moved; continue; }
+    if (m.sender !== 'agent') continue;
+    const ran = ranIn(m);
+    if (ran !== undefined) out.set(m.id, ran);
+    else if (here !== undefined) out.set(m.id, here);
   }
   return out;
+}
+
+/** Reloads the projects, so a folder moved or deleted since shows as missing (the chip's menu, the `#` list, sending). */
+export function refreshProjects(): Promise<void> {
+  return useStore.getState().loadWorkspaces().catch(() => { /* the list stays as it was */ });
 }

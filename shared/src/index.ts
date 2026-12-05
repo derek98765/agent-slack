@@ -282,7 +282,38 @@ export type MessageBlock = { at?: string } & (
   | { type: 'cleanup'; channelIds: string[]; cleaned?: string[]; kept?: string[] }
   /** On a DM's "Moved to …" note (stage 47): the project it moved to, null for No project. */
   | { type: 'moved'; workspaceId: string | null }
+  /** On a DM reply: the project its turn ran in (null: No project), which a move during the turn doesn't change. */
+  | { type: 'ran_in'; workspaceId: string | null }
 );
+
+/** The project a DM reply's turn ran in: a workspace id, null for No project, undefined when it wasn't recorded. */
+export function ranIn(m: Pick<Message, 'blocks'>): string | null | undefined {
+  const b = m.blocks.find((x) => x.type === 'ran_in') as { workspaceId: string | null } | undefined;
+  return b ? b.workspaceId : undefined;
+}
+
+/** Code, link targets and URLs: a `#name` or `@name` in them is not a mention. */
+const MENTION_PROTECTED = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\([^)]*\)|<[a-z]+:[^>\s]*>|\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const mentionSlug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** The project a DM message names with `#` (`#opstack`, `#Hello Minds` or `#hello-minds`), case-insensitive, the longest
+ *  name first; with several, the last one written. Not after a word character or `&` (an HTML entity), and not inside
+ *  code or a link. The server moves the DM there; the web checks its folder first. */
+export function mentionedProject<W extends Pick<Workspace, 'id' | 'name'>>(text: string, workspaces: W[]): W | null {
+  const keys = workspaces.flatMap((w) => [...new Set([w.name.trim().toLowerCase(), mentionSlug(w.name)])].filter(Boolean).map((k) => ({ k, w })))
+    .sort((a, b) => b.k.length - a.k.length);
+  if (!keys.length) return null;
+  const plain = text.replace(MENTION_PROTECTED, (m) => ' '.repeat(m.length));
+  let found: W | null = null;
+  const re = /(^|[^\w&])#/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(plain))) {
+    const rest = plain.slice(m.index + m[1].length + 1).toLowerCase();
+    const hit = keys.find(({ k }) => rest.startsWith(k) && !/[\w-]/.test(rest.charAt(k.length)));
+    if (hit) found = hit.w;
+  }
+  return found;
+}
 
 /** The project a DM's "Moved to …" note moved it to: a workspace id, null for No project, undefined for any other message. */
 export function movedTo(m: Pick<Message, 'sender' | 'blocks'>): string | null | undefined {

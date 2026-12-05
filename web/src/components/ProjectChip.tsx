@@ -3,7 +3,7 @@ import { Button } from './ui/Controls.tsx';
 import Icon from './Icon.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { openMenuAbove } from '../menu.tsx';
-import { projectMenu } from '../dmProject.ts';
+import { projectMenu, refreshProjects } from '../dmProject.ts';
 import { useStore } from '../store.ts';
 import { shortenPath as shorten } from '../format.ts';
 
@@ -28,7 +28,7 @@ export default function ProjectChip({ conv }: { conv: ConversationWithMembers })
     <div className="project-chip-row">
       <Button appearance="plain" className={`pill framed link project-chip ${needs ? 'warn' : ''}`} aria-haspopup="menu"
         aria-label={`Project: ${ws?.name ?? 'No project'}. Change it`} data-tip={whereTip(target, ws?.name ?? null)}
-        onClick={(e) => openMenuAbove(e.currentTarget, projectMenu(conv))}>
+        onClick={(e) => { const el = e.currentTarget; void refreshProjects().then(() => openMenuAbove(el, projectMenu(conv))); }}>
         {ws ? <WorkspaceAvatar ws={ws} size={16} /> : <Icon name="folder" size={14} />}
         <span className="truncate">{label}</span>
         {needs && <Icon name="warning" size={14} />}

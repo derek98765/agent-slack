@@ -29,8 +29,16 @@ describe('stage 47: a DM\'s project in the chat', () => {
     expect(toMarkdown(e)).toBe('go to #Hello Minds with @Builder');
   });
 
-  it('each reply after the first move shows the project it ran in', () => {
+  it('older replies without a record take the last move note before them, none before the first', () => {
     const list = [msg('u1', 'user'), msg('a1', 'agent'), msg('n1', 'system', 'w1'), msg('a2', 'agent'), msg('n2', 'system', null), msg('a3', 'agent'), msg('s', 'system')];
     expect([...replyProjects(list)]).toEqual([['a2', 'w1'], ['a3', null]]);
+  });
+
+  it('a reply shows the project its turn ran in, even when the DM moved during the turn; nothing until the DM first moves', () => {
+    const ran = (id: string, ws: string | null): Message => ({ ...msg(id, 'agent'), blocks: [{ type: 'text', text: id }, { type: 'ran_in', workspaceId: ws }] });
+    expect([...replyProjects([msg('u1', 'user'), ran('a1', null)])]).toEqual([]);
+    // Sent with #beta, then moved to alpha on the chip while the reply ran: the note comes first, the reply after it.
+    const list = [msg('u1', 'user'), ran('a1', null), msg('n1', 'system', 'beta'), msg('u2', 'user'), msg('n2', 'system', 'alpha'), ran('a2', 'beta')];
+    expect([...replyProjects(list)]).toEqual([['a1', null], ['a2', 'beta']]);
   });
 });

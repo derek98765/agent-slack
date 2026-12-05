@@ -170,7 +170,7 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
       {items.map((it, i) => it === 'sep'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
-          <Button appearance="plain" key={i} type="button" role="menuitem" data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
+          <Button appearance="plain" key={i} type="button" role={it.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={it.checked !== undefined ? !!it.checked : undefined} data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
             className={`ctx-item ${active === i ? 'active' : ''} ${it.danger ? 'danger' : ''}`}
             onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
             {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>}

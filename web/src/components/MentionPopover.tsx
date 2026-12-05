@@ -3,6 +3,7 @@ import type { Agent, WorkspaceInfo } from 'shared';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import { shortenPath } from '../format.ts';
 
 /** The list over the message box while a mention is typed. `title` heads it; each row is a button picked on mouse down,
  *  so the message box keeps the focus. */
@@ -44,7 +45,7 @@ export function ProjectMentionPopover({ candidates, selected, onPick }: { candid
       <WorkspaceAvatar ws={w} size={20} />
       <span className="font-bold shrink-0">{w.name}</span>
       <span className={`truncate text-xs ${picked ? 'quiet' : 'text-ink-muted'}`}>
-        {w.missing ? 'Folder missing on this laptop' : w.path ?? 'No folder on this laptop yet'}
+        {w.missing ? 'Folder missing on this laptop' : w.path ? shortenPath(w.path) : 'No folder on this laptop yet'}
       </span>
     </>} />
   );

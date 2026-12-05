@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
-import type { ConversationWithMembers, Workspace } from 'shared';
+import { mentionedProject, type ConversationWithMembers } from 'shared';
 import { ensureMainChannel } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -28,28 +28,8 @@ export async function moveDmProject(db: Db, bus: EventBus, conv: ConversationWit
   return updated;
 }
 
-/** Code, link targets and URLs: a `#name` in them is not a mention (the same spans the web's boldMentions skips). */
-const PROTECTED = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\([^)]*\)|<[a-z]+:[^>\s]*>|\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
-const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-
-/** The project a message names with `#` (`#opstack`, `#Hello Minds` or `#hello-minds`), case-insensitive, the longest
- *  name first; with several, the last one written. Not after a word character or `&` (an HTML entity), and not inside
- *  code or a link. */
-export function mentionedProject<W extends Pick<Workspace, 'id' | 'name'>>(text: string, workspaces: W[]): W | null {
-  const keys = workspaces.flatMap((w) => [...new Set([w.name.trim().toLowerCase(), slugOf(w.name)])].filter(Boolean).map((k) => ({ k, w })))
-    .sort((a, b) => b.k.length - a.k.length);
-  if (!keys.length) return null;
-  const plain = text.replace(PROTECTED, (m) => ' '.repeat(m.length));
-  let found: W | null = null;
-  const re = /(^|[^\w&])#/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(plain))) {
-    const rest = plain.slice(m.index + m[1].length + 1).toLowerCase();
-    const hit = keys.find(({ k }) => rest.startsWith(k) && !/[\w-]/.test(rest.charAt(k.length)));
-    if (hit) found = hit.w;
-  }
-  return found;
-}
+/** The project a message names with `#`: shared with the web, which checks its folder before sending. */
+export { mentionedProject };
 
 /** Before stage 47 a DM could work directly in any folder on one laptop (conversation_paths). Each such folder becomes
  *  the DM's project: the project with that folder, created when there is none. Runs at start on each laptop, since the
