@@ -4,7 +4,6 @@ import FirstRun from './components/FirstRun.tsx';
 import { useSetup } from './setup.ts';
 import ActivityPage from './components/ActivityPage.tsx';
 import AdminModal from './components/AdminModal.tsx';
-import ArchivedModal from './components/ArchivedModal.tsx';
 import { CleanupModal } from './components/CleanupCard.tsx';
 import AddWorkspaceModal from './components/AddWorkspaceModal.tsx';
 import AgentPage from './components/AgentPage.tsx';
@@ -129,7 +128,6 @@ function AgentChat() {
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" workspaceId={panel.workspaceId} initial={panel.section} />}
         {account && <AccountSettingsModal key="account" initial={account} />}
-        {panel?.kind === 'archived' && <ArchivedModal key="archived" />}
         {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId ?? ''}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}
         {detailsOpen && !editor && <DetailsModal key="details" />}

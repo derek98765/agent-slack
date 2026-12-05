@@ -105,14 +105,11 @@ export const api = {
   createConversation: (b: { title: string; memberIds: string[]; workspaceId: string; branch: string | null; kind: ChannelKind }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
   /** Archives a channel and its card (`stop`: stop agents still working first; without it that's a BusyError). */
   archiveConversation: (id: string, stop = false) => post(`/api/conversations/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
-  unarchiveConversation: (id: string) => post(`/api/conversations/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
   archiveTask: (id: string, stop = false) => post(`/api/tasks/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
-  unarchiveTask: (id: string) => post(`/api/tasks/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
   archiveOffer: (id: string, signal?: AbortSignal) => fetch(`/api/conversations/${id}/archive-offer`, { signal }).then((r) => json<{ ready: boolean }>(r)),
   branchState: (id: string) => fetch(`/api/conversations/${id}/branch-state`).then((r) => json<BranchState>(r)),
   /** "Make this a task": a discussion channel gets its card and a branch. */
   makeTask: (id: string, title?: string) => post(`/api/conversations/${id}/task`, 'POST', title ? { title } : {}).then((r) => json<{ conversation: ConversationWithMembers; task: Task }>(r)),
-  archivedTasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/archived-tasks`).then((r) => json<Task[]>(r)),
   /** Moves the admin badge to this agent. */
   setAdmin: (agentId: string) => post(`/api/agents/${agentId}/admin`, 'POST').then((r) => json<Agent>(r)),
   cleanupRows: (messageId: string) => fetch(`/api/cleanup/${messageId}`).then((r) => json<CleanupRow[]>(r)),

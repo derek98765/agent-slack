@@ -111,7 +111,7 @@ export const useTasks = create<TaskState>((set, get) => ({
 
   handle: (e) => {
     if (e.type === 'task.changed') {
-      // An archived card leaves the board (it is in the Archived list); unarchived, it comes back to its column.
+      // An archived card leaves the board for good (stage 47); one coming back (the cleanup's Undo) returns to its column.
       if (e.task.workspaceId === get().workspaceId) {
         set((s) => (e.task.archivedAt
           ? { tasks: s.tasks.filter((t) => t.id !== e.task.id), open: s.open?.mode === 'edit' && s.open.id === e.task.id ? null : s.open }

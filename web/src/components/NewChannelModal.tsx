@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import type { Agent } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
-import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import Select from './Select.tsx';
+import { projectToStart, rememberProject } from '../lastProject.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import Icon from './Icon.tsx';
@@ -16,12 +17,10 @@ import { SkelAvatarRow } from './Skeleton.tsx';
  *  pressed `✓ Added` (click again to take it out). The admin is always in, as orchestrator, and isn't in the list. */
 export default function NewChannelModal() {
   const { closePanel, createChannel, workspaces } = useStore();
-  // The project whose + or ⋯ opened it, else the open channel's, else the first one (stage 47 lane A2 makes it a select).
-  const [wsId] = useState(() => {
+  // The project whose + or ⋯ opened it, else the last one a channel was created in, else the first.
+  const [wsId, setWsId] = useState(() => {
     const s = useStore.getState();
-    const from = s.panel?.kind === 'newChannel' ? s.panel.workspaceId : undefined;
-    const open = s.conversations.find((c) => c.id === s.activeId);
-    return from ?? (open?.kind === 'group' ? open.workspaceId : null) ?? s.workspaces[0]?.id ?? null;
+    return projectToStart(s.workspaces, s.panel?.kind === 'newChannel' ? s.panel.workspaceId : null);
   });
   const ws = workspaces.find((w) => w.id === wsId);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -44,11 +43,11 @@ export default function NewChannelModal() {
   const submit = async () => {
     if (!ok || !ws || saving) return;
     setSaving(true); setError(null);
-    try { await createChannel(ws.id, title.trim(), [...picked], null, 'work'); closePanel(); }
+    try { await createChannel(ws.id, title.trim(), [...picked], null, 'work'); rememberProject(ws.id); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
-  const need = !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
+  const need = !ws ? 'Choose a project' : !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
 
   return (
     <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[640px] h-[min(90vh,820px)]">
@@ -58,13 +57,12 @@ export default function NewChannelModal() {
           <div className="details-stack">
             <Card appearance="details" as="section">
               <div className="details-card-title">Channel</div>
-              {ws && (
-                <div className="new-channel-ws">
-                  <WorkspaceAvatar ws={ws} size={20} />
-                  <span className="font-bold text-ink shrink-0">{ws.name}</span>
-                  <span className="truncate font-mono text-xs text-ink-muted" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
-                </div>
-              )}
+              <div className="details-field">
+                <span className="details-label">Project</span>
+                <Select aria-label="Project" value={wsId ?? ''} onChange={setWsId} placeholder="Choose a project"
+                  options={workspaces.map((w) => ({ value: w.id, label: w.name }))} />
+                {ws && <p className="hint new-channel-path" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</p>}
+              </div>
               <label className="details-field">
                 <span className="details-label">Name</span>
                 <span className="search-field form">

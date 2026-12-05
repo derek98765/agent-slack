@@ -24,7 +24,7 @@ import { learnFromSession } from '../sessionReview.ts';
 import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
 import TipCard, { ContextTip } from './TipCard.tsx';
-import { archiveItem, unarchiveItem } from '../menus.ts';
+import { archiveItem } from '../menus.ts';
 
 /** Chat opens the last conversation, so this is only for when there is none at all. */
 function NothingOpen() {
@@ -196,7 +196,7 @@ export default function MessagePane() {
                 )}
                 {conv.isMain && <Pill className="framed">Main channel</Pill>}
                 {talk && !archived && <Pill className="framed" data-tip="A discussion: no task card and no branch">Discussion</Pill>}
-                {archived && <Pill className="framed" data-tip="Read-only until unarchived"><Icon name="archive" size={12} className="mr-1" />Archived</Pill>}</>
+                {archived && <Pill className="framed" data-tip="Archived: read-only"><Icon name="archive" size={12} className="mr-1" />Archived</Pill>}</>
             ) : (
               <Button appearance="plain" className="flex items-center gap-3 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} data-tip={primary ? `View ${primary.name}'s page` : undefined}>
                 <AgentAvatar agent={primary} size={32} /><span className="truncate agent-link-name">{conv.title}</span>
@@ -301,7 +301,6 @@ export default function MessagePane() {
         <div className="archived-bar" role="status">
           <Icon name="archive" size={16} />
           <span className="min-w-0 flex-1">This channel is archived, so it's read-only.{conv.taskId ? ' Its task card is archived too.' : ''}</span>
-          <Button appearance="primary" onClick={() => void unarchiveItem({ conversationId: conv.id }, `#${conv.title}`)}>Unarchive to reply</Button>
         </div>
       ) : <>
         {conv.kind === 'group' && !conv.isMain && conv.taskId && <ChannelArchiveOffer channel={conv} taskStatus={task?.status} />}

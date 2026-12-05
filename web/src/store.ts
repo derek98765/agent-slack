@@ -10,8 +10,8 @@ import { useOnboarding } from './onboarding.ts';
 export type { LiveTurn } from 'shared';
 
 export type Panel =
-  | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection } | { kind: 'archived' }
+  | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
+  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
 
 /** Project settings' sections, in their order. */
@@ -107,7 +107,6 @@ interface State {
   createChannel: (workspaceId: string, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
   /** Archives a channel and its card after confirmation. 'stop' is set only when the user agreed to stop active turns. */
   archive: (target: { conversationId?: string; taskId?: string }, stop?: boolean) => Promise<ArchiveResult>;
-  unarchive: (target: { conversationId?: string; taskId?: string }) => Promise<void>;
   /** The data sync between laptops (null until loaded). */
   sync: SyncStatus | null;
   // ---- workspaces
@@ -499,10 +498,6 @@ export const useStore = create<State>((set, get) => ({
     if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
     return r;
   },
-  unarchive: async ({ conversationId, taskId }) => {
-    const r = conversationId ? await api.unarchiveConversation(conversationId) : await api.unarchiveTask(taskId!);
-    if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
-  },
   deleteChannel: async (id) => {
     await api.deleteConversation(id);
     get().closeDetails();
@@ -690,12 +685,6 @@ export function conversationToOpen({ conversations }: Pick<State, 'conversations
   let last: string | null = null;
   try { last = localStorage.getItem(LAST_KEY); } catch { /* not remembered */ }
   return visible.find((c) => c.id === last) ?? sidebarColumnOf(visible, 'starred')[0] ?? adminDm(visible) ?? visible[0];
-}
-
-/** Every project's archived channels, newest archive first (the Archived list). */
-export function archivedChannels(conversations: ConversationWithMembers[]): ConversationWithMembers[] {
-  return conversations.filter((c) => c.kind === 'group' && c.archivedAt)
-    .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!));
 }
 
 function readClosedProjects(): string[] {

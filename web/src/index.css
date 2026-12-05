@@ -158,7 +158,8 @@
 /* `.form`: a search field sized like a `.field` in a form row (the channel name with its # prefix). */
 .search-field.form { height:38px; border-radius:var(--r-sm); }
 /* Create a channel: the workspace it goes in, above the fields. */
-.new-channel-ws { display:flex; align-items:center; gap:var(--space-8); min-width:0; margin-bottom:var(--space-20); padding:var(--space-10) var(--space-12); border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-ui); }
+/* The chosen project's folder under the Project select: one line, cut with "…". */
+.new-channel-path { font-family:var(--font-mono); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 
 /* Templates: compact list (create page) and cards (Agents page) */
 .tpl-sub { font-size:var(--text-2xs); font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); margin:var(--space-12) 0 var(--space-8); }

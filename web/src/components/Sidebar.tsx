@@ -5,7 +5,7 @@ import { DUR, EASE_IN, EASE_OUT, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
-import { adminDm as findAdminDm, archivedChannels, badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
+import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
 import { orderProjectChannels, shownChannels } from '../sidebarOrder.ts';
 import { CreateMenu } from './CreateMenu.tsx';
 import { AgentAvatar } from './Avatar.tsx';
@@ -210,7 +210,6 @@ export default function Sidebar() {
   const visible = visibleConversations(conversations);
   const channels = visible.filter((c) => c.kind === 'group');
   const starred = sidebarColumnOf(channels, 'starred');
-  const archived = archivedChannels(conversations).length;
   // The Chief of Staff's DM is always the first row and doesn't move.
   const assistantDm = findAdminDm(visible);
   const movableDms = sidebarColumnOf(visible, 'dm');
@@ -336,12 +335,6 @@ export default function Sidebar() {
             <div {...wsDrag.zone('projects')}>{wsDrag.rows(workspaces, 'projects', projectGroup)}</div>
           )}
         </Section>
-        {archived > 0 && (
-          <Button appearance="plain" className="sb-item sb-archived" onClick={() => openPanel({ kind: 'archived' })}>
-            <span className="w-5 inline-flex justify-center shrink-0"><Icon name="archive" size={15} /></span>
-            <span>Archived</span><span className="sb-count ml-auto text-xs">{archived}</span>
-          </Button>
-        )}
         </>}
       </nav>
     </aside>

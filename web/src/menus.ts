@@ -63,8 +63,8 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
     const effect = conversationId
-      ? `This archives the channel${withCard ? ' and its task card' : ''}. The channel becomes read-only. You can bring ${withCard ? 'both' : 'it'} back from Archived.`
-      : 'This archives the task card. You can bring it back from Archived.';
+      ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? "They leave the sidebar and the board for good; the channel's" : 'It leaves the sidebar for good; its'} history is kept, read-only.`
+      : 'This archives the task card. It leaves the board for good.';
     const reviewNote = review?.status === 'reviewed' ? 'This session has already been reviewed.'
       : review?.status === 'running' ? 'A session review is already in progress.' : '';
     const caution = working ? 'Agents are still working. Archiving stops their turns and cancels queued work.' : '';
@@ -80,10 +80,6 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     useMenu.getState().showToast(r.warning ? `Archived ${name}. ${r.warning}` : `Archived ${name}`);
     if (answer.checked && r.conversation?.id) await queueSessionReviews([r.conversation.id]);
   } catch (e) { void tell(errText(e), 'Could not archive'); }
-}
-
-export async function unarchiveItem(target: { conversationId?: string; taskId?: string }, name: string): Promise<void> {
-  try { await st().unarchive(target); useMenu.getState().showToast(`Unarchived ${name}`); } catch (e) { void tell(errText(e)); }
 }
 
 /** Deletes a channel and its card together, warning first when the branch has unmerged work. */
@@ -209,13 +205,13 @@ export function agentMenu(agent: Agent): MenuSpec {
   ];
 }
 
-/** A channel row in the sidebar. An archived channel only offers what makes sense read-only. */
+/** A channel row in the sidebar. An archived channel (opened from an old link or search) only offers what makes sense
+ *  read-only: there is no way back to the sidebar (stage 47). */
 export function channelMenu(conv: ConversationWithMembers): MenuSpec {
   const task = conv.taskId ? { id: conv.taskId, title: conv.title } : null;
   if (conv.archivedAt) {
     return [
       { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
-      { icon: 'archive', label: 'Unarchive', onSelect: () => unarchiveItem({ conversationId: conv.id }, `#${conv.title}`) },
       { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(conv.id) },
       'sep',
       !conv.isMain && { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },

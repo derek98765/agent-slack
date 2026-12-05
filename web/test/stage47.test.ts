@@ -114,3 +114,17 @@ describe('stage 47: project groups', () => {
     expect(html).not.toContain('ws-stack');
   });
 });
+
+describe('stage 47: Create channel asks for the project', () => {
+  it('starts in the project whose + opened it, else the last one used, else the first', async () => {
+    const { projectToStart, rememberProject } = await import('../src/lastProject.ts');
+    const list = [ws('A', 1), ws('B', 2), ws('C', 3)];
+    expect(projectToStart(list)).toBe('A');
+    rememberProject('C');
+    expect(projectToStart(list)).toBe('C');
+    expect(projectToStart(list, 'B')).toBe('B');
+    expect(projectToStart([ws('A', 1)])).toBe('A'); // the last one is gone
+    expect(projectToStart([ws('A', 1)], 'gone')).toBe('A');
+    expect(projectToStart([])).toBeNull();
+  });
+});
