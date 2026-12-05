@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AgentEngine, Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
@@ -21,40 +22,35 @@ export function missingProjectFiles(repoPath: string | null, cwd: string, engine
 export class WorkspaceService {
   constructor(private readonly db: Db, private readonly dataDir: string) {}
 
-  /** The workspace a DM runs in: the selected one. Channels have their own. */
-  async selected(): Promise<Workspace | null> {
-    const id = await this.db.getSetting('selected_workspace_id');
-    return (id && await this.db.getWorkspace(id)) || (await this.db.listWorkspaces())[0] || null;
-  }
-
   info(ws: Workspace): WorkspaceInfo {
     const isGit = ws.path !== null && isGitRepo(ws.path);
     return { ...ws, isGit, branch: isGit ? currentBranch(ws.path!) : null, missing: ws.path !== null && !existsSync(ws.path) };
   }
 
-  /** The session scope for (conversation, agent): the workspace id, a DM's override folder, or '' with no workspace. */
+  /** The session scope for (conversation, agent): its project's id, or '' with none (a DM in No project). A DM resumes
+   *  one session per project it has been in. */
   async scopeFor(conv: Conversation): Promise<string> {
-    if (conv.kind === 'direct' && conv.cwdOverride) return conv.cwdOverride;
     return (await this.workspaceFor(conv))?.id ?? '';
   }
 
-  /** The conversation as it was when its scope was `scope`: a DM follows the selected workspace, and what belongs to a turn
-   *  that ran before (its session, its folder) must not move with a later selection. */
+  /** The conversation as it was when its scope was `scope`: a DM may move to another project while a turn that started
+   *  in this one still runs, and what belongs to that turn (its session, its folder) must not move with it. */
   pin<T extends Conversation>(conv: T, scope: string): T {
-    if (conv.kind !== 'direct') return conv;
-    return isAbsolute(scope) ? { ...conv, cwdOverride: scope } : { ...conv, cwdOverride: null, workspaceId: scope || null };
+    return conv.kind === 'direct' ? { ...conv, workspaceId: scope || null } : conv;
   }
 
   /** The project instructions a turn in `cwd` would miss (see missingProjectFiles). */
   async projectFilesFor(conv: Conversation, cwd: string, engine: AgentEngine): Promise<string[]> {
-    if (conv.kind === 'direct' && conv.cwdOverride) return [];
     return missingProjectFiles((await this.workspaceFor(conv))?.path ?? null, cwd, engine);
   }
 
   private async workspaceFor(conv: Conversation): Promise<Workspace | null> {
-    if (conv.workspaceId) return this.db.getWorkspace(conv.workspaceId); // a channel's own, or a pinned DM's
-    if (conv.kind === 'group') return null;
-    return this.selected();
+    return conv.workspaceId ? this.db.getWorkspace(conv.workspaceId) : null;
+  }
+
+  /** A DM's own empty folder for No project, in the app's data folder: no repo, nothing of a project's. */
+  scratchDir(conv: Pick<Conversation, 'id'>): string {
+    return join(this.dataDir, 'scratch', conv.id);
   }
 
   /** The branch a conversation's agents work on in a git workspace: the chosen one, else chat/<slug>. */
@@ -69,15 +65,8 @@ export class WorkspaceService {
 
   /** Resolves where an agent would run, without creating anything. */
   async targetFor(conv: Conversation, agentSlug?: string): Promise<RunTarget> {
-    if (conv.kind === 'direct' && conv.cwdOverride) {
-      const branch = isGitRepo(conv.cwdOverride) ? currentBranch(conv.cwdOverride) : null;
-      const onMain = branch !== null && isProtectedBranch(conv.cwdOverride, branch);
-      return {
-        cwd: conv.cwdOverride, mode: 'override', workspaceId: null, branch,
-        warning: onMain ? `This folder is a git repo checked out on ${branch}; the agent will work directly on it.` : null,
-      };
-    }
     const ws = await this.workspaceFor(conv);
+    if (!ws && conv.kind === 'direct') return { cwd: this.scratchDir(conv), mode: 'scratch', workspaceId: null, branch: null, warning: null };
     if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No project: the agent runs in data/workspace. Add a project folder to start work.' };
     if (ws.path === null) return { cwd: '', mode: 'dir', workspaceId: ws.id, branch: null, warning: needsPathMessage(ws), needsPath: true };
     if (conv.isMain || !isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
@@ -89,11 +78,11 @@ export class WorkspaceService {
   /** The cwd for a turn, creating the worktree (or fallback folder) when needed. Throws with a readable reason. */
   async ensureCwd(conv: Conversation, agentSlug?: string): Promise<string> {
     const t = await this.targetFor(conv, agentSlug);
-    if (t.mode === 'override') {
-      if (!existsSync(t.cwd)) throw new Error(`the folder ${t.cwd} no longer exists; change it in Details`);
+    if (t.mode === 'fallback' || t.mode === 'scratch') {
+      mkdirSync(t.cwd, { recursive: true });
+      if (t.mode === 'scratch') isolateFromRepos(t.cwd);
       return t.cwd;
     }
-    if (t.mode === 'fallback') { mkdirSync(t.cwd, { recursive: true }); return t.cwd; }
     if (t.needsPath) throw new Error(t.warning!);
     if (t.mode === 'dir') {
       if (!existsSync(t.cwd)) throw new Error(`the workspace folder ${t.cwd} no longer exists`);
@@ -167,6 +156,14 @@ export class WorkspaceService {
     }
     rmSync(path, { recursive: true, force: true });
   }
+}
+
+/** A scratch folder gets an empty git repo of its own, so git run in it (`status`, `add`, `commit`) never reaches a repo
+ *  around it: the app's data folder is often inside the app's own repo, and a Claude agent has no OS sandbox. */
+export function isolateFromRepos(dir: string): void {
+  if (existsSync(join(dir, '.git'))) return;
+  try { execFileSync('git', ['init', '-q'], { cwd: dir, stdio: 'ignore' }); }
+  catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`could not set up the scratch folder ${dir}: ${e instanceof Error ? e.message : e}`); }
 }
 
 /** "Where is <name> on this laptop?": the workspace's folder hasn't been set here yet. */

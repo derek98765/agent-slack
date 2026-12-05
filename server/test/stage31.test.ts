@@ -115,7 +115,6 @@ describe('stage 31: app tools', () => {
     expect(r.isError).toBeFalsy();
     const ws = (await db.listWorkspaces())[0];
     expect(ws).toMatchObject({ name: 'Shop', path: folder });
-    expect(await db.getSetting('selected_workspace_id')).toBe(ws.id);
     expect(events.some((e) => e.type === 'workspaces.changed')).toBe(true);
 
     r = await tool('create_agent', { templateId: 'generalist' });
@@ -146,7 +145,7 @@ describe('stage 31: app tools', () => {
     const tasks = await new TaskStore(db.sql).list(ws.id);
     expect(tasks.find((t) => t.title === 'Build the cart')).toMatchObject({ priority: 'high', status: 'backlog', assignee: 'user' });
 
-    expect(out(await tool('list_workspaces', {}))).toMatch(/Shop .*\[selected\]/);
+    expect(out(await tool('list_workspaces', {}))).toMatch(/Shop \(id /);
     expect(out(await tool('list_agents', {}))).toMatch(/PM \(id pm\) \[Chief of Staff: you\]/);
     expect(out(await tool('list_templates', {}))).toMatch(/Web app team/);
     expect(out(await tool('list_channels', { workspace: 'Shop' }))).toMatch(/#web .*#?discovery|#launch[\s\S]*#web|#web[\s\S]*#launch/);

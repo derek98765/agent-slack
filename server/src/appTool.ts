@@ -47,14 +47,14 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
   const run = (fn: () => Promise<string>) => fn().then(text, (e: unknown) => fail(errText(e)));
 
   // ---- lookups: every tool takes an id or a name
-  const workspaces = () => call<{ workspaces: WorkspaceInfo[]; selectedId: string | null }>('GET', '/api/workspaces');
+  const workspaces = () => call<{ workspaces: WorkspaceInfo[] }>('GET', '/api/workspaces');
   const agents = () => call<Agent[]>('GET', '/api/agents');
   const channels = async () => (await call<ConversationWithMembers[]>('GET', '/api/conversations')).filter((c) => c.kind === 'group');
-  /** The workspace named (id or name), or the selected one when none is named. */
+  /** The workspace named (id or name), or the only one when none is named (there is no selected project: stage 47). */
   const findWorkspace = async (ref?: string): Promise<WorkspaceInfo> => {
-    const { workspaces: list, selectedId } = await workspaces();
+    const { workspaces: list } = await workspaces();
     if (!ref?.trim()) {
-      const ws = list.find((w) => w.id === selectedId) ?? (list.length === 1 ? list[0] : null);
+      const ws = list.length === 1 ? list[0] : null;
       if (!ws) throw new Error(list.length ? 'Say which project.' : 'There is no project yet. Create one with add_workspace.');
       return ws;
     }
@@ -75,9 +75,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     const list = await channels();
     const hits = list.filter((c) => c.id === r || c.title.toLowerCase() === r.toLowerCase());
     if (hits.length > 1) {
-      const { workspaces: ws, selectedId } = await workspaces();
-      const here = hits.find((c) => c.workspaceId === selectedId);
-      if (here) return here;
+      const { workspaces: ws } = await workspaces();
       throw new Error(`More than one channel is called #${r} (in ${hits.map((c) => ws.find((w) => w.id === c.workspaceId)?.name ?? '?').join(', ')}): use its id.`);
     }
     if (!hits.length) throw new Error(`No channel "#${r}". Channels: ${list.map((c) => `#${c.title}`).join(', ') || 'none'}.`);
@@ -115,9 +113,9 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
   const tools = [
     // ---- reads
-    tool('list_workspaces', 'List the projects and their folders. The selected one is where DMs run and whose channels the sidebar shows.', {}, () => run(async () => {
-      const { workspaces: list, selectedId } = await workspaces();
-      return lines(list.map((w) => `- ${w.name} (id ${w.id})${w.id === selectedId ? ' [selected]' : ''}: ${w.path ?? 'folder not set on this laptop'}${w.isGit ? ` · git, ${w.branch ?? 'detached'}` : ' · not a git repo'}`), 'No projects yet.');
+    tool('list_workspaces', 'List the projects and their folders. The sidebar shows every one; each DM has its own.', {}, () => run(async () => {
+      const { workspaces: list } = await workspaces();
+      return lines(list.map((w) => `- ${w.name} (id ${w.id}): ${w.path ?? 'folder not set on this laptop'}${w.isGit ? ` · git, ${w.branch ?? 'detached'}` : ' · not a git repo'}`), 'No projects yet.');
     }), { alwaysLoad: true }),
 
     tool('list_agents', "List the user's agents with their ids, roles and models.", {}, () => run(async () => lines((await agents()).map(describeAgent), 'No agents.')), { alwaysLoad: true }),
@@ -139,7 +137,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     }), { alwaysLoad: true }),
 
     tool('list_tasks', "List a project's tasks on its board.", {
-      workspace: z.string().optional().describe('Project id or name (default: the selected one)'),
+      workspace: z.string().optional().describe('Project id or name (default: the only one)'),
     }, (a) => run(async () => {
       const ws = await workspaceFor(a.workspace);
       const [tasks, list] = await Promise.all([call<Task[]>('GET', `/api/workspaces/${ws.id}/tasks`), agents()]);
@@ -148,13 +146,12 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     }), { alwaysLoad: true }),
 
     // ---- additions (no approval)
-    tool('add_workspace', 'Create a project from a folder and select it. A missing folder is created.', {
+    tool('add_workspace', 'Create a project from a folder. A missing folder is created.', {
       path: z.string().describe('The folder, e.g. ~/Projects/shop'),
       name: z.string().optional().describe('Default: the folder name'),
     }, (a) => run(async () => {
       const ws = await call<WorkspaceInfo>('POST', '/api/workspaces', { path: expandPath(a.path), ...(a.name?.trim() ? { name: a.name.trim() } : {}) });
-      await call('PUT', '/api/settings', { selectedWorkspaceId: ws.id });
-      return `Created the project ${ws.name} (id ${ws.id}) at ${ws.path} and selected it.${ws.isGit ? '' : ' It is not a git repo, so agents work in the folder itself, not on a branch.'}`;
+      return `Created the project ${ws.name} (id ${ws.id}) at ${ws.path}.${ws.isGit ? '' : ' It is not a git repo, so agents work in the folder itself, not on a branch.'}`;
     }), { alwaysLoad: true }),
 
     tool('create_agent', 'Create an agent with its DM: from a template (templateId), or blank (name and the rest). Fields given override the template.', {
@@ -189,7 +186,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
     tool('use_team', 'Set up a team: creates the team\'s agents that are missing (ones with the same name are reused) and a channel with them. You join it and orchestrate.', {
       teamId: z.string().describe('A team id or name from list_templates'),
-      workspace: z.string().optional().describe('Project id or name (default: the selected one)'),
+      workspace: z.string().optional().describe('Project id or name (default: the only one)'),
       channelName: z.string().optional().describe("Default: the team's suggested channel name"),
     }, (a) => run(async () => {
       const { packs } = await call<{ packs: TeamPack[] }>('GET', '/api/templates');
@@ -209,7 +206,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     tool('create_channel', 'Create a work channel and its task card in a project. You join it and coordinate its agents. Use #general for discussion.', {
       name: z.string().describe('Channel name, without #'),
       members: z.array(z.string()).describe('Agent ids or names (at least one besides you)'),
-      workspace: z.string().optional().describe('Project id or name (default: the selected one)'),
+      workspace: z.string().optional().describe('Project id or name (default: the only one)'),
     }, (a) => run(async () => {
       const ws = await findWorkspace(a.workspace);
       const list = await agents();
@@ -223,7 +220,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     tool('create_task', `Add a task in Backlog to the board for ${here ? "this channel's project" : "a project"}. It gets its own channel when it moves to In progress.`, {
       title: z.string(),
       description: z.string().optional(),
-      ...(here ? {} : { workspace: z.string().optional().describe('Project id or name (default: the selected one)') }),
+      ...(here ? {} : { workspace: z.string().optional().describe('Project id or name (default: the only one)') }),
       priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
       waitingOnYou: z.boolean().optional().describe('True when the user has to do something before it can go on'),
     }, (a: { title: string; description?: string; workspace?: string; priority?: 'low' | 'medium' | 'high' | 'urgent'; waitingOnYou?: boolean }) => run(async () => {
@@ -326,14 +323,12 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Removed the project ${ws.name}. The folder ${ws.path ?? ''} is still on disk.`;
     }), { alwaysLoad: true }),
 
-    tool('change_settings', "Change the app's settings: the user's display name, the selected project, or bring the tips back.", {
+    tool('change_settings', "Change the app's settings: the user's display name, or bring the tips back.", {
       displayName: z.string().optional(),
-      selectedWorkspace: z.string().optional().describe('Project id or name'),
       showTipsAgain: z.boolean().optional(),
     }, (a) => run(async () => {
       const done: string[] = [];
       if (a.displayName?.trim()) { await call('PUT', '/api/profile', { displayName: a.displayName.trim() }); done.push(`display name is ${a.displayName.trim()}`); }
-      if (a.selectedWorkspace) { const ws = await findWorkspace(a.selectedWorkspace); await call('PUT', '/api/settings', { selectedWorkspaceId: ws.id }); done.push(`selected ${ws.name}`); }
       if (a.showTipsAgain) { await call('PUT', '/api/settings', { tipsSeen: [] }); done.push('tips will show again'); }
       if (!done.length) throw new Error('Nothing to change.');
       return `Done: ${done.join('; ')}.`;

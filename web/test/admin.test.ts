@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Agent, ConversationWithMembers } from 'shared';
 import { adminChangeNote, channelMenu } from '../src/menus.ts';
-import { archivedChannels, useStore, visibleConversations } from '../src/store.ts';
+import { useStore, visibleConversations } from '../src/store.ts';
 import CleanupCard from '../src/components/CleanupCard.tsx';
 import SessionReviewCard from '../src/components/SessionReviewCard.tsx';
 import { ask, askWithCheckbox, useDialogs } from '../src/dialog.tsx';
@@ -15,20 +15,19 @@ const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   createdAt: '', updatedAt: '', ...over,
 });
 const conv = (id: string, over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
-  id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w1', branch: null, cwdOverride: null,
+  id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w1', branch: null,
   mode: 'work', discussRounds: 2, starred: false, position: 1, archivedAt: null, createdAt: '', members: [], taskId: null, ...over,
 });
 const labels = (spec: ReturnType<typeof channelMenu>) => spec.flatMap((x) => (x && typeof x === 'object' ? [x.label] : []));
 
 describe('stage 39: archived channels', () => {
-  it('leave the sidebar and show in the Archived list, newest first', () => {
+  it('leave the sidebar for good (stage 47: no Archived list)', () => {
     const list = [conv('live'), conv('old', { archivedAt: '2026-09-01' }), conv('older', { archivedAt: '2026-08-01' }), conv('dm', { kind: 'direct', workspaceId: null })];
-    expect(visibleConversations(list, 'w1').map((c) => c.id)).toEqual(['live', 'dm']);
-    expect(archivedChannels(list, 'w1').map((c) => c.id)).toEqual(['old', 'older']);
+    expect(visibleConversations(list).map((c) => c.id)).toEqual(['live', 'dm']);
   });
 
-  it("an archived channel's menu offers Unarchive; a live one Archive, and a discussion Make this a task", () => {
-    expect(labels(channelMenu(conv('a', { archivedAt: 'x' })))).toEqual(['Open', 'Unarchive', 'Learn from this session', 'Delete channel']);
+  it("an archived channel's menu has no way back; a live one has Archive, and a discussion Make this a task", () => {
+    expect(labels(channelMenu(conv('a', { archivedAt: 'x' })))).toEqual(['Open', 'Learn from this session', 'Delete channel']);
     const work = labels(channelMenu(conv('w', { taskId: 't' })));
     expect(work).toContain('Archive');
     expect(work).not.toContain('Make this a task');

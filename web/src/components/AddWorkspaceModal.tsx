@@ -8,7 +8,9 @@ import Modal, { ModalHead } from './Modal.tsx';
 const basename = (p: string) => p.replace(/\/+$/, '').split('/').pop() ?? '';
 
 export default function AddWorkspaceModal() {
-  const { closePanel, addWorkspace } = useStore();
+  const { closePanel, addWorkspace, moveDm, panel } = useStore();
+  // Opened from a DM's project chip (Add project…): the DM moves into the new project.
+  const dmId = panel?.kind === 'addWorkspace' ? panel.moveDm : undefined;
   const [path, setPath] = useState('');
   const [info, setInfo] = useState<DirListing | null>(null);
   const [name, setName] = useState('');
@@ -22,7 +24,11 @@ export default function AddWorkspaceModal() {
   };
   const submit = async () => {
     setSaving(true); setError(null);
-    try { await addWorkspace({ path: path.trim(), name: name.trim() || undefined }); closePanel(); }
+    try {
+      const ws = await addWorkspace({ path: path.trim(), name: name.trim() || undefined });
+      if (dmId) await moveDm(dmId, ws.id);
+      closePanel();
+    }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };

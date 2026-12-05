@@ -121,7 +121,7 @@ async function flow() {
   const turns = new TurnCoordinator({ db, bus, run, dataDir, userName: () => 'Derek' });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const bot = db.createAgent({ name: 'Bot' });
-  const dm = (await db.createConversation({ kind: 'direct', title: 'Bot' }));
+  const dm = (await db.createConversation({ kind: 'direct', title: 'Bot', workspaceId: ws.id }));
   (await db.addMember(dm.id, bot.id));
   const say = async (convId: string, text: string) => {
     const message = (await db.insertMessage({ conversationId: convId, sender: 'user', text }));

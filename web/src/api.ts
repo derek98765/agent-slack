@@ -26,7 +26,9 @@ export interface AgentBody {
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {
-  maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null; cwdOverride?: string | null;
+  maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null;
+  /** A DM's project (stage 47); null is No project. */
+  workspaceId?: string | null;
   mode?: ConversationMode; discussRounds?: number; starred?: boolean; title?: string;
 }
 /** A work channel gets a task card and a branch; a discussion has neither (stage 39). */
@@ -42,7 +44,7 @@ export class ReplyingError extends Error {
 }
 /** Refused because agents are working: ask, then call again with `stop`. */
 export class BusyError extends Error {}
-export interface WorkspaceList { workspaces: WorkspaceInfo[]; selectedId: string | null; legacyWorktrees: string[] }
+export interface WorkspaceList { workspaces: WorkspaceInfo[]; legacyWorktrees: string[] }
 export interface DirListing {
   path: string; parent: string | null; exists: boolean; isGit: boolean; branch: string | null; defaultBranch: string | null;
   dirs: { name: string; path: string; isGit: boolean }[];
@@ -50,6 +52,8 @@ export interface DirListing {
 export interface TaskBody {
   title?: string; description?: string; status?: TaskStatus; assignee?: string | null; priority?: TaskPriority;
   branch?: string | null; conversationId?: string | null; index?: number;
+  /** With `index`: it counts every project's cards in the column, as the board shows them (stage 47). */
+  acrossProjects?: boolean;
 }
 /** What Codex still needs before it can draw a portrait (server/src/portraitGen.ts). */
 export interface CodexSetup { needs: 'install' | 'login' | null; reason: string | null; installCommand: string }
@@ -105,14 +109,11 @@ export const api = {
   createConversation: (b: { title: string; memberIds: string[]; workspaceId: string; branch: string | null; kind: ChannelKind }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
   /** Archives a channel and its card (`stop`: stop agents still working first; without it that's a BusyError). */
   archiveConversation: (id: string, stop = false) => post(`/api/conversations/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
-  unarchiveConversation: (id: string) => post(`/api/conversations/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
   archiveTask: (id: string, stop = false) => post(`/api/tasks/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
-  unarchiveTask: (id: string) => post(`/api/tasks/${id}/unarchive`, 'POST').then((r) => json<ArchiveResult>(r)),
   archiveOffer: (id: string, signal?: AbortSignal) => fetch(`/api/conversations/${id}/archive-offer`, { signal }).then((r) => json<{ ready: boolean }>(r)),
   branchState: (id: string) => fetch(`/api/conversations/${id}/branch-state`).then((r) => json<BranchState>(r)),
   /** "Make this a task": a discussion channel gets its card and a branch. */
   makeTask: (id: string, title?: string) => post(`/api/conversations/${id}/task`, 'POST', title ? { title } : {}).then((r) => json<{ conversation: ConversationWithMembers; task: Task }>(r)),
-  archivedTasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/archived-tasks`).then((r) => json<Task[]>(r)),
   /** Moves the admin badge to this agent. */
   setAdmin: (agentId: string) => post(`/api/agents/${agentId}/admin`, 'POST').then((r) => json<Agent>(r)),
   cleanupRows: (messageId: string) => fetch(`/api/cleanup/${messageId}`).then((r) => json<CleanupRow[]>(r)),
@@ -165,10 +166,10 @@ export const api = {
   resolveSync: (keep: 'this' | 'other') => post('/api/sync/resolve', 'POST', { keep }).then((r) => json<SyncStatus>(r)),
   removeWorkspaceLogo: (id: string) => post(`/api/workspaces/${id}/logo`, 'DELETE').then((r) => json<WorkspaceInfo>(r)),
   deleteWorkspace: (id: string) => post(`/api/workspaces/${id}`, 'DELETE').then(noBody),
+  moveWorkspace: (id: string, index: number) => post(`/api/workspaces/${id}/move`, 'POST', { index }).then((r) => json<{ workspaces: WorkspaceInfo[] }>(r)),
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
-  selectWorkspace: (id: string | null) => post('/api/settings', 'PUT', { selectedWorkspaceId: id }).then((r) => json<{ selectedWorkspaceId: string | null }>(r)),
-  settings: () => fetch('/api/settings').then((r) => json<{ selectedWorkspaceId: string | null; tipsSeen: TipKind[] }>(r)),
+  settings: () => fetch('/api/settings').then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   /** Marks one tip as shown, or with `null` brings every tip back ("Show tips again"). */
   tipSeen: (kind: TipKind | null) => post('/api/settings', 'PUT', kind ? { tipSeen: kind } : { tipsSeen: [] }).then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   pickFolder: (prompt?: string, showHidden?: boolean) => post('/api/fs/pick', 'POST', { prompt, showHidden }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
@@ -211,6 +212,8 @@ export const api = {
   mindDetails: (id: string) => fetch(`/api/agents/${id}/mind`).then((r) => json<MindDetails>(r)),
   overview: (period: HomePeriod) => fetch(`/api/overview?period=${period}`).then((r) => json<HomeStats>(r)),
   openTasks: () => fetch('/api/tasks').then((r) => json<Task[]>(r)),
+  /** Every project's tasks that aren't archived, done ones too: the Tasks page. */
+  allTasks: () => fetch('/api/tasks?all=1').then((r) => json<Task[]>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
   getMemory: (id: string) => memoryApi(`/api/agents/${id}/memory`).get(),
   putMemory: (id: string, text: string) => memoryApi(`/api/agents/${id}/memory`).put(text),

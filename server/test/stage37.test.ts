@@ -34,8 +34,10 @@ async function setup() {
     const res = await app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: res.status === 204 ? null : await res.json() };
   };
-  const channel = async (title: string, wsId: string) => {
+  /** A starred channel: since stage 47 only starred channels are dragged (inside a project they follow activity). */
+  const channel = async (title: string, wsId: string, starred = true) => {
     const c = await db.createConversation({ kind: 'group', title, workspaceId: wsId });
+    if (starred) await db.sql.run('UPDATE conversations SET starred = true WHERE id = $1', [c.id]);
     return c;
   };
   const dm = async (name: string) => {
@@ -119,19 +121,20 @@ describe('stage 37: sidebar order', () => {
     expect(dms).toEqual(['Two', 'One']);
   });
 
-  it("keeps one workspace's channels out of another's order", async () => {
-    const { wsA, wsB, call, channel, order } = await setup();
-    await channel('a1', wsA.id);
+  it("stage 47: starred channels share one order across projects; a project's other channels don't drag", async () => {
+    const { db, wsA, wsB, call, channel } = await setup();
+    const a1 = await channel('a1', wsA.id);
     const b1 = await channel('b1', wsB.id);
     await channel('a2', wsA.id);
-    await channel('b2', wsB.id);
-    const a3 = await channel('a3', wsA.id);
-    await call('POST', `/api/conversations/${a3.id}/move`, { index: 1 });
-    expect(await order('group', wsA.id)).toEqual(['a1', 'a3', 'a2']);
-    expect(await order('group', wsB.id)).toEqual(['b1', 'b2']);
-    await call('POST', `/api/conversations/${b1.id}/move`, { index: 5 });
-    expect(await order('group', wsB.id)).toEqual(['b2', 'b1']);
-    expect(await order('group', wsA.id)).toEqual(['a1', 'a3', 'a2']);
+    const plain = await channel('plain', wsA.id, false);
+    const starred = async () => (await db.listConversations()).filter((c) => c.starred).sort((x, y) => x.position - y.position).map((c) => c.title);
+    await call('POST', `/api/conversations/${b1.id}/move`, { index: 0 });
+    expect((await starred())[0]).toBe('b1');
+    await call('POST', `/api/conversations/${a1.id}/move`, { index: 5 });
+    expect(await starred()).toEqual(['b1', 'a2', 'a1']);
+    const r = await call('POST', `/api/conversations/${plain.id}/move`, { index: 0 });
+    expect(r.status).toBe(400);
+    expect((r.body as { error: string }).error).toMatch(/ordered by activity/);
   });
 
   it('checks the body', async () => {

@@ -44,6 +44,7 @@ import { TaskFlow } from './taskFlow.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
+import { mentionedProject, moveDmProject } from './dmProject.ts';
 
 export interface AppDeps {
   db: Db;
@@ -196,6 +197,8 @@ function ensureDir(dir: string): string | null {
 type TaskBody = {
   title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
   branch?: unknown; conversationId?: unknown; index?: unknown;
+  /** With `index`: it counts every project's cards in the column, as the Tasks board shows them (stage 47). */
+  acrossProjects?: unknown;
 };
 
 /** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
@@ -592,7 +595,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!period) return c.json({ error: `period must be one of: ${HOME_PERIODS.map((p) => p.id).join(', ')}` }, 400);
     return c.json(await homeStats(db.sql, period));
   });
-  app.get('/api/tasks', async (c) => c.json(await tasks.listOpen()));
+  // Home asks for the open ones; the Tasks page (stage 47) for every project's, done ones too, with `?all=1`.
+  app.get('/api/tasks', async (c) => c.json(await (c.req.query('all') === '1' ? tasks.listAll() : tasks.listOpen())));
 
   app.get('/api/agents/:id/overview', async (c) => {
     const id = c.req.param('id');
@@ -754,10 +758,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as {
-      maxAgentTurns?: unknown; maxCostUsd?: unknown; branch?: unknown; cwdOverride?: unknown; mode?: unknown; discussRounds?: unknown; starred?: unknown; title?: unknown;
+      maxAgentTurns?: unknown; maxCostUsd?: unknown; branch?: unknown; workspaceId?: unknown; mode?: unknown; discussRounds?: unknown; starred?: unknown; title?: unknown;
     };
     const patch: {
-      maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null; cwdOverride?: string | null;
+      maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null;
       mode?: ConversationMode; discussRounds?: number; starred?: boolean;
     } = {};
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it first`, archived: true }, 409);
@@ -789,7 +793,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       delete body.branch;
     }
     if (body.branch !== undefined) {
-      if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM follows the selected project' }, 400);
+      if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM works on chat/<agent> in its project' }, 400);
       if (isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel has no branch: make it a task first' }, 400);
       const ws = conv.workspaceId ? (await db.getWorkspace(conv.workspaceId)) : null;
       const branch = parseBranch(body.branch, ws?.path ?? null, join(dataDir, 'worktrees'));
@@ -797,15 +801,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (branch.value !== conv.branch && (turns.isBusy(conv.id) || orchestrator.isActive(conv.id))) return c.json({ error: 'agents are still replying' }, 409);
       patch.branch = branch.value;
     }
-    if (body.cwdOverride !== undefined) {
-      if (conv.kind !== 'direct') return c.json({ error: 'only DMs have a folder override' }, 400);
-      const o = body.cwdOverride;
-      if (o !== null) {
-        if (typeof o !== 'string' || !isAbsolute(o)) return c.json({ error: 'cwdOverride must be an absolute path or null' }, 400);
-        if (!isDir(o)) return c.json({ error: `not a folder: ${o}` }, 400);
-      }
-      if (turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
-      patch.cwdOverride = o === null ? null : resolve(o);
+    // A DM's project (stage 47): checked here, moved last, with its note in the chat.
+    if (body.workspaceId !== undefined) {
+      if (conv.kind !== 'direct') return c.json({ error: 'a channel stays in its project' }, 400);
+      if (body.workspaceId !== null && (typeof body.workspaceId !== 'string' || !(await db.getWorkspace(body.workspaceId)))) return c.json({ error: 'workspaceId must be an existing project or null' }, 400);
     }
     if (body.maxAgentTurns !== undefined) {
       const n = body.maxAgentTurns;
@@ -820,6 +819,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
     if (patch.branch !== undefined && patch.branch !== conv.branch) (await db.resetSessions(conv.id));
     (await db.updateConversation(conv.id, patch));
+    if (body.workspaceId !== undefined) await moveDmProject(db, bus, conv, body.workspaceId as string | null);
     if (patch.mode && patch.mode !== conv.mode) {
       const note = (await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${MODE_NAMES[patch.mode]} mode.` }));
       bus.emit({ type: 'message.created', message: note });
@@ -833,7 +833,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/move', async (c) => {
     const conv = await db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    if (!sidebarColumn(conv)) return c.json({ error: conv.isMain ? '#general stays first in its project' : conv.archivedAt ? 'an archived channel is not in the sidebar' : 'the Chief of Staff chat stays first' }, 400);
+    if (!sidebarColumn(conv)) return c.json({ error: conv.archivedAt ? 'an archived channel is not in the sidebar' : conv.kind === 'group' ? "a project's channels are ordered by activity; only starred channels move" : 'the Chief of Staff chat stays first' }, 400);
     const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
     const changed = (await db.moveConversation(conv.id, index))!;
@@ -982,7 +982,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   app.post('/api/conversations/:id/messages', async (c) => {
-    const conv = (await db.getConversation(c.req.param('id')));
+    let conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; asAdmin?: unknown };
     const words = typeof body.text === 'string' ? body.text.trim() : '';
@@ -1002,6 +1002,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     const text = [words, ...paths.map(attachmentLine)].filter(Boolean).join('\n\n');
 
+    // A `#project` in a DM moves it there for this message and after: settled before the turn, its note above the message.
+    const named = conv.kind === 'direct' && words ? mentionedProject(words, await db.listWorkspaces()) : null;
+    if (named) conv = await moveDmProject(db, bus, conv, named.id);
     const message = (await db.insertMessage(admin ? { conversationId: conv.id, sender: 'agent', agentId: admin.id, kind: 'relay', text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
     const guidedName = conv.kind === 'direct' && conv.members[0]?.admin && !images.length && await db.getSetting('guided_setup_step') === 'name'
@@ -1207,7 +1210,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   // ---- workspaces
   const workspaceList = async () => ({
     workspaces: (await db.listWorkspaces()).map((w) => turns.workspaces.info(w)),
-    selectedId: (await turns.workspaces.selected())?.id ?? null,
     legacyWorktrees: (await turns.workspaces.legacyWorktrees()),
   });
   app.get('/api/workspaces', async (c) => c.json(await workspaceList()));
@@ -1225,12 +1227,20 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const { ws, main } = await db.sql.tx(async () => {
       const ws = await db.createWorkspace({ name, path, color: body.color as string | undefined });
       const main = await ensureMainChannel(db, ws);
-      if (!(await db.getSetting('selected_workspace_id'))) await db.setSetting('selected_workspace_id', ws.id);
       return { ws, main };
     });
     bus.emit({ type: 'conversation.created', conversation: main });
     bus.emit({ type: 'workspaces.changed' });
     return c.json(turns.workspaces.info(ws), 201);
+  });
+
+  /** Drag-to-reorder the sidebar's Projects (stage 47): `{ index }` among the other projects. */
+  app.post('/api/workspaces/:id/move', async (c) => {
+    const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
+    if (!(await db.moveWorkspace(c.req.param('id'), index))) return c.json({ error: 'not found' }, 404);
+    bus.emit({ type: 'workspaces.changed' });
+    return c.json(await workspaceList());
   });
 
   app.put('/api/workspaces/:id', async (c) => {
@@ -1364,7 +1374,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (parsed.patch.title && parsed.patch.title !== cur.title && cur.conversationId) {
       try { await ops.rename(await ops.fromTask(cur.id), parsed.patch.title); } catch (e) { return refused(c, e); }
     }
-    let task = (await tasks.update(cur.id, parsed.patch, parsed.index))!;
+    let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
       (await db.updateConversation(moveChannel.id, { branch: task.branch }));
@@ -1490,11 +1500,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     try { const v = JSON.parse((await db.getSetting('tips_seen')) ?? '[]'); return Array.isArray(v) ? v.filter((k): k is TipKind => TIP_KINDS.includes(k)) : []; }
     catch { return []; }
   };
-  const settings = async () => ({ selectedWorkspaceId: (await turns.workspaces.selected())?.id ?? null, tipsSeen: await tipsSeen() });
+  const settings = async () => ({ tipsSeen: await tipsSeen() });
   app.get('/api/settings', async (c) => c.json(await settings()));
   /** `tipSeen` marks one tip as shown; `tipsSeen: []` ("Show tips again") brings them all back. */
   app.put('/api/settings', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { selectedWorkspaceId?: unknown; tipSeen?: unknown; tipsSeen?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { tipSeen?: unknown; tipsSeen?: unknown };
     if (body.tipSeen !== undefined) {
       if (!TIP_KINDS.includes(body.tipSeen as TipKind)) return c.json({ error: `tipSeen must be one of ${TIP_KINDS.join(', ')}` }, 400);
       const seen = await tipsSeen();
@@ -1503,14 +1513,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.tipsSeen !== undefined) {
       if (!Array.isArray(body.tipsSeen) || !body.tipsSeen.every((k) => TIP_KINDS.includes(k as TipKind))) return c.json({ error: `tipsSeen must be a list of ${TIP_KINDS.join(', ')}` }, 400);
       await db.setSetting('tips_seen', body.tipsSeen.length ? JSON.stringify([...new Set(body.tipsSeen)]) : null);
-    }
-    if (body.selectedWorkspaceId !== undefined) {
-      const id = body.selectedWorkspaceId;
-      if (id !== null && (typeof id !== 'string' || !(await db.getWorkspace(id)))) return c.json({ error: 'selectedWorkspaceId must be an existing project or null' }, 400);
-      if (id !== (await db.getSetting('selected_workspace_id'))) {
-        (await db.setSetting('selected_workspace_id', id as string | null));
-        bus.emit({ type: 'workspaces.changed' });
-      }
     }
     return c.json(await settings());
   });

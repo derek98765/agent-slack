@@ -2,10 +2,12 @@ import { Button, IconButton, TextField } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
-import type { SuggestionProps } from '@tiptap/suggestion';
-import type { Agent, ConversationMode } from 'shared';
+import type { SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
+import { PluginKey } from '@tiptap/pm/state';
+import { mentionedProject, type Agent, type ConversationMode, type WorkspaceInfo } from 'shared';
 import { useStore } from '../store.ts';
-import MentionPopover from './MentionPopover.tsx';
+import MentionPopover, { ProjectMentionPopover } from './MentionPopover.tsx';
+import { fixFolderBeforeMove, refreshProjects } from '../dmProject.ts';
 import Icon from './Icon.tsx';
 import EmojiPicker from './EmojiPicker.tsx';
 import { composer, quoteText } from '../composer.ts';
@@ -16,14 +18,19 @@ import { openMenuAt } from '../menu.tsx';
 import { ModeMenu, modesFor } from './ModeSwitch.tsx';
 
 /** `mode`/`onMode`: the conversation's mode, picked in the bottom bar, immediately left of Send: Work / Discuss / Plan in a work
- *  channel, Work / Plan in a DM, none in a discussion. */
-interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void }
+ *  channel, Work / Plan in a DM, none in a discussion. `projects`: in a DM, the projects a `#` mention can move it to. */
+interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void; projects?: WorkspaceInfo[] }
 
 /** The "@channel" row of the mention list: not a member, but it mentions all of them (the server expands it). */
 export const CHANNEL_MENTION = { id: 'channel', name: 'channel', persona: 'Notify everyone in this channel' } as Agent;
 
-/** The @mention list while it's open: who matches, and how to put the chosen one in. */
-interface MentionState { candidates: Agent[]; pick: (a: Agent) => void; from: number }
+/** A mention list while it's open: `@` agents or `#` projects, who matches, and how to put the chosen one in. */
+type MentionState =
+  | { kind: 'agent'; candidates: Agent[]; pick: (a: Agent) => void; from: number }
+  | { kind: 'project'; candidates: WorkspaceInfo[]; pick: (w: WorkspaceInfo) => void; from: number };
+
+const AGENT_KEY = new PluginKey('mention-agent');
+const PROJECT_KEY = new PluginKey('mention-project');
 
 type Format = { name: string; label: string; icon: Parameters<typeof Icon>[0]['name']; keys: string; active: string; run: (e: Editor) => boolean };
 
@@ -50,7 +57,7 @@ function inLink(e: Editor): boolean {
 }
 const ACTIVE = [...FORMATS.flatMap((f) => (typeof f === 'object' ? [f.active] : [])), 'link'];
 
-export default function Composer({ name, members, isGroup, mode, onMode }: Props) {
+export default function Composer({ name, members, isGroup, mode, onMode, projects }: Props) {
   const [mention, setMention] = useState<MentionState | null>(null);
   const [selected, setSelected] = useState(0);
   const [images, setImages] = useState<string[]>([]); // pasted images as data: URLs
@@ -60,11 +67,11 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
   const emojiBtn = useRef<HTMLButtonElement>(null);
   const { send, error } = useStore();
   // You can always send: a message sent while an agent works waits in the queue for its next turn (DMs and channels).
-  const placeholder = isGroup ? `Message ${name} (use @ to mention an agent)` : `Message ${name}`;
+  const placeholder = isGroup ? `Message ${name} (use @ to mention an agent)` : projects ? `Message ${name} (use # to move to a project)` : `Message ${name}`;
 
   // The editor is made once; these refs let its key handlers and the mention list see the latest props and state.
-  const latest = useRef({ members, isGroup, placeholder, submit: () => {}, mention, selected, dismissedAt: -1 });
-  latest.current = { ...latest.current, members, isGroup, placeholder, mention, selected };
+  const latest = useRef({ members, isGroup, projects, placeholder, submit: () => {}, mention, selected, dismissedAt: -1 });
+  latest.current = { ...latest.current, members, isGroup, projects, placeholder, mention, selected };
 
   const candidates = mention?.candidates ?? [];
   // Candidates can shrink under the highlight (a member removed meanwhile): keep it on a real row.
@@ -76,42 +83,57 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
     }
   };
 
+  /** One mention list (`@` agents, `#` projects): what matches the typed text, and the popover's keys. */
+  const mentionList = <T,>(char: string, pluginKey: PluginKey, find: (q: string) => T[], open: (p: SuggestionProps<T>) => MentionState): Omit<SuggestionOptions<T>, 'editor'> => ({
+    char, pluginKey,
+    allowSpaces: true, // "@Code Rev" can still complete to "Code Reviewer"; "@Rev done" matches nobody and closes
+    items: ({ query }) => find(query.toLowerCase()),
+    render: () => {
+      let shown: SuggestionProps<T> | null = null; // the list's latest state, for a refresh that lands after it
+      const show = (p: SuggestionProps<T>) => {
+        shown = p;
+        const hidden = latest.current.dismissedAt === p.range.from || !p.items.length;
+        setMention(hidden ? null : open(p));
+      };
+      return {
+        onStart: (p) => {
+          setSelected(0); show(p);
+          // The projects are reloaded as the `#` list opens: when they land, the open list shows them (a folder gone missing).
+          if (char === '#') void refreshProjects().then(() => { if (shown) show({ ...shown, items: find(shown.query.toLowerCase()) }); });
+        },
+        onUpdate: (p) => { setSelected(0); show(p); },
+        onExit: () => { shown = null; setMention(null); latest.current.dismissedAt = -1; },
+        onKeyDown: ({ event }) => {
+          const { mention, selected } = latest.current;
+          const n = mention?.candidates.length ?? 0;
+          if (!mention || !n) return false;
+          if (event.key === 'ArrowDown') { setSelected((s) => (Math.min(s, n - 1) + 1) % n); return true; }
+          if (event.key === 'ArrowUp') { setSelected((s) => (Math.min(s, n - 1) - 1 + n) % n); return true; }
+          if (event.key === 'Enter' || event.key === 'Tab') { pickAt(mention, Math.min(selected, n - 1)); return true; }
+          if (event.key === 'Escape') { latest.current.dismissedAt = mention.from; setMention(null); return true; }
+          return false;
+        },
+      };
+    },
+  });
+
   const editor = useEditor({
     extensions: composerExtensions({
       placeholder: () => latest.current.placeholder,
       keys: { submit: () => latest.current.submit(), menuOpen: () => (latest.current.mention?.candidates.length ?? 0) > 0 },
-      suggestion: {
-        char: '@',
-        allowSpaces: true, // "@Code Rev" can still complete to "Code Reviewer"; "@Rev done" matches nobody and closes
-        items: ({ query }) => {
+      suggestions: [
+        mentionList<Agent>('@', AGENT_KEY, (q) => {
           const { isGroup, members } = latest.current;
           if (!isGroup) return [];
-          const q = query.toLowerCase();
           const found = members.filter((m) => m.name.toLowerCase().startsWith(q));
           return 'channel'.startsWith(q) ? [...found, CHANNEL_MENTION] : found;
-        },
-        render: () => {
-          const show = (p: SuggestionProps<Agent>) => {
-            const hidden = latest.current.dismissedAt === p.range.from || !p.items.length;
-            setMention(hidden ? null : { candidates: p.items, from: p.range.from, pick: (a) => p.command({ id: a.id, label: a.name }) });
-          };
-          return {
-            onStart: (p) => { setSelected(0); show(p); },
-            onUpdate: (p) => { setSelected(0); show(p); },
-            onExit: () => { setMention(null); latest.current.dismissedAt = -1; },
-            onKeyDown: ({ event }) => {
-              const { mention, selected } = latest.current;
-              const n = mention?.candidates.length ?? 0;
-              if (!mention || !n) return false;
-              if (event.key === 'ArrowDown') { setSelected((s) => (Math.min(s, n - 1) + 1) % n); return true; }
-              if (event.key === 'ArrowUp') { setSelected((s) => (Math.min(s, n - 1) - 1 + n) % n); return true; }
-              if (event.key === 'Enter' || event.key === 'Tab') { mention.pick(mention.candidates[Math.min(selected, n - 1)]); return true; }
-              if (event.key === 'Escape') { latest.current.dismissedAt = mention.from; setMention(null); return true; }
-              return false;
-            },
-          };
-        },
-      },
+        }, (p) => ({ kind: 'agent', candidates: p.items, from: p.range.from, pick: (a) => p.command({ id: a.id, label: a.name }) })),
+        // A DM's `#project`: the server moves the DM there before the turn (stage 47).
+        // From the store, not the prop: a refresh that just landed is there before the next render.
+        mentionList<WorkspaceInfo>('#', PROJECT_KEY, (q) => (latest.current.projects ? useStore.getState().workspaces : [])
+          .filter((w) => w.name.toLowerCase().startsWith(q) || slugOf(w.name).startsWith(q)),
+        (p) => ({ kind: 'project', candidates: p.items, from: p.range.from, pick: (w) => p.command({ id: w.id, label: w.name }) })),
+      ],
     }),
     editorProps: {
       attributes: { 'aria-label': 'Message', 'aria-multiline': 'true', role: 'textbox' },
@@ -138,6 +160,13 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
     if (!editor) return;
     const t = toMarkdown(editor);
     if (!t && !images.length) return;
+    // A `#project`, picked or typed, whose folder is missing on this laptop is fixed first; the draft stays until it is.
+    // Read the same way the server will read it, from the projects as they are now.
+    if (latest.current.projects && mentionedProject(t, latest.current.projects)) {
+      await refreshProjects();
+      const ws = mentionedProject(t, useStore.getState().workspaces);
+      if (ws && !(await fixFolderBeforeMove(ws))) return;
+    }
     const draft: JSONContent = editor.getJSON();
     const imgs = images;
     editor.commands.clearContent(true); setImages([]);
@@ -192,7 +221,9 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
   return (
     <div className="shrink-0 relative">
       {error && <div className="text-xs px-5 pb-1 text-danger">{error}</div>}
-      <MentionPopover candidates={candidates} selected={sel} onPick={(a) => mention?.pick(a)} />
+      {mention?.kind === 'project'
+        ? <ProjectMentionPopover candidates={mention.candidates} selected={sel} onPick={(w) => mention.pick(w)} />
+        : <MentionPopover candidates={mention?.kind === 'agent' ? mention.candidates : []} selected={sel} onPick={(a) => mention?.kind === 'agent' && mention.pick(a)} />}
       <div className="composer">
         <div className="composer-tools" role="toolbar" aria-label="Formatting">
           {FORMATS.map((f, i) => f === 'sep' ? <span key={i} className="composer-sep" /> : f === 'link' ? (
@@ -230,6 +261,14 @@ export default function Composer({ name, members, isGroup, mode, onMode }: Props
     </div>
   );
 }
+
+/** Picks row `i` of an open mention list, whichever kind it is. */
+function pickAt(m: MentionState, i: number): void {
+  if (m.kind === 'agent') m.pick(m.candidates[i]); else m.pick(m.candidates[i]);
+}
+
+/** The same slug the server makes from a name, so `#hello-minds` finds "Hello Minds". */
+const slugOf = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 /** The link button and its small address box. With text selected it links that text; otherwise it puts the address in
  *  as the text. Inside a link it edits that link's address, or removes it. */

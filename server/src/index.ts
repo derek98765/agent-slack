@@ -16,6 +16,7 @@ import { ensureSeed } from './seed.ts';
 import { needsFirstRun } from './firstRun.ts';
 import { ensureAdmin, ensureWorkCards } from './admin.ts';
 import { ensureMainChannels } from './channels.ts';
+import { convertFolderOverrides } from './dmProject.ts';
 import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
 import { attachWebSocket } from './ws.ts';
@@ -49,7 +50,7 @@ if (sync) {
   sync.configure({
     bus,
     isIdle: () => !turns.anyBusy() && !orchestrator.anyActive() && !db.switching.size,
-    onLoaded: async () => { await profile.load(); await ensureAdmin(db); await ensureMainChannels(db); bus.emit({ type: 'data.reloaded' }); },
+    onLoaded: async () => { await profile.load(); await ensureAdmin(db); await ensureMainChannels(db); await convertFolderOverrides(db, bus); bus.emit({ type: 'data.reloaded' }); },
   });
   await sync.start();
   console.log(`data sync: ${sync.get().state}${sync.get().message ? ` (${sync.get().message})` : ''}`);
@@ -74,6 +75,8 @@ if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) i
 const defaultWs = firstRun ? null : await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
 if (!firstRun) await ensureMainChannels(db);
+const converted = await convertFolderOverrides(db, bus);
+if (converted) console.log(`moved ${converted} DM folder override(s) into projects`);
 const approvals = new ApprovalBroker({ db, bus });
 await approvals.denyStale();
 const questions = new QuestionBroker({ db, bus });

@@ -345,7 +345,7 @@ export class TurnCoordinator {
         const priorTotal = storedSessionId && storedSessionId === first.sessionId ? session!.costUsd : 0;
         return { p, result: first, priorTotal };
       })
-      .then(async ({ p: { scope, team, teamBefore }, result, priorTotal }) => {
+      .then(async ({ p: { conv, scope, team, teamBefore }, result, priorTotal }) => {
         // The Claude SDK reports a running total for a resumed session, so the turn's own cost is the delta.
         // The coding CLIs report no dollar cost (they bill the user's plan or key): the message stores none.
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
@@ -376,7 +376,9 @@ export class TurnCoordinator {
           const others = result.blocks.filter((b) => b.type !== 'text');
           const q = planned ? planMessage(planned, 'open', others) : asked ? questionMessage(asked, 'open', others) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
-          const trace = q?.blocks ?? blocks;
+          // A DM reply keeps the project its turn ran in (stage 47): the DM may have moved on while it ran.
+          const ranHere = conv.kind === 'direct' && facts.localFiles ? [{ type: 'ran_in' as const, workspaceId: scope || null }] : [];
+          const trace = [...(q?.blocks ?? blocks), ...ranHere];
           const message = await db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text,
             blocks: opts.task ? [{ type: 'assignment', task: opts.task }, ...trace] : trace,

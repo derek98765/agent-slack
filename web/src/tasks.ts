@@ -33,28 +33,47 @@ function savedView(): TaskView {
   try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'board'; } catch { return 'board'; }
 }
 
+const FILTER_KEY = 'agent-chat.taskProject';
+function savedFilter(): string | null {
+  try { return localStorage.getItem(FILTER_KEY) || null; } catch { return null; }
+}
+
+/** The tasks the board and list show: every project's, or the filter's project only. */
+export function visibleTasks(tasks: Task[], filter: string | null): Task[] {
+  return filter ? tasks.filter((t) => t.workspaceId === filter) : tasks;
+}
+
+/** Where a dropped card lands among every project's cards in its column (the board can show several projects at once,
+ *  and with a filter some are hidden): the number of them above the spot it was dropped on. */
+export function boardIndex(tasks: Task[], id: string, status: TaskStatus, position: number): number {
+  return columnOf(tasks, status, id).filter((t) => t.position < position).length;
+}
+
 interface TaskState {
-  workspaceId: string | null;
+  /** Every project's tasks that aren't archived (stage 47): one board covers them all. */
   tasks: Task[];
   agents: Agent[];
-  /** False until this workspace's tasks have loaded: the board shows skeletons, not "No tasks". */
+  /** False until the tasks have loaded: the board shows skeletons, not "No tasks". */
   loaded: boolean;
   error: string | null;
   view: TaskView;
   setView: (v: TaskView) => void;
+  /** The Project filter: a project's id, or null for All projects. Remembered in this browser. */
+  filter: string | null;
+  setFilter: (id: string | null) => void;
   open: OpenTask;
   setOpen: (o: OpenTask) => void;
-  load: (workspaceId: string | null) => Promise<void>;
-  create: (b: TaskBody) => Promise<Task>;
+  load: () => Promise<void>;
+  create: (workspaceId: string, b: TaskBody) => Promise<Task>;
   update: (id: string, b: TaskBody) => Promise<void>;
-  /** Moves a card right away and asks the server; reloads the board if the server refuses. */
+  /** Moves a card to `index` of a column as the board shows it (with the filter), right away, and asks the server;
+   *  reloads the board if the server refuses. */
   move: (id: string, status: TaskStatus, index: number) => Promise<void>;
   remove: (id: string) => Promise<void>;
   handle: (e: ServerEvent) => void;
 }
 
 export const useTasks = create<TaskState>((set, get) => ({
-  workspaceId: null,
   tasks: [],
   agents: [],
   loaded: false,
@@ -64,23 +83,24 @@ export const useTasks = create<TaskState>((set, get) => ({
     try { localStorage.setItem(VIEW_KEY, view); } catch { /* the choice just isn't remembered */ }
     set({ view });
   },
+  filter: savedFilter(),
+  setFilter: (filter) => {
+    try { if (filter) localStorage.setItem(FILTER_KEY, filter); else localStorage.removeItem(FILTER_KEY); } catch { /* not remembered */ }
+    set({ filter });
+  },
   open: null,
   setOpen: (open) => set({ open }),
 
-  load: async (workspaceId) => {
-    if (workspaceId !== get().workspaceId) set({ workspaceId, tasks: [], open: null, loaded: false });
-    if (!workspaceId) { set({ loaded: true }); return; }
+  load: async () => {
     try {
-      const [tasks, agents] = await Promise.all([api.tasks(workspaceId), api.agents()]);
-      if (get().workspaceId === workspaceId) set({ tasks, agents, error: null, loaded: true });
+      const [tasks, agents] = await Promise.all([api.allTasks(), api.agents()]);
+      set({ tasks, agents, error: null, loaded: true });
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e), loaded: true });
     }
   },
 
-  create: async (b) => {
-    const workspaceId = get().workspaceId;
-    if (!workspaceId) throw new Error('Pick a project first: tasks belong to one.');
+  create: async (workspaceId, b) => {
     const task = await api.createTask(workspaceId, b);
     set((s) => ({ tasks: upsertTask(s.tasks, task) }));
     return task;
@@ -92,15 +112,18 @@ export const useTasks = create<TaskState>((set, get) => ({
   },
 
   move: async (id, status, index) => {
-    const cur = get().tasks.find((t) => t.id === id);
+    const { tasks, filter } = get();
+    const cur = tasks.find((t) => t.id === id);
     if (!cur) return;
-    set((s) => ({ tasks: applyMove(s.tasks, id, status, index) }));
+    const position = positionAt(columnOf(visibleTasks(tasks, filter), status, id), index);
+    const at = boardIndex(tasks, id, status, position);
+    set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, status, position } : t)) }));
     try {
-      const task = await api.updateTask(id, status === cur.status ? { index } : { status, index });
+      const task = await api.updateTask(id, status === cur.status ? { index: at, acrossProjects: true } : { status, index: at, acrossProjects: true });
       set((s) => ({ tasks: upsertTask(s.tasks, task), error: null }));
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e) });
-      await get().load(get().workspaceId);
+      await get().load();
     }
   },
 
@@ -111,12 +134,10 @@ export const useTasks = create<TaskState>((set, get) => ({
 
   handle: (e) => {
     if (e.type === 'task.changed') {
-      // An archived card leaves the board (it is in the Archived list); unarchived, it comes back to its column.
-      if (e.task.workspaceId === get().workspaceId) {
-        set((s) => (e.task.archivedAt
-          ? { tasks: s.tasks.filter((t) => t.id !== e.task.id), open: s.open?.mode === 'edit' && s.open.id === e.task.id ? null : s.open }
-          : { tasks: upsertTask(s.tasks, e.task) }));
-      }
+      // An archived card leaves the board for good (stage 47); one coming back (the cleanup's Undo) returns to its column.
+      set((s) => (e.task.archivedAt
+        ? { tasks: s.tasks.filter((t) => t.id !== e.task.id), open: s.open?.mode === 'edit' && s.open.id === e.task.id ? null : s.open }
+        : { tasks: upsertTask(s.tasks, e.task) }));
     } else if (e.type === 'task.deleted') {
       set((s) => ({
         tasks: s.tasks.filter((t) => t.id !== e.taskId),

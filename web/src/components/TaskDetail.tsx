@@ -11,6 +11,8 @@ import Icon from './Icon.tsx';
 import { CornerClose } from './Modal.tsx';
 import Select from './Select.tsx';
 import { ChannelLink, formatCost, StartError, TaskWork } from './TaskBits.tsx';
+import WsTag from './WsTag.tsx';
+import { projectToStart, rememberProject } from '../lastProject.ts';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -29,9 +31,11 @@ export default function TaskDetail() {
 
 function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatus }) {
   const { agents, setOpen, create, update } = useTasks();
-  const { profile, workspaces, selectedWorkspaceId, openConversation, openDetails, conversations } = useStore();
-  const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
+  const { profile, workspaces, openConversation, openDetails, conversations } = useStore();
   const isNew = !task;
+  // A task's own project (stage 47). A new one starts in the filter's project, else the last one used, else the first.
+  const [newWsId, setNewWsId] = useState(() => projectToStart(useStore.getState().workspaces, useTasks.getState().filter, 'task'));
+  const ws = workspaces.find((w) => w.id === (task ? task.workspaceId : newWsId));
 
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
@@ -76,9 +80,11 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
     setEditingDesc(false);
   };
   const submit = async () => {
+    if (!ws) { setError('Choose a project: tasks belong to one.'); return; }
     setSaving(true); setError(null);
     try {
-      const t = await create({ title, description, status, priority, assignee, branch: branch.trim() || null });
+      const t = await create(ws.id, { title, description, status, priority, assignee, branch: branch.trim() || null });
+      rememberProject(ws.id, 'task');
       setOpen({ mode: 'edit', id: t.id });
     } catch (e) { setError(errText(e)); }
     finally { setSaving(false); }
@@ -105,6 +111,10 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (isNew) void submit(); else (e.target as HTMLInputElement).blur(); } }} />
 
         <div className="task-fields">
+          <label>Project</label>
+          {isNew
+            ? <Select aria-label="Project" value={newWsId ?? ''} onChange={setNewWsId} placeholder="Choose a project" options={workspaces.map((w) => ({ value: w.id, label: w.name }))} />
+            : <div className="pt-2 min-w-0"><WsTag id={task!.workspaceId} /></div>}
           <label>Status</label>
           <Select aria-label="Status" value={status} onChange={(v) => pick(setStatus, 'status')(v as TaskStatus)}
             options={TASK_STATUSES.map((s) => ({ value: s.id, label: s.label }))} />
@@ -183,7 +193,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         {isNew ? (
           <div className="flex gap-2 justify-end">
             <Button onClick={() => setOpen(null)}>Cancel</Button>
-            <Button appearance="primary" disabled={!title.trim() || saving} onClick={() => void submit()}>Create task</Button>
+            <Button appearance="primary" disabled={!title.trim() || !ws || saving} onClick={() => void submit()}>Create task</Button>
           </div>
         ) : (
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">

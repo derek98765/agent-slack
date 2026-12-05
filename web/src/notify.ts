@@ -1,7 +1,6 @@
 import type { ActivityItem, ActivityKind, ConversationWithMembers, ServerEvent } from 'shared';
 import { headline, useActivity } from './activity.ts';
 import { serverEventListeners, useStore } from './store.ts';
-import { useTasks } from './tasks.ts';
 
 const ON_KEY = 'notifications'; // 'on' | 'off' in this browser
 const ASKED_KEY = 'notificationsAsked';
@@ -49,13 +48,7 @@ export function notificationFor(item: ActivityItem, conversations: ConversationW
 export async function openActivityItem(item: ActivityItem): Promise<void> {
   const s = useStore.getState();
   if (!item.read) void useActivity.getState().markRead([item.id]);
-  if (item.taskId && item.workspaceId) {
-    if (item.workspaceId !== s.selectedWorkspaceId) await s.selectWorkspace(item.workspaceId);
-    s.setView('task');
-    await useTasks.getState().load(item.workspaceId);
-    useTasks.getState().setOpen({ mode: 'edit', id: item.taskId });
-    return;
-  }
+  if (item.taskId && item.workspaceId) { await s.openTask(item.taskId, item.workspaceId); return; }
   if (!item.conversationId) return;
   await s.showInChat(item.conversationId, item.messageId);
 }

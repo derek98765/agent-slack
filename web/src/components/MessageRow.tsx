@@ -11,6 +11,7 @@ import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import WsTag from './WsTag.tsx';
 import FileCards from './FileCards.tsx';
 import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
@@ -140,12 +141,21 @@ interface Props {
   /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
   onActivity?: (button: HTMLButtonElement) => void;
+  /** In a DM, the project this reply ran in (id null: No project), shown next to the agent's name (stage 47). */
+  project?: { id: string | null };
+}
+
+/** The project a DM reply ran in, after its name: the project's 16px logo and name, or "No project". */
+function ReplyProject({ id }: { id: string | null }) {
+  // A project's tag is the shared one (nothing for a project removed since); No project has no logo, so a folder.
+  if (id) return <WsTag id={id} className="msg-project" />;
+  return <span className="ws-tag msg-project"><Icon name="folder" size={14} /><span>No project</span></span>;
 }
 
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
  *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -211,6 +221,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {head && (
                 <div className="font-black leading-tight mb-0.5">
                   {!mine && agent ? <Button appearance="plain" className="agent-link font-black" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))}>{name}</Button> : name}
+                  {project && <ReplyProject id={project.id} />}
                   <span className="msg-time">{formatTime(item.createdAt)}</span>
                   {last && cost}
                 </div>

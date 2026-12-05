@@ -51,12 +51,12 @@ describe('stage 27: per-laptop rows', () => {
     expect(await a.sql.many('SELECT * FROM workspace_paths')).toEqual([]);
   });
 
-  it("keeps a DM's folder override, sessions, worktrees and approvals per laptop", async () => {
+  it("shares a DM's project; keeps its sessions, worktrees and approvals per laptop", async () => {
     const { a, b } = await twoLaptops();
     const dm = await a.createConversation({ kind: 'direct', title: 'Bot' });
-    await a.updateConversation(dm.id, { cwdOverride: '/Users/a/x' });
-    expect((await a.getConversation(dm.id))!.cwdOverride).toBe('/Users/a/x');
-    expect((await b.getConversation(dm.id))!.cwdOverride).toBeNull();
+    const site = await a.createWorkspace({ name: 'Site', path: '/Users/a/site' });
+    await a.updateConversation(dm.id, { workspaceId: site.id });
+    expect((await b.getConversation(dm.id))!.workspaceId).toBe(site.id);
 
     await a.upsertSession({ conversationId: dm.id, agentId: 'bot', workspaceId: 'w', claudeSessionId: 'sess-a', costUsd: 1 });
     expect(await b.getSession(dm.id, 'bot', 'w')).toBeNull();
@@ -172,7 +172,7 @@ describe('stage 27: the database as text', () => {
     const dump = await dumpDb(db.sql);
     expect(await dumpDb(db.sql)).toEqual(dump);
     expect([...dump.keys()]).toContain(`db/messages/${conv.id}.jsonl`);
-    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql', '005_archive.sql', '006_message_cost_estimate.sql', '007_engine_switch.sql', '008_message_reaction.sql', '009_task_finished_at.sql', '010_main_channels.sql', '011_session_reviews.sql']);
+    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql', '005_archive.sql', '006_message_cost_estimate.sql', '007_engine_switch.sql', '008_message_reaction.sql', '009_task_finished_at.sql', '010_main_channels.sql', '011_session_reviews.sql', '012_projects_in_sidebar.sql', '013_dm_projects.sql']);
     const dir = tmp('dump-');
     writeDump(dir, dump);
 

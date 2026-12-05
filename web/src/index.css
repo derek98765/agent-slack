@@ -158,7 +158,8 @@
 /* `.form`: a search field sized like a `.field` in a form row (the channel name with its # prefix). */
 .search-field.form { height:38px; border-radius:var(--r-sm); }
 /* Create a channel: the workspace it goes in, above the fields. */
-.new-channel-ws { display:flex; align-items:center; gap:var(--space-8); min-width:0; margin-bottom:var(--space-20); padding:var(--space-10) var(--space-12); border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-ui); }
+/* The chosen project's folder under the Project select: one line, cut with "…". */
+.new-channel-path { font-family:var(--font-mono); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 
 /* Templates: compact list (create page) and cards (Agents page) */
 .tpl-sub { font-size:var(--text-2xs); font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-muted); margin:var(--space-12) 0 var(--space-8); }
@@ -302,6 +303,13 @@
 /* Which workspace a row belongs to: its logo and name, on the row's second line. `.lead` has text after it. */
 .ws-tag { display:inline-flex; align-items:center; gap:var(--space-4); max-width:100%; min-width:0; vertical-align:bottom; font-size:var(--text-ui); color:var(--ink-muted); }
 .ws-tag.lead { max-width:200px; margin-right:var(--space-8); }
+/* On the Tasks page (stage 47): under a card's title, and after a list row's title, where it gives way first. */
+.ws-tag.task-card-project { display:flex; margin-top:var(--space-6); font-size:var(--text-xs); }
+.ws-tag.task-row-project { flex:0 100 auto; max-width:160px; font-size:var(--text-xs); }
+/* Stage 47: a DM's project. The chip sits over the message box, on its left edge; the tag follows a reply's name. */
+.project-chip-row { display:flex; margin:0 var(--space-20) var(--space-6); min-width:0; }
+.project-chip.pill.link { margin-left:0; gap:var(--space-6); }
+.msg-project { margin-left:var(--space-6); font-size:var(--text-xs); font-weight:400; max-width:200px; }
 .home-card .cost-row { grid-template-columns:minmax(0,40%) minmax(0,1fr) 64px 80px; }
 .home-boards { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-4) var(--space-16); margin-top:var(--space-12); padding-top:var(--space-12); border-top:1px solid var(--line-soft); font-size:var(--text-ui); color:var(--ink-muted); }
 .home-boards .link-btn { display:inline-flex; align-items:center; gap:var(--space-4); min-width:0; max-width:100%; }

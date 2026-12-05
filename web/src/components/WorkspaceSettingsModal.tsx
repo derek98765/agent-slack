@@ -2,7 +2,7 @@ import { Button, Pill, TextField } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { Worktree } from 'shared';
 import { api } from '../api.ts';
-import { useStore } from '../store.ts';
+import { useStore, type ProjectSection as Section } from '../store.ts';
 import { toSquareDataUrl } from '../image.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Icon from './Icon.tsx';
@@ -13,17 +13,16 @@ import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
 import { ask, errText } from '../dialog.tsx';
 import { confirmDeleteWorkspace, resolveMissingFolder } from '../menus.ts';
 
-type Section = 'general' | 'folder' | 'worktrees' | 'memory';
 /** Each action's error shows under its own control. */
 type Spot = 'logo' | 'name' | 'delete' | 'folder' | 'worktrees' | 'legacy';
 
 /** A workspace's settings: its logo and name (and deleting it), its folder on this laptop, its worktrees and its Team memory. */
-export default function WorkspaceSettingsModal() {
-  const { closePanel, workspaces, selectedWorkspaceId, renameWorkspace, setWorkspaceLogo, deleteWorkspace, legacyWorktrees, conversations, loadWorkspaces } = useStore();
-  // The workspace it was opened for: picking another one in a second window must not swap it under unsaved edits.
-  const [wsId] = useState(selectedWorkspaceId);
+export default function WorkspaceSettingsModal({ workspaceId, initial = 'general' }: { workspaceId: string; initial?: Section }) {
+  const { closePanel, workspaces, renameWorkspace, setWorkspaceLogo, deleteWorkspace, legacyWorktrees, conversations, loadWorkspaces } = useStore();
+  // The project it was opened from (its row's ⋯ or right-click menu), kept for as long as it's open.
+  const [wsId] = useState(workspaceId);
   const ws = workspaces.find((w) => w.id === wsId);
-  const [section, setSection] = useState<Section>('general');
+  const [section, setSection] = useState<Section>(initial);
   // What was typed; null follows the workspace's own name, also when it's renamed elsewhere.
   const [typed, setTyped] = useState<string | null>(null);
   const [nameSaved, setNameSaved] = useState(false);
@@ -89,7 +88,7 @@ export default function WorkspaceSettingsModal() {
 
   const general = (
     <>
-      <SettingsGroup label="Logo" help="Shown at the top of the rail and on Home. Images are cropped to a square." error={errors.logo}>
+      <SettingsGroup label="Logo" help="Shown next to the project's name on Home, on Tasks and in forms. Images are cropped to a square." error={errors.logo}>
         <div className="flex items-center gap-4">
           <WorkspaceAvatar ws={ws} size={64} />
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />

@@ -28,7 +28,7 @@ async function cleanUpAll(messageId: string): Promise<void> {
   const channelCount = (n: number) => `${n} channel${n === 1 ? '' : 's'}`;
   const reviewCount = (n: number) => `${n} session${n === 1 ? '' : 's'}`;
   const body = [
-    `This archives ${channelCount(ready.length)} and their task cards. Archived channels are read-only. You can bring them and their cards back from Archived.`,
+    `This archives ${channelCount(ready.length)} and their task cards. They leave the sidebar and the board for good; their history is kept, read-only.`,
     unmerged ? `${channelCount(unmerged)} with unmerged or uncommitted work will keep their worktrees.` : '',
     busy ? `${channelCount(busy)} with agents still working will be skipped.` : '',
     reviewed ? `${reviewCount(reviewed)} already reviewed.` : '',

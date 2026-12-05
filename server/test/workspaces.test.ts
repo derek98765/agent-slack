@@ -80,32 +80,30 @@ describe('WorkspaceService', () => {
     expect(existsSync(t.cwd)).toBe(true);
   });
 
-  it('DM: chat/<agent-slug> in the selected workspace, a folder override wins, and each is its own session scope', async () => {
+  it('DM: its own scratch folder in No project, chat/<agent-slug> in its project, never the selected one; each is its own session scope', async () => {
     const { db, dataDir, svc, a, dm } = (await setup());
-    const repo = tempRepo();
-    const ws1 = (await db.createWorkspace({ name: 'One', path: repo }));
+    const ws1 = (await db.createWorkspace({ name: 'One', path: tempRepo() }));
     const ws2 = (await db.createWorkspace({ name: 'Two', path: tempRepo() }));
-    expect((await svc.selected())?.id).toBe(ws1.id); // nothing selected yet: the first workspace
     (await db.setSetting('selected_workspace_id', ws2.id));
-    const conv = (await db.getConversation(dm.id))!;
-    expect((await svc.scopeFor(conv))).toBe(ws2.id);
-    expect((await svc.targetFor(conv, a.slug))).toMatchObject({ mode: 'worktree', workspaceId: ws2.id, branch: 'chat/code-reviewer', cwd: join(dataDir, 'worktrees', ws2.id, 'chat-code-reviewer') });
-    expect(currentBranch((await svc.ensureCwd(conv, a.slug)))).toBe('chat/code-reviewer');
+    const scratch = (await db.getConversation(dm.id))!;
+    expect((await svc.scopeFor(scratch))).toBe('');
+    expect((await svc.targetFor(scratch, a.slug))).toEqual({ cwd: join(dataDir, 'scratch', dm.id), mode: 'scratch', workspaceId: null, branch: null, warning: null });
+    expect((await svc.ensureCwd(scratch, a.slug))).toBe(join(dataDir, 'scratch', dm.id));
+    expect(existsSync(join(dataDir, 'scratch', dm.id))).toBe(true);
+    expect((await svc.projectFilesFor(scratch, join(dataDir, 'scratch', dm.id), 'claude'))).toEqual([]);
 
-    const folder = mkdtempSync(join(tmpdir(), 'over-'));
-    (await db.updateConversation(dm.id, { cwdOverride: folder }));
-    const over = (await db.getConversation(dm.id))!;
-    expect((await svc.scopeFor(over))).toBe(folder);
-    expect((await svc.targetFor(over))).toEqual({ cwd: folder, mode: 'override', workspaceId: null, branch: null, warning: null });
-    expect((await svc.ensureCwd(over))).toBe(folder);
-    (await db.updateConversation(dm.id, { cwdOverride: repo }));
-    const onMain = (await svc.targetFor((await db.getConversation(dm.id))!));
-    expect(onMain.mode).toBe('override');
-    expect(onMain.warning).toMatch(/checked out on (main|master)/);
-    expect((await svc.ensureCwd((await db.getConversation(dm.id))!))).toBe(repo); // allowed, with the warning shown in the UI
-    rmSync(folder, { recursive: true });
-    (await db.updateConversation(dm.id, { cwdOverride: folder }));
-    await expect(svc.ensureCwd((await db.getConversation(dm.id))!)).rejects.toThrow(/no longer exists/);
+    (await db.updateConversation(dm.id, { workspaceId: ws1.id }));
+    const conv = (await db.getConversation(dm.id))!;
+    expect((await svc.scopeFor(conv))).toBe(ws1.id);
+    expect((await svc.targetFor(conv, a.slug))).toMatchObject({ mode: 'worktree', workspaceId: ws1.id, branch: 'chat/code-reviewer', cwd: join(dataDir, 'worktrees', ws1.id, 'chat-code-reviewer') });
+    expect(currentBranch((await svc.ensureCwd(conv, a.slug)))).toBe('chat/code-reviewer');
+    // A turn that started in One keeps it after the DM moves on.
+    (await db.updateConversation(dm.id, { workspaceId: ws2.id }));
+    expect(svc.pin((await db.getConversation(dm.id))!, ws1.id).workspaceId).toBe(ws1.id);
+    expect(svc.pin((await db.getConversation(dm.id))!, '').workspaceId).toBeNull();
+    // Deleting its project moves the DM to No project.
+    (await db.deleteWorkspace(ws2.id));
+    expect((await db.getConversation(dm.id))!.workspaceId).toBeNull();
   });
 
   it('legacy per-agent worktree folders are listed, workspace folders are not', async () => {
@@ -116,7 +114,7 @@ describe('WorkspaceService', () => {
     expect((await svc.legacyWorktrees())).toEqual([join(dataDir, 'worktrees', 'old-agent-id')]);
   });
 
-  it('TurnCoordinator resumes a different Claude session per workspace for the same DM', async () => {
+  it('TurnCoordinator resumes a different Claude session per project for the same DM', async () => {
     const { db, dataDir, a, dm } = (await setup());
     const seen: (string | null)[] = [];
     const cwds: string[] = [];
@@ -124,16 +122,19 @@ describe('WorkspaceService', () => {
     const turns = new TurnCoordinator({ db, bus: new EventBus(), run, dataDir });
     const one = (await db.createWorkspace({ name: 'One', path: tempRepo() }));
     const two = (await db.createWorkspace({ name: 'Two', path: tempRepo() }));
-    (await db.setSetting('selected_workspace_id', one.id));
+    (await db.updateConversation(dm.id, { workspaceId: one.id }));
     await turns.startTurn(dm.id, a.id, 'hi').done;
-    (await db.setSetting('selected_workspace_id', two.id));
+    (await db.updateConversation(dm.id, { workspaceId: two.id }));
     await turns.startTurn(dm.id, a.id, 'hi').done;
-    (await db.setSetting('selected_workspace_id', one.id));
+    (await db.updateConversation(dm.id, { workspaceId: one.id }));
     await turns.startTurn(dm.id, a.id, 'hi').done;
-    expect(seen).toEqual([null, null, 's-1']);
-    expect(cwds).toEqual([join(dataDir, 'worktrees', one.id, 'chat-code-reviewer'), join(dataDir, 'worktrees', two.id, 'chat-code-reviewer'), join(dataDir, 'worktrees', one.id, 'chat-code-reviewer')]);
+    (await db.updateConversation(dm.id, { workspaceId: null }));
+    await turns.startTurn(dm.id, a.id, 'hi').done;
+    expect(seen).toEqual([null, null, 's-1', null]);
+    expect(cwds).toEqual([join(dataDir, 'worktrees', one.id, 'chat-code-reviewer'), join(dataDir, 'worktrees', two.id, 'chat-code-reviewer'), join(dataDir, 'worktrees', one.id, 'chat-code-reviewer'), join(dataDir, 'scratch', dm.id)]);
     expect((await db.getSession(dm.id, a.id, one.id))?.claudeSessionId).toBe('s-3');
     expect((await db.getSession(dm.id, a.id, two.id))?.claudeSessionId).toBe('s-2');
+    expect((await db.getSession(dm.id, a.id, ''))?.claudeSessionId).toBe('s-4');
   });
 
   it('a refused cwd ends the turn with a system error message instead of running', async () => {

@@ -16,7 +16,7 @@ let applying = 0;
 
 const same = (a: Place, b: Place) => a.view === b.view && a.activeId === b.activeId && a.agentPage === b.agentPage;
 
-/** Moves the app to a remembered place, one at a time: two quick presses must not mix their workspaces. */
+/** Moves the app to a remembered place, one at a time: two quick presses must not mix their places. */
 let moving: Promise<void> = Promise.resolve();
 function go(p: Place) {
   applying++;
@@ -26,11 +26,9 @@ function go(p: Place) {
 /** A conversation that is gone is skipped by the caller. */
 async function move(p: Place) {
   const s = useStore.getState();
-  const shown = p.activeId && p.activeId !== s.activeId ? s.select(p.activeId) : null;
-  // The sidebar goes along with a channel of another workspace. After select(), so no other conversation shows between.
-  const conv = s.conversations.find((c) => c.id === p.activeId);
-  if (conv?.kind === 'group' && conv.workspaceId) await s.selectWorkspace(conv.workspaceId);
-  await shown;
+  // Every project is in the sidebar (stage 47): a channel's group opens so its row is marked.
+  if (p.activeId) s.revealConversation(p.activeId);
+  if (p.activeId && p.activeId !== s.activeId) await s.select(p.activeId);
   if (p.view === 'chat') useStore.setState({ agentPage: p.agentPage });
   useStore.getState().setView(p.view);
 }

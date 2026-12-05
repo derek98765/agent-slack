@@ -6,7 +6,7 @@ import { splitChannels, useStore, workingAgentIds, type LiveTurn } from '../src/
 
 const conv = (id: string, taskId: string | null): ConversationWithMembers => ({
   id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w', branch: null,
-  cwdOverride: null, createdAt: '', members: [] as Agent[], taskId,
+  createdAt: '', members: [] as Agent[], taskId,
 });
 const turn = (turnId: string, conversationId: string, agentId: string): LiveTurn => ({ turnId, conversationId, agentId, blocks: [], liveText: '' });
 

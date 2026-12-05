@@ -28,7 +28,8 @@ export interface NewMessage {
   createdAt?: string;
 }
 
-/** Settings keys. `selected_workspace_id` is server-side so a DM turn knows which workspace to run in. `tips_seen` is
+/** Settings keys. `selected_workspace_id` is legacy: nothing writes or reads it since stage 47 (each DM has its own
+ *  project, and migration 013 used it once to give old DMs theirs), so an old row is harmless. `tips_seen` is
  *  the tip kinds already shown (JSON list); `onboarding_dismissed` and `agents_page_seen` feed the welcome checklist.
  *  Settings are synced between laptops with the rest of the data. */
 export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
@@ -48,11 +49,11 @@ export function colorFor(id: string): string {
 type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
-  cwd_override: string | null; mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number;
+  mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number;
   archived_at: string | null; created_at: string; is_main: boolean;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
-type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
+type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null; last_message_at: string | null };
 type MessageRow = {
   id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
   text: string; blocks: string; cost_usd: number | null; estimated_cost_usd: number | null; created_at: string; reaction: Reaction | null;
@@ -61,7 +62,7 @@ type SessionRow = {
   conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
   last_seen_message_id: string | null; cost_usd: number; updated_at: string;
 };
-type WorkspaceRow = { id: string; name: string; path: string | null; color: string; logo: string; created_at: string };
+type WorkspaceRow = { id: string; name: string; path: string | null; color: string; logo: string; position: number; created_at: string };
 type WorktreeRow = { workspace_id: string; branch: string; path: string; created_at: string };
 type ApprovalRow = {
   id: string; conversation_id: string; agent_id: string; tool_name: string; input: string;
@@ -71,11 +72,11 @@ type ApprovalRow = {
 const conversationFromRow = (r: ConversationRow): Conversation => ({
   id: r.id, kind: r.kind, title: r.title, maxAgentTurns: r.max_agent_turns,
   maxCostUsd: r.max_cost_usd, orchestratorId: r.orchestrator_id, workspaceId: r.workspace_id, branch: r.branch,
-  cwdOverride: r.cwd_override, mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position,
+  mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position,
   archivedAt: r.archived_at ?? null, createdAt: r.created_at,
   ...(r.is_main ? { isMain: true } : {}),
 });
-const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
+const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', position: r.position ?? 0, createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
   text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at, reaction: r.reaction,
@@ -90,12 +91,11 @@ const approvalFromRow = (r: ApprovalRow): Approval => ({
   input: JSON.parse(r.input), status: r.status, createdAt: r.created_at, resolvedAt: r.resolved_at,
 });
 
-/** Conversations with their members, task and this laptop's folder override in one round trip (members are looked up
- *  in the agent files after). The machine id is a checked `[\w-]+`, so it is safe inline. */
-const conversationsQuery = (machineId: string) => `SELECT c.*,
+/** Conversations with their members and task in one round trip (members are looked up in the agent files after). */
+const CONVERSATIONS_QUERY = `SELECT c.*,
     (SELECT string_agg(m.agent_id, ',') FROM conversation_members m WHERE m.conversation_id = c.id) AS member_ids,
     (SELECT t.id FROM tasks t WHERE t.conversation_id = c.id LIMIT 1) AS task_id,
-    (SELECT p.path FROM conversation_paths p WHERE p.conversation_id = c.id AND p.machine_id = '${machineId}') AS cwd_override
+    (SELECT MAX(msg.created_at) FROM messages msg WHERE msg.conversation_id = c.id) AS last_message_at
   FROM conversations c`;
 const workspacesQuery = (machineId: string) => `SELECT w.*, p.path FROM workspaces w
   LEFT JOIN workspace_paths p ON p.workspace_id = w.id AND p.machine_id = '${machineId}'`;
@@ -133,7 +133,7 @@ export class Db {
     this.usage = new UsageStore(sql);
     this.summaries = new SummaryStore(sql);
     this.handovers = new HandoverStore(sql);
-    this.CONVERSATIONS = conversationsQuery(machineId);
+    this.CONVERSATIONS = CONVERSATIONS_QUERY;
     this.WORKSPACES = workspacesQuery(machineId);
   }
 
@@ -154,7 +154,6 @@ export class Db {
     const ws = await this.createWorkspace({ name: 'Default', path });
     await this.sql.run("UPDATE conversations SET workspace_id = $1 WHERE kind = 'group' AND workspace_id IS NULL", [ws.id]);
     await this.sql.run("UPDATE agent_sessions SET workspace_id = $1 WHERE workspace_id = ''", [ws.id]);
-    await this.setSetting('selected_workspace_id', ws.id);
     return ws;
   }
 
@@ -225,11 +224,11 @@ export class Db {
   async createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode; maxAgentTurns?: number }): Promise<Conversation> {
     const workspaceId = input.workspaceId ?? null;
     const last = await this.sql.one<{ p: number | null }>(
-      'SELECT MAX(position) AS p FROM conversations WHERE kind = $1 AND workspace_id IS NOT DISTINCT FROM $2', [input.kind, workspaceId]);
+      "SELECT MAX(position) AS p FROM conversations WHERE kind = $1 AND (kind = 'direct' OR workspace_id IS NOT DISTINCT FROM $2)", [input.kind, workspaceId]);
     const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at, max_agent_turns)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
     [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now(), input.maxAgentTurns ?? DEFAULT_AGENT_TURNS]);
-    return conversationFromRow({ ...r!, cwd_override: null });
+    return conversationFromRow(r!);
   }
 
   /** The workspace id gives both laptops the same main channel when they upgrade independently. */
@@ -285,7 +284,7 @@ export class Db {
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.name.localeCompare(y.name));
     const conv = conversationFromRow(r);
     const orchestratorId = conv.kind === 'group' ? members.find((m) => m.admin)?.id ?? null : null;
-    return { ...conv, orchestratorId, members, taskId: r.task_id };
+    return { ...conv, orchestratorId, members, taskId: r.task_id, lastMessageAt: r.last_message_at ?? null };
   }
   private async loadConversations(where: string, params: (string | null)[] = []): Promise<ConversationWithMembers[]> {
     return (await this.sql.many<ConversationFullRow>(`${this.CONVERSATIONS} ${where}`, params)).map((r) => this.withMembers(r));
@@ -310,31 +309,33 @@ export class Db {
     return this.loadConversations('ORDER BY c.is_main DESC, c.position, c.created_at');
   }
   async updateConversation(id: string, patch: {
-    maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null; cwdOverride?: string | null;
+    maxAgentTurns?: number; maxCostUsd?: number | null; orchestratorId?: string | null; branch?: string | null;
     mode?: ConversationMode; discussRounds?: number; starred?: boolean; title?: string; archivedAt?: string | null;
+    /** A DM's sticky project (moveDmProject in dmProject.ts); a channel's never changes. */
+    workspaceId?: string | null;
   }): Promise<Conversation | null> {
     const cur = await this.getConversation(id);
     if (!cur) return null;
     const pick = <T,>(v: T | undefined, have: T): T => (v === undefined ? have : v);
-    const cwdOverride = pick(patch.cwdOverride, cur.cwdOverride);
-    const r = await this.sql.tx(async () => {
-      if (cwdOverride === null) await this.sql.run('DELETE FROM conversation_paths WHERE conversation_id = $1 AND machine_id = $2', [id, this.machineId]);
-      else {
-        await this.sql.run(`INSERT INTO conversation_paths (conversation_id, machine_id, path) VALUES ($1, $2, $3)
-          ON CONFLICT (conversation_id, machine_id) DO UPDATE SET path = EXCLUDED.path`, [id, this.machineId, cwdOverride]);
-      }
-      return this.sql.one<ConversationRow>(`UPDATE conversations SET max_agent_turns = $1, max_cost_usd = $2, orchestrator_id = $3, branch = $4,
-        mode = $5, discuss_rounds = $6, starred = $7, title = $8, archived_at = $9 WHERE id = $10 RETURNING *`, [
-        patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
-        pick(patch.branch, cur.branch), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, pick(patch.starred, cur.starred),
-        patch.title ?? cur.title, pick(patch.archivedAt, cur.archivedAt), id,
-      ]);
-    });
-    return r ? conversationFromRow({ ...r, cwd_override: cwdOverride }) : null;
+    const r = await this.sql.one<ConversationRow>(`UPDATE conversations SET max_agent_turns = $1, max_cost_usd = $2, orchestrator_id = $3, branch = $4,
+      mode = $5, discuss_rounds = $6, starred = $7, title = $8, archived_at = $9, workspace_id = $10 WHERE id = $11 RETURNING *`, [
+      patch.maxAgentTurns ?? cur.maxAgentTurns, pick(patch.maxCostUsd, cur.maxCostUsd), pick(patch.orchestratorId, cur.orchestratorId),
+      pick(patch.branch, cur.branch), patch.mode ?? cur.mode, patch.discussRounds ?? cur.discussRounds, pick(patch.starred, cur.starred),
+      patch.title ?? cur.title, pick(patch.archivedAt, cur.archivedAt), pick(patch.workspaceId, cur.workspaceId), id,
+    ]);
+    return r ? conversationFromRow(r) : null;
   }
-  /** Channels of one workspace (DMs have none). */
+  /** This laptop's DM folder overrides from before stage 47, which dmProject.ts turns into projects. */
+  async folderOverrides(): Promise<{ conversationId: string; path: string }[]> {
+    return (await this.sql.many<{ conversation_id: string; path: string }>('SELECT conversation_id, path FROM conversation_paths WHERE machine_id = $1 ORDER BY conversation_id', [this.machineId]))
+      .map((r) => ({ conversationId: r.conversation_id, path: r.path }));
+  }
+  async dropFolderOverride(conversationId: string): Promise<void> {
+    await this.sql.run('DELETE FROM conversation_paths WHERE conversation_id = $1 AND machine_id = $2', [conversationId, this.machineId]);
+  }
+  /** Channels of one workspace (not the DMs that are in it now). */
   conversationsInWorkspace(workspaceId: string): Promise<ConversationWithMembers[]> {
-    return this.loadConversations('WHERE c.workspace_id = $1 ORDER BY c.is_main DESC, c.created_at', [workspaceId]);
+    return this.loadConversations("WHERE c.workspace_id = $1 AND c.kind = 'group' ORDER BY c.is_main DESC, c.created_at", [workspaceId]);
   }
   /** Total spend so far: the sum of every message's cost in the conversation. */
   async conversationCost(id: string): Promise<number> {
@@ -477,7 +478,9 @@ export class Db {
   async createWorkspace(input: { name: string; path: string; color?: string }): Promise<Workspace> {
     const id = randomUUID();
     await this.sql.tx(async () => {
-      await this.sql.run('INSERT INTO workspaces (id, name, color, created_at) VALUES ($1, $2, $3, $4)', [id, input.name, input.color ?? colorFor(id), now()]);
+      const last = await this.sql.one<{ p: number | null }>('SELECT MAX(position) AS p FROM workspaces');
+      await this.sql.run('INSERT INTO workspaces (id, name, color, position, created_at) VALUES ($1, $2, $3, $4, $5)',
+        [id, input.name, input.color ?? colorFor(id), (last?.p ?? 0) + 1, now()]);
       await this.setWorkspacePath(id, input.path);
     });
     return (await this.getWorkspace(id))!;
@@ -493,7 +496,25 @@ export class Db {
   }
   /** Every workspace; `path` is null for one whose folder hasn't been set on this laptop yet. */
   async listWorkspaces(): Promise<Workspace[]> {
-    return (await this.sql.many<WorkspaceRow>(`${this.WORKSPACES} ORDER BY w.created_at`)).map(workspaceFromRow);
+    return (await this.sql.many<WorkspaceRow>(`${this.WORKSPACES} ORDER BY w.position, w.created_at`)).map(workspaceFromRow);
+  }
+  /** Moves a project to `index` of the sidebar's Projects (counted without it), renumbering when the gap got too small,
+   *  like moveConversation. Returns false when it's missing. */
+  async moveWorkspace(id: string, index: number): Promise<boolean> {
+    const all = await this.listWorkspaces();
+    if (!all.some((w) => w.id === id)) return false;
+    let others = all.filter((w) => w.id !== id);
+    const i = Math.max(0, Math.min(index, others.length));
+    const before = others[i - 1]?.position;
+    const after = others[i]?.position;
+    if (before !== undefined && after !== undefined && after - before < 1e-6) {
+      await this.sql.tx(async () => {
+        for (const [n, w] of others.entries()) await this.sql.run('UPDATE workspaces SET position = $1 WHERE id = $2', [n + 1, w.id]);
+      });
+      others = (await this.listWorkspaces()).filter((w) => w.id !== id);
+    }
+    await this.sql.run('UPDATE workspaces SET position = $1 WHERE id = $2', [positionAt(others, i), id]);
+    return true;
   }
   async updateWorkspace(id: string, patch: { name?: string; color?: string; logo?: string }): Promise<Workspace | null> {
     const cur = await this.getWorkspace(id);
@@ -503,15 +524,15 @@ export class Db {
     return this.getWorkspace(id);
   }
   /** Removes the workspace, its folders and worktree rows (on every laptop), and its channels (with their history).
-   *  Sessions of DMs in it are dropped too. */
+   *  DMs in it move to No project, and their sessions in it are dropped. */
   async deleteWorkspace(id: string): Promise<void> {
     await this.sql.tx(async () => {
       for (const conv of await this.conversationsInWorkspace(id)) await this.deleteConversation(conv.id);
+      await this.sql.run("UPDATE conversations SET workspace_id = NULL WHERE kind = 'direct' AND workspace_id = $1", [id]);
       await this.sql.run('DELETE FROM agent_sessions WHERE workspace_id = $1', [id]);
       await this.sql.run('DELETE FROM worktrees WHERE workspace_id = $1', [id]);
       await this.sql.run('DELETE FROM workspace_paths WHERE workspace_id = $1', [id]);
       await this.sql.run('DELETE FROM workspaces WHERE id = $1', [id]);
-      await this.sql.run("DELETE FROM settings WHERE key = 'selected_workspace_id' AND value = $1", [id]);
     });
   }
   async registerWorktree(input: { workspaceId: string; branch: string; path: string }): Promise<void> {

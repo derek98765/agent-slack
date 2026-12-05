@@ -8,13 +8,13 @@ import { useHome, watchHome } from '../home.ts';
 import { formatWhen } from '../tasks.ts';
 import { headline, unreadItems, useActivity } from '../activity.ts';
 import { openActivityItem } from '../notify.ts';
-import { dmOf } from '../menus.ts';
+import { dmOf, openProjectBoard } from '../menus.ts';
 import { plainText } from '../format.ts';
 import { MINDS_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
 import { errText, tell } from '../dialog.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge, TaskWork, WaitingFlag } from './TaskBits.tsx';
-import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import WsTag from './WsTag.tsx';
 import Icon from './Icon.tsx';
 import { motion } from 'motion/react';
 import { fade, listItem, variants } from '../motion.ts';
@@ -113,12 +113,6 @@ function Home() {
       </div>
     </>
   );
-}
-
-/** Which workspace something belongs to: its logo and name. Nothing for a DM, which isn't in one. */
-function WsTag({ id, lead }: { id: string | null | undefined; /** Text follows it on the same line. */ lead?: boolean }) {
-  const ws = useStore((s) => s.workspaces.find((w) => w.id === id));
-  return ws ? <span className={`ws-tag ${lead ? 'lead' : ''}`}><WorkspaceAvatar ws={ws} size={16} /><span className="truncate">{ws.name}</span></span> : null;
 }
 
 function LoadFailed({ what, retry }: { what: string; retry: () => void }) {
@@ -393,11 +387,6 @@ function Tasks() {
   const agents = useMemo(() => [...new Map(conversations.flatMap((c) => c.members).map((a) => [a.id, a])).values()], [conversations]);
   const open = [...(tasks ?? [])].sort((a, b) => OPEN_ORDER.indexOf(a.status) - OPEN_ORDER.indexOf(b.status) || PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority));
   const boards = workspaces.map((ws) => ({ ws, n: open.filter((t) => t.workspaceId === ws.id).length })).filter((b) => b.n > 0);
-  const openBoard = async (id: string) => {
-    const s = useStore.getState();
-    try { await s.selectWorkspace(id); } catch (e) { void tell(errText(e)); return; }
-    s.setView('task');
-  };
   let body: ReactNode;
   if (failed) body = <LoadFailed what="the tasks" retry={() => void useHome.getState().loadTasks()} />;
   else if (!tasks) body = <RowsSkeleton n={2} />;
@@ -425,7 +414,7 @@ function Tasks() {
         {open.length > ROWS && <Button appearance="link" className="text-ui mt-2" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${open.length}`}</Button>}
         <div className="home-boards">
           <span>Open a board:</span>
-          {boards.map(({ ws, n }) => <Button appearance="link" key={ws.id} onClick={() => void openBoard(ws.id)} aria-label={`${ws.name}'s board, ${n} open`}><WsTag id={ws.id} />({n})</Button>)}
+          {boards.map(({ ws, n }) => <Button appearance="link" key={ws.id} onClick={() => void openProjectBoard(ws.id)} aria-label={`${ws.name}'s board, ${n} open`}><WsTag id={ws.id} />({n})</Button>)}
         </div>
       </>
     );

@@ -133,7 +133,7 @@ describe('stage 9 migration', () => {
     expect((await db.getSession('g1', 'a1'))).toMatchObject({ workspaceId: '', claudeSessionId: 'sess-g', lastSeenMessageId: 'm3', costUsd: 0.5 });
     const ws = (await db.ensureDefaultWorkspace('/tmp/fallback'))!;
     expect(ws).toMatchObject({ name: 'Default', path: '/tmp/proj' });
-    expect((await db.getSetting('selected_workspace_id'))).toBe(ws.id);
+    expect((await db.getSetting('selected_workspace_id'))).toBeNull(); // stage 47: nothing selects a project
     expect((await db.getConversation('g1'))).toMatchObject({ workspaceId: ws.id, branch: null });
     expect((await db.getConversation('d1'))?.workspaceId).toBeNull();
     expect((await db.getSession('g1', 'a1', ws.id))).toMatchObject({ claudeSessionId: 'sess-g', lastSeenMessageId: 'm3', costUsd: 0.5 });
@@ -159,7 +159,6 @@ describe('stage 9 migration', () => {
     const dm = (await db.createConversation({ kind: 'direct', title: 'A' }));
     (await db.upsertSession({ conversationId: dm.id, agentId: a.id, workspaceId: ws.id, claudeSessionId: 's' }));
     (await db.upsertSession({ conversationId: dm.id, agentId: a.id, workspaceId: 'other', claudeSessionId: 's2' }));
-    (await db.setSetting('selected_workspace_id', ws.id));
     expect((await db.conversationsInWorkspace(ws.id)).map((c) => c.id)).toEqual([chan.id]);
     (await db.deleteWorkspace(ws.id));
     expect((await db.getConversation(chan.id))).toBeNull();
@@ -167,7 +166,6 @@ describe('stage 9 migration', () => {
     expect((await db.getSession(dm.id, a.id, ws.id))).toBeNull();
     expect((await db.getSession(dm.id, a.id, 'other'))?.claudeSessionId).toBe('s2');
     expect((await db.listWorktrees(ws.id))).toEqual([]);
-    expect((await db.getSetting('selected_workspace_id'))).toBeNull();
   });
 });
 

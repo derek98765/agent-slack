@@ -8,7 +8,7 @@ import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
 import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
-import { createRows } from '../src/components/WorkspaceSwitcher.tsx';
+import { createRows } from '../src/components/CreateMenu.tsx';
 import HomePage from '../src/components/HomePage.tsx';
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
@@ -18,7 +18,7 @@ const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
 });
 const conv = (id: string, kind: 'direct' | 'group', members: Agent[], over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
   id, kind, title: id, maxAgentTurns: 10, maxCostUsd: null, mode: 'work', discussRounds: 2, orchestratorId: null, workspaceId: kind === 'group' ? 'w1' : null,
-  branch: null, cwdOverride: null, createdAt: '', members, taskId: null, ...over,
+  branch: null, createdAt: '', members, taskId: null, ...over,
 });
 
 /** Server rendering reads a store's initial state, so a render test sets both. */
@@ -27,7 +27,7 @@ function ssrSet<T extends object>(store: { getInitialState: () => T; setState: (
   store.setState(patch);
 }
 
-afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 'chat', activeId: null, conversations: [], workspaces: [], selectedWorkspaceId: null }); });
+afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 'chat', activeId: null, conversations: [], workspaces: [] }); });
 
 it('renders Home as the overview without a setup checklist', () => {
   const admin = agent(PM_ID, { name: 'PM', admin: true });
@@ -71,7 +71,7 @@ describe('stage 31: empty states', () => {
   it('renders the sidebar hints in place of greyed-out rows, and the admin first with its badge', () => {
     const other = agent('assistant', { name: 'Assistant', createdAt: '1' });
     const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
-    ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })], selectedWorkspaceId: null });
+    ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })] });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('Add a project folder to start a channel.');
     expect(html).not.toContain('Create a project first');
@@ -79,12 +79,11 @@ describe('stage 31: empty states', () => {
     expect(html).toContain('app-badge');
   });
 
-  it('the + next to the workspace name creates an agent, a channel or a workspace; a channel needs a workspace', () => {
-    const rows = createRows({ hasWorkspaces: true, selected: true });
+  it('the + next to "Chats" creates an agent, a channel or a project; Create channel is off only without a project', () => {
+    const rows = createRows({ hasWorkspaces: true });
     expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
     expect(rows.some((r) => r.off)).toBe(false);
-    expect(createRows({ hasWorkspaces: false, selected: false }).map((r) => r.off)).toEqual([undefined, 'Create a project first', undefined]);
-    expect(createRows({ hasWorkspaces: true, selected: false })[1].off).toBe('Choose a project first');
+    expect(createRows({ hasWorkspaces: false }).map((r) => r.off)).toEqual([undefined, 'Create a project first', undefined]);
     const opened = rows.map((r) => { r.action(); return useStore.getState().panel?.kind; });
     expect(opened).toEqual(['new', 'newChannel', 'addWorkspace']);
     // An open agent page is asked first, so its unsaved edits aren't dropped.
@@ -130,7 +129,7 @@ describe('stage 31: tips', () => {
   });
 
   it('a tip stays where it showed until closed, and never shows again after', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ selectedWorkspaceId: null, tipsSeen: ['channel'] }))));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tipsSeen: ['channel'] }))));
     useOnboarding.setState({ tipsSeen: [], tipOpen: {} });
     const s = () => useOnboarding.getState();
     s().showTip('channel', 'c1');
@@ -143,7 +142,7 @@ describe('stage 31: tips', () => {
   });
 
   it('"Show tips again" brings them all back', async () => {
-    const stub = vi.fn(async () => new Response(JSON.stringify({ selectedWorkspaceId: null, tipsSeen: [] })));
+    const stub = vi.fn(async () => new Response(JSON.stringify({ tipsSeen: [] })));
     vi.stubGlobal('fetch', stub);
     useOnboarding.setState({ tipsSeen: ['channel', 'dm', 'approval'], tipOpen: { dm: 'd1' } });
     await useOnboarding.getState().showTipsAgain();

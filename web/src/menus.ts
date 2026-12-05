@@ -7,7 +7,7 @@ import { copyText, useMenu, type MenuSpec } from './menu.tsx';
 import { ask, askWithCheckbox, choose, errText, promptText, tell } from './dialog.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
-import { isAgentWorking, isWorking, useStore } from './store.ts';
+import { isAgentWorking, isWorking, useStore, type Panel } from './store.ts';
 import { chooseWorkspaceFolder } from './components/LaptopBanners.tsx';
 import { columnOf, useTasks } from './tasks.ts';
 import { canStartReview, learnFromSession, queueSessionReviews, reviewState } from './sessionReview.ts';
@@ -63,8 +63,8 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
     const effect = conversationId
-      ? `This archives the channel${withCard ? ' and its task card' : ''}. The channel becomes read-only. You can bring ${withCard ? 'both' : 'it'} back from Archived.`
-      : 'This archives the task card. You can bring it back from Archived.';
+      ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? "They leave the sidebar and the board for good; the channel's" : 'It leaves the sidebar for good; its'} history is kept, read-only.`
+      : 'This archives the task card. It leaves the board for good.';
     const reviewNote = review?.status === 'reviewed' ? 'This session has already been reviewed.'
       : review?.status === 'running' ? 'A session review is already in progress.' : '';
     const caution = working ? 'Agents are still working. Archiving stops their turns and cancels queued work.' : '';
@@ -80,10 +80,6 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     useMenu.getState().showToast(r.warning ? `Archived ${name}. ${r.warning}` : `Archived ${name}`);
     if (answer.checked && r.conversation?.id) await queueSessionReviews([r.conversation.id]);
   } catch (e) { void tell(errText(e), 'Could not archive'); }
-}
-
-export async function unarchiveItem(target: { conversationId?: string; taskId?: string }, name: string): Promise<void> {
-  try { await st().unarchive(target); useMenu.getState().showToast(`Unarchived ${name}`); } catch (e) { void tell(errText(e)); }
 }
 
 /** Deletes a channel and its card together, warning first when the branch has unmerged work. */
@@ -151,15 +147,6 @@ export async function resolveMissingFolder(ws: WorkspaceInfo): Promise<boolean> 
   }
 }
 
-/** After switching to a workspace: reload the list (its folder may have moved while the app was open), and if that
- *  workspace is still the selected one and its folder is missing, show the prompt. */
-export async function promptIfFolderMissing(id: string): Promise<void> {
-  await st().loadWorkspaces();
-  if (st().selectedWorkspaceId !== id) return;
-  const ws = st().workspaces.find((w) => w.id === id);
-  if (ws?.missing) await resolveMissingFolder(ws);
-}
-
 /** Opens the workspace folder in Finder; a moved folder gets the prompt, then Finder opens at the new place. */
 export async function revealWorkspace(ws: WorkspaceInfo): Promise<void> {
   try { await api.revealWorkspace(ws.id); } catch (e) {
@@ -218,13 +205,13 @@ export function agentMenu(agent: Agent): MenuSpec {
   ];
 }
 
-/** A channel row in the sidebar. An archived channel only offers what makes sense read-only. */
+/** A channel row in the sidebar. An archived channel (opened from an old link or search) only offers what makes sense
+ *  read-only: there is no way back to the sidebar (stage 47). */
 export function channelMenu(conv: ConversationWithMembers): MenuSpec {
   const task = conv.taskId ? { id: conv.taskId, title: conv.title } : null;
   if (conv.archivedAt) {
     return [
       { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
-      { icon: 'archive', label: 'Unarchive', onSelect: () => unarchiveItem({ conversationId: conv.id }, `#${conv.title}`) },
       { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(conv.id) },
       'sep',
       !conv.isMain && { icon: 'trash', label: 'Delete channel', danger: true, onSelect: () => deleteChannelAndTask(conv, task) },
@@ -374,7 +361,7 @@ export function taskMenu(task: Task): MenuSpec {
       })),
     },
     {
-      icon: 'user', label: 'Waiting on you', checked: task.assignee === 'user', hint: `Flag it when ${userName} has to do something next`,
+      icon: 'user', label: 'Waiting on you', checked: task.assignee === 'user', toggle: true, hint: `Flag it when ${userName} has to do something next`,
       onSelect: () => update({ assignee: task.assignee === 'user' ? null : 'user' }),
     },
     {
@@ -398,12 +385,21 @@ export function taskMenu(task: Task): MenuSpec {
   ];
 }
 
-/** A row of the workspace menu, the logo in the rail or the name in the sidebar. */
-export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
+/** Opens the Tasks board filtered to one project (stage 47): a project's Open board and Home's board links. */
+export function openProjectBoard(id: string): void {
+  useTasks.getState().setFilter(id);
+  st().setView('task');
+}
+
+/** A project's row in the sidebar: its ⋯ and its right-click menu. Settings and Team memory open for this project. */
+export function projectMenu(ws: WorkspaceInfo): MenuSpec {
+  const open = (panel: Panel) => st().leaveEditor(() => st().openPanel(panel));
   return [
-    { icon: 'gear', label: 'Project settings', onSelect: () => st().leaveEditor(() => {
-      st().selectWorkspace(ws.id).then(() => st().openPanel({ kind: 'workspaceSettings' }), (e: unknown) => void tell(errText(e)));
-    }) },
+    { icon: 'gear', label: 'Project settings', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id }) },
+    { icon: 'file-text', label: 'Team memory', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id, section: 'memory' }) },
+    { icon: 'task', label: 'Open board', onSelect: () => st().leaveEditor(() => void openProjectBoard(ws.id)) },
+    { icon: 'hash', label: 'Create channel', onSelect: () => open({ kind: 'newChannel', workspaceId: ws.id }) },
+    'sep',
     { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },
     ws.path === null
       ? { icon: 'folder', label: 'Choose its folder on this laptop…', onSelect: () => chooseWorkspaceFolder(ws) }

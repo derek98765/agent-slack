@@ -5,7 +5,6 @@ import { api } from '../api.ts';
 import { useSaveGroup } from '../saveGroup.tsx';
 import { isWorking, useStore } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
-import FolderField from './FolderField.tsx';
 import LimitsForm from './LimitsForm.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
 import UsagePanel from './UsagePanel.tsx';
@@ -78,7 +77,6 @@ export default function EditAgentPage() {
               {/* The tabs stay mounted so switching tabs never drops unsaved edits. */}
               <div className="details-stack" hidden={tab !== 'about'}>
                 <Card appearance="details"><AgentForm key={agent.id} agent={agent} portrait={portrait} /></Card>
-                {ENGINES[agent.engine].localFiles && <FolderField key={`folder-${conv.id}`} conv={conv} />}
                 {/* A change from another tab updates the untouched fields; unsaved edits stay. */}
                 <LimitsForm key={conv.id} conv={conv} />
                 <UsagePanel conv={conv} />

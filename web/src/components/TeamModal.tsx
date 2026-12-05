@@ -7,20 +7,23 @@ import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import { SkelAvatarRow, SkelBox } from './Skeleton.tsx';
-import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import Select from './Select.tsx';
+import { projectToStart, rememberProject } from '../lastProject.ts';
 
 /** "Use team": who it makes (or reuses, matched by name), and the channel it opens (the admin joins and orchestrates). */
 export default function TeamModal() {
   const panel = useStore((s) => s.panel);
-  const { closePanel, refresh, workspaces, selectedWorkspaceId, openPanel, openConversation } = useStore();
+  const { closePanel, refresh, workspaces, openPanel, openConversation } = useStore();
   const packId = panel?.kind === 'team' ? panel.packId : '';
+  // Like Create channel: the project it was opened for, else the last one a channel was created in, else the first.
+  const [wsId, setWsId] = useState(() => projectToStart(useStore.getState().workspaces, panel?.kind === 'team' ? panel.workspaceId : null));
   const [data, setData] = useState<{ pack: TeamPack; templates: AgentTemplate[] } | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
+  const ws = workspaces.find((w) => w.id === wsId);
 
   useEffect(() => {
     api.templates().then((d) => {
@@ -43,6 +46,7 @@ export default function TeamModal() {
     setSaving(true); setError(null);
     try {
       const { conversation } = await api.createPack(data.pack.id, { title: name.trim(), workspaceId: ws.id, branch: null, kind: 'work' });
+      rememberProject(ws.id);
       closePanel();
       await refresh().catch(() => {});
       await openConversation(conversation.id).catch(() => {});
@@ -80,8 +84,9 @@ export default function TeamModal() {
           )}
           {data && (ws ? (
             <>
-              <div className="flex items-center gap-2 text-ui text-ink-muted">
-                <WorkspaceAvatar ws={ws} size={18} /> in <b className="text-ink">{ws.name}</b> <span className="truncate font-mono text-xs">{ws.path ?? 'folder not set on this laptop'}</span>
+              <div className="block text-ui font-black">Project
+                <Select aria-label="Project" className="mt-1" value={ws.id} onChange={setWsId} options={workspaces.map((w) => ({ value: w.id, label: w.name }))} />
+                <span className="hint new-channel-path" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</span>
               </div>
               <label className="block text-ui font-black">Channel name
                 <div className="flex items-center gap-1 mt-1"><span className="text-ink-muted">#</span>

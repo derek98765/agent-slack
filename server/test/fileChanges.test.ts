@@ -115,7 +115,7 @@ describe('per-turn file changes', () => {
       const project = await db.createWorkspace({ name: 'Scratch', path: cwd });
       await db.setSetting('selected_workspace_id', project.id);
       const agent = db.createAgent({ name: 'Coder', engine: 'codex', sandbox: 'workspace-write' });
-      const conversation = await db.createConversation({ kind: 'direct', title: agent.name });
+      const conversation = await db.createConversation({ kind: 'direct', title: agent.name, workspaceId: project.id });
       const bus = new EventBus();
       const events: ServerEvent[] = [];
       bus.subscribe((event) => events.push(event));
@@ -136,7 +136,7 @@ describe('per-turn file changes', () => {
         type: 'file_changes', files: [{ path: 'edit.ts', patch: '@@ Changed text @@\n-before\n+after' }],
       });
       const messages = await db.listMessages(conversation.id);
-      expect(messages.at(-1)?.blocks.at(-1)).toEqual(preview);
+      expect(messages.at(-1)?.blocks.filter((b) => b.type !== 'ran_in').at(-1)).toEqual(preview);
       expect(events.at(-2)).toEqual(expect.objectContaining({ type: 'turn.block', block: preview }));
       expect(events.at(-1)?.type).toBe('turn.done');
     } finally {
