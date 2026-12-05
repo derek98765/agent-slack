@@ -374,7 +374,7 @@ export function taskMenu(task: Task): MenuSpec {
       })),
     },
     {
-      icon: 'user', label: 'Waiting on you', checked: task.assignee === 'user', hint: `Flag it when ${userName} has to do something next`,
+      icon: 'user', label: 'Waiting on you', checked: task.assignee === 'user', toggle: true, hint: `Flag it when ${userName} has to do something next`,
       onSelect: () => update({ assignee: task.assignee === 'user' ? null : 'user' }),
     },
     {

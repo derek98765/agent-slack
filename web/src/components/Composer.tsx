@@ -89,14 +89,20 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
     allowSpaces: true, // "@Code Rev" can still complete to "Code Reviewer"; "@Rev done" matches nobody and closes
     items: ({ query }) => find(query.toLowerCase()),
     render: () => {
+      let shown: SuggestionProps<T> | null = null; // the list's latest state, for a refresh that lands after it
       const show = (p: SuggestionProps<T>) => {
+        shown = p;
         const hidden = latest.current.dismissedAt === p.range.from || !p.items.length;
         setMention(hidden ? null : open(p));
       };
       return {
-        onStart: (p) => { setSelected(0); show(p); if (char === '#') void refreshProjects(); },
+        onStart: (p) => {
+          setSelected(0); show(p);
+          // The projects are reloaded as the `#` list opens: when they land, the open list shows them (a folder gone missing).
+          if (char === '#') void refreshProjects().then(() => { if (shown) show({ ...shown, items: find(shown.query.toLowerCase()) }); });
+        },
         onUpdate: (p) => { setSelected(0); show(p); },
-        onExit: () => { setMention(null); latest.current.dismissedAt = -1; },
+        onExit: () => { shown = null; setMention(null); latest.current.dismissedAt = -1; },
         onKeyDown: ({ event }) => {
           const { mention, selected } = latest.current;
           const n = mention?.candidates.length ?? 0;
@@ -123,7 +129,8 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
           return 'channel'.startsWith(q) ? [...found, CHANNEL_MENTION] : found;
         }, (p) => ({ kind: 'agent', candidates: p.items, from: p.range.from, pick: (a) => p.command({ id: a.id, label: a.name }) })),
         // A DM's `#project`: the server moves the DM there before the turn (stage 47).
-        mentionList<WorkspaceInfo>('#', PROJECT_KEY, (q) => (latest.current.projects ?? [])
+        // From the store, not the prop: a refresh that just landed is there before the next render.
+        mentionList<WorkspaceInfo>('#', PROJECT_KEY, (q) => (latest.current.projects ? useStore.getState().workspaces : [])
           .filter((w) => w.name.toLowerCase().startsWith(q) || slugOf(w.name).startsWith(q)),
         (p) => ({ kind: 'project', candidates: p.items, from: p.range.from, pick: (w) => p.command({ id: w.id, label: w.name }) })),
       ],
