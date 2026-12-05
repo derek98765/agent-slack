@@ -16,6 +16,8 @@ export interface MenuAction {
   danger?: boolean;
   disabled?: boolean;
   checked?: boolean;
+  /** `checked` is an on/off toggle of its own (a checkbox row), not the current one of several choices (a radio row). */
+  toggle?: boolean;
   /** A short line under the label saying what the option does. */
   hint?: string;
 }
@@ -39,6 +41,10 @@ interface OpenMenu {
   x: number; y: number; items: MenuItem[]; /** Opened from a ⋯ button: x/y is its bottom-left. */ fromButton: boolean;
   /** A `Select`'s popup: at least as wide as the trigger, so it reads as its dropdown rather than a context menu. */
   minWidth?: number;
+  /** Opens upward, its bottom at `y` (a control just above the message box), or down from `below` when there's no room. */
+  above?: { below: number };
+  /** What it was opened from: a scroll moves the menu off it only when the scrolled box holds it. */
+  anchor?: Element | null;
 }
 interface MenuState {
   menu: OpenMenu | null;
@@ -72,7 +78,7 @@ export function openMenuAt(e: React.MouseEvent | MouseEvent, spec: MenuSpec): vo
   if (!items.length) return;
   e.preventDefault();
   e.stopPropagation();
-  useMenu.setState({ menu: { x: e.clientX, y: e.clientY, items, fromButton: false } });
+  useMenu.setState({ menu: { x: e.clientX, y: e.clientY, items, fromButton: false, anchor: e.target instanceof Element ? e.target : null } });
 }
 
 /** Opens a menu under a ⋯ button. */
@@ -80,7 +86,7 @@ export function openMenuUnder(el: HTMLElement, spec: MenuSpec): void {
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, items, fromButton: true } });
+  useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, items, fromButton: true, anchor: el } });
 }
 
 /** Opens a `Select`'s dropdown under its trigger, left-aligned and at least as wide as it (unlike a ⋯ menu, which
@@ -89,7 +95,16 @@ export function openSelectMenu(el: HTMLElement, spec: MenuSpec): void {
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, items, fromButton: false, minWidth: r.width } });
+  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, items, fromButton: false, minWidth: r.width, anchor: el } });
+}
+
+/** Opens a dropdown above its trigger, left-aligned and at least as wide as it: for a control near the window's bottom,
+ *  such as a DM's project chip over the message box. */
+export function openMenuAbove(el: HTMLElement, spec: MenuSpec): void {
+  const items = cleanItems(spec);
+  if (!items.length) return;
+  const r = el.getBoundingClientRect();
+  useMenu.setState({ menu: { x: r.left, y: r.top - 4, items, fromButton: false, minWidth: r.width, above: { below: r.bottom + 4 }, anchor: el } });
 }
 
 /** The ⋯ that shows on hover. It never triggers the row it sits on. */
@@ -136,6 +151,16 @@ function place(el: HTMLElement, x: number, y: number, flipX: number, right = fal
   return { left, top, transformOrigin };
 }
 
+/** Like `place`, but upward from `y`; down from `below` when it doesn't fit above. */
+function placeAbove(el: HTMLElement, x: number, y: number, below: number): React.CSSProperties {
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const W = window.innerWidth, H = window.innerHeight;
+  const left = Math.max(8, Math.min(x, W - w - 8));
+  const up = y - h >= 8;
+  const top = up ? y - h : Math.max(8, Math.min(below, H - h - 8));
+  return { left, top, transformOrigin: `${up ? 'bottom' : 'top'} left` };
+}
+
 function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter }: {
   items: MenuItem[]; active: number; onHover: (i: number) => void; onPick: (i: number) => void; subOpen: number;
   listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string; onEnter?: () => void;
@@ -149,7 +174,7 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
       {items.map((it, i) => it === 'sep'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
-          <Button appearance="plain" key={i} type="button" role="menuitem" data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
+          <Button appearance="plain" key={i} type="button" role={it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={it.checked !== undefined ? !!it.checked : undefined} data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
             className={`ctx-item ${active === i ? 'active' : ''} ${it.danger ? 'danger' : ''}`}
             onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
             {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>}
@@ -205,7 +230,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     const el = rootRef.current;
     if (!el) return;
     // A ⋯ menu lines up its right edge with the button; a right-click menu opens to the right of the pointer.
-    setPos(place(el, menu.x, menu.y, menu.x, menu.fromButton));
+    setPos(menu.above ? placeAbove(el, menu.x, menu.y, menu.above.below) : place(el, menu.x, menu.y, menu.x, menu.fromButton));
     el.focus();
   }, [menu]);
 
@@ -270,18 +295,27 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     };
     const inside = (t: EventTarget | null) => !!t && (rootRef.current?.contains(t as Node) || subRef.current?.contains(t as Node));
     const onDown = (e: MouseEvent) => { if (!inside(e.target)) close(); };
-    const onScroll = (e: Event) => { if (!inside(e.target)) close(); };
+    // The user scrolling anywhere else closes it. A scroll nobody asked for (the chat following a reply as it streams)
+    // closes it only when the box that scrolled holds what the menu was opened from, which has moved away under it.
+    const onWheel = (e: Event) => { if (!inside(e.target)) close(); };
+    const onScroll = (e: Event) => {
+      if (inside(e.target)) return;
+      const box = e.target instanceof Element ? e.target : null; // null: the page itself scrolled
+      if (!box || !menu.anchor || box.contains(menu.anchor)) close();
+    };
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('mousedown', onDown, true);
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('wheel', onScroll, true);
+    window.addEventListener('wheel', onWheel, true);
+    window.addEventListener('touchmove', onWheel, true);
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
     return () => {
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('wheel', onScroll, true);
+      window.removeEventListener('wheel', onWheel, true);
+      window.removeEventListener('touchmove', onWheel, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('blur', close);
     };

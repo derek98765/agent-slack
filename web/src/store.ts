@@ -11,7 +11,7 @@ export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
+  | { kind: 'addWorkspace'; /** A DM to move into the new project (its chip's Add project…). */ moveDm?: string } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
 
 /** Project settings' sections, in their order. */
@@ -132,7 +132,9 @@ interface State {
   selectWorkspace: (id: string) => Promise<void>;
   /** Applies a selection the server already has: the board and the DM target follow it. The open conversation stays. */
   applyWorkspace: (id: string | null) => Promise<void>;
-  addWorkspace: (b: { path: string; name?: string }) => Promise<void>;
+  addWorkspace: (b: { path: string; name?: string }) => Promise<WorkspaceInfo>;
+  /** Moves a DM to another project (null: No project); the server posts the note. */
+  moveDm: (conversationId: string, workspaceId: string | null) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
   /** Sets the workspace's logo from a data: URL, or removes it when null. */
   setWorkspaceLogo: (id: string, dataUrl: string | null) => Promise<void>;
@@ -287,13 +289,8 @@ export const useStore = create<State>((set, get) => ({
   },
   applyWorkspace: async (selectedWorkspaceId) => {
     if (selectedWorkspaceId === get().selectedWorkspaceId) return;
+    // Every project's channels show at once and each DM has its own project (stage 47): nothing follows it.
     set({ selectedWorkspaceId });
-    // Every project's channels show at once (stage 47), so the open conversation stays. A DM's target moved with it.
-    const { conversations, activeId } = get();
-    if (activeId && conversations.find((c) => c.id === activeId)?.kind === 'direct') {
-      set((s) => { const { [activeId]: _drop, ...targets } = s.targets; return { targets }; });
-      void get().loadTarget(activeId);
-    }
   },
   addWorkspace: async (b) => {
     const ws = await api.createWorkspace(b);
@@ -303,6 +300,12 @@ export const useStore = create<State>((set, get) => ({
     if (setup.state?.page === 'app' && setup.state.guidedStep === 'project' && setup.state.conversationId === get().activeId) {
       setup.setState(await api.advanceSetup('project'));
     }
+    return ws;
+  },
+  moveDm: async (id, workspaceId) => {
+    const conv = await api.updateConversation(id, { workspaceId });
+    set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
+    void get().loadTarget(id);
   },
   renameWorkspace: async (id, name) => {
     await api.updateWorkspace(id, { name });
@@ -353,6 +356,9 @@ export const useStore = create<State>((set, get) => ({
   },
 
   handle: (e) => {
+    // A DM moved to another project (its chip, or a `#project` in a message): where its agent runs moved too.
+    const was = e.type === 'conversation.changed' && e.conversation.kind === 'direct' ? get().conversations.find((c) => c.id === e.conversation.id) : undefined;
+    if (was && e.type === 'conversation.changed' && was.workspaceId !== e.conversation.workspaceId) void get().loadTarget(e.conversation.id);
     set((s) => {
       const liveTurns = reduceLiveTurns(s.liveTurns, e);
       switch (e.type) {
@@ -551,7 +557,7 @@ export const useStore = create<State>((set, get) => ({
   updateLimits: async (id, patch) => {
     const conv = await api.updateConversation(id, patch);
     set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
-    if (patch.branch !== undefined || patch.cwdOverride !== undefined) void get().loadTarget(id);
+    if (patch.branch !== undefined || patch.workspaceId !== undefined) void get().loadTarget(id);
   },
 
   moveConversation: async (id, index) => {

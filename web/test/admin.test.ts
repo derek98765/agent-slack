@@ -15,7 +15,7 @@ const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   createdAt: '', updatedAt: '', ...over,
 });
 const conv = (id: string, over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
-  id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w1', branch: null, cwdOverride: null,
+  id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w1', branch: null,
   mode: 'work', discussRounds: 2, starred: false, position: 1, archivedAt: null, createdAt: '', members: [], taskId: null, ...over,
 });
 const labels = (spec: ReturnType<typeof channelMenu>) => spec.flatMap((x) => (x && typeof x === 'object' ? [x.label] : []));

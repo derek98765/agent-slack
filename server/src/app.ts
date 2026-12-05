@@ -44,6 +44,7 @@ import { TaskFlow } from './taskFlow.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
+import { mentionedProject, moveDmProject } from './dmProject.ts';
 
 export interface AppDeps {
   db: Db;
@@ -757,10 +758,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as {
-      maxAgentTurns?: unknown; maxCostUsd?: unknown; branch?: unknown; cwdOverride?: unknown; mode?: unknown; discussRounds?: unknown; starred?: unknown; title?: unknown;
+      maxAgentTurns?: unknown; maxCostUsd?: unknown; branch?: unknown; workspaceId?: unknown; mode?: unknown; discussRounds?: unknown; starred?: unknown; title?: unknown;
     };
     const patch: {
-      maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null; cwdOverride?: string | null;
+      maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null;
       mode?: ConversationMode; discussRounds?: number; starred?: boolean;
     } = {};
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it first`, archived: true }, 409);
@@ -792,7 +793,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       delete body.branch;
     }
     if (body.branch !== undefined) {
-      if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM follows the selected project' }, 400);
+      if (conv.kind !== 'group') return c.json({ error: 'only channels have a branch; a DM works on chat/<agent> in its project' }, 400);
       if (isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel has no branch: make it a task first' }, 400);
       const ws = conv.workspaceId ? (await db.getWorkspace(conv.workspaceId)) : null;
       const branch = parseBranch(body.branch, ws?.path ?? null, join(dataDir, 'worktrees'));
@@ -800,15 +801,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (branch.value !== conv.branch && (turns.isBusy(conv.id) || orchestrator.isActive(conv.id))) return c.json({ error: 'agents are still replying' }, 409);
       patch.branch = branch.value;
     }
-    if (body.cwdOverride !== undefined) {
-      if (conv.kind !== 'direct') return c.json({ error: 'only DMs have a folder override' }, 400);
-      const o = body.cwdOverride;
-      if (o !== null) {
-        if (typeof o !== 'string' || !isAbsolute(o)) return c.json({ error: 'cwdOverride must be an absolute path or null' }, 400);
-        if (!isDir(o)) return c.json({ error: `not a folder: ${o}` }, 400);
-      }
-      if (turns.isBusy(conv.id)) return c.json({ error: 'a turn is already running' }, 409);
-      patch.cwdOverride = o === null ? null : resolve(o);
+    // A DM's project (stage 47): checked here, moved last, with its note in the chat.
+    if (body.workspaceId !== undefined) {
+      if (conv.kind !== 'direct') return c.json({ error: 'a channel stays in its project' }, 400);
+      if (body.workspaceId !== null && (typeof body.workspaceId !== 'string' || !(await db.getWorkspace(body.workspaceId)))) return c.json({ error: 'workspaceId must be an existing project or null' }, 400);
     }
     if (body.maxAgentTurns !== undefined) {
       const n = body.maxAgentTurns;
@@ -823,6 +819,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
     if (patch.branch !== undefined && patch.branch !== conv.branch) (await db.resetSessions(conv.id));
     (await db.updateConversation(conv.id, patch));
+    if (body.workspaceId !== undefined) await moveDmProject(db, bus, conv, body.workspaceId as string | null);
     if (patch.mode && patch.mode !== conv.mode) {
       const note = (await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${MODE_NAMES[patch.mode]} mode.` }));
       bus.emit({ type: 'message.created', message: note });
@@ -985,7 +982,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   app.post('/api/conversations/:id/messages', async (c) => {
-    const conv = (await db.getConversation(c.req.param('id')));
+    let conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; asAdmin?: unknown };
     const words = typeof body.text === 'string' ? body.text.trim() : '';
@@ -1005,6 +1002,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     const text = [words, ...paths.map(attachmentLine)].filter(Boolean).join('\n\n');
 
+    // A `#project` in a DM moves it there for this message and after: settled before the turn, its note above the message.
+    const named = conv.kind === 'direct' && words ? mentionedProject(words, await db.listWorkspaces()) : null;
+    if (named) conv = await moveDmProject(db, bus, conv, named.id);
     const message = (await db.insertMessage(admin ? { conversationId: conv.id, sender: 'agent', agentId: admin.id, kind: 'relay', text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
     const guidedName = conv.kind === 'direct' && conv.members[0]?.admin && !images.length && await db.getSetting('guided_setup_step') === 'name'

@@ -39,11 +39,12 @@ export interface Worktree {
 /** Where an agent runs for a conversation, as resolved right now (nothing is created until a turn starts). */
 export interface RunTarget {
   cwd: string;
-  /** worktree: a separate branch checkout. dir: the project folder itself. override: a DM's folder override. fallback: no workspace at all. */
-  mode: 'worktree' | 'dir' | 'override' | 'fallback';
+  /** worktree: a separate branch checkout. dir: the project folder itself. scratch: a DM in No project, in its own empty
+   *  folder in the app's data. fallback: a channel with no project at all. */
+  mode: 'worktree' | 'dir' | 'scratch' | 'fallback';
   workspaceId: string | null;
-  branch: string | null; // the branch agents work on (worktree mode), or the folder's own branch (override mode)
-  /** Set when the target would be refused at turn start (branch is main) or deserves a warning (override on main). */
+  branch: string | null; // the branch agents work on (worktree mode)
+  /** Set when the target would be refused at turn start (branch is main). */
   warning: string | null;
   /** The workspace's folder isn't set on this laptop: agents can't run until it is. */
   needsPath?: boolean;
@@ -213,11 +214,11 @@ export interface Conversation {
   mode: ConversationMode; // channels only; DMs are always 'work'
   discussRounds: number; // how many times each agent speaks in Discuss mode (1 to DISCUSS_ROUNDS_MAX)
   orchestratorId: string | null; // a member that routes mention-less messages (groups only)
-  workspaceId: string | null; // channels only; DMs follow the selected workspace
+  /** A channel's project. A DM's sticky project: the one it last moved to (null: No project, a scratch folder). */
+  workspaceId: string | null;
   branch: string | null; // work branches only; #general always reads directly from the project folder
   /** A project's permanent #general channel, reading directly from the project folder. */
   isMain?: boolean;
-  cwdOverride: string | null; // DMs only: run directly in this folder instead of a workspace worktree
   starred: boolean; // shown in the sidebar's Starred section, above Channels
   position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
   /** ISO when archived (stage 39): read-only, out of the sidebar, in the Archived list. Its task is archived with it. */
@@ -283,7 +284,47 @@ export type MessageBlock = { at?: string } & (
   /** The admin's cleanup reminder (stage 39): the Done channels nobody posted in for CLEANUP_DAYS, or, once cleaned
    *  up, the ones archived (`cleaned`) and the ones among them that kept their worktree for unmerged work (`kept`). */
   | { type: 'cleanup'; channelIds: string[]; cleaned?: string[]; kept?: string[] }
+  /** On a DM's "Moved to …" note (stage 47): the project it moved to, null for No project. */
+  | { type: 'moved'; workspaceId: string | null }
+  /** On a DM reply: the project its turn ran in (null: No project), which a move during the turn doesn't change. */
+  | { type: 'ran_in'; workspaceId: string | null }
 );
+
+/** The project a DM reply's turn ran in: a workspace id, null for No project, undefined when it wasn't recorded. */
+export function ranIn(m: Pick<Message, 'blocks'>): string | null | undefined {
+  const b = m.blocks.find((x) => x.type === 'ran_in') as { workspaceId: string | null } | undefined;
+  return b ? b.workspaceId : undefined;
+}
+
+/** Code, link targets and URLs: a `#name` or `@name` in them is not a mention. */
+const MENTION_PROTECTED = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\([^)]*\)|<[a-z]+:[^>\s]*>|\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const mentionSlug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** The project a DM message names with `#` (`#opstack`, `#Hello Minds` or `#hello-minds`), case-insensitive, the longest
+ *  name first; with several, the last one written. Not after a word character or `&` (an HTML entity), and not inside
+ *  code or a link. The server moves the DM there; the web checks its folder first. */
+export function mentionedProject<W extends Pick<Workspace, 'id' | 'name'>>(text: string, workspaces: W[]): W | null {
+  const keys = workspaces.flatMap((w) => [...new Set([w.name.trim().toLowerCase(), mentionSlug(w.name)])].filter(Boolean).map((k) => ({ k, w })))
+    .sort((a, b) => b.k.length - a.k.length);
+  if (!keys.length) return null;
+  const plain = text.replace(MENTION_PROTECTED, (m) => ' '.repeat(m.length));
+  let found: W | null = null;
+  const re = /(^|[^\w&])#/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(plain))) {
+    const rest = plain.slice(m.index + m[1].length + 1).toLowerCase();
+    const hit = keys.find(({ k }) => rest.startsWith(k) && !/[\w-]/.test(rest.charAt(k.length)));
+    if (hit) found = hit.w;
+  }
+  return found;
+}
+
+/** The project a DM's "Moved to …" note moved it to: a workspace id, null for No project, undefined for any other message. */
+export function movedTo(m: Pick<Message, 'sender' | 'blocks'>): string | null | undefined {
+  if (m.sender !== 'system') return undefined;
+  const b = m.blocks.find((x) => x.type === 'moved') as { workspaceId: string | null } | undefined;
+  return b ? b.workspaceId : undefined;
+}
 
 /** A Done task's channel with no post for this many days goes in the admin's cleanup reminder. Fixed, no setting. */
 export const CLEANUP_DAYS = 30;

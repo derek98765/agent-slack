@@ -16,15 +16,15 @@ export async function chooseWorkspaceFolder(ws: WorkspaceInfo, question = `Where
   return true;
 }
 
-/** The project of the channel on screen. A DM has none here (stage 47). */
+/** The project of the conversation on screen: a channel's, or the one a DM is in (none for No project). */
 function useOpenProject(): WorkspaceInfo | undefined {
   return useStore((s) => {
     const active = s.conversations.find((c) => c.id === s.activeId);
-    return active?.kind === 'group' ? s.workspaces.find((w) => w.id === active.workspaceId) : undefined;
+    return active?.workspaceId ? s.workspaces.find((w) => w.id === active.workspaceId) : undefined;
   });
 }
 
-/** "Where is <name> on this laptop?" for the open channel's project, when its folder was set on the other laptop only. */
+/** "Where is <name> on this laptop?" for the open conversation's project, when its folder was set on the other laptop only. */
 function NeedsPathBanner() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ function NeedsPathBanner() {
   );
 }
 
-/** The open channel's project has a saved folder that was moved or deleted since it was set: one line, the same prompt as its row's warn mark.
+/** The open conversation's project has a saved folder that was moved or deleted since it was set: one line, the same prompt as its row's warn mark.
  *  "Not now" hides it until the app reloads or the folder is found again; so does cancelling or leaving the prompt (see resolveMissingFolder). */
 function MissingFolderBanner() {
   const { dismissedMissing, dismissMissing } = useStore();

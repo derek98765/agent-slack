@@ -6,7 +6,7 @@ import { searchAgents } from '../src/members.ts';
 const agent = (id: string, description = '', admin = false) => ({ id, name: id, description, ...(admin ? { admin } : {}) }) as Agent;
 const conv = (id: string, over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
   id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w1', branch: null,
-  cwdOverride: null, mode: 'work', discussRounds: 2, starred: false, position: 1, createdAt: '', members: [], taskId: null, lastMessageAt: null, ...over,
+  mode: 'work', discussRounds: 2, starred: false, position: 1, createdAt: '', members: [], taskId: null, lastMessageAt: null, ...over,
 });
 const order = (list: ConversationWithMembers[], key: string) =>
   list.filter((c) => sidebarColumn(c) === key).sort((a, b) => a.position - b.position).map((c) => c.id);

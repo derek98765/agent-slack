@@ -18,7 +18,7 @@ const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
 });
 const conv = (id: string, kind: 'direct' | 'group', members: Agent[], over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
   id, kind, title: id, maxAgentTurns: 10, maxCostUsd: null, mode: 'work', discussRounds: 2, orchestratorId: null, workspaceId: kind === 'group' ? 'w1' : null,
-  branch: null, cwdOverride: null, createdAt: '', members, taskId: null, ...over,
+  branch: null, createdAt: '', members, taskId: null, ...over,
 });
 
 /** Server rendering reads a store's initial state, so a render test sets both. */

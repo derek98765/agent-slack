@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
@@ -68,11 +68,14 @@ function estimateCost(usage: TokenUsage, model: string | undefined): number | un
   return Number.isFinite(cost) && cost >= 0 ? cost : undefined;
 }
 
-/** A worktree's git data lives in the main repo's .git, outside the working folder: the sandbox must allow it for commits. */
+/** A worktree's git data lives in the main repo's .git, outside the working folder: the sandbox must allow it for commits.
+ *  Only for a folder that is the root of its working tree: a DM's scratch folder inside some other repo (the app's data
+ *  folder may sit in one) must not open that repo's .git to the agent. */
 export function gitCommonDir(cwd: string): string | null {
   try {
-    const out = execFileSync('git', ['-C', cwd, 'rev-parse', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    return out ? (isAbsolute(out) ? out : resolve(cwd, out)) : null;
+    const [top, common] = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
+    if (!top || !common || realpathSync(top) !== realpathSync(cwd)) return null;
+    return isAbsolute(common) ? common : resolve(cwd, common);
   } catch { return null; }
 }
 

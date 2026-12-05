@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { fade, slideUp, variants } from '../motion.ts';
 import { Skeleton, SkelMessages } from './Skeleton.tsx';
-import { costLevel, groupMessages, livePhase, messageParts, waitingAskIds } from '../format.ts';
+import { costLevel, groupMessages, livePhase, messageParts, shortenPath as shorten, waitingAskIds } from '../format.ts';
 import { liveTurnsFor, serverEventListeners, useStore } from '../store.ts';
 import { hasWorkTrace, liveAgentStatus, traceForReply, traceForTeamJob, updateActivityTrace, type ActivityTrace } from '../agentActivity.ts';
 import { useTasks } from '../tasks.ts';
@@ -24,6 +24,8 @@ import { learnFromSession } from '../sessionReview.ts';
 import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
 import TipCard, { ContextTip } from './TipCard.tsx';
+import ProjectChip from './ProjectChip.tsx';
+import { replyProjects } from '../dmProject.ts';
 import { archiveItem } from '../menus.ts';
 
 /** Chat opens the last conversation, so this is only for when there is none at all. */
@@ -35,11 +37,6 @@ function NothingOpen() {
   );
 }
 
-/** Replaces the home folder with ~ so paths fit the header. */
-function shorten(p: string): string {
-  const m = /^\/Users\/[^/]+|^\/home\/[^/]+/.exec(p);
-  return m ? `~${p.slice(m[0].length)}` : p;
-}
 
 export default function MessagePane() {
   const { activeId, conversations, messages, liveTurns, openDetails, openAgent, approvals, stopAll, updateLimits, openMembers } = useStore();
@@ -146,13 +143,15 @@ export default function MessagePane() {
   // A Mind runs on HelloMinds: no folder or branch here.
   const onMinds = primary?.engine === 'minds';
   const where = !target || onMinds ? null
-    : target.mode === 'override' ? `${shorten(target.cwd)}${target.branch ? ` · ${target.branch}` : ''}`
+    : target.mode === 'scratch' ? 'No project'
     : target.mode === 'worktree' ? `${wsName ? `${wsName} · ` : ''}${target.branch}`
     : target.mode === 'dir' ? (wsName ?? shorten(target.cwd))
     : shorten(target.cwd);
   const whereIcon = target?.warning ? 'warning' : target?.mode === 'worktree' ? 'branch' : 'folder';
   const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, lives);
+  // In a DM each reply says which project it ran in, after the chat first moved (stage 47).
+  const projectOf = conv.kind === 'direct' ? replyProjects(list) : null;
   const waitingAsks = waitingAskIds(list);
   // Open questions stay in the list and are also pinned above the message box until answered.
   const pinnedIds = new Set(pinnedQuestionIds(list));
@@ -283,6 +282,7 @@ export default function MessagePane() {
             g.items.map((item, idx) => {
               const finished = item.more ? undefined : tracedMessages.get(item.messageId ?? item.id);
               const row = <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)}
+                project={projectOf?.has(item.messageId ?? item.id) ? { id: projectOf.get(item.messageId ?? item.id) ?? null } : undefined}
                 onActivity={finished ? (button) => openActivity(traceForReply(finished, undefined), button) : undefined} />;
               return fresh(item.id) ? <motion.div key={item.id} {...variants(slideUp)}>{row}</motion.div> : row;
             })
@@ -314,8 +314,10 @@ export default function MessagePane() {
         <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
         <AgentStatusBar key={conv.id} conversationId={conv.id} direct={conv.kind === 'direct'} orchestratorId={conv.orchestratorId}
           turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={mapRound ? openTeam : undefined} />
+        {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}
         {/* Legacy discussion channels stay in Discuss mode. Main and work channels have the full mode picker. */}
         <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
+          projects={primary && ENGINES[primary.engine].localFiles ? workspaces : undefined}
           mode={!talk ? conv.mode : undefined}
           onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
       </>}
