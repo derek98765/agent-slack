@@ -37,11 +37,12 @@ export interface Worktree {
 /** Where an agent runs for a conversation, as resolved right now (nothing is created until a turn starts). */
 export interface RunTarget {
   cwd: string;
-  /** worktree: a separate branch checkout. dir: the project folder itself. override: a DM's folder override. fallback: no workspace at all. */
-  mode: 'worktree' | 'dir' | 'override' | 'fallback';
+  /** worktree: a separate branch checkout. dir: the project folder itself. scratch: a DM in No project, in its own empty
+   *  folder in the app's data. fallback: a channel with no project at all. */
+  mode: 'worktree' | 'dir' | 'scratch' | 'fallback';
   workspaceId: string | null;
-  branch: string | null; // the branch agents work on (worktree mode), or the folder's own branch (override mode)
-  /** Set when the target would be refused at turn start (branch is main) or deserves a warning (override on main). */
+  branch: string | null; // the branch agents work on (worktree mode)
+  /** Set when the target would be refused at turn start (branch is main). */
   warning: string | null;
   /** The workspace's folder isn't set on this laptop: agents can't run until it is. */
   needsPath?: boolean;
@@ -211,11 +212,11 @@ export interface Conversation {
   mode: ConversationMode; // channels only; DMs are always 'work'
   discussRounds: number; // how many times each agent speaks in Discuss mode (1 to DISCUSS_ROUNDS_MAX)
   orchestratorId: string | null; // a member that routes mention-less messages (groups only)
-  workspaceId: string | null; // channels only; DMs follow the selected workspace
+  /** A channel's project. A DM's sticky project: the one it last moved to (null: No project, a scratch folder). */
+  workspaceId: string | null;
   branch: string | null; // work branches only; #general always reads directly from the project folder
   /** A project's permanent #general channel, reading directly from the project folder. */
   isMain?: boolean;
-  cwdOverride: string | null; // DMs only: run directly in this folder instead of a workspace worktree
   starred: boolean; // shown in the sidebar's Starred section, above Channels
   position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
   /** ISO when archived (stage 39): read-only, out of the sidebar, in the Archived list. Its task is archived with it. */
@@ -279,7 +280,16 @@ export type MessageBlock = { at?: string } & (
   /** The admin's cleanup reminder (stage 39): the Done channels nobody posted in for CLEANUP_DAYS, or, once cleaned
    *  up, the ones archived (`cleaned`) and the ones among them that kept their worktree for unmerged work (`kept`). */
   | { type: 'cleanup'; channelIds: string[]; cleaned?: string[]; kept?: string[] }
+  /** On a DM's "Moved to …" note (stage 47): the project it moved to, null for No project. */
+  | { type: 'moved'; workspaceId: string | null }
 );
+
+/** The project a DM's "Moved to …" note moved it to: a workspace id, null for No project, undefined for any other message. */
+export function movedTo(m: Pick<Message, 'sender' | 'blocks'>): string | null | undefined {
+  if (m.sender !== 'system') return undefined;
+  const b = m.blocks.find((x) => x.type === 'moved') as { workspaceId: string | null } | undefined;
+  return b ? b.workspaceId : undefined;
+}
 
 /** A Done task's channel with no post for this many days goes in the admin's cleanup reminder. Fixed, no setting. */
 export const CLEANUP_DAYS = 30;

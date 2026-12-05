@@ -115,7 +115,7 @@ describe('per-turn file changes', () => {
       const project = await db.createWorkspace({ name: 'Scratch', path: cwd });
       await db.setSetting('selected_workspace_id', project.id);
       const agent = db.createAgent({ name: 'Coder', engine: 'codex', sandbox: 'workspace-write' });
-      const conversation = await db.createConversation({ kind: 'direct', title: agent.name });
+      const conversation = await db.createConversation({ kind: 'direct', title: agent.name, workspaceId: project.id });
       const bus = new EventBus();
       const events: ServerEvent[] = [];
       bus.subscribe((event) => events.push(event));

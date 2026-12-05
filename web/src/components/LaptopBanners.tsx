@@ -18,11 +18,11 @@ export async function chooseWorkspaceFolder(ws: WorkspaceInfo, question = `Where
 
 /** "Where is <name> on this laptop?" for the workspace on screen, when its folder was set on the other laptop only. */
 function NeedsPathBanner() {
-  const { workspaces, selectedWorkspaceId, conversations, activeId } = useStore();
+  const { workspaces, conversations, activeId } = useStore();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const active = conversations.find((c) => c.id === activeId);
-  const wsId = active?.kind === 'group' ? active.workspaceId : selectedWorkspaceId;
+  const wsId = active?.workspaceId ?? null;
   const ws = workspaces.find((w) => w.id === wsId);
   if (!ws || ws.path !== null) return null;
   const choose = async () => {
@@ -44,9 +44,9 @@ function NeedsPathBanner() {
 /** The workspace on screen has a saved folder that was moved or deleted since it was set: one line, the same prompt as switching to it.
  *  "Not now" hides it until the app reloads or the folder is found again; so does cancelling or leaving the prompt (see resolveMissingFolder). */
 function MissingFolderBanner() {
-  const { workspaces, selectedWorkspaceId, conversations, activeId, dismissedMissing, dismissMissing } = useStore();
+  const { workspaces, conversations, activeId, dismissedMissing, dismissMissing } = useStore();
   const active = conversations.find((c) => c.id === activeId);
-  const wsId = active?.kind === 'group' ? active.workspaceId : selectedWorkspaceId;
+  const wsId = active?.workspaceId ?? null;
   const ws = workspaces.find((w) => w.id === wsId);
   if (!ws || !ws.missing) return null; // a workspace with no path at all gets NeedsPathBanner instead
   if (dismissedMissing.includes(`${ws.id}:${ws.path}`)) return null; // keyed by path too: fixed, then missing again, shows it again

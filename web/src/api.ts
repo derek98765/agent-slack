@@ -26,7 +26,9 @@ export interface AgentBody {
 }
 export type Decision = 'allow' | 'always' | 'deny';
 export interface LimitsBody {
-  maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null; cwdOverride?: string | null;
+  maxAgentTurns?: number; maxCostUsd?: number | null; branch?: string | null;
+  /** A DM's project (stage 47); null is No project. */
+  workspaceId?: string | null;
   mode?: ConversationMode; discussRounds?: number; starred?: boolean; title?: string;
 }
 /** A work channel gets a task card and a branch; a discussion has neither (stage 39). */

@@ -71,7 +71,7 @@ async function setup(opts: { db?: Db; dataDir?: string; timeoutMs?: number } = {
   let dm = (await db.listConversations()).find((c) => c.kind === 'direct' && c.title === 'Builder')!;
   if (!bot) {
     bot = db.createAgent({ name: 'Builder', persona: 'You build.' });
-    const made = await db.createConversation({ kind: 'direct', title: 'Builder' });
+    const made = await db.createConversation({ kind: 'direct', title: 'Builder', workspaceId: ws.id });
     await db.addMember(made.id, bot.id);
     dm = (await db.getConversation(made.id))!;
   }
@@ -381,7 +381,8 @@ describe('the workspace a reply ran in', () => {
   const twoWorkspaces = async () => {
     const t = await setup();
     const other = await t.db.createWorkspace({ name: 'Other', path: mkdtempSync(join(tmpdir(), 'other-')) });
-    const select = (id: string) => t.db.setSetting('selected_workspace_id', id);
+    // The DM moves between projects (stage 47; it used to follow the selected one).
+    const select = (id: string) => t.db.updateConversation(t.dm.id, { workspaceId: id });
     await select(other.id);
     await t.say(t.dm.id, 'something else, in Other');
     await select(t.ws.id);

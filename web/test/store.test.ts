@@ -133,7 +133,7 @@ describe('parallel live turns', () => {
 
 describe('workspaces', () => {
   const conv = (id: string, kind: 'group' | 'direct', workspaceId: string | null) =>
-    ({ id, kind, title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId, branch: null, cwdOverride: null, createdAt: '', members: [] });
+    ({ id, kind, title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId, branch: null, createdAt: '', members: [] });
 
   it('the sidebar shows the selected workspace\'s channels and every DM', async () => {
     const { visibleConversations } = await import('../src/store.ts');
@@ -143,7 +143,7 @@ describe('workspaces', () => {
     expect(visibleConversations(all, null).map((c) => c.id)).toEqual(['d1']);
   });
 
-  it('switching workspace persists the selection, leaves a hidden channel, and refetches a DM target', async () => {
+  it('switching workspace persists the selection and leaves a hidden channel; a DM keeps its own project and target', async () => {
     const calls: { url: string; method: string }[] = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), method: init?.method ?? 'GET' });
@@ -160,10 +160,32 @@ describe('workspaces', () => {
     expect(useStore.getState().activeId).toBe('g2'); // g1 is hidden now; the first visible conversation is g2
     calls.length = 0;
     useStore.setState({ activeId: 'd1', targets: { d1: { cwd: '/old', mode: 'worktree', workspaceId: 'w2', branch: 'chat/bot', warning: null } } });
-    await useStore.getState().selectWorkspace('w1'); // a DM stays visible in every workspace; its target is refetched
+    await useStore.getState().selectWorkspace('w1'); // a DM stays visible in every workspace and doesn't follow the selection (stage 47)
     await new Promise((r) => setTimeout(r, 0));
-    expect(calls.some((c) => c.url.endsWith('/api/conversations/d1/target'))).toBe(true);
-    expect(useStore.getState().targets.d1?.cwd).toBe('/x');
+    expect(calls.some((c) => c.url.endsWith('/api/conversations/d1/target'))).toBe(false);
+    expect(useStore.getState().targets.d1?.cwd).toBe('/old');
+  });
+
+  it('a DM that moves to another project, from here or from a #mention elsewhere, refetches where its agent runs', async () => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${String(url)}`);
+      const u = String(url);
+      const body = u.endsWith('/target') ? '{"cwd":"/w2","mode":"worktree","workspaceId":"w2","branch":"chat/bot","warning":null}'
+        : u.endsWith('/api/conversations/d1') ? JSON.stringify({ ...conv('d1', 'direct', 'w2') })
+        : '[]';
+      return new Response(body, { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    useStore.setState({ conversations: [conv('d1', 'direct', null)], activeId: 'd1', targets: {} });
+    await useStore.getState().moveDm('d1', 'w2');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toContain('PUT /api/conversations/d1');
+    expect(useStore.getState().conversations[0].workspaceId).toBe('w2');
+    expect(useStore.getState().targets.d1?.cwd).toBe('/w2');
+    calls.length = 0;
+    useStore.getState().handle({ type: 'conversation.changed', conversation: conv('d1', 'direct', null) });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toContain('GET /api/conversations/d1/target');
   });
 
   it('createChannel refuses without a selected workspace and passes it otherwise', async () => {

@@ -11,7 +11,7 @@ export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'archived' }
+  | { kind: 'addWorkspace'; /** A DM to move into the new project (its chip's Add project…). */ moveDm?: string } | { kind: 'workspaceSettings' } | { kind: 'archived' }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
 
 /** Account settings' sections, in their order. */
@@ -120,7 +120,9 @@ interface State {
   selectWorkspace: (id: string) => Promise<void>;
   /** Applies a selection the server already has: the board, the open conversation and the DM target follow it. */
   applyWorkspace: (id: string | null) => Promise<void>;
-  addWorkspace: (b: { path: string; name?: string }) => Promise<void>;
+  addWorkspace: (b: { path: string; name?: string }) => Promise<WorkspaceInfo>;
+  /** Moves a DM to another project (null: No project); the server posts the note. */
+  moveDm: (conversationId: string, workspaceId: string | null) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
   /** Sets the workspace's logo from a data: URL, or removes it when null. */
   setWorkspaceLogo: (id: string, dataUrl: string | null) => Promise<void>;
@@ -259,10 +261,6 @@ export const useStore = create<State>((set, get) => ({
     if (active?.kind === 'group' && active.workspaceId !== selectedWorkspaceId) {
       const first = conversationToOpen(get());
       if (first) await get().select(first.id); else set({ activeId: null });
-    } else if (activeId) {
-      // A DM's target moved with the workspace.
-      set((s) => { const { [activeId]: _drop, ...targets } = s.targets; return { targets }; });
-      void get().loadTarget(activeId);
     }
   },
   addWorkspace: async (b) => {
@@ -273,6 +271,12 @@ export const useStore = create<State>((set, get) => ({
     if (setup.state?.page === 'app' && setup.state.guidedStep === 'project' && setup.state.conversationId === get().activeId) {
       setup.setState(await api.advanceSetup('project'));
     }
+    return ws;
+  },
+  moveDm: async (id, workspaceId) => {
+    const conv = await api.updateConversation(id, { workspaceId });
+    set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
+    void get().loadTarget(id);
   },
   renameWorkspace: async (id, name) => {
     await api.updateWorkspace(id, { name });
@@ -323,6 +327,9 @@ export const useStore = create<State>((set, get) => ({
   },
 
   handle: (e) => {
+    // A DM moved to another project (its chip, or a `#project` in a message): where its agent runs moved too.
+    const was = e.type === 'conversation.changed' && e.conversation.kind === 'direct' ? get().conversations.find((c) => c.id === e.conversation.id) : undefined;
+    if (was && e.type === 'conversation.changed' && was.workspaceId !== e.conversation.workspaceId) void get().loadTarget(e.conversation.id);
     set((s) => {
       const liveTurns = reduceLiveTurns(s.liveTurns, e);
       switch (e.type) {
@@ -525,7 +532,7 @@ export const useStore = create<State>((set, get) => ({
   updateLimits: async (id, patch) => {
     const conv = await api.updateConversation(id, patch);
     set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? conv : c)) }));
-    if (patch.branch !== undefined || patch.cwdOverride !== undefined) void get().loadTarget(id);
+    if (patch.branch !== undefined || patch.workspaceId !== undefined) void get().loadTarget(id);
   },
 
   moveConversation: async (id, index) => {

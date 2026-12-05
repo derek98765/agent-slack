@@ -121,6 +121,12 @@ export interface MessageGroup { key: string; sender: Sender; agentId: string | n
 
 const FIVE_MIN = 5 * 60 * 1000;
 
+/** Replaces the home folder with ~ so paths fit a header or a tooltip. */
+export function shortenPath(p: string): string {
+  const m = /^\/Users\/[^/]+|^\/home\/[^/]+/.exec(p);
+  return m ? `~${p.slice(m[0].length)}` : p;
+}
+
 export function formatTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });

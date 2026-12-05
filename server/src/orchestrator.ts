@@ -1,4 +1,4 @@
-import { onVacation, runsReadOnly, sessionEngine, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { movedTo, onVacation, runsReadOnly, sessionEngine, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -62,6 +62,22 @@ export function buildCatchUp(
     ? `(You are in the group chat #${title} with ${[userName, ...members.map((a) => a.name).sort()].join(', ')}. New messages since you last looked:)\n`
     : '';
   return { bundle: header + lines.join('\n'), upTo: fresh.at(-1)!.id, news };
+}
+
+/** A fresh DM session without a summary reads at most this many earlier messages. */
+const DM_CATCH_UP_MAX = 60;
+
+/** What a DM said while it was in other projects, for a session that is resumed back here: the messages from its first
+ *  "Moved to …" note after `lastSeenId` (what this session saw last) up to the one being answered (`at`), as
+ *  "[Name]: text" lines. Before that note it was still here, so this session has those already. Empty when it never
+ *  left, or when `lastSeenId` is gone (history cleared). */
+export function saidElsewhere(messages: Message[], at: number, lastSeenId: string | null, nameOf: (m: Message) => string): string {
+  const seen = lastSeenId ? messages.findIndex((m) => m.id === lastSeenId) : -1;
+  if (seen < 0) return '';
+  const between = messages.slice(seen + 1, at < 0 ? messages.length : at);
+  const left = between.findIndex((m) => movedTo(m) !== undefined);
+  if (left < 0) return '';
+  return between.slice(left).filter((m) => m.sender !== 'system' || movedTo(m) !== undefined).map((m) => `[${nameOf(m)}]: ${m.text}`).join('\n');
 }
 
 /** A Discuss-mode round in progress. `speakers` speak in this order, once per round; `said` is true once someone in the
@@ -530,8 +546,10 @@ export class Orchestrator {
     return true;
   }
 
-  /** A DM turn. One Claude session per workspace: the first turn in a new workspace gets the earlier transcript as a
-   *  catch-up bundle (both sides, since that session never saw any of it), then every turn is just the user's text. */
+  /** A DM turn. One session per project the DM has been in (stage 47): the first turn in a project gets the earlier
+   *  transcript as a catch-up bundle (both sides, since that session never saw any of it), or the summary and the last
+   *  few messages when there is one. Coming back to a project resumes its session, plus what was said in the others
+   *  since. "Moved to …" notes are part of both, so the agent knows where it is. Otherwise each turn is the user's text. */
   private async runDirect(conversationId: string, agentId: string, asked: Message, plan = false): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = await db.getConversation(conversationId);
@@ -550,19 +568,25 @@ export class Orchestrator {
     const summary = await db.summaries.get(conversationId);
     const handover = await db.handovers.get(conversationId, agentId);
     const last = messages.at(-1) ?? null;
+    const nameOf = (m: Message) => (m.sender === 'user' ? this.userName : m.sender === 'system' ? 'System' : agent.name);
+    // The message this turn answers is the prompt itself, and the ones the user sent after it get their own turn. They
+    // may not be the last: a reply to an earlier message can come after them.
+    const at = messages.findIndex((m) => m.id === asked.id);
+    const said = (m: Message) => m.sender !== 'system' || movedTo(m) !== undefined;
     const build = (resumed: boolean) => {
-      if (resumed) return text;
-      const nameOf = (m: Message) => (m.sender === 'user' ? this.userName : agent.name);
-      // The message this turn answers is the prompt itself, and the ones the user sent after it get their own turn. They
-      // may not be the last: a reply to an earlier message can come after them.
-      const at = messages.findIndex((m) => m.id === asked.id);
-      const past = (m: Message, i: number) => m.sender !== 'system' && (at < 0 || i < at || (i > at && m.sender !== 'user'));
+      if (resumed) {
+        const away = saidElsewhere(messages, at, session?.lastSeenMessageId ?? null, nameOf);
+        return away ? `(While this chat was in another project, it went on:)\n${away}\n\n(Now:)\n${text}` : text;
+      }
+      const past = (m: Message, i: number) => said(m) && (at < 0 || i < at || (i > at && m.sender !== 'user'));
       // With a summary, a fresh session gets it plus the last few messages instead of the whole transcript.
       const { from, context } = this.freshStart(summary, handover, messages, nameOf, past);
       const earlier = messages.filter((m, i) => i >= from && past(m, i));
-      const lines = earlier.map((m) => `[${nameOf(m)}]: ${m.text}`);
+      // Long without a summary yet (it moved between projects before any session got long): the last messages only.
+      const cut = Math.max(0, earlier.length - DM_CATCH_UP_MAX);
+      const lines = earlier.slice(cut).map((m) => `[${nameOf(m)}]: ${m.text}`);
       if (context) return `${context}\n\n${lines.length ? `(Since then:)\n${lines.join('\n')}\n\n` : ''}(Now:)\n${text}`;
-      if (lines.length) return `(Earlier in this conversation, before this session started:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
+      if (lines.length) return `(Earlier in this conversation, before this session started${cut ? `; the last ${lines.length} of ${earlier.length} messages` : ''}:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
       return text;
     };
     const result = await turns.startTurn(conversationId, agentId, build(!!session), { scope, freshPrompt: () => build(false), plan, edits: this.state(conversationId).edits }).done;

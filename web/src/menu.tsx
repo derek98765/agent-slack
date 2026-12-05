@@ -39,6 +39,8 @@ interface OpenMenu {
   x: number; y: number; items: MenuItem[]; /** Opened from a ⋯ button: x/y is its bottom-left. */ fromButton: boolean;
   /** A `Select`'s popup: at least as wide as the trigger, so it reads as its dropdown rather than a context menu. */
   minWidth?: number;
+  /** Opens upward, its bottom at `y` (a control just above the message box), or down from `below` when there's no room. */
+  above?: { below: number };
 }
 interface MenuState {
   menu: OpenMenu | null;
@@ -92,6 +94,15 @@ export function openSelectMenu(el: HTMLElement, spec: MenuSpec): void {
   useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, items, fromButton: false, minWidth: r.width } });
 }
 
+/** Opens a dropdown above its trigger, left-aligned and at least as wide as it: for a control near the window's bottom,
+ *  such as a DM's project chip over the message box. */
+export function openMenuAbove(el: HTMLElement, spec: MenuSpec): void {
+  const items = cleanItems(spec);
+  if (!items.length) return;
+  const r = el.getBoundingClientRect();
+  useMenu.setState({ menu: { x: r.left, y: r.top - 4, items, fromButton: false, minWidth: r.width, above: { below: r.bottom + 4 } } });
+}
+
 /** The ⋯ that shows on hover. It never triggers the row it sits on. */
 export function MoreButton({ items, label = 'More actions', className = '' }: { items: () => MenuSpec; label?: string; className?: string }) {
   return (
@@ -134,6 +145,16 @@ function place(el: HTMLElement, x: number, y: number, flipX: number, right = fal
   top = Math.max(8, Math.min(top, H - h - 8));
   const transformOrigin = `${y + h > H - 8 ? 'bottom' : 'top'} ${right || x + w > W - 8 ? 'right' : 'left'}`;
   return { left, top, transformOrigin };
+}
+
+/** Like `place`, but upward from `y`; down from `below` when it doesn't fit above. */
+function placeAbove(el: HTMLElement, x: number, y: number, below: number): React.CSSProperties {
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const W = window.innerWidth, H = window.innerHeight;
+  const left = Math.max(8, Math.min(x, W - w - 8));
+  const up = y - h >= 8;
+  const top = up ? y - h : Math.max(8, Math.min(below, H - h - 8));
+  return { left, top, transformOrigin: `${up ? 'bottom' : 'top'} left` };
 }
 
 function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter }: {
@@ -205,7 +226,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     const el = rootRef.current;
     if (!el) return;
     // A ⋯ menu lines up its right edge with the button; a right-click menu opens to the right of the pointer.
-    setPos(place(el, menu.x, menu.y, menu.x, menu.fromButton));
+    setPos(menu.above ? placeAbove(el, menu.x, menu.y, menu.above.below) : place(el, menu.x, menu.y, menu.x, menu.fromButton));
     el.focus();
   }, [menu]);
 

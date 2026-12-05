@@ -34,10 +34,12 @@ async function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
     return { text: 'hi', blocks: [{ type: 'text', text: 'hi' }], sessionId: 'sess-1', costUsd: 0.01, error: null };
   });
   const dataDir = mkdtempSync(join(tmpdir(), 'data-'));
-  // A plain (non-git) workspace, like the migrated Default one: channels need a workspace and DMs run in the selected one.
+  // A plain (non-git) workspace, like the migrated Default one: channels need a workspace, and the DM is in it, like a
+  // DM from before stage 47.
   mkdirSync(join(dataDir, 'workspace'));
   const ws = (await db.createWorkspace({ name: 'Default', path: join(dataDir, 'workspace') }));
   (await db.setSetting('selected_workspace_id', ws.id));
+  (await db.updateConversation(conv.id, { workspaceId: ws.id }));
   const approvals = new ApprovalBroker({ db, bus });
   // Wired like index.ts: the user's name comes from the profile.
   const profile = await new ProfileStore(db, dataDir, () => 'derek').load();
@@ -535,28 +537,50 @@ describe('REST', () => {
     expect((await db.getSession(chan.id, a.id, ws.id))?.claudeSessionId).toBe('keep'); // untouched: the branch didn't change
     expect((await (await call('PUT', `/api/conversations/${chan.id}`, { branch: '' })).json()).branch).toBeNull();
     expect((await db.getSession(chan.id, a.id, ws.id))).toMatchObject({ claudeSessionId: null, lastSeenMessageId: null });
-    expect((await call('PUT', `/api/conversations/${chan.id}`, { cwdOverride: '/tmp' })).status).toBe(400); // channels have no override
+    expect((await call('PUT', `/api/conversations/${chan.id}`, { workspaceId: null })).status).toBe(400); // a channel stays in its project
   });
 
-  it('a DM can be pointed at a folder; the target endpoint reports where the agent runs', async () => {
-    const { call, conv, dataDir } = (await setup());
+  it('a DM starts in No project and moves between projects with a note; the target endpoint reports where the agent runs', async () => {
+    const { call, conv, dataDir, db, events } = (await setup());
+    (await db.updateConversation(conv.id, { workspaceId: null })); // a new DM
     const repo = tempRepo();
     expect((await call('PUT', `/api/conversations/${conv.id}`, { branch: 'x' })).status).toBe(400); // DMs have no branch
-    expect((await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: 'relative' })).status).toBe(400);
-    expect((await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: '/nonexistent/for/sure' })).status).toBe(400);
+    expect((await call('PUT', `/api/conversations/${conv.id}`, { workspaceId: 'nope' })).status).toBe(400);
     let target = await (await call('GET', `/api/conversations/${conv.id}/target`)).json();
-    expect(target).toMatchObject({ mode: 'dir', cwd: join(dataDir, 'workspace'), branch: null }); // the selected workspace is a plain folder
+    expect(target).toEqual({ mode: 'scratch', cwd: join(dataDir, 'scratch', conv.id), workspaceId: null, branch: null, warning: null }); // the selected project doesn't matter
     const ws = await (await call('POST', '/api/workspaces', { path: repo })).json();
-    await call('PUT', '/api/settings', { selectedWorkspaceId: ws.id });
+    const moved = await (await call('PUT', `/api/conversations/${conv.id}`, { workspaceId: ws.id })).json();
+    expect(moved.workspaceId).toBe(ws.id);
     target = await (await call('GET', `/api/conversations/${conv.id}/target`)).json();
     expect(target).toMatchObject({ mode: 'worktree', workspaceId: ws.id, branch: 'chat/bot', cwd: join(dataDir, 'worktrees', ws.id, 'chat-bot'), warning: null });
-    const set = await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: repo });
-    expect((await set.json()).cwdOverride).toBe(repo);
-    target = await (await call('GET', `/api/conversations/${conv.id}/target`)).json();
-    expect(target).toMatchObject({ mode: 'override', cwd: repo });
-    expect(target.warning).toMatch(/checked out on (main|master)/);
-    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { cwdOverride: null })).json()).cwdOverride).toBeNull();
+    const note = (await db.listMessages(conv.id)).at(-1)!;
+    expect(note).toMatchObject({ sender: 'system', text: `Moved to ${ws.name}`, blocks: [{ type: 'text' }, { type: 'moved', workspaceId: ws.id }] });
+    expect(events.some((e) => e.type === 'conversation.changed' && e.conversation.id === conv.id && e.conversation.workspaceId === ws.id)).toBe(true);
+    // The same project again: no second note.
+    await call('PUT', `/api/conversations/${conv.id}`, { workspaceId: ws.id });
+    expect((await db.listMessages(conv.id)).length).toBe(1);
+    expect((await (await call('PUT', `/api/conversations/${conv.id}`, { workspaceId: null })).json()).workspaceId).toBeNull();
+    expect((await db.listMessages(conv.id)).at(-1)?.text).toBe('Moved to No project');
     expect((await call('GET', '/api/conversations/nope/target')).status).toBe(404);
+  });
+
+  it('a #project mention in a DM moves it before the turn, which runs there', async () => {
+    const cwds: string[] = [];
+    const { call, conv, db, dataDir, orchestrator } = (await setup(async (i) => {
+      cwds.push(i.cwd);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: `s-${cwds.length}`, costUsd: 0, error: null };
+    }));
+    (await db.updateConversation(conv.id, { workspaceId: null })); // a new DM
+    const ws = await (await call('POST', '/api/workspaces', { path: tempRepo(), name: 'Hello Minds' })).json();
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'look at `#hello-minds` first' }); // inside code: no move
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBeNull();
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'now in #Hello Minds, please' });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBe(ws.id);
+    const texts = (await db.listMessages(conv.id)).map((m) => `${m.sender}: ${m.text}`);
+    expect(texts.slice(2)).toEqual(['system: Moved to Hello Minds', 'user: now in #Hello Minds, please', 'agent: ok']);
+    expect(cwds).toEqual([join(dataDir, 'scratch', conv.id), join(dataDir, 'worktrees', ws.id, 'chat-bot')]);
   });
 
   it('a channel turn runs in a worktree of the workspace; worktrees are listed and removable', async () => {

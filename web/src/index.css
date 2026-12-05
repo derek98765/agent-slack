@@ -302,6 +302,10 @@
 /* Which workspace a row belongs to: its logo and name, on the row's second line. `.lead` has text after it. */
 .ws-tag { display:inline-flex; align-items:center; gap:var(--space-4); max-width:100%; min-width:0; vertical-align:bottom; font-size:var(--text-ui); color:var(--ink-muted); }
 .ws-tag.lead { max-width:200px; margin-right:var(--space-8); }
+/* Stage 47: a DM's project. The chip sits over the message box, on its left edge; the tag follows a reply's name. */
+.project-chip-row { display:flex; margin:0 var(--space-20) var(--space-6); min-width:0; }
+.project-chip.pill.link { margin-left:0; gap:var(--space-6); }
+.msg-project { margin-left:var(--space-6); font-size:var(--text-xs); font-weight:400; max-width:200px; }
 .home-card .cost-row { grid-template-columns:minmax(0,40%) minmax(0,1fr) 64px 80px; }
 .home-boards { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-4) var(--space-16); margin-top:var(--space-12); padding-top:var(--space-12); border-top:1px solid var(--line-soft); font-size:var(--text-ui); color:var(--ink-muted); }
 .home-boards .link-btn { display:inline-flex; align-items:center; gap:var(--space-4); min-width:0; max-width:100%; }

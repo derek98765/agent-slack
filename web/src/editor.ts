@@ -53,13 +53,17 @@ function composerKeys(keys: ComposerKeys) {
 export interface ComposerOptions {
   keys?: ComposerKeys;
   placeholder?: () => string;
-  /** The @mention list; without it there are no mention chips (DMs). */
-  suggestion?: Omit<SuggestionOptions, 'editor'>;
+  /** The mention lists, each with its own `char` and `pluginKey`: `@` agents in a channel, `#` projects in a DM. Without
+   *  one there are no mention chips. */
+  suggestions?: Omit<SuggestionOptions, 'editor'>[];
 }
 
+/** A mention chip's text: its trigger character (`@` for agents, `#` for projects) and the name. */
+const mentionText = (attrs: Record<string, unknown> | undefined) => `${(attrs?.mentionSuggestionChar as string | undefined) ?? '@'}${(attrs?.label ?? attrs?.id ?? '') as string}`;
+
 /** The composer's editor: the markdown formats the chat renders, and nothing it can't (no headings, rules or
- *  underline). Mentions are sent as plain `@Name`, so the server's parseMentions reads them like typed text. */
-export function composerExtensions({ keys, placeholder, suggestion }: ComposerOptions = {}): AnyExtension[] {
+ *  underline). Mentions are sent as plain `@Name` or `#Project`, so the server reads them like typed text. */
+export function composerExtensions({ keys, placeholder, suggestions }: ComposerOptions = {}): AnyExtension[] {
   return [
     StarterKit.extend({
       // A link pasted from a web page can carry a `title`, which the browser would show in its own tooltip (tooltip.tsx).
@@ -76,12 +80,12 @@ export function composerExtensions({ keys, placeholder, suggestion }: ComposerOp
     }),
     Markdown,
     Mention.extend({
-      renderMarkdown: (node) => `@${node.attrs?.label ?? node.attrs?.id ?? ''}`,
+      renderMarkdown: (node) => mentionText(node.attrs),
     }).configure({
       HTMLAttributes: { class: 'mention' },
-      renderText: ({ node }) => `@${node.attrs.label ?? node.attrs.id}`,
-      renderHTML: ({ node }) => ['span', { class: 'mention' }, `@${node.attrs.label ?? node.attrs.id}`],
-      ...(suggestion ? { suggestion } : {}),
+      renderText: ({ node }) => mentionText(node.attrs),
+      renderHTML: ({ node }) => ['span', { class: 'mention' }, mentionText(node.attrs)],
+      ...(suggestions?.length ? { suggestions } : {}),
     }),
     ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
     ...(keys ? [composerKeys(keys)] : []),
