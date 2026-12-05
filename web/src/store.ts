@@ -119,8 +119,8 @@ interface State {
   revealConversation: (conversationId: string) => void;
   /** Moves a project to `index` of the sidebar's Projects (counted without it), right away, then asks the server. */
   moveWorkspace: (id: string, index: number) => Promise<void>;
-  /** The project DM turns and the Tasks page still follow, until they get their own (stage 47 lanes A3 and B). The
-   *  sidebar, the rail and links never read or change it. */
+  /** The project DM turns still follow until each DM gets its own (stage 47 lane B). Nothing else in the app reads it:
+   *  the sidebar, the rail, links and the Tasks page cover every project. */
   selectedWorkspaceId: string | null;
   legacyWorktrees: string[];
   /** Reloads the workspace list; a selection changed in another tab is applied here too. */
@@ -196,8 +196,8 @@ export const useStore = create<State>((set, get) => ({
     set({ conversations, profile, unread, loaded: true });
     void get().loadQueues();
     void useActivity.getState().load();
-    // The selected workspace's tasks are always at hand: task channels show their task in the header.
-    void useTasks.getState().load(get().selectedWorkspaceId);
+    // Every project's tasks are always at hand: task channels show their task in the header.
+    void useTasks.getState().load();
     // Chat reopens the last conversation, whichever view is on screen.
     const open = conversationToOpen(get());
     if (!get().activeId && open) { get().revealConversation(open.id); await get().select(open.id); }
@@ -288,7 +288,6 @@ export const useStore = create<State>((set, get) => ({
   applyWorkspace: async (selectedWorkspaceId) => {
     if (selectedWorkspaceId === get().selectedWorkspaceId) return;
     set({ selectedWorkspaceId });
-    void useTasks.getState().load(selectedWorkspaceId);
     // Every project's channels show at once (stage 47), so the open conversation stays. A DM's target moved with it.
     const { conversations, activeId } = get();
     if (activeId && conversations.find((c) => c.id === activeId)?.kind === 'direct') {
@@ -443,12 +442,13 @@ export const useStore = create<State>((set, get) => ({
   membersFor: null,
   openMembers: (conversationId) => set((s) => ({ membersFor: conversationId, details: { ...s.details, open: false } })),
   closeMembers: () => set({ membersFor: null }),
-  // The board still shows one project at a time, so a task of another one switches it (until stage 47's lane A3).
+  // The board covers every project (stage 47): nothing switches. A Project filter that would hide the task is cleared.
   openTask: async (taskId, workspaceId) => {
-    if (workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(workspaceId);
     set(withoutEditor);
     get().setView('task');
-    await useTasks.getState().load(workspaceId);
+    const t = useTasks.getState();
+    if (t.filter && t.filter !== workspaceId) t.setFilter(null);
+    await t.load();
     useTasks.getState().setOpen({ mode: 'edit', id: taskId });
   },
   openConversation: async (conversationId) => {
@@ -740,8 +740,7 @@ export function connectWebSocket(): () => void {
       if (s.activeId) void s.select(s.activeId);
       void s.loadUnread();
       void useActivity.getState().load();
-      const t = useTasks.getState();
-      if (t.workspaceId) void t.load(t.workspaceId);
+      if (useTasks.getState().loaded) void useTasks.getState().load();
       if (s.view === 'home') void useHome.getState().load();
     };
     ws.onmessage = (ev) => {

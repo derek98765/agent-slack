@@ -55,6 +55,11 @@ export class TaskStore {
     return this.many('WHERE t.workspace_id = $1 AND t.archived_at IS NULL ORDER BY t.status, t.position', [workspaceId]);
   }
 
+  /** Every workspace's tasks that aren't archived, done ones too (the Tasks page, stage 47). */
+  listAll(): Promise<Task[]> {
+    return this.many('WHERE t.archived_at IS NULL ORDER BY t.status, t.position, t.created_at', []);
+  }
+
   /** Every workspace's tasks that are still open and not archived (Home). */
   listOpen(): Promise<Task[]> {
     return this.many("WHERE t.archived_at IS NULL AND t.status <> 'done' ORDER BY t.status, t.position, t.created_at", []);
@@ -93,13 +98,14 @@ export class TaskStore {
     return this.get(id);
   }
 
-  private async column(workspaceId: string, status: TaskStatus, without?: string): Promise<Task[]> {
-    return (await this.list(workspaceId)).filter((t) => t.status === status && t.id !== without);
+  /** A column of one project's board, or of every project's (null), as the Tasks page shows them together. */
+  private async column(workspaceId: string | null, status: TaskStatus, without?: string): Promise<Task[]> {
+    return (await (workspaceId ? this.list(workspaceId) : this.listAll())).filter((t) => t.status === status && t.id !== without);
   }
 
   /** The position for a card placed at `index` in a column. Halving the gap on every insert between two neighbours
    *  would eventually run out of precision, so a column whose gap got too small is renumbered 1, 2, 3… first. */
-  private async placeAt(workspaceId: string, status: TaskStatus, index: number, without?: string): Promise<number> {
+  private async placeAt(workspaceId: string | null, status: TaskStatus, index: number, without?: string): Promise<number> {
     let col = await this.column(workspaceId, status, without);
     const i = Math.max(0, Math.min(index, col.length));
     const before = col[i - 1]?.position;
@@ -125,12 +131,12 @@ export class TaskStore {
   }
 
   /** Applies a patch. Moving to Done notes when (`finished_at`), moving out of it forgets that. A status change without an index lands at the bottom of the new column; an index places it there. */
-  async update(id: string, patch: Partial<TaskFields>, index?: number): Promise<Task | null> {
+  async update(id: string, patch: Partial<TaskFields>, index?: number, acrossProjects = false): Promise<Task | null> {
     const cur = await this.get(id);
     if (!cur) return null;
     const next = { ...cur, ...patch };
     let position = cur.position;
-    if (index !== undefined) position = await this.placeAt(cur.workspaceId, next.status, index, id);
+    if (index !== undefined) position = await this.placeAt(acrossProjects ? null : cur.workspaceId, next.status, index, id);
     else if (next.status !== cur.status) position = await this.placeAt(cur.workspaceId, next.status, Infinity, id);
     await this.sql.run(`UPDATE tasks SET title = $1, description = $2, status = $3, assignee = $4, priority = $5, branch = $6, conversation_id = $7,
       position = $8, updated_at = $9,

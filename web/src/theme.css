@@ -825,6 +825,8 @@ button.btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
 .task-tab[aria-selected="true"] { background:var(--surface-pressed); color:var(--ink); }
 .task-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .btn.task-new { height:40px; padding:0 var(--space-20); font-size:var(--text-sm); border-radius:var(--r-lg); }
+/* The Project filter beside New task (stage 47): the same height and corners as the button. */
+.task-project-select { width:220px; height:40px; margin-right:var(--space-8); font-size:var(--text-sm); border-radius:var(--r-lg); }
 .task-main { container-type: inline-size; --task-gutter: max(var(--space-32), calc((100% - var(--content-width)) / 2 + var(--space-32))); }
 @media (max-width: 640px) { .task-main { --task-gutter: var(--space-16); } }
 .task-board { flex:1; min-height:0; display:grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap:var(--space-16); padding:var(--space-8) var(--task-gutter) var(--space-32); overflow:auto; background:var(--surface); align-items:start; }

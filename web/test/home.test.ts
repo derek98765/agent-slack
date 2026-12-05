@@ -170,13 +170,15 @@ describe('going somewhere from Home', () => {
     expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
   });
 
-  it("a task of another workspace lands on that task, on its own workspace's board", async () => {
+  it('a task of any project lands on that task on the one board, without switching project (stage 47)', async () => {
     await s().load();
     s().setView('home');
-    answers['/api/workspaces/B/tasks'] = [task('tb', 'B')];
+    answers['/api/tasks?all=1'] = [task('ta', 'A'), task('tb', 'B')];
+    useTasks.getState().setFilter('A'); // a filter that would hide it is cleared
     await s().openTask('tb', 'B');
-    expect(s()).toMatchObject({ view: 'task', selectedWorkspaceId: 'B' });
-    expect(useTasks.getState()).toMatchObject({ workspaceId: 'B', open: { mode: 'edit', id: 'tb' } });
+    expect(s()).toMatchObject({ view: 'task', selectedWorkspaceId: 'A' });
+    expect(useTasks.getState()).toMatchObject({ filter: null, open: { mode: 'edit', id: 'tb' } });
+    expect(useTasks.getState().tasks.map((t) => t.id)).toEqual(['ta', 'tb']);
   });
 });
 
@@ -285,14 +287,16 @@ describe('the Home page', () => {
     expect(section('tasks').textContent! + section('team').textContent!).toBe(rest);
   });
 
-  it('Show all shows all of them here, and each board link opens that workspace', async () => {
+  it('Show all shows all of them here, and each board link opens the board filtered to that project', async () => {
     expect(section('tasks').querySelectorAll('li')).toHaveLength(5);
     await act(() => button('Show all 6').click());
     expect(section('tasks').querySelectorAll('li')).toHaveLength(6);
     const boards = [...section('tasks').querySelectorAll<HTMLElement>('.home-boards button')];
     expect(boards.map((b) => b.getAttribute('aria-label'))).toEqual(["Workspace A's board, 5 open", "Workspace B's board, 1 open"]);
     await act(async () => { boards[1].click(); await settle(); });
-    expect(s()).toMatchObject({ view: 'task', selectedWorkspaceId: 'B' });
+    expect(s()).toMatchObject({ view: 'task', selectedWorkspaceId: 'A' });
+    expect(useTasks.getState().filter).toBe('B');
+    useTasks.getState().setFilter(null);
   });
 
   it('says when something could not load, and tries again', async () => {

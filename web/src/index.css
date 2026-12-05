@@ -303,6 +303,9 @@
 /* Which workspace a row belongs to: its logo and name, on the row's second line. `.lead` has text after it. */
 .ws-tag { display:inline-flex; align-items:center; gap:var(--space-4); max-width:100%; min-width:0; vertical-align:bottom; font-size:var(--text-ui); color:var(--ink-muted); }
 .ws-tag.lead { max-width:200px; margin-right:var(--space-8); }
+/* On the Tasks page (stage 47): under a card's title, and after a list row's title, where it gives way first. */
+.ws-tag.task-card-project { display:flex; margin-top:var(--space-6); font-size:var(--text-xs); }
+.ws-tag.task-row-project { flex:0 100 auto; max-width:160px; font-size:var(--text-xs); }
 .home-card .cost-row { grid-template-columns:minmax(0,40%) minmax(0,1fr) 64px 80px; }
 .home-boards { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-4) var(--space-16); margin-top:var(--space-12); padding-top:var(--space-12); border-top:1px solid var(--line-soft); font-size:var(--text-ui); color:var(--ink-muted); }
 .home-boards .link-btn { display:inline-flex; align-items:center; gap:var(--space-4); min-width:0; max-width:100%; }

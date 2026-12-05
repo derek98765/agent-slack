@@ -41,16 +41,16 @@ describe('formatWhen', () => {
 });
 
 describe('task events', () => {
-  it('upserts tasks of the open workspace only, and closes a deleted open task', () => {
-    useTasks.setState({ workspaceId: 'w1', tasks: [], open: null });
+  it("upserts every project's tasks (stage 47), and closes a deleted open task", () => {
+    useTasks.setState({ tasks: [], open: null });
     const s = useTasks.getState();
     s.handle({ type: 'task.changed', task: task('t1', 'backlog', 1) });
     s.handle({ type: 'task.changed', task: task('t2', 'backlog', 2, 'w2') });
     s.handle({ type: 'task.changed', task: { ...task('t1', 'review', 1), title: 'renamed' } });
-    expect(useTasks.getState().tasks.map((t) => [t.id, t.status, t.title])).toEqual([['t1', 'review', 'renamed']]);
+    expect(useTasks.getState().tasks.map((t) => [t.id, t.status, t.title])).toEqual([['t1', 'review', 'renamed'], ['t2', 'backlog', 't2']]);
     useTasks.getState().setOpen({ mode: 'edit', id: 't1' });
     useTasks.getState().handle({ type: 'task.deleted', taskId: 't1', workspaceId: 'w1' });
-    expect(useTasks.getState().tasks).toEqual([]);
+    expect(useTasks.getState().tasks.map((t) => t.id)).toEqual(['t2']);
     expect(useTasks.getState().open).toBeNull();
   });
 });

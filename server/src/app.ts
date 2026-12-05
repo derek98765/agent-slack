@@ -196,6 +196,8 @@ function ensureDir(dir: string): string | null {
 type TaskBody = {
   title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
   branch?: unknown; conversationId?: unknown; index?: unknown;
+  /** With `index`: it counts every project's cards in the column, as the Tasks board shows them (stage 47). */
+  acrossProjects?: unknown;
 };
 
 /** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
@@ -592,7 +594,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!period) return c.json({ error: `period must be one of: ${HOME_PERIODS.map((p) => p.id).join(', ')}` }, 400);
     return c.json(await homeStats(db.sql, period));
   });
-  app.get('/api/tasks', async (c) => c.json(await tasks.listOpen()));
+  // Home asks for the open ones; the Tasks page (stage 47) for every project's, done ones too, with `?all=1`.
+  app.get('/api/tasks', async (c) => c.json(await (c.req.query('all') === '1' ? tasks.listAll() : tasks.listOpen())));
 
   app.get('/api/agents/:id/overview', async (c) => {
     const id = c.req.param('id');
@@ -1373,7 +1376,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (parsed.patch.title && parsed.patch.title !== cur.title && cur.conversationId) {
       try { await ops.rename(await ops.fromTask(cur.id), parsed.patch.title); } catch (e) { return refused(c, e); }
     }
-    let task = (await tasks.update(cur.id, parsed.patch, parsed.index))!;
+    let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
       (await db.updateConversation(moveChannel.id, { branch: task.branch }));

@@ -1,7 +1,9 @@
 import { IconButton } from './ui/Controls.tsx';
 import { TASK_STATUSES } from 'shared';
 import { AnimatePresence, motion } from 'motion/react';
-import { columnOf, formatWhen, useTasks } from '../tasks.ts';
+import { columnOf, formatWhen, useTasks, visibleTasks } from '../tasks.ts';
+import { useStore } from '../store.ts';
+import WsTag from './WsTag.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { taskMenu } from '../menus.ts';
 import Icon from './Icon.tsx';
@@ -11,7 +13,9 @@ import { ChannelLink, PriorityBadge, TaskWork, WaitingFlag } from './TaskBits.ts
 
 /** The same tasks as the board, as rows grouped by status in board order. Branch and Updated drop out when narrow. */
 export default function TaskList() {
-  const { tasks, agents, open, setOpen, loaded } = useTasks();
+  const { tasks: all, filter, agents, open, setOpen, loaded } = useTasks();
+  const hasFilter = useStore((s) => s.workspaces.some((w) => w.id === filter));
+  const tasks = visibleTasks(all, hasFilter ? filter : null);
   return (
     <div className="task-list" role="table" aria-label="Tasks">
       <div className="task-grid task-list-head" role="row">
@@ -35,6 +39,7 @@ export default function TaskList() {
                 onKeyDown={(e) => { if (e.key === 'Enter') setOpen({ mode: 'edit', id: t.id }); }}>
                 <span role="cell" className="flex items-center gap-2 min-w-0">
                   <span className="font-bold truncate">{t.title}</span>
+                  <WsTag id={t.workspaceId} className="task-row-project" />
                   {t.startError && <span className="task-err-dot" data-tip={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
                   {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-xs truncate shrink min-w-0" />}
                   <MoreButton items={() => taskMenu(t)} label={`${t.title}: more actions`} className="shrink-0" />

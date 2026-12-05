@@ -128,3 +128,39 @@ describe('stage 47: Create channel asks for the project', () => {
     expect(projectToStart([])).toBeNull();
   });
 });
+
+describe('stage 47: Tasks covers every project', () => {
+  const task = (id: string, workspaceId: string, position: number, status = 'backlog') => ({ id, workspaceId, status, position, title: id }) as never;
+
+  it('the filter narrows the one board to a project', async () => {
+    const { visibleTasks } = await import('../src/tasks.ts');
+    const all = [task('a1', 'A', 1), task('b1', 'B', 2)];
+    expect(visibleTasks(all, null)).toEqual(all);
+    expect(visibleTasks(all, 'B').map((t: { id: string }) => t.id)).toEqual(['b1']);
+  });
+
+  it('a drop tells the server where it goes among every project\'s cards in the column, hidden ones too', async () => {
+    const { boardIndex } = await import('../src/tasks.ts');
+    const col = [task('a1', 'A', 1), task('b1', 'B', 2), task('a2', 'A', 3), task('b2', 'B', 4), task('a3', 'A', 5)];
+    expect(boardIndex(col, 'a3', 'backlog', 2.5)).toBe(2); // after a1 and b1
+    expect(boardIndex(col, 'a1', 'backlog', 99)).toBe(4);
+    expect(boardIndex(col, 'b1', 'backlog', 0.5)).toBe(0);
+  });
+
+  it('remembers the Project filter in this browser', async () => {
+    const { useTasks } = await import('../src/tasks.ts');
+    useTasks.getState().setFilter('B');
+    expect(localStorage.getItem('agent-chat.taskProject')).toBe('B');
+    useTasks.getState().setFilter(null);
+    expect(localStorage.getItem('agent-chat.taskProject')).toBeNull();
+  });
+
+  it('a new task starts in the filter\'s project, else the last one used for a task', async () => {
+    const { projectToStart, rememberProject } = await import('../src/lastProject.ts');
+    const list = [ws('A', 1), ws('B', 2)];
+    rememberProject('B', 'task');
+    expect(projectToStart(list, null, 'task')).toBe('B');
+    expect(projectToStart(list, 'A', 'task')).toBe('A');
+    expect(projectToStart(list, null)).toBe('A'); // channels remember their own
+  });
+});

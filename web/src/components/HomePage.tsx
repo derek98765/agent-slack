@@ -14,7 +14,7 @@ import { MINDS_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
 import { errText, tell } from '../dialog.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge, TaskWork, WaitingFlag } from './TaskBits.tsx';
-import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import WsTag from './WsTag.tsx';
 import Icon from './Icon.tsx';
 import { motion } from 'motion/react';
 import { fade, listItem, variants } from '../motion.ts';
@@ -113,12 +113,6 @@ function Home() {
       </div>
     </>
   );
-}
-
-/** Which workspace something belongs to: its logo and name. Nothing for a DM, which isn't in one. */
-function WsTag({ id, lead }: { id: string | null | undefined; /** Text follows it on the same line. */ lead?: boolean }) {
-  const ws = useStore((s) => s.workspaces.find((w) => w.id === id));
-  return ws ? <span className={`ws-tag ${lead ? 'lead' : ''}`}><WorkspaceAvatar ws={ws} size={16} /><span className="truncate">{ws.name}</span></span> : null;
 }
 
 function LoadFailed({ what, retry }: { what: string; retry: () => void }) {

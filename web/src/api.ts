@@ -50,6 +50,8 @@ export interface DirListing {
 export interface TaskBody {
   title?: string; description?: string; status?: TaskStatus; assignee?: string | null; priority?: TaskPriority;
   branch?: string | null; conversationId?: string | null; index?: number;
+  /** With `index`: it counts every project's cards in the column, as the board shows them (stage 47). */
+  acrossProjects?: boolean;
 }
 /** What Codex still needs before it can draw a portrait (server/src/portraitGen.ts). */
 export interface CodexSetup { needs: 'install' | 'login' | null; reason: string | null; installCommand: string }
@@ -209,6 +211,8 @@ export const api = {
   mindDetails: (id: string) => fetch(`/api/agents/${id}/mind`).then((r) => json<MindDetails>(r)),
   overview: (period: HomePeriod) => fetch(`/api/overview?period=${period}`).then((r) => json<HomeStats>(r)),
   openTasks: () => fetch('/api/tasks').then((r) => json<Task[]>(r)),
+  /** Every project's tasks that aren't archived, done ones too: the Tasks page. */
+  allTasks: () => fetch('/api/tasks?all=1').then((r) => json<Task[]>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
   getMemory: (id: string) => memoryApi(`/api/agents/${id}/memory`).get(),
   putMemory: (id: string, text: string) => memoryApi(`/api/agents/${id}/memory`).put(text),

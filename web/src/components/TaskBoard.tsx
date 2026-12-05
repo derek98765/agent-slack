@@ -2,7 +2,9 @@ import { Card, IconButton, Pill } from './ui/Controls.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
-import { columnOf, useTasks } from '../tasks.ts';
+import { columnOf, useTasks, visibleTasks } from '../tasks.ts';
+import { useStore } from '../store.ts';
+import WsTag from './WsTag.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { taskMenu } from '../menus.ts';
 import { listItem, spring } from '../motion.ts';
@@ -22,7 +24,9 @@ function dropIndex(e: DragEvent<HTMLElement>, dragId: string): number {
 const STATUS_TONE: Record<string, string> = { backlog: '', in_progress: 'warn', review: 'accent', done: 'success' };
 
 export default function TaskBoard() {
-  const { tasks, open, setOpen, move, loaded } = useTasks();
+  const { tasks: all, filter, open, setOpen, move, loaded } = useTasks();
+  const hasFilter = useStore((s) => s.workspaces.some((w) => w.id === filter));
+  const tasks = visibleTasks(all, hasFilter ? filter : null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
 
@@ -117,6 +121,7 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
       onDragStart={onDragStart} onDragEnd={onDragEnd} aria-label={task.title} onContextMenu={(e) => openMenuAt(e, taskMenu(task))}>
       <MoreButton items={() => taskMenu(task)} label={`${task.title}: more actions`} />
       <div className="task-card-title">{task.title}</div>
+      <WsTag id={task.workspaceId} className="task-card-project" />
       <div className="flex items-center gap-1.5 mt-2 min-w-0">
         <PriorityBadge priority={task.priority} />
         {task.branch && <span className="branch-chip" data-tip={task.branch}>{task.branch}</span>}

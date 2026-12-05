@@ -66,4 +66,31 @@ describe('stage 47: projects in one sidebar', () => {
     expect(all.find((x) => x.id === talky.id)?.lastMessageAt).toBe(m.createdAt);
     expect((await db.getConversation(talky.id))?.lastMessageAt).toBe(m.createdAt);
   });
+
+  it('GET /api/tasks gives Home the open tasks, and with ?all=1 every project\'s tasks for the board, done ones too', async () => {
+    const { db, dataDir, call } = await setup();
+    const a = await db.createWorkspace({ name: 'A', path: join(dataDir, 'a') });
+    const b = await db.createWorkspace({ name: 'B', path: join(dataDir, 'b') });
+    await call('POST', `/api/workspaces/${a.id}/tasks`, { title: 'open in A' });
+    await call('POST', `/api/workspaces/${b.id}/tasks`, { title: 'done in B', status: 'done' });
+    const archived = (await call('POST', `/api/workspaces/${b.id}/tasks`, { title: 'archived' })).body as { id: string };
+    await db.sql.run('UPDATE tasks SET archived_at = $1 WHERE id = $2', [new Date().toISOString(), archived.id]);
+    const titles = (body: unknown) => (body as { title: string }[]).map((t) => t.title).sort();
+    expect(titles((await call('GET', '/api/tasks')).body)).toEqual(['open in A']);
+    expect(titles((await call('GET', '/api/tasks?all=1')).body)).toEqual(['done in B', 'open in A']);
+  });
+
+  it('a card dropped on the board across projects lands where it was dropped among every project\'s cards', async () => {
+    const { db, dataDir, call } = await setup();
+    const a = await db.createWorkspace({ name: 'A', path: join(dataDir, 'a') });
+    const b = await db.createWorkspace({ name: 'B', path: join(dataDir, 'b') });
+    const make = async (ws: string, title: string) => (await call('POST', `/api/workspaces/${ws}/tasks`, { title })).body as { id: string };
+    await make(a.id, 'a1'); await make(b.id, 'b1'); const a2 = await make(a.id, 'a2');
+    const order = async () => ((await call('GET', '/api/tasks?all=1')).body as { title: string; position: number }[]).sort((x, y) => x.position - y.position).map((t) => t.title);
+    expect(await order()).toEqual(['a1', 'b1', 'a2']);
+    await call('PUT', `/api/tasks/${a2.id}`, { index: 1, acrossProjects: true });
+    expect(await order()).toEqual(['a1', 'a2', 'b1']);
+    await call('PUT', `/api/tasks/${a2.id}`, { index: 0 }); // without it the index counts its own project's cards
+    expect((await order()).filter((t) => t.startsWith('a'))).toEqual(['a2', 'a1']);
+  });
 });

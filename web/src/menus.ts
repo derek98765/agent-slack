@@ -385,10 +385,9 @@ export function taskMenu(task: Task): MenuSpec {
   ];
 }
 
-/** Opens a project's Tasks board. The board shows one project at a time for now, so this switches it (stage 47's
- *  lane A3 turns it into the board's Project filter): Home's board links and a project's Open board both come here. */
-export async function openProjectBoard(id: string): Promise<void> {
-  try { await st().selectWorkspace(id); } catch (e) { void tell(errText(e)); return; }
+/** Opens the Tasks board filtered to one project (stage 47): a project's Open board and Home's board links. */
+export function openProjectBoard(id: string): void {
+  useTasks.getState().setFilter(id);
   st().setView('task');
 }
 
