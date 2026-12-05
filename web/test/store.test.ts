@@ -135,15 +135,13 @@ describe('workspaces', () => {
   const conv = (id: string, kind: 'group' | 'direct', workspaceId: string | null) =>
     ({ id, kind, title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId, branch: null, cwdOverride: null, createdAt: '', members: [] });
 
-  it('the sidebar shows the selected workspace\'s channels and every DM', async () => {
+  it('the sidebar shows every project\'s channels and every DM (stage 47)', async () => {
     const { visibleConversations } = await import('../src/store.ts');
-    const all = [conv('g1', 'group', 'w1'), conv('g2', 'group', 'w2'), conv('d1', 'direct', null)];
-    expect(visibleConversations(all, 'w1').map((c) => c.id)).toEqual(['g1', 'd1']);
-    expect(visibleConversations(all, 'w2').map((c) => c.id)).toEqual(['g2', 'd1']);
-    expect(visibleConversations(all, null).map((c) => c.id)).toEqual(['d1']);
+    const all = [conv('g1', 'group', 'w1'), conv('g2', 'group', 'w2'), conv('d1', 'direct', null), { ...conv('old', 'group', 'w1'), archivedAt: 'x' }];
+    expect(visibleConversations(all).map((c) => c.id)).toEqual(['g1', 'g2', 'd1']);
   });
 
-  it('switching workspace persists the selection, leaves a hidden channel, and refetches a DM target', async () => {
+  it('switching workspace persists the selection, keeps the open channel, and refetches a DM target', async () => {
     const calls: { url: string; method: string }[] = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), method: init?.method ?? 'GET' });
@@ -157,7 +155,7 @@ describe('workspaces', () => {
     await useStore.getState().selectWorkspace('w2');
     expect(calls.some((c) => c.url.endsWith('/api/settings') && c.method === 'PUT')).toBe(true);
     expect(useStore.getState().selectedWorkspaceId).toBe('w2');
-    expect(useStore.getState().activeId).toBe('g2'); // g1 is hidden now; the first visible conversation is g2
+    expect(useStore.getState().activeId).toBe('g1'); // every project is in the sidebar: nothing moves
     calls.length = 0;
     useStore.setState({ activeId: 'd1', targets: { d1: { cwd: '/old', mode: 'worktree', workspaceId: 'w2', branch: 'chat/bot', warning: null } } });
     await useStore.getState().selectWorkspace('w1'); // a DM stays visible in every workspace; its target is refetched
@@ -166,17 +164,15 @@ describe('workspaces', () => {
     expect(useStore.getState().targets.d1?.cwd).toBe('/x');
   });
 
-  it('createChannel refuses without a selected workspace and passes it otherwise', async () => {
-    useStore.setState({ selectedWorkspaceId: null });
-    await expect(useStore.getState().createChannel('x', ['a', 'b'], null, 'work')).rejects.toThrow(/workspace/);
+  it('createChannel creates the channel in the project it is given', async () => {
     const bodies: unknown[] = [];
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       if (init?.body) bodies.push(JSON.parse(String(init.body)));
       const body = String(url).endsWith('/api/conversations') && init?.method === 'POST' ? '{"id":"g9","kind":"group","title":"x","members":[],"workspaceId":"w1"}' : '[]';
       return new Response(body, { headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
-    useStore.setState({ selectedWorkspaceId: 'w1' });
-    await useStore.getState().createChannel('x', ['a', 'b'], 'feature/x', 'work');
+    useStore.setState({ selectedWorkspaceId: 'w2' });
+    await useStore.getState().createChannel('w1', 'x', ['a', 'b'], 'feature/x', 'work');
     expect(bodies[0]).toEqual({ title: 'x', memberIds: ['a', 'b'], workspaceId: 'w1', branch: 'feature/x', kind: 'work' });
   });
 
@@ -254,23 +250,7 @@ describe('loading flags', () => {
   });
 });
 
-describe('switching to a workspace whose folder moved while the app was open', () => {
-  const info = (missing: boolean) => ({ id: 'w9', name: 'Docs', path: '/gone', color: '#000', logo: '', createdAt: '', isGit: false, branch: null, missing });
-  it('reloads the list before checking, and prompts only while that workspace is still selected', async () => {
-    const { promptIfFolderMissing } = await import('../src/menus.ts');
-    const { useDialogs } = await import('../src/dialog.tsx');
-    useStore.setState({ workspaces: [info(false)], selectedWorkspaceId: 'w9' });
-    globalThis.fetch = (async () => new Response(JSON.stringify({ workspaces: [info(true)], selectedId: 'w9', legacyWorktrees: [] }))) as typeof fetch;
-    void promptIfFolderMissing('w9');
-    await new Promise((r) => setTimeout(r, 20));
-    expect(useDialogs.getState().list.map((d) => d.opts.title)).toEqual(["Docs's folder is missing"]);
-    useDialogs.setState({ list: [] });
-    // the user switched away meanwhile: the server now says another workspace is selected
-    globalThis.fetch = (async () => new Response(JSON.stringify({ workspaces: [info(true)], selectedId: 'other', legacyWorktrees: [] }))) as typeof fetch;
-    await promptIfFolderMissing('w9');
-    expect(useDialogs.getState().list).toEqual([]);
-  });
-
+describe('a project whose folder moved while the app was open', () => {
   it('a dismissed missing-folder banner is forgotten once the folder is found again', async () => {
     const ws = (missing: boolean) => ({ id: 'w1', name: 'W', path: '/p', missing, isGit: true, branch: null });
     let list = [ws(true)];

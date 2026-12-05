@@ -8,7 +8,7 @@ import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
 import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
-import { createRows } from '../src/components/WorkspaceSwitcher.tsx';
+import { createRows } from '../src/components/CreateMenu.tsx';
 import HomePage from '../src/components/HomePage.tsx';
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
@@ -79,12 +79,11 @@ describe('stage 31: empty states', () => {
     expect(html).toContain('app-badge');
   });
 
-  it('the + next to the workspace name creates an agent, a channel or a workspace; a channel needs a workspace', () => {
-    const rows = createRows({ hasWorkspaces: true, selected: true });
+  it('the + next to "Chats" creates an agent, a channel or a project; Create channel is off only without a project', () => {
+    const rows = createRows({ hasWorkspaces: true });
     expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
     expect(rows.some((r) => r.off)).toBe(false);
-    expect(createRows({ hasWorkspaces: false, selected: false }).map((r) => r.off)).toEqual([undefined, 'Create a project first', undefined]);
-    expect(createRows({ hasWorkspaces: true, selected: false })[1].off).toBe('Choose a project first');
+    expect(createRows({ hasWorkspaces: false }).map((r) => r.off)).toEqual([undefined, 'Create a project first', undefined]);
     const opened = rows.map((r) => { r.action(); return useStore.getState().panel?.kind; });
     expect(opened).toEqual(['new', 'newChannel', 'addWorkspace']);
     // An open agent page is asked first, so its unsaved edits aren't dropped.

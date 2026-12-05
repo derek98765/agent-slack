@@ -127,7 +127,7 @@ function AgentChat() {
         {panel?.kind === 'newChannel' && <NewChannelModal key="newChannel" />}
         {panel?.kind === 'team' && <TeamModal key="team" />}
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
-        {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" />}
+        {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" workspaceId={panel.workspaceId} initial={panel.section} />}
         {account && <AccountSettingsModal key="account" initial={account} />}
         {panel?.kind === 'archived' && <ArchivedModal key="archived" />}
         {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId ?? ''}`} agentId={panel.agentId} />}

@@ -8,14 +8,15 @@ import { formatWhen } from '../tasks.ts';
 import Icon from './Icon.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
-/** The workspace's archived channels (each with its card) and archived cards that never got a channel. Open one to
+/** Every project's archived channels (each with its card) and archived cards that never got a channel. Open one to
  *  read it; Unarchive brings it back to the sidebar and the board; Delete removes it for good. */
 export default function ArchivedModal() {
-  const { closePanel, openConversation, conversations, selectedWorkspaceId } = useStore();
-  const channels = archivedChannels(conversations, selectedWorkspaceId);
+  const { closePanel, openConversation, conversations, workspaces } = useStore();
+  const channels = archivedChannels(conversations);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const load = () => { if (selectedWorkspaceId) api.archivedTasks(selectedWorkspaceId).then(setTasks).catch(() => setTasks([])); };
-  useEffect(load, [selectedWorkspaceId, conversations.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ids = workspaces.map((w) => w.id).join(',');
+  const load = () => { Promise.all(workspaces.map((w) => api.archivedTasks(w.id))).then((all) => setTasks(all.flat())).catch(() => setTasks([])); };
+  useEffect(load, [ids, conversations.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const cardsOnly = tasks.filter((t) => !t.conversationId || !conversations.some((c) => c.id === t.conversationId));
   const empty = !channels.length && !cardsOnly.length;
   return (
@@ -23,7 +24,7 @@ export default function ArchivedModal() {
       <ModalHead title="Archived" onClose={closePanel} className="px-6 pt-6 pb-4 border-b border-line" />
       <div className="overflow-y-auto p-6">
         <p className="text-ui text-ink-muted mb-4">Archived channels are read-only and out of the sidebar; their cards are off the board. Their branches are kept.</p>
-        {empty && <p className="text-ui text-ink-muted">Nothing is archived in this project.</p>}
+        {empty && <p className="text-ui text-ink-muted">Nothing is archived.</p>}
         <ul className="space-y-3">
           {channels.map((c) => (
             <li key={c.id} className="cleanup-row">

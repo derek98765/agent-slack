@@ -16,14 +16,19 @@ export async function chooseWorkspaceFolder(ws: WorkspaceInfo, question = `Where
   return true;
 }
 
-/** "Where is <name> on this laptop?" for the workspace on screen, when its folder was set on the other laptop only. */
+/** The project of the channel on screen. A DM has none here (stage 47). */
+function useOpenProject(): WorkspaceInfo | undefined {
+  return useStore((s) => {
+    const active = s.conversations.find((c) => c.id === s.activeId);
+    return active?.kind === 'group' ? s.workspaces.find((w) => w.id === active.workspaceId) : undefined;
+  });
+}
+
+/** "Where is <name> on this laptop?" for the open channel's project, when its folder was set on the other laptop only. */
 function NeedsPathBanner() {
-  const { workspaces, selectedWorkspaceId, conversations, activeId } = useStore();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const active = conversations.find((c) => c.id === activeId);
-  const wsId = active?.kind === 'group' ? active.workspaceId : selectedWorkspaceId;
-  const ws = workspaces.find((w) => w.id === wsId);
+  const ws = useOpenProject();
   if (!ws || ws.path !== null) return null;
   const choose = async () => {
     setBusy(true); setError(null);
@@ -41,13 +46,11 @@ function NeedsPathBanner() {
   );
 }
 
-/** The workspace on screen has a saved folder that was moved or deleted since it was set: one line, the same prompt as switching to it.
+/** The open channel's project has a saved folder that was moved or deleted since it was set: one line, the same prompt as its row's warn mark.
  *  "Not now" hides it until the app reloads or the folder is found again; so does cancelling or leaving the prompt (see resolveMissingFolder). */
 function MissingFolderBanner() {
-  const { workspaces, selectedWorkspaceId, conversations, activeId, dismissedMissing, dismissMissing } = useStore();
-  const active = conversations.find((c) => c.id === activeId);
-  const wsId = active?.kind === 'group' ? active.workspaceId : selectedWorkspaceId;
-  const ws = workspaces.find((w) => w.id === wsId);
+  const { dismissedMissing, dismissMissing } = useStore();
+  const ws = useOpenProject();
   if (!ws || !ws.missing) return null; // a workspace with no path at all gets NeedsPathBanner instead
   if (dismissedMissing.includes(`${ws.id}:${ws.path}`)) return null; // keyed by path too: fixed, then missing again, shows it again
   const hide = () => dismissMissing(ws);

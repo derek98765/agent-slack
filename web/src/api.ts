@@ -165,6 +165,7 @@ export const api = {
   resolveSync: (keep: 'this' | 'other') => post('/api/sync/resolve', 'POST', { keep }).then((r) => json<SyncStatus>(r)),
   removeWorkspaceLogo: (id: string) => post(`/api/workspaces/${id}/logo`, 'DELETE').then((r) => json<WorkspaceInfo>(r)),
   deleteWorkspace: (id: string) => post(`/api/workspaces/${id}`, 'DELETE').then(noBody),
+  moveWorkspace: (id: string, index: number) => post(`/api/workspaces/${id}/move`, 'POST', { index }).then((r) => json<{ workspaces: WorkspaceInfo[] }>(r)),
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
   selectWorkspace: (id: string | null) => post('/api/settings', 'PUT', { selectedWorkspaceId: id }).then((r) => json<{ selectedWorkspaceId: string | null }>(r)),

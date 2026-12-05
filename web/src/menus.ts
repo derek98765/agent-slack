@@ -7,7 +7,7 @@ import { copyText, useMenu, type MenuSpec } from './menu.tsx';
 import { ask, askWithCheckbox, choose, errText, promptText, tell } from './dialog.tsx';
 import { linkTo } from './nav.ts';
 import { localFileUrl, useViewer } from './files.ts';
-import { isAgentWorking, isWorking, useStore } from './store.ts';
+import { isAgentWorking, isWorking, useStore, type Panel } from './store.ts';
 import { chooseWorkspaceFolder } from './components/LaptopBanners.tsx';
 import { columnOf, useTasks } from './tasks.ts';
 import { canStartReview, learnFromSession, queueSessionReviews, reviewState } from './sessionReview.ts';
@@ -149,15 +149,6 @@ export async function resolveMissingFolder(ws: WorkspaceInfo): Promise<boolean> 
       try { if (await removeWorkspace(ws)) return done(false); } catch (e) { await tell(errText(e)); }
     } else return done(false);
   }
-}
-
-/** After switching to a workspace: reload the list (its folder may have moved while the app was open), and if that
- *  workspace is still the selected one and its folder is missing, show the prompt. */
-export async function promptIfFolderMissing(id: string): Promise<void> {
-  await st().loadWorkspaces();
-  if (st().selectedWorkspaceId !== id) return;
-  const ws = st().workspaces.find((w) => w.id === id);
-  if (ws?.missing) await resolveMissingFolder(ws);
 }
 
 /** Opens the workspace folder in Finder; a moved folder gets the prompt, then Finder opens at the new place. */
@@ -398,12 +389,22 @@ export function taskMenu(task: Task): MenuSpec {
   ];
 }
 
-/** A row of the workspace menu, the logo in the rail or the name in the sidebar. */
-export function workspaceMenu(ws: WorkspaceInfo): MenuSpec {
+/** Opens a project's Tasks board. The board shows one project at a time for now, so this switches it (stage 47's
+ *  lane A3 turns it into the board's Project filter): Home's board links and a project's Open board both come here. */
+export async function openProjectBoard(id: string): Promise<void> {
+  try { await st().selectWorkspace(id); } catch (e) { void tell(errText(e)); return; }
+  st().setView('task');
+}
+
+/** A project's row in the sidebar: its ⋯ and its right-click menu. Settings and Team memory open for this project. */
+export function projectMenu(ws: WorkspaceInfo): MenuSpec {
+  const open = (panel: Panel) => st().leaveEditor(() => st().openPanel(panel));
   return [
-    { icon: 'gear', label: 'Project settings', onSelect: () => st().leaveEditor(() => {
-      st().selectWorkspace(ws.id).then(() => st().openPanel({ kind: 'workspaceSettings' }), (e: unknown) => void tell(errText(e)));
-    }) },
+    { icon: 'gear', label: 'Project settings', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id }) },
+    { icon: 'file-text', label: 'Team memory', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id, section: 'memory' }) },
+    { icon: 'task', label: 'Open board', onSelect: () => st().leaveEditor(() => void openProjectBoard(ws.id)) },
+    { icon: 'hash', label: 'Create channel', onSelect: () => open({ kind: 'newChannel', workspaceId: ws.id }) },
+    'sep',
     { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },
     ws.path === null
       ? { icon: 'folder', label: 'Choose its folder on this laptop…', onSelect: () => chooseWorkspaceFolder(ws) }

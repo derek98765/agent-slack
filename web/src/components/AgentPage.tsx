@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { APP_TOOLS, TASK_STATUSES, engineFacts, keepsNotes, type AgentOverview, type MindDetails, type Task } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
-import { formatWhen, useTasks } from '../tasks.ts';
+import { formatWhen } from '../tasks.ts';
 import { plainText } from '../format.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { PriorityBadge } from './TaskBits.tsx';
@@ -114,7 +114,7 @@ function Pager({ page, pages, total, onPage }: { page: number; pages: number; to
 
 /** One agent's page: who it is, what it has cost, what it said recently, and its tasks. Edit opens the settings modal. */
 export default function AgentPage() {
-  const { agentPage, conversations, openDetails, trySelect, jumpToMessage, selectWorkspace, selectedWorkspaceId, setView } = useStore();
+  const { agentPage, conversations, openDetails, trySelect, jumpToMessage, openTask: openTaskOnBoard } = useStore();
   const agent = conversations.flatMap((c) => c.members).find((a) => a.id === agentPage);
   const dm = conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentPage);
   const [data, setData] = useState<AgentOverview | null>(null);
@@ -149,12 +149,7 @@ export default function AgentPage() {
 
   if (!agent) return <main className="grid place-items-center text-ink-muted">This agent no longer exists.</main>;
 
-  const openTask = async (t: Task) => {
-    if (t.workspaceId !== selectedWorkspaceId) await selectWorkspace(t.workspaceId);
-    setView('task');
-    await useTasks.getState().load(t.workspaceId);
-    useTasks.getState().setOpen({ mode: 'edit', id: t.id });
-  };
+  const openTask = (t: Task) => openTaskOnBoard(t.id, t.workspaceId);
   // The coding CLIs' and Minds' replies carry no $ figure, so their breakdown is by replies instead.
   const facts = engineFacts(agent.engine);
   const byReplies = !facts.costUsd;

@@ -15,8 +15,15 @@ import { SkelAvatarRow } from './Skeleton.tsx';
  *  Agents are picked like the Members modal's search results: each row has `+ Add`, which turns into a
  *  pressed `✓ Added` (click again to take it out). The admin is always in, as orchestrator, and isn't in the list. */
 export default function NewChannelModal() {
-  const { closePanel, createChannel, workspaces, selectedWorkspaceId } = useStore();
-  const ws = workspaces.find((w) => w.id === selectedWorkspaceId);
+  const { closePanel, createChannel, workspaces } = useStore();
+  // The project whose + or ⋯ opened it, else the open channel's, else the first one (stage 47 lane A2 makes it a select).
+  const [wsId] = useState(() => {
+    const s = useStore.getState();
+    const from = s.panel?.kind === 'newChannel' ? s.panel.workspaceId : undefined;
+    const open = s.conversations.find((c) => c.id === s.activeId);
+    return from ?? (open?.kind === 'group' ? open.workspaceId : null) ?? s.workspaces[0]?.id ?? null;
+  });
+  const ws = workspaces.find((w) => w.id === wsId);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState('');
@@ -33,11 +40,11 @@ export default function NewChannelModal() {
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const q = query.trim().toLowerCase();
   const shown = q ? agents.filter((a) => a.name.toLowerCase().includes(q) || (a.description ?? '').toLowerCase().includes(q)) : agents;
-  const ok = title.trim().length > 0 && picked.size >= 1;
+  const ok = !!ws && title.trim().length > 0 && picked.size >= 1;
   const submit = async () => {
-    if (!ok || saving) return;
+    if (!ok || !ws || saving) return;
     setSaving(true); setError(null);
-    try { await createChannel(title.trim(), [...picked], null, 'work'); closePanel(); }
+    try { await createChannel(ws.id, title.trim(), [...picked], null, 'work'); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };

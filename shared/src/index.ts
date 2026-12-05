@@ -15,6 +15,8 @@ export interface Workspace {
   color: string; // hex, for the avatar placeholder
   /** '' for the colored initial, else a version (changes on every upload) of the image served at /api/workspaces/:id/logo. */
   logo: string;
+  /** Order in the sidebar's Projects (stage 47); fractional, like a task's. */
+  position: number;
   createdAt: string;
 }
 
@@ -227,16 +229,18 @@ export interface ConversationWithMembers extends Conversation {
   members: Agent[];
   /** The task this channel was made for (stage 16), worked out from the tasks table; null for other conversations. */
   taskId: string | null;
+  /** ISO of its newest message, or null when it has none: orders the channels inside a project (stage 47). */
+  lastMessageAt: string | null;
 }
 
-/** The sidebar section a conversation is ordered within (stage 37): one workspace's starred channels, its work channels
- *  (the ones with a task card) and its discussions are each their own, and every DM shares one. null for the admin's DM, which is pinned first and
- *  never moves, and for an archived channel (not in the sidebar). Client and server use this so a drop index means the
- *  same list on both sides. */
+/** The sidebar section a conversation is dragged within (stages 37 and 47): Starred, across every project, and the DMs.
+ *  null for what doesn't drag: the Chief of Staff's DM (always first), an archived channel (not in the sidebar), and the
+ *  channels inside a project, which are ordered by activity instead. Client and server use this so a drop index means
+ *  the same list on both sides. */
 export function sidebarColumn(c: ConversationWithMembers): string | null {
   if (c.kind === 'direct') return c.members[0]?.admin ? null : 'dm';
-  if (c.archivedAt || c.isMain) return null;
-  return `${c.workspaceId}:${c.starred ? 'starred' : c.taskId ? 'task' : 'own'}`;
+  if (c.archivedAt) return null;
+  return c.starred ? 'starred' : null;
 }
 
 export const MAIN_CHANNEL_TITLE = 'general';

@@ -52,7 +52,7 @@ type ConversationRow = {
   archived_at: string | null; created_at: string; is_main: boolean;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
-type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
+type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null; last_message_at: string | null };
 type MessageRow = {
   id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
   text: string; blocks: string; cost_usd: number | null; estimated_cost_usd: number | null; created_at: string; reaction: Reaction | null;
@@ -61,7 +61,7 @@ type SessionRow = {
   conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
   last_seen_message_id: string | null; cost_usd: number; updated_at: string;
 };
-type WorkspaceRow = { id: string; name: string; path: string | null; color: string; logo: string; created_at: string };
+type WorkspaceRow = { id: string; name: string; path: string | null; color: string; logo: string; position: number; created_at: string };
 type WorktreeRow = { workspace_id: string; branch: string; path: string; created_at: string };
 type ApprovalRow = {
   id: string; conversation_id: string; agent_id: string; tool_name: string; input: string;
@@ -75,7 +75,7 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
   archivedAt: r.archived_at ?? null, createdAt: r.created_at,
   ...(r.is_main ? { isMain: true } : {}),
 });
-const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', createdAt: r.created_at });
+const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', position: r.position ?? 0, createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
   text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at, reaction: r.reaction,
@@ -95,6 +95,7 @@ const approvalFromRow = (r: ApprovalRow): Approval => ({
 const conversationsQuery = (machineId: string) => `SELECT c.*,
     (SELECT string_agg(m.agent_id, ',') FROM conversation_members m WHERE m.conversation_id = c.id) AS member_ids,
     (SELECT t.id FROM tasks t WHERE t.conversation_id = c.id LIMIT 1) AS task_id,
+    (SELECT MAX(msg.created_at) FROM messages msg WHERE msg.conversation_id = c.id) AS last_message_at,
     (SELECT p.path FROM conversation_paths p WHERE p.conversation_id = c.id AND p.machine_id = '${machineId}') AS cwd_override
   FROM conversations c`;
 const workspacesQuery = (machineId: string) => `SELECT w.*, p.path FROM workspaces w
@@ -285,7 +286,7 @@ export class Db {
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.name.localeCompare(y.name));
     const conv = conversationFromRow(r);
     const orchestratorId = conv.kind === 'group' ? members.find((m) => m.admin)?.id ?? null : null;
-    return { ...conv, orchestratorId, members, taskId: r.task_id };
+    return { ...conv, orchestratorId, members, taskId: r.task_id, lastMessageAt: r.last_message_at ?? null };
   }
   private async loadConversations(where: string, params: (string | null)[] = []): Promise<ConversationWithMembers[]> {
     return (await this.sql.many<ConversationFullRow>(`${this.CONVERSATIONS} ${where}`, params)).map((r) => this.withMembers(r));
@@ -477,7 +478,9 @@ export class Db {
   async createWorkspace(input: { name: string; path: string; color?: string }): Promise<Workspace> {
     const id = randomUUID();
     await this.sql.tx(async () => {
-      await this.sql.run('INSERT INTO workspaces (id, name, color, created_at) VALUES ($1, $2, $3, $4)', [id, input.name, input.color ?? colorFor(id), now()]);
+      const last = await this.sql.one<{ p: number | null }>('SELECT MAX(position) AS p FROM workspaces');
+      await this.sql.run('INSERT INTO workspaces (id, name, color, position, created_at) VALUES ($1, $2, $3, $4, $5)',
+        [id, input.name, input.color ?? colorFor(id), (last?.p ?? 0) + 1, now()]);
       await this.setWorkspacePath(id, input.path);
     });
     return (await this.getWorkspace(id))!;
@@ -493,7 +496,25 @@ export class Db {
   }
   /** Every workspace; `path` is null for one whose folder hasn't been set on this laptop yet. */
   async listWorkspaces(): Promise<Workspace[]> {
-    return (await this.sql.many<WorkspaceRow>(`${this.WORKSPACES} ORDER BY w.created_at`)).map(workspaceFromRow);
+    return (await this.sql.many<WorkspaceRow>(`${this.WORKSPACES} ORDER BY w.position, w.created_at`)).map(workspaceFromRow);
+  }
+  /** Moves a project to `index` of the sidebar's Projects (counted without it), renumbering when the gap got too small,
+   *  like moveConversation. Returns false when it's missing. */
+  async moveWorkspace(id: string, index: number): Promise<boolean> {
+    const all = await this.listWorkspaces();
+    if (!all.some((w) => w.id === id)) return false;
+    let others = all.filter((w) => w.id !== id);
+    const i = Math.max(0, Math.min(index, others.length));
+    const before = others[i - 1]?.position;
+    const after = others[i]?.position;
+    if (before !== undefined && after !== undefined && after - before < 1e-6) {
+      await this.sql.tx(async () => {
+        for (const [n, w] of others.entries()) await this.sql.run('UPDATE workspaces SET position = $1 WHERE id = $2', [n + 1, w.id]);
+      });
+      others = (await this.listWorkspaces()).filter((w) => w.id !== id);
+    }
+    await this.sql.run('UPDATE workspaces SET position = $1 WHERE id = $2', [positionAt(others, i), id]);
+    return true;
   }
   async updateWorkspace(id: string, patch: { name?: string; color?: string; logo?: string }): Promise<Workspace | null> {
     const cur = await this.getWorkspace(id);

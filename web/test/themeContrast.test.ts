@@ -65,9 +65,7 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '.pill.num > .cap': [['--ink-muted', ['--surface-muted']], ['--warn-ink', ['--warn-soft']], ['--danger-ink', ['--danger-soft']]],
   '.sb-count': [['--sb-text', ROW], ['--sb-text-strong', HOVERED]],
   '.imp-cog[data-level="out"] .imp-cog-label': [['--danger-ink', ['--surface']], ['--danger-ink', ['--grad-picked']]],
-  '.ws-name:hover': [['--sb-text-strong', ROW]],
   '.rail-item': [['', BAR]],
-  '.ws-stack-empty': [['', BAR, 3]],
   '.search-wrap': [['', [...BAR, '--top-search'], 3]],
   '.search-input::placeholder': [['', [...BAR, '--top-search']]],
   '::placeholder': [['', ['--surface']]],
@@ -78,7 +76,7 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened", '.team-row.off .home-live': 'an avatar',
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',
-  '.task-card.dragging': 'while it is dragged', '.sb-row.dragging': 'while it is dragged',
+  '.task-card.dragging': 'while it is dragged', '.sb-row.dragging': 'while it is dragged', '.sb-project.dragging': 'while it is dragged',
 };
 
 /** Where part strength is used, with its colour given the full one: from the CSS rules, then Tailwind classes in components. */

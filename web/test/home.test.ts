@@ -66,7 +66,7 @@ describe('where the app opens', () => {
     const loading = s().load();
     s().setView('home');
     await loading;
-    expect(s()).toMatchObject({ loaded: true, view: 'home', activeId: 'a1' });
+    expect(s()).toMatchObject({ loaded: true, view: 'home', activeId: 'dm-admin' });
     expect(useOnboarding.getState().tipsSeen).toBeNull();
     settings.go();
     await settle();
@@ -77,33 +77,36 @@ describe('where the app opens', () => {
   it('a failed tip settings request leaves Chat available', async () => {
     answers['/api/settings'] = () => { throw new Error('down'); };
     await s().load();
-    expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'a1' });
+    expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'dm-admin' });
   });
 
-  it('Chat reopens the last conversation, else the first channel, else the admin', async () => {
+  it('Chat reopens the last conversation, else the first starred channel, else the admin', async () => {
     await s().load();
     await s().select('a2');
     useStore.setState({ activeId: null, loaded: false });
     await s().load();
     expect(s().activeId).toBe('a2');
-    const open = (conversations: ConversationWithMembers[], selectedWorkspaceId: string | null) => conversationToOpen({ conversations, selectedWorkspaceId })?.id;
-    expect(open(CONVERSATIONS, 'B')).toBe('b1'); // the last one is in another workspace
-    expect(open(CONVERSATIONS.map((c) => (c.id === 'a2' ? { ...c, archivedAt: 'x' } : c)), 'A')).toBe('a1');
-    expect(open(CONVERSATIONS, 'C')).toBe('dm-admin'); // no channels
-    expect(open([], 'A')).toBeUndefined();
+    const open = (conversations: ConversationWithMembers[]) => conversationToOpen({ conversations })?.id;
+    const gone = CONVERSATIONS.map((c) => (c.id === 'a2' ? { ...c, archivedAt: 'x' } : c));
+    expect(open(CONVERSATIONS)).toBe('a2'); // whichever project it is in
+    expect(open(gone)).toBe('dm-admin');
+    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('b1');
+    expect(open([])).toBeUndefined();
     useStore.setState({ activeId: null, view: 'home' });
     s().setView('chat');
     expect(s().activeId).toBe('a2');
   });
 
-  it('a deleted conversation or another workspace changes what is open behind Home, not the view', async () => {
+  it('a deleted conversation changes what is open behind Home, not the view; another selected project changes neither', async () => {
     await s().load();
+    await s().select('a1');
     s().setView('home');
     s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
     await settle();
-    expect(s()).toMatchObject({ view: 'home', activeId: 'a2' });
+    expect(s()).toMatchObject({ view: 'home', activeId: 'dm-admin' });
+    await s().select('a2');
     await s().applyWorkspace('B');
-    expect(s()).toMatchObject({ view: 'home', activeId: 'b1' });
+    expect(s()).toMatchObject({ view: 'home', activeId: 'a2', selectedWorkspaceId: 'B' });
   });
 });
 
@@ -114,17 +117,17 @@ describe('going somewhere from Home', () => {
     s().setView('home');
     await s().openConversation('a2');
     expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
-    expect(useNav.getState().places.map((p) => [p.view, p.activeId])).toEqual([['chat', 'a1'], ['home', null], ['chat', 'a2']]);
+    expect(useNav.getState().places.map((p) => [p.view, p.activeId])).toEqual([['chat', 'dm-admin'], ['home', null], ['chat', 'a2']]);
     useNav.getState().back();
     await settle();
     expect(s().view).toBe('home');
     useNav.getState().back();
     await settle();
-    expect(s()).toMatchObject({ view: 'chat', activeId: 'a1' });
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-admin' });
     stop();
   });
 
-  it('Back and Forward take the workspace along with a channel, also when pressed fast; a DM keeps the one you are in', async () => {
+  it('Back and Forward move between channels of any project without switching it, also when pressed fast (stage 47)', async () => {
     await s().load();
     const stop = trackNav();
     await s().openConversation('b1');
@@ -137,14 +140,17 @@ describe('going somewhere from Home', () => {
     back(); back(); await settle();
     expect(now()).toEqual(['home', 'a2', 'A']);
     back(); await settle();
-    expect(now()).toEqual(['chat', 'b1', 'B']);
+    expect(now()).toEqual(['chat', 'b1', 'A']);
     forward(); forward(); await settle();
     expect(now()).toEqual(['chat', 'a2', 'A']);
+    // A link back into a closed group opens it.
+    s().toggleProject('B');
     back(); back(); back(); forward(); await settle();
-    expect(now()).toEqual(['chat', 'b1', 'B']);
+    expect(now()).toEqual(['chat', 'b1', 'A']);
+    expect(s().closedProjects).toEqual([]);
     await s().openConversation('dm-bea');
-    expect(now()).toEqual(['chat', 'dm-bea', 'B']);
-    expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['a1', 'b1', 'dm-bea']);
+    expect(now()).toEqual(['chat', 'dm-bea', 'A']);
+    expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['dm-admin', 'b1', 'dm-bea']);
     stop();
   });
 
@@ -160,7 +166,7 @@ describe('going somewhere from Home', () => {
     home();
     answers['/api/conversations'] = CONVERSATIONS;
     vi.mocked(fetch).mockImplementationOnce(async () => Response.json(CONVERSATIONS[3]));
-    await s().createChannel('a2', ['Bea'], null, 'work');
+    await s().createChannel('A', 'a2', ['Bea'], null, 'work');
     expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
   });
 

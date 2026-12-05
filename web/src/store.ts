@@ -10,9 +10,12 @@ import { useOnboarding } from './onboarding.ts';
 export type { LiveTurn } from 'shared';
 
 export type Panel =
-  | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel' } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings' } | { kind: 'archived' }
+  | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
+  | { kind: 'addWorkspace' } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection } | { kind: 'archived' }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
+
+/** Project settings' sections, in their order. */
+export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory';
 
 /** Account settings' sections, in their order. */
 export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'tips';
@@ -101,7 +104,7 @@ interface State {
   clearHistory: (id?: string) => Promise<void>;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
-  createChannel: (title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
+  createChannel: (workspaceId: string, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
   /** Archives a channel and its card after confirmation. 'stop' is set only when the user agreed to stop active turns. */
   archive: (target: { conversationId?: string; taskId?: string }, stop?: boolean) => Promise<ArchiveResult>;
   unarchive: (target: { conversationId?: string; taskId?: string }) => Promise<void>;
@@ -109,6 +112,16 @@ interface State {
   sync: SyncStatus | null;
   // ---- workspaces
   workspaces: WorkspaceInfo[];
+  /** Projects whose sidebar group is closed (stage 47), remembered in this browser. Every other group is open. */
+  closedProjects: string[];
+  toggleProject: (id: string) => void;
+  /** Opens the group of a channel's project if it was closed, so its row can be marked (Home, Activity, search, a task,
+   *  a link). A DM or a channel whose group is open changes nothing. */
+  revealConversation: (conversationId: string) => void;
+  /** Moves a project to `index` of the sidebar's Projects (counted without it), right away, then asks the server. */
+  moveWorkspace: (id: string, index: number) => Promise<void>;
+  /** The project DM turns and the Tasks page still follow, until they get their own (stage 47 lanes A3 and B). The
+   *  sidebar, the rail and links never read or change it. */
   selectedWorkspaceId: string | null;
   legacyWorktrees: string[];
   /** Reloads the workspace list; a selection changed in another tab is applied here too. */
@@ -118,7 +131,7 @@ interface State {
   dismissMissing: (ws: { id: string; path: string | null }) => void;
   /** Switches the selected workspace (server-side, so DM turns run there) and refetches the open DM's target. */
   selectWorkspace: (id: string) => Promise<void>;
-  /** Applies a selection the server already has: the board, the open conversation and the DM target follow it. */
+  /** Applies a selection the server already has: the board and the DM target follow it. The open conversation stays. */
   applyWorkspace: (id: string | null) => Promise<void>;
   addWorkspace: (b: { path: string; name?: string }) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
@@ -186,7 +199,7 @@ export const useStore = create<State>((set, get) => ({
     void useTasks.getState().load(get().selectedWorkspaceId);
     // Chat reopens the last conversation, whichever view is on screen.
     const open = conversationToOpen(get());
-    if (!get().activeId && open) await get().select(open.id);
+    if (!get().activeId && open) { get().revealConversation(open.id); await get().select(open.id); }
   },
 
   agentPage: null,
@@ -230,6 +243,28 @@ export const useStore = create<State>((set, get) => ({
 
   sync: null,
   workspaces: [],
+  closedProjects: readClosedProjects(),
+  toggleProject: (id) => {
+    set((s) => ({ closedProjects: s.closedProjects.includes(id) ? s.closedProjects.filter((x) => x !== id) : [...s.closedProjects, id] }));
+    saveClosedProjects(get().closedProjects);
+  },
+  revealConversation: (conversationId) => {
+    const conv = get().conversations.find((c) => c.id === conversationId);
+    const id = conv?.kind === 'group' ? conv.workspaceId : null;
+    if (!id || !get().closedProjects.includes(id)) return;
+    set((s) => ({ closedProjects: s.closedProjects.filter((x) => x !== id) }));
+    saveClosedProjects(get().closedProjects);
+  },
+  moveWorkspace: async (id, index) => {
+    set((s) => ({ workspaces: applyWorkspaceMove(s.workspaces, id, index) }));
+    try {
+      const { workspaces } = await api.moveWorkspace(id, index);
+      set({ workspaces });
+    } catch (e) {
+      set({ error: e instanceof Error ? e.message : String(e) });
+      void get().loadWorkspaces().catch(() => { /* kept until the next load */ });
+    }
+  },
   dismissedMissing: [],
   dismissMissing: (ws) => set((s) => ({ dismissedMissing: [...s.dismissedMissing, `${ws.id}:${ws.path}`] })),
   selectedWorkspaceId: null,
@@ -253,14 +288,9 @@ export const useStore = create<State>((set, get) => ({
     if (selectedWorkspaceId === get().selectedWorkspaceId) return;
     set({ selectedWorkspaceId });
     void useTasks.getState().load(selectedWorkspaceId);
+    // Every project's channels show at once (stage 47), so the open conversation stays. A DM's target moved with it.
     const { conversations, activeId } = get();
-    const active = conversations.find((c) => c.id === activeId);
-    // A channel of another workspace is hidden now: move to one that isn't.
-    if (active?.kind === 'group' && active.workspaceId !== selectedWorkspaceId) {
-      const first = conversationToOpen(get());
-      if (first) await get().select(first.id); else set({ activeId: null });
-    } else if (activeId) {
-      // A DM's target moved with the workspace.
+    if (activeId && conversations.find((c) => c.id === activeId)?.kind === 'direct') {
       set((s) => { const { [activeId]: _drop, ...targets } = s.targets; return { targets }; });
       void get().loadTarget(activeId);
     }
@@ -286,8 +316,8 @@ export const useStore = create<State>((set, get) => ({
     await api.deleteWorkspace(id);
     await get().loadWorkspaces();
     await get().refresh();
-    const { conversations, selectedWorkspaceId, activeId } = get();
-    if (!activeId || !visibleConversations(conversations, selectedWorkspaceId).some((c) => c.id === activeId)) {
+    const { conversations, activeId } = get();
+    if (!activeId || !visibleConversations(conversations).some((c) => c.id === activeId)) {
       const first = conversationToOpen(get());
       if (first) await get().select(first.id); else set({ activeId: null });
     }
@@ -333,7 +363,7 @@ export const useStore = create<State>((set, get) => ({
         case 'message.created': {
           const list = s.messages[e.message.conversationId] ?? [];
           if (list.some((m) => m.id === e.message.id)) return s;
-          return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] }, unread: bump(s.unread, e.message) };
+          return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] }, unread: bump(s.unread, e.message), conversations: touch(s.conversations, e.message) };
         }
         case 'message.updated': {
           const list = s.messages[e.message.conversationId];
@@ -344,11 +374,12 @@ export const useStore = create<State>((set, get) => ({
           const list = s.messages[e.message.conversationId] ?? [];
           const seen = list.some((m) => m.id === e.message.id);
           const messages = seen ? list : [...list, e.message];
-          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns, unread: seen ? s.unread : bump(s.unread, e.message) };
+          return { messages: { ...s.messages, [e.message.conversationId]: messages }, liveTurns, unread: seen ? s.unread : bump(s.unread, e.message), conversations: touch(s.conversations, e.message) };
         }
         case 'conversation.cleared': {
           const { [e.conversationId]: _round, ...teamRounds } = s.teamRounds;
-          return { teamRounds, messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] }, unread: { ...s.unread, [e.conversationId]: 0 } };
+          const conversations = s.conversations.map((c) => (c.id === e.conversationId ? { ...c, lastMessageAt: null } : c));
+          return { teamRounds, conversations, messages: { ...s.messages, [e.conversationId]: [] }, liveTurns, approvals: { ...s.approvals, [e.conversationId]: [] }, unread: { ...s.unread, [e.conversationId]: 0 } };
         }
         case 'conversation.read':
           return { unread: { ...s.unread, [e.conversationId]: 0 } };
@@ -367,7 +398,9 @@ export const useStore = create<State>((set, get) => ({
         case 'conversation.created':
         case 'conversation.changed': {
           const has = s.conversations.some((c) => c.id === e.conversation.id);
-          return { conversations: has ? s.conversations.map((c) => (c.id === e.conversation.id ? e.conversation : c)) : [...s.conversations, e.conversation] };
+          // The newest message's time only moves forward (a message event may have got here first).
+          const merge = (c: ConversationWithMembers): ConversationWithMembers => ({ ...e.conversation, lastMessageAt: newer(e.conversation.lastMessageAt, c.lastMessageAt) });
+          return { conversations: has ? s.conversations.map((c) => (c.id === e.conversation.id ? merge(c) : c)) : [...s.conversations, e.conversation] };
         }
         case 'approval.resolved': {
           const cid = e.approval.conversationId;
@@ -409,6 +442,7 @@ export const useStore = create<State>((set, get) => ({
   membersFor: null,
   openMembers: (conversationId) => set((s) => ({ membersFor: conversationId, details: { ...s.details, open: false } })),
   closeMembers: () => set({ membersFor: null }),
+  // The board still shows one project at a time, so a task of another one switches it (until stage 47's lane A3).
   openTask: async (taskId, workspaceId) => {
     if (workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(workspaceId);
     set(withoutEditor);
@@ -422,10 +456,7 @@ export const useStore = create<State>((set, get) => ({
   },
   showInChat: async (conversationId, messageId) => {
     const from = get().view;
-    const conv = get().conversations.find((c) => c.id === conversationId);
-    if (conv?.kind === 'group' && conv.workspaceId && conv.workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(conv.workspaceId);
-    // The conversation first, then the view, so Back goes straight to where the user was. Someone who went elsewhere while
-    // the workspace switched stays there.
+    // The conversation first, then the view, so Back goes straight to where the user was.
     const shown = get().jumpToMessage(conversationId, messageId);
     if (get().view === from) get().setView('chat');
     await shown;
@@ -456,9 +487,7 @@ export const useStore = create<State>((set, get) => ({
     return true;
   },
 
-  createChannel: async (title, memberIds, branch, kind) => {
-    const workspaceId = get().selectedWorkspaceId;
-    if (!workspaceId) throw new Error('Create a workspace first: channels belong to one.');
+  createChannel: async (workspaceId, title, memberIds, branch, kind) => {
     const conv = await api.createConversation({ title, memberIds, workspaceId, branch, kind });
     await get().refresh();
     await get().showInChat(conv.id, null);
@@ -553,8 +582,7 @@ export const useStore = create<State>((set, get) => ({
     await get().showInChat(hit.message.conversationId, hit.message.id);
   },
   jumpToMessage: async (conversationId, messageId) => {
-    const conv = get().conversations.find((c) => c.id === conversationId);
-    if (conv?.kind === 'group' && conv.workspaceId && conv.workspaceId !== get().selectedWorkspaceId) await get().selectWorkspace(conv.workspaceId);
+    get().revealConversation(conversationId);
     if (!(await get().trySelect(conversationId)) || !messageId) return;
     set({ highlightId: messageId });
     clearTimeout(highlightTimer);
@@ -582,6 +610,8 @@ export const useStore = create<State>((set, get) => ({
     else set({ activeId: null });
   },
 }));
+
+const newer = (a: string | null | undefined, b: string | null | undefined): string | null => ((a ?? '') > (b ?? '') ? a ?? null : b ?? null);
 
 /** A reply (agent or system message) adds to its conversation's unread count. */
 function bump(unread: UnreadCounts, message: Message): UnreadCounts {
@@ -644,28 +674,50 @@ export function workingAgentIds(turns: Record<string, LiveTurn>, conversationId:
   return [...new Set(liveTurnsFor(turns, conversationId).map((t) => t.agentId))];
 }
 
-/** What the sidebar shows: the selected workspace's channels that aren't archived, and every DM. */
-export function visibleConversations(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
-  return conversations.filter((c) => c.kind === 'direct' || (c.workspaceId === workspaceId && !c.archivedAt));
+/** What the sidebar shows (stage 47): every project's channels that aren't archived, and every DM. */
+export function visibleConversations(conversations: ConversationWithMembers[]): ConversationWithMembers[] {
+  return conversations.filter((c) => c.kind === 'direct' || !c.archivedAt);
 }
 
 const LAST_KEY = 'agent-chat.lastConversation';
 
 /** What Chat opens when no conversation is: the last one open in this browser, if the sidebar still shows it, else the
- *  sidebar's first channel, else the admin's DM (a workspace without channels), else any DM. */
-export function conversationToOpen({ conversations, selectedWorkspaceId: ws }: Pick<State, 'conversations' | 'selectedWorkspaceId'>): ConversationWithMembers | undefined {
-  const visible = visibleConversations(conversations, ws);
+ *  first starred channel, else the Chief of Staff's DM, else anything the sidebar shows. */
+export function conversationToOpen({ conversations }: Pick<State, 'conversations'>): ConversationWithMembers | undefined {
+  const visible = visibleConversations(conversations);
   let last: string | null = null;
   try { last = localStorage.getItem(LAST_KEY); } catch { /* not remembered */ }
-  return visible.find((c) => c.id === last)
-    ?? ['starred', 'task', 'own'].flatMap((section) => sidebarColumnOf(visible, `${ws}:${section}`))[0]
-    ?? adminDm(visible) ?? visible[0];
+  return visible.find((c) => c.id === last) ?? sidebarColumnOf(visible, 'starred')[0] ?? adminDm(visible) ?? visible[0];
 }
 
-/** The selected workspace's archived channels, newest archive first (the Archived list). */
-export function archivedChannels(conversations: ConversationWithMembers[], workspaceId: string | null): ConversationWithMembers[] {
-  return conversations.filter((c) => c.kind === 'group' && c.workspaceId === workspaceId && c.archivedAt)
+/** Every project's archived channels, newest archive first (the Archived list). */
+export function archivedChannels(conversations: ConversationWithMembers[]): ConversationWithMembers[] {
+  return conversations.filter((c) => c.kind === 'group' && c.archivedAt)
     .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!));
+}
+
+const CLOSED_KEY = 'agent-chat.closedProjects';
+function readClosedProjects(): string[] {
+  try { const v: unknown = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
+  catch { return []; }
+}
+function saveClosedProjects(ids: string[]): void {
+  try { localStorage.setItem(CLOSED_KEY, JSON.stringify(ids)); } catch { /* open again next time */ }
+}
+
+/** The project list after moving one to `index` (counted without it), as the server does it. */
+export function applyWorkspaceMove(workspaces: WorkspaceInfo[], id: string, index: number): WorkspaceInfo[] {
+  const others = workspaces.filter((w) => w.id !== id);
+  const moved = workspaces.find((w) => w.id === id);
+  if (!moved) return workspaces;
+  const position = positionAt(others, Math.max(0, Math.min(index, others.length)));
+  return [...others, { ...moved, position }].sort((a, b) => a.position - b.position);
+}
+
+/** A new message is now its conversation's newest: a project's channels are ordered by it. */
+function touch(conversations: ConversationWithMembers[], message: Message): ConversationWithMembers[] {
+  if (!conversations.some((c) => c.id === message.conversationId && (c.lastMessageAt ?? '') < message.createdAt)) return conversations;
+  return conversations.map((c) => (c.id === message.conversationId ? { ...c, lastMessageAt: message.createdAt } : c));
 }
 
 /** The DM with the admin: pinned first in the sidebar, where the app is set up and the cleanup reminder lands. */

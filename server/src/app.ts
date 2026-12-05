@@ -833,7 +833,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/move', async (c) => {
     const conv = await db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    if (!sidebarColumn(conv)) return c.json({ error: conv.isMain ? '#general stays first in its project' : conv.archivedAt ? 'an archived channel is not in the sidebar' : 'the Chief of Staff chat stays first' }, 400);
+    if (!sidebarColumn(conv)) return c.json({ error: conv.archivedAt ? 'an archived channel is not in the sidebar' : conv.kind === 'group' ? "a project's channels are ordered by activity; only starred channels move" : 'the Chief of Staff chat stays first' }, 400);
     const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
     const changed = (await db.moveConversation(conv.id, index))!;
@@ -1231,6 +1231,15 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     bus.emit({ type: 'conversation.created', conversation: main });
     bus.emit({ type: 'workspaces.changed' });
     return c.json(turns.workspaces.info(ws), 201);
+  });
+
+  /** Drag-to-reorder the sidebar's Projects (stage 47): `{ index }` among the other projects. */
+  app.post('/api/workspaces/:id/move', async (c) => {
+    const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
+    if (!(await db.moveWorkspace(c.req.param('id'), index))) return c.json({ error: 'not found' }, 404);
+    bus.emit({ type: 'workspaces.changed' });
+    return c.json(await workspaceList());
   });
 
   app.put('/api/workspaces/:id', async (c) => {

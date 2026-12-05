@@ -6,34 +6,32 @@ import { searchAgents } from '../src/members.ts';
 const agent = (id: string, description = '', admin = false) => ({ id, name: id, description, ...(admin ? { admin } : {}) }) as Agent;
 const conv = (id: string, over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
   id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'w1', branch: null,
-  cwdOverride: null, mode: 'work', discussRounds: 2, starred: false, position: 1, createdAt: '', members: [], taskId: null, ...over,
+  cwdOverride: null, mode: 'work', discussRounds: 2, starred: false, position: 1, createdAt: '', members: [], taskId: null, lastMessageAt: null, ...over,
 });
 const order = (list: ConversationWithMembers[], key: string) =>
   list.filter((c) => sidebarColumn(c) === key).sort((a, b) => a.position - b.position).map((c) => c.id);
 
-describe('stage 37: sidebar sections', () => {
-  it('orders discussions, starred channels, work channels and DMs separately; the admin DM and archived channels are in none', () => {
-    expect(sidebarColumn(conv('a'))).toBe('w1:own');
-    expect(sidebarColumn(conv('a', { starred: true }))).toBe('w1:starred');
-    expect(sidebarColumn(conv('a', { taskId: 't' }))).toBe('w1:task');
-    expect(sidebarColumn(conv('a', { workspaceId: 'w2' }))).toBe('w2:own');
+describe('stages 37 and 47: what drags in the sidebar', () => {
+  it('starred channels share one list across projects, DMs another; project channels, the admin DM and archived channels drag in none', () => {
+    expect(sidebarColumn(conv('a', { starred: true }))).toBe('starred');
+    expect(sidebarColumn(conv('a', { starred: true, workspaceId: 'w2', taskId: 't' }))).toBe('starred');
     expect(sidebarColumn(conv('d', { kind: 'direct', workspaceId: null, members: [agent('dev')] }))).toBe('dm');
-    expect(sidebarColumn(conv('a', { taskId: 't', starred: true }))).toBe('w1:starred');
-    expect(sidebarColumn(conv('a', { archivedAt: 'now' }))).toBeNull();
+    expect(sidebarColumn(conv('a'))).toBeNull();
+    expect(sidebarColumn(conv('a', { taskId: 't' }))).toBeNull();
+    expect(sidebarColumn(conv('a', { starred: true, archivedAt: 'now' }))).toBeNull();
     expect(sidebarColumn(conv('general', { isMain: true }))).toBeNull();
     expect(sidebarColumn(conv('d', { kind: 'direct', workspaceId: null, members: [agent('pm', '', true)] }))).toBeNull();
   });
 
-  it('moves a row right away, only within its section', () => {
+  it('moves a starred row right away, among every project\'s starred channels', () => {
     const list = [
-      conv('a', { position: 1 }), conv('b', { position: 2 }), conv('c', { position: 3 }),
-      conv('x', { position: 1.5, workspaceId: 'w2' }),
+      conv('a', { position: 1, starred: true }), conv('b', { position: 2, starred: true, workspaceId: 'w2' }), conv('c', { position: 3, starred: true }),
+      conv('x', { position: 1.5 }),
     ];
-    const moved = applyConversationMove(list, 'c', 0);
-    expect(order(moved, 'w1:own')).toEqual(['c', 'a', 'b']);
-    expect(order(applyConversationMove(list, 'a', 1), 'w1:own')).toEqual(['b', 'a', 'c']);
-    expect(order(applyConversationMove(list, 'a', 99), 'w1:own')).toEqual(['b', 'c', 'a']);
-    expect(order(moved, 'w2:own')).toEqual(['x']);
+    expect(order(applyConversationMove(list, 'c', 0), 'starred')).toEqual(['c', 'a', 'b']);
+    expect(order(applyConversationMove(list, 'a', 1), 'starred')).toEqual(['b', 'a', 'c']);
+    expect(order(applyConversationMove(list, 'a', 99), 'starred')).toEqual(['b', 'c', 'a']);
+    expect(applyConversationMove(list, 'x', 0)).toBe(list); // a project's channel doesn't drag
   });
 
   it("leaves the admin's DM where it is", () => {
