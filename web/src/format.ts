@@ -141,7 +141,10 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
     const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question' || b.type === 'plan') ? splitAround(item, userTimes) : [item];
     for (const p of pieces) entries.push({ sender, agentId, key: p.id, item: p, t: Date.parse(p.createdAt), i: order++ });
   };
-  for (const msg of messages) add(msg.sender, msg.agentId, { id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt, costUsd: msg.costUsd, reaction: msg.reaction });
+  for (const msg of messages) add(msg.sender, msg.agentId, {
+    id: msg.id, kind: msg.kind, text: msg.text, blocks: msg.blocks, createdAt: msg.createdAt,
+    costUsd: msg.costUsd ?? msg.estimatedCostUsd ?? null, reaction: msg.reaction,
+  });
   for (const live of Array.isArray(lives) ? lives : [lives]) {
     add('agent', live.agentId, { id: `live:${live.turnId}`, kind: 'chat', text: '', blocks: live.blocks, createdAt: live.startedAt ?? now, costUsd: null, liveText: live.liveText });
   }

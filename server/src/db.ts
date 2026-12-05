@@ -23,6 +23,7 @@ export interface NewMessage {
   text: string;
   blocks?: MessageBlock[];
   costUsd?: number | null;
+  estimatedCostUsd?: number;
   /** ISO; defaults to now. An agent's reply is dated when its turn started, so it shows where it appeared while live. */
   createdAt?: string;
 }
@@ -54,7 +55,7 @@ type ConversationRow = {
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null };
 type MessageRow = {
   id: string; conversation_id: string; seq: number; sender: Sender; agent_id: string | null; kind: MessageKind;
-  text: string; blocks: string; cost_usd: number | null; created_at: string; reaction: Reaction | null;
+  text: string; blocks: string; cost_usd: number | null; estimated_cost_usd: number | null; created_at: string; reaction: Reaction | null;
 };
 type SessionRow = {
   conversation_id: string; agent_id: string; workspace_id: string; claude_session_id: string | null;
@@ -78,6 +79,7 @@ const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.na
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
   text: r.text, blocks: JSON.parse(r.blocks), costUsd: r.cost_usd, createdAt: r.created_at, reaction: r.reaction,
+  ...(r.estimated_cost_usd != null ? { estimatedCostUsd: r.estimated_cost_usd } : {}),
 });
 const sessionFromRow = (r: SessionRow): AgentSession => ({
   conversationId: r.conversation_id, agentId: r.agent_id, workspaceId: r.workspace_id, claudeSessionId: r.claude_session_id,
@@ -342,10 +344,10 @@ export class Db {
   // ---- messages
   async insertMessage(input: NewMessage): Promise<Message> {
     const blocks = input.blocks ?? [{ type: 'text', text: input.text }];
-    const r = await this.sql.one<MessageRow>(`INSERT INTO messages (id, conversation_id, sender, agent_id, kind, text, blocks, cost_usd, created_at, origin_machine)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${MESSAGE_COLUMNS}`,
+    const r = await this.sql.one<MessageRow>(`INSERT INTO messages (id, conversation_id, sender, agent_id, kind, text, blocks, cost_usd, estimated_cost_usd, created_at, origin_machine)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ${MESSAGE_COLUMNS}`,
     [randomUUID(), input.conversationId, input.sender, input.agentId ?? null, input.kind ?? 'chat', input.text,
-      JSON.stringify(blocks), input.costUsd ?? null, input.createdAt ?? now(), this.machineId]);
+      JSON.stringify(blocks), input.costUsd ?? null, input.estimatedCostUsd ?? null, input.createdAt ?? now(), this.machineId]);
     return messageFromRow(r!);
   }
   async getMessage(id: string): Promise<Message | null> {
@@ -562,7 +564,7 @@ export class Db {
 }
 
 /** Every column but the search vector, which is only for the WHERE clause. */
-const MESSAGE_COLUMNS = 'id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, created_at, reaction';
+const MESSAGE_COLUMNS = 'id, conversation_id, seq, sender, agent_id, kind, text, blocks, cost_usd, estimated_cost_usd, created_at, reaction';
 
 /** Opens the database (`DATABASE_URL`, else PGlite in `pgDir`), brings its schema up to date and claims rows from
  *  before stage 27 for this laptop. `agentsDir` is where AGENT.md files live (data/agents). `beforeMigrate` runs on the

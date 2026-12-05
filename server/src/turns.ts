@@ -379,7 +379,8 @@ export class TurnCoordinator {
           const trace = q?.blocks ?? blocks;
           const message = await db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text,
-            blocks: opts.task ? [{ type: 'assignment', task: opts.task }, ...trace] : trace, costUsd: turnCost,
+            blocks: opts.task ? [{ type: 'assignment', task: opts.task }, ...trace] : trace,
+            costUsd: turnCost, estimatedCostUsd: result.estimatedCostUsd,
             createdAt: startedAt, // where the reply showed while live (the chat sorts by time)
           });
           messageId = message.id;

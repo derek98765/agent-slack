@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
-import { APP_SERVER, splitAttachments, type MessageBlock } from 'shared';
+import { APP_SERVER, splitAttachments, type MessageBlock, type TokenUsage } from 'shared';
+import { parse as parseToml } from 'smol-toml';
 import { cliBinary, clipOutput, guardAgentFile } from './cliProcess.ts';
 import { memoryPath, readMemory } from './memory.ts';
 import { readTeamIndex } from './memoryIndex.ts';
@@ -27,6 +29,44 @@ export type CreateCodex = (options: CodexOptions) => CodexLike;
 /** The codex binary to run: $CODEX_BIN, else the user's own install on PATH, else the SDK's bundled copy (undefined).
  *  npm puts node_modules/.bin first on PATH, which holds the bundled copy, so those entries are skipped. */
 export const codexBinary = (): string | undefined => cliBinary('codex', 'CODEX_BIN');
+
+// Standard USD per million uncached input, cached input, and output tokens.
+// https://help.openai.com/en/articles/20001415-chatgpt-rate-card-enterprise-token-based-pricing
+const modelRates = new Map<string, readonly [number, number, number]>([
+  ['gpt-6.2-astra', [8, 0.4, 40]],
+  ['gpt-6.2-sol', [2, 0.1, 10]],
+  ['gpt-6.1-sol', [2, 0.1, 10]],
+  ['gpt-6.1-terra', [1, 0.05, 5]],
+  ['gpt-6-astra', [10, 1, 50]],
+  ['gpt-6-sol', [2, 0.2, 10]],
+  ['gpt-6-luna', [0.1, 0.01, 0.5]],
+  ['gpt-5.6-sol', [5, 0.5, 30]],
+  ['gpt-5.6-terra', [2, 0.2, 12]],
+  ['gpt-5.6-luna', [0.2, 0.02, 1.2]],
+  // Legacy model rates from https://developers.openai.com/api/docs/pricing
+  ['gpt-5.5', [5, 0.5, 30]],
+  ['gpt-5.4', [2.5, 0.25, 15]],
+  ['gpt-5.4-mini', [0.75, 0.075, 4.5]],
+  ['gpt-5.3-codex', [1.75, 0.175, 14]],
+  ['gpt-5.2', [1.75, 0.175, 14]],
+]);
+
+function configuredModel(): string | undefined {
+  try {
+    const { model } = parseToml(readFileSync(resolve(process.env.CODEX_HOME || resolve(homedir(), '.codex'), 'config.toml'), 'utf8'));
+    return typeof model === 'string' ? model : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function estimateCost(usage: TokenUsage, model: string | undefined): number | undefined {
+  const rates = model ? modelRates.get(model) : undefined;
+  if (!rates) return undefined;
+  const [input, cached, output] = rates;
+  const cost = (usage.inputTokens * input + usage.cacheReadTokens * cached + usage.outputTokens * output) / 1_000_000;
+  return Number.isFinite(cost) && cost >= 0 ? cost : undefined;
+}
 
 /** A worktree's git data lives in the main repo's .git, outside the working folder: the sandbox must allow it for commits. */
 export function gitCommonDir(cwd: string): string | null {
@@ -59,6 +99,7 @@ const MISSING_THREAD = /no (?:rollout|session|thread|conversation) found|(?:thre
 
 export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: CreateCodex } = { createCodex: (o) => new Codex(o) }): Promise<RunTurnResult> {
   const { agent } = input;
+  const pricingModel = agent.model || configuredModel();
   const resumeId = input.sessionId?.startsWith(CODEX_PREFIX) ? input.sessionId.slice(CODEX_PREFIX.length) : null;
   const text = resumeId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt, readTeamIndex(input.team));
   // Attachment lines stay in the text (they say which message an image belongs to); the images also go in as images.
@@ -176,5 +217,6 @@ You can save short, durable notes in your own memory with mcp__app__remember_not
 
   const reply = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
   const sessionNotFound = !!resumeId && !blocks.length && MISSING_THREAD.test(error ?? '');
-  return { text: reply, blocks, sessionId, costUsd: null, usage, error, sessionNotFound };
+  const estimatedCostUsd = usage && estimateCost(usage, pricingModel);
+  return { text: reply, blocks, sessionId, costUsd: null, estimatedCostUsd, usage, error, sessionNotFound };
 }

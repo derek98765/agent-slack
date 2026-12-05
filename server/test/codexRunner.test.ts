@@ -100,6 +100,18 @@ describe('runCodexTurn', () => {
     expect(calls.input).toEqual([{ type: 'text', text: `Look\n\n[Attached image: ${img}]` }, { type: 'local_image', path: img }]);
   });
 
+  it('prices only the current turn and charges cached input at its own rate', async () => {
+    const engine = fakeCodex([
+      { type: 'turn.completed', usage: { input_tokens: 7000, cached_input_tokens: 5000, cache_write_input_tokens: 0, output_tokens: 200, reasoning_output_tokens: 100 } },
+    ]);
+    const { input } = setup({ agent: { ...agent, model: 'gpt-6.2-sol' }, sessionId: 'codex:t-1' });
+    const reply = await runCodexTurn(input, engine);
+    expect(reply.estimatedCostUsd).toBeCloseTo(0.0065, 8);
+    expect(reply.costUsd).toBeNull();
+    const unknown = await runCodexTurn({ ...input, agent: { ...input.agent, model: 'custom-model' } }, engine);
+    expect(unknown.estimatedCostUsd).toBeUndefined();
+  });
+
   it('reports a failed turn, a missing thread, and a stop', async () => {
     const failed = fakeCodex([{ type: 'turn.failed', error: { message: 'You have hit your usage limit.' } }]);
     expect((await runCodexTurn((setup()).input, failed)).error).toBe('You have hit your usage limit.');

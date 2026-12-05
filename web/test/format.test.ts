@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { formatTime, groupMessages, messageParts } from '../src/format.ts';
+import MessageRow from '../src/components/MessageRow.tsx';
 import type { Message } from 'shared';
 
 const m = (id: string, sender: Message['sender'], agentId: string | null, minute: number): Message => ({
@@ -8,6 +11,12 @@ const m = (id: string, sender: Message['sender'], agentId: string | null, minute
 });
 
 describe('groupMessages', () => {
+  it('shows a reply estimate as the same plain dollar amount as other costs', () => {
+    const [group] = groupMessages([{ ...m('a1', 'agent', 'A', 0), kind: 'chat', estimatedCostUsd: 0.006 }]);
+    const html = renderToStaticMarkup(createElement(MessageRow, { group, item: group.items[0], first: true }));
+    expect(html).toContain('<span class="msg-time">$0.006</span>');
+  });
+
   it('collapses same-sender messages within 5 minutes, splits on sender change, gap, or system', () => {
     const groups = groupMessages([
       m('u1', 'user', null, 0), m('u2', 'user', null, 3),

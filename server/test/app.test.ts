@@ -178,6 +178,18 @@ describe('REST', () => {
     expect((await db.getSession(conv.id, agent.id, ws.id))?.costUsd).toBeCloseTo(0.5);
   });
 
+  it('returns a saved reply estimate without adding it to conversation spending', async () => {
+    const { call, conv, db, events } = await setup(async () => ({
+      text: 'Done', blocks: [{ type: 'text', text: 'Done' }], sessionId: 'codex:t-1', costUsd: null, estimatedCostUsd: 0.006, error: null,
+    }));
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'Go' });
+    await flush();
+    const reply = (await db.listMessages(conv.id)).find((message) => message.sender === 'agent');
+    expect(reply).toMatchObject({ costUsd: null, estimatedCostUsd: 0.006 });
+    expect(events.find((event) => event.type === 'turn.done')).toMatchObject({ message: { estimatedCostUsd: 0.006 } });
+    expect(await db.conversationCost(conv.id)).toBe(0);
+  });
+
   it('rejects POSTs that are not application/json with 415', async () => {
     const { app, conv, db } = (await setup());
     const res = await app.request(`/api/conversations/${conv.id}/messages`, {

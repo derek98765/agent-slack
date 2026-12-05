@@ -72,6 +72,8 @@ export interface RunTurnResult {
   sessionId: string | null;
   /** Claude: the session's running total in USD. Codex (billed to a ChatGPT plan): null. */
   costUsd: number | null;
+  /** Price estimate for this turn, used only in the chat display. */
+  estimatedCostUsd?: number;
   /** Tokens used this turn, when the engine reports them. */
   usage?: TokenUsage;
   /** Set by the coordinator: what this turn alone cost (a resumed Claude session reports a running total). */

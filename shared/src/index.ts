@@ -317,6 +317,7 @@ export interface Message {
   text: string; // final visible text (markdown)
   blocks: MessageBlock[]; // full ordered trace
   costUsd: number | null;
+  estimatedCostUsd?: number;
   createdAt: string;
   reaction?: Reaction | null;
 }
