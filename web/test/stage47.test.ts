@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
 import { applyWorkspaceMove, useStore } from '../src/store.ts';
 import { orderProjectChannels, shownChannels } from '../src/sidebarOrder.ts';
@@ -53,6 +53,14 @@ describe('stage 47: a project\'s channels', () => {
 });
 
 describe('stage 47: project groups', () => {
+  it('a reload keeps the groups that were closed', async () => {
+    localStorage.setItem('agent-chat.closedProjects', JSON.stringify(['A', 'B']));
+    vi.resetModules();
+    const fresh = await import('../src/store.ts');
+    expect(fresh.useStore.getState().closedProjects).toEqual(['A', 'B']);
+    vi.resetModules();
+  });
+
   it('remembers closed groups in this browser, and a link into a closed group opens it', () => {
     useStore.setState({ conversations: [conv('a1'), conv('b1', { workspaceId: 'B' }), conv('dm', { kind: 'direct', workspaceId: null })] });
     useStore.getState().toggleProject('A');

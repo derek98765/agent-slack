@@ -276,7 +276,7 @@ export default function Sidebar() {
     const unreadIn = own.reduce((n, c) => n + (unread[c.id] ?? 0), 0);
     return (
       <div key={ws.id} className={`sb-project ${wsDrag.dragId === ws.id ? 'dragging' : ''}`}>
-        <div className="sb-section project" onContextMenu={(e) => openMenuAt(e, projectMenu(ws))} {...wsDrag.row(ws)}>
+        <div className={`sb-section project ${ws.missing ? 'missing' : ''}`} onContextMenu={(e) => openMenuAt(e, projectMenu(ws))} {...wsDrag.row(ws)}>
           <Button appearance="plain" className={`sb-section-toggle ${!open && (needed > 0 || unreadIn > 0) ? 'unread' : ''}`} onClick={() => toggleProject(ws.id)} aria-expanded={open}
             data-tip={`${ws.name}\n${ws.path ?? 'Folder not set on this laptop'}`}>
             <span className="w-3 inline-flex sb-chevron"><Icon name="chevron-right" size={12} /></span>

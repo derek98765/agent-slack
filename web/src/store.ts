@@ -169,6 +169,8 @@ interface State {
 /** How long the first load waits for the Getting started checklist. */
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+/** Where the closed project groups are saved in this browser. Above `create`, which reads it while the module loads. */
+const CLOSED_KEY = 'agent-chat.closedProjects';
 /** The first workspace load takes the server's selection as is; later loads apply a change made in another tab. */
 let workspacesLoaded = false;
 
@@ -696,7 +698,6 @@ export function archivedChannels(conversations: ConversationWithMembers[]): Conv
     .sort((a, b) => b.archivedAt!.localeCompare(a.archivedAt!));
 }
 
-const CLOSED_KEY = 'agent-chat.closedProjects';
 function readClosedProjects(): string[] {
   try { const v: unknown = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
   catch { return []; }
