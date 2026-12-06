@@ -44,6 +44,7 @@ import { TaskFlow } from './taskFlow.ts';
 import { openLanes } from './lanes.ts';
 import { LaneRunner } from './laneRun.ts';
 import { LaneMerger } from './laneMerge.ts';
+import { postLaneReport } from './laneReport.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
@@ -270,7 +271,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const userName = () => profile.get().displayName;
   const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
   const laneRuns = new LaneRunner({ db, bus, orchestrator });
-  new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
+  const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
+  laneMerges.onMerged = (id) => postLaneReport({ db, bus, userName }, id);
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
   const ops = new ChannelOps({

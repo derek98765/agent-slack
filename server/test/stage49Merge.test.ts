@@ -232,3 +232,34 @@ describe('the build command', () => {
     expect(buildCommand(make)).toEqual({ cmd: ['make', 'build'] });
   });
 });
+
+describe('the report', () => {
+  it('the Manager posts one report in the original: done and open items, merged and skipped lanes, and the cost of all lanes', async () => {
+    const s = await setup();
+    const [second, third] = await s.open([[1], [2], [3]]);
+    commit(s.dirOf(second.branch!), 'settings.txt');
+    commit(s.dirOf(third.branch!), 'footer.txt');
+    const usage = { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 5, contextTokens: 15 };
+    for (const [id, cost] of [[s.original.id, 0.12], [second.id, 0.2], [third.id, 0.05], [third.id, 0.03]] as const) {
+      await s.db.usage.record({ conversationId: id, agentId: s.builder.id, usage, costUsd: cost });
+    }
+    await s.finish(second.id, [{ n: 2, done: true }]);
+    await s.finish(third.id, [{ n: 3, done: false, issues: 'links 404 on mobile' }]);
+    await s.finish(s.original.id, [{ n: 1, done: true }]);
+    await s.reported();
+    const report = await waitFor(async () => (await s.db.listMessages(s.original.id)).find((m) => m.text.includes('lanes of #todo-run have finished')));
+    expect(report.sender).toBe('agent');
+    expect(report.agentId).toBe(s.db.admin()!.id);
+    const t = report.text;
+    expect(t).toMatch(/^@\S+ The 3 lanes of #todo-run have finished\./);
+    expect(t).toContain('**Done (2 of 3)**\n- 1. Login copy (lane 1)\n- 2. Settings page (lane 2)');
+    expect(t).toContain('**Open (1)**\n- 3. Footer links (lane 3, #todo-run-3rd): links 404 on mobile');
+    expect(t).toContain('Merged into `todo-run`:\n- lane 2 (#todo-run-2nd, `todo-run-2nd`): no build command found');
+    expect(t).toContain('Skipped:\n- lane 3 (#todo-run-3rd, `todo-run-3rd`): not fully verified: item 3 is open (links 404 on mobile)');
+    expect(t).toContain('**Cost**: $0.40 for all 3 lanes together (lane 1 $0.12, lane 2 $0.20, lane 3 $0.08)');
+    expect(t).toContain('Nothing was pushed.');
+    // Exactly one report.
+    await sleep(200);
+    expect((await s.db.listMessages(s.original.id)).filter((m) => m.text.includes('have finished.') && m.sender === 'agent')).toHaveLength(1);
+  });
+});
