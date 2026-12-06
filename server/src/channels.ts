@@ -109,6 +109,9 @@ export type ChannelKind = 'work' | 'task';
 export interface NewChannel {
   kind: ChannelKind;
   title: string;
+  /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Chief of Staff. The channel and
+   *  branch keep `title` (the slug). Blank or missing: the card is named like the channel, as before. */
+  taskTitle?: string;
   workspaceId: string;
   /** Unchecked input; blank uses the default work branch. */
   branch?: unknown;
@@ -170,7 +173,7 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   let task: Task | null = null;
   if (input.kind === 'work') {
     task = await tasks.create(ws.id, {
-      title: requested, description: '', status: 'in_progress', assignee: null, priority: 'medium', branch, conversationId: created.id,
+      title: input.taskTitle?.trim() || requested, description: '', status: 'in_progress', assignee: null, priority: 'medium', branch, conversationId: created.id,
     });
     bus.emit({ type: 'task.changed', task });
   }
@@ -194,7 +197,7 @@ export interface ChannelOpsDeps extends ChannelDeps {
 /** A work channel and its card: whichever side the user started from, both are found. */
 interface Pair { conv: ConversationWithMembers | null; task: Task | null }
 
-/** Archive, unarchive, delete and rename for a channel and its card together (stage 39: one object, two views). */
+/** Archive, unarchive and delete for a channel and its card together (stage 39: one object, two views). Renaming touches only the channel. */
 export class ChannelOps {
   constructor(private readonly d: ChannelOpsDeps) {}
 
@@ -298,7 +301,7 @@ export class ChannelOps {
     await this.d.prune();
   }
 
-  /** Renames both. A channel on the automatic branch (chat/<old name>) keeps it: the branch is pinned first. */
+  /** Renames the channel only; its card keeps its own title. A channel on the automatic branch (chat/<old name>) keeps it: the branch is pinned first. */
   async rename(p: Pair, title: string): Promise<Pair> {
     const { db, bus, tasks } = this.d;
     const t = title.trim().replace(/^#/, '');
@@ -311,12 +314,10 @@ export class ChannelOps {
       if (branch !== p.conv.branch && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
       await db.updateConversation(p.conv.id, { title: t, branch });
     }
-    const task = p.task && t !== p.task.title ? await tasks.update(p.task.id, { title: t }) : p.task;
+    // The card keeps its own title: it is renamed from the card, never by a channel rename.
     const conv = p.conv ? (await db.getConversation(p.conv.id))! : null;
     if (conv && t !== p.conv!.title) bus.emit({ type: 'conversation.changed', conversation: conv });
-    const after = { conv, task };
-    if (task !== p.task) this.changed(after);
-    return after;
+    return { conv, task: p.task };
   }
 
   /** "Make this a task": a discussion channel gets its card (In progress) and a branch, and switches to Work mode. */

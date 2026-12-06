@@ -243,14 +243,22 @@ describe('stage 39: a card and its channel are one object', () => {
     expect(git(s.repo, 'branch', '--list', merged.branch!)).toContain(merged.branch!);
   });
 
-  it('delete from either side removes both; rename from either side renames both and keeps the branch', async () => {
+  it('delete from either side removes both; renaming one side leaves the other side and the branch alone', async () => {
     const s = await setup();
     const a = await s.channel('alpha');
+    const cardTitle = (await s.tasks.get(a.taskId!))!.title;
+    // Renaming the channel leaves the card's title alone, and the branch keeps its name.
     expect((await s.call('PUT', `/api/conversations/${a.id}`, { title: 'beta' })).status).toBe(200);
     expect(await s.conv(a.id)).toMatchObject({ title: 'beta', branch: a.branch });
-    expect((await s.tasks.get(a.taskId!))!.title).toBe('beta');
-    await s.call('PUT', `/api/tasks/${a.taskId}`, { title: 'gamma' });
-    expect((await s.conv(a.id)).title).toBe('gamma');
+    expect((await s.tasks.get(a.taskId!))!.title).toBe(cardTitle);
+    // Renaming the card leaves the channel alone, and the branch keeps its name.
+    await s.call('PUT', `/api/tasks/${a.taskId}`, { title: 'Gamma ray page' });
+    expect(await s.conv(a.id)).toMatchObject({ title: 'beta', branch: a.branch });
+    expect((await s.tasks.get(a.taskId!))!.title).toBe('Gamma ray page');
+    expect((await s.tasks.get(a.taskId!))!.branch).toBe(a.branch);
+    // A second channel rename still leaves the renamed card alone.
+    await s.call('PUT', `/api/conversations/${a.id}`, { title: 'beta2' });
+    expect((await s.tasks.get(a.taskId!))!.title).toBe('Gamma ray page');
     expect((await s.call('DELETE', `/api/tasks/${a.taskId}`)).status).toBe(204);
     expect(await s.db.getConversation(a.id)).toBeNull();
     const b = await s.channel('delta');

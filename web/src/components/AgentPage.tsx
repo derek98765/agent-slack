@@ -308,7 +308,8 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
                             {(i === 0 || taskPage.items[i - 1].group !== group) && <div className="profile-list-group">{group}</div>}
                             <Button appearance="plain" className="agent-activity flex items-center gap-2" onClick={() => void openTask(t)}>
                               <span className={`text-sm truncate flex-1 ${t.status === 'done' ? 'line-through text-ink-muted' : ''}`}>{t.title}</span>
-                              {t.status !== 'done' && <Pill className="framed">{statusLabel(t.status)}</Pill>}
+                              {/* The status carries its board dot, so it never reads like the grey priority pill beside it. */}
+                              {t.status !== 'done' && <Pill className="framed task-status"><span className={`status-dot s-${t.status}`} aria-hidden />{statusLabel(t.status)}</Pill>}
                               <PriorityBadge priority={t.priority} />
                               <span className="text-xs shrink-0 text-ink-muted">{formatWhen(t.updatedAt)}</span>
                             </Button>

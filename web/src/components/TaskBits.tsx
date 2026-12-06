@@ -5,8 +5,9 @@ import { api } from '../api.ts';
 import { useStore, workingAgentIds } from '../store.ts';
 import { AgentAvatar, AvatarFace } from './Avatar.tsx';
 
-/** The pill tone for each priority. */
-const PRIORITY_TONE: Record<TaskPriority, string> = { urgent: 'solid danger', high: 'warn', medium: 'accent', low: '' };
+/** The pill tone for each priority. Only urgent and high get colour, so the usual Medium stays out of the way; amber is
+ *  kept for "Waiting on you" (DESIGN.md rule 6). */
+const PRIORITY_TONE: Record<TaskPriority, string> = { urgent: 'solid danger', high: 'danger', medium: '', low: '' };
 
 export function PriorityBadge({ priority }: { priority: TaskPriority }) {
   const label = TASK_PRIORITIES.find((p) => p.id === priority)?.label ?? priority;
