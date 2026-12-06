@@ -27,7 +27,12 @@ export function snippet(text: string, max = 200): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
-type NewItem = Omit<ActivityItem, 'id' | 'read' | 'createdAt'>;
+/** An item made after an action that already worked must never turn that success into an error: a failure is logged only. */
+export async function quietly(work: Promise<unknown>): Promise<void> {
+  try { await work; } catch (err) { console.error('activity:', err); }
+}
+
+type NewItem =Omit<ActivityItem, 'id' | 'read' | 'createdAt'>;
 
 // Files that count as "created" for the feed: what a person opens (not code, not the agents' own notes).
 const MADE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf', 'html', 'htm', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'key', 'pages', 'numbers', 'md', 'markdown']);
@@ -37,8 +42,10 @@ const NOTE_NAMES = new Set(['memory.md', 'team.md', 'claude.md', 'agents.md', 'g
  *  folders and dependencies are left out. */
 export function createdFiles(blocks: Message['blocks']): string[] {
   const out = new Set<string>();
+  // A Write that was denied or failed made no file.
+  const failed = new Set(blocks.flatMap((b) => (b.type === 'tool_result' && b.isError ? [b.toolUseId] : [])));
   for (const b of blocks) {
-    if (b.type !== 'tool_use' || b.name !== 'Write') continue;
+    if (b.type !== 'tool_use' || b.name !== 'Write' || failed.has(b.id)) continue;
     const path = (b.input as Record<string, unknown> | null)?.file_path;
     if (typeof path !== 'string') continue;
     const parts = path.split('/').filter(Boolean);
@@ -63,12 +70,14 @@ export class ActivityStore {
     const turnAgent = new Map<string, string>();
     const turnMessage = new Map<string, string>();
     bus.subscribe((e) => {
+      // How the conversation's current round went, for `workDone`: a new user message starts a new round.
+      if (e.type === 'message.created' && e.message.sender === 'user') this.roundEnds.delete(e.message.conversationId);
+      else if (e.type === 'turn.error') this.roundEnds.set(e.conversationId, e.error === 'stopped' ? 'stopped' : 'failed');
       if (e.type === 'turn.started') turnAgent.set(e.turnId, e.agentId);
       else if (e.type === 'turn.done') {
         // A failed turn's turn.error follows and needs both; any other turn is over.
         if (e.outcome === 'failed') turnMessage.set(e.turnId, e.message.id); else turnAgent.delete(e.turnId);
-      }
-      else if (e.type === 'turn.silent') turnAgent.delete(e.turnId);
+      } else if (e.type === 'turn.silent') turnAgent.delete(e.turnId);
       else if (e.type === 'turn.error') {
         // The user's own Stop is not a problem; everything else that ended a reply is.
         const { turnId, conversationId, error } = e;
@@ -110,6 +119,9 @@ export class ActivityStore {
       }
     });
   }
+
+  /** Per conversation: a turn of the current round was stopped by the user, or ended in an error (a failure wins). */
+  private readonly roundEnds = new Map<string, 'stopped' | 'failed'>();
 
   private get sql() { return this.db.sql; }
 
@@ -303,8 +315,10 @@ export class ActivityStore {
     const text = snippet(`${task.title}: couldn't start: ${reason}`);
     if ((await this.ids("task_id = $1 AND kind = 'problem' AND text = $2 AND read = FALSE", task.id, text)).length) return null;
     const main = task.conversationId ? null : (await this.db.conversationsInWorkspace(task.workspaceId)).find((c) => c.isMain);
+    const conversationId = task.conversationId ?? main?.id ?? null;
+    if (!conversationId) return null; // every item opens a conversation
     return this.add({
-      kind: 'problem', conversationId: task.conversationId ?? main?.id ?? null, messageId: null, approvalId: null, taskId: task.id,
+      kind: 'problem', conversationId, messageId: null, approvalId: null, taskId: task.id,
       workspaceId: task.workspaceId, agentId: null, text,
     });
   }
@@ -332,6 +346,12 @@ export class ActivityStore {
   async workDone(conversationId: string, text?: string): Promise<ActivityItem | null> {
     const conv = await this.db.getConversation(conversationId);
     if (!conv || conv.kind !== 'group' || conv.archivedAt) return null;
+    // A stopped round was the user's call, a failed one has its problem item, and a channel the user is reading
+    // (read up to its last message) was watched as it happened.
+    if (this.roundEnds.get(conversationId)) return null;
+    const pos = await this.sql.one<{ last: number; read: number | null }>(`SELECT COALESCE(MAX(m.seq), 0) AS last,
+      (SELECT last_read_seq FROM conversation_reads WHERE conversation_id = $1) AS read FROM messages m WHERE m.conversation_id = $1`, [conversationId]);
+    if (pos && pos.read !== null && pos.read >= pos.last) return null;
     if ((await this.ids("conversation_id = $1 AND kind = 'work_done' AND read = FALSE", conversationId)).length) return null;
     return this.add({
       kind: 'work_done', conversationId, messageId: null, approvalId: null, taskId: null, workspaceId: conv.workspaceId, agentId: null,

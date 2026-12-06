@@ -400,6 +400,53 @@ describe('items for what agents do without messaging you', () => {
     expect(opened).toMatchObject({ kind: 'staff_action', conversationId: group.id, agentId: agent.id, text: 'Opened #launch for your request, with Bot, Ada' });
   });
 
+  it('a denied or failed Write makes no files item; a Write that worked does', async () => {
+    const { db, bus, activity, group, agent } = await setup();
+    const write = (id: string, file_path: string) => ({ type: 'tool_use' as const, id, name: 'Write', input: { file_path } });
+    const message = await db.insertMessage({
+      conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'tried', blocks: [
+        write('w1', '/w/denied.pdf'), { type: 'tool_result', toolUseId: 'w1', content: 'denied', isError: true },
+        write('w2', '/w/ok.pdf'), { type: 'tool_result', toolUseId: 'w2', content: 'ok', isError: false },
+      ],
+    });
+    bus.emit({ type: 'turn.done', turnId: 't', message });
+    await tick(); await tick();
+    expect((await activity.list()).map((i) => i.text)).toEqual(['Created ok.pdf']);
+    const only = await db.insertMessage({
+      conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'tried again',
+      blocks: [write('w3', '/w/nope.png'), { type: 'tool_result', toolUseId: 'w3', content: 'denied', isError: true }],
+    });
+    bus.emit({ type: 'turn.done', turnId: 't3', message: only });
+    await tick(); await tick();
+    expect(await activity.list()).toHaveLength(1);
+  });
+
+  it('a task that cannot start with no channel and no #general makes no item', async () => {
+    const { db, activity, tasks } = await setup();
+    const lonely = await db.createWorkspace({ name: 'Lonely', path: '/tmp/lonely' });
+    const task = await tasks.create(lonely.id, { title: 'C', description: '', status: 'in_progress', assignee: null, priority: 'medium', branch: null, conversationId: null });
+    expect(await activity.startFailed(task, 'busy')).toBeNull();
+    expect(await activity.list()).toEqual([]);
+  });
+
+  it('finished work is quiet when the user stopped the round, when it failed, or when the channel is read to the end', async () => {
+    const { db, bus, activity, group, agent } = await setup();
+    const userSays = async () => { bus.emit({ type: 'message.created', message: await db.insertMessage({ conversationId: group.id, sender: 'user', text: 'go' }) }); };
+    const agentSays = async () => { await db.insertMessage({ conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'done' }); };
+    await userSays(); await agentSays();
+    bus.emit({ type: 'turn.error', turnId: 'a', conversationId: group.id, error: 'stopped' });
+    expect(await activity.workDone(group.id)).toBeNull();
+    await userSays(); await agentSays();
+    bus.emit({ type: 'turn.error', turnId: 'b', conversationId: group.id, error: 'boom' });
+    expect(await activity.workDone(group.id)).toBeNull();
+    await userSays(); await agentSays();
+    await activity.markConversationRead(group.id);
+    expect(await activity.workDone(group.id)).toBeNull();
+    await userSays(); await agentSays();
+    expect(await activity.workDone(group.id)).toMatchObject({ kind: 'work_done' });
+    expect(await activity.workDone(group.id)).toBeNull();
+  });
+
   it('only the Needs you kinds count', async () => {
     const { needsYou } = await import('shared');
     for (const k of ['mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup'] as const) expect(needsYou(k)).toBe(true);

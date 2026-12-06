@@ -42,6 +42,8 @@ describe('notifications', () => {
     expect(notificationFor(item('approval'), [conv])?.title).toBe('PM is waiting for an approval in #launch');
     expect(notificationFor(item('mention'), [conv])).not.toBeNull();
     expect(notificationFor(item('task_ready'), [conv])?.title).toBe('A task is ready for review');
+    expect(notificationFor(item('problem'), [conv])).not.toBeNull();
+    expect(notificationFor(item('files'), [conv])).toBeNull();
     expect(notificationFor(item('reply'), [conv])).toBeNull();
     expect(notificationFor(item('task_assigned'), [conv])).toBeNull();
     expect(notificationFor(item('ask', true), [conv])).toBeNull();

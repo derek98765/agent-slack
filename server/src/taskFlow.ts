@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { TASK_PRIORITIES, TASK_STATUSES, type ConversationWithMembers, type Task, type TaskStatus } from 'shared';
-import type { ActivityStore } from './activity.ts';
+import { quietly, type ActivityStore } from './activity.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import type { Orchestrator } from './orchestrator.ts';
@@ -108,7 +108,7 @@ export class TaskFlow {
     } catch (e) {
       const t = (await this.d.tasks.setMeta(task.id, { startError: e instanceof Error ? e.message : String(e) }))!;
       this.changed(t);
-      await this.d.activity.startFailed(t, t.startError ?? 'unknown reason');
+      await quietly(this.d.activity.startFailed(t, t.startError ?? 'unknown reason'));
       return t;
     }
     let t = (await this.d.tasks.get(task.id))!;
