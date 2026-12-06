@@ -13,7 +13,7 @@ import TabMark from './TabMark.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Select from './Select.tsx';
 
-/** The Task rail item: one board (kanban or list) with every project's tasks (stage 47), narrowed by the Project filter,
+/** The Task rail item: one board (Card view or List) with every project's tasks (stage 47), narrowed by the Project filter,
  *  and a detail panel on the right. */
 export default function TaskPage() {
   const { workspaces, openPanel } = useStore();
@@ -50,7 +50,8 @@ export default function TaskPage() {
           </p>
         </header>
         <Tabs appearance="tasks" role="tablist" aria-label="View">
-          {([['board', 'Board', 'kanban'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
+          {/* The saved view id stays 'board' (agent-chat.taskView); only its name and icon changed to Card view. */}
+          {([['board', 'Card', 'grid'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
             const on = view === id;
             return <Button appearance="plain" key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}{on && <TabMark id="task-view" kind="pill" />}</Button>;
           })}

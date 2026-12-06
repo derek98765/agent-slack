@@ -68,8 +68,6 @@ const OUTLINE: Record<string, ReactNode> = {
   image: <><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" /></>,
   bot: <><rect x="3" y="8" width="18" height="12" rx="3" /><path d="M12 8V4M9 14h.01M15 14h.01" /></>,
   users: <><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.3 3.9a3.6 3.6 0 0 1 0 6.8M17.6 13.9c2.1.6 3.6 2.1 3.6 4.2 0 1.3-1 2.2-2.3 2.2" /></>,
-  // A board like Notion's: columns of stacked cards, a different number in each (solid, the same picked or not).
-  kanban: <g fill="currentColor" stroke="none"><rect x="3" y="3" width="4.67" height="4.67" rx="1.2" /><rect x="3" y="9.67" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="3" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="9.67" width="4.67" height="4.67" rx="1.2" /><rect x="9.67" y="16.33" width="4.67" height="4.67" rx="1.2" /><rect x="16.33" y="3" width="4.67" height="4.67" rx="1.2" /></g>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" /></>,
   clipboard: <><rect x="5" y="4" width="14" height="17" rx="2" /><rect x="9" y="2.5" width="6" height="3.5" rx="1" /><path d="M9 11h6M9 15h4" /></>,
   star: <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" />,
@@ -101,6 +99,7 @@ const FILLED: Record<string, ReactNode> = {
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
   users: <g fill="currentColor"><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.9 4.2a3.4 3.4 0 0 1 0 6.2zM18.1 14.4c1.9.6 3.1 2 3.1 3.7 0 1.2-.9 2.1-2.2 2.2.1-2-.1-4.2-.9-5.9z" /></g>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" fill="currentColor" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" fill="currentColor" /></>,
+  grid: <g fill="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></g>,
   star: <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" fill="currentColor" />,
 };
 

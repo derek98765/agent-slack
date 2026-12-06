@@ -43,6 +43,8 @@ const MARKS: [string, string[]][] = [
   ...each('--gray-600', ['--surface', '--surface-muted']),
   // Home: a task's status is only its dot there, also on a hovered row (backlog is the line above, review is --accent); a cost bar on its track
   ...each('--yellow', ['--surface', '--surface-muted']), ...each('--grad-accent', ['--surface-hover']), ['--sb-text-strong', ['--app-grad']], ['--sb-text-strong', ['--sb-grad']],
+  // The Tasks page's grey column heads and list bands: each status dot's ring, and the + button
+  ...['--warn-ink', '--accent', '--success', '--ink-muted'].map((t): [string, string[]] => [t, ['--surface-hover']]),
   // On the frame: the working dot on a row, a hovered one and the picked one, and the focus ring
   ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
