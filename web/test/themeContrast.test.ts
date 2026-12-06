@@ -17,6 +17,8 @@ const TEXT: [string, string[]][] = [
   ...each('--ink', [...PAGE, '--surface-pressed', ...TINTS]),
   ...each('--ink-muted', [...PAGE, '--surface-pressed', ...TINTS.filter((t) => t !== '--highlight-flash')]),
   ...each('--ink-faint', PAGE),
+  // The Tasks page's lanes, list bands and the detail panel's latest report
+  ...each('--ink', ['--surface-lane']), ...each('--ink-muted', ['--surface-lane']),
   ...each('--accent', [...PAGE, '--accent-soft', '--grad-picked', '--info-soft']), ...each('--accent-hover', PAGE),
   ...each('--accent-ink', ['--accent-soft', ...PAGE]), ...each('--accent-bright', ['--surface', '--surface-muted', '--surface-raised']),
   ...each('--danger', PAGE), ...each('--danger-ink', ['--danger-soft', ...PAGE]),
@@ -43,8 +45,9 @@ const MARKS: [string, string[]][] = [
   ...each('--gray-600', ['--surface', '--surface-muted']),
   // Home: a task's status is only its dot there, also on a hovered row (backlog is the line above, review is --accent); a cost bar on its track
   ...each('--yellow', ['--surface', '--surface-muted']), ...each('--grad-accent', ['--surface-hover']), ['--sb-text-strong', ['--app-grad']], ['--sb-text-strong', ['--sb-grad']],
-  // The Tasks page's grey column heads and list bands: each status dot's ring, and the + button
-  ...['--warn-ink', '--accent', '--success', '--ink-muted'].map((t): [string, string[]] => [t, ['--surface-hover']]),
+  // The Tasks page's lanes and list bands (--surface-lane): each status dot's ring and the + button; the same dots in
+  // the agent profile's framed status pill (--surface-muted)
+  ...['--warn-ink', '--accent', '--success', '--ink-muted'].flatMap((t): [string, string[]][] => [[t, ['--surface-lane']], [t, ['--surface-muted']]]),
   // On the frame: the working dot on a row, a hovered one and the picked one, and the focus ring
   ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring

@@ -53,7 +53,7 @@ export default function TaskPage() {
           {/* The saved view id stays 'board' (agent-chat.taskView); only its name and icon changed to Card view. */}
           {([['board', 'Card', 'grid'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
             const on = view === id;
-            return <Button appearance="plain" key={id} role="tab" aria-selected={on} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}{on && <TabMark id="task-view" kind="pill" />}</Button>;
+            return <Button appearance="plain" key={id} role="tab" aria-selected={on} aria-label={`${label} view`} data-tip={`${label} view`} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}{on && <TabMark id="task-view" kind="pill" />}</Button>;
           })}
           <Select aria-label="Project" className="task-project-select ml-auto" value={ws?.id ?? ''} onChange={(v) => setFilter(v || null)}
             options={[{ value: '', label: 'All projects' }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]} />
