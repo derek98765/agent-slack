@@ -250,7 +250,8 @@ describe('the Home page', () => {
     answers['/api/tasks'] = [task('ta1', 'A'), task('ta2', 'A', { status: 'review' }), task('tb', 'B')];
     answers['/api/last-lines'] = { b1: { sender: 'agent', agentId: 'Bea', text: 'The **build** is green', createdAt: at(6) }, 'dm-bea': { sender: 'user', agentId: null, text: 'Thanks!', createdAt: at(5) } };
     answers['/api/activity'] = [
-      { id: 'i1', kind: 'mention', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'See this', read: false, createdAt: at(6) },
+      { id: 'i1', kind: 'ask', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'See this', read: false, createdAt: at(6) },
+      { id: 'i4', kind: 'mention', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'Hi', read: false, createdAt: at(7) }, // in Messages, not counted on Home
       { id: 'i2', kind: 'approval', conversationId: 'a2', messageId: null, agentId: 'Bea', text: 'Run it?', read: false, createdAt: at(3) },
       { id: 'i3', kind: 'reply', conversationId: 'dm-bea', messageId: null, agentId: 'Bea', text: 'Done', read: true, createdAt: at(5) },
     ];

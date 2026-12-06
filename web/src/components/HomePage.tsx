@@ -4,7 +4,7 @@ import type { ActivityItem, ConversationWithMembers, LastLine, WorkspaceInfo } f
 import { adminDm, serverEventListeners, useStore } from '../store.ts';
 import { ago, useNow } from '../agentStatus.ts';
 import { projectGlance, recentConversations, useHome, watchHome } from '../home.ts';
-import { needsYouItems, useActivity, waitingByConversation } from '../activity.ts';
+import { inFilter, useActivity, waitingByConversation } from '../activity.ts';
 import { openProjectBoard } from '../menus.ts';
 import { plainText } from '../format.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -16,7 +16,8 @@ import { fade, listItem, variants } from '../motion.ts';
 import { Skeleton, SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 
 /** What Home's Needs you line counts: the rail badge's rule (unread Needs you kinds, DMs and mentions included). */
-const needsYou = (items: ActivityItem[]): ActivityItem[] => needsYouItems(items);
+// Counts what the Needs you tab shows, since the line opens that tab. The rail badge also counts DMs and mentions.
+const needsYou = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read && inFilter(i, 'needs'));
 
 export default function HomePage() {
   const loaded = useStore((state) => state.loaded);
