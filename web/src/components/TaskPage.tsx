@@ -42,23 +42,25 @@ export default function TaskPage() {
       <div className="task-main flex flex-col flex-1 min-w-0 min-h-0">
         <ContextTip kind="tasks" ready={tasks.length > 0 && loaded} scope="tasks" />
         <header className="task-head">
-          <h1 className="agents-title">Tasks</h1>
-          <p className="task-sub">
-            {ws && <WorkspaceAvatar ws={ws} size={16} />}
-            <span className="truncate">{ws ? ws.name : `All ${workspaces.length} projects`}</span>
-            <span className="shrink-0">· {loaded ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` : '… tasks'}</span>
-          </p>
+          <div className="min-w-0">
+            <h1 className="agents-title">Tasks</h1>
+            <p className="task-sub">
+              {ws && <WorkspaceAvatar ws={ws} size={16} />}
+              <span className="truncate">{ws ? ws.name : `All ${workspaces.length} projects`}</span>
+              <span className="shrink-0">· {loaded ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` : '… tasks'}</span>
+            </p>
+          </div>
+          <Tabs appearance="tasks" className="task-controls" role="tablist" aria-label="View">
+            {/* The saved view id stays 'board' (agent-chat.taskView); only its name and icon changed to Card view. */}
+            {([['board', 'Card', 'grid'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
+              const on = view === id;
+              return <Button appearance="plain" key={id} role="tab" aria-selected={on} aria-label={`${label} view`} data-tip={`${label} view`} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}{on && <TabMark id="task-view" kind="pill" />}</Button>;
+            })}
+            <Select aria-label="Project" className="task-project-select ml-auto" value={ws?.id ?? ''} onChange={(v) => setFilter(v || null)}
+              options={[{ value: '', label: 'All projects' }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]} />
+            <Button appearance="primary" className="task-new" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</Button>
+          </Tabs>
         </header>
-        <Tabs appearance="tasks" role="tablist" aria-label="View">
-          {/* The saved view id stays 'board' (agent-chat.taskView); only its name and icon changed to Card view. */}
-          {([['board', 'Card', 'grid'], ['list', 'List', 'rows']] as const).map(([id, label, icon]) => {
-            const on = view === id;
-            return <Button appearance="plain" key={id} role="tab" aria-selected={on} aria-label={`${label} view`} data-tip={`${label} view`} className="task-tab" onClick={() => setView(id)}><Icon name={icon} size={20} filled={on} stroke={1.6} />{label}{on && <TabMark id="task-view" kind="pill" />}</Button>;
-          })}
-          <Select aria-label="Project" className="task-project-select ml-auto" value={ws?.id ?? ''} onChange={(v) => setFilter(v || null)}
-            options={[{ value: '', label: 'All projects' }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]} />
-          <Button appearance="primary" className="task-new" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>New task</Button>
-        </Tabs>
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={view} className="flex flex-col flex-1 min-h-0 min-w-0" {...variants(fade)}>

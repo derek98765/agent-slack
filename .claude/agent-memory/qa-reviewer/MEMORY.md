@@ -1,0 +1,1 @@
+- [Worktree test commands](worktree-test-commands.md) — vitest --root / tsc -p against a sibling worktree, since cwd resets to main

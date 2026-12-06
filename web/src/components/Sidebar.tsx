@@ -321,6 +321,12 @@ export default function Sidebar() {
             <div {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>
           </Section>
         )}
+        <Section title="Projects" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
+          actions={[{ icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
+          {!workspaces.length && hints.channels ? <SectionHint hint={hints.channels} /> : (
+            <div {...wsDrag.zone('projects')}>{wsDrag.rows(workspaces, 'projects', projectGroup)}</div>
+          )}
+        </Section>
         <Section title="Direct messages" open={sections.isOpen('dms')} onToggle={() => sections.toggle('dms')}
           actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
           <div {...convDrag.zone('dm')}>
@@ -328,12 +334,6 @@ export default function Sidebar() {
             {convDrag.rows(movableDms, 'dm', dmRow)}
             {hints.agents && <SectionHint hint={hints.agents} />}
           </div>
-        </Section>
-        <Section title="Projects" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
-          actions={[{ icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
-          {!workspaces.length && hints.channels ? <SectionHint hint={hints.channels} /> : (
-            <div {...wsDrag.zone('projects')}>{wsDrag.rows(workspaces, 'projects', projectGroup)}</div>
-          )}
         </Section>
         </>}
       </nav>
@@ -356,8 +356,8 @@ function SidebarSkeleton() {
   );
   return (
     <SkelBox label="Loading conversations…">
-      {section(4, true, 3)}
       {section(5, false, 1)}
+      {section(4, true, 3)}
     </SkelBox>
   );
 }
