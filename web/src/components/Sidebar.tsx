@@ -3,22 +3,21 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { DUR, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
-import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
+import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
-import { orderProjectChannels, shownChannels } from '../sidebarOrder.ts';
+import { orderProjectChannels } from '../sidebarOrder.ts';
 import { CreateMenu } from './CreateMenu.tsx';
-import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, ProjectEnd, useDrag } from './GroupBits.tsx';
+import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, useDrag } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
-import WorkspaceAvatar from './WorkspaceAvatar.tsx';
-import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
-import { agentMenu, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
+import { MoreButton, openMenuAt } from '../menu.tsx';
+import { agentMenu, channelMenu } from '../menus.ts';
 import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
 
 interface SectionAction { icon: string; label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; menu?: boolean }
 
-/** The buttons that show on the right of a section or project row while it's hovered or focused. */
+/** The buttons that show on the right of a section's row while it's hovered or focused. */
 function SectionActions({ actions }: { actions: SectionAction[] }) {
   if (!actions.length) return null;
   return (
@@ -70,14 +69,14 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
   );
 }
 
-type SectionId = 'starred' | 'channels' | 'dms' | 'projects';
+type SectionId = 'channels' | 'starred' | 'dms';
 const SECTIONS_KEY = 'agent-chat.closedSections';
 function readClosedSections(): SectionId[] {
   try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => typeof x === 'string') : []; }
   catch { return []; }
 }
 
-/** Which of Starred, Channels, Direct messages and Projects are closed, remembered in this browser like the project groups. */
+/** Which of Channels, Starred and Direct messages are closed, remembered in this browser. */
 function useClosedSections() {
   const [closed, setClosed] = useState<SectionId[]>(readClosedSections);
   const toggle = (id: SectionId) => setClosed((list) => {
@@ -88,36 +87,38 @@ function useClosedSections() {
   return { isOpen: (id: SectionId) => !closed.includes(id), toggle };
 }
 
+/** In place of an empty Channels group. */
+const NO_CHANNELS: Hint = { text: 'Channels are chats with no project: ideas, planning, thinking a task through.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
+
+/** The sidebar is for chats (stage 48): Channels (no project), Starred (some of those) and Direct messages. A project's
+ *  threads are on the Projects page. */
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, workspaces, closedProjects, toggleProject, moveWorkspace } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded } = useStore();
   const convDrag = useDrag<ConversationWithMembers>('convId', sidebarColumn, moveConversation);
-  const wsDrag = useDrag<WorkspaceInfo>('wsId', () => 'projects', moveWorkspace);
   const items = useActivity((s) => s.items);
   const sections = useClosedSections();
-  // Projects whose "Show more" is open, until the app reloads.
-  const [expanded, setExpanded] = useState<string[]>([]);
   const nav = useRef<HTMLElement>(null);
   const visible = visibleConversations(conversations);
-  const channels = visible.filter((c) => c.kind === 'group');
-  const starred = sidebarColumnOf(channels, 'starred');
+  // Only channels with no project; a starred one moves to Starred, like Slack.
+  const loose = visible.filter((c) => c.kind === 'group' && !c.workspaceId);
+  const starred = sidebarColumnOf(loose, 'starred');
   // The Manager's DM is always the first row and doesn't move.
   const assistantDm = findAdminDm(visible);
   const movableDms = sidebarColumnOf(visible, 'dm');
   const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
-  const hints = sidebarHints({ hasWorkspace: workspaces.length > 0, channelCount: channels.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
+  const hints = sidebarHints({ hasWorkspace: true, channelCount: loose.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
   const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
-  // Channels with no project (stage 48). For now they get their own group above Projects, ordered like a project's.
-  const loose = orderProjectChannels(channels.filter((c) => !c.workspaceId), busy);
-  const projectName = (id: string | null) => workspaces.find((w) => w.id === id)?.name ?? '';
+  // The busy ones first, then each by newest message, like a project's threads.
+  const channels = orderProjectChannels(loose.filter((c) => !sidebarColumn(c)), busy);
   // Slack-style: any unread reply makes the row bold.
   const rowClass = (c: ConversationWithMembers) =>
     `sb-item ${activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || needs(c) > 0 ? 'unread' : ''}`;
 
-  // The open conversation's row comes into view, also after its group opened for a link (once the fold is done). A row
-  // already in view stays put, so a click in the sidebar never scrolls it.
+  // The open conversation's row comes into view. A row already in view stays put, so a click in the sidebar never
+  // scrolls it. A project's thread has no row here: the Projects page marks it.
   useEffect(() => {
     if (!activeId || !loaded) return;
     const t = setTimeout(() => {
@@ -131,14 +132,12 @@ export default function Sidebar() {
     return () => clearTimeout(t);
   }, [activeId, loaded]);
 
-  /** `flat`: a row straight under a section title (Starred, Channels), not nested in a project. */
-  const channelRow = (c: ConversationWithMembers, inStarred = false, flat = inStarred) => (
+  const channelRow = (c: ConversationWithMembers, inStarred = false) => (
     <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
       {...(inStarred ? convDrag.row(c) : {})}>
-      <Button appearance="plain" className={`${rowClass(c)} ${flat ? '' : 'nested'}`} onClick={() => void trySelect(c.id)}>
+      <Button appearance="plain" className={rowClass(c)} onClick={() => void trySelect(c.id)}>
         <ChannelIcon c={c} />
         <span className="truncate">{c.title}</span>
-        {inStarred && c.workspaceId && <span className="sb-project-tag">{projectName(c.workspaceId)}</span>}
         <ChannelEnd live={live(c)} needs={needs(c)} unread={unread[c.id] ?? 0} />
       </Button>
       <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
@@ -158,49 +157,6 @@ export default function Sidebar() {
     </div>
   );
 
-  const projectGroup = (ws: WorkspaceInfo) => {
-    const own = orderProjectChannels(channels.filter((c) => c.workspaceId === ws.id), busy);
-    const open = !closedProjects.includes(ws.id);
-    const more = expanded.includes(ws.id);
-    const { shown, hidden } = shownChannels(own, (c) => busy(c) || c.id === activeId, more);
-    const canLess = more && own.length > shownChannels(own, (c) => busy(c) || c.id === activeId, false).shown.length;
-    const needed = own.reduce((n, c) => n + needs(c), 0);
-    const unreadIn = own.reduce((n, c) => n + (unread[c.id] ?? 0), 0);
-    return (
-      <div key={ws.id} className={`sb-project ${wsDrag.dragId === ws.id ? 'dragging' : ''}`}>
-        <div className={`sb-section project ${ws.missing ? 'missing' : ''}`} onContextMenu={(e) => openMenuAt(e, projectMenu(ws))} {...wsDrag.row(ws)}>
-          <Button appearance="plain" className={`sb-section-toggle ${!open && (needed > 0 || unreadIn > 0) ? 'unread' : ''}`} onClick={() => toggleProject(ws.id)} aria-expanded={open}
-            data-tip={`${ws.name}\n${ws.path ?? 'Folder not set on this laptop'}`}>
-            <FoldMark size={20} icon={ws.logo ? <WorkspaceAvatar ws={ws} size={20} /> : <Icon name={open ? 'folder-open' : 'folder'} size={20} />} open={open} />
-            <span className="truncate">{ws.name}</span>
-            {!open && <ProjectEnd live={own.some(live)} needs={needed} unread={unreadIn} />}
-          </Button>
-          {ws.missing && (
-            <Button appearance="plain" className="sb-project-warn" onClick={() => void resolveMissingFolder(ws)}
-              data-tip="Its folder was moved or deleted: fix it" aria-label={`${ws.name}'s folder is missing: fix it`}>
-              <Icon name="warning" size={14} />
-            </Button>
-          )}
-          <SectionActions actions={[
-            { icon: 'plus', label: `Create channel in ${ws.name}`, onClick: () => openPanel({ kind: 'newChannel', workspaceId: ws.id }) },
-            { icon: 'more', label: `${ws.name}: more actions`, menu: true, onClick: (e) => openMenuUnder(e.currentTarget, projectMenu(ws)) },
-          ]} />
-        </div>
-        <Fold open={open}>
-          {shown.map((c) => (
-            <motion.div key={c.id} layout="position" transition={spring}>{channelRow(c)}</motion.div>
-          ))}
-          {hidden > 0 && (
-            <Button appearance="plain" className="sb-item nested sb-more" onClick={() => setExpanded((x) => [...x, ws.id])}>Show more ({hidden})</Button>
-          )}
-          {canLess && (
-            <Button appearance="plain" className="sb-item nested sb-more" onClick={() => setExpanded((x) => x.filter((id) => id !== ws.id))}>Show less</Button>
-          )}
-        </Fold>
-      </div>
-    );
-  };
-
   return (
     <aside className="on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
       <div className="sb-head">
@@ -209,25 +165,18 @@ export default function Sidebar() {
       </div>
       <nav ref={nav} className="flex-1 overflow-y-auto py-2 dark-scroll" aria-label="Chats">
         {!loaded ? <SidebarSkeleton /> : <>
+        <Section title="Channels" icon="hash" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
+          actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>
+          {channels.map((c) => (
+            <motion.div key={c.id} layout="position" transition={spring}>{channelRow(c)}</motion.div>
+          ))}
+          {!loose.length && <SectionHint hint={NO_CHANNELS} />}
+        </Section>
         {starred.length > 0 && (
           <Section title="Starred" icon="star" open={sections.isOpen('starred')} onToggle={() => sections.toggle('starred')}>
             <div {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>
           </Section>
         )}
-        {loose.length > 0 && (
-          <Section title="Channels" icon="hash" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
-            actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>
-            {loose.map((c) => (
-              <motion.div key={c.id} layout="position" transition={spring}>{channelRow(c, false, true)}</motion.div>
-            ))}
-          </Section>
-        )}
-        <Section title="Projects" icon="folder" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
-          actions={[{ icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
-          {!workspaces.length && hints.channels ? <SectionHint hint={hints.channels} /> : (
-            <div {...wsDrag.zone('projects')}>{wsDrag.rows(workspaces, 'projects', projectGroup)}</div>
-          )}
-        </Section>
         <Section title="Direct messages" icon="chat" open={sections.isOpen('dms')} onToggle={() => sections.toggle('dms')}
           actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
           <div {...convDrag.zone('dm')}>

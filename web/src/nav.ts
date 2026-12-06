@@ -27,8 +27,6 @@ function go(p: Place) {
 /** A conversation that is gone is skipped by the caller. */
 async function move(p: Place) {
   const s = useStore.getState();
-  // Every project is in the sidebar (stage 47): a channel's group opens so its row is marked.
-  if (p.activeId) s.revealConversation(p.activeId);
   if (p.activeId && p.activeId !== s.activeId) await s.select(p.activeId);
   if (p.view === 'chat') useStore.setState({ agentPage: p.agentPage });
   useStore.getState().setView(p.view);

@@ -118,13 +118,11 @@ interface State {
   sync: SyncStatus | null;
   // ---- workspaces
   workspaces: WorkspaceInfo[];
-  /** Projects whose sidebar group is closed (stage 47), remembered in this browser. Every other group is open. */
+  /** Projects whose group is closed on the Projects page (stages 47 and 48), remembered in this browser. Every other
+   *  group is open. Opening a thread from elsewhere never opens its group (stage 48). */
   closedProjects: string[];
   toggleProject: (id: string) => void;
-  /** Opens the group of a channel's project if it was closed, so its row can be marked (Home, Activity, search, a task,
-   *  a link). A DM or a channel whose group is open changes nothing. */
-  revealConversation: (conversationId: string) => void;
-  /** Moves a project to `index` of the sidebar's Projects (counted without it), right away, then asks the server. */
+  /** Moves a project to `index` of the Projects page's list (counted without it), right away, then asks the server. */
   moveWorkspace: (id: string, index: number) => Promise<void>;
   legacyWorktrees: string[];
   /** Reloads the project list. */
@@ -200,7 +198,7 @@ export const useStore = create<State>((set, get) => ({
     void useTasks.getState().load();
     // Chat reopens the last conversation, whichever view is on screen.
     const open = conversationToOpen(get());
-    if (!get().activeId && open) { get().revealConversation(open.id); await get().select(open.id); }
+    if (!get().activeId && open) await get().select(open.id);
   },
 
   agents: [],
@@ -254,13 +252,6 @@ export const useStore = create<State>((set, get) => ({
   closedProjects: readClosedProjects(),
   toggleProject: (id) => {
     set((s) => ({ closedProjects: s.closedProjects.includes(id) ? s.closedProjects.filter((x) => x !== id) : [...s.closedProjects, id] }));
-    saveClosedProjects(get().closedProjects);
-  },
-  revealConversation: (conversationId) => {
-    const conv = get().conversations.find((c) => c.id === conversationId);
-    const id = conv?.kind === 'group' ? conv.workspaceId : null;
-    if (!id || !get().closedProjects.includes(id)) return;
-    set((s) => ({ closedProjects: s.closedProjects.filter((x) => x !== id) }));
     saveClosedProjects(get().closedProjects);
   },
   moveWorkspace: async (id, index) => {
@@ -575,7 +566,6 @@ export const useStore = create<State>((set, get) => ({
     await get().showInChat(hit.message.conversationId, hit.message.id);
   },
   jumpToMessage: async (conversationId, messageId) => {
-    get().revealConversation(conversationId);
     if (!(await get().trySelect(conversationId)) || !messageId) return;
     set({ highlightId: messageId });
     clearTimeout(highlightTimer);

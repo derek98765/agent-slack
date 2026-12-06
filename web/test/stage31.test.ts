@@ -75,7 +75,9 @@ describe('stage 31: empty states', () => {
     const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
     ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })] });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    expect(html).toContain('Add a project folder to start a channel.');
+    // A channel needs no project (stage 48): the empty Channels group explains channels instead of asking for a folder.
+    expect(html).toContain('Channels are chats with no project');
+    expect(html).not.toContain('Add a project folder to start a channel.');
     expect(html).not.toContain('Create a project first');
     expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
     expect(html).toContain('app-badge');

@@ -353,7 +353,7 @@
 
 /* Hover and press: colours ease in, buttons and cards give a little under the pointer. */
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-head-action, .sb-hint-btn, .rail-item, .rail-icon,
-  .ws-menu-item, .sb-project-warn, .tab, .task-tab, .act-tab, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
+  .ws-menu-item, .tab, .task-tab, .act-tab, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
   .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .home-row, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
@@ -512,26 +512,7 @@ button { cursor: pointer; }
 .sb-section:hover .sb-section-actions, .sb-section:focus-within .sb-section-actions { visibility:visible; opacity:1; }
 .sb-section-action { width:24px; height:24px; border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
 .sb-section-action:hover { background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
-/* Stage 47: a project is a group under Projects. Its row is one step in from the section titles; its + and ⋯ float over
-   the end of the row on hover (where a closed group's dot and count sit), and its channels line up under its name. */
-.sb-section.project { position:relative; margin:0 var(--space-8) var(--space-4); }
-.sb-section.project .sb-section-toggle { padding-left:var(--space-16); }
-.sb-section.project .sb-section-toggle.unread { color:var(--sb-text-strong); font-weight:700; }
-.sb-section.project .sb-section-actions { position:absolute; top:0; bottom:0; right:0; }
-/* The toggle makes room for the + and ⋯ (two 24px buttons and their gaps), so the row itself never moves. A missing
-   folder's warn mark stays where it is drawn, and the + and ⋯ show just left of it. */
-.sb-section.project:is(:hover, :focus-within) .sb-section-toggle { padding-right:calc(var(--space-24) * 2 + var(--space-8)); }
-.sb-section.project.missing .sb-section-actions { right:calc(var(--space-24) + var(--space-4)); }
-.sb-section.project:is(:hover, :focus-within) .sb-project-end { visibility:hidden; }
-.sb-project-warn { width:24px; height:24px; flex-shrink:0; margin-right:var(--space-4); border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text-strong); }
-.sb-project-warn:hover { background:rgb(var(--frame) / .18); }
-.sb-project.dragging { opacity:.4; }
-.sb-item.nested { padding-left:calc(var(--space-20) + var(--space-20) + var(--space-6)); }
 .sb-icon { display:inline-flex; flex-shrink:0; }
-/* A starred channel's project, after its name: it gives way first when the row is short. */
-.sb-project-tag { flex:0 100 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:var(--text-xs); font-weight:400; }
-/* Show more lines up with the channel names, past their icons. */
-.sb-item.nested.sb-more { padding-left:calc(var(--space-20) + var(--space-20) + var(--space-6) + var(--space-12) + var(--space-10)); font-size:var(--text-ui); }
 .msg-row { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:var(--space-8); padding:var(--space-12) var(--space-20); }
 .msg-row:hover, :where(.msg-wrap:is(:hover, :has(.msg-actions :focus-visible))) > .msg-row { background: var(--surface-muted); }
 .msg-row.cont { padding-top:var(--space-4); padding-bottom:var(--space-4); }

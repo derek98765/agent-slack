@@ -221,7 +221,7 @@ export interface Conversation {
   branch: string | null; // work branches only; #general always reads directly from the project folder
   /** A project's permanent #general channel, reading directly from the project folder. */
   isMain?: boolean;
-  starred: boolean; // shown in the sidebar's Starred section, above Channels
+  starred: boolean; // shown in the sidebar's Starred section; only a channel with no project (stage 48)
   position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
   /** ISO when archived (stage 39): read-only, out of the sidebar, in the Archived list. Its task is archived with it. */
   archivedAt: string | null;
@@ -236,14 +236,14 @@ export interface ConversationWithMembers extends Conversation {
   lastMessageAt: string | null;
 }
 
-/** The sidebar section a conversation is dragged within (stages 37 and 47): Starred, across every project, and the DMs.
- *  null for what doesn't drag: the Manager's DM (always first), an archived channel (not in the sidebar), and the
- *  channels inside a project, which are ordered by activity instead. Client and server use this so a drop index means
+/** The sidebar section a conversation is dragged within (stages 37, 47 and 48): Starred (channels with no project only)
+ *  and the DMs. null for what doesn't drag: the Manager's DM (always first), an archived channel (not in the sidebar),
+ *  and a project's channels, which are on the Projects page, ordered by activity. Client and server use this so a drop index means
  *  the same list on both sides. */
 export function sidebarColumn(c: ConversationWithMembers): string | null {
   if (c.kind === 'direct') return c.members[0]?.admin ? null : 'dm';
   if (c.archivedAt) return null;
-  return c.starred ? 'starred' : null;
+  return c.starred && !c.workspaceId ? 'starred' : null;
 }
 
 export const MAIN_CHANNEL_TITLE = 'general';

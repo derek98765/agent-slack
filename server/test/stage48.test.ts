@@ -172,3 +172,32 @@ describe('stage 48: a channel with no project', () => {
     expect(everything.channels.find((c) => c.conversationId === channel.id)).toMatchObject({ workspaceId: null });
   });
 });
+
+describe('stage 48: Starred is channels with no project', () => {
+  it("refuses a star on a project's thread, and migration 015 clears the old ones but keeps the threads", async () => {
+    const { db, call } = await setup();
+    const project = await db.createWorkspace({ name: 'Repo', path: folder() });
+    const helper = db.createAgent({ name: 'Helper' });
+    const work = await db.createConversation({ kind: 'group', title: 'work', workspaceId: project.id, mode: 'discuss' });
+    await db.addMember(work.id, helper.id);
+    const said = await db.insertMessage({ conversationId: work.id, sender: 'user', text: 'kept' });
+    const loose = await db.createConversation({ kind: 'group', title: 'ideas', workspaceId: null, mode: 'discuss' });
+    await db.updateConversation(work.id, { starred: true });
+    await db.updateConversation(loose.id, { starred: true });
+
+    const refused = await call('PUT', `/api/conversations/${work.id}`, { starred: true });
+    expect(refused.status).toBe(400);
+    expect((await refused.json() as { error: string }).error).toMatch(/Projects page/);
+    expect((await call('PUT', `/api/conversations/${work.id}`, { starred: false })).status).toBe(200); // unstarring is fine
+    await db.updateConversation(work.id, { starred: true });
+
+    const migration = readFileSync(join(import.meta.dirname, '..', 'migrations', '015_stars_without_project.sql'), 'utf8');
+    await db.sql.exec(migration);
+    await db.sql.exec(migration);
+    const after = (await db.getConversation(work.id))!;
+    expect(after).toMatchObject({ starred: false, workspaceId: project.id, title: 'work' });
+    expect(after.members.map((m) => m.id)).toContain(helper.id);
+    expect((await db.listMessages(work.id)).map((m) => m.id)).toEqual([said.id]);
+    expect((await db.getConversation(loose.id))!.starred).toBe(true);
+  });
+});

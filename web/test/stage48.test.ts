@@ -49,38 +49,57 @@ describe('stage 48: create a channel with no project', () => {
   });
 });
 
-describe('stage 48: no-project channels in the sidebar (for now)', () => {
-  it('get a Channels group above Projects; a starred one has no project tag', () => {
+describe('stage 48: the sidebar is for chats', () => {
+  it('Channels lists no-project channels, a starred one moves to Starred, and no project shows', () => {
     const admin = agent('pm', true);
     ssrSet({
       loaded: true, workspaces: [ws('A', 1)],
       conversations: [
         conv('ideas', { workspaceId: null, taskId: null, mode: 'discuss' }),
         conv('Council', { workspaceId: null, taskId: null, mode: 'discuss', starred: true }),
-        conv('launch'),
+        conv('launch', { starred: true }), // a star left on a project thread doesn't count
         conv('dm', { kind: 'direct', workspaceId: null, title: 'PM', members: [admin], taskId: null }),
       ],
     });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    const channels = html.indexOf('>Channels<');
-    expect(channels).toBeGreaterThan(-1);
-    expect(channels).toBeLessThan(html.indexOf('>Projects<'));
-    expect(html.indexOf('>ideas<')).toBeGreaterThan(channels);
-    expect(html.indexOf('>ideas<')).toBeLessThan(html.indexOf('>Projects<'));
-    expect(html).not.toContain('sb-project-tag');
+    const at = (s: string) => html.indexOf(s);
+    expect(at('>Channels<')).toBeLessThan(at('>ideas<'));
+    expect(at('>ideas<')).toBeLessThan(at('>Starred<'));
+    expect(at('>Starred<')).toBeLessThan(at('>Council<'));
+    expect(at('>Council<')).toBeLessThan(at('>Direct messages<'));
+    expect(html).not.toContain('>launch<');
+    expect(html).not.toContain('>Projects<');
   });
 
-  it('shows no Channels group while every channel has a project', () => {
+  it('shows Channels with a hint to create one while there is none, and no Starred', () => {
     ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch')] });
-    expect(renderToStaticMarkup(createElement(Sidebar))).not.toContain('>Channels<');
+    const html = renderToStaticMarkup(createElement(Sidebar));
+    expect(html).toContain('>Channels<');
+    expect(html).toContain('Channels are chats with no project');
+    expect(html).not.toContain('>Starred<');
   });
 
-  it("a no-project channel's menu has star, rename and archive, but no Make this a task", () => {
+  it("a no-project channel's menu has star, rename and archive, but no Make this a task; a project's thread can't be starred", () => {
     const loose = labels(conv('ideas', { workspaceId: null, taskId: null, mode: 'discuss' }));
     expect(loose).toEqual(expect.arrayContaining(['Star this channel', 'Rename', 'Archive', 'Delete channel']));
     expect(loose).not.toContain('Make this a task');
     expect(loose).not.toContain('Open task');
-    expect(labels(conv('talk', { taskId: null, mode: 'discuss' }))).toContain('Make this a task');
+    const inProject = labels(conv('talk', { taskId: null, mode: 'discuss' }));
+    expect(inProject).toContain('Make this a task');
+    expect(inProject).not.toContain('Star this channel');
+    expect(labels(conv('old', { starred: true }))).not.toContain('Unstar this channel');
+  });
+
+  it('opening a thread from a link never opens its group on the Projects page', () => {
+    useStore.setState({ conversations: [conv('a1')], closedProjects: ['A'] });
+    expect('revealConversation' in useStore.getState()).toBe(false);
+    expect(useStore.getState().closedProjects).toEqual(['A']);
+  });
+
+  it('only a channel with no project is in Starred', async () => {
+    const { sidebarColumn } = await import('shared');
+    expect(sidebarColumn(conv('a', { workspaceId: null, starred: true }))).toBe('starred');
+    expect(sidebarColumn(conv('b', { starred: true }))).toBeNull();
   });
 });
 

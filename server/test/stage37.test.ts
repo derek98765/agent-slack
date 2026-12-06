@@ -34,9 +34,10 @@ async function setup() {
     const res = await app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: res.status === 204 ? null : await res.json() };
   };
-  /** A starred channel: since stage 47 only starred channels are dragged (inside a project they follow activity). */
+  /** A starred channel: since stage 47 only starred channels are dragged (inside a project they follow activity), and
+   *  since stage 48 only a channel with no project can be starred, so a starred one gets no project. */
   const channel = async (title: string, wsId: string, starred = true) => {
-    const c = await db.createConversation({ kind: 'group', title, workspaceId: wsId });
+    const c = await db.createConversation({ kind: 'group', title, workspaceId: starred ? null : wsId });
     if (starred) await db.sql.run('UPDATE conversations SET starred = true WHERE id = $1', [c.id]);
     return c;
   };
@@ -65,7 +66,7 @@ describe('stage 37: sidebar order', () => {
     // Moving a1 to the end, then adding a channel, still lands the new one after it.
     await db.moveConversation(a1.id, 99);
     const a3 = await channel('a3', wsA.id);
-    const col = (await db.listConversations()).filter((c) => c.workspaceId === wsA.id).map((c) => c.title);
+    const col = (await db.listConversations()).filter((c) => c.kind === 'group' && c.workspaceId === null && c.title.startsWith('a')).map((c) => c.title);
     expect(col).toEqual(['a2', 'a1', 'a3']);
     expect(a3.position).toBeGreaterThan((await db.getConversation(a1.id))!.position);
   });
@@ -78,10 +79,10 @@ describe('stage 37: sidebar order', () => {
     const r = await call('POST', `/api/conversations/${z.id}/move`, { index: 0 });
     expect(r.status).toBe(200);
     expect((r.body as ConversationWithMembers).id).toBe(z.id);
-    expect(await order('group', wsA.id)).toEqual(['z', 'x', 'y']);
+    expect(await order('group')).toEqual(['z', 'x', 'y']);
     expect(events.some((e) => e.type === 'conversation.changed' && e.conversation.id === z.id)).toBe(true);
     await call('POST', `/api/conversations/${z.id}/move`, { index: 1 });
-    expect(await order('group', wsA.id)).toEqual(['x', 'z', 'y']);
+    expect(await order('group')).toEqual(['x', 'z', 'y']);
 
     await dm('One');
     await dm('Two');
@@ -100,8 +101,8 @@ describe('stage 37: sidebar order', () => {
     events.length = 0;
     const r = await call('POST', `/api/conversations/${c.id}/move`, { index: 1 });
     expect(r.status).toBe(200);
-    expect(await order('group', wsA.id)).toEqual(['a', 'c', 'b']);
-    const moved = (await db.listConversations()).filter((x) => x.workspaceId === wsA.id).map((x) => x.position);
+    expect(await order('group')).toEqual(['a', 'c', 'b']);
+    const moved = (await db.listConversations()).filter((x) => x.kind === 'group' && x.workspaceId === null).map((x) => x.position);
     expect(moved).toEqual([1, 1.5, 2]);
     const changed = events.flatMap((e) => (e.type === 'conversation.changed' ? [e.conversation.id] : []));
     expect(new Set(changed)).toEqual(new Set([a.id, b.id, c.id]));
@@ -121,7 +122,7 @@ describe('stage 37: sidebar order', () => {
     expect(dms).toEqual(['Two', 'One']);
   });
 
-  it("stage 47: starred channels share one order across projects; a project's other channels don't drag", async () => {
+  it("stages 47 and 48: starred channels (no project) share one order; a project's channels don't drag", async () => {
     const { db, wsA, wsB, call, channel } = await setup();
     const a1 = await channel('a1', wsA.id);
     const b1 = await channel('b1', wsB.id);

@@ -780,6 +780,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.starred !== undefined) {
       if (typeof body.starred !== 'boolean') return c.json({ error: 'starred must be a boolean' }, 400);
       if (conv.isMain && body.starred) return c.json({ error: '#general already stays at the top of its project' }, 400);
+      // Starred holds only channels with no project (stage 48): a project's threads live on the Projects page.
+      if (conv.kind === 'group' && conv.workspaceId && body.starred) return c.json({ error: "a project's channels are on the Projects page; only a channel with no project can be starred" }, 400);
       patch.starred = body.starred;
     }
     // The mode applies from the next message: a discussion or work round already running finishes as it started.
