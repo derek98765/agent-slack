@@ -5,7 +5,7 @@ import { useActivity, waitingByConversation } from '../activity.ts';
 import { ago, useNow } from '../agentStatus.ts';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
 import { channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
-import { spring } from '../motion.ts';
+import { DUR, spring } from '../motion.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
 import { ChannelEnd, ChannelIcon, Fold, FoldMark, ProjectEnd, useDrag } from './GroupBits.tsx';
@@ -26,13 +26,21 @@ export default function ProjectsPage() {
   const drag = useDrag<WorkspaceInfo>('wsId', () => 'projects', moveWorkspace, false);
   const page = useRef<HTMLElement>(null);
 
-  // Coming back to the page shows the open thread's row, if its group is open. A row already in view stays put.
+  // The open thread is marked when the page shows and whenever it changes (a link, Activity, search, Back): its group
+  // opens if it was closed, and its row comes into view once the fold is done. Only then: a click that closes the group
+  // afterwards keeps it closed, and the other closed groups stay as they are. A row already in view stays put.
   useEffect(() => {
     if (!loaded || !activeId) return;
-    const row = page.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(activeId)}"]`);
-    if (!row || !page.current) return;
-    const box = page.current.getBoundingClientRect(), r = row.getBoundingClientRect();
-    if (r.top < box.top || r.bottom > box.bottom) row.scrollIntoView({ block: 'center' });
+    const s = useStore.getState();
+    const ws = groupToOpen(s.conversations, s.closedProjects, activeId);
+    if (ws) s.toggleProject(ws);
+    const t = setTimeout(() => {
+      const row = page.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(activeId)}"]`);
+      if (!row || !page.current) return;
+      const box = page.current.getBoundingClientRect(), r = row.getBoundingClientRect();
+      if (r.top < box.top || r.bottom > box.bottom) row.scrollIntoView({ block: 'center' });
+    }, ws ? DUR.slow * 1000 + 40 : 0);
+    return () => clearTimeout(t);
   }, [loaded, activeId]);
 
   return (
@@ -65,6 +73,14 @@ export default function ProjectsPage() {
       </div>
     </main>
   );
+}
+
+/** The closed group holding the open thread, which the page opens so the thread is marked; null when it has none or it
+ *  is open (a DM or a channel with no project isn't on this page). */
+export function groupToOpen(conversations: ConversationWithMembers[], closedProjects: string[], activeId: string | null): string | null {
+  const c = conversations.find((x) => x.id === activeId);
+  const ws = c?.kind === 'group' && !c.archivedAt ? c.workspaceId : null;
+  return ws && closedProjects.includes(ws) ? ws : null;
 }
 
 /** One project: its head (logo, name, and on hover + and ⋯) and its threads. */

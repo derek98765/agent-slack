@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
 import { useStore } from '../src/store.ts';
 import { channelMenu } from '../src/menus.ts';
@@ -90,7 +92,7 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(labels(conv('old', { starred: true }))).not.toContain('Unstar this channel');
   });
 
-  it('opening a thread from a link never opens its group on the Projects page', () => {
+  it('opening a thread from a link leaves the groups alone in the store (the Projects page opens it when it shows)', () => {
     useStore.setState({ conversations: [conv('a1')], closedProjects: ['A'] });
     expect('revealConversation' in useStore.getState()).toBe(false);
     expect(useStore.getState().closedProjects).toEqual(['A']);
@@ -165,5 +167,39 @@ describe("stage 48: the rail's Projects item shows what needs you", () => {
     Object.assign(useActivity.getInitialState(), { items: [] });
     expect(html).toContain('aria-label="Projects, 1 need you"');
     expect(html).not.toContain('rail-dot');
+  });
+});
+
+describe('stage 48: the Projects page marks a thread opened from elsewhere', () => {
+  it('opens the closed group holding the open thread on mount and when the thread changes, and nothing else', async () => {
+    const { default: ProjectsPage, groupToOpen } = await import('../src/components/ProjectsPage.tsx');
+    const list = [conv('pm-test'), conv('b-work', { workspaceId: 'B' }), conv('c-work', { workspaceId: 'C' }), conv('ideas', { workspaceId: null, taskId: null })];
+    expect(groupToOpen(list, ['A', 'B'], 'pm-test')).toBe('A');
+    expect(groupToOpen(list, ['B'], 'pm-test')).toBeNull(); // already open
+    expect(groupToOpen(list, ['A'], 'ideas')).toBeNull(); // not on this page
+
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    document.body.innerHTML = '<div id="host"></div>';
+    useStore.setState({ loaded: true, workspaces: [ws('A', 1), ws('B', 2), ws('C', 3)], conversations: list, closedProjects: ['A', 'B', 'C'], activeId: 'pm-test' });
+    const root = createRoot(document.getElementById('host')!);
+    try {
+      await act(() => root.render(createElement(ProjectsPage)));
+      expect(useStore.getState().closedProjects).toEqual(['B', 'C']); // A opened, the others kept
+      expect(document.querySelector('[data-row-id="pm-test"] .proj-row.active')).toBeTruthy();
+
+      // A click on the head closes it again, and it stays closed while the same thread is open.
+      const head = [...document.querySelectorAll<HTMLButtonElement>('.proj-toggle')].find((b) => b.textContent?.includes('Project A'))!;
+      await act(() => { head.click(); });
+      expect(useStore.getState().closedProjects).toEqual(['B', 'C', 'A']);
+      await act(() => useStore.setState({ unread: { 'b-work': 1 } })); // any re-render
+      expect(useStore.getState().closedProjects).toEqual(['B', 'C', 'A']);
+
+      // Another thread opened from elsewhere (Activity, a link) opens its own group only.
+      await act(() => useStore.setState({ activeId: 'b-work' }));
+      expect(useStore.getState().closedProjects).toEqual(['C', 'A']);
+    } finally {
+      await act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
   });
 });
