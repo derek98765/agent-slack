@@ -2,7 +2,7 @@ import { Button, Pill, TextField, Card } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ENGINES, engineStatus, nextFreeName, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo } from 'shared';
 import { api, type ImportSource } from '../api.ts';
-import { blurb, matchesSearch, modelLabel, useAgentsPage } from '../agentsPage.ts';
+import { blurb, matchesSearch, modelLabel } from '../agentsPage.ts';
 import { copyText } from '../menu.tsx';
 import { TemplateFace } from './Avatar.tsx';
 import { useStore, type NewAgentTab } from '../store.ts';
@@ -31,8 +31,7 @@ export default function NewAgentPage() {
   const panel = useStore((s) => s.panel);
   const closePanel = useStore((s) => s.closePanel);
   const start = panel?.kind === 'new' ? panel : null;
-  // Opened from a template card on the Agents page: just the form, no side tabs.
-  const [bare] = useState(!!start?.template);
+  // Opened with a template: its form, inside the Templates tab (Back goes to the grid).
   const [tab, setTab] = useState<NewAgentTab>(start?.template ? 'templates' : start?.tab ?? 'custom');
   const [tpl, setTpl] = useState<TemplateForm | null>(start?.template ? { template: start.template, key: 0 } : null);
   // The Templates tab shows the grid, or the picked template's form (kept while the grid is open).
@@ -76,18 +75,18 @@ export default function NewAgentPage() {
     <main className="agent-editor">
       <div className="agent-editor-inner">
         {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
-        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm && !bare ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</Button>
+        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</Button>
         <header className="agent-editor-head">
           <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
         <div className="agent-editor-body">
-          {!bare && <nav className="new-agent-tabs" aria-label="How to start">
+          <nav className="new-agent-tabs" aria-label="How to start">
             {TABS.map((x) => (
               <Button appearance="plain" key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
                 <Icon name={x.icon} size={16} /><span>{x.label}</span>
               </Button>
             ))}
-          </nav>}
+          </nav>
           <section className="agent-editor-card">
             {/* Both forms stay mounted while hidden, so switching tabs keeps what was typed. */}
             <div hidden={tab !== 'custom'}>
@@ -118,18 +117,14 @@ export default function NewAgentPage() {
 }
 
 /** The built-in templates as a grid of cards, with a search box. */
-function TemplatesTab({ templates, error, engines, onPick, query, setQuery, current, showTeams = false }: {
+function TemplatesTab({ templates, error, engines, onPick, query, setQuery, current }: {
   templates: AgentTemplate[] | null; error: string | null; engines: EnginesInfo | null; onPick: (t: AgentTemplate) => void;
   /** Kept by the modal, so going back from a template's form finds the same search. */
   query: string; setQuery: (q: string) => void;
   /** The template whose form is open (with edits kept), marked on its card. */
   current?: string;
-  /** Adds the "Teams are on the Agents page" link; off while teams are hidden there. */
-  showTeams?: boolean;
 }) {
-  const { closePanel, setView } = useStore();
   const shown = templates?.filter((t) => matchesSearch(t, query)) ?? [];
-  const toTeams = () => { closePanel(); useAgentsPage.getState().set({ chip: 'Teams', showAll: false }); setView('agents'); };
   return (
     <>
       <div className="pb-3">
@@ -169,7 +164,6 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
             </Card>
           ))}
         </div>
-        {showTeams && <Button appearance="link" className="mt-4 text-ui" onClick={toTeams}>Teams are on the Agents page →</Button>}
       </div>
     </>
   );

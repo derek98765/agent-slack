@@ -1,9 +1,9 @@
 import { Button, Card, Pill, Tabs } from './ui/Controls.tsx';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { HOME_PERIODS, onVacation, TASK_STATUSES, type ActivityItem, type Agent, type ConversationWithMembers, type HomeStats, type Task, type TaskStatus } from 'shared';
-import { api } from '../api.ts';
 import { runAction } from '../onboarding.ts';
-import { adminDm, serverEventListeners, useStore, type LiveTurn } from '../store.ts';
+import { adminDm, serverEventListeners, useStore } from '../store.ts';
+import { since, statusText, useAgentStatuses, useLastUsed, useNow, type AgentStatus, type Job } from '../agentStatus.ts';
 import { useHome, watchHome } from '../home.ts';
 import { formatWhen } from '../tasks.ts';
 import { headline, unreadItems, useActivity } from '../activity.ts';
@@ -75,13 +75,6 @@ function AssistantCard({ lead, changeable = false }: { lead: string; changeable?
       </div>
     </Card>
   );
-}
-
-/** Minutes or hours since `iso`, for "working for 4m". */
-function since(iso: string | undefined, now: number): string {
-  if (!iso) return 'just now';
-  const m = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000));
-  return m < 1 ? 'just now' : m < 60 ? `for ${m}m` : `for ${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
 const OPEN_ORDER: TaskStatus[] = ['review', 'in_progress', 'backlog'];
@@ -263,35 +256,15 @@ function StatsBody({ stats, covers }: { stats: HomeStats; covers: string }) {
   );
 }
 
-type Job = { conv: ConversationWithMembers; turn: LiveTurn };
-type Member = { agent: Agent; jobs: Job[]; channels: number };
-
-/** Every agent: who is working and on what, who is idle and who is on vacation. One agent can work in several channels at
- *  once, each on its own branch and worktree, so a working agent lists every one of those jobs under its name. */
+/** Every agent: who is working and on what, who is idle and who is on vacation (the shared `agentStatuses`). One agent
+ *  can work in several channels at once, each on its own branch and worktree, so a working agent lists every one of
+ *  those jobs under its name. */
 function Team() {
-  const conversations = useStore((s) => s.conversations);
-  const liveTurns = useStore((s) => s.liveTurns);
   const openConversation = useStore((s) => s.openConversation);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
-  const running = Object.keys(liveTurns).length;
-  const [lastUsed, setLastUsed] = useState<Record<string, string> | null>(null);
-  useEffect(() => { api.lastUsed().then(setLastUsed).catch(() => setLastUsed({})); }, [running]);
-
-  const members = new Map<string, Member>();
-  const add = (agent: Agent) => members.get(agent.id) ?? members.set(agent.id, { agent, jobs: [], channels: 0 }).get(agent.id)!;
-  for (const c of conversations) for (const a of c.members) { const m = add(a); if (c.kind === 'group' && !c.archivedAt) m.channels++; }
-  // The oldest turn per agent and conversation (a second one there is queued work in the same place).
-  const seen = new Set<string>();
-  for (const t of [...Object.values(liveTurns)].sort((x, y) => (x.startedAt ?? '').localeCompare(y.startedAt ?? ''))) {
-    const key = `${t.conversationId}:${t.agentId}`;
-    const conv = conversations.find((c) => c.id === t.conversationId);
-    const agent = conv?.members.find((m) => m.id === t.agentId);
-    if (seen.has(key) || !conv || !agent) continue;
-    seen.add(key);
-    add(agent).jobs.push({ conv, turn: t });
-  }
-  const rank = (m: Member) => (m.jobs.length ? 0 : onVacation(m.agent) ? 2 : 1);
+  const now = useNow();
+  const lastUsed = useLastUsed();
+  const members = useAgentStatuses();
+  const rank = (m: AgentStatus) => (m.state === 'working' ? 0 : m.state === 'vacation' ? 2 : 1);
   const list = [...members.values()].sort((x, y) => rank(x) - rank(y)
     || (lastUsed?.[y.agent.id] ?? '').localeCompare(lastUsed?.[x.agent.id] ?? '') || x.agent.name.localeCompare(y.agent.name));
   const working = list.filter((m) => rank(m) === 0).length;
@@ -328,7 +301,7 @@ function Team() {
                         : `${channels ? `In ${channels} channel${channels === 1 ? '' : 's'}` : agent.admin ? 'Admin' : 'Not in a channel'} · ${last ? `last replied ${formatWhen(last)}` : 'no replies yet'}`}
                     </span>
                   </span>
-                  {jobs.length > 0 ? <Pill className="lg team-status warn shrink-0">{jobs.length > 1 ? `Working on ${jobs.length} tasks` : `Working ${since(jobs[0].turn.startedAt, now).replace(/^for /, '')}`}</Pill>
+                  {jobs.length > 0 ? <Pill className="lg team-status warn shrink-0">{statusText({ state: 'working', jobs }, undefined, now)}</Pill>
                     : off ? <Pill className="lg team-status shrink-0"><span className="team-status-emoji" aria-hidden>🌴</span>On vacation</Pill>
                     : <Pill className="lg team-status success shrink-0">Idle</Pill>}
                 </Button>
@@ -338,7 +311,7 @@ function Team() {
                       <li key={j.conv.id}>
                         <Button appearance="plain" className="team-job" onClick={() => void openConversation(j.conv.id)} data-tip={`Open ${jobWhere(j.conv)}`}>
                           <span className="min-w-0 flex-1"><JobLine job={j} /></span>
-                          <span className="home-row-when">{since(j.turn.startedAt, now).replace(/^for /, '')}</span>
+                          <span className="home-row-when">{since(j.turn.startedAt, now)}</span>
                         </Button>
                       </li>
                     ))}

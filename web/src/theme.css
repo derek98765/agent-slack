@@ -349,7 +349,7 @@
   .ws-menu-item, .sb-project-warn, .tab, .task-tab, .act-tab, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
   .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .home-row, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
-  .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .agent-card-plus, .add-member-icon,
+  .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
   .card.pickable, .rail-me > *, .sb-section-actions, .sb-resizer, .tool-group-more, .task-title-input,
   .task-desc-empty, .team-job, .admin-pick, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
@@ -390,8 +390,8 @@
 .task-tab[aria-selected="true"]:has(> .tab-mark) { background:transparent; }
 .tab.active:has(> .tab-mark), .act-tab.active:has(> .tab-mark) { border-color:transparent; }
 [aria-busy="true"] :is(.task-card, .task-row) { cursor:default; }
-/* What shows only on hover (a row's ⋯, a section's +, a template's Create) fades in. Hidden with visibility (not display), so it still isn't a Tab stop while hidden. */
-:is(.sb-row, .task-card, .agent-card-wrap) > .more-btn, :is(.act-card, .task-row) .more-btn, .sb-section-actions, .btn.tpl-create {
+/* What shows only on hover (a row's ⋯, a section's +) fades in. Hidden with visibility (not display), so it still isn't a Tab stop while hidden. */
+:is(.sb-row, .task-card) > .more-btn, :is(.act-card, .task-row) .more-btn, .sb-section-actions {
   visibility:hidden; opacity:0; transition-property:opacity, visibility, background-color, color, border-color, box-shadow, transform;
 }
 /* Flipping through portraits (‹ ›, Random): the new one fades in over the old spot. So does a settings section when it's picked. */

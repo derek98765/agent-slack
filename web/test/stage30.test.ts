@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_TEMPLATES } from 'shared';
-import { matchesSearch, modelLabel, sortAgents } from '../src/agentsPage.ts';
+import { agentModel, keepOrder, matchesSearch, modelLabel, roleOf, sortAgents } from '../src/agentsPage.ts';
 
 const agents = [
   { id: 'a', name: 'bravo', createdAt: '2026-09-01T00:00:00Z' },
@@ -56,6 +56,36 @@ describe('Agents page: template search', () => {
     expect(modelLabel({ engine: 'codex', model: null }, noCodex)).toBe('Codex (not available)');
     expect(modelLabel({ engine: 'codex', model: null }, null)).toBe('Codex');
     expect(modelLabel({ engine: 'grok', model: null }, noCodex)).toBe('Grok (not available)');
+  });
+});
+
+describe('Agents page: cards keep their place', () => {
+  it('takes the sorted order when nothing is on screen yet', () => {
+    expect(keepOrder(null, ['cos', 'a', 'b'])).toEqual(['cos', 'a', 'b']);
+  });
+
+  it('keeps the order on screen when a reply re-sorts "Last used"', () => {
+    expect(keepOrder(['cos', 'a', 'b', 'c'], ['cos', 'c', 'a', 'b'])).toEqual(['cos', 'a', 'b', 'c']);
+  });
+
+  it('drops a deleted agent and puts a new one at its sorted place', () => {
+    expect(keepOrder(['cos', 'a', 'b', 'c'], ['cos', 'new', 'a', 'c'])).toEqual(['cos', 'new', 'a', 'c']);
+    expect(keepOrder(['cos', 'a'], ['cos', 'a', 'z'])).toEqual(['cos', 'a', 'z']);
+  });
+});
+
+describe('Agents page: card text', () => {
+  it('reads the role at the front of the description', () => {
+    expect(roleOf('Project manager: routes work to the right agent.')).toBe('Project manager');
+    expect(roleOf('reviewer: critiques plans')).toBe('Reviewer');
+    expect(roleOf('Senior UX/UI designer')).toBeNull();
+    expect(roleOf('')).toBeNull();
+  });
+
+  it('shows the model, else the engine', () => {
+    expect(agentModel({ engine: 'claude', model: 'sonnet' })).toBe('sonnet');
+    expect(agentModel({ engine: 'claude', model: null })).toBe('Claude');
+    expect(agentModel({ engine: 'minds', model: null })).toBe('Minds');
   });
 });
 
