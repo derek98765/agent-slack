@@ -183,6 +183,7 @@ body text in a list, never inside dense lists. White text goes only on `--grad-g
 | `--grad-brand` | Big brand headers (Welcome hero); white text |
 | `--grad-picked` | Background of a picked card: a faint purple wash (#FCFAFC → #F6EFF7), light enough that the card's text and the border carry the pick |
 | `--grad-surface` | Empty states |
+| `--grad-spinner` | The agent status spinner's arc (`.agent-status-spinner`), cut to a 2px ring by `--mask-ring`; it turns every `--dur-spin` (0.9s) |
 
 The agent placeholder colours in `Avatar.tsx` and the colours people pick for projects are data, not UI colours.
 

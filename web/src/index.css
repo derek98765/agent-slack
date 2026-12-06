@@ -274,7 +274,7 @@
 .agent-status-emoji { flex:none; font-size:var(--text-xs); line-height:1; }
 .agent-status-dot { width:7px; height:7px; flex:none; border-radius:var(--r-pill); background:currentColor; }
 /* Working: a grey ring whose tail fades out, turning. */
-.agent-status-spinner { width:12px; height:12px; flex:none; border-radius:var(--r-pill); background:conic-gradient(from 0deg, transparent, var(--ink-muted)); -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); mask:radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); animation:agent-spin .9s linear infinite; }
+.agent-status-spinner { width:12px; height:12px; flex:none; border-radius:var(--r-pill); background:var(--grad-spinner); -webkit-mask:var(--mask-ring); mask:var(--mask-ring); animation:agent-spin var(--dur-spin) var(--ease-linear) infinite; }
 @keyframes agent-spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .agent-status-spinner { animation:none; } }
 .agent-card-status[data-state="working"], .agent-card-status[data-state="vacation"] { color:var(--ink-muted); }

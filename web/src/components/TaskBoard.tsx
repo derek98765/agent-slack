@@ -72,7 +72,7 @@ export default function TaskBoard() {
               })}
               </AnimatePresence>
               {indicatorAt === shown.length && <div className="drop-line" />}
-              <button type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={18} />New task</button>
+              <Button appearance="plain" type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={18} />New task</Button>
             </div>
           </section>
         );
