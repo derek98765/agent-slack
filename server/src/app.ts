@@ -13,7 +13,7 @@ import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
 import { CleanupReminder } from './cleanup.ts';
 import { branchHasWork, pullRequestMerged } from './archiveOffer.ts';
-import { ActivityStore } from './activity.ts';
+import { ActivityStore, quietly } from './activity.ts';
 import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts';
 import { agentOverview, homeStats, lastLines } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
@@ -717,6 +717,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       ] });
       bus.emit({ type: 'message.created', message: link });
       orchestrator.handleTaskBrief(conversation);
+      await quietly(activity.workOpened(conversation, db.admin()?.id ?? null, conversation.members.filter((m) => !m.admin).map((m) => m.name)));
       return c.json(conversation, 201);
     } catch (error) {
       return refused(c, error);
@@ -1426,6 +1427,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     const note = (await db.insertMessage({ conversationId: b.conv.id, sender: 'system', text: `${profile.get().displayName} merged ${b.branch} into ${b.base} (${commit.slice(0, 7)}).` }));
     bus.emit({ type: 'message.created', message: note });
+    await quietly(activity.branchMerged(b.conv.id, task, b.branch, b.base, commit));
     let worktreeError: string | null = null;
     if (body.removeWorktree === true && b.worktree) {
       try { (await turns.workspaces.removeWorktree(b.ws, b.branch)); }
@@ -1460,6 +1462,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     bus.emit({ type: 'message.created', message: note });
     const after = task ? (await tasks.setMeta(task.id, { prUrl: url })) : null;
     if (after) bus.emit({ type: 'task.changed', task: after });
+    await quietly(activity.prOpened(b.conv.id, after ?? task, url));
     return c.json({ url, task: after });
   });
 

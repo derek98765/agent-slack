@@ -85,6 +85,12 @@ const OUTLINE: Record<string, ReactNode> = {
   wrench: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />,
   // Crown, for the admin.
   crown: <><path d="m2 8 5 4 5-7 5 7 5-4-2 11H4z" /><path d="M4 22h16" /></>,
+  // A question: a question mark in a circle.
+  help: <><circle cx="12" cy="12" r="10" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></>,
+  // A pull request: a branch whose change points back into the line it came from.
+  'pull-request': <><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12" /></>,
+  // A merge: a branch joining the main line.
+  merge: <><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M6 21V9a9 9 0 0 0 9 9" /></>,
   // Usage: three bars of a chart on a baseline.
   chart: <><path d="M3 21h18" /><rect x="5" y="11" width="3.5" height="7" rx="1" /><rect x="10.25" y="5" width="3.5" height="13" rx="1" /><rect x="15.5" y="8" width="3.5" height="10" rx="1" /></>,
   // Refresh: two arrows chasing each other in a circle.

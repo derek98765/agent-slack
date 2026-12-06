@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type Agent, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
-import { useActivity, waitingByConversation } from './activity.ts';
+import { useActivity } from './activity.ts';
 import { api, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
@@ -242,7 +242,9 @@ export const useStore = create<State>((set, get) => ({
   onVisible: () => {
     const s = get();
     if (!s.activeId || !canMarkRead(s) || s.holdUnread === s.activeId) return;
-    if ((s.unread[s.activeId] ?? 0) > 0 || waitingByConversation(useActivity.getState().items)[s.activeId]) s.markRead(s.activeId);
+    // Any unread item here counts, news included: the user is looking at it. (The badges count fewer kinds.)
+    const id = s.activeId;
+    if ((s.unread[id] ?? 0) > 0 || useActivity.getState().items.some((i) => !i.read && i.conversationId === id)) s.markRead(id);
   },
 
   sync: null,

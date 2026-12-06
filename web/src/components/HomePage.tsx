@@ -4,7 +4,7 @@ import type { ActivityItem, ConversationWithMembers, LastLine, WorkspaceInfo } f
 import { adminDm, serverEventListeners, useStore } from '../store.ts';
 import { ago, useNow } from '../agentStatus.ts';
 import { projectGlance, recentConversations, useHome, watchHome } from '../home.ts';
-import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
+import { inFilter, useActivity, waitingByConversation } from '../activity.ts';
 import { openProjectBoard } from '../menus.ts';
 import { plainText } from '../format.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -15,8 +15,9 @@ import { motion } from 'motion/react';
 import { fade, listItem, variants } from '../motion.ts';
 import { Skeleton, SkelAvatarRow, SkelBox } from './Skeleton.tsx';
 
-/** What Home's Needs you line counts. Kept to this one call so the Needs you kinds can take over in one line. */
-const needsYou = (items: ActivityItem[]): ActivityItem[] => unreadItems(items);
+/** What Home's Needs you line counts: the rail badge's rule (unread Needs you kinds, DMs and mentions included). */
+// Counts what the Needs you tab shows, since the line opens that tab. The rail badge also counts DMs and mentions.
+const needsYou = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read && inFilter(i, 'needs'));
 
 export default function HomePage() {
   const loaded = useStore((state) => state.loaded);
@@ -75,8 +76,8 @@ function NeedsYouLine() {
   if (!loaded) return <div className="home-needs-slot" aria-hidden />;
   const n = needsYou(items).length;
   if (!n) return <p className="home-needs-slot home-caught-up" role="status"><Icon name="check-circle" size={18} />All caught up</p>;
-  // A tab picked there earlier could hide some of them.
-  const open = () => { useActivity.getState().setFilter('all'); setView('activity'); };
+  // Opens Activity on its Needs you tab, whatever tab was picked there before.
+  const open = () => { useActivity.getState().setFilter('needs'); setView('activity'); };
   return (
     <div className="home-needs-slot">
       <Button appearance="plain" className="home-needs" onClick={open}>

@@ -532,6 +532,7 @@ export class Orchestrator {
     if (!st.costNoted) {
       st.costNoted = true;
       await this.note(conv.id, `Cost cap of $${conv.maxCostUsd.toFixed(2)} reached ($${spent.toFixed(2)} spent). Raise the cap in Details to continue.`);
+      this.deps.bus.emit({ type: 'cost.capped', conversationId: conv.id, capUsd: conv.maxCostUsd, spentUsd: spent });
     }
     return true;
   }

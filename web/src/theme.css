@@ -532,7 +532,6 @@ button { cursor: pointer; }
 .msg-row.cont { padding-top:var(--space-4); padding-bottom:var(--space-4); }
 .msg-row.cont .hover-time { visibility:hidden; font-size:var(--text-2xs); color:var(--ink-muted); text-align:right; padding-top:var(--space-4); }
 .msg-row.cont:hover .hover-time { visibility:visible; }
-.msg-avatar.activity-task-face { width:36px; height:36px; }
 .msg-avatar.channel-intro-avatar { width:64px; height:64px; font-size:var(--text-channel-initial); }
 .msg-avatar { flex-shrink:0; width:44px; height:44px; border-radius:var(--r-md); display:grid; place-items:center; font-size:var(--text-title); background-color:var(--surface-hover); }
 .msg-time { color: var(--ink-muted); font-size:var(--text-xs); margin-left:var(--space-6); font-weight:400; }
@@ -941,10 +940,25 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .act-name { font-size:var(--text-sm); line-height:20px; font-weight:700; }
 .act-card.unread .act-name { font-weight:900; }
 .act-when { font-size:var(--text-2xs); line-height:16px; color:var(--ink-muted); }
-.act-place { font-size:var(--text-xs); line-height:18px; color:var(--ink-muted); margin-top:var(--space-hairline); }
+/* What happened and where: the kind's icon, then its label. Red for a problem, amber for an approval still waiting. */
+.act-place { display:flex; align-items:center; gap:var(--space-4); font-size:var(--text-xs); line-height:18px; color:var(--ink-muted); margin-top:var(--space-hairline); }
+.act-place.danger { color:var(--danger-ink); }
+.act-place.warn { color:var(--warn-ink); }
+/* Short of room, the project gives way first; the label only after it is gone. */
+.act-place-what, .act-place-project { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* The label never shrinks while the project can (a weighted shrink still cuts it by a hair); it is capped at the line
+   less the 14px icon and its gap, and cut only then. */
+.act-place-what { flex:0 0 auto; max-width:calc(100% - 14px - var(--space-4)); }
+.act-place-project { flex:0 1 auto; color:var(--ink-muted); }
+/* A problem still unread stands out by its edge, not a fill. */
+.act-card.problem.unread:not(.selected) { border-color:var(--danger-line); }
+/* News no agent sent leads with its channel (or Tasks): a quiet tile the size of an avatar. */
+.msg-avatar.act-face { width:36px; height:36px; color:var(--ink-muted); }
 .act-text { font-size:var(--text-ui); line-height:20px; margin-top:var(--space-4); color:var(--ink); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .act-card:not(.unread) .act-text { color:var(--ink-muted); }
 .act-dot { width:8px; height:8px; border-radius:var(--r-pill); background:var(--danger); display:inline-block; }
+/* Unread news (finished work, a PR, files, a channel opened) is new, not waiting on you: a purple dot, like the sidebar's quiet count. */
+.act-dot.quiet { background:var(--accent); }
 .act-more { position:absolute; right:8px; bottom:8px; }
 .act-card .more-btn { width:24px; height:24px; background:var(--surface); border-radius:var(--r-sm); }
 .act-card:hover .more-btn, .act-card .more-btn:focus-visible { visibility:visible; opacity:1; }

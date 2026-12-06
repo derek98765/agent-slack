@@ -1,6 +1,6 @@
 import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { unreadItems, useActivity, waitingByConversation } from '../activity.ts';
+import { needsYouItems, useActivity, waitingByConversation } from '../activity.ts';
 import { badgeFor, useStore, type AccountSection, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
@@ -27,7 +27,7 @@ export default function Rail() {
     home: 0,
     chat: conversations.reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
     task: 0,
-    activity: unreadItems(items).length,
+    activity: needsYouItems(items).length,
     agents: 0,
   };
   // The browser tab shows what needs you, like Slack's "(3) Slack", so a turn that finishes in the background is visible.

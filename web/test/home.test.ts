@@ -250,7 +250,8 @@ describe('the Home page', () => {
     answers['/api/tasks'] = [task('ta1', 'A'), task('ta2', 'A', { status: 'review' }), task('tb', 'B')];
     answers['/api/last-lines'] = { b1: { sender: 'agent', agentId: 'Bea', text: 'The **build** is green', createdAt: at(6) }, 'dm-bea': { sender: 'user', agentId: null, text: 'Thanks!', createdAt: at(5) } };
     answers['/api/activity'] = [
-      { id: 'i1', kind: 'mention', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'See this', read: false, createdAt: at(6) },
+      { id: 'i1', kind: 'ask', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'See this', read: false, createdAt: at(6) },
+      { id: 'i4', kind: 'mention', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'Hi', read: false, createdAt: at(7) }, // in Messages, not counted on Home
       { id: 'i2', kind: 'approval', conversationId: 'a2', messageId: null, agentId: 'Bea', text: 'Run it?', read: false, createdAt: at(3) },
       { id: 'i3', kind: 'reply', conversationId: 'dm-bea', messageId: null, agentId: 'Bea', text: 'Done', read: true, createdAt: at(5) },
     ];
@@ -265,12 +266,12 @@ describe('the Home page', () => {
   const rows = () => [...section('continue').querySelectorAll('li')].map((r) => r.textContent);
   const project = (name: string) => [...document.querySelectorAll<HTMLElement>('.home-project')].find((p) => p.textContent!.includes(name))!;
 
-  it('Needs you is one line that opens Activity, or a quiet "All caught up"', async () => {
-    useActivity.getState().setFilter('mentions');
+  it('Needs you is one line that opens Activity on its Needs you tab, or a quiet "All caught up"', async () => {
+    useActivity.getState().setFilter('messages'); // a tab picked there earlier
     expect(button('2 things need you')).toBeTruthy();
     await act(async () => { button('2 things need you').click(); await settle(); });
     expect(s().view).toBe('activity');
-    expect(useActivity.getState().filter).toBe('all');
+    expect(useActivity.getState().filter).toBe('needs');
     await act(async () => { useStore.setState({ view: 'home' }); useActivity.setState({ items: useActivity.getState().items.map((i) => ({ ...i, read: true })) }); await settle(); });
     expect(text()).toContain('All caught up');
     expect(text()).not.toContain('need you');
