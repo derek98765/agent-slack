@@ -116,7 +116,7 @@ describe('moving a task card', () => {
 
     // Back to Backlog only posts a note; moving it again reuses the channel, and an unread "ready" item isn't repeated.
     await s.move(t.id, 'backlog');
-    expect((await s.db.listMessages(conv.id)).at(-1)?.text).toBe('derek moved this to Backlog.');
+    expect((await s.db.listMessages(conv.id)).at(-1)?.text).toBe('derek moved this to To-do.');
     const again = await s.move(t.id, 'in_progress');
     expect(again.conversationId).toBe(conv.id);
     await s.idle(conv.id);

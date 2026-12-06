@@ -1,4 +1,4 @@
-import { Card, IconButton } from './ui/Controls.tsx';
+import { Button, Card } from './ui/Controls.tsx';
 import Icon from './Icon.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -7,7 +7,7 @@ import { columnOf, useTasks, visibleTasks } from '../tasks.ts';
 import { useStore } from '../store.ts';
 import WsTag from './WsTag.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
-import { taskMenu } from '../menus.ts';
+import { archiveItem, taskMenu } from '../menus.ts';
 import { listItem, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { ChannelLink, formatCost, PriorityBadge, StartError, TaskWork, WaitingFlag } from './TaskBits.tsx';
@@ -52,7 +52,6 @@ export default function TaskBoard() {
               <span className={`status-dot s-${col.id}`} aria-hidden />
               <h2 className="task-col-title">{col.label}</h2>
               <span className="task-count" aria-label={`${cards.length} ${cards.length === 1 ? 'task' : 'tasks'}`}>{cards.length}</span>
-              <IconButton className="task-col-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={18} /></IconButton>
             </header>
             <div className="task-col-body">
               <AnimatePresence initial={false}>
@@ -73,7 +72,7 @@ export default function TaskBoard() {
               })}
               </AnimatePresence>
               {indicatorAt === shown.length && <div className="drop-line" />}
-              {cards.length === 0 && indicatorAt < 0 && <div className="task-empty">No tasks</div>}
+              <button type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={18} />New task</button>
             </div>
           </section>
         );
@@ -144,6 +143,10 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
         <WsTag id={task.workspaceId} className="task-card-project" />
         <div className="task-card-people">
           <TaskWork task={task} agents={agents} size={20} />
+          {task.status === 'done' && (
+            <Button compact className="task-archive" onClick={(e) => { e.stopPropagation(); void archiveItem({ taskId: task.id }, `"${task.title}"`); }}
+              onKeyDown={(e) => e.stopPropagation()}>Archive</Button>
+          )}
           <MoreButton items={() => taskMenu(task)} label={`${task.title}: more actions`} />
         </div>
       </div>

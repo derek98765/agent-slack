@@ -57,17 +57,17 @@ export default function EditAgentPage() {
   return (
     <main className="agent-editor">
       <div className="agent-editor-inner">
-        <Button appearance="link" className="agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={16} />Back</Button>
-        <header className="agent-editor-head">
-          <AgentAvatar agent={agent} size={36} />
-          <h1 className="agent-editor-title flex-1">
-            Edit {agent.name}
-            {agent.engine !== 'claude' && <Pill className="framed ml-2 align-middle">{ENGINES[agent.engine].label}</Pill>}
-          </h1>
-          <Button className="agent-editor-profile" onClick={() => leave(() => openAgent(agent.id))}><Icon name="user" size={16} />View Profile</Button>
-        </header>
         <div className="agent-editor-body">
           <section className="flex-1 min-w-0">
+            <Button appearance="link" className="agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={16} />Back</Button>
+            <header className="agent-editor-head">
+              <AgentAvatar agent={agent} size={36} />
+              <h1 className="agent-editor-title flex-1">
+                Edit {agent.name}
+                {agent.engine !== 'claude' && <Pill className="framed ml-2 align-middle">{ENGINES[agent.engine].label}</Pill>}
+              </h1>
+              <Button className="agent-editor-profile" onClick={() => leave(() => openAgent(agent.id))}><Icon name="user" size={16} />View Profile</Button>
+            </header>
             <div className="flex border-b border-line">
               <Button appearance="plain" className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About{tab === 'about' && <TabMark id="edit-agent" />}</Button>
               <Button appearance="plain" className={`tab ${tab === 'memory' ? 'active' : ''}`} onClick={() => openDetails('memory', conv.id)}>Memory{tab === 'memory' && <TabMark id="edit-agent" />}</Button>

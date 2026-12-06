@@ -16,7 +16,7 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export interface AgentBody {
-  name?: string; avatar?: string; portrait?: string | null; description?: string; persona?: string; model?: string | null;
+  name?: string; avatar?: string; portrait?: string | null; description?: string; role?: string; persona?: string; model?: string | null;
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
   engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];

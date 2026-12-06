@@ -10,6 +10,7 @@ import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
 import { useStore } from '../store.ts';
 import { parseBudget } from '../validate.ts';
+import { roleOf } from '../agentsPage.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import { NONE_PORTRAIT_URL, portraitUrl } from '../portraits.ts';
 import Icon from './Icon.tsx';
@@ -85,7 +86,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <section className="agent-section">
       <h3>{title}</h3>
-      <div className="space-y-3">{children}</div>
+      <div className="agent-section-body">{children}</div>
     </section>
   );
 }
@@ -120,7 +121,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   const [f, setF] = useState({
     // A new agent's photo is a crop of its portrait (a template's emoji isn't carried over).
     name: src?.name ?? '', avatar: agent ? agent.avatar : PORTRAIT_AVATAR,
-    portrait: agent?.portrait ?? null, description: src?.description ?? '', persona: src?.persona ?? '', model: src?.model ?? '',
+    portrait: agent?.portrait ?? null, description: src?.description ?? '', role: agent?.role ?? roleOf(src?.description ?? '') ?? '', persona: src?.persona ?? '', model: src?.model ?? '',
     language: lang0.choice, languageCustom: lang0.custom, tone: tone0.choice, toneCustom: tone0.custom,
     replyLength: src?.replyLength ?? ('medium' as ReplyLength),
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
@@ -165,7 +166,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   const file = useRef<HTMLInputElement>(null);
   const engineGrid = useRef<HTMLDivElement>(null);
   // Text the user typed (not the engine fallback above), so a template pick can ask before replacing it.
-  const typed = !!upload || (['name', 'avatar', 'description', 'persona', 'languageCustom', 'toneCustom', 'maxBudgetUsd', 'askPatterns', 'disallowedTools', 'skills'] as const)
+  const typed = !!upload || (['name', 'avatar', 'description', 'role', 'persona', 'languageCustom', 'toneCustom', 'maxBudgetUsd', 'askPatterns', 'disallowedTools', 'skills'] as const)
     .some((k) => f[k] !== saved[k]);
   useEffect(() => { onTyped?.(typed); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -182,6 +183,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   /** An error to show, or null when the form can be saved. */
   const validate = (): string | null => {
     if (!f.name.trim()) return 'The agent needs a name.';
+    if (!agent && !f.role.trim()) return 'The agent needs a role, such as “QA reviewer”.';
     const budget = parseBudget(f.maxBudgetUsd);
     if ('error' in budget) return budget.error;
     if (f.language === CUSTOM && !f.languageCustom.trim()) return 'Type a language, or pick one from the list.';
@@ -190,7 +192,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
     return null;
   };
   const body = (): AgentBody => ({
-    name: f.name, ...(source ? {} : { description: f.description, persona: f.persona }), model: f.model || null,
+    name: f.name, role: f.role.trim(), ...(source ? {} : { description: f.description, persona: f.persona }), model: f.model || null,
     ...(upload ? {} : { avatar: f.avatar }), portrait: shownPortrait,
     language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
@@ -260,21 +262,28 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
           <div className="identity-fields">
             <label className="block text-ui font-bold">Name
               <TextField className="mt-1" value={f.name} onChange={set('name')} autoFocus={!agent} /></label>
-            <label className="block text-ui font-bold">Description
-              <TextArea className="mt-1" rows={4} placeholder="e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} readOnly={!!source} />
-              <span className="hint">The orchestrator assigns work by this line.{source && ' It comes from the linked file.'}</span></label>
+            <label className="block text-ui font-bold">Role{!agent && <span className="text-danger"> *</span>}
+              <TextField className="mt-1" placeholder="e.g. QA reviewer" maxLength={40} value={f.role} onChange={set('role')} />
+              <span className="hint">Shown on the agent's card.</span></label>
           </div>
           <div className="identity-photo">
             <span className="identity-photo-label text-ui font-bold">Avatar</span>
+            <div className="identity-photo-body">
             <div className="identity-photo-frame">
               <AgentAvatar agent={face} size={128} className="msg-avatar photo-face" preview={upload} />
               {!initial && <Button appearance="plain" type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" data-tip="Remove photo"><Icon name="x" size={12} /></Button>}
             </div>
-            <Button type="button" className="w-full" onClick={() => file.current?.click()}>Upload photo</Button>
-            {!isDefault && <Button appearance="link" type="button" className="text-ui" onClick={useDefault}>Reset to default</Button>}
+            <div className="identity-photo-actions">
+              <Button type="button" onClick={() => file.current?.click()}>Upload photo</Button>
+              {!isDefault && <Button appearance="link" type="button" className="text-ui" onClick={useDefault}>Reset to default</Button>}
+            </div>
+            </div>
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
         </div>
+        <label className="block text-ui font-bold">Description
+          <TextArea className="mt-1" rows={4} placeholder="e.g. “QA: tests features, finds bugs”" value={f.description} onChange={set('description')} readOnly={!!source} />
+          <span className="hint">The orchestrator assigns work by this line.{source && ' It comes from the linked file.'}</span></label>
         <div>
           <div className="text-ui font-bold" id={`${uid}-engine`}>Runs on</div>
           <div ref={engineGrid} className="engine-grid mt-1" role="radiogroup" aria-labelledby={`${uid}-engine`}>
@@ -452,7 +461,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   const actions = (
     <div className="form-actions flex gap-2 justify-end items-center">
       <span className="text-ui mr-auto text-ink-muted" role="status">{status}</span>
-      <Button appearance="primary" onClick={() => void submit()} disabled={saving || !f.name.trim()}>{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</Button>
+      <Button appearance="primary" onClick={() => void submit()} disabled={saving || !f.name.trim() || (!agent && !f.role.trim())}>{saving ? 'Saving…' : agent ? 'Save' : 'Create'}</Button>
     </div>
   );
 

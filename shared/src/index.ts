@@ -91,6 +91,8 @@ export interface Agent {
   /** A full-body portrait's file name from web/src/assets/portraits, shown in the agent form; missing = none. */
   portrait?: string | null;
   description: string; // one line on what this agent is for; the orchestrator routes by it
+  /** The agent's job title for its card ("Project manager"). Required in the create form; older agents may lack it. */
+  role?: string;
   persona: string; // system prompt append
   language: string | null; // null = reply in the user's language
   replyLength: ReplyLength;
@@ -469,9 +471,9 @@ export interface SearchHit { message: Message; conversationTitle: string }
 
 export type TaskStatus = 'backlog' | 'in_progress' | 'review' | 'done';
 export const TASK_STATUSES: ReadonlyArray<{ id: TaskStatus; label: string }> = [
-  { id: 'backlog', label: 'Backlog' },
+  { id: 'backlog', label: 'To-do' },
   { id: 'in_progress', label: 'In progress' },
-  { id: 'review', label: 'Review' },
+  { id: 'review', label: 'Blocked' },
   { id: 'done', label: 'Done' },
 ];
 

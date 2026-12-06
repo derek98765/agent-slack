@@ -63,7 +63,7 @@ A channel can name one member as its **orchestrator**. Messages with no `@mentio
 
 ## Tasks and the Manager
 
-Moving a task card is how you hand work over. The first time a card moves **Backlog → In progress**, the app makes a channel for it, `#task-<slug>`, in the task's project on the task's branch (its Branch field, or `task/<slug>`), with the Manager as orchestrator. The task channels have their own **Task channels** section in the sidebar, and their header links back to the task. The Manager gets the task as a brief and **picks agents from all agents** by their descriptions; whoever it assigns joins the channel. **In progress → Review** has the Manager put a reviewer on the branch's diff against the base branch. Any other move only posts a note ("Derek moved this to Done"); the Manager never moves cards.
+Moving a task card is how you hand work over. The first time a card moves **To-do → In progress**, the app makes a channel for it, `#task-<slug>`, in the task's project on the task's branch (its Branch field, or `task/<slug>`), with the Manager as orchestrator. The task channels have their own **Task channels** section in the sidebar, and their header links back to the task. The Manager gets the task as a brief and **picks agents from all agents** by their descriptions; whoever it assigns joins the channel. **In progress → Review** has the Manager put a reviewer on the branch's diff against the base branch. Any other move only posts a note ("Derek moved this to Done"); the Manager never moves cards.
 
 Channel members can change after creation: in Details, add an agent or remove one (not while it has a turn running there). Removing the orchestrator asks who takes over, or turns orchestration off.
 

@@ -1,14 +1,15 @@
-import { useLayoutEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import AgentPage from './AgentPage.tsx';
 import { closeAgentsProfile } from '../nav.ts';
 import { onVacation, type Agent } from 'shared';
 import { ownAgents } from '../onboarding.ts';
-import { Button, Card, Pill, TextField } from './ui/Controls.tsx';
-import { AGENT_SORTS, STATUS_FILTERS, agentModel, blurb, keepOrder, matchesSearch, roleOf, sortAgents, useAgentsPage, type AgentSort, type StatusFilter } from '../agentsPage.ts';
-import { statusText, useAgentStatuses, useLastUsed, useNow, type AgentState, type AgentStatus } from '../agentStatus.ts';
+import { Button, Card, TextField } from './ui/Controls.tsx';
+import { AGENT_SORTS, STATUS_FILTERS, agentModel, keepOrder, matchesSearch, roleOf, sortAgents, taskLine, useAgentsPage, type AgentSort, type StatusFilter } from '../agentsPage.ts';
+import { statusText, useAgentStatuses, useLastUsed, type AgentState, type AgentStatus } from '../agentStatus.ts';
 import { MoreButton } from '../menu.tsx';
 import { agentMenu } from '../menus.ts';
 import { useStore } from '../store.ts';
+import { useTasks } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
@@ -47,7 +48,8 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
   const agents = useStore((s) => s.agents);
   const lastUsed = useLastUsed();
   const statuses = useAgentStatuses();
-  const now = useNow();
+  const loadTasks = useTasks((s) => s.load);
+  useEffect(() => { void loadTasks(); }, [loadTasks]);
   // Back from a profile scrolls to where you were.
   const page = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -116,7 +118,7 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
           <div className="agent-grid">
             {/* Picking a chip, searching or sorting: cards that stay glide into place, the rest fade out and in. */}
             <AnimatePresence mode="popLayout" initial={false}>
-              {visible.map((a, i) => <AgentCard key={a.id} agent={a} status={statuses.get(a.id)} lastUsed={lastUsed?.[a.id]} now={now} index={i} />)}
+              {visible.map((a, i) => <AgentCard key={a.id} agent={a} status={statuses.get(a.id)} index={i} />)}
               {onlyChief && (
                 <motion.div key="first" className="agent-first empty col" variants={listItem} custom={visible.length} initial="initial" animate="animate" exit="exit">
                   <span className="empty-title">Create your first teammate</span>
@@ -141,12 +143,13 @@ function noneText(status: StatusFilter, query: string): string {
 
 /** A profile card: the face (a green dot while it works), the name, its role, one status line, what it does, its model,
  *  and a Message button. A click anywhere else opens the profile; the ⋯ (always shown) opens the agent menu. */
-function AgentCard({ agent, status, lastUsed, now, index }: { agent: Agent; status: AgentStatus | undefined; lastUsed: string | undefined; now: number; index: number }) {
+function AgentCard({ agent, status, index }: { agent: Agent; status: AgentStatus | undefined; index: number }) {
   const openAgent = useStore((s) => s.openAgent);
   const openConversation = useStore((s) => s.openConversation);
   const state = status?.state ?? (onVacation(agent) ? 'vacation' : 'idle');
-  const role = roleOf(agent.description);
-  const desc = agent.description ? blurb(agent.description) : '';
+  const role = agent.role || roleOf(agent.description);
+  const tasks = useTasks((s) => s.tasks);
+  const line = taskLine(agent.id, status?.jobs ?? [], tasks);
   const dm = useStore((s) => s.conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agent.id));
   const message = (e: MouseEvent) => { e.stopPropagation(); if (dm) void openConversation(dm.id); };
   // An agent without a DM can't be messaged yet: the app has no way to start one for an existing agent.
@@ -168,15 +171,17 @@ function AgentCard({ agent, status, lastUsed, now, index }: { agent: Agent; stat
               <span className="agent-card-name">{agent.name}</span>
               {agent.admin && <span className="app-badge light" data-tip="The Manager: sets up the app and runs every channel">Manager</span>}
             </span>
-            {role && <span className="agent-card-role">{role}</span>}
+            <span className={`agent-card-role${role ? '' : ' none'}`}>{role || 'No role'}</span>
             <span className="agent-card-status" data-state={state}>
-              {state === 'vacation' && <span className="agent-card-emoji" aria-hidden>🌴</span>}{statusText({ state, jobs: status?.jobs ?? [] }, lastUsed, now)}
+              {state === 'vacation' ? <span className="agent-status-emoji" aria-hidden>🌴</span> : <span className={state === 'working' ? 'agent-status-spinner' : 'agent-status-dot'} aria-hidden />}{statusText({ state })}
             </span>
           </span>
         </div>
-        <p className={`agent-card-desc${desc ? '' : ' none'}`}>{desc || 'No description'}</p>
+        <p className={`agent-card-task${line ? '' : ' none'}`}>
+          {line ? <><span className="agent-card-task-label">{line.kind === 'working' ? 'Working on' : 'Last task'}</span><span className="agent-card-task-title">{line.title}{line.more > 0 && ` +${line.more} more`}</span></> : 'Hasn’t taken a task yet'}
+        </p>
         <div className="agent-card-foot">
-          <Pill className="square agent-model"><ProviderLogo engine={agent.engine} size={14} /><span className="truncate">{agentModel(agent)}</span></Pill>
+          <span className="agent-model"><ProviderLogo engine={agent.engine} size={18} /><span className="truncate">{agentModel(agent)}</span></span>
           <Button compact className="agent-message inline-flex items-center gap-1.5" onClick={message} aria-disabled={dm ? undefined : true}
             data-tip={dm ? undefined : noDm} aria-description={dm ? undefined : noDm}>
             <Icon name="chat" size={14} />Message
@@ -206,7 +211,7 @@ function AgentCardSkeleton({ seed }: { seed: number }) {
             {line('agent-card-status', '55%')}
           </span>
         </div>
-        <span className="agent-card-desc agent-skel-desc">
+        <span className="agent-card-task agent-skel-desc">
           {line('', '92%')}
           {line('', `${50 + ((seed * 17) % 35)}%`)}
         </span>

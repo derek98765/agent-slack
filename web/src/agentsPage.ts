@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ENGINES, engineStatus, type Agent, type AgentTemplate, type EnginesInfo } from 'shared';
+import { ENGINES, engineStatus, type Agent, type AgentTemplate, type EnginesInfo, type Task } from 'shared';
 import type { AgentState } from './agentStatus.ts';
 
 export type AgentSort = 'used' | 'created' | 'az' | 'za';
@@ -15,8 +15,8 @@ export type StatusFilter = 'all' | AgentState;
 export const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'working', label: 'Working' },
-  { id: 'idle', label: 'Idle' },
-  { id: 'vacation', label: 'On vacation' },
+  { id: 'idle', label: 'Available' },
+  { id: 'vacation', label: 'Not available' },
 ];
 
 /** What the Agents page shows; kept here so leaving the page and coming back keeps the search, chip and sort. */
@@ -80,6 +80,16 @@ export const blurb = (d: string) => { const s = d.replace(LABEL, ''); return s.c
 export function roleOf(d: string): string | null {
   const m = LABEL.exec(d.trim());
   return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : null;
+}
+
+/** What a card says an agent is doing: the task it is working on now, else the one it finished last, else nothing yet.
+ *  `jobs` are its running turns (a task channel's turn points at its task); a finished task is a Done one whose channel
+ *  has the agent as a member, the most recently updated first. */
+export function taskLine(agentId: string, jobs: ReadonlyArray<{ conv: { taskId: string | null } }>, tasks: ReadonlyArray<Task>): { kind: 'working' | 'last'; title: string; more: number } | null {
+  const running = jobs.map((j) => tasks.find((t) => t.id === j.conv.taskId)).filter((t): t is Task => !!t);
+  if (running.length) return { kind: 'working', title: running[0].title, more: running.length - 1 };
+  const last = tasks.filter((t) => t.status === 'done' && t.channel?.memberIds.includes(agentId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  return last ? { kind: 'last', title: last.title, more: 0 } : null;
 }
 
 /** "sonnet", "Codex", or "Codex (not available)" when this Mac lacks that engine (known once `engines` has loaded). */

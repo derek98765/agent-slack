@@ -1,36 +1,21 @@
 import { ContextTip } from './TipCard.tsx';
-import { Button, Tabs } from './ui/Controls.tsx';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { Button } from './ui/Controls.tsx';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { DUR, EASE_IN, EASE_OUT, fade, variants } from '../motion.ts';
+import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
 import Icon from './Icon.tsx';
 import { useStore } from '../store.ts';
 import { useTasks, visibleTasks } from '../tasks.ts';
 import TaskBoard from './TaskBoard.tsx';
 import TaskDetail from './TaskDetail.tsx';
-import TaskList from './TaskList.tsx';
-import TabMark from './TabMark.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Select from './Select.tsx';
 
-const taskViews = [['board', 'Card', 'grid'], ['list', 'List', 'rows']] as const;
-
-function moveViewFocus(event: KeyboardEvent<HTMLDivElement>) {
-  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-  const focused = tabs.indexOf(event.target as HTMLButtonElement);
-  const last = tabs.length - 1;
-  const next = { ArrowLeft: focused === 0 ? last : focused - 1, ArrowRight: focused === last ? 0 : focused + 1, Home: 0, End: last }[event.key];
-  if (next === undefined || !tabs[next]) return;
-  event.preventDefault();
-  tabs[next].focus();
-  tabs[next].click();
-}
-
-/** The Task rail item: one board (Card view or List) with every project's tasks (stage 47), narrowed by the Project filter,
+/** The Task rail item: one board  with every project's tasks (stage 47), narrowed by the Project filter,
  *  and a detail panel on the right. */
 export default function TaskPage() {
   const { workspaces, openPanel } = useStore();
-  const { view, setView, load, open, setOpen, error, loaded, filter, setFilter, tasks: all } = useTasks();
+  const { load, open, setOpen, error, loaded, filter, setFilter, tasks: all } = useTasks();
   // A filter for a project that was removed shows every project.
   const ws = workspaces.find((w) => w.id === filter);
   const tasks = visibleTasks(all, ws ? ws.id : null);
@@ -73,19 +58,6 @@ export default function TaskPage() {
               </p>
             </div>
             <div className="task-controls">
-              <Tabs appearance="tasks" role="tablist" aria-label="View" onKeyDown={moveViewFocus}>
-                {taskViews.map(([id, label, icon]) => {
-                  const on = view === id;
-                  return (
-                    <Button appearance="plain" key={id} id={`task-view-${id}`} role="tab" tabIndex={on ? 0 : -1}
-                      aria-selected={on} aria-controls="task-view-panel" aria-label={`${label} view`} data-tip={`${label} view`}
-                      className="task-tab" onClick={() => setView(id)}>
-                      <Icon name={icon} size={18} filled={on} />{label}
-                      {on && <TabMark id="task-view" kind="pill" />}
-                    </Button>
-                  );
-                })}
-              </Tabs>
               <Select aria-label="Project" className="task-project-select" value={ws?.id ?? ''} onChange={(v) => setFilter(v || null)}
                 options={[{ value: '', label: 'All projects' }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]} />
               <Button appearance="primary" className="task-new" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>
@@ -95,13 +67,7 @@ export default function TaskPage() {
           </div>
         </header>
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
-        <div id="task-view-panel" role="tabpanel" aria-labelledby={`task-view-${view}`} className="flex flex-col flex-1 min-h-0 min-w-0">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={view} className="flex flex-col flex-1 min-h-0 min-w-0" {...variants(fade)}>
-              {view === 'board' ? <TaskBoard /> : <TaskList />}
-            </motion.div>
-          </AnimatePresence>
-        </div>
+        <div className="flex flex-col flex-1 min-h-0 min-w-0"><TaskBoard /></div>
       </div>
       {/* The detail panel opens by growing from the right edge, so the board makes room smoothly. */}
       <AnimatePresence initial={false} onExitComplete={() => {

@@ -218,7 +218,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Created #${conv.title} (id ${conv.id}) in ${ws.name} with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ')}${conv.taskId ? ', and its task card in In progress' : ''}.`;
     }), { alwaysLoad: true }),
 
-    tool('create_task', `Add a task in Backlog to the board for ${here ? "this channel's project" : "a project"}. It gets its own channel when it moves to In progress.`, {
+    tool('create_task', `Add a task in To-do to the board for ${here ? "this channel's project" : "a project"}. It gets its own channel when it moves to In progress.`, {
       title: z.string(),
       description: z.string().optional(),
       ...(here ? {} : { workspace: z.string().optional().describe('Project id or name (default: the only one)') }),

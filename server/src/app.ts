@@ -87,7 +87,7 @@ export interface AppDeps {
 }
 
 type AgentBody = {
-  name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; persona?: unknown; model?: unknown;
+  name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; role?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
   engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
@@ -142,6 +142,7 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     if (typeof b.description !== 'string') return { error: 'description must be a string' };
     patch.description = b.description.replace(/\s+/g, ' ').trim();
   }
+  if (b.role !== undefined) { const r = optText(b.role, 'role', 40); if ('error' in r) return r; patch.role = r.value ?? ''; }
   if (b.persona !== undefined) {
     if (typeof b.persona !== 'string') return { error: 'persona must be a string' };
     patch.persona = b.persona;

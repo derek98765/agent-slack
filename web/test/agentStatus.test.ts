@@ -41,13 +41,10 @@ describe('agent status: one helper for Home and the Agents page', () => {
     expect(s.get('away')!.state).toBe('working');
   });
 
-  it('writes one short status line', () => {
-    const job = { conv: convs[3], turn: turn('t1', 'builder', 'launch', '2026-12-06T11:56:00Z') };
-    expect(statusText({ state: 'working', jobs: [job] }, undefined, NOW)).toBe('Working 4m');
-    expect(statusText({ state: 'working', jobs: [job, job] }, undefined, NOW)).toBe('Working on 2 tasks');
-    expect(statusText({ state: 'idle', jobs: [] }, '2026-12-06T10:00:00Z', NOW)).toBe('Idle · 2h ago');
-    expect(statusText({ state: 'idle', jobs: [] }, undefined, NOW)).toBe('Idle · no replies yet');
-    expect(statusText({ state: 'vacation', jobs: [] }, '2026-12-06T10:00:00Z', NOW)).toBe('On vacation');
+  it('writes one short status word', () => {
+    expect(statusText({ state: 'working' })).toBe('Working');
+    expect(statusText({ state: 'idle' })).toBe('Available');
+    expect(statusText({ state: 'vacation' })).toBe('Not available');
   });
 
   it('counts time the short way', () => {
@@ -57,5 +54,16 @@ describe('agent status: one helper for Home and the Agents page', () => {
     expect(ago('2026-12-06T11:55:00Z', NOW)).toBe('5m ago');
     expect(ago('2026-12-03T12:00:00Z', NOW)).toBe('3d ago');
     expect(ago('2026-09-28T12:00:00Z', NOW)).toMatch(/Sep 28/);
+  });
+});
+
+describe('what a card says about its task', () => {
+  const task = (id: string, status: string, updatedAt: string, members: string[]) => ({ id, title: `T-${id}`, status, updatedAt, channel: { memberIds: members, costUsd: 0 } }) as never;
+  it('prefers the running task, then the last finished one, then nothing', async () => {
+    const { taskLine } = await import('../src/agentsPage.ts');
+    const tasks = [task('a', 'done', '2026-12-01T00:00:00Z', ['x']), task('b', 'done', '2026-12-03T00:00:00Z', ['x']), task('c', 'in_progress', '2026-12-04T00:00:00Z', ['x'])];
+    expect(taskLine('x', [{ conv: { taskId: 'c' } }], tasks)).toEqual({ kind: 'working', title: 'T-c', more: 0 });
+    expect(taskLine('x', [], tasks)).toEqual({ kind: 'last', title: 'T-b', more: 0 });
+    expect(taskLine('y', [], tasks)).toBeNull();
   });
 });

@@ -39,7 +39,7 @@ export function adminGuide(inChannel: boolean): string[] {
     `  are ready-made agents; a team is a few templates plus a channel.`,
     `- You are the Manager: you are in every channel and orchestrate it. You read each message and hand the work to the`,
     `  right agents. "@Name" talks to one agent directly.`,
-    `- A work channel has a task card on its project's board (Backlog, In progress, Review, Done), and every card gets`,
+    `- A work channel has a task card on its project's board (To-do, In progress, Blocked, Done), and every card gets`,
     `  its own channel when it moves to In progress. A channel without a card is for discussion: each agent gives its`,
     `  view in turn, then you sum up.`,
     ``,

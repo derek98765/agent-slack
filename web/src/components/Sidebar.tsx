@@ -10,6 +10,7 @@ import { orderProjectChannels, shownChannels } from '../sidebarOrder.ts';
 import { CreateMenu } from './CreateMenu.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
+import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
 import { agentMenu, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
 import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
@@ -47,13 +48,23 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
   );
 }
 
+/** A group's icon, which turns into a chevron (down while open, right while closed) when its row is hovered or focused, like Slack. */
+function FoldMark({ icon, open, size = 16 }: { icon: React.ReactNode; open: boolean; size?: number }) {
+  return (
+    <span className="sb-mark" style={{ width: size, height: size }} aria-hidden="true">
+      <span className="sb-mark-icon">{icon}</span>
+      <span className="sb-mark-chev"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></span>
+    </span>
+  );
+}
+
 /** A collapsible sidebar section. Its actions (e.g. "+") show on the right while the header is hovered or focused. */
-function Section({ title, open, onToggle, actions = [], children }: { title: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; children: React.ReactNode }) {
+function Section({ title, icon, open, onToggle, actions = [], children }: { title: string; icon: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; children: React.ReactNode }) {
   return (
     <>
       <div className="sb-section">
         <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
-          <span className="w-3 inline-flex sb-chevron"><Icon name="chevron-right" size={12} /></span>
+          <FoldMark icon={<Icon name={icon} size={16} />} open={open} />
           <span>{title}</span>
         </Button>
         <SectionActions actions={actions} />
@@ -278,7 +289,7 @@ export default function Sidebar() {
         <div className={`sb-section project ${ws.missing ? 'missing' : ''}`} onContextMenu={(e) => openMenuAt(e, projectMenu(ws))} {...wsDrag.row(ws)}>
           <Button appearance="plain" className={`sb-section-toggle ${!open && (needed > 0 || unreadIn > 0) ? 'unread' : ''}`} onClick={() => toggleProject(ws.id)} aria-expanded={open}
             data-tip={`${ws.name}\n${ws.path ?? 'Folder not set on this laptop'}`}>
-            <span className="w-3 inline-flex sb-chevron"><Icon name="chevron-right" size={12} /></span>
+            <FoldMark size={20} icon={ws.logo ? <WorkspaceAvatar ws={ws} size={20} /> : <Icon name={open ? 'folder-open' : 'folder'} size={20} />} open={open} />
             <span className="truncate">{ws.name}</span>
             {!open && <ProjectEnd live={own.some(live)} needs={needed} unread={unreadIn} />}
           </Button>
@@ -317,17 +328,17 @@ export default function Sidebar() {
       <nav ref={nav} className="flex-1 overflow-y-auto py-2 dark-scroll" aria-label="Chats">
         {!loaded ? <SidebarSkeleton /> : <>
         {starred.length > 0 && (
-          <Section title="Starred" open={sections.isOpen('starred')} onToggle={() => sections.toggle('starred')}>
+          <Section title="Starred" icon="star" open={sections.isOpen('starred')} onToggle={() => sections.toggle('starred')}>
             <div {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>
           </Section>
         )}
-        <Section title="Projects" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
+        <Section title="Projects" icon="folder" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
           actions={[{ icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
           {!workspaces.length && hints.channels ? <SectionHint hint={hints.channels} /> : (
             <div {...wsDrag.zone('projects')}>{wsDrag.rows(workspaces, 'projects', projectGroup)}</div>
           )}
         </Section>
-        <Section title="Direct messages" open={sections.isOpen('dms')} onToggle={() => sections.toggle('dms')}
+        <Section title="Direct messages" icon="chat" open={sections.isOpen('dms')} onToggle={() => sections.toggle('dms')}
           actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
           <div {...convDrag.zone('dm')}>
             {assistantDm && dmRow(assistantDm)}
