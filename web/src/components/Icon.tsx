@@ -42,6 +42,8 @@ const OUTLINE: Record<string, ReactNode> = {
   at: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94" /></>,
   search: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  // Write, like Slack's compose: a square open at its top-right corner, with a pencil writing into that corner.
+  write: <><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" /><path d="M17.6 3.4a2 2 0 0 1 2.9 2.9L12.3 14.5 9 15.1l.6-3.3z" /></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   check: <path d="M20 6 9 17l-5-5" />,
   'x-circle': <><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6M9 9l6 6" /></>,

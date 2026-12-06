@@ -122,7 +122,7 @@ function ProjectGroup({ ws, dragging, dragProps }: { ws: WorkspaceInfo; dragging
         )}
         <span className="proj-actions">
           <IconButton onClick={() => openPanel({ kind: 'newChannel', workspaceId: ws.id })} data-tip={createLabel} aria-label={createLabel}>
-            <Icon name="plus" size={18} />
+            <Icon name="write" size={18} />
           </IconButton>
           <IconButton onClick={(e) => openMenuUnder(e.currentTarget, projectMenu(ws))} data-tip={`${ws.name}: more actions`} aria-label={`${ws.name}: more actions`} aria-haspopup="menu">
             <Icon name="more" size={18} />
