@@ -177,7 +177,7 @@ function AgentCard({ agent, status, lastUsed, now, index }: { agent: Agent; stat
         <p className={`agent-card-desc${desc ? '' : ' none'}`}>{desc || 'No description'}</p>
         <div className="agent-card-foot">
           <Pill className="square agent-model"><ProviderLogo engine={agent.engine} size={14} /><span className="truncate">{agentModel(agent)}</span></Pill>
-          <Button compact className="agent-message inline-flex items-center gap-1.5" onClick={message} disabled={!dm}
+          <Button compact className="agent-message inline-flex items-center gap-1.5" onClick={message} aria-disabled={dm ? undefined : true}
             data-tip={dm ? undefined : noDm} aria-description={dm ? undefined : noDm}>
             <Icon name="chat" size={14} />Message
           </Button>

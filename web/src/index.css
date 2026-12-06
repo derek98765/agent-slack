@@ -171,10 +171,12 @@
 .tpl-name { display:block; font-weight:900; font-size:var(--text-sm); }
 .tpl-cat { display:block; font-size:var(--text-2xs); color:var(--ink-muted); }
 .tpl-desc { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:var(--text-xs); line-height:1.4; color:var(--ink-muted); }
-/* The Templates tab's head: category chips on the left, the 360px search box at the right. */
-.tpl-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-8) var(--space-12); padding-bottom:var(--space-12); }
-.tpl-search { width:360px; max-width:100%; margin-left:auto; }
-@media (max-width: 640px) { .tpl-search { width:100%; margin-left:0; } }
+/* The Templates tab's head: category chips on the left, the 360px search box at the right. When the search wraps
+   under the chips it starts at the left edge, in line with the chips and the grid (space-between puts a lone item
+   at the start of its line). */
+.tpl-toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--space-8) var(--space-12); padding-bottom:var(--space-12); }
+.tpl-search { width:360px; max-width:100%; }
+@media (max-width: 640px) { .tpl-search { width:100%; } }
 .tpl-grid-sm { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--space-10); }
 @media (max-width: 640px) { .tpl-grid-sm { grid-template-columns:minmax(0, 1fr); } }
 /* The create page's template card: a big face on the left, the name, description and tags on the right. */
@@ -275,9 +277,14 @@
 .agent-model { display:inline-flex; align-items:center; gap:var(--space-4); min-width:0; }
 .agent-model .provider-logo { flex:none; border-radius:var(--r-sm); }
 .btn.agent-message { flex:none; margin-left:auto; }
-/* Always shown (not only on hover), in the card's top-right corner. It comes right after the card's own button, so
-   Tab goes card, ⋯, Message. */
-.agent-card > .more-btn { position:absolute; top:var(--space-12); right:var(--space-12); }
+/* Always shown (not only on hover), in the card's top-right corner, above the head (which spans the card's width). It
+   comes right after the card's own button, so Tab goes card, ⋯, Message. */
+.agent-card > .more-btn { position:absolute; z-index:1; top:var(--space-12); right:var(--space-12); }
+/* Message for an agent with no DM: off, but still focusable and pointable so its tooltip says why, and a click on it
+   stays on it (it doesn't fall through to the card). */
+button.btn.agent-message[aria-disabled="true"] { pointer-events:auto; cursor:default; }
+button.btn.agent-message[aria-disabled="true"]:hover { background:var(--surface); }
+button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 /* The skeleton card: each bar centred in one line of the text it stands for, so it is the real card's height. */
 .agent-skel-line { display:flex; align-items:center; width:100%; height:1lh; }
 .agent-card-name.agent-skel-line { flex:1 1 100%; }
