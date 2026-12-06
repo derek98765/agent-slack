@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ActivityItem } from 'shared';
-import { headline, needsYouItems, unreadItems, useActivity, waitingByConversation } from '../src/activity.ts';
+import { NEEDS_YOU_KINDS, type ActivityItem, type ActivityKind } from 'shared';
+import {
+  headline, inFilter, KIND_ICON, kindTone, needsYouItems, placeLine, tabCount, unreadItems, useActivity, waitingByConversation, type ActivityFilter,
+} from '../src/activity.ts';
 
 const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
   id, kind: 'mention', conversationId: 'c1', messageId: 'm1', approvalId: null, taskId: null, workspaceId: 'w', agentId: 'a',
@@ -30,6 +32,44 @@ describe('activity helpers', () => {
     expect(headline(item('1', { kind: 'approval' }), 'Bot', null)).toBe('Bot is waiting for an approval');
     expect(headline(item('1', { kind: 'task_assigned' }), '', null)).toBe('A task was assigned to you');
     expect(headline(item('1', { kind: 'task_review' }), '', null)).toBe('A task moved to Review');
+  });
+});
+
+describe('the four tabs', () => {
+  const every: ActivityKind[] = ['mention', 'reply', 'ask', 'plan', 'approval', 'task_assigned', 'task_review', 'task_ready', 'cleanup',
+    'problem', 'pr_opened', 'branch_merged', 'work_done', 'files', 'staff_action'];
+  const ids = (filter: ActivityFilter) => every.filter((kind) => inFilter(item(kind, { kind }), filter));
+
+  it('All has everything; Messages the DMs and mentions; Needs you the Needs you kinds; Work the news, task events and problems', () => {
+    expect(ids('all')).toEqual(every);
+    expect(ids('messages')).toEqual(['mention', 'reply']);
+    expect(ids('needs')).toEqual(every.filter((k) => NEEDS_YOU_KINDS.has(k)));
+    expect(ids('work')).toEqual(['task_assigned', 'task_review', 'task_ready', 'problem', 'pr_opened', 'branch_merged', 'work_done', 'files', 'staff_action']);
+    // Every item is in a tab besides All, and news never needs you.
+    for (const k of every) expect(ids('messages').includes(k) || ids('needs').includes(k) || ids('work').includes(k)).toBe(true);
+    for (const k of ['pr_opened', 'branch_merged', 'work_done', 'files', 'staff_action'] as const) expect(ids('needs')).not.toContain(k);
+  });
+
+  it('only Needs you shows a count, the same as the rail badge', () => {
+    const items = [item('1'), item('2', { kind: 'problem' }), item('3', { kind: 'files' }), item('4', { kind: 'work_done' }), item('5', { kind: 'reply', read: true })];
+    expect(tabCount(items, 'needs')).toBe(needsYouItems(items).length);
+    expect(tabCount(items, 'needs')).toBe(2);
+    for (const f of ['all', 'messages', 'work'] as const) expect(tabCount(items, f)).toBe(0);
+  });
+
+  it('every kind has an icon and a label; a problem is red, an approval amber only while it waits', () => {
+    for (const kind of every) {
+      expect(KIND_ICON[kind]).toBeTruthy();
+      expect(placeLine(item('x', { kind }), '#launch')).toBeTruthy();
+    }
+    expect(new Set(every.map((k) => KIND_ICON[k])).size).toBe(every.length - 2); // the three task events share one
+    expect(kindTone(item('1', { kind: 'problem' }))).toBe('danger');
+    expect(kindTone(item('1', { kind: 'problem', read: true }))).toBe('danger');
+    expect(kindTone(item('1', { kind: 'approval' }))).toBe('warn');
+    expect(kindTone(item('1', { kind: 'approval', read: true }))).toBeNull();
+    expect(kindTone(item('1', { kind: 'files' }))).toBeNull();
+    expect(placeLine(item('1', { kind: 'staff_action' }), '#launch')).toBe('Opened #launch for you');
+    expect(placeLine(item('1', { kind: 'work_done' }), null)).toBe('Work finished');
   });
 });
 

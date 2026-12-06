@@ -447,6 +447,27 @@ describe('items for what agents do without messaging you', () => {
     expect(await activity.workDone(group.id)).toBeNull();
   });
 
+  it('a round the Chief of Staff starts after a stopped or failed one reports its finished work', async () => {
+    const { db, bus, activity, group, agent } = await setup();
+    const chief = db.createAgent({ name: 'Chief' });
+    const relay = async () => {
+      bus.emit({ type: 'message.created', message: await db.insertMessage({ conversationId: group.id, sender: 'agent', agentId: chief.id, kind: 'relay', text: 'Please build it' }) });
+    };
+    const agentSays = async () => { await db.insertMessage({ conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'done' }); };
+    // A failed round, then a relay starts the next one: its finished work is news.
+    await relay(); await agentSays();
+    bus.emit({ type: 'turn.error', turnId: 'a', conversationId: group.id, error: 'boom' });
+    await relay(); await agentSays();
+    expect(await activity.workDone(group.id)).toMatchObject({ kind: 'work_done' });
+    await activity.markRead();
+    // A stopped round is read once: the next round reports even when no message started it.
+    await agentSays();
+    bus.emit({ type: 'turn.error', turnId: 'b', conversationId: group.id, error: 'stopped' });
+    expect(await activity.workDone(group.id)).toBeNull();
+    await agentSays();
+    expect(await activity.workDone(group.id)).toMatchObject({ kind: 'work_done' });
+  });
+
   it('only the Needs you kinds count', async () => {
     const { needsYou } = await import('shared');
     for (const k of ['mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup'] as const) expect(needsYou(k)).toBe(true);

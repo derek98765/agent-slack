@@ -2,17 +2,44 @@ import { create } from 'zustand';
 import { needsYou, type ActivityItem, type ActivityKind, type ServerEvent } from 'shared';
 import { api } from './api.ts';
 
-/** The tabs above the list, like Slack's All / DMs / Mentions. */
-export type ActivityFilter = 'all' | 'mentions' | 'dms' | 'approvals' | 'tasks';
+/** The tabs above the list, by what you do with an item: All · Messages · Needs you · Work. An item can be in more than
+ *  one (a DM is a message and needs you; a problem needs you and is part of the work's story). */
+export type ActivityFilter = 'all' | 'messages' | 'needs' | 'work';
 
-const FILTER_KINDS: Record<Exclude<ActivityFilter, 'all'>, ReadonlySet<ActivityKind>> = {
-  mentions: new Set(['mention', 'ask', 'plan']),
-  dms: new Set(['reply']),
-  approvals: new Set(['approval']),
-  tasks: new Set(['task_assigned', 'task_review', 'task_ready']),
+const MESSAGE_KINDS: ReadonlySet<ActivityKind> = new Set(['mention', 'reply']);
+/** What happened to the work: delivered (finished, a PR, a merge, files), the task events, the Chief of Staff opening a
+ *  channel, and what went wrong. */
+const WORK_KINDS: ReadonlySet<ActivityKind> = new Set([
+  'work_done', 'pr_opened', 'branch_merged', 'files', 'staff_action', 'problem', 'task_assigned', 'task_review', 'task_ready',
+]);
+
+export function inFilter(item: ActivityItem, filter: ActivityFilter): boolean {
+  switch (filter) {
+    case 'all': return true;
+    case 'messages': return MESSAGE_KINDS.has(item.kind);
+    case 'needs': return needsYou(item.kind);
+    case 'work': return WORK_KINDS.has(item.kind);
+  }
+}
+
+/** The red count on a tab: the same rule as the rail's badge (unread Needs you items), shown on Needs you only, since
+ *  that tab holds every item the rule counts. */
+export const tabCount = (items: ActivityItem[], filter: ActivityFilter): number => (filter === 'needs' ? needsYouItems(items).length : 0);
+
+/** Each kind's icon (`Icon.tsx`), shown before its label in the list. */
+export const KIND_ICON: Record<ActivityKind, string> = {
+  mention: 'at', reply: 'chat', ask: 'help', plan: 'clipboard', approval: 'shield', cleanup: 'archive',
+  task_assigned: 'task', task_review: 'task', task_ready: 'task',
+  problem: 'warning', pr_opened: 'pull-request', branch_merged: 'merge', work_done: 'check-circle', files: 'file', staff_action: 'crown',
 };
 
-export const inFilter = (item: ActivityItem, filter: ActivityFilter): boolean => filter === 'all' || FILTER_KINDS[filter].has(item.kind);
+/** How loud a row's label is: a problem is red, an approval amber while it waits (amber means "needs you now"), the rest
+ *  neutral, so the two that matter stand out. */
+export function kindTone(item: ActivityItem): 'danger' | 'warn' | null {
+  if (item.kind === 'problem') return 'danger';
+  if (item.kind === 'approval' && !item.read) return 'warn';
+  return null;
+}
 
 interface ActivityState {
   items: ActivityItem[]; // newest first
@@ -106,7 +133,7 @@ export function placeLine(item: ActivityItem, where: string | null): string {
     case 'branch_merged': return `Branch merged${at}`;
     case 'work_done': return `Work finished${at}`;
     case 'files': return `Files created${at}`;
-    case 'staff_action': return `Chief of Staff${at}`;
+    case 'staff_action': return where ? `Opened ${where} for you` : 'Opened a channel for you';
   }
 }
 
