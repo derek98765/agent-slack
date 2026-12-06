@@ -239,6 +239,20 @@ export class Db {
     return conversationFromRow(r!);
   }
 
+  /** A lane run's saved progress (stage 49, laneRun.ts): the original's plan, and each lane channel's own state. JSON;
+   *  null when the channel isn't part of a run. */
+  async getLaneData(id: string): Promise<{ plan: unknown; state: unknown }> {
+    const r = await this.sql.one<{ lane_plan: string | null; lane_state: string | null }>('SELECT lane_plan, lane_state FROM conversations WHERE id = $1', [id]);
+    const parse = (s: string | null | undefined) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
+    return { plan: parse(r?.lane_plan), state: parse(r?.lane_state) };
+  }
+  async setLanePlan(id: string, plan: unknown): Promise<void> {
+    await this.sql.run('UPDATE conversations SET lane_plan = $2 WHERE id = $1', [id, plan == null ? null : JSON.stringify(plan)]);
+  }
+  async setLaneState(id: string, state: unknown): Promise<void> {
+    await this.sql.run('UPDATE conversations SET lane_state = $2 WHERE id = $1', [id, state == null ? null : JSON.stringify(state)]);
+  }
+
   /** The lane channels opened from a work channel (stage 49), oldest first: lane 2, then lane 3. Archived ones too. */
   async listLanes(originalId: string): Promise<ConversationWithMembers[]> {
     const rows = await this.sql.many<{ id: string }>('SELECT id FROM conversations WHERE lane_of = $1 ORDER BY created_at, id', [originalId]);

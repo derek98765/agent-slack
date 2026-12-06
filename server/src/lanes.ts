@@ -56,6 +56,53 @@ export function laneItemLines(plan: LanePlan, lane: number): string[] {
   return plan.lanes[lane - 1].items.map((item) => `${item}. ${plan.items[item - 1]}${plan.alone?.includes(item) ? ' (runs alone)' : ''}`);
 }
 
+/** A lane that runs alone (its item changes sign-in, dependencies or project-wide config): nothing else runs beside it,
+ *  so it waits until every other lane has finished, and alone lanes run one after another. */
+export function isAloneLane(plan: LanePlan, n: number): boolean {
+  return plan.lanes[n - 1]?.items.some((item) => plan.alone?.includes(item)) ?? false;
+}
+
+/** One item's result, as the lane's Manager reported it with finish_lane. */
+export interface LaneItemResult { n: number; done: boolean; issues: string }
+
+/** A lane channel's own progress (the original's too), saved in its lane_state. */
+export interface LaneState {
+  /** Lane number: 1 is the original. */
+  n: number;
+  /** The original channel (lane 1). */
+  originalId: string;
+  status: 'waiting' | 'running' | 'finished';
+  /** Each item's result once finished. */
+  items: LaneItemResult[];
+  /** How many times the lane stopped without a report and was asked for one (laneRun.ts). */
+  nudges?: number;
+  /** The agent the Manager assigned first here: the builder a merge conflict goes back to. */
+  builderId?: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+/** One lane's merge into the original's branch (laneMerge.ts). */
+export interface LaneMergeResult {
+  laneId: string;
+  result: 'merged' | 'skipped' | 'conflict';
+  /** Why it was skipped, or what the build said. */
+  note: string;
+  /** Rounds the original's builder had to resolve a conflict. */
+  conflictRounds: number;
+  /** The original's commit before this lane's merge started: a failed build goes back to it. */
+  before?: string;
+}
+
+/** The run, saved on the original (lane_plan). */
+export interface LaneRunPlan extends LanePlan {
+  brief: string;
+  /** Lane 1 (the original) first. */
+  laneIds: string[];
+  phase: 'running' | 'merging' | 'reported';
+  merges: LaneMergeResult[];
+}
+
 /** What opening lanes needs from the app: the channel helpers, plus what starts a lane's work and logs it. */
 export interface OpenLanesDeps extends ChannelDeps {
   /** Starts the lane like any new work channel with a brief: the Manager reads it and assigns the work. */
@@ -90,6 +137,10 @@ export async function openLanes(d: OpenLanesDeps, originalId: string, plan: Lane
   const problems = checkLanePlan(plan);
   if (problems.length) throw new ChannelError(problems.join(' '));
   if (plan.lanes.length === 1) return { original, lanes: [] }; // one lane: the work stays here
+  // Lane 1 is the original, which starts at once; a lane that runs alone has to wait for every other lane.
+  if (isAloneLane(plan, 1)) {
+    throw new ChannelError(`Lane 1 stays in #${original.title} and starts right away, so it can't be the lane that runs alone: put item ${plan.lanes[0].items.find((i) => plan.alone?.includes(i))} in the last lane.`);
+  }
   if (opening.has(original.id)) throw new ChannelError(`Lanes are already being opened from #${original.title}.`, 409);
   opening.add(original.id);
   try {
@@ -116,14 +167,24 @@ export async function openLanes(d: OpenLanesDeps, originalId: string, plan: Lane
     }
     const all = [original, ...lanes];
     const where = (n: number) => `lane ${n} in ${link(all[n - 1])}`;
+    const now = new Date().toISOString();
+    const run: LaneRunPlan = { items: plan.items, lanes: plan.lanes, alone: plan.alone ?? [], brief: brief.trim(), laneIds: all.map((c) => c.id), phase: 'running', merges: [] };
+    await db.setLanePlan(original.id, run);
+    for (const [i, c] of all.entries()) {
+      const state: LaneState = { n: i + 1, originalId: original.id, status: isAloneLane(plan, i + 1) ? 'waiting' : 'running', items: [], ...(isAloneLane(plan, i + 1) ? {} : { startedAt: now }) };
+      await db.setLaneState(c.id, state);
+    }
     for (const [i, lane] of lanes.entries()) {
       const n = i + 2;
       const others = all.map((_, j) => j + 1).filter((m) => m !== n).map(where).join(', ');
+      const alone = isAloneLane(plan, n);
       const text = [
         `Lane ${n} of ${all.length}, opened from ${link(original)}. This lane's branch \`${lane.branch}\` starts from \`${original.branch}\`.`,
         '', 'Items, in order:', ...laneItemLines(plan, n),
         ...(brief.trim() ? ['', brief.trim()] : []),
-        '', `The other lanes work at the same time (${others}). Work only on this lane's items and leave theirs alone.`,
+        '', alone
+          ? `This lane runs alone: it starts when the other lanes (${others}) have finished, and nothing else runs while it does.`
+          : `The other lanes work at the same time (${others}). Work only on this lane's items and leave theirs alone.`,
       ].join('\n');
       if (lane.taskId) {
         const updated = await tasks.update(lane.taskId, { description: text });
@@ -132,11 +193,11 @@ export async function openLanes(d: OpenLanesDeps, originalId: string, plan: Lane
       const kickoff = await db.insertMessage({ conversationId: lane.id, sender: 'user', kind: 'task', text });
       bus.emit({ type: 'message.created', message: kickoff });
     }
-    const summary = `Split into ${all.length} lanes: ${all.map((c, i) => `${i === 0 ? 'lane 1 here' : where(i + 1)} (${plan.lanes[i].items.length === 1 ? 'item' : 'items'} ${plan.lanes[i].items.join(', ')})`).join('; ')}.`;
+    const summary = `Split into ${all.length} lanes: ${all.map((c, i) => `${i === 0 ? 'lane 1 here' : where(i + 1)} (${plan.lanes[i].items.length === 1 ? 'item' : 'items'} ${plan.lanes[i].items.join(', ')}${isAloneLane(plan, i + 1) ? ', runs alone after the others' : ''})`).join('; ')}.`;
     const note = await db.insertMessage({ conversationId: original.id, sender: 'system', text: summary });
     bus.emit({ type: 'message.created', message: note });
-    for (const lane of lanes) {
-      d.startLane(lane);
+    for (const [i, lane] of lanes.entries()) {
+      if (!isAloneLane(plan, i + 2)) d.startLane(lane);
       try { await d.opened?.(lane); } catch (e) { console.error('lane activity:', e); }
     }
     return { original, lanes };

@@ -258,6 +258,18 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Opened ${lanes.map((l, i) => `lane ${i + 2} [#${l.title}](#/c/${l.id})`).join(' and ')}, each with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'no agents yet'}; they start on their items now. #${conv.title} is lane 1: assign its items (${a.lanes[0].items.join(', ')}) here.`;
     }), { alwaysLoad: true }),
 
+    tool('finish_lane', `Report ${here ? 'this lane' : 'a lane'} as finished, once: each of its items done (it passed review) or open (it still fails after the fix rounds), with what is still wrong. When every lane has finished, the app merges the verified lanes and posts the report.`, {
+      ...(here ? {} : { channel: z.string().describe('The lane channel (id or name)') }),
+      items: z.array(z.object({
+        n: z.number().int().describe('The item number, as in the TODO'),
+        done: z.boolean().describe('True when it passed review'),
+        issues: z.string().trim().max(2000).optional().describe('For an open item: what is still wrong'),
+      })).min(1).describe("Every item of this lane"),
+    }, (a: { channel?: string; items: { n: number; done: boolean; issues?: string }[] }) => run(async () => {
+      const conv = await channelFor(a.channel);
+      return (await call<{ text: string }>('POST', `/api/conversations/${conv.id}/lane-finish`, { items: a.items })).text;
+    }), { alwaysLoad: true }),
+
     tool('remove_member', `Remove an agent from ${here ? 'this channel' : 'a channel'}. You can't remove yourself.`, {
       ...(here ? {} : { channel: z.string().describe('Channel id or name') }),
       agent: z.string().describe('Agent id or name'),

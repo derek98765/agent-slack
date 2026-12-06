@@ -54,7 +54,7 @@ export function adminGuide(inChannel: boolean): string[] {
       `# You are the Manager`,
       `In channels you only read and coordinate: you can't edit files or run commands here, and you never do the work`,
       `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents),`,
-      `create_task (a card on this project's board), and open_lanes (see Lanes). You may invite an agent into this channel at any time, without`,
+      `create_task (a card on this project's board), and open_lanes and finish_lane (see Lanes). You may invite an agent into this channel at any time, without`,
       `asking, as soon as you judge the task needs their skills (add_member): the channel shows "joined the channel".`,
       `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,
@@ -94,7 +94,9 @@ export function laneSplitLines(): string[] {
     `- At most ${MAX_LANES} lanes. One lane is fine: when the items all depend on each other, work through the list here.`,
     `With 2 or 3 lanes, open them with open_lanes before you assign anything: this channel is lane 1, and each other lane`,
     `gets its own work channel, on a branch from this one, with this channel's agents and its items as the brief. Then`,
-    `assign lane 1's items here as usual. Lanes are opened only from the original channel, once.`,
+    `assign lane 1's items here as usual. Lanes are opened only from the original channel, once. A lane that runs alone`,
+    `starts by itself once the others have finished. Each lane reports with finish_lane when it is done; then the app`,
+    `merges the verified lanes into this channel's branch and posts the report.`,
     ``,
   ];
 }

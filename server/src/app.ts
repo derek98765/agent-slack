@@ -42,6 +42,7 @@ import { folderMissingMessage, needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
 import { openLanes } from './lanes.ts';
+import { LaneRunner } from './laneRun.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
@@ -267,6 +268,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   void activity.backfill().catch((err: unknown) => console.error('activity backfill:', err));
   const userName = () => profile.get().displayName;
   const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
+  const laneRuns = new LaneRunner({ db, bus, orchestrator });
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
   const ops = new ChannelOps({
@@ -738,6 +740,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       }, c.req.param('id'), { items: body.items as string[], lanes: body.lanes as { items: number[] }[], alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
       return c.json({ lanes }, 201);
     } catch (e) { return refused(c, e); }
+  });
+
+  /** Stage 49: the Manager's finish_lane tool. The lane reports each of its items: done, or open with its issues. */
+  app.post('/api/conversations/:id/lane-finish', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown };
+    const ok = Array.isArray(body.items) && body.items.every((i) => i && typeof i === 'object'
+      && typeof (i as { n?: unknown }).n === 'number' && typeof (i as { done?: unknown }).done === 'boolean'
+      && ((i as { issues?: unknown }).issues === undefined || typeof (i as { issues?: unknown }).issues === 'string'));
+    if (!ok) return c.json({ error: 'Report each item: its number, done (true or false) and, when open, its issues.' }, 400);
+    try { return c.json({ text: await laneRuns.finish(c.req.param('id'), body.items as { n: number; done: boolean; issues?: string }[]) }); }
+    catch (e) { return refused(c, e); }
   });
 
   /** Adds an agent to a channel. It catches up on the history the next time it is mentioned or assigned. */
