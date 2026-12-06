@@ -249,8 +249,13 @@ describe('stage 39: a card and its channel are one object', () => {
     expect((await s.call('PUT', `/api/conversations/${a.id}`, { title: 'beta' })).status).toBe(200);
     expect(await s.conv(a.id)).toMatchObject({ title: 'beta', branch: a.branch });
     expect((await s.tasks.get(a.taskId!))!.title).toBe('beta');
-    await s.call('PUT', `/api/tasks/${a.taskId}`, { title: 'gamma' });
-    expect((await s.conv(a.id)).title).toBe('gamma');
+    // A card renamed by hand keeps its own name: the channel and branch stay put.
+    await s.call('PUT', `/api/tasks/${a.taskId}`, { title: 'Gamma ray page' });
+    expect(await s.conv(a.id)).toMatchObject({ title: 'beta', branch: a.branch });
+    expect((await s.tasks.get(a.taskId!))!.title).toBe('Gamma ray page');
+    // Renaming the channel then leaves a card with its own readable name alone.
+    await s.call('PUT', `/api/conversations/${a.id}`, { title: 'beta2' });
+    expect((await s.tasks.get(a.taskId!))!.title).toBe('Gamma ray page');
     expect((await s.call('DELETE', `/api/tasks/${a.taskId}`)).status).toBe(204);
     expect(await s.db.getConversation(a.id)).toBeNull();
     const b = await s.channel('delta');

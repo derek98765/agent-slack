@@ -140,6 +140,9 @@ describe('permanent main channel', () => {
     expect(response.status).toBe(201);
     const channel = await response.json();
     expect(channel).toMatchObject({ title: 'login-page', branch: git ? 'login-page' : null, workspaceId: project.id });
+    // No title given: the card falls back to the channel name as typed.
+    const cards = async () => (await (await call('GET', `/api/workspaces/${project.id}/tasks`)).json()) as { id: string; title: string }[];
+    expect((await cards()).find((t) => t.id === channel.taskId)?.title).toBe('Login page');
     await orchestrator.whenIdle(channel.id);
     const kickoff = (await db.listMessages(channel.id))[0];
     expect(kickoff.text).toContain('Build a login page.');
@@ -148,6 +151,10 @@ describe('permanent main channel', () => {
     expect(kickoff.text).toContain(`#/c/${main.id}`);
     expect((await db.listMessages(main.id)).at(-1)?.text).toContain(`#/c/${channel.id}`);
     expect((await call('POST', route, sourceRequest)).status).toBe(409);
+    // A readable title from the Chief of Staff names the card; the channel and branch keep the slug.
+    const titled = await (await call('POST', route, { ...sourceRequest, name: 'launch', title: ' Launch page for Hello Minds ', proposed: true })).json();
+    expect(titled).toMatchObject({ title: 'launch', branch: git ? 'launch' : null });
+    expect((await cards()).find((t) => t.id === titled.taskId)?.title).toBe('Launch page for Hello Minds');
     const duplicates: { title: string }[] = await Promise.all([1, 2].map(async () => {
       const response = await call('POST', '/api/conversations', {
         title: 'Login page', memberIds: [worker.id], workspaceId: project.id,

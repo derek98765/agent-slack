@@ -109,6 +109,9 @@ export type ChannelKind = 'work' | 'task';
 export interface NewChannel {
   kind: ChannelKind;
   title: string;
+  /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Chief of Staff. The channel and
+   *  branch keep `title` (the slug). Blank or missing: the card is named like the channel, as before. */
+  taskTitle?: string;
   workspaceId: string;
   /** Unchecked input; blank uses the default work branch. */
   branch?: unknown;
@@ -170,7 +173,7 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   let task: Task | null = null;
   if (input.kind === 'work') {
     task = await tasks.create(ws.id, {
-      title: requested, description: '', status: 'in_progress', assignee: null, priority: 'medium', branch, conversationId: created.id,
+      title: input.taskTitle?.trim() || requested, description: '', status: 'in_progress', assignee: null, priority: 'medium', branch, conversationId: created.id,
     });
     bus.emit({ type: 'task.changed', task });
   }
@@ -311,7 +314,9 @@ export class ChannelOps {
       if (branch !== p.conv.branch && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
       await db.updateConversation(p.conv.id, { title: t, branch });
     }
-    const task = p.task && t !== p.task.title ? await tasks.update(p.task.id, { title: t }) : p.task;
+    // The card keeps a readable title of its own, unless it still carries the channel's name.
+    const followsChannel = !p.conv || p.task?.title === p.conv.title;
+    const task = p.task && followsChannel && t !== p.task.title ? await tasks.update(p.task.id, { title: t }) : p.task;
     const conv = p.conv ? (await db.getConversation(p.conv.id))! : null;
     if (conv && t !== p.conv!.title) bus.emit({ type: 'conversation.changed', conversation: conv });
     const after = { conv, task };

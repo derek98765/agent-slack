@@ -681,7 +681,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/start-work', async (c) => {
     const main = await db.getConversation(c.req.param('id'));
     if (!main?.isMain || !main.workspaceId) return c.json({ error: 'Open new work from the project’s main channel.' }, 404);
-    const input: { name?: unknown; brief?: unknown; members?: unknown; proposed?: unknown; sourceMessageId?: unknown } = await c.req.json().catch(() => ({}));
+    const input: { name?: unknown; title?: unknown; brief?: unknown; members?: unknown; proposed?: unknown; sourceMessageId?: unknown } = await c.req.json().catch(() => ({}));
     if (typeof input.name !== 'string' || typeof input.brief !== 'string' || !input.brief.trim()
       || input.name.length > 80 || input.brief.length > 4000 || !Array.isArray(input.members)) {
       return c.json({ error: 'Give the channel a name, members and a short brief.' }, 400);
@@ -697,7 +697,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       const alreadyOpened = history.some((message) => message.blocks.some((block) => block.type === 'work_link' && block.sourceMessageId === request.id));
       if (alreadyOpened && input.proposed !== true) return c.json({ error: 'This request already has a work channel. Ask before splitting it.' }, 409);
       const { conversation, task } = await createChannel(channelDeps, {
-        kind: 'work', title: input.name, workspaceId: main.workspaceId,
+        kind: 'work', title: input.name, taskTitle: typeof input.title === 'string' ? input.title.trim().slice(0, 80) : undefined, workspaceId: main.workspaceId,
         memberIds: input.members.filter((member): member is string => typeof member === 'string'),
       });
       if (task) {
@@ -1370,10 +1370,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const channel = parsed.patch.branch && cur.conversationId ? (await db.getConversation(cur.conversationId)) : null;
     const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
     if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
-    // A new title renames its channel too (one object).
-    if (parsed.patch.title && parsed.patch.title !== cur.title && cur.conversationId) {
-      try { await ops.rename(await ops.fromTask(cur.id), parsed.patch.title); } catch (e) { return refused(c, e); }
-    }
+    // A new title is the task's own name: its channel and branch keep theirs.
     let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
