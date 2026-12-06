@@ -1,51 +1,69 @@
-import { useMemo, useRef, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, type MouseEvent } from 'react';
+import AgentPage from './AgentPage.tsx';
+import { closeAgentsProfile } from '../nav.ts';
 import { onVacation, type Agent } from 'shared';
 import { ownAgents } from '../onboarding.ts';
 import { Button, Card, Pill, TextField } from './ui/Controls.tsx';
 import { AGENT_SORTS, STATUS_FILTERS, agentModel, blurb, keepOrder, matchesSearch, roleOf, sortAgents, useAgentsPage, type AgentSort, type StatusFilter } from '../agentsPage.ts';
 import { statusText, useAgentStatuses, useLastUsed, useNow, type AgentState, type AgentStatus } from '../agentStatus.ts';
 import { MoreButton } from '../menu.tsx';
-import { agentMenu, dmOf } from '../menus.ts';
+import { agentMenu } from '../menus.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
 import { AnimatePresence, motion } from 'motion/react';
-import { listItem, spring } from '../motion.ts';
-import { SkelBox, Skeleton, SkelLines } from './Skeleton.tsx';
-
-/** Every agent, once: each has a DM, and the DM's member is the agent. */
-function useAgents(): Agent[] {
-  const conversations = useStore((s) => s.conversations);
-  return useMemo(() => {
-    const seen = new Map<string, Agent>();
-    for (const c of conversations) if (c.kind === 'direct' && c.members[0] && !seen.has(c.members[0].id)) seen.set(c.members[0].id, c.members[0]);
-    return [...seen.values()];
-  }, [conversations]);
-}
+import { listItem, spring, stage, type StageMove } from '../motion.ts';
+import { SkelBox, Skeleton } from './Skeleton.tsx';
 
 const stateOf = (a: Agent, statuses: Map<string, AgentStatus>): AgentState => statuses.get(a.id)?.state ?? (onVacation(a) ? 'vacation' : 'idle');
 
-/** The Agents rail item: every agent you have as a card, like a contact list. Search, status chips and a sort over
- *  them; Create agent and Import open the create page (its Templates and Import tabs). */
-export default function AgentsPage() {
+/** What the grid remembers while a profile is open over it, so Back finds it as it was: the order and the scroll. It
+ *  lives as long as the Agents view, so opening the view again starts afresh. */
+interface GridMemory { shown: { sort: AgentSort; ids: string[] } | null; scroll: number }
+
+/** The Agents rail item: the grid, or an agent's profile opened from it (the rail stays on Agents, and Back, like the
+ *  top bar's back arrow, returns to the grid with its search, chip, sort, order and scroll). */
+export default function AgentsView() {
+  const profile = useStore((s) => s.agentsProfile);
+  const memory = useRef<GridMemory>({ shown: null, scroll: 0 });
+  return (
+    <AnimatePresence initial={false} mode="popLayout">
+      <motion.div key={profile ? `agent:${profile}` : 'grid'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
+        variants={stage} custom={{ kind: 'fade', dir: 0 } satisfies StageMove} initial="initial" animate="animate" exit="exit">
+        {profile ? <AgentPage agentId={profile} onBack={closeAgentsProfile} /> : <AgentsPage memory={memory.current} />}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+/** Every agent you have as a card, like a contact list. Search, status chips and a sort over them; Create agent and
+ *  Import open the create page (its Templates and Import tabs). */
+function AgentsPage({ memory }: { memory: GridMemory }) {
   const { query, status, sort, set } = useAgentsPage();
   const loaded = useStore((s) => s.loaded);
   const openPanel = useStore((s) => s.openPanel);
-  const agents = useAgents();
+  const agents = useStore((s) => s.agents);
   const lastUsed = useLastUsed();
   const statuses = useAgentStatuses();
   const now = useNow();
+  // Back from a profile scrolls to where you were.
+  const page = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = page.current;
+    if (el) el.scrollTop = memory.scroll;
+    return () => { if (el) memory.scroll = el.scrollTop; };
+  }, [memory]);
 
   // The order is worked out once (and again when the sort changes); after that cards keep their place while you look,
   // even when a reply comes in. A new agent goes in at its place, a deleted one just leaves.
   const ready = loaded && lastUsed !== null;
-  const shown = useRef<{ sort: AgentSort; ids: string[] } | null>(null);
+  const shown = memory;
   let order: string[] = [];
   if (ready) {
-    order = keepOrder(shown.current?.sort === sort ? shown.current.ids : null, sortAgents(agents, sort, lastUsed).map((a) => a.id));
-    shown.current = { sort, ids: order };
+    order = keepOrder(shown.shown?.sort === sort ? shown.shown.ids : null, sortAgents(agents, sort, lastUsed).map((a) => a.id));
+    shown.shown = { sort, ids: order };
   }
   const byId = new Map(agents.map((a) => [a.id, a]));
   const matching = order.map((id) => byId.get(id)!).filter((a) => a && matchesSearch(a, query));
@@ -54,7 +72,7 @@ export default function AgentsPage() {
   const onlyChief = ready && ownAgents(agents).length === 0 && status === 'all' && !query.trim();
 
   return (
-    <main className="agents-page">
+    <main className="agents-page" ref={page}>
       <div className="agents-inner">
         <header className="agents-head">
           <h1 className="agents-title">Agents</h1>
@@ -129,12 +147,17 @@ function AgentCard({ agent, status, lastUsed, now, index }: { agent: Agent; stat
   const state = status?.state ?? (onVacation(agent) ? 'vacation' : 'idle');
   const role = roleOf(agent.description);
   const desc = agent.description ? blurb(agent.description) : '';
-  const message = (e: MouseEvent) => { e.stopPropagation(); const dm = dmOf(agent.id); if (dm) void openConversation(dm.id); else openAgent(agent.id); };
+  const dm = useStore((s) => s.conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agent.id));
+  const message = (e: MouseEvent) => { e.stopPropagation(); if (dm) void openConversation(dm.id); };
+  // An agent without a DM can't be messaged yet: the app has no way to start one for an existing agent.
+  const noDm = `${agent.name} has no DM yet`;
   return (
     <motion.div className="agent-card-wrap" data-state={state} layout="position" transition={{ layout: spring }} variants={listItem} custom={index} initial="initial" animate="animate" exit="exit">
       <Card pickable className="agent-card" onClick={() => openAgent(agent.id)}>
-        {/* The card's keyboard stop and name; a click on it reaches the card's own handler. */}
+        {/* The card's keyboard stop and name; a click on it reaches the card's own handler. Then the ⋯ (top right), then
+            Message (bottom right): the Tab order follows what you see. */}
         <Button appearance="plain" type="button" className="agent-card-open" aria-label={`View ${agent.name}'s profile`} />
+        <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
         <div className="agent-card-head">
           <span className="agent-face-wrap">
             <AgentAvatar agent={agent} size={64} badge={false} className="msg-avatar agent-face" />
@@ -154,30 +177,39 @@ function AgentCard({ agent, status, lastUsed, now, index }: { agent: Agent; stat
         <p className={`agent-card-desc${desc ? '' : ' none'}`}>{desc || 'No description'}</p>
         <div className="agent-card-foot">
           <Pill className="square agent-model"><ProviderLogo engine={agent.engine} size={14} /><span className="truncate">{agentModel(agent)}</span></Pill>
-          <Button compact className="agent-message inline-flex items-center gap-1.5" onClick={message}>
+          <Button compact className="agent-message inline-flex items-center gap-1.5" onClick={message} disabled={!dm}
+            data-tip={dm ? undefined : noDm} aria-description={dm ? undefined : noDm}>
             <Icon name="chat" size={14} />Message
           </Button>
         </div>
       </Card>
-      <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
     </motion.div>
   );
 }
 
-/** A card-shaped placeholder: the same classes as `AgentCard`, so nothing jumps when the agents arrive. */
+/** A card-shaped placeholder, the real card's height: each bar sits in a line box of the text it stands for (the same
+ *  classes, `.agent-skel-line`), two lines of description, and the first card (always the Chief of Staff) has its badge
+ *  line too. So the grid doesn't jump when the agents arrive. */
 function AgentCardSkeleton({ seed }: { seed: number }) {
+  const line = (cls: string, w: string) => <span className={`${cls} agent-skel-line`}><Skeleton h={10} w={w} /></span>;
   return (
     <div className="agent-card-wrap" aria-hidden>
       <Card className="agent-card">
         <div className="agent-card-head">
           <Skeleton w={64} h={64} shape="lg" />
           <span className="agent-card-id">
-            <Skeleton h={14} w={`${50 + ((seed * 13) % 30)}%`} />
-            <Skeleton h={10} w="40%" className="mt-1" />
-            <Skeleton h={10} w="55%" className="mt-1" />
+            <span className="agent-card-title">
+              {line('agent-card-name', `${50 + ((seed * 13) % 30)}%`)}
+              {seed === 0 && <Skeleton h={22} w={104} shape="md" />}
+            </span>
+            {line('agent-card-role', '40%')}
+            {line('agent-card-status', '55%')}
           </span>
         </div>
-        <span className="agent-card-desc flex"><SkelLines lines={3} seed={seed} h={10} /></span>
+        <span className="agent-card-desc agent-skel-desc">
+          {line('', '92%')}
+          {line('', `${50 + ((seed * 17) % 35)}%`)}
+        </span>
         <div className="agent-card-foot">
           <Skeleton h={20} w={72} shape="md" />
           <Skeleton h={28} w={96} shape="md" className="ml-auto" />

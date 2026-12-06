@@ -37,7 +37,7 @@ export default function Rail() {
       {ITEMS.map((it) => {
         const n = counts[it.view];
         return (
-          <Button appearance="plain" key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => setView(it.view))}
+          <Button appearance="plain" key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => { if (it.view === 'agents') useStore.setState({ agentsProfile: null }); setView(it.view); })}
             aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
             <span className="rail-icon"><Icon name={it.icon} size={24} filled={view === it.view} stroke={1.6} />{n > 0 && <span key={n} className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
             <span className="text-2xs font-bold">{it.label}</span>

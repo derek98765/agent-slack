@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
+import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type Agent, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from './activity.ts';
 import { api, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
@@ -44,8 +44,13 @@ interface State {
   error: string | null;
   load: () => Promise<void>;
   select: (id: string) => Promise<void>;
+  /** Every agent, with or without a DM (`GET /api/agents`), loaded with the conversations. */
+  agents: Agent[];
   /** The agent whose detail page fills the main area (chat view), instead of a conversation. */
   agentPage: string | null;
+  /** The agent whose profile is open over the Agents page's grid (Agents view). */
+  agentsProfile: string | null;
+  /** Opens an agent's profile: over the grid when the Agents page is on screen, else in Chat. */
   openAgent: (agentId: string) => void;
   /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
   send: (text: string, images?: string[]) => Promise<boolean>;
@@ -185,8 +190,8 @@ export const useStore = create<State>((set, get) => ({
     await get().loadWorkspaces();
     // The checklist only decides where someone new starts, so the app never waits long for it: late, it still shows on Home.
     void useOnboarding.getState().load().catch(() => { /* Tips may not be loaded yet. */ });
-    const [conversations, profile, unread] = await Promise.all([api.conversations(), api.profile(), api.unread()]);
-    set({ conversations, profile, unread, loaded: true });
+    const [conversations, profile, unread, agents] = await Promise.all([api.conversations(), api.profile(), api.unread(), api.agents().catch(() => [])]);
+    set({ conversations, profile, unread, agents, loaded: true });
     void get().loadQueues();
     void useActivity.getState().load();
     // Every project's tasks are always at hand: task channels show their task in the header.
@@ -196,8 +201,13 @@ export const useStore = create<State>((set, get) => ({
     if (!get().activeId && open) { get().revealConversation(open.id); await get().select(open.id); }
   },
 
+  agents: [],
   agentPage: null,
-  openAgent: (agentId) => set((s) => ({ agentPage: agentId, view: 'chat', ...withoutEditor(s) })),
+  agentsProfile: null,
+  // From the Agents page the profile opens in place: the rail stays on Agents, and Back returns to the grid.
+  openAgent: (agentId) => set((s) => (s.view === 'agents' && !s.panel
+    ? { agentsProfile: agentId, ...withoutEditor(s) }
+    : { agentPage: agentId, agentsProfile: null, view: 'chat', ...withoutEditor(s) })),
   select: async (id) => {
     set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null }));
     try { localStorage.setItem(LAST_KEY, id); } catch { /* Chat starts on the first channel instead */ }
@@ -309,7 +319,8 @@ export const useStore = create<State>((set, get) => ({
   },
   view: 'chat',
   setView: (view) => {
-    set({ view });
+    // A profile opened over the Agents grid closes when you go elsewhere; coming back shows the grid.
+    set(view === 'agents' ? { view } : { view, agentsProfile: null });
     if (view !== 'task') get().onVisible();
     // Chat with nothing open opens something.
     const s = get();
@@ -579,9 +590,9 @@ export const useStore = create<State>((set, get) => ({
   // Reload the conversation list after an agent is created/edited/deleted; keep the selection if it still exists.
   // With nothing open, nothing gets opened.
   refresh: async () => {
-    const conversations = await api.conversations();
+    const [conversations, agents] = await Promise.all([api.conversations(), api.agents().catch(() => get().agents)]);
     const activeId = get().activeId;
-    set({ conversations });
+    set({ conversations, agents });
     if (!activeId || conversations.some((c) => c.id === activeId)) return;
     const first = conversationToOpen(get());
     if (first) await get().select(first.id);

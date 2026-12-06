@@ -1,6 +1,6 @@
 import { Button, Pill, TextField, Card } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { ENGINES, engineStatus, nextFreeName, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo } from 'shared';
+import { ENGINES, engineStatus, nextFreeName, TEMPLATE_CATEGORIES, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo, type TemplateCategory } from 'shared';
 import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel } from '../agentsPage.ts';
 import { copyText } from '../menu.tsx';
@@ -14,6 +14,9 @@ import { useLeaveGuard } from './DiscardChangesModal.tsx';
 import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, startingPortrait } from '../portraits.ts';
 import { ask } from '../dialog.tsx';
+
+/** The Templates tab's chips: All, then each category. */
+type TemplateChip = 'All' | TemplateCategory;
 
 const TABS: { id: NewAgentTab; label: string; icon: string; title: string }[] = [
   { id: 'custom', label: 'From scratch', icon: 'edit', title: 'Create new agent' },
@@ -37,6 +40,7 @@ export default function NewAgentPage() {
   // The Templates tab shows the grid, or the picked template's form (kept while the grid is open).
   const [browsing, setBrowsing] = useState(!start?.template);
   const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<TemplateChip>('All');
   const [scratchPortrait, setScratchPortrait] = useState(() => startingPortrait());
   // Each form's Cancel / Create buttons go under the portrait, in the right column.
   const [scratchActions, setScratchActions] = useState<HTMLDivElement | null>(null);
@@ -98,7 +102,8 @@ export default function NewAgentPage() {
               </div>
             )}
             {tab === 'templates' && !onTemplateForm && (
-              <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} query={query} setQuery={setQuery} current={tpl?.template.id} />
+              <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} query={query} setQuery={setQuery}
+                category={category} setCategory={setCategory} current={tpl?.template.id} />
             )}
             {tab === 'import' && <ImportTab engines={engines} />}
           </section>
@@ -116,19 +121,25 @@ export default function NewAgentPage() {
   );
 }
 
-/** The built-in templates as a grid of cards, with a search box. */
-function TemplatesTab({ templates, error, engines, onPick, query, setQuery, current }: {
+/** The built-in templates as a grid of cards, with category chips and a search box. */
+function TemplatesTab({ templates, error, engines, onPick, query, setQuery, category, setCategory, current }: {
   templates: AgentTemplate[] | null; error: string | null; engines: EnginesInfo | null; onPick: (t: AgentTemplate) => void;
-  /** Kept by the modal, so going back from a template's form finds the same search. */
+  /** Kept by the page, so going back from a template's form finds the same search and chip. */
   query: string; setQuery: (q: string) => void;
+  category: TemplateChip; setCategory: (c: TemplateChip) => void;
   /** The template whose form is open (with edits kept), marked on its card. */
   current?: string;
 }) {
-  const shown = templates?.filter((t) => matchesSearch(t, query)) ?? [];
+  const shown = templates?.filter((t) => (category === 'All' || t.category === category) && matchesSearch(t, query)) ?? [];
   return (
     <>
-      <div className="pb-3">
-        <label className="search-field max-w-[360px]">
+      <div className="tpl-toolbar">
+        <div className="tpl-chips" role="group" aria-label="Category">
+          {(['All', ...TEMPLATE_CATEGORIES] as const).map((c) => (
+            <Button appearance="plain" key={c} className="tpl-chip" aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</Button>
+          ))}
+        </div>
+        <label className="search-field tpl-search">
           <Icon name="search" size={15} />
           <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" autoFocus />
         </label>
@@ -145,7 +156,7 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, curr
             ))}
           </SkelBox>
         )}
-        {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No template matches “{query}”.</div>}
+        {templates && !shown.length && <div className="text-ui py-2 text-ink-muted">No {category === 'All' ? '' : `${category} `}template matches “{query}”.</div>}
         <div className="tpl-grid-sm">
           {shown.map((t) => (
             <Card as="button" pickable key={t.id} className="tpl-small" onClick={() => onPick(t)}>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { onVacation, type Agent, type ConversationWithMembers, type LiveTurn } from 'shared';
 import { api } from './api.ts';
 import { useStore } from './store.ts';
@@ -63,17 +63,36 @@ export function useAgentStatuses(): Map<string, AgentStatus> {
   return agentStatuses(conversations, liveTurns);
 }
 
-/** When each agent last replied; null until it has loaded. Refetched whenever a turn starts or ends. */
+/** The last answer, so a page that opens again (Back from a profile) starts with it instead of a skeleton. */
+let lastUsedCache: Record<string, string> | null = null;
+
+/** When each agent last replied; null until it has loaded once. Refetched whenever a turn starts or ends. */
 export function useLastUsed(): Record<string, string> | null {
   const running = useStore((s) => Object.keys(s.liveTurns).length);
-  const [lastUsed, setLastUsed] = useState<Record<string, string> | null>(null);
-  useEffect(() => { api.lastUsed().then(setLastUsed).catch(() => setLastUsed((v) => v ?? {})); }, [running]);
+  const [lastUsed, setLastUsed] = useState<Record<string, string> | null>(lastUsedCache);
+  useEffect(() => {
+    api.lastUsed().then((v) => { lastUsedCache = v; setLastUsed(v); }).catch(() => setLastUsed((v) => v ?? {}));
+  }, [running]);
   return lastUsed;
 }
 
-/** The time now, ticking every 30s, so "Working 4m" and "2h ago" keep up. */
+// One clock for every status line on screen, so Home and the Agents page never say different times.
+let clockNow = Date.now();
+const clockListeners = new Set<() => void>();
+let clockTimer: ReturnType<typeof setInterval> | undefined;
+function subscribeClock(listener: () => void): () => void {
+  clockListeners.add(listener);
+  if (!clockTimer) {
+    clockNow = Date.now();
+    clockTimer = setInterval(() => { clockNow = Date.now(); clockListeners.forEach((l) => l()); }, 30_000);
+  }
+  return () => {
+    clockListeners.delete(listener);
+    if (!clockListeners.size) { clearInterval(clockTimer); clockTimer = undefined; }
+  };
+}
+
+/** The time now, ticking every 30s for everyone at once, so "Working 4m" and "2h ago" keep up. */
 export function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
-  return now;
+  return useSyncExternalStore(subscribeClock, () => clockNow);
 }

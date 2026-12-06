@@ -112,17 +112,20 @@ function Pager({ page, pages, total, onPage }: { page: number; pages: number; to
   );
 }
 
-/** One agent's page: who it is, what it has cost, what it said recently, and its tasks. Edit opens the settings modal. */
-export default function AgentPage() {
-  const { agentPage, conversations, openDetails, trySelect, jumpToMessage, openTask: openTaskOnBoard } = useStore();
-  const agent = conversations.flatMap((c) => c.members).find((a) => a.id === agentPage);
+/** One agent's page: who it is, what it has cost, what it said recently, and its tasks. Edit opens the settings modal.
+ *  `onBack` is where Back goes (the Agents grid when opened there); without it Back opens the agent's DM. */
+export default function AgentPage({ agentId: agentPage, onBack }: { agentId: string; onBack?: () => void }) {
+  const { conversations, openDetails, trySelect, jumpToMessage, openTask: openTaskOnBoard } = useStore();
+  const agents = useStore((s) => s.agents);
+  // Every agent, also one with no DM or channel (opened from the Agents page).
+  const agent = agents.find((a) => a.id === agentPage) ?? conversations.flatMap((c) => c.members).find((a) => a.id === agentPage);
   const dm = conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentPage);
   const [data, setData] = useState<AgentOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [memProblems, setMemProblems] = useState<string[]>([]);
   const [tidyNote, setTidyNote] = useState('');
   const [mind, setMind] = useState<MindDetails | null>(null);
-  const mindsAgent = conversations.flatMap((c) => c.members).find((a) => a.id === agentPage && a.engine === 'minds');
+  const mindsAgent = agent?.engine === 'minds' ? agent : undefined;
   // A Mind's name, cognition balance, skills and apps come from HelloMinds.
   useEffect(() => {
     setMind(null);
@@ -163,7 +166,7 @@ export default function AgentPage() {
   return (
     <main className={`agent-profile${portrait || NONE_PORTRAIT_URL ? ' has-portrait' : ''}`}>
       <div className="profile-inner">
-        {dm && <Button appearance="link" className="agent-editor-back" onClick={() => void trySelect(dm.id)}><Icon name="arrow-left" size={16} />Back</Button>}
+        {(onBack || dm) && <Button appearance="link" className="agent-editor-back" onClick={() => (onBack ? onBack() : dm && void trySelect(dm.id))}><Icon name="arrow-left" size={16} />Back</Button>}
         <header className="profile-hero">
           <span className="profile-avatar"><AgentAvatar agent={agent} size={72} /></span>
           <div className="min-w-0 flex-1">

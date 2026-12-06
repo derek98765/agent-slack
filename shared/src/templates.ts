@@ -32,7 +32,7 @@ export interface TeamPack {
   templateIds: string[];
 }
 
-/** The Agents page chips, in order (after All, before Teams). */
+/** The category chips on the Create agent page's Templates tab, in order (after All). */
 export const TEMPLATE_CATEGORIES = ['Build', 'Design', 'Creative', 'Marketing', 'Management'] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 

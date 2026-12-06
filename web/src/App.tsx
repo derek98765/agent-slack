@@ -149,7 +149,7 @@ function ChatMain({ agentPage }: { agentPage: string | null }) {
     <AnimatePresence initial={false} mode="popLayout">
       <motion.div key={agentPage ? `agent:${agentPage}` : 'chat'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
         variants={stage} custom={{ kind: 'fade', dir: 0 } satisfies StageMove} initial="initial" animate="animate" exit="exit">
-        {agentPage ? <AgentPage /> : <MessagePane />}
+        {agentPage ? <AgentPage agentId={agentPage} /> : <MessagePane />}
       </motion.div>
     </AnimatePresence>
   );
