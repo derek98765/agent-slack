@@ -50,7 +50,7 @@ type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
   mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number;
-  archived_at: string | null; created_at: string; is_main: boolean;
+  archived_at: string | null; created_at: string; is_main: boolean; base_branch: string | null; lane_of: string | null;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null; last_message_at: string | null };
@@ -75,6 +75,8 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
   mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position,
   archivedAt: r.archived_at ?? null, createdAt: r.created_at,
   ...(r.is_main ? { isMain: true } : {}),
+  ...(r.lane_of ? { laneOf: r.lane_of } : {}),
+  ...(r.base_branch ? { baseBranch: r.base_branch } : {}),
 });
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', position: r.position ?? 0, createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
@@ -222,14 +224,27 @@ export class Db {
   // ---- conversations
   /** New conversations go to the end of their sidebar section: after every DM, or after every channel of the workspace
    *  (a task channel isn't linked to its task yet here, and the end of all of them is the end of each section). */
-  async createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode; maxAgentTurns?: number }): Promise<Conversation> {
+  async createConversation(input: {
+    kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode; maxAgentTurns?: number;
+    /** A lane channel (stage 49): the channel it was opened from, and the branch its own branch starts from. */
+    laneOf?: string | null; baseBranch?: string | null;
+  }): Promise<Conversation> {
     const workspaceId = input.workspaceId ?? null;
     const last = await this.sql.one<{ p: number | null }>(
       "SELECT MAX(position) AS p FROM conversations WHERE kind = $1 AND (kind = 'direct' OR workspace_id IS NOT DISTINCT FROM $2)", [input.kind, workspaceId]);
-    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at, max_agent_turns)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-    [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now(), input.maxAgentTurns ?? DEFAULT_AGENT_TURNS]);
+    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at, max_agent_turns, lane_of, base_branch)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now(), input.maxAgentTurns ?? DEFAULT_AGENT_TURNS,
+      input.laneOf ?? null, input.baseBranch ?? null]);
     return conversationFromRow(r!);
+  }
+
+  /** The lane channels opened from a work channel (stage 49), oldest first: lane 2, then lane 3. Archived ones too. */
+  async listLanes(originalId: string): Promise<ConversationWithMembers[]> {
+    const rows = await this.sql.many<{ id: string }>('SELECT id FROM conversations WHERE lane_of = $1 ORDER BY created_at, id', [originalId]);
+    const out: ConversationWithMembers[] = [];
+    for (const { id } of rows) { const c = await this.getConversation(id); if (c) out.push(c); }
+    return out;
   }
 
   /** The workspace id gives both laptops the same main channel when they upgrade independently. */

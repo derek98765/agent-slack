@@ -221,6 +221,11 @@ export interface Conversation {
   branch: string | null; // work branches only; #general always reads directly from the project folder
   /** A project's permanent #general channel, reading directly from the project folder. */
   isMain?: boolean;
+  /** A lane channel (stage 49): the work channel it was opened from (lane 1). Missing on every other conversation. */
+  laneOf?: string;
+  /** The branch this channel's own branch starts from when it is first made (a lane: the original's branch). Missing =
+   *  what the project's main folder has checked out, as for every other channel. */
+  baseBranch?: string;
   starred: boolean; // shown in the sidebar's Starred section; only a channel with no project (stage 48)
   position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
   /** ISO when archived (stage 39): read-only, out of the sidebar, in the Archived list. Its task is archived with it. */

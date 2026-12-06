@@ -41,6 +41,7 @@ import { defaultBranch, isGitRepo } from './worktrees.ts';
 import { folderMissingMessage, needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
+import { openLanes } from './lanes.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
@@ -718,6 +719,25 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     } finally {
       promoting.delete(main.id);
     }
+  });
+
+  /** Stage 49: the Manager's open_lanes tool. The channel is lane 1; lanes 2 and 3 get work channels of their own. */
+  app.post('/api/conversations/:id/lanes', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown; lanes?: unknown; alone?: unknown; brief?: unknown };
+    const numbers = (x: unknown) => Array.isArray(x) && x.every((n) => typeof n === 'number');
+    if (!Array.isArray(body.items) || !body.items.every((t) => typeof t === 'string' && t.trim()) || !Array.isArray(body.lanes)
+      || !body.lanes.every((l) => l && typeof l === 'object' && numbers((l as { items?: unknown }).items))
+      || (body.alone !== undefined && !numbers(body.alone)) || (body.brief !== undefined && typeof body.brief !== 'string')) {
+      return c.json({ error: 'Give the TODO items and the lanes (item numbers per lane).' }, 400);
+    }
+    try {
+      const { lanes } = await openLanes({
+        ...channelDeps,
+        startLane: (lane) => orchestrator.handleTaskBrief(lane),
+        opened: (lane) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
+      }, c.req.param('id'), { items: body.items as string[], lanes: body.lanes as { items: number[] }[], alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
+      return c.json({ lanes }, 201);
+    } catch (e) { return refused(c, e); }
   });
 
   /** Adds an agent to a channel. It catches up on the history the next time it is mentioned or assigned. */

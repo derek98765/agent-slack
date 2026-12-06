@@ -20,6 +20,7 @@ export const APP_TOOLS: readonly AppToolInfo[] = [
   { name: 'open_suggested_work', label: 'Open a suggested work channel', ask: true, main: true },
   { name: 'create_task', label: 'Create a task', ask: false, channel: true },
   { name: 'add_member', label: 'Add an agent to a channel', ask: false, channel: true },
+  { name: 'open_lanes', label: 'Split a TODO into lanes, each in its own work channel', ask: false, channel: true },
   { name: 'post_message', label: 'Post a message in a channel', ask: false },
   { name: 'update_agent', label: 'Edit an agent', ask: true },
   { name: 'remove_agent', label: 'Remove an agent', ask: true },

@@ -172,7 +172,7 @@ describe('stage 27: the database as text', () => {
     const dump = await dumpDb(db.sql);
     expect(await dumpDb(db.sql)).toEqual(dump);
     expect([...dump.keys()]).toContain(`db/messages/${conv.id}.jsonl`);
-    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql', '005_archive.sql', '006_message_cost_estimate.sql', '007_engine_switch.sql', '008_message_reaction.sql', '009_task_finished_at.sql', '010_main_channels.sql', '011_session_reviews.sql', '012_projects_in_sidebar.sql', '013_dm_projects.sql', '014_channels_without_project.sql', '015_stars_without_project.sql']);
+    expect(JSON.parse(dump.get('meta.json')!).migrations).toEqual(['001_initial.sql', '002_per_machine.sql', '003_starred_channels.sql', '004_conversation_position.sql', '005_archive.sql', '006_message_cost_estimate.sql', '007_engine_switch.sql', '008_message_reaction.sql', '009_task_finished_at.sql', '010_main_channels.sql', '011_session_reviews.sql', '012_projects_in_sidebar.sql', '013_dm_projects.sql', '014_channels_without_project.sql', '015_stars_without_project.sql', '016_lanes.sql']);
     const dir = tmp('dump-');
     writeDump(dir, dump);
 

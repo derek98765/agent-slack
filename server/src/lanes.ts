@@ -3,6 +3,9 @@
  *  project-wide config runs alone). The original work channel is lane 1; each other lane gets a work channel of its
  *  own, on a branch from the original's (open_lanes in appTool.ts). The grouping is the Manager's judgment (the rule is
  *  in its prompt, prompt.ts); the server only checks that the plan it hands over holds together. */
+import type { Conversation, ConversationWithMembers } from 'shared';
+import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
+import { isGitRepo } from './worktrees.ts';
 
 export const MAX_LANES = 3;
 
@@ -51,4 +54,93 @@ export function laneSuffix(n: number): string {
 /** The items of one lane, numbered as in the TODO. */
 export function laneItemLines(plan: LanePlan, lane: number): string[] {
   return plan.lanes[lane - 1].items.map((item) => `${item}. ${plan.items[item - 1]}${plan.alone?.includes(item) ? ' (runs alone)' : ''}`);
+}
+
+/** What opening lanes needs from the app: the channel helpers, plus what starts a lane's work and logs it. */
+export interface OpenLanesDeps extends ChannelDeps {
+  /** Starts the lane like any new work channel with a brief: the Manager reads it and assigns the work. */
+  startLane: (lane: ConversationWithMembers) => void;
+  /** Logs the new lane in Activity (best effort). */
+  opened?: (lane: ConversationWithMembers) => Promise<unknown>;
+}
+
+const link = (c: Pick<Conversation, 'id' | 'title'>) => `[#${c.title}](#/c/${c.id})`;
+
+/** Originals whose lanes are being opened right now. */
+const opening = new Set<string>();
+
+/** Opens lanes 2 and 3 of a plan from a work channel, the original, which stays lane 1. Each lane is a work channel
+ *  named after the original (`<original>-2nd`, `<original>-3rd`), on a branch that starts from the original's branch,
+ *  with the original's agents and caps, its card, and its items as the brief. Refuses a plan that doesn't hold together
+ *  (checkLanePlan), more than 3 lanes, a channel that isn't a git work channel, a lane, and a second split. */
+export async function openLanes(d: OpenLanesDeps, originalId: string, plan: LanePlan, brief = ''): Promise<{ original: ConversationWithMembers; lanes: ConversationWithMembers[] }> {
+  const { db, bus, tasks, workspaces } = d;
+  const original = await db.getConversation(originalId);
+  if (!original || original.kind !== 'group') throw new ChannelError('Lanes open from a work channel.', 404);
+  if (original.isMain || !original.workspaceId) throw new ChannelError('Lanes open from a work channel, not from #general or a channel with no project.');
+  if (original.archivedAt) throw new ChannelError(`#${original.title} is archived: unarchive it first.`, 409);
+  if (original.laneOf) {
+    const root = await db.getConversation(original.laneOf);
+    throw new ChannelError(`#${original.title} is already a lane${root ? ` of #${root.title}` : ''}. Lanes are opened only from the original channel.`, 409);
+  }
+  const ws = await db.getWorkspace(original.workspaceId);
+  if (!original.branch || !ws?.path || !isGitRepo(ws.path)) throw new ChannelError('Lanes need a git project: each lane works on a branch of its own.');
+  const existing = await db.listLanes(original.id);
+  if (existing.length) throw new ChannelError(`Lanes are already open from #${original.title}: ${existing.map((c) => `#${c.title}`).join(', ')}. Run the rest of the work in them.`, 409);
+  const problems = checkLanePlan(plan);
+  if (problems.length) throw new ChannelError(problems.join(' '));
+  if (plan.lanes.length === 1) return { original, lanes: [] }; // one lane: the work stays here
+  if (opening.has(original.id)) throw new ChannelError(`Lanes are already being opened from #${original.title}.`, 409);
+  opening.add(original.id);
+  try {
+    // Lanes branch from the original's branch, so it must exist: its worktree is made now if no turn has made it yet.
+    try { await workspaces.ensureCwd(original); }
+    catch (e) { throw new ChannelError(`#${original.title} has no branch to start lanes from: ${e instanceof Error ? e.message : e}`, 409); }
+    const memberIds = original.members.filter((m) => !m.admin).map((m) => m.id);
+    const lanes: ConversationWithMembers[] = [];
+    for (let n = 2; n <= plan.lanes.length; n++) {
+      const { conversation } = await createChannel(d, {
+        kind: 'work', title: `${original.title}-${laneSuffix(n)}`, workspaceId: ws.id, memberIds, mode: original.mode,
+        lane: { of: original.id, baseBranch: original.branch },
+      });
+      // The same caps as the original: each lane spends on its own (the report adds them up).
+      if (original.maxCostUsd !== null || original.maxAgentTurns !== conversation.maxAgentTurns) {
+        await db.updateConversation(conversation.id, { maxCostUsd: original.maxCostUsd, maxAgentTurns: original.maxAgentTurns });
+      }
+      lanes.push((await db.getConversation(conversation.id))!);
+    }
+    // The branch is made now, from the original as it is: lane 1 may commit before a lane's first turn.
+    for (const lane of lanes) {
+      try { await workspaces.ensureCwd(lane); }
+      catch (e) { console.error(`lane ${lane.title}: its worktree will be made on its first turn:`, e instanceof Error ? e.message : e); }
+    }
+    const all = [original, ...lanes];
+    const where = (n: number) => `lane ${n} in ${link(all[n - 1])}`;
+    for (const [i, lane] of lanes.entries()) {
+      const n = i + 2;
+      const others = all.map((_, j) => j + 1).filter((m) => m !== n).map(where).join(', ');
+      const text = [
+        `Lane ${n} of ${all.length}, opened from ${link(original)}. This lane's branch \`${lane.branch}\` starts from \`${original.branch}\`.`,
+        '', 'Items, in order:', ...laneItemLines(plan, n),
+        ...(brief.trim() ? ['', brief.trim()] : []),
+        '', `The other lanes work at the same time (${others}). Work only on this lane's items and leave theirs alone.`,
+      ].join('\n');
+      if (lane.taskId) {
+        const updated = await tasks.update(lane.taskId, { description: text });
+        if (updated) bus.emit({ type: 'task.changed', task: updated });
+      }
+      const kickoff = await db.insertMessage({ conversationId: lane.id, sender: 'user', kind: 'task', text });
+      bus.emit({ type: 'message.created', message: kickoff });
+    }
+    const summary = `Split into ${all.length} lanes: ${all.map((c, i) => `${i === 0 ? 'lane 1 here' : where(i + 1)} (${plan.lanes[i].items.length === 1 ? 'item' : 'items'} ${plan.lanes[i].items.join(', ')})`).join('; ')}.`;
+    const note = await db.insertMessage({ conversationId: original.id, sender: 'system', text: summary });
+    bus.emit({ type: 'message.created', message: note });
+    for (const lane of lanes) {
+      d.startLane(lane);
+      try { await d.opened?.(lane); } catch (e) { console.error('lane activity:', e); }
+    }
+    return { original, lanes };
+  } finally {
+    opening.delete(original.id);
+  }
 }

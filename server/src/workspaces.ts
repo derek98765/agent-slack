@@ -91,28 +91,29 @@ export class WorkspaceService {
     }
     if (t.warning) throw new Error(t.warning);
     const ws = (await this.db.getWorkspace(t.workspaceId!))!;
-    await this.ensureWorktree(ws, t.branch!, t.cwd);
+    await this.ensureWorktree(ws, t.branch!, t.cwd, conv.baseBranch ?? null);
     return t.cwd;
   }
 
   /** Worktrees being created right now, by folder: agents of one wave share a branch and start together. */
   private creating = new Map<string, Promise<void>>();
 
-  private ensureWorktree(ws: Workspace, branch: string, dir: string): Promise<void> {
+  /** `startPoint`: where a branch that doesn't exist yet starts (a lane: its original channel's branch). */
+  private ensureWorktree(ws: Workspace, branch: string, dir: string, startPoint: string | null): Promise<void> {
     const running = this.creating.get(dir);
     if (running) return running;
-    const p = this.createWorktree(ws, branch, dir).finally(() => this.creating.delete(dir));
+    const p = this.createWorktree(ws, branch, dir, startPoint).finally(() => this.creating.delete(dir));
     this.creating.set(dir, p);
     return p;
   }
 
-  private async createWorktree(ws: Workspace, branch: string, dir: string): Promise<void> {
+  private async createWorktree(ws: Workspace, branch: string, dir: string, startPoint: string | null): Promise<void> {
     const known = await this.db.getWorktree(ws.id, branch);
     if (known && existsSync(join(known.path, '.git'))) return;
     const repo = requirePath(ws);
     // A folder deleted by hand leaves git thinking the branch is still checked out; prune first.
     pruneWorktrees(repo);
-    try { addWorktree({ repoPath: repo, dir, branch }); }
+    try { addWorktree({ repoPath: repo, dir, branch, startPoint }); }
     catch (e) { throw new Error(`could not create a worktree for ${branch}: ${gitError(e)}`); }
     await this.db.registerWorktree({ workspaceId: ws.id, branch, path: dir });
   }
