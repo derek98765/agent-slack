@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, LastLine, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -210,7 +210,9 @@ export const api = {
   loginCodex: () => post('/api/portraits/codex/login', 'POST').then(noBody),
   inspectSkills: (paths: string[]) => post('/api/skills/inspect', 'POST', { paths }).then((r) => json<SkillFolder[]>(r)),
   mindDetails: (id: string) => fetch(`/api/agents/${id}/mind`).then((r) => json<MindDetails>(r)),
-  overview: (period: HomePeriod) => fetch(`/api/overview?period=${period}`).then((r) => json<HomeStats>(r)),
+  overview: (period: HomePeriod, workspaceId: string | null = null) =>
+    fetch(`/api/overview?period=${period}${workspaceId ? `&workspace=${encodeURIComponent(workspaceId)}` : ''}`).then((r) => json<HomeStats>(r)),
+  lastLines: (ids: string[]) => fetch(`/api/last-lines?ids=${ids.map(encodeURIComponent).join(',')}`).then((r) => json<Record<string, LastLine>>(r)),
   openTasks: () => fetch('/api/tasks').then((r) => json<Task[]>(r)),
   /** Every project's tasks that aren't archived, done ones too: the Tasks page. */
   allTasks: () => fetch('/api/tasks?all=1').then((r) => json<Task[]>(r)),

@@ -15,7 +15,7 @@ import { CleanupReminder } from './cleanup.ts';
 import { branchHasWork, pullRequestMerged } from './archiveOffer.ts';
 import { ActivityStore } from './activity.ts';
 import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts';
-import { agentOverview, homeStats } from './agentStats.ts';
+import { agentOverview, homeStats, lastLines } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { addFirstRunRoutes, setupNameAnswer } from './firstRun.ts';
@@ -589,12 +589,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(await mindDetails(agent.mindId));
   });
 
-  /** Home, across every workspace: the stats over a period, and the open tasks. */
+  /** The usage stats over a period: across every workspace (Account settings), or one with `?workspace=` (Project settings). */
   app.get('/api/overview', async (c) => {
     const period = HOME_PERIODS.find((p) => p.id === c.req.query('period'))?.id;
     if (!period) return c.json({ error: `period must be one of: ${HOME_PERIODS.map((p) => p.id).join(', ')}` }, 400);
-    return c.json(await homeStats(db.sql, period));
+    const workspaceId = c.req.query('workspace') ?? null;
+    if (workspaceId !== null && !(await db.getWorkspace(workspaceId))) return c.json({ error: 'workspace not found' }, 404);
+    return c.json(await homeStats(db.sql, period, new Date(), workspaceId));
   });
+  /** Home's Continue list: the newest line in each of the conversations named by `?ids=a,b,c`. */
+  app.get('/api/last-lines', async (c) => c.json(await lastLines(db.sql, (c.req.query('ids') ?? '').split(',').filter(Boolean))));
   // Home asks for the open ones; the Tasks page (stage 47) for every project's, done ones too, with `?all=1`.
   app.get('/api/tasks', async (c) => c.json(await (c.req.query('all') === '1' ? tasks.listAll() : tasks.listOpen())));
 

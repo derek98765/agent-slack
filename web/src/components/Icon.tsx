@@ -85,6 +85,8 @@ const OUTLINE: Record<string, ReactNode> = {
   wrench: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />,
   // Crown, for the admin.
   crown: <><path d="m2 8 5 4 5-7 5 7 5-4-2 11H4z" /><path d="M4 22h16" /></>,
+  // Usage: three bars of a chart on a baseline.
+  chart: <><path d="M3 21h18" /><rect x="5" y="11" width="3.5" height="7" rx="1" /><rect x="10.25" y="5" width="3.5" height="13" rx="1" /><rect x="15.5" y="8" width="3.5" height="10" rx="1" /></>,
   // Refresh: two arrows chasing each other in a circle.
   refresh: <><path d="M23 4v6h-6M1 20v-6h6" /><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M3.51 15a9 9 0 0 0 14.85 3.36L23 14" /></>,
 };

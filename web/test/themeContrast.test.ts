@@ -76,10 +76,10 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '::placeholder': [['', ['--surface']]],
   '.top-nav button': [['', BAR, 3]],
   'components/Sidebar.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3]], // a channel's #
-  'button.btn[aria-disabled="true"]': 'a busy button that ignores presses: the same as :disabled, which is left out too',
+  'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
-  '.file-card.gone': "the file is gone: it can't be opened", '.team-row.off .home-live': 'an avatar',
+  '.file-card.gone': "the file is gone: it can't be opened",
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',
   '.task-card.dragging': 'while it is dragged', '.sb-row.dragging': 'while it is dragged', '.sb-project.dragging': 'while it is dragged',
 };
