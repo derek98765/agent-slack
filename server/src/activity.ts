@@ -71,7 +71,7 @@ export class ActivityStore {
     const turnMessage = new Map<string, string>();
     bus.subscribe((e) => {
       // How the conversation's current round went, for `workDone`: a new message from the user starts a new round, and so
-      // does one the Chief of Staff posted for them (kind 'relay', the orchestrator's `fromUser`).
+      // does one the Manager posted for them (kind 'relay', the orchestrator's `fromUser`).
       if (e.type === 'message.created' && (e.message.sender === 'user' || e.message.kind === 'relay')) this.roundEnds.delete(e.message.conversationId);
       else if (e.type === 'turn.error') this.roundEnds.set(e.conversationId, e.error === 'stopped' ? 'stopped' : 'failed');
       if (e.type === 'turn.started') turnAgent.set(e.turnId, e.agentId);
@@ -364,7 +364,7 @@ export class ActivityStore {
     });
   }
 
-  /** The Chief of Staff opened a work channel for the user's request. */
+  /** The Manager opened a work channel for the user's request. */
   async workOpened(channel: { id: string; title: string; workspaceId: string | null }, chiefId: string | null, added: string[]): Promise<ActivityItem | null> {
     return this.add({
       kind: 'staff_action', conversationId: channel.id, messageId: null, approvalId: null, taskId: null, workspaceId: channel.workspaceId, agentId: chiefId,

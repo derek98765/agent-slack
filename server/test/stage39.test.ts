@@ -90,7 +90,7 @@ describe('stage 39: the admin badge', () => {
       expect(c.members.map((m) => m.id)).not.toContain(s.admin.id);
     }
     expect((await s.db.listMessages(a.id)).map((m) => m.text)).toContain('assigned');
-    expect((await s.db.listMessages(a.id)).at(-1)!.text).toMatch(/Reviewer is the Chief of Staff now/);
+    expect((await s.db.listMessages(a.id)).at(-1)!.text).toMatch(/Reviewer is the Manager now/);
     expect(s.db.listAgents().filter((x) => x.admin).map((x) => x.id)).toEqual([s.reviewer.id]);
     // New channels get the new admin.
     expect((await s.channel('c')).orchestratorId).toBe(s.reviewer.id);

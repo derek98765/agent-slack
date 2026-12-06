@@ -55,7 +55,7 @@ describe('first-run provisioning', () => {
     expect(main).toMatchObject({ isMain: true, title: 'general', branch: null, taskId: null, orchestratorId: db.admin()!.id });
     expect(main.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer', 'UX UI Designer']);
     expect(readFileSync(join(project, 'keep.txt'), 'utf8')).toBe('existing file');
-    expect((await db.listMessages(state.conversationId)).map((m) => m.text)).toEqual(['Hi, I’m Alex, your Chief of Staff. What should I call you?']);
+    expect((await db.listMessages(state.conversationId)).map((m) => m.text)).toEqual(['Hi, I’m Alex, your Manager. What should I call you?']);
     expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'agents' });
     expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'agents' });
     expect(await (await request('/api/setup/advance', { step: 'agents' })).json()).toMatchObject({ guidedStep: 'project' });

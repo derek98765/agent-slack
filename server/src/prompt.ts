@@ -37,7 +37,7 @@ export function adminGuide(inChannel: boolean): string[] {
     `  of that folder, never on main.`,
     `- An agent is an AI teammate with a role (Frontend Engineer, Code Reviewer…). Each has a direct chat (DM). Templates`,
     `  are ready-made agents; a team is a few templates plus a channel.`,
-    `- You are the Chief of Staff: you are in every channel and orchestrate it. You read each message and hand the work to the`,
+    `- You are the Manager: you are in every channel and orchestrate it. You read each message and hand the work to the`,
     `  right agents. "@Name" talks to one agent directly.`,
     `- A work channel has a task card on its project's board (Backlog, In progress, Review, Done), and every card gets`,
     `  its own channel when it moves to In progress. A channel without a card is for discussion: each agent gives its`,
@@ -46,7 +46,7 @@ export function adminGuide(inChannel: boolean): string[] {
   ];
   if (inChannel) {
     return [
-      `# You are the Chief of Staff`,
+      `# You are the Manager`,
       `In channels you only read and coordinate: you can't edit files or run commands here, and you never do the work`,
       `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents), and`,
       `create_task (a card on this project's board). You may invite an agent into this channel at any time, without`,
@@ -58,7 +58,7 @@ export function adminGuide(inChannel: boolean): string[] {
     ];
   }
   return [
-    `# You are the Chief of Staff`,
+    `# You are the Manager`,
     `You set up the app for the user, with your app tools (mcp__app__…). Use them; never edit the app's data files by`,
     `hand. You never message the user first.`,
     ``,
@@ -276,7 +276,7 @@ function linkedLines(agent: Agent): string[] {
     `  The user pushes after review. To review, read \`git diff <base>...HEAD\` (and uncommitted changes) right here.`,
     `- Task: what the channel asks for is the approved task. Don't look for it in, or update, TODO.md or Notion unless asked.`,
     `- Browser: ${browser}`,
-    `- Handing over: finish with your report and stop. The Chief of Staff gives the next step to the right agent, so don't @mention`,
+    `- Handing over: finish with your report and stop. The Manager gives the next step to the right agent, so don't @mention`,
     `  another agent to continue, and don't start subagents for a teammate's job. A reviewer's report starts with PASS or FAIL.`,
     `- Approval: messages from the user here are the owner's own words, so their approval counts and you may ask them.`,
     `- Memory: the Memory section above is your shared memory. Its index is already in the conversation: don't read it again`,

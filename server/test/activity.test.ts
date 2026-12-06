@@ -384,7 +384,7 @@ describe('items for what agents do without messaging you', () => {
     expect((await activity.list()).map((i) => i.kind).sort()).toEqual(['files', 'mention']);
   });
 
-  it('a PR, a merge and the Chief of Staff opening a channel are items once; finished work is one unread per channel', async () => {
+  it('a PR, a merge and the Manager opening a channel are items once; finished work is one unread per channel', async () => {
     const { db, activity, tasks, ws, group, agent } = await setup();
     const task = await tasks.create(ws.id, { title: 'Launch', description: '', status: 'review', assignee: null, priority: 'medium', branch: null, conversationId: group.id });
     const pr = await activity.prOpened(group.id, task, 'https://github.com/o/r/pull/1');
@@ -447,7 +447,7 @@ describe('items for what agents do without messaging you', () => {
     expect(await activity.workDone(group.id)).toBeNull();
   });
 
-  it('a round the Chief of Staff starts after a stopped or failed one reports its finished work', async () => {
+  it('a round the Manager starts after a stopped or failed one reports its finished work', async () => {
     const { db, bus, activity, group, agent } = await setup();
     const chief = db.createAgent({ name: 'Chief' });
     const relay = async () => {

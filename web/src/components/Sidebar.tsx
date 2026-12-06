@@ -210,7 +210,7 @@ export default function Sidebar() {
   const visible = visibleConversations(conversations);
   const channels = visible.filter((c) => c.kind === 'group');
   const starred = sidebarColumnOf(channels, 'starred');
-  // The Chief of Staff's DM is always the first row and doesn't move.
+  // The Manager's DM is always the first row and doesn't move.
   const assistantDm = findAdminDm(visible);
   const movableDms = sidebarColumnOf(visible, 'dm');
   const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
@@ -258,7 +258,7 @@ export default function Sidebar() {
         <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
         {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-        {c.members[0]?.admin && <span className="app-badge" data-tip="The Chief of Staff: sets up the app for you and runs every channel">Chief of Staff</span>}
+        {c.members[0]?.admin && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
         <DmEnd live={live(c)} badge={needs(c)} />
       </Button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}

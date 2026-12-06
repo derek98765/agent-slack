@@ -71,7 +71,7 @@ export async function runSessionReviewModel(agent: Agent, prompt: string): Promi
   try {
     if (agent.engine === 'codex') return await reviewWithCodex(agent, prompt, cwd, abort.signal);
     if (agent.engine === 'claude') return await reviewWithClaude(agent, prompt, cwd, abort);
-    throw new Error('This Chief of Staff provider cannot review sessions.');
+    throw new Error('This Manager provider cannot review sessions.');
   } finally {
     clearTimeout(timeout);
     rmSync(cwd, { recursive: true, force: true });

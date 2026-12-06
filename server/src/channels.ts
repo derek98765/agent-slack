@@ -109,13 +109,13 @@ export type ChannelKind = 'work' | 'task';
 export interface NewChannel {
   kind: ChannelKind;
   title: string;
-  /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Chief of Staff. The channel and
+  /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Manager. The channel and
    *  branch keep `title` (the slug). Blank or missing: the card is named like the channel, as before. */
   taskTitle?: string;
   workspaceId: string;
   /** Unchecked input; blank uses the default work branch. */
   branch?: unknown;
-  /** Agents besides the Chief of Staff. At least one, except for a task channel: the admin picks its team when the task starts. */
+  /** Agents besides the Manager. At least one, except for a task channel: the admin picks its team when the task starts. */
   memberIds: string[];
   /** Discuss mode and channel type are independent. */
   mode?: ConversationMode;
@@ -147,10 +147,10 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   const ws = await db.getWorkspace(input.workspaceId);
   if (!ws) throw new ChannelError('workspaceId must be an existing project');
   const admin = db.admin();
-  if (!admin) throw new ChannelError('there is no Chief of Staff; restart the app to set one up', 409);
+  if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
   const ids = [...new Set(input.memberIds)].filter((id) => id !== admin.id);
   if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
-  if (input.kind !== 'task' && !ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Chief of Staff`);
+  if (input.kind !== 'task' && !ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Manager`);
   const parsed = parseBranch(input.branch, ws.path, join(d.dataDir, 'worktrees'));
   if ('error' in parsed) throw new ChannelError(parsed.error);
   const channels = await db.conversationsInWorkspace(ws.id);

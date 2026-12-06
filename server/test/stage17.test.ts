@@ -118,7 +118,7 @@ describe('channel members after creation', () => {
     const { db, conv, pm, call } = (await setup());
     const res = await call('DELETE', `/api/conversations/${conv.id}/members/${pm.id}`);
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain('Chief of Staff');
+    expect((await res.json()).error).toContain('Manager');
     expect((await db.getConversation(conv.id))!.orchestratorId).toBe(pm.id);
   });
 

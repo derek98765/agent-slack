@@ -10,7 +10,7 @@ export async function reviewState(conversationId: string): Promise<SessionReview
   catch { return null; }
 }
 
-/** A review proposes lessons in the Chief of Staff's chat. Saving each lesson requires a later decision there. */
+/** A review proposes lessons in the Manager's chat. Saving each lesson requires a later decision there. */
 export async function learnFromSession(conversationId: string): Promise<void> {
   try {
     const state = await api.sessionReview(conversationId);
@@ -18,7 +18,7 @@ export async function learnFromSession(conversationId: string): Promise<void> {
     switch (response.status) {
       case 'unavailable': useMenu.getState().showToast('There are no agent replies to review yet'); break;
       case 'reviewed': useMenu.getState().showToast('This session has already been reviewed'); break;
-      case 'running': useMenu.getState().showToast('The Chief of Staff will post the session review in its direct chat'); break;
+      case 'running': useMenu.getState().showToast('The Manager will post the session review in its direct chat'); break;
       case 'failed': void tell(response.error ?? 'Try again from the conversation menu.', 'Could not review this session'); break;
     }
   } catch (error) { void tell(errText(error), 'Could not review this session'); }

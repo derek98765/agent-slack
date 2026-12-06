@@ -85,18 +85,18 @@ export default function FirstRun({ children }: { children: ReactNode }) {
           {loadError ? <><p role="alert">{loadError}</p><Button onClick={() => void load()}>Try again</Button></> : <p>Loading…</p>}
         </> : welcome ? <>
           <h1>Welcome to Agent Chat</h1>
-          <p>Give a team of AI agents a place to work together. Start by setting up your Chief of Staff, then tell it what you want to do.</p>
+          <p>Give a team of AI agents a place to work together. Start by setting up your Manager, then tell it what you want to do.</p>
           <Button appearance="primary" disabled={busy} onClick={() => void submit()}>Get started</Button>
         </> : <>
-          <h1>{repair ? 'Choose a provider' : 'Meet your Chief of Staff'}</h1>
-          {!repair && <><p>Your Chief of Staff runs your team of AI agents. Say what you need in plain words, and it gets the right agents on it.</p>
+          <h1>{repair ? 'Choose a provider' : 'Meet your Manager'}</h1>
+          {!repair && <><p>Your Manager runs your team of AI agents. Say what you need in plain words, and it gets the right agents on it.</p>
             <ul>
               <li>Hands out the work to the agents best suited for it</li>
               <li>Keeps you posted and asks when a decision is yours</li>
               <li>Sets things up for you, like new agents, channels and tasks</li>
             </ul>
           </>}
-          {repair && <p>The provider for your Chief of Staff is unavailable on this Mac. Sign in or choose another provider.</p>}
+          {repair && <p>The provider for your Manager is unavailable on this Mac. Sign in or choose another provider.</p>}
           <form className="first-run-form" onSubmit={(e) => { e.preventDefault(); if (usable && !busy) void submit(); }}>
             {!repair && <div className="first-run-identity">
               <div className="first-run-fields">
@@ -155,7 +155,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
             </datalist>
             {providers && !usable && <p>Sign in to Claude or Codex, then check again to continue.</p>}
             <Button type="submit" appearance="primary" disabled={busy || !usable || !draft.model.trim() || !draft.name.trim()}>
-              {busy ? 'Checking your provider…' : repair ? 'Save provider' : 'Create Chief of Staff'}
+              {busy ? 'Checking your provider…' : repair ? 'Save provider' : 'Create Manager'}
             </Button>
           </form>
         </>}

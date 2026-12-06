@@ -5,9 +5,9 @@ import Icon from './Icon.tsx';
 
 /** What each channel mode does, for titles and hints. */
 export const MODE_HINTS: Record<ConversationMode, string> = {
-  work: 'Work: agents do the task. The Chief of Staff, as orchestrator, picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
+  work: 'Work: agents do the task. The Manager, as orchestrator, picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
   discuss: 'Discuss: agents take turns on your message, one at a time, each reading what the others said, for a few rounds. The orchestrator sums up.',
-  plan: 'Plan: nothing changes yet. The agent (in a channel, the Chief of Staff) reads, asks you what is unclear and shows a plan. Approving it switches to Work.',
+  plan: 'Plan: nothing changes yet. The agent (in a channel, the Manager) reads, asks you what is unclear and shows a plan. Approving it switches to Work.',
 };
 
 /** The Work / Discuss toggle: in the channel header (small) and the new-channel form. */
@@ -30,7 +30,7 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
 const MODE_LINES: Record<ConversationMode, { label: string; line: string; dm?: string; icon: 'briefcase' | 'chat' | 'clipboard' }> = {
   work: { label: 'Work', line: 'Agents take on the task. The orchestrator picks who.', dm: 'The agent does the work, asking only as its settings say.', icon: 'briefcase' },
   discuss: { label: 'Discuss', line: 'Agents take turns and reply to each other, for a few rounds.', icon: 'chat' },
-  plan: { label: 'Plan', line: 'The Chief of Staff asks what’s unclear and writes a plan for you to approve. Then the team does it.', dm: 'The agent asks what’s unclear and shows a plan. Nothing changes until you approve it.', icon: 'clipboard' },
+  plan: { label: 'Plan', line: 'The Manager asks what’s unclear and writes a plan for you to approve. Then the team does it.', dm: 'The agent asks what’s unclear and shows a plan. Nothing changes until you approve it.', icon: 'clipboard' },
 };
 
 /** The modes a conversation can pick from: a DM has no Discuss. */

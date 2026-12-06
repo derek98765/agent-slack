@@ -82,7 +82,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     return hits[0];
   };
 
-  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Chief of Staff: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
+  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Manager: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
   const describeChannel = (c: ConversationWithMembers, ws: WorkspaceInfo[]) =>
     `- #${c.title} (id ${c.id}) in ${ws.find((w) => w.id === c.workspaceId)?.name ?? '?'} · ${c.isMain ? 'main channel (read-only project files)' : c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
   /** The channel a member tool acts on: this one in a channel, else the one named. */
@@ -276,7 +276,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Updated ${next.name}: ${Object.keys(body).join(', ')}.`;
     }), { alwaysLoad: true }),
 
-    tool('remove_agent', 'Remove an agent and its DM history (its memory files stay on disk). You cannot be removed while you are the Chief of Staff.', {
+    tool('remove_agent', 'Remove an agent and its DM history (its memory files stay on disk). You cannot be removed while you are the Manager.', {
       agent: z.string().describe('Agent id or name'),
     }, (a) => run(async () => {
       const agent = findAgent(await agents(), a.agent);

@@ -322,7 +322,7 @@ describe('the Home page', () => {
     expect(s().panel).toEqual({ kind: 'addWorkspace' });
   });
 
-  it('stats, tasks, the team and the Chief of Staff card have left Home; Usage opens Account settings', async () => {
+  it('stats, tasks, the team and the Manager card have left Home; Usage opens Account settings', async () => {
     for (const gone of ['Stats', 'Open tasks', 'Team', 'Change', 'By channel']) expect(text()).not.toContain(gone);
     await act(async () => { button('Usage').click(); await settle(); });
     expect(s().account).toBe('usage');

@@ -94,7 +94,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
               <AvatarFace avatar={profile.avatar} name={profile.displayName} size={44} />
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight truncate">{profile.displayName} (You)</div>
-                <div className="text-ui truncate text-ink-muted">Your messages go to the Chief of Staff, or to the agents you @mention.</div>
+                <div className="text-ui truncate text-ink-muted">Your messages go to the Manager, or to the agents you @mention.</div>
               </div>
             </li>
           )}
@@ -104,7 +104,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight flex items-center gap-2">
                   <span className="truncate">{m.name}</span>
-                  {isGroup && m.admin && <Pill className="orchestrator">Chief of Staff · Orchestrator</Pill>}
+                  {isGroup && m.admin && <Pill className="orchestrator">Manager · Orchestrator</Pill>}
                   {working.split(',').includes(m.id) && <span className="text-xs font-normal text-ink-muted">working…</span>}
                 </div>
                 <div className="text-ui truncate text-ink-muted">{m.description || m.persona.split('\n')[0]}</div>

@@ -90,11 +90,11 @@ export default function NewChannelModal() {
                     <AgentAvatar agent={admin} size={40} />
                     <div className="min-w-0 flex-1">
                       <div className="font-black text-sm leading-tight flex items-center gap-2">
-                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Chief of Staff · Orchestrator</Pill>
+                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Manager · Orchestrator</Pill>
                       </div>
                       <div className="text-xs truncate text-ink-muted">Joins every channel and hands your messages to the agents.</div>
                     </div>
-                    <span className="btn small member-pick" aria-disabled="true" data-tip="The Chief of Staff is in every channel"><Icon name="check" size={14} />Always in</span>
+                    <span className="btn small member-pick" aria-disabled="true" data-tip="The Manager is in every channel"><Icon name="check" size={14} />Always in</span>
                   </li>
                 )}
                 {shown.map((a) => {
@@ -115,7 +115,7 @@ export default function NewChannelModal() {
                 })}
                 {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={40} lines={2} seed={i} /></li>)}
                 {ready && q && shown.length === 0 && <li className="text-ui text-ink-muted">No agents match “{query.trim()}”.</li>}
-                {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the Chief of Staff.</li>}
+                {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the Manager.</li>}
               </ul>
             </Card>
 

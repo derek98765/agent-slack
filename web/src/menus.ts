@@ -32,7 +32,7 @@ export function adminChangeNote(agent: Agent, current: Agent | undefined): strin
   const lines = [current
     ? `${current.name} will leave every channel, and ${agent.name} will join all of them to run the work. Messages already sent stay where they are.`
     : `${agent.name} will join every channel to run the work. Messages already sent stay where they are.`];
-  if (canWrite(agent)) lines.push(`As Chief of Staff, ${agent.name} only reads and hands out work in channels, so it won't edit files or run commands there. In its DM it keeps its usual permissions.`);
+  if (canWrite(agent)) lines.push(`As Manager, ${agent.name} only reads and hands out work in channels, so it won't edit files or run commands there. In its DM it keeps its usual permissions.`);
   return lines;
 }
 
@@ -190,13 +190,13 @@ export function agentMenu(agent: Agent): MenuSpec {
     canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
     {
       icon: 'smile', label: 'Status', submenu: AGENT_STATUSES.map((s) => ({
-        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The Chief of Staff can't go on vacation: make another agent Chief of Staff first." : s.hint,
+        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The Manager can't go on vacation: make another agent Manager first." : s.hint,
         checked: (agent.status ?? 'working') === s.id, disabled: !!agent.admin && s.id === 'vacation',
         onSelect: () => setStatus(agent, s.id),
       })),
     },
     // The admin gets neither row: the badge moves from another agent's menu, and it can't be deleted.
-    !agent.admin && { icon: 'crown', label: 'Set as Chief of Staff', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
+    !agent.admin && { icon: 'crown', label: 'Set as Manager', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },

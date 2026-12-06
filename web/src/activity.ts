@@ -10,7 +10,7 @@ const MESSAGE_KINDS: ReadonlySet<ActivityKind> = new Set(['mention', 'reply']);
 /** What waits on you to act: approvals, questions, plans, problems, and tasks assigned to you or in review. Narrower
  *  than the badge's `NEEDS_YOU_KINDS`, which also counts DMs and mentions (they have their own tab). */
 const ACTION_KINDS: ReadonlySet<ActivityKind> = new Set(['ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready']);
-/** What happened to the work: delivered (finished, a PR, a merge, files), the task events, and the Chief of Staff's own
+/** What happened to the work: delivered (finished, a PR, a merge, files), the task events, and the Manager's own
  *  actions (a channel opened for you, a cleanup reminder). */
 const WORK_KINDS: ReadonlySet<ActivityKind> = new Set([
   'work_done', 'pr_opened', 'branch_merged', 'files', 'staff_action', 'cleanup', 'task_assigned', 'task_review', 'task_ready',
@@ -108,7 +108,7 @@ export const useActivity = create<ActivityState>((set, get) => ({
 /** Every unread item, news included (the Activity page's own count). */
 export const unreadItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read);
 
-/** Unread items that need the user: what the rail's badge counts. Files, PRs, merges, finished work and Chief of Staff
+/** Unread items that need the user: what the rail's badge counts. Files, PRs, merges, finished work and Manager
  *  actions are news and stay out. Home's Needs you line counts the Needs you tab (`inFilter(item, 'needs')`) instead. */
 export const needsYouItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read && needsYou(i.kind));
 

@@ -235,7 +235,7 @@ export interface ConversationWithMembers extends Conversation {
 }
 
 /** The sidebar section a conversation is dragged within (stages 37 and 47): Starred, across every project, and the DMs.
- *  null for what doesn't drag: the Chief of Staff's DM (always first), an archived channel (not in the sidebar), and the
+ *  null for what doesn't drag: the Manager's DM (always first), an archived channel (not in the sidebar), and the
  *  channels inside a project, which are ordered by activity instead. Client and server use this so a drop index means
  *  the same list on both sides. */
 export function sidebarColumn(c: ConversationWithMembers): string | null {
@@ -525,10 +525,10 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
 
 export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup'
   // What agents did without messaging you: a reply or start that went wrong, work delivered (a PR, a merge, agents
-  // finishing in a channel), non-code files an agent made, and the Chief of Staff opening a work channel.
+  // finishing in a channel), non-code files an agent made, and the Manager opening a work channel.
   | 'problem' | 'pr_opened' | 'branch_merged' | 'work_done' | 'files' | 'staff_action';
 
-/** The kinds that count towards the rail's badge (with DMs and @mentions). A file, a PR or a Chief of Staff action is
+/** The kinds that count towards the rail's badge (with DMs and @mentions). A file, a PR or a Manager action is
  *  news, never a to-do. Home's Needs you line counts the Activity page's Needs you tab instead (`inFilter` in web). */
 export const NEEDS_YOU_KINDS: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
   'mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup',

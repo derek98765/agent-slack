@@ -106,7 +106,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   onTyped?: (typed: boolean) => void;
 }) {
   const { closePanel, refresh, select } = useStore();
-  // The Chief of Staff uses app tools and coordinates every channel.
+  // The Manager uses app tools and coordinates every channel.
   const isAssistant = !!agent?.admin;
   // Linked to an agent file (stage 41): its description and instructions are that file's, shown here to read.
   const source = agent?.source;
@@ -283,7 +283,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               const status = engineStatus(engines, e);
               const missing = !!engines && !status.available;
               const blocked = f.engine !== e && ((orchestrates && !ENGINES[e].orchestrate) || (isAssistant && !ENGINES[e].assistant) || missing);
-              const why = isAssistant && !ENGINES[e].assistant ? `${ENGINES[e].short} is unavailable for the Chief of Staff.`
+              const why = isAssistant && !ENGINES[e].assistant ? `${ENGINES[e].short} is unavailable for the Manager.`
                 : [status.reason, ENGINES[e].install && !status.version ? `Install: ${ENGINES[e].install}` : null].filter(Boolean).join(' ');
               return (
                 <Card as="button" pickable key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} data-tip={blocked ? why : undefined} aria-description={blocked ? why : undefined}
@@ -309,7 +309,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               ? <>Replies come straight from the {facts.short} CLI{cli?.version ? ` (${cli.version})` : ''}. {CLI_READS[f.engine]}</>
               : f.engine === 'minds'
               ? <>One of your Minds on HelloMinds, reached through the minds CLI{minds?.version ? ` (${minds.version})` : ''}. It joins chats to discuss, advise, research and write; it can't see or change this project's files.</>
-              : isAssistant ? 'The Chief of Staff coordinates channels and can set up the app from its direct chat.'
+              : isAssistant ? 'The Manager coordinates channels and can set up the app from its direct chat.'
               : fellBack && src ? `This template runs on ${ENGINES[src.engine].short}, which isn't available here (${engineStatus(engines, src.engine).reason ?? 'not installed'}), so it starts on Claude.`
               : 'A Claude Code session with your ~/.claude settings.'}
           </span>

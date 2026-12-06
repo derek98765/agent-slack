@@ -120,7 +120,7 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
               {onlyChief && (
                 <motion.div key="first" className="agent-first empty col" variants={listItem} custom={visible.length} initial="initial" animate="animate" exit="exit">
                   <span className="empty-title">Create your first teammate</span>
-                  <span className="empty-text">Your Chief of Staff runs the team. Pick an expert template, start from scratch or import an agent you already have.</span>
+                  <span className="empty-text">Your Manager runs the team. Pick an expert template, start from scratch or import an agent you already have.</span>
                   <Button className="mt-2 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>
                     <Icon name="grid" size={16} />Browse templates
                   </Button>
@@ -166,7 +166,7 @@ function AgentCard({ agent, status, lastUsed, now, index }: { agent: Agent; stat
           <span className="agent-card-id">
             <span className="agent-card-title">
               <span className="agent-card-name">{agent.name}</span>
-              {agent.admin && <span className="app-badge light" data-tip="The Chief of Staff: sets up the app and runs every channel">Chief of Staff</span>}
+              {agent.admin && <span className="app-badge light" data-tip="The Manager: sets up the app and runs every channel">Manager</span>}
             </span>
             {role && <span className="agent-card-role">{role}</span>}
             <span className="agent-card-status" data-state={state}>
@@ -188,7 +188,7 @@ function AgentCard({ agent, status, lastUsed, now, index }: { agent: Agent; stat
 }
 
 /** A card-shaped placeholder, the real card's height: each bar sits in a line box of the text it stands for (the same
- *  classes, `.agent-skel-line`), two lines of description, and the first card (always the Chief of Staff) has its badge
+ *  classes, `.agent-skel-line`), two lines of description, and the first card (always the Manager) has its badge
  *  line too. So the grid doesn't jump when the agents arrive. */
 function AgentCardSkeleton({ seed }: { seed: number }) {
   const line = (cls: string, w: string) => <span className={`${cls} agent-skel-line`}><Skeleton h={10} w={w} /></span>;

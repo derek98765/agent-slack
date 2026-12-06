@@ -50,7 +50,7 @@ export default function TaskPage() {
       <main className="grid place-items-center text-ink-muted">
         <div className="text-center max-w-md">
           <h2 className="font-black text-title text-ink">Tasks</h2>
-          <p className="mt-2">Tasks belong to a project: create one first. The Chief of Staff adds tasks when you ask it for work, and you can add your own.</p>
+          <p className="mt-2">Tasks belong to a project: create one first. The Manager adds tasks when you ask it for work, and you can add your own.</p>
           <Button appearance="primary" className="mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create project</Button>
         </div>
       </main>

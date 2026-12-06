@@ -64,7 +64,7 @@ export async function homeStats(sql: Sql, period: HomePeriod, now = new Date(), 
   };
 }
 
-/** Kinds of message that aren't a line of the conversation: the Chief of Staff's routing notes, summaries, handovers. */
+/** Kinds of message that aren't a line of the conversation: the Manager's routing notes, summaries, handovers. */
 const NOT_A_LINE = ['routing', 'summary', 'handover'];
 export const LAST_LINES_MAX = 20;
 

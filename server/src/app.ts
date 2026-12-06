@@ -381,8 +381,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const settings = { ...Object.fromEntries(ENGINE_FIELDS.map((k) => [k, (cur.switching?.to ?? cur)[k]])), ...Object.fromEntries(ENGINE_FIELDS.filter((k) => parsed.patch[k] !== undefined).map((k) => [k, parsed.patch[k]])) } as EngineSettings;
     const touched = ENGINE_FIELDS.some((k) => parsed.patch[k] !== undefined);
     // The admin needs a provider with app tools and must be available to orchestrate every channel.
-    if (cur.admin && !ENGINES[settings.engine].assistant) return c.json({ error: `${cur.name} is the Chief of Staff. Choose Claude or Codex, or make another agent Chief of Staff first.` }, 400);
-    if (cur.admin && parsed.patch.status === 'vacation') return c.json({ error: `${cur.name} is the Chief of Staff and can't go on vacation. Make another agent Chief of Staff first.` }, 400);
+    if (cur.admin && !ENGINES[settings.engine].assistant) return c.json({ error: `${cur.name} is the Manager. Choose Claude or Codex, or make another agent Manager first.` }, 400);
+    if (cur.admin && parsed.patch.status === 'vacation') return c.json({ error: `${cur.name} is the Manager and can't go on vacation. Make another agent Manager first.` }, 400);
     const unavailable = touched && settings.engine !== cur.engine ? engineMissing(settings.engine) : null;
     if (unavailable) return c.json({ error: unavailable }, 400);
     if (touched && settings.engine === 'minds' && (cur.engine !== 'minds' || settings.mindId !== cur.mindId)) {
@@ -449,7 +449,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const id = c.req.param('id');
     const agent = db.getAgent(id);
     if (!agent) return c.json({ error: 'not found' }, 404);
-    if (agent.admin) return c.json({ error: `${agent.name} is the Chief of Staff and can't be deleted. Make another agent Chief of Staff first.` }, 400);
+    if (agent.admin) return c.json({ error: `${agent.name} is the Manager and can't be deleted. Make another agent Manager first.` }, 400);
     // Running, or queued to run: a queued turn would otherwise start for an agent that no longer exists.
     if (await agentBusy(id)) {
       return c.json({ error: 'agent has a turn running' }, 409);
@@ -553,7 +553,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!ws) return c.json({ error: 'workspaceId must be an existing project' }, 400);
     const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
     if ('error' in branch) return c.json({ error: branch.error }, 400);
-    if (!db.admin()) return c.json({ error: 'there is no Chief of Staff; restart the app to set one up' }, 409);
+    if (!db.admin()) return c.json({ error: 'there is no Manager; restart the app to set one up' }, 409);
 
     const info = engines();
     const created: Agent[] = [];
@@ -666,7 +666,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(last);
   });
 
-  /** A new work channel gets a card. The Chief of Staff joins; memberIds supplies the other agents. */
+  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. */
   app.post('/api/conversations', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
     const invalid = newChannelError(body);
@@ -740,17 +740,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   /** Removes an agent from a channel. Not the admin (it is in every channel), and not while it has a turn running here.
-   *  A channel keeps at least one agent besides the Chief of Staff, except a task channel (the admin can staff it again). */
+   *  A channel keeps at least one agent besides the Manager, except a task channel (the admin can staff it again). */
   app.delete('/api/conversations/:id/members/:agentId', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     if (conv.kind !== 'group') return c.json({ error: 'only channels have members you can change' }, 400);
     const agent = conv.members.find((m) => m.id === c.req.param('agentId'));
     if (!agent) return c.json({ error: 'not a member of this channel' }, 404);
-    if (agent.admin) return c.json({ error: `${agent.name} is the Chief of Staff: it is in every channel and orchestrates it` }, 400);
+    if (agent.admin) return c.json({ error: `${agent.name} is the Manager: it is in every channel and orchestrates it` }, 400);
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it first` }, 409);
     if (!conv.isMain && !conv.taskId && !conv.members.some((m) => !m.admin && m.id !== agent.id)) {
-      return c.json({ error: 'a channel needs at least one agent besides the Chief of Staff; delete the channel instead' }, 400);
+      return c.json({ error: 'a channel needs at least one agent besides the Manager; delete the channel instead' }, 400);
     }
     if (turns.isAgentBusyIn(conv.id, agent.id)) return c.json({ error: `${agent.name} is still working here; wait for it to finish or press Stop` }, 409);
     const { byAdmin } = (await c.req.json().catch(() => ({}))) as { byAdmin?: unknown };
@@ -838,7 +838,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/move', async (c) => {
     const conv = await db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    if (!sidebarColumn(conv)) return c.json({ error: conv.archivedAt ? 'an archived channel is not in the sidebar' : conv.kind === 'group' ? "a project's channels are ordered by activity; only starred channels move" : 'the Chief of Staff chat stays first' }, 400);
+    if (!sidebarColumn(conv)) return c.json({ error: conv.archivedAt ? 'an archived channel is not in the sidebar' : conv.kind === 'group' ? "a project's channels are ordered by activity; only starred channels move" : 'the Manager chat stays first' }, 400);
     const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
     const changed = (await db.moveConversation(conv.id, index))!;
@@ -994,8 +994,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it to reply`, archived: true }, 409);
     // The admin's post_message tool: the message shows as from the admin and is handled like the user's.
     const admin = body.asAdmin === true ? db.admin() : null;
-    if (body.asAdmin === true && conv.kind !== 'group') return c.json({ error: 'the Chief of Staff posts for you in channels only' }, 400);
-    if (body.asAdmin === true && !admin) return c.json({ error: 'there is no Chief of Staff' }, 400);
+    if (body.asAdmin === true && conv.kind !== 'group') return c.json({ error: 'the Manager posts for you in channels only' }, 400);
+    if (body.asAdmin === true && !admin) return c.json({ error: 'there is no Manager' }, 400);
     const images = Array.isArray(body.images) ? body.images : [];
     if (!words && !images.length) return c.json({ error: 'text is required' }, 400);
     if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);

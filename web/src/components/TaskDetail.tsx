@@ -148,7 +148,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
                   <span className="ml-auto"><TaskWork task={task!} agents={agents} /></span>
                 </div>
               ) : (
-                <span className="text-ink-muted">Made when the card moves to In progress; the Chief of Staff picks the agents, who become its members.</span>
+                <span className="text-ink-muted">Made when the card moves to In progress; the Manager picks the agents, who become its members.</span>
               )}
             </div>
           </>}

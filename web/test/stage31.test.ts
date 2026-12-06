@@ -35,7 +35,7 @@ it('renders Home as the overview without a setup checklist', () => {
   ssrSet(useActivity, { loaded: true, items: [] });
   const html = renderToStaticMarkup(createElement(HomePage));
   expect(html).not.toContain('Getting started');
-  // The 2026-12-06 Home: Needs you line, Continue and Projects; the Chief of Staff and Team cards are gone.
+  // The 2026-12-06 Home: Needs you line, Continue and Projects; the Manager and Team cards are gone.
   expect(html).toContain('Message PM');
   expect(html).toContain('All caught up');
   expect(html).toContain('Continue</h2>');
@@ -53,7 +53,7 @@ describe('stage 31: empty states', () => {
       .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
-      .toEqual({ text: 'Create agents from templates, or ask the Chief of Staff.', action: { label: 'Browse templates', view: 'agents' } });
+      .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } });
     expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 

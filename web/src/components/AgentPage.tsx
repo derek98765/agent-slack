@@ -170,7 +170,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
         <header className="profile-hero">
           <span className="profile-avatar"><AgentAvatar agent={agent} size={72} /></span>
           <div className="min-w-0 flex-1">
-            <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" data-tip="The Chief of Staff: sets up the app for you and runs every channel">Chief of Staff</span>}</h1>
+            <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}</h1>
             <p className="profile-desc">{agent.description || agent.persona.split('\n')[0]}</p>
             <div className="profile-tags">
               {agent.engine === 'minds'
@@ -202,7 +202,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
               </div>
             )}
             {agent.admin && (
-              <ProfileCard title="What it can do in the app" aside="the Chief of Staff only; in channels just the channel ones">
+              <ProfileCard title="What it can do in the app" aside="the Manager only; in channels just the channel ones">
                 <div className="grid gap-4 md:grid-cols-2 text-ui">
                   {([['Right away', false], ['Asks you first', true]] as const).map(([label, ask]) => (
                     <div key={label}>

@@ -31,7 +31,7 @@ export function sidebarHints(ctx: { hasWorkspace: boolean; channelCount: number;
         ? { text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } }
         : null,
     agents: ctx.ownAgentCount === 0
-      ? { text: 'Create agents from templates, or ask the Chief of Staff.', action: { label: 'Browse templates', view: 'agents' } }
+      ? { text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } }
       : null,
   };
 }
@@ -40,7 +40,7 @@ export const TIP_TEXT: Record<TipKind, string> = {
   tasks: 'Open a task to see its channel, add details or change its status. Move it to In progress when it is ready for work.',
   skills: 'Skills give this agent instructions for a specific kind of work. Add a folder containing a SKILL.md to make it available.',
   memory: 'Agents can save useful notes between conversations. Open the agent settings to review or edit its memory.',
-  channel: 'Say what you need and the Chief of Staff assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
+  channel: 'Say what you need and the Manager assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
   dm: 'This agent works in {folder}. It asks before running risky commands.',
   approval: 'Allow runs it this once. Always allow runs it and stops asking for this kind of action. Deny stops it, and the agent is told you said no.',
 };

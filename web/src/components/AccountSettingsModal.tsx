@@ -148,7 +148,7 @@ function NotificationsSection() {
       <label className="flex items-start gap-2 text-sm max-w-[640px]">
         <input type="checkbox" className="mt-1" checked={notify === 'on'} disabled={notify === 'unsupported' || notify === 'blocked'}
           onChange={(e) => { void setNotifications(e.target.checked).then(setNotify); }} />
-        <span>Notify me when an agent needs me: approval requests, Chief of Staff questions, @mentions and tasks ready for review.
+        <span>Notify me when an agent needs me: approval requests, Manager questions, @mentions and tasks ready for review.
           {(notify === 'blocked' || notify === 'unsupported') && (
             <span className="block mt-1 text-ui text-ink-muted">
               {notify === 'blocked' ? 'This browser blocks notifications for this site. Allow them in the browser’s site settings, then come back here.'

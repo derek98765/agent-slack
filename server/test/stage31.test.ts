@@ -95,7 +95,7 @@ describe('stage 31/39: the admin', () => {
     expect(inChannel).toMatch(/In channels you only read and coordinate/);
     expect(inChannel).not.toMatch(/You set up the app/);
     const dev = db.listAgents().find((a) => a.name === 'Developer')!;
-    expect(buildPersonaAppend(dev, '/m/MEMORY.md', 'Derek')).not.toMatch(/You are the Chief of Staff/);
+    expect(buildPersonaAppend(dev, '/m/MEMORY.md', 'Derek')).not.toMatch(/You are the Manager/);
   });
 });
 
@@ -146,7 +146,7 @@ describe('stage 31: app tools', () => {
     expect(tasks.find((t) => t.title === 'Build the cart')).toMatchObject({ priority: 'high', status: 'backlog', assignee: 'user' });
 
     expect(out(await tool('list_workspaces', {}))).toMatch(/Shop \(id /);
-    expect(out(await tool('list_agents', {}))).toMatch(/PM \(id pm\) \[Chief of Staff: you\]/);
+    expect(out(await tool('list_agents', {}))).toMatch(/PM \(id pm\) \[Manager: you\]/);
     expect(out(await tool('list_templates', {}))).toMatch(/Web app team/);
     expect(out(await tool('list_channels', { workspace: 'Shop' }))).toMatch(/#web .*#?discovery|#launch[\s\S]*#web|#web[\s\S]*#launch/);
     expect(out(await tool('list_tasks', {}))).toMatch(/Build the cart .*high .*waiting on the user/);
