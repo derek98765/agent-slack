@@ -76,7 +76,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     const hits = list.filter((c) => c.id === r || c.title.toLowerCase() === r.toLowerCase());
     if (hits.length > 1) {
       const { workspaces: ws } = await workspaces();
-      throw new Error(`More than one channel is called #${r} (in ${hits.map((c) => ws.find((w) => w.id === c.workspaceId)?.name ?? '?').join(', ')}): use its id.`);
+      throw new Error(`More than one channel is called #${r} (in ${hits.map((c) => (c.workspaceId ? ws.find((w) => w.id === c.workspaceId)?.name ?? '?' : 'no project')).join(', ')}): use its id.`);
     }
     if (!hits.length) throw new Error(`No channel "#${r}". Channels: ${list.map((c) => `#${c.title}`).join(', ') || 'none'}.`);
     return hits[0];
@@ -84,7 +84,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
   const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Manager: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
   const describeChannel = (c: ConversationWithMembers, ws: WorkspaceInfo[]) =>
-    `- #${c.title} (id ${c.id}) in ${ws.find((w) => w.id === c.workspaceId)?.name ?? '?'} · ${c.isMain ? 'main channel (read-only project files)' : c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
+    `- #${c.title} (id ${c.id}) in ${(c.workspaceId ? ws.find((w) => w.id === c.workspaceId)?.name ?? '?' : 'no project')} · ${c.isMain ? 'main channel (read-only project files)' : c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
   /** The channel a member tool acts on: this one in a channel, else the one named. */
   const channelFor = async (ref?: string) => {
     if (here) return findChannel(here);
@@ -95,7 +95,8 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
   const workspaceFor = async (ref?: string) => {
     if (!here) return findWorkspace(ref);
     const conv = await findChannel(here);
-    return findWorkspace(conv.workspaceId ?? undefined);
+    // A channel with no project (stage 48) has none of its own: the argument picks one.
+    return findWorkspace(conv.workspaceId ?? ref);
   };
 
   const channelRequest = {

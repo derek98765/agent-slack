@@ -1,0 +1,85 @@
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
+import { useStore } from '../src/store.ts';
+import { channelMenu } from '../src/menus.ts';
+import { cleanItems } from '../src/menu.tsx';
+import { createRows } from '../src/components/CreateMenu.tsx';
+import NewChannelModal from '../src/components/NewChannelModal.tsx';
+import Sidebar from '../src/components/Sidebar.tsx';
+
+const agent = (id: string, admin = false) => ({ id, name: id, avatar: '', engine: 'claude', persona: '', ...(admin ? { admin } : {}) }) as Agent;
+const ws = (id: string, position: number) =>
+  ({ id, name: `Project ${id}`, color: '#000', logo: '', path: `/${id}`, position, createdAt: '', isGit: true, branch: 'main', missing: false }) as WorkspaceInfo;
+const conv = (id: string, over: Partial<ConversationWithMembers> = {}): ConversationWithMembers => ({
+  id, kind: 'group', title: id, maxAgentTurns: 4, maxCostUsd: null, orchestratorId: null, workspaceId: 'A', branch: null,
+  mode: 'work', discussRounds: 2, starred: false, position: 1, archivedAt: null, createdAt: '2026-01-01', members: [], taskId: 't', lastMessageAt: null, ...over,
+});
+/** Server rendering reads a store's initial state, so a render test sets both. */
+function ssrSet(patch: Partial<ReturnType<typeof useStore.getState>>) {
+  Object.assign(useStore.getInitialState(), patch);
+  useStore.setState(patch);
+}
+const labels = (c: ConversationWithMembers) => cleanItems(channelMenu(c)).flatMap((i) => (i === 'sep' ? [] : [i.label]));
+
+afterEach(() => {
+  localStorage.clear();
+  useStore.setState({ loaded: false, conversations: [], workspaces: [], closedProjects: [], activeId: null, liveTurns: {}, unread: {}, panel: null });
+});
+
+describe('stage 48: create a channel with no project', () => {
+  it('Create channel is always on in the Create menu', () => {
+    const rows = createRows();
+    expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
+    expect(rows.some((r) => r.off)).toBe(false);
+  });
+
+  it('the Project select offers every project and No project; it starts on No project unless a project opened it', () => {
+    ssrSet({ workspaces: [ws('A', 1), ws('B', 2)], panel: { kind: 'newChannel' } });
+    localStorage.setItem('agent-chat.lastChannelProject', 'B'); // the Create menu no longer starts on the last project
+    const fromMenu = renderToStaticMarkup(createElement(NewChannelModal));
+    expect(fromMenu).toMatch(/aria-label="Project"[^>]*><span class="truncate">No project</);
+    expect(fromMenu).toContain('no folder, branch or task card');
+    ssrSet({ panel: { kind: 'newChannel', workspaceId: 'B' } });
+    const fromProject = renderToStaticMarkup(createElement(NewChannelModal));
+    expect(fromProject).toMatch(/aria-label="Project"[^>]*><span class="truncate">Project B</);
+    expect(fromProject).toContain('/B');
+  });
+});
+
+describe('stage 48: no-project channels in the sidebar (for now)', () => {
+  it('get a Channels group above Projects; a starred one has no project tag', () => {
+    const admin = agent('pm', true);
+    ssrSet({
+      loaded: true, workspaces: [ws('A', 1)],
+      conversations: [
+        conv('ideas', { workspaceId: null, taskId: null, mode: 'discuss' }),
+        conv('Council', { workspaceId: null, taskId: null, mode: 'discuss', starred: true }),
+        conv('launch'),
+        conv('dm', { kind: 'direct', workspaceId: null, title: 'PM', members: [admin], taskId: null }),
+      ],
+    });
+    const html = renderToStaticMarkup(createElement(Sidebar));
+    const channels = html.indexOf('>Channels<');
+    expect(channels).toBeGreaterThan(-1);
+    expect(channels).toBeLessThan(html.indexOf('>Projects<'));
+    expect(html.indexOf('>ideas<')).toBeGreaterThan(channels);
+    expect(html.indexOf('>ideas<')).toBeLessThan(html.indexOf('>Projects<'));
+    expect(html).not.toContain('sb-project-tag');
+  });
+
+  it('shows no Channels group while every channel has a project', () => {
+    ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch')] });
+    expect(renderToStaticMarkup(createElement(Sidebar))).not.toContain('>Channels<');
+  });
+
+  it("a no-project channel's menu has star, rename and archive, but no Make this a task", () => {
+    const loose = labels(conv('ideas', { workspaceId: null, taskId: null, mode: 'discuss' }));
+    expect(loose).toEqual(expect.arrayContaining(['Star this channel', 'Rename', 'Archive', 'Delete channel']));
+    expect(loose).not.toContain('Make this a task');
+    expect(loose).not.toContain('Open task');
+    expect(labels(conv('talk', { taskId: null, mode: 'discuss' }))).toContain('Make this a task');
+  });
+});

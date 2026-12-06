@@ -64,7 +64,7 @@ describe('WorkspaceService', () => {
     expect(existsSync(join(dataDir, 'worktrees', ws.id))).toBe(false);
   });
 
-  it('non-git workspace: agents run in the folder itself; no workspace at all: data/workspace', async () => {
+  it('non-git workspace: agents run in the folder itself; a channel with no project (stage 48): its own scratch folder', async () => {
     const { db, dataDir, svc, a, b } = (await setup());
     const plain = mkdtempSync(join(tmpdir(), 'plain-'));
     const ws = (await db.createWorkspace({ name: 'Notes', path: plain }));
@@ -74,7 +74,7 @@ describe('WorkspaceService', () => {
     expect((await svc.ensureCwd((await db.getConversation(chan.id))!))).toBe(plain);
     const orphan = (await db.createConversation({ kind: 'group', title: 'o' }));
     const t = (await svc.targetFor(orphan));
-    expect(t).toMatchObject({ cwd: join(dataDir, 'workspace'), mode: 'fallback', workspaceId: null });
+    expect(t).toMatchObject({ cwd: join(dataDir, 'scratch', orphan.id), mode: 'scratch', workspaceId: null, warning: null });
     expect((await svc.scopeFor(orphan))).toBe('');
     expect((await svc.ensureCwd(orphan))).toBe(t.cwd);
     expect(existsSync(t.cwd)).toBe(true);

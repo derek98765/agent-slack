@@ -667,7 +667,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(last);
   });
 
-  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. */
+  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. `workspaceId: null` makes a
+   *  channel with no project (stage 48): no branch and no card. */
   app.post('/api/conversations', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
     const invalid = newChannelError(body);
@@ -675,7 +676,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const ids = Array.isArray(body.memberIds) ? body.memberIds.filter((x): x is string => typeof x === 'string') : [];
     try {
       const { conversation } = await createChannel(channelDeps, {
-        kind: 'work', title: typeof body.title === 'string' ? body.title : '', workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId : '',
+        kind: 'work', title: typeof body.title === 'string' ? body.title : '', workspaceId: body.workspaceId === null ? null : typeof body.workspaceId === 'string' ? body.workspaceId : '',
         branch: body.branch, memberIds: ids, mode: isMode(body.mode) ? body.mode : undefined,
       });
       return c.json(conversation, 201);

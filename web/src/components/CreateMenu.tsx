@@ -86,16 +86,16 @@ function DropMenu({ trigger, onClose, label, className = '', startOnRow = true, 
   );
 }
 
-/** The create menu's rows. A channel belongs to a project, so without one that row is off and says why. */
-export const createRows = (ctx: { hasWorkspaces: boolean }): { icon: string; label: string; action: () => void; off?: string }[] => [
+/** The create menu's rows. Create channel always works: a channel may have no project (stage 48), and from here its
+ *  Project select starts on No project. */
+export const createRows = (): { icon: string; label: string; action: () => void; off?: string }[] => [
   { icon: 'user', label: 'Create agent', action: createAgent },
-  { icon: 'hash', label: 'Create channel', action: createChannel, off: ctx.hasWorkspaces ? undefined : 'Create a project first' },
+  { icon: 'hash', label: 'Create channel', action: createChannel },
   { icon: 'folder', label: 'Create project', action: addWorkspace },
 ];
 
 /** The + at the right of the sidebar's head ("Chats"): a menu to create an agent, a channel or a project. */
 export function CreateMenu() {
-  const hasWorkspaces = useStore((s) => s.workspaces.length > 0);
   const loading = useStore((s) => !s.loaded && !s.workspaces.length);
   const { open, byKey, trigger, close, triggerProps } = useDropMenu();
   if (loading) return null;
@@ -104,7 +104,7 @@ export function CreateMenu() {
       <Button appearance="plain" {...triggerProps} className="sb-head-action" data-tip="Create" aria-label="Create"><Icon name="plus" size={18} /></Button>
       {open && (
         <DropMenu trigger={trigger} onClose={close} label="Create" className="create" startOnRow={byKey}>
-          {(pick) => createRows({ hasWorkspaces }).map((r) => (
+          {(pick) => createRows().map((r) => (
             <Button appearance="plain" key={r.label} role="menuitem" tabIndex={-1} className="ws-menu-item" disabled={!!r.off} onClick={() => pick(r.action)} onMouseMove={hover}>
               <Icon name={r.icon} size={18} />
               <span className="min-w-0 text-sm">{r.label}{r.off && <span className="block text-xs">{r.off}</span>}</span>

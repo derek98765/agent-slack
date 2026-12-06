@@ -175,7 +175,7 @@ function ContinueRow({ conv, i, line, lineLoading, working, waiting }: {
           <span className="home-row-top">
             <span className="home-row-name">{title}</span>
             {conv.workspaceId ? <WsTag id={conv.workspaceId} className="home-row-project" />
-              : dm && <span className="ws-tag home-row-project"><Icon name="folder" size={14} />No project</span>}
+              : <span className="ws-tag home-row-project"><Icon name="folder" size={14} />No project</span>}
           </span>
           <span className="home-row-text">
             {said ? <>{said.who && <b className="home-row-who">{said.who}: </b>}{said.text}</>

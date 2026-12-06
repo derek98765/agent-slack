@@ -95,9 +95,15 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
     <>
       {conv.kind === 'group' && talk && (
         <Card appearance="details">
-          <div className="details-card-title">Branch</div>
-          <div className="text-ui text-ink-muted">This is a discussion: it has no task card and no branch, so agents talk here but don't work on the code.</div>
-          <div className="mt-3"><Button disabled={making || !!conv.archivedAt} onClick={() => void makeTask()}>{making ? 'Making it a task…' : 'Make this a task'}</Button></div>
+          <div className="details-card-title">{conv.workspaceId ? 'Branch' : 'Project'}</div>
+          {conv.workspaceId ? (
+            <>
+              <div className="text-ui text-ink-muted">This is a discussion: it has no task card and no branch, so agents talk here but don't work on the code.</div>
+              <div className="mt-3"><Button disabled={making || !!conv.archivedAt} onClick={() => void makeTask()}>{making ? 'Making it a task…' : 'Make this a task'}</Button></div>
+            </>
+          ) : (
+            <div className="text-ui text-ink-muted">This channel has no project: no folder, branch or task card. Agents talk here in their own empty folder.</div>
+          )}
         </Card>
       )}
       {hasBranchSettings && (

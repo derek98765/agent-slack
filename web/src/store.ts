@@ -109,7 +109,8 @@ interface State {
   clearHistory: (id?: string) => Promise<void>;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
-  createChannel: (workspaceId: string, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
+  /** `workspaceId` null: a channel with no project (stage 48). */
+  createChannel: (workspaceId: string | null, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
   /** Archives a channel and its card after confirmation. 'stop' is set only when the user agreed to stop active turns. */
   archive: (target: { conversationId?: string; taskId?: string }, stop?: boolean) => Promise<ArchiveResult>;
   /** The data sync between laptops (null until loaded). */

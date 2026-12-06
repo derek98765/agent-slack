@@ -220,7 +220,8 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
   return [
     { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
     !conv.isMain && conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
-    isDiscussionChannel(conv) && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
+    // A channel with no project has no board for a card (stage 48).
+    isDiscussionChannel(conv) && !!conv.workspaceId && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
     !conv.isMain && { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),

@@ -140,7 +140,8 @@ export class Db {
   /** Rows from before stage 27 (machine '') belong to this laptop: its data is where they came from. */
   claimLocalRows(): Promise<void> { return claimRows(this.sql, this.machineId); }
 
-  /** First boot after stage 9: everything that existed lands in one "Default" workspace. Its folder is the most common
+  /** First boot after stage 9 (only after importing an old SQLite file: a channel with no project is normal since
+   *  stage 48): everything that existed lands in one "Default" workspace. Its folder is the most common
    *  old per-agent workingDir, else `fallbackPath`. Channels and session rows without a workspace move into it. Returns it. */
   async ensureDefaultWorkspace(fallbackPath: string): Promise<Workspace | null> {
     if ((await this.listWorkspaces()).length) return null;
@@ -234,13 +235,17 @@ export class Db {
   /** The workspace id gives both laptops the same main channel when they upgrade independently. */
   async ensureMainChannel(workspaceId: string, chiefId: string | undefined, starterIds: readonly string[], addStarters = false): Promise<ConversationWithMembers> {
     return this.sql.tx(async () => {
-      const existing = await this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]);
-      const created = existing ? undefined : await this.sql.one<{ id: string }>(`INSERT INTO conversations
+      const findMain = () => this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]);
+      const insert = (id: string) => this.sql.one<{ id: string }>(`INSERT INTO conversations
         (id, kind, title, workspace_id, position, created_at, is_main)
         VALUES ($1, 'group', $2, $3, 0, $4, TRUE)
         ON CONFLICT DO NOTHING RETURNING id`,
-      [`general-${workspaceId}`, MAIN_CHANNEL_TITLE, workspaceId, now()]);
-      const main = created ?? existing ?? (await this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]))!;
+      [id, MAIN_CHANNEL_TITLE, workspaceId, now()]);
+      const existing = await findMain();
+      // A #general that left its project (stage 48: it became a no-project channel) keeps its id, so the new one
+      // takes the second id, the same on both laptops.
+      const created = existing ? undefined : await insert(`general-${workspaceId}`) ?? (await findMain() ? undefined : await insert(`main-${workspaceId}`));
+      const main = created ?? existing ?? (await findMain())!;
       const members = new Set(created || addStarters ? starterIds : []);
       if (chiefId) members.add(chiefId);
       for (const id of members) await this.addMember(main.id, id);
@@ -336,6 +341,10 @@ export class Db {
   /** Channels of one workspace (not the DMs that are in it now). */
   conversationsInWorkspace(workspaceId: string): Promise<ConversationWithMembers[]> {
     return this.loadConversations("WHERE c.workspace_id = $1 AND c.kind = 'group' ORDER BY c.is_main DESC, c.created_at", [workspaceId]);
+  }
+  /** Channels with no project (stage 48): chats with no folder, branch or task card. */
+  channelsWithoutProject(): Promise<ConversationWithMembers[]> {
+    return this.loadConversations("WHERE c.workspace_id IS NULL AND c.kind = 'group' ORDER BY c.created_at");
   }
   /** Total spend so far: the sum of every message's cost in the conversation. */
   async conversationCost(id: string): Promise<number> {

@@ -81,11 +81,10 @@ describe('stage 31: empty states', () => {
     expect(html).toContain('app-badge');
   });
 
-  it('the + next to "Chats" creates an agent, a channel or a project; Create channel is off only without a project', () => {
-    const rows = createRows({ hasWorkspaces: true });
+  it('the + next to "Chats" creates an agent, a channel or a project; none is off (stage 48: a channel may have no project)', () => {
+    const rows = createRows();
     expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
     expect(rows.some((r) => r.off)).toBe(false);
-    expect(createRows({ hasWorkspaces: false }).map((r) => r.off)).toEqual([undefined, 'Create a project first', undefined]);
     const opened = rows.map((r) => { r.action(); return useStore.getState().panel?.kind; });
     expect(opened).toEqual(['new', 'newChannel', 'addWorkspace']);
     // An open agent page is asked first, so its unsaved edits aren't dropped.

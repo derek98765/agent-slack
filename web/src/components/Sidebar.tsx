@@ -191,14 +191,14 @@ function ChannelIcon({ c }: { c: ConversationWithMembers }) {
   return <span className="sb-icon opacity-70" aria-hidden><Icon name={c.taskId ? 'branch' : 'hash'} size={14} /></span>;
 }
 
-type SectionId = 'starred' | 'dms' | 'projects';
+type SectionId = 'starred' | 'channels' | 'dms' | 'projects';
 const SECTIONS_KEY = 'agent-chat.closedSections';
 function readClosedSections(): SectionId[] {
   try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => typeof x === 'string') : []; }
   catch { return []; }
 }
 
-/** Which of Starred, Direct messages and Projects are closed, remembered in this browser like the project groups. */
+/** Which of Starred, Channels, Direct messages and Projects are closed, remembered in this browser like the project groups. */
 function useClosedSections() {
   const [closed, setClosed] = useState<SectionId[]>(readClosedSections);
   const toggle = (id: SectionId) => setClosed((list) => {
@@ -230,6 +230,8 @@ export default function Sidebar() {
   const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
+  // Channels with no project (stage 48). For now they get their own group above Projects, ordered like a project's.
+  const loose = orderProjectChannels(channels.filter((c) => !c.workspaceId), busy);
   const projectName = (id: string | null) => workspaces.find((w) => w.id === id)?.name ?? '';
   // Slack-style: any unread reply makes the row bold.
   const rowClass = (c: ConversationWithMembers) =>
@@ -250,13 +252,14 @@ export default function Sidebar() {
     return () => clearTimeout(t);
   }, [activeId, loaded]);
 
-  const channelRow = (c: ConversationWithMembers, inStarred = false) => (
+  /** `flat`: a row straight under a section title (Starred, Channels), not nested in a project. */
+  const channelRow = (c: ConversationWithMembers, inStarred = false, flat = inStarred) => (
     <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
       {...(inStarred ? convDrag.row(c) : {})}>
-      <Button appearance="plain" className={`${rowClass(c)} ${inStarred ? '' : 'nested'}`} onClick={() => void trySelect(c.id)}>
+      <Button appearance="plain" className={`${rowClass(c)} ${flat ? '' : 'nested'}`} onClick={() => void trySelect(c.id)}>
         <ChannelIcon c={c} />
         <span className="truncate">{c.title}</span>
-        {inStarred && <span className="sb-project-tag">{projectName(c.workspaceId)}</span>}
+        {inStarred && c.workspaceId && <span className="sb-project-tag">{projectName(c.workspaceId)}</span>}
         <ChannelEnd live={live(c)} needs={needs(c)} unread={unread[c.id] ?? 0} />
       </Button>
       <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
@@ -330,6 +333,14 @@ export default function Sidebar() {
         {starred.length > 0 && (
           <Section title="Starred" icon="star" open={sections.isOpen('starred')} onToggle={() => sections.toggle('starred')}>
             <div {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>
+          </Section>
+        )}
+        {loose.length > 0 && (
+          <Section title="Channels" icon="hash" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
+            actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>
+            {loose.map((c) => (
+              <motion.div key={c.id} layout="position" transition={spring}>{channelRow(c, false, true)}</motion.div>
+            ))}
           </Section>
         )}
         <Section title="Projects" icon="folder" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
