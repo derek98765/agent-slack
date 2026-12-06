@@ -3,7 +3,7 @@
  *  project-wide config runs alone). The original work channel is lane 1; each other lane gets a work channel of its
  *  own, on a branch from the original's (open_lanes in appTool.ts). The grouping is the Manager's judgment (the rule is
  *  in its prompt, prompt.ts); the server only checks that the plan it hands over holds together. */
-import type { Conversation, ConversationWithMembers } from 'shared';
+import { TASK_AGENT_TURNS, type Conversation, type ConversationWithMembers } from 'shared';
 import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
 import { isGitRepo } from './worktrees.ts';
 
@@ -42,6 +42,16 @@ export function checkLanePlan(plan: LanePlan): string[] {
     if (n !== undefined && plan.lanes[n - 1].items.length > 1) problems.push(`Item ${item} changes sign-in, dependencies or project-wide config, so it runs in a lane of its own (it shares lane ${n}).`);
   }
   return problems;
+}
+
+/** The most agent-to-agent turns a channel allows (the Details form's limit). */
+export const MAX_CHANNEL_TURNS = 100;
+
+/** A lane's turn cap: a task channel's (TASK_AGENT_TURNS, one item built and reviewed with its fix rounds) for each of
+ *  its items, never below the original's cap and at most MAX_CHANNEL_TURNS. With one task's cap, a lane of several
+ *  items paused at the cap mid-run, and each pause read as the lane stopping without its report. */
+export function laneTurnCap(items: number, base: number): number {
+  return Math.min(MAX_CHANNEL_TURNS, Math.max(base, items * TASK_AGENT_TURNS));
 }
 
 /** "2nd", "3rd": a lane channel is the original's name with its lane number (the original is lane 1). */
@@ -148,15 +158,19 @@ export async function openLanes(d: OpenLanesDeps, originalId: string, plan: Lane
     try { await workspaces.ensureCwd(original); }
     catch (e) { throw new ChannelError(`#${original.title} has no branch to start lanes from: ${e instanceof Error ? e.message : e}`, 409); }
     const memberIds = original.members.filter((m) => !m.admin).map((m) => m.id);
+    // Lane 1 runs its items in the original, so its turn cap grows to fit them too (never shrinks).
+    const ownTurns = laneTurnCap(plan.lanes[0].items.length, original.maxAgentTurns);
+    if (ownTurns !== original.maxAgentTurns) await db.updateConversation(original.id, { maxAgentTurns: ownTurns });
     const lanes: ConversationWithMembers[] = [];
     for (let n = 2; n <= plan.lanes.length; n++) {
       const { conversation } = await createChannel(d, {
         kind: 'work', title: `${original.title}-${laneSuffix(n)}`, workspaceId: ws.id, memberIds, mode: original.mode,
         lane: { of: original.id, baseBranch: original.branch },
       });
-      // The same caps as the original: each lane spends on its own (the report adds them up).
-      if (original.maxCostUsd !== null || original.maxAgentTurns !== conversation.maxAgentTurns) {
-        await db.updateConversation(conversation.id, { maxCostUsd: original.maxCostUsd, maxAgentTurns: original.maxAgentTurns });
+      // The original's cost cap (each lane spends on its own; the report adds them up), and a turn cap for its items.
+      const turns = laneTurnCap(plan.lanes[n - 1].items.length, original.maxAgentTurns);
+      if (original.maxCostUsd !== null || turns !== conversation.maxAgentTurns) {
+        await db.updateConversation(conversation.id, { maxCostUsd: original.maxCostUsd, maxAgentTurns: turns });
       }
       lanes.push((await db.getConversation(conversation.id))!);
     }

@@ -748,12 +748,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   /** Stage 49: the Manager's finish_lane tool. The lane reports each of its items: done, or open with its issues. */
   app.post('/api/conversations/:id/lane-finish', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown; partial?: unknown };
     const ok = Array.isArray(body.items) && body.items.every((i) => i && typeof i === 'object'
       && typeof (i as { n?: unknown }).n === 'number' && typeof (i as { done?: unknown }).done === 'boolean'
       && ((i as { issues?: unknown }).issues === undefined || typeof (i as { issues?: unknown }).issues === 'string'));
-    if (!ok) return c.json({ error: 'Report each item: its number, done (true or false) and, when open, its issues.' }, 400);
-    try { return c.json({ text: await laneRuns.finish(c.req.param('id'), body.items as { n: number; done: boolean; issues?: string }[]) }); }
+    if (!ok || (body.partial !== undefined && typeof body.partial !== 'boolean')) return c.json({ error: 'Report each item: its number, done (true or false) and, when open, its issues.' }, 400);
+    try { return c.json({ text: await laneRuns.finish(c.req.param('id'), body.items as { n: number; done: boolean; issues?: string }[], body.partial === true) }); }
     catch (e) { return refused(c, e); }
   });
 

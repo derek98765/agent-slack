@@ -151,3 +151,16 @@ describe('the notes lock', () => {
     expect(lock.busy('k')).toBe(false);
   });
 });
+
+describe('the first-update rule and the lane tools', () => {
+  it('finish_lane and open_lanes run before a first update; other app tools and edits still wait for one', async () => {
+    const hook = run(createPolicyHook(agent(), null, () => false));
+    const call = (tool: string) => hook({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: {}, tool_use_id: tool });
+    await expect(call('mcp__app__finish_lane')).resolves.toEqual({});
+    await expect(call('mcp__app__open_lanes')).resolves.toEqual({});
+    await expect(call('mcp__app__list_agents')).resolves.toEqual({});
+    for (const tool of ['mcp__app__add_member', 'mcp__app__create_task', 'Write', 'Bash']) {
+      await expect(call(tool)).resolves.toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+    }
+  });
+});

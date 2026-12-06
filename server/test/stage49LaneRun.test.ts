@@ -212,3 +212,82 @@ describe('a lane that runs alone', () => {
     expect(startSecond).toBeLessThan(startThird);
   });
 });
+
+describe("a lane's pauses and partial results (QA round 1)", () => {
+  it("a lane's turn cap fits its items, never below the original's, at most 100", async () => {
+    const { laneTurnCap } = await import('../src/lanes.ts');
+    expect(laneTurnCap(1, 10)).toBe(10);
+    expect(laneTurnCap(4, 10)).toBe(40);
+    expect(laneTurnCap(2, 50)).toBe(50);
+    expect(laneTurnCap(20, 10)).toBe(100);
+    const s = await setup();
+    const { lanes } = await s.open({ items, lanes: [{ items: [1] }, { items: [2, 3, 4] }] });
+    expect((await s.db.getConversation(lanes![0].id))!.maxAgentTurns).toBe(30);
+    expect((await s.db.getConversation(s.original.id))!.maxAgentTurns).toBe(10);
+    const t = await setup();
+    await t.open({ items, lanes: [{ items: [1, 2] }, { items: [3, 4] }] });
+    expect((await t.db.getConversation(t.original.id))!.maxAgentTurns).toBe(20);
+  });
+
+  it('a lane paused by its cost cap waits for the user, and carries on once the cap is raised', async () => {
+    const s = await setup();
+    const { lanes } = await s.open({ items, lanes: [{ items: [1, 2] }, { items: [3, 4] }] });
+    const lane = lanes![0];
+    s.script.set(lane.id, 'ask');
+    await waitFor(async () => s.runs.find((r) => r.conversationId === lane.id && r.admin));
+    await s.orchestrator.whenIdle(lane.id);
+    await s.call('PUT', `/api/conversations/${lane.id}`, { maxCostUsd: 0.01 });
+    await s.db.insertMessage({ conversationId: lane.id, sender: 'agent', agentId: s.builder.id, text: 'spent', costUsd: 0.02 });
+    s.script.delete(lane.id);
+    const before = s.runs.length;
+    await s.call('POST', `/api/conversations/${lane.id}/messages`, { text: 'carry on' });
+    await waitFor(async () => (await s.db.listMessages(lane.id)).some((m) => m.text.startsWith('Cost cap of $0.01 reached')));
+    await s.orchestrator.whenIdle(lane.id);
+    await sleep(300);
+    expect((await s.state(lane.id))!.status).toBe('running');
+    expect((await s.state(lane.id))!.nudges ?? 0).toBe(0);
+    expect((await s.db.listMessages(lane.id)).some((m) => m.text.startsWith('(From the app'))).toBe(false);
+    expect(s.runs.length).toBe(before); // no turn ran while capped
+    // The user raises the cap and says go on: the lane runs and reports.
+    s.script.set(lane.id, [{ n: 3, done: true }, { n: 4, done: true }]);
+    await s.call('PUT', `/api/conversations/${lane.id}`, { maxCostUsd: null });
+    await s.call('POST', `/api/conversations/${lane.id}/messages`, { text: 'cap raised, go on' });
+    await waitFor(async () => (await s.state(lane.id))?.status === 'finished');
+    expect((await s.state(lane.id))!.items.every((i) => i.done)).toBe(true);
+  });
+
+  it('records items as they pass; a forced finish keeps them and marks only the rest open', async () => {
+    const s = await setup();
+    const { lanes } = await s.open({ items, lanes: [{ items: [1] }, { items: [2, 3, 4] }] });
+    const lane = lanes![0];
+    s.script.set(lane.id, 'ask');
+    await waitFor(async () => s.runs.find((r) => r.conversationId === lane.id && r.admin));
+    const partial = async (report: Report) => s.call('POST', `/api/conversations/${lane.id}/lane-finish`, { items: report, partial: true });
+    const bad = await partial([{ n: 1, done: true }]);
+    expect(((await bad.json()) as { error: string }).error).toContain('Item 1 is not in lane 2');
+    const ok = await partial([{ n: 2, done: true }]);
+    expect(((await ok.json()) as { text: string }).text).toContain('Recorded item 2 as done. Lane 2 keeps running: items 3, 4 still to go');
+    await partial([{ n: 3, done: true }]);
+    expect((await s.state(lane.id))).toMatchObject({ status: 'running', items: [{ n: 2, done: true }, { n: 3, done: true }] });
+    // The lane stops without a final report (its Manager only says DONE): asked twice, then finished.
+    s.script.delete(lane.id);
+    await s.call('POST', `/api/conversations/${lane.id}/messages`, { text: 'go on' });
+    const done = await waitFor(async () => { const st = await s.state(lane.id); return st?.status === 'finished' ? st : null; });
+    expect(done.items.map((i) => [i.n, i.done])).toEqual([[2, true], [3, true], [4, false]]);
+    expect(done.items[2].issues).toContain('stopped without a finish_lane report');
+  });
+
+  it('a final report may leave out the items recorded earlier, and may replace their result', async () => {
+    const s = await setup();
+    const { lanes } = await s.open({ items, lanes: [{ items: [1] }, { items: [2, 3, 4] }] });
+    const lane = lanes![0];
+    s.script.set(lane.id, 'ask');
+    await waitFor(async () => s.runs.find((r) => r.conversationId === lane.id && r.admin));
+    const post = (report: Report, partial?: boolean) => s.call('POST', `/api/conversations/${lane.id}/lane-finish`, { items: report, ...(partial ? { partial } : {}) });
+    await post([{ n: 2, done: true }, { n: 3, done: false, issues: 'first try' }], true);
+    const missing = await post([{ n: 3, done: true }]);
+    expect(((await missing.json()) as { error: string }).error).toContain('4 is missing');
+    expect((await post([{ n: 3, done: true }, { n: 4, done: false, issues: 'still broken' }])).status).toBe(200);
+    expect((await s.state(lane.id))!.items).toEqual([{ n: 2, done: true, issues: '' }, { n: 3, done: true, issues: '' }, { n: 4, done: false, issues: 'still broken' }]);
+  });
+});

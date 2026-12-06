@@ -125,7 +125,11 @@ const APP_TOOL_PREFIX = `mcp__${APP_SERVER}__`;
 const STARTS_WORK = new Set([...WRITE_TOOLS, 'PowerShell', 'Agent', 'Task', 'mcp__browser__dev_server']);
 const FIRST_UPDATE_REQUIRED = `Post a short first update with ${POST_UPDATE_TOOL} (kind "plan"), then retry. Post it before starting commands or making changes.`;
 
+/** App tools that coordinate rather than start work (stage 49): a lane's report and the split itself. */
+const COORDINATES = new Set(['finish_lane', 'open_lanes'].map((name) => `${APP_TOOL_PREFIX}${name}`));
+
 function startsWork(toolName: string): boolean {
+  if (COORDINATES.has(toolName)) return false;
   return STARTS_WORK.has(toolName) || (toolName.startsWith(APP_TOOL_PREFIX) && !toolName.startsWith(`${APP_TOOL_PREFIX}list_`));
 }
 
