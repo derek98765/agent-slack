@@ -391,14 +391,14 @@
 .tab-mark { position:absolute; z-index:-1; pointer-events:none; }
 .tab-mark.line { left:0; right:0; bottom:-2px; height:2px; border-radius:var(--r-pill); background:var(--accent); }
 .tab-mark.pill { inset:0; border-radius:inherit; }
-.task-tab .tab-mark.pill { background:var(--surface-pressed); }
+.task-tab .tab-mark.pill { background:var(--accent-soft); }
 .new-agent-tab::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; background:var(--item-bg); box-shadow:var(--item-shadow); opacity:0; transition:opacity var(--dur-fast) var(--ease-out); }
 .new-agent-tab[aria-current="page"]::before { opacity:1; }
 .task-tab[aria-selected="true"]:has(> .tab-mark) { background:transparent; }
 .tab.active:has(> .tab-mark), .act-tab.active:has(> .tab-mark) { border-color:transparent; }
 [aria-busy="true"] :is(.task-card, .task-row) { cursor:default; }
 /* What shows only on hover (a row's ⋯, a section's +) fades in. Hidden with visibility (not display), so it still isn't a Tab stop while hidden. */
-:is(.sb-row, .task-card) > .more-btn, :is(.act-card, .task-row) .more-btn, .sb-section-actions {
+.sb-row > .more-btn, :is(.act-card, .task-card, .task-row) .more-btn, .sb-section-actions {
   visibility:hidden; opacity:0; transition-property:opacity, visibility, background-color, color, border-color, box-shadow, transform;
 }
 /* Flipping through portraits (‹ ›, Random): the new one fades in over the old spot. So does a settings section when it's picked. */
@@ -824,64 +824,57 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .agent-form .field { font-weight:400; }
 .agent-form .field.mono { font-family: var(--font-mono); font-size:var(--text-ui); }
 
-/* Task board (stage 12). */
-.task-head { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-12) var(--space-16); padding:var(--space-20) var(--task-gutter) var(--space-12); flex-shrink:0; }
-/* Tasks head: the view tabs, Project filter and New task share the title's row, pushed to the right. */
-.task-head .task-controls { margin-left:auto; padding:0; }
-.task-head .agents-title { margin-bottom:var(--space-4); }
+/* Tasks: shared header and card lanes. */
+.task-page { position:relative; container:task-page / inline-size; }
+.task-main { container:task-content / inline-size; --task-gutter: max(var(--space-32), calc((100% - 1600px) / 2 + var(--space-32))); }
+.task-header { flex-shrink:0; margin-inline:var(--task-gutter); border-bottom:1px solid var(--line); }
+.task-head { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-12) var(--space-16); padding-block:var(--space-20) var(--space-16); }
+.task-head .agents-title { margin-bottom:0; }
 .task-sub { display:flex; align-items:center; gap:var(--space-6); font-size:var(--text-ui); color:var(--ink-muted); min-width:0; }
-.task-tabs { display:flex; align-items:center; gap:var(--space-4); padding:var(--space-6) var(--task-gutter); flex-shrink:0; }
-.task-tab { display:inline-flex; align-items:center; gap:var(--space-8); height:36px; padding:0 var(--space-12); border-radius:var(--r-md); font-size:var(--text-sm); font-weight:700; color:var(--ink-muted); }
+.task-controls { display:flex; align-items:center; gap:var(--space-12); margin-inline-start:auto; max-width:100%; }
+.task-tabs { display:flex; align-items:center; border:1px solid var(--line-strong); border-radius:var(--r-md); }
+.task-tab { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-6); min-height:34px; padding-inline:var(--space-12); border-radius:var(--r-md); font-size:var(--text-sm); font-weight:700; color:var(--ink-muted); }
 .task-tab:hover { background:var(--surface-hover); color:var(--ink); }
-.task-tab[aria-selected="true"] { background:var(--surface-pressed); color:var(--ink); }
-.task-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-.btn.task-new { height:40px; padding:0 var(--space-20); font-size:var(--text-sm); border-radius:var(--r-lg); }
-/* The Project filter beside New task (stage 47): the same height and corners as the button. */
-.task-project-select { width:220px; height:40px; margin-right:var(--space-8); font-size:var(--text-sm); border-radius:var(--r-lg); }
-/* The Tasks page uses the full width (like the reference board), up to 1600px on a very wide window. */
-.task-main { container-type: inline-size; --task-gutter: max(var(--space-32), calc((100% - 1600px) / 2 + var(--space-32))); }
-@media (max-width: 640px) { .task-main { --task-gutter: var(--space-16); } }
-/* Card view: four full-height grey columns, each scrolling by itself, with white cards that stand out from them. */
-.task-board { flex:1; min-height:0; display:grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); grid-template-rows: minmax(0, 1fr); gap:var(--space-12); padding:var(--space-8) var(--task-gutter) var(--space-24); overflow:auto; background:var(--surface); }
-/* Too narrow for four columns side by side: two by two, each as tall as its cards, and the board scrolls. */
-@container (max-width: 900px) {
-  .task-board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: auto; }
-}
-@container (max-width: 480px) {
-  .task-board { grid-template-columns: minmax(0, 1fr); padding:var(--space-12); }
-}
-.task-col { display:flex; flex-direction:column; min-height:0; background:var(--surface-lane); border-radius:var(--r-lg); border:1px solid transparent; }
-.task-col.drop-over { border-color: var(--accent-line); background:var(--accent-soft); }
-.task-col-head { display:flex; align-items:center; gap:var(--space-8); height:44px; flex-shrink:0; padding:0 var(--space-8) 0 var(--space-16); }
+.task-tab[aria-selected="true"] { background:var(--accent-soft); color:var(--accent-ink); }
+.task-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; z-index:1; }
+.btn.task-new { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-6); height:40px; padding-inline:var(--space-16); font-size:var(--text-sm); border-radius:var(--r-lg); white-space:nowrap; }
+.task-project-select { width:180px; height:40px; font-size:var(--text-sm); border-radius:var(--r-lg); }
+.task-project-select .select-chevron { flex-shrink:0; }
+
+.task-board { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, minmax(200px, 1fr)); grid-template-rows:minmax(0, 1fr); gap:var(--space-12); padding:var(--space-12) var(--task-gutter) var(--space-24); overflow:auto; background:var(--surface); }
+.task-col { display:flex; flex-direction:column; min-height:0; background:color-mix(in srgb, var(--surface-lane) 72%, var(--surface)); border-radius:var(--r-lg); border:1px solid var(--line-soft); }
+.task-col.drop-over { border-color:var(--accent-line); background:var(--accent-soft); }
+.task-col-head { display:flex; align-items:center; gap:var(--space-8); min-height:44px; flex-shrink:0; margin-inline:var(--space-8); padding-inline:var(--space-4); border-bottom:1px solid var(--line-soft); }
 .task-col-title { font-size:var(--text-sm); font-weight:900; color:var(--ink); white-space:nowrap; }
-/* A column's or a list group's count: a small white chip on the grey head. */
-.task-count { display:inline-grid; place-items:center; min-width:22px; height:20px; padding:0 var(--space-6); border-radius:var(--r-pill); background:var(--surface); color:var(--ink-muted); font-size:var(--text-2xs); font-weight:700; font-variant-numeric:tabular-nums; }
+.task-count { color:var(--ink-muted); font-size:var(--text-xs); font-weight:400; font-variant-numeric:tabular-nums; }
 .icon-btn.task-col-add { width:28px; height:28px; color:var(--ink-muted); }
-.icon-btn.task-col-add:hover { background:var(--surface); color:var(--ink); }
-/* 4px above the first card, so its focus ring isn't cut off by the scrolling body. */
-.task-col-body { flex:1; overflow-y:auto; padding:var(--space-4) var(--space-8) var(--space-12); display:flex; flex-direction:column; gap:var(--space-8); min-height:60px; }
-.task-card { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:var(--space-12) var(--space-16) var(--space-12); cursor:grab; box-shadow:var(--shadow-rest); }
+.icon-btn.task-col-add:hover { background:var(--surface-hover); color:var(--ink); }
+.task-col-body { flex:1; overflow-y:auto; padding:var(--space-6) var(--space-8) var(--space-12); display:flex; flex-direction:column; gap:var(--space-8); min-height:60px; }
+.task-card { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:var(--space-10) var(--space-12); cursor:grab; box-shadow:var(--shadow-rest); }
 .task-card:hover { border-color:var(--line-strong); box-shadow:var(--shadow-card); }
-.task-card.active { border-color: var(--accent); box-shadow:var(--ring); }
+.task-card.active { border-color:var(--accent); box-shadow:var(--ring); }
 .task-card.dragging { opacity:.4; }
-.task-card:focus-visible, .task-row:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-/* The card's three parts: what it is (title, project, latest update), where it stands, and where the work lives. */
-.task-card-title { padding-right:var(--space-20); font-weight:900; font-size:var(--text-lead); line-height:1.3; color:var(--ink); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.task-card-where .task-branch { min-width:min(100%, 96px); }
-.task-card-report { margin-top:var(--space-8); font-size:var(--text-ui); line-height:1.4; color:var(--ink-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.task-card-state { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-6); min-width:0; margin-top:var(--space-12); }
-.task-card-where { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-4) var(--space-10); min-width:0; margin-top:var(--space-12); padding-top:var(--space-10); border-top:1px solid var(--line-soft); font-size:var(--text-xs); color:var(--ink-muted); }
-.task-link.task-card-channel { flex:0 0 auto; max-width:55%; }
+.task-card:focus-visible, .task-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.task-card-heading, .task-card-project-row, .task-card-people, .task-card-links { display:flex; align-items:center; gap:var(--space-8); min-width:0; }
+.task-card-heading { align-items:flex-start; justify-content:space-between; }
+.task-card-heading > .pill { flex-shrink:0; }
+.task-card-title { min-width:0; font-weight:900; font-size:var(--text-lead); line-height:1.3; color:var(--ink); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.task-card-project-row { flex-wrap:wrap; justify-content:space-between; row-gap:var(--space-tight); margin-top:var(--space-4); }
+.task-card-people { margin-inline-start:auto; gap:var(--space-4); }
+.task-card-report { margin-top:var(--space-6); font-size:var(--text-ui); line-height:1.4; color:var(--ink-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.task-card-state { margin-top:var(--space-6); }
+.task-card-where { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-4); min-width:0; margin-top:var(--space-6); padding-top:var(--space-6); border-top:1px solid var(--line-soft); font-size:var(--text-xs); color:var(--ink-muted); }
+.task-card-links { width:100%; }
+.task-link.task-card-channel { min-width:0; }
+.task-card-cost { flex-shrink:0; margin-inline-start:auto; font-variant-numeric:tabular-nums; }
 /* A branch as a quiet detail: the branch icon and its name in mono, cut first when short of room. */
 .task-branch { display:inline-flex; align-items:center; gap:var(--space-4); flex:0 10 auto; min-width:0; max-width:100%; font-family:var(--font-mono); font-size:var(--text-2xs); color:var(--ink-muted); }
 .drop-line { height:3px; border-radius:var(--r-pill); background: var(--accent); margin:calc(-1 * var(--space-tight)) 0; }
-.task-empty { font-size:var(--text-ui); color: var(--ink-muted); text-align:center; padding:var(--space-16) 0; border:1px dashed var(--line-dashed); border-radius:var(--r-lg); }
+.task-empty { font-size:var(--text-ui); color:var(--ink-muted); text-align:center; padding-block:var(--space-12); }
 .status-dot { width:10px; height:10px; border-radius:var(--r-pill); flex-shrink:0; border:2px solid; }
 .status-dot.s-backlog { border-color:var(--gray-600); } .status-dot.s-in_progress { border-color:var(--yellow); background:color-mix(in srgb, var(--yellow) 33%, transparent); }
 .status-dot.s-review { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 33%, transparent); } .status-dot.s-done { border-color:var(--green); background:var(--green); }
-/* On the Tasks page's grey heads, and in a status pill (.pill.task-status, the agent profile's Tasks), the dots need more
-   weight to reach 3:1: Backlog's ring is --ink-muted, In progress gets a deep amber ring, Done the darker green. Home
-   keeps the lighter dots (its own rule). */
+/* Task headers and the profile's task status pills use stronger status marks for contrast. */
 :is(.task-col-head, .task-group-row, .task-status) .status-dot.s-backlog { border-color:var(--ink-muted); }
 :is(.task-col-head, .task-group-row, .task-status) .status-dot.s-in_progress { border-color:var(--warn-ink); background:var(--yellow); }
 :is(.task-col-head, .task-group-row, .task-status) .status-dot.s-done { border-color:var(--success); background:var(--success); }
@@ -891,16 +884,68 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
    position and repeat, leaving a portrait avatar blank. */
 .task-face { display:grid; place-items:center; border-radius:var(--r-md); background-color:var(--surface-hover); flex-shrink:0; }
 .task-face-empty { background:transparent; border:1.5px dashed var(--line-strong); border-radius:var(--r-pill); }
-.task-list { flex:1; overflow:auto; padding:var(--space-8) var(--task-gutter) var(--space-32); container-type:inline-size; font-size:var(--text-sm); }
-.task-grid { display:grid; grid-template-columns: minmax(0,1fr) 96px 170px 170px 96px; gap:0 var(--space-12); align-items:center; padding:0 var(--space-8); }
-@container (max-width: 720px) { .task-grid { grid-template-columns: minmax(0,1fr) 84px 150px; } .task-list .opt { display:none; } }
-.task-list-head { position:sticky; top:0; background:var(--surface); font-size:var(--text-xs); color: var(--ink-muted); font-weight:700; height:38px; border-bottom:1px solid var(--line); z-index:1; }
-/* A status group in the list: the same grey head as a Card view column, as a band. */
-.task-group-row { display:flex; align-items:center; gap:var(--space-8); height:44px; margin-top:var(--space-16); padding:0 var(--space-6) 0 var(--space-12); border-radius:var(--r-lg); background:var(--surface-lane); font-size:var(--text-sm); font-weight:900; color:var(--ink); }
-.task-row-title { font-weight:700; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.task-list { flex:1; min-height:0; overflow:auto; padding:var(--space-12) var(--task-gutter) var(--space-32); container:task-list / inline-size; font-size:var(--text-sm); }
+.task-grid { display:grid; grid-template-columns:minmax(0, 47fr) minmax(88px, 10fr) minmax(110px, 10fr) minmax(0, 22fr) minmax(80px, 11fr); gap:0 var(--space-12); align-items:center; padding-inline:var(--space-12); }
+.task-list-head { position:sticky; top:0; background:var(--surface); font-size:var(--text-xs); color:var(--ink-muted); font-weight:700; min-height:38px; border-bottom:1px solid var(--line); z-index:1; }
+.task-group-head { display:flex; align-items:center; gap:var(--space-8); min-height:36px; padding-inline:var(--space-12); border-bottom:1px solid var(--line); font-size:var(--text-sm); font-weight:900; color:var(--ink); }
+.task-row { cursor:pointer; min-height:56px; padding-block:var(--space-8); border-bottom:1px solid var(--line-soft); }
+.task-row:hover { background:var(--surface-muted); }
+.task-row.active { background:var(--accent-soft); }
+.task-row-identity, .task-row-heading, .task-row-meta, .task-row-agents { display:flex; align-items:center; gap:var(--space-6); min-width:0; }
+.task-row-heading, .task-row-meta { min-height:16px; }
+.task-row-details { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-tight); }
+.task-row-title { min-width:0; font-weight:700; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.task-row-meta { color:var(--ink-muted); font-size:var(--text-xs); }
+.task-row-separator { display:none; }
+.task-row-meta:has(.task-row-project):has(.task-row-channel) .task-row-separator { display:inline; }
+.task-row-channel { min-width:0; }
+.task-row-agents { flex-wrap:wrap; row-gap:var(--space-tight); }
 .task-list .task-branch { max-width:100%; }
-.task-row { cursor:pointer; height:48px; border-bottom:1px solid var(--line-soft); white-space:nowrap; } .task-row:hover { background: var(--surface-muted); } .task-row.active { background:var(--accent-soft); }
-.task-detail { width:400px; flex-shrink:0; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--surface); }
+
+.task-detail-slot { max-width:100%; }
+.task-detail { width:400px; flex:none; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--surface); }
+
+@container task-page (max-width: 720px) {
+  .task-detail-slot { position:absolute; inset-block:0; inset-inline-end:0; width:100% !important; z-index:2; }
+  .task-detail { width:100%; padding-block-end:env(safe-area-inset-bottom); }
+  .task-detail :is(input.field, textarea.field) { font-size:var(--text-lead); }
+  .task-page:has(.task-detail-slot) .task-main { visibility:hidden; }
+}
+@media (max-width: 640px) {
+  .task-main { --task-gutter:var(--space-16); }
+}
+/* Stacked lanes fit all their cards so the board owns the vertical scroll. */
+@container task-content (max-width: 900px) {
+  .task-board { grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; }
+  .task-col-body { flex:1 0 auto; overflow:visible; }
+}
+@container task-content (max-width: 640px) {
+  .task-head { padding-block:var(--space-12); }
+  .task-controls { margin-inline-start:0; }
+}
+@container task-content (max-width: 480px) {
+  .task-controls { width:100%; display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:var(--space-8); }
+  .task-tabs { grid-column:1 / -1; }
+  .task-tab { flex:1; }
+  .task-project-select { width:100%; }
+  .task-board { grid-template-columns:minmax(0, 1fr); }
+}
+@container task-list (max-width: 720px) {
+  .task-grid { grid-template-columns:minmax(0, 1fr) 84px minmax(104px, 120px); }
+  .task-list .opt { display:none; }
+}
+@container task-list (max-width: 380px) {
+  .task-grid { grid-template-columns:max-content minmax(0, 1fr); }
+  .task-list-head { position:absolute; width:1px; height:1px; min-height:0; padding:0; overflow:hidden; clip-path:inset(50%); border:0; }
+  .task-row { row-gap:var(--space-6); }
+  .task-row-identity { grid-column:1 / -1; }
+}
+@media (pointer: coarse) {
+  .task-tab, .task-project-select, .btn.task-new, .icon-btn.task-col-add { min-height:44px; }
+  .icon-btn.task-col-add { min-width:44px; }
+  :is(.task-card, .task-row) .more-btn { visibility:visible; opacity:1; min-width:44px; min-height:44px; }
+}
+
 .task-title-input { width:100%; font-size:var(--text-heading); font-weight:900; border:1px solid transparent; border-radius:var(--r-sm); padding:var(--space-4) var(--space-6); margin-left:calc(-1 * var(--space-6)); }
 .task-title-input:hover { border-color: var(--line); } .task-title-input:focus { outline:0; border-color: var(--accent); box-shadow:var(--focus-glow); }
 .task-fields { display:grid; grid-template-columns: 96px minmax(0,1fr); gap:var(--space-8) var(--space-10); align-items:center; }
@@ -1218,11 +1263,8 @@ button.pill.reaction:hover { border-color:var(--accent); }
 .sb-item.active + .more-btn { color:var(--item-ink); --focus-ring:var(--item-ring); }
 .sb-row:hover > .more-btn, .sb-row > .more-btn:focus-visible { visibility:visible; opacity:1; }
 .sb-row:hover > .sb-item { padding-right:var(--space-section); }
-.task-card { position:relative; }
-.task-card > .more-btn { position:absolute; top:6px; right:6px; width:24px; height:24px; }
-.task-card:hover > .more-btn, .task-card > .more-btn:focus-visible { visibility:visible; opacity:1; }
-.task-row .more-btn { width:24px; height:24px; }
-.task-row:hover .more-btn, .task-row .more-btn:focus-visible { visibility:visible; opacity:1; }
+:is(.task-card, .task-row) .more-btn { flex:none; width:24px; height:24px; }
+:is(.task-card, .task-row):is(:hover, :focus-within) .more-btn { visibility:visible; opacity:1; }
 
 /* Stage 19: usage in Details. */
 .usage-row { display:grid; grid-template-columns: minmax(0,140px) 120px minmax(0,1fr); align-items:center; gap:var(--space-10); }

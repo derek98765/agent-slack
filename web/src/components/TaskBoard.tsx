@@ -99,10 +99,18 @@ function BoardSkeleton() {
           <div className="task-col-body">
             {Array.from({ length: SKEL_CARDS[c] }, (_, i) => (
               <Card appearance="task" key={i}>
-                <Skeleton h={16} w={`${70 + ((i * 13 + c * 7) % 25)}%`} />
-                <Skeleton h={12} w="45%" className="mt-2" />
-                <span className="task-card-state"><Skeleton h={20} w={60} shape="round" /><Skeleton h={20} w={20} shape="md" className="ml-auto" /></span>
-                <span className="task-card-where"><Skeleton h={12} w="35%" /><Skeleton h={12} w="30%" /></span>
+                <div className="task-card-heading">
+                  <Skeleton h={16} w={`${70 + ((i * 13 + c * 7) % 25)}%`} />
+                  <Skeleton h={18} w={56} shape="round" />
+                </div>
+                <div className="task-card-project-row">
+                  <Skeleton h={16} w="45%" />
+                  <Skeleton h={20} w={20} shape="md" className="ml-auto" />
+                </div>
+                <div className="task-card-where">
+                  <div className="task-card-links"><Skeleton h={12} w="35%" /><Skeleton h={12} w="16%" className="ml-auto" /></div>
+                  <Skeleton h={12} w="42%" />
+                </div>
               </Card>
             ))}
           </div>
@@ -117,28 +125,39 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
   onDragStart: (e: DragEvent<HTMLElement>) => void; onDragEnd: () => void;
 }) {
   const agents = useTasks((s) => s.agents);
+  const hasChannelLink = useStore((s) => s.conversations.some((conversation) => conversation.id === task.conversationId));
+  const cost = task.channel?.costUsd ?? 0;
+
   return (
     <Card appearance="task" as="article" data-task-id={task.id} className={`${active ? 'active' : ''} ${dragging ? 'dragging' : ''}`} draggable tabIndex={0}
-      onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
+      onClick={onOpen} onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        onOpen();
+      }}
       onDragStart={onDragStart} onDragEnd={onDragEnd} aria-label={task.title} onContextMenu={(e) => openMenuAt(e, taskMenu(task))}>
-      <MoreButton items={() => taskMenu(task)} label={`${task.title}: more actions`} />
-      {/* What it is: the readable title leads, its project under it, then the latest update as one quiet line. */}
-      <div className="task-card-title">{task.title}</div>
-      <WsTag id={task.workspaceId} className="task-card-project" />
-      {task.lastReport && <p className="task-card-report" data-tip={task.lastReport}>{task.lastReport}</p>}
-      {/* Where it stands: priority, whether it waits on you, and who works on it. */}
-      <div className="task-card-state">
+      <div className="task-card-heading">
+        <div className="task-card-title">{task.title}</div>
         <PriorityBadge priority={task.priority} />
-        <WaitingFlag task={task} />
-        <span className="ml-auto shrink-0"><TaskWork task={task} agents={agents} size={20} /></span>
       </div>
-      {/* Where the work lives, as secondary details: its channel, what it cost there, its branch and PR. */}
-      {(task.conversationId || task.branch || task.prUrl) && (
+      <div className="task-card-project-row">
+        <WsTag id={task.workspaceId} className="task-card-project" />
+        <div className="task-card-people">
+          <TaskWork task={task} agents={agents} size={20} />
+          <MoreButton items={() => taskMenu(task)} label={`${task.title}: more actions`} />
+        </div>
+      </div>
+      {task.lastReport && <p className="task-card-report" data-tip={task.lastReport}>{task.lastReport}</p>}
+      {task.assignee === 'user' && <div className="task-card-state"><WaitingFlag task={task} /></div>}
+      {(hasChannelLink || cost > 0 || task.branch || task.prUrl) && (
         <div className="task-card-where">
-          {task.conversationId && <ChannelLink conversationId={task.conversationId} className="task-card-channel" />}
-          {task.channel && task.channel.costUsd > 0 && <span className="shrink-0" data-tip="Spent in the task channel">{formatCost(task.channel.costUsd)}</span>}
-          {task.prUrl && <a className="task-link shrink-0" href={task.prUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PR</a>}
-          {/* Last, so on a narrow card the branch is what moves to its own line. */}
+          {(hasChannelLink || cost > 0 || task.prUrl) && (
+            <div className="task-card-links">
+              {task.conversationId && <ChannelLink conversationId={task.conversationId} className="task-card-channel" />}
+              {task.prUrl && <a className="task-link shrink-0" href={task.prUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PR</a>}
+              {cost > 0 && <span className="task-card-cost" data-tip="Spent in the task channel">{formatCost(cost)}</span>}
+            </div>
+          )}
           {task.branch && <span className="task-branch" data-tip={task.branch}><Icon name="branch" size={12} /><span className="truncate">{task.branch}</span></span>}
         </div>
       )}
