@@ -1,0 +1,131 @@
+import { useState, type DragEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import type { ConversationWithMembers } from 'shared';
+import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
+import Icon from './Icon.tsx';
+
+/** Pieces shared by the sidebar's groups and the Projects page's groups (stage 48). */
+
+/** Rows that fold open and shut instead of jumping. */
+export function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div key="rows" style={{ overflow: 'hidden' }}
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT }, transitionEnd: { overflow: 'visible' } }}
+          exit={{ height: 0, opacity: 0, overflow: 'hidden', transition: { duration: DUR.base, ease: EASE_IN } }}>
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** A group's icon, which turns into a chevron (down while open, right while closed) when its row is hovered or focused, like Slack. */
+export function FoldMark({ icon, open, size = 16 }: { icon: React.ReactNode; open: boolean; size?: number }) {
+  return (
+    <span className="sb-mark" style={{ width: size, height: size }} aria-hidden="true">
+      <span className="sb-mark-icon">{icon}</span>
+      <span className="sb-mark-chev"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></span>
+    </span>
+  );
+}
+
+export const count = (n: number) => (n > 99 ? '99+' : n);
+
+/** A channel row's one mark on the right (stage 47): what needs you (red), else the working dot, else the unread count. */
+export function ChannelEnd({ live, needs, unread }: { live: boolean; needs: number; unread: number }) {
+  if (needs > 0) return <span key={needs} className="sb-badge ml-auto" aria-label={`${needs} need you`}>{count(needs)}</span>;
+  if (live) return <span className="sb-live ml-auto shrink-0" role="img" aria-label="An agent is working" />;
+  if (unread > 0) return <span className="sb-count ml-auto shrink-0 text-xs" aria-label={`${unread} unread`}>{count(unread)}</span>;
+  return null;
+}
+
+/** A closed project's row: a working dot when an agent is busy in any of its channels, and how many unread and
+ *  needs-you items it holds (red when something needs you). */
+export function ProjectEnd({ live, needs, unread }: { live: boolean; needs: number; unread: number }) {
+  const n = needs + unread;
+  if (!live && !n) return null;
+  return (
+    <span className="sb-project-end ml-auto flex items-center gap-1.5 shrink-0">
+      {live && <span className="sb-live" role="img" aria-label="An agent is working" />}
+      {n > 0 && (needs > 0
+        ? <span key={n} className="sb-badge" aria-label={`${n} unread or need you`}>{count(n)}</span>
+        : <span className="sb-count text-xs" aria-label={`${n} unread`}>{count(n)}</span>)}
+    </span>
+  );
+}
+
+/** The icon before a channel's name: # for a discussion (and a project's #general), a branch for a work channel. */
+export function ChannelIcon({ c, size = 14 }: { c: ConversationWithMembers; size?: number }) {
+  return <span className="sb-icon opacity-70" aria-hidden><Icon name={c.taskId ? 'branch' : 'hash'} size={size} /></span>;
+}
+
+/** Where in a list the pointer is: the number of other draggable rows whose middle is above it. */
+function dropIndex(e: DragEvent<HTMLElement>, attr: 'convId' | 'wsId', dragId: string): number {
+  const sel = attr === 'convId' ? '[data-conv-id]' : '[data-ws-id]';
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(sel)].filter((el) => el.dataset[attr] !== dragId);
+  const i = rows.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+  return i === -1 ? rows.length : i;
+}
+
+/** Drag-to-reorder with the task board's native drag events: the sidebar's Starred and DMs (stage 37), and the
+ *  projects (stage 47, on the Projects page since stage 48). A row only drops into its own list; the drop line shows
+ *  where it lands (`onDark` on the purple sidebar). Mouse only for now. */
+export function useDrag<T extends { id: string }>(attr: 'convId' | 'wsId', keyOf: (item: T) => string | null, move: (id: string, index: number) => Promise<void>, onDark = true) {
+  const [drag, setDrag] = useState<{ id: string; key: string } | null>(null);
+  const [drop, setDrop] = useState<{ key: string; index: number } | null>(null);
+  const end = () => { setDrag(null); setDrop(null); };
+  const dataAttr = attr === 'convId' ? 'data-conv-id' : 'data-ws-id';
+  const line = `drop-line${onDark ? ' on-dark' : ''}`;
+  /** Props for a draggable row. */
+  const row = (item: T) => ({
+    draggable: true,
+    [dataAttr]: item.id,
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      const key = keyOf(item);
+      if (!key) return;
+      e.stopPropagation();
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', item.id);
+      setDrag({ id: item.id, key });
+    },
+    onDragEnd: end,
+  });
+  /** Props for the element around a list's rows. */
+  const zone = (key: string) => ({
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      if (drag?.key !== key) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDrop({ key, index: dropIndex(e, attr, drag.id) });
+    },
+    onDragLeave: (e: DragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.key === key ? null : d));
+    },
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      if (drag?.key !== key) return;
+      e.preventDefault();
+      if (drop?.key === key) void move(drag.id, drop.index);
+      end();
+    },
+  });
+  /** The rows of a list with the drop line where the dragged row would land. */
+  const rows = (list: T[], key: string, render: (item: T) => React.ReactNode) => {
+    const at = drop?.key === key ? drop.index : -1;
+    const shown = list.filter((c) => c.id !== drag?.id);
+    return (
+      <>
+        {list.map((c) => (
+          <div key={c.id}>
+            {c.id !== drag?.id && shown.indexOf(c) === at && <div className={line} />}
+            {render(c)}
+          </div>
+        ))}
+        {at === shown.length && <div className={line} />}
+      </>
+    );
+  };
+  return { dragId: drag?.id ?? null, row, zone, rows };
+}

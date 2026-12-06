@@ -92,5 +92,5 @@ function subscribeClock(listener: () => void): () => void {
 
 /** The time now, ticking every 30s for everyone at once, so "Working 4m" and "2h ago" keep up. */
 export function useNow(): number {
-  return useSyncExternalStore(subscribeClock, () => clockNow);
+  return useSyncExternalStore(subscribeClock, () => clockNow, () => clockNow);
 }

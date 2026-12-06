@@ -14,6 +14,7 @@ import MessagePane from './components/MessagePane.tsx';
 import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
 import HomePage from './components/HomePage.tsx';
+import ProjectsPage from './components/ProjectsPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
 import AccountSettingsModal from './components/AccountSettingsModal.tsx';
@@ -96,7 +97,7 @@ function AgentChat() {
   }, []);
   const chat = view === 'chat' && !editor;
   // Which page fills the stage beside the rail. A full page (Create / Edit agent) swipes in from the right over the
-  // view it came from and swipes back out; the side-by-side views (Home, Chat, Tasks, Activity, Agents) fade into each other.
+  // view it came from and swipes back out; the side-by-side views (Home, Chat, Projects, Tasks, Activity, Agents) fade into each other.
   const pageKey = editor ?? view;
   const move = useStageMove(pageKey, editor !== null);
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
@@ -116,6 +117,7 @@ function AgentChat() {
             {editor === 'new' && <NewAgentPage />}
             {editor === 'edit' && <EditAgentPage />}
             {!editor && view === 'home' && <HomePage />}
+            {!editor && view === 'projects' && <ProjectsPage />}
             {!editor && view === 'task' && <TaskPage />}
             {!editor && view === 'activity' && <ActivityPage />}
             {!editor && view === 'agents' && <AgentsPage />}

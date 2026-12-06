@@ -83,3 +83,35 @@ describe('stage 48: no-project channels in the sidebar (for now)', () => {
     expect(labels(conv('talk', { taskId: null, mode: 'discuss' }))).toContain('Make this a task');
   });
 });
+
+describe('stage 48: the Projects page', () => {
+  it('draws every project as a group with its threads, # or branch, and marks the open one', async () => {
+    const { default: ProjectsPage } = await import('../src/components/ProjectsPage.tsx');
+    ssrSet({
+      loaded: true, workspaces: [ws('A', 1), ws('B', 2)], closedProjects: ['B'], activeId: 'fix',
+      conversations: [
+        conv('general', { isMain: true, taskId: null }), conv('fix'), conv('talk', { taskId: null }),
+        conv('b-work', { workspaceId: 'B' }), conv('ideas', { workspaceId: null, taskId: null }),
+        conv('dm', { kind: 'direct', workspaceId: 'A', title: 'PM', members: [agent('pm', true)], taskId: null }),
+      ],
+      unread: { 'b-work': 2 },
+    });
+    const html = renderToStaticMarkup(createElement(ProjectsPage));
+    expect(html.indexOf('>Project A<')).toBeLessThan(html.indexOf('>Project B<'));
+    expect(html).toContain('>general<');
+    expect(html).toContain('data-row-id="fix"><button aria-current="true" class="proj-row active');
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(html).not.toContain('>ideas<'); // a no-project channel stays in the sidebar
+    expect(html).not.toContain('>PM<'); // so do DMs
+    expect(html).not.toContain('>b-work<'); // B is closed
+    expect(html).toContain('aria-label="2 unread"'); // its unread add up on its head
+    expect(html).toContain('Create channel in Project A');
+  });
+
+  it('has a Projects rail item after Chat', async () => {
+    const { default: Rail } = await import('../src/components/Rail.tsx');
+    const html = renderToStaticMarkup(createElement(Rail));
+    expect(html.indexOf('>Chat<')).toBeLessThan(html.indexOf('>Projects<'));
+    expect(html.indexOf('>Projects<')).toBeLessThan(html.indexOf('>Agents<'));
+  });
+});

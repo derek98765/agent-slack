@@ -8,6 +8,7 @@ import Icon from './Icon.tsx';
 const ITEMS: { view: View; icon: string; label: string }[] = [
   { view: 'home', icon: 'home', label: 'Home' },
   { view: 'chat', icon: 'chats', label: 'Chat' },
+  { view: 'projects', icon: 'folder', label: 'Projects' },
   { view: 'agents', icon: 'users', label: 'Agents' },
   { view: 'task', icon: 'task', label: 'Task' },
   { view: 'activity', icon: 'bell', label: 'Activity' },
@@ -26,6 +27,7 @@ export default function Rail() {
   const counts: Record<View, number> = {
     home: 0,
     chat: conversations.reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
+    projects: 0,
     task: 0,
     activity: needsYouItems(items).length,
     agents: 0,

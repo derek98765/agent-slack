@@ -301,6 +301,44 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 /* With only the Manager: a dashed card beside it pointing to Create agent. */
 .empty.col.agent-first { justify-content:center; min-height:200px; }
 
+/* The Projects page (stage 48): the Agents page's head over one column of project cards. */
+.proj-inner { max-width:920px; }
+.proj-list { display:flex; flex-direction:column; gap:var(--space-12); }
+.proj-list .drop-line { margin:calc(-1 * var(--space-8)) 0 var(--space-6); }
+.proj-group { overflow:hidden; }
+.proj-group.dragging { opacity:.4; }
+.proj-head { display:flex; align-items:center; gap:var(--space-8); height:56px; padding-right:var(--space-12); }
+.proj-head:hover { background:var(--surface-muted); }
+.proj-head.open { border-bottom:1px solid var(--line); }
+.proj-toggle { flex:1; min-width:0; height:100%; display:flex; align-items:center; gap:var(--space-10); padding:0 var(--space-12) 0 var(--space-16); text-align:left; color:var(--ink); }
+.proj-name { font-size:var(--text-lead); font-weight:900; }
+.proj-toggle .sb-mark { color:var(--ink-muted); }
+.proj-head:is(:hover, :has(:focus-visible)) .sb-mark-icon { opacity:0; }
+.proj-head:is(:hover, :has(:focus-visible)) .sb-mark-chev { opacity:1; }
+.proj-warn { flex-shrink:0; cursor:pointer; }
+.proj-warn:hover { border-color:var(--warn); }
+.proj-actions { display:flex; align-items:center; gap:var(--space-tight); flex-shrink:0; }
+.proj-head:is(:hover, :focus-within) .proj-actions { visibility:visible; opacity:1; }
+.proj-rows { padding:var(--space-4) 0; }
+.proj-row-wrap { position:relative; }
+.proj-row { width:100%; height:40px; display:flex; align-items:center; gap:var(--space-10); padding:0 var(--space-16) 0 var(--space-20); text-align:left; font-size:var(--text-sm); color:var(--ink); }
+.proj-row:hover { background:var(--surface-muted); }
+.proj-row.unread { font-weight:700; }
+.proj-row.active, .proj-row.active:hover { background:var(--accent-soft); color:var(--accent-ink); }
+.proj-row-end { margin-left:auto; display:flex; align-items:center; gap:var(--space-10); flex-shrink:0; }
+.proj-row-when { font-size:var(--text-xs); font-weight:400; color:var(--ink-muted); }
+.proj-group .sb-live { background:var(--green); }
+.proj-group .sb-count { opacity:1; color:var(--ink-muted); }
+.proj-row-wrap > .more-btn { position:absolute; right:var(--space-12); top:50%; translate:0 -50%; width:24px; height:24px; }
+.proj-row-wrap:is(:hover, :focus-within) > .more-btn { visibility:visible; opacity:1; }
+.proj-row-wrap:is(:hover, :focus-within) > .proj-row { padding-right:calc(var(--space-16) + var(--space-32)); }
+:is(.proj-toggle, .proj-row):focus-visible { outline-offset:-2px; }
+.proj-none { display:flex; align-items:center; gap:var(--space-8); padding:var(--space-10) var(--space-20); font-size:var(--text-ui); color:var(--ink-muted); }
+@media (pointer: coarse) {
+  .proj-row { height:44px; }
+  .proj-actions, .proj-row-wrap > .more-btn { visibility:visible; opacity:1; }
+}
+
 .pack-list { border:1px solid var(--line); border-radius:var(--r-md); }
 .pack-list li { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-tight) var(--space-8); padding:var(--space-8) var(--space-10); font-size:var(--text-ui); }
 .pack-list li + li { border-top:1px solid var(--line); }

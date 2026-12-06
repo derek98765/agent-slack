@@ -23,10 +23,11 @@ export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'usage
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
 
-/** The left rail: Home is the overview of every workspace (and where someone new starts), Chat the messaging UI, Task the
- *  workspace's board, Activity what needs the user, Agents your agents and the templates. Only the user moves between
- *  them: loading, another tab or a deletion may change the open conversation under a view, never the view. */
-export type View = 'home' | 'chat' | 'task' | 'activity' | 'agents';
+/** The left rail: Home is the overview of every workspace (and where someone new starts), Chat the messaging UI, Projects
+ *  every project with its threads (stage 48), Task the board, Activity what needs the user, Agents your agents and the
+ *  templates. Only the user moves between them: loading, another tab or a deletion may change the open conversation
+ *  under a view, never the view. */
+export type View = 'home' | 'chat' | 'projects' | 'task' | 'activity' | 'agents';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
 export type DetailsTab = 'about' | 'memory' | 'changes' | 'summary';
