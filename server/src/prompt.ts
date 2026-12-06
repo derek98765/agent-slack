@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path';
 import { ENGINES, TONE_PRESETS, allSkills, runsReadOnly, type Agent, type ReplyLength } from 'shared';
 import type { MemoryStatus } from 'shared';
+import { MAX_LANES } from './lanes.ts';
 import { INDEX_MAX_CHARS, INDEX_MAX_LINES } from './memoryIndex.ts';
 import { agentSkills, skillsSection } from './skills.ts';
 
@@ -54,6 +55,7 @@ export function adminGuide(inChannel: boolean): string[] {
       `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,
       ``,
+      ...laneSplitLines(),
       ...app,
     ];
   }
@@ -71,6 +73,24 @@ export function adminGuide(inChannel: boolean): string[] {
     `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
     `post_message counts as the user's request there. You can add tasks (create_task) when the user asks for work.`,
     `Editing or removing things shows the user an approval card first.`,
+    ``,
+  ];
+}
+
+/** How the Manager splits a TODO into parallel lanes (stage 49). The grouping is its judgment; open_lanes checks that the
+ *  plan holds together (lanes.ts) before it opens anything. */
+export function laneSplitLines(): string[] {
+  return [
+    `# Lanes`,
+    `When the user gives you a TODO in a work channel (a list of several items to build), run it in up to ${MAX_LANES} lanes`,
+    `at once when that helps. Group the items first:`,
+    `- Items that touch the same files, or where one needs another, go in one lane, in the TODO's order.`,
+    `- An item that changes sign-in, dependencies (package files, lockfiles) or project-wide config (build, lint, CI,`,
+    `  environment) runs in a lane of its own.`,
+    `- At most ${MAX_LANES} lanes. One lane is fine: when the items all depend on each other, work through the list here.`,
+    `With 2 or 3 lanes, open them with open_lanes before you assign anything: this channel is lane 1, and each other lane`,
+    `gets its own work channel, on a branch from this one, with this channel's agents and its items as the brief. Then`,
+    `assign lane 1's items here as usual. Lanes are opened only from the original channel, once.`,
     ``,
   ];
 }
