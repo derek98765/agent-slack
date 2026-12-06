@@ -528,8 +528,8 @@ export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | '
   // finishing in a channel), non-code files an agent made, and the Chief of Staff opening a work channel.
   | 'problem' | 'pr_opened' | 'branch_merged' | 'work_done' | 'files' | 'staff_action';
 
-/** The kinds that need the user to do something. Only these (plus DMs and @mentions) count towards the rail's badge and
- *  Home's Needs you; a file, a PR or a Chief of Staff action is news, never a to-do. */
+/** The kinds that count towards the rail's badge (with DMs and @mentions). A file, a PR or a Chief of Staff action is
+ *  news, never a to-do. Home's Needs you line counts the Activity page's Needs you tab instead (`inFilter` in web). */
 export const NEEDS_YOU_KINDS: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
   'mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup',
 ]);
