@@ -35,10 +35,12 @@ it('renders Home as the overview without a setup checklist', () => {
   ssrSet(useActivity, { loaded: true, items: [] });
   const html = renderToStaticMarkup(createElement(HomePage));
   expect(html).not.toContain('Getting started');
-  expect(html).toContain('Chief of Staff');
+  // The 2026-12-06 Home: Needs you line, Continue and Projects; the Chief of Staff and Team cards are gone.
   expect(html).toContain('Message PM');
-  expect(html).toContain('You&#x27;re all caught up.');
-  expect(html).toContain('Team</h2>');
+  expect(html).toContain('All caught up');
+  expect(html).toContain('Continue</h2>');
+  expect(html).toContain('Projects</h2>');
+  expect(html).not.toContain('Team</h2>');
 });
 
 describe('stage 31: empty states', () => {
