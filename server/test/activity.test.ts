@@ -270,10 +270,12 @@ describe('REST', () => {
     const items = (await call('GET', '/api/activity')).body as { kind: string; conversationId: string; read: boolean }[];
     // The same reply in the DM mentions the user too, so it's a mention there as well.
     expect(items.map((i) => [i.kind, i.conversationId, i.read])).toEqual(expect.arrayContaining([['mention', group.id, false], ['mention', dm.id, false]]));
-    expect(events.filter((e) => e.type === 'activity.created')).toHaveLength(2);
+    // The agents finishing in the channel is a "work done" item as well.
+    expect(events.filter((e) => e.type === 'activity.created' && e.item.kind === 'mention')).toHaveLength(2);
+    expect(items.filter((i) => i.kind === 'work_done').map((i) => i.conversationId)).toEqual([group.id]);
     await call('POST', `/api/conversations/${group.id}/read`);
     await call('POST', `/api/conversations/${dm.id}/read`);
-    expect(((await call('GET', '/api/activity')).body as { read: boolean }[]).map((i) => i.read)).toEqual([true, true]);
+    expect(((await call('GET', '/api/activity')).body as { read: boolean }[]).map((i) => i.read)).toEqual([true, true, true]);
   });
 
   it('task items come and go with the task; mark-read takes ids or everything', async () => {
@@ -297,8 +299,110 @@ describe('REST', () => {
     const { group, call, settle } = await app('@derek?');
     await call('POST', `/api/conversations/${group.id}/messages`, { text: '@Bot go' });
     await settle();
-    expect((await call('GET', '/api/activity')).body).toHaveLength(1);
+    const kinds = async () => ((await call('GET', '/api/activity')).body as { kind: string }[]).map((i) => i.kind).sort();
+    expect(await kinds()).toEqual(['mention', 'work_done']);
     await call('DELETE', `/api/conversations/${group.id}/messages`);
-    expect((await call('GET', '/api/activity')).body).toEqual([]);
+    expect(await kinds()).toEqual(['work_done']); // not tied to a message
+  });
+});
+
+describe('items for what agents do without messaging you', () => {
+  it('a failed reply is one problem item with the error; the user pressing Stop is none', async () => {
+    const { db, bus, activity, group, agent } = await setup();
+    const message = await db.insertMessage({ conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'half' });
+    bus.emit({ type: 'turn.started', turnId: 't1', conversationId: group.id, agentId: agent.id });
+    bus.emit({ type: 'turn.done', turnId: 't1', message, outcome: 'failed' });
+    bus.emit({ type: 'turn.error', turnId: 't1', conversationId: group.id, error: 'Usage limit reached' });
+    bus.emit({ type: 'turn.error', turnId: 't1', conversationId: group.id, error: 'Usage limit reached' });
+    bus.emit({ type: 'turn.started', turnId: 't2', conversationId: group.id, agentId: agent.id });
+    bus.emit({ type: 'turn.error', turnId: 't2', conversationId: group.id, error: 'stopped' });
+    await tick(); await tick();
+    const items = await activity.list();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'problem', conversationId: group.id, messageId: message.id, agentId: agent.id, text: 'Usage limit reached', read: false });
+  });
+
+  it('a failed DM reply is a problem, not also a DM reply', async () => {
+    const { db, bus, activity, dm, agent } = await setup();
+    const message = await db.insertMessage({ conversationId: dm.id, sender: 'agent', agentId: agent.id, text: 'half' });
+    bus.emit({ type: 'turn.done', turnId: 't1', message, outcome: 'failed' });
+    bus.emit({ type: 'turn.error', turnId: 't1', conversationId: dm.id, error: 'boom' });
+    await tick(); await tick();
+    expect((await activity.list()).map((i) => i.kind)).toEqual(['problem']);
+  });
+
+  it('hitting the cost cap is one unread problem per conversation', async () => {
+    const { bus, activity, group } = await setup();
+    bus.emit({ type: 'cost.capped', conversationId: group.id, capUsd: 1, spentUsd: 1.2 });
+    await tick(); await tick();
+    bus.emit({ type: 'cost.capped', conversationId: group.id, capUsd: 1, spentUsd: 1.3 });
+    await tick(); await tick();
+    const items = await activity.list();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'problem', conversationId: group.id, text: 'Cost cap of $1.00 reached ($1.20 spent)' });
+  });
+
+  it('a task that could not start opens its channel, or #general when it has none; once per reason', async () => {
+    const { db, activity, tasks, ws, group } = await setup();
+    const base = { description: '', status: 'in_progress' as const, assignee: null, priority: 'medium' as const, branch: null };
+    const main = await db.ensureMainChannel(ws.id, undefined, []);
+    const noChannel = await tasks.create(ws.id, { ...base, title: 'A', conversationId: null });
+    const withChannel = await tasks.create(ws.id, { ...base, title: 'B', conversationId: group.id });
+    expect(await activity.startFailed(noChannel, 'branch is busy')).toMatchObject({ kind: 'problem', conversationId: main.id, taskId: noChannel.id });
+    expect(await activity.startFailed(noChannel, 'branch is busy')).toBeNull();
+    expect(await activity.startFailed(withChannel, 'branch is busy')).toMatchObject({ conversationId: group.id });
+  });
+
+  it('one files item per reply lists every non-code file; code, notes and edits are left out', async () => {
+    const { db, bus, activity, group, agent, reply } = await setup();
+    const write = (file_path: string) => ({ type: 'tool_use' as const, id: file_path, name: 'Write', input: { file_path } });
+    const message = await db.insertMessage({
+      conversationId: group.id, sender: 'agent', agentId: agent.id, text: 'made them', blocks: [
+        write('/w/out/mock.png'), write('/w/out/spec.pdf'), write('/w/out/mock.png'), write('/w/src/app.ts'),
+        write('/w/.claude/agent-memory/MEMORY.md'), write('/w/notes/plan.md'),
+        { type: 'tool_use', id: 'e', name: 'Edit', input: { file_path: '/w/README.md' } },
+      ],
+    });
+    bus.emit({ type: 'turn.done', turnId: 't', message });
+    bus.emit({ type: 'message.created', message });
+    await tick(); await tick();
+    const items = await activity.list();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'files', conversationId: group.id, messageId: message.id, text: 'Created mock.png, spec.pdf, plan.md' });
+    await activity.backfill();
+    expect(await activity.list()).toHaveLength(1);
+  });
+
+  it('a files item does not hide the reply or mention item of the same message', async () => {
+    const { db, bus, activity, group, agent } = await setup();
+    const message = await db.insertMessage({
+      conversationId: group.id, sender: 'agent', agentId: agent.id, text: '@Derek it is ready',
+      blocks: [{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: '/w/a.html' } }],
+    });
+    bus.emit({ type: 'turn.done', turnId: 't', message });
+    await tick(); await tick();
+    expect((await activity.list()).map((i) => i.kind).sort()).toEqual(['files', 'mention']);
+  });
+
+  it('a PR, a merge and the Chief of Staff opening a channel are items once; finished work is one unread per channel', async () => {
+    const { db, activity, tasks, ws, group, agent } = await setup();
+    const task = await tasks.create(ws.id, { title: 'Launch', description: '', status: 'review', assignee: null, priority: 'medium', branch: null, conversationId: group.id });
+    const pr = await activity.prOpened(group.id, task, 'https://github.com/o/r/pull/1');
+    expect(pr).toMatchObject({ kind: 'pr_opened', conversationId: group.id, taskId: task.id });
+    expect(await activity.prOpened(group.id, task, 'https://github.com/o/r/pull/1')).toBeNull();
+    expect(await activity.branchMerged(group.id, task, 'task/launch', 'main', 'abc1234')).toMatchObject({ kind: 'branch_merged', text: 'task/launch merged into main; ready to archive' });
+    const first = await activity.workDone(group.id);
+    expect(first).toMatchObject({ kind: 'work_done', conversationId: group.id });
+    expect(await activity.workDone(group.id)).toBeNull();
+    const dm = await db.createConversation({ kind: 'direct', title: 'D' });
+    expect(await activity.workDone(dm.id)).toBeNull();
+    const opened = await activity.workOpened({ id: group.id, title: 'launch', workspaceId: ws.id }, agent.id, ['Bot', 'Ada']);
+    expect(opened).toMatchObject({ kind: 'staff_action', conversationId: group.id, agentId: agent.id, text: 'Opened #launch for your request, with Bot, Ada' });
+  });
+
+  it('only the Needs you kinds count', async () => {
+    const { needsYou } = await import('shared');
+    for (const k of ['mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup'] as const) expect(needsYou(k)).toBe(true);
+    for (const k of ['files', 'pr_opened', 'branch_merged', 'work_done', 'staff_action'] as const) expect(needsYou(k)).toBe(false);
   });
 });

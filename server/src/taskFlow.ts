@@ -60,6 +60,8 @@ export class TaskFlow {
         const task = await d.tasks.forConversation(conversationId);
         if (!task) return;
         this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
+        // In progress, the "ready for review" item (onIdle) already says so; any other status gets the report as news.
+        if (task.status !== 'in_progress') await d.activity.workDone(conversationId, say.split('\n')[0]);
         if (!followingAssignment || parsed.assignments.length || parsed.ask) return;
         const channel = await d.db.getConversation(conversationId);
         if (!channel?.workspaceId || channel.isMain) return;
@@ -70,6 +72,7 @@ export class TaskFlow {
     d.orchestrator.onIdle((conversationId, ran) => later(async () => {
       const task = await d.tasks.forConversation(conversationId);
       if (task?.status === 'in_progress' && ran.length) await d.activity.taskReady(task);
+      else if (!task && ran.length) await d.activity.workDone(conversationId);
     }));
     // The card shows the channel's members and cost: refresh it when either changes.
     d.bus.subscribe((e) => {
@@ -105,6 +108,7 @@ export class TaskFlow {
     } catch (e) {
       const t = (await this.d.tasks.setMeta(task.id, { startError: e instanceof Error ? e.message : String(e) }))!;
       this.changed(t);
+      await this.d.activity.startFailed(t, t.startError ?? 'unknown reason');
       return t;
     }
     let t = (await this.d.tasks.get(task.id))!;

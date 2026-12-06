@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ActivityItem, ActivityKind, ServerEvent } from 'shared';
+import { needsYou, type ActivityItem, type ActivityKind, type ServerEvent } from 'shared';
 import { api } from './api.ts';
 
 /** The tabs above the list, like Slack's All / DMs / Mentions. */
@@ -74,12 +74,17 @@ export const useActivity = create<ActivityState>((set, get) => ({
   },
 }));
 
+/** Every unread item, news included (the Activity page's own count). */
 export const unreadItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read);
 
-/** Unread items per conversation id: the mentions, questions and approvals waiting in it. */
+/** Unread items that need the user: what the rail's badge and Home's Needs you count. Files, PRs, merges, finished work
+ *  and Chief of Staff actions are news and stay out. */
+export const needsYouItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read && needsYou(i.kind));
+
+/** Unread items per conversation id that need the user: the mentions, questions, approvals and problems waiting in it. */
 export function waitingByConversation(items: ActivityItem[]): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const i of items) if (!i.read && i.conversationId) out[i.conversationId] = (out[i.conversationId] ?? 0) + 1;
+  for (const i of items) if (!i.read && needsYou(i.kind) && i.conversationId) out[i.conversationId] = (out[i.conversationId] ?? 0) + 1;
   return out;
 }
 
@@ -96,6 +101,12 @@ export function placeLine(item: ActivityItem, where: string | null): string {
     case 'task_review': return 'Task moved to Review';
     case 'task_ready': return 'Task ready for review';
     case 'cleanup': return 'Cleanup reminder';
+    case 'problem': return `Problem${at}`;
+    case 'pr_opened': return `Pull request opened${at}`;
+    case 'branch_merged': return `Branch merged${at}`;
+    case 'work_done': return `Work finished${at}`;
+    case 'files': return `Files created${at}`;
+    case 'staff_action': return `Chief of Staff${at}`;
   }
 }
 
@@ -121,5 +132,11 @@ export function headline(item: ActivityItem, who: string, where: string | null):
     case 'task_review': return 'A task moved to Review';
     case 'task_ready': return 'A task is ready for review';
     case 'cleanup': return `${who}: ${item.text}`;
+    case 'problem': return item.agentId ? `${who}'s reply ran into a problem${at}` : `Something went wrong${at}`;
+    case 'pr_opened': return `A pull request was opened${at}`;
+    case 'branch_merged': return `A branch was merged${at}`;
+    case 'work_done': return `Agents finished their work${at}`;
+    case 'files': return `${who} created files${at}`;
+    case 'staff_action': return `${who} opened a channel for your request`;
   }
 }

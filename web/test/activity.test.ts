@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActivityItem } from 'shared';
-import { headline, unreadItems, useActivity, waitingByConversation } from '../src/activity.ts';
+import { headline, needsYouItems, unreadItems, useActivity, waitingByConversation } from '../src/activity.ts';
 
 const item = (id: string, over: Partial<ActivityItem> = {}): ActivityItem => ({
   id, kind: 'mention', conversationId: 'c1', messageId: 'm1', approvalId: null, taskId: null, workspaceId: 'w', agentId: 'a',
@@ -12,6 +12,16 @@ describe('activity helpers', () => {
     const items = [item('1'), item('2', { read: true }), item('3', { conversationId: 'c2' }), item('4', { conversationId: null, kind: 'task_assigned' })];
     expect(waitingByConversation(items)).toEqual({ c1: 1, c2: 1 });
     expect(unreadItems(items).map((i) => i.id)).toEqual(['1', '3', '4']);
+  });
+
+  it('only the Needs you kinds count for the badge and the waiting counts; news stays unread but uncounted', () => {
+    const items = [
+      item('1'), item('2', { kind: 'problem' }), item('3', { kind: 'files' }), item('4', { kind: 'pr_opened' }),
+      item('5', { kind: 'work_done' }), item('6', { kind: 'staff_action' }), item('7', { kind: 'branch_merged' }),
+    ];
+    expect(needsYouItems(items).map((i) => i.id)).toEqual(['1', '2']);
+    expect(waitingByConversation(items)).toEqual({ c1: 2 });
+    expect(unreadItems(items)).toHaveLength(7);
   });
 
   it('writes a headline per kind, naming the channel when there is one', () => {

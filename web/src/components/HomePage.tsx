@@ -6,7 +6,7 @@ import { runAction } from '../onboarding.ts';
 import { adminDm, serverEventListeners, useStore, type LiveTurn } from '../store.ts';
 import { useHome, watchHome } from '../home.ts';
 import { formatWhen } from '../tasks.ts';
-import { headline, unreadItems, useActivity } from '../activity.ts';
+import { headline, needsYouItems, useActivity } from '../activity.ts';
 import { openActivityItem } from '../notify.ts';
 import { dmOf, openProjectBoard } from '../menus.ts';
 import { plainText } from '../format.ts';
@@ -125,7 +125,7 @@ function NeedsYou() {
   const items = useActivity((s) => s.items);
   const conversations = useStore((s) => s.conversations);
   const setView = useStore((s) => s.setView);
-  const waiting = unreadItems(items);
+  const waiting = needsYouItems(items);
   // Nothing waiting: a quiet green banner instead of an empty card. Nothing at all until Activity has loaded.
   if (!loaded) return null;
   if (waiting.length === 0) return <p className="home-clear" role="status"><span className="home-clear-mark" aria-hidden><Icon name="check" size={12} stroke={3} /></span>You're all caught up.</p>;

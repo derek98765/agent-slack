@@ -523,7 +523,17 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
   return positionBetween(column[i - 1]?.position, column[i]?.position);
 }
 
-export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup';
+export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup'
+  // What agents did without messaging you: a reply or start that went wrong, work delivered (a PR, a merge, agents
+  // finishing in a channel), non-code files an agent made, and the Chief of Staff opening a work channel.
+  | 'problem' | 'pr_opened' | 'branch_merged' | 'work_done' | 'files' | 'staff_action';
+
+/** The kinds that need the user to do something. Only these (plus DMs and @mentions) count towards the rail's badge and
+ *  Home's Needs you; a file, a PR or a Chief of Staff action is news, never a to-do. */
+export const NEEDS_YOU_KINDS: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
+  'mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup',
+]);
+export const needsYou = (kind: ActivityKind): boolean => NEEDS_YOU_KINDS.has(kind);
 
 /** Something that needs the user's attention. The ids say where it points; `text` is a snippet captured when the item
  *  was made (the message, the tool call, or the task title), so the feed needs no joins. */
@@ -604,6 +614,7 @@ export type ServerEvent =
   | { type: 'turn.done'; turnId: string; message: Message; outcome?: 'stopped' | 'failed' }
   | { type: 'turn.silent'; turnId: string; conversationId: string } // finished with nothing to show (e.g. the PM said DONE)
   | { type: 'turn.error'; turnId: string; conversationId: string; error: string }
+  | { type: 'cost.capped'; conversationId: string; capUsd: number; spentUsd: number }
   | { type: 'conversation.cleared'; conversationId: string }
   | { type: 'approval.requested'; approval: Approval }
   | { type: 'approval.resolved'; approval: Approval }

@@ -713,6 +713,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       ] });
       bus.emit({ type: 'message.created', message: link });
       orchestrator.handleTaskBrief(conversation);
+      await activity.workOpened(conversation, db.admin()?.id ?? null, conversation.members.filter((m) => !m.admin).map((m) => m.name));
       return c.json(conversation, 201);
     } catch (error) {
       return refused(c, error);
@@ -1425,6 +1426,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     const note = (await db.insertMessage({ conversationId: b.conv.id, sender: 'system', text: `${profile.get().displayName} merged ${b.branch} into ${b.base} (${commit.slice(0, 7)}).` }));
     bus.emit({ type: 'message.created', message: note });
+    await activity.branchMerged(b.conv.id, task, b.branch, b.base, commit);
     let worktreeError: string | null = null;
     if (body.removeWorktree === true && b.worktree) {
       try { (await turns.workspaces.removeWorktree(b.ws, b.branch)); }
@@ -1459,6 +1461,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     bus.emit({ type: 'message.created', message: note });
     const after = task ? (await tasks.setMeta(task.id, { prUrl: url })) : null;
     if (after) bus.emit({ type: 'task.changed', task: after });
+    await activity.prOpened(b.conv.id, after ?? task, url);
     return c.json({ url, task: after });
   });
 
