@@ -91,7 +91,9 @@ describe('where the app opens', () => {
     const gone = CONVERSATIONS.map((c) => (c.id === 'a2' ? { ...c, archivedAt: 'x' } : c));
     expect(open(CONVERSATIONS)).toBe('a2'); // whichever project it is in
     expect(open(gone)).toBe('dm-admin');
-    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('b1');
+    // Only a channel with no project can be starred (stage 48): an old star on a project thread doesn't count.
+    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('dm-admin');
+    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true, workspaceId: null } : c)))).toBe('b1');
     expect(open([])).toBeUndefined();
     useStore.setState({ activeId: null, view: 'home' });
     s().setView('chat');
@@ -141,11 +143,11 @@ describe('going somewhere from Home', () => {
     expect(now()).toEqual(['chat', 'b1']);
     forward(); forward(); await settle();
     expect(now()).toEqual(['chat', 'a2']);
-    // A link back into a closed group opens it.
+    // A link back into a closed group just opens the thread: its group on the Projects page stays closed (stage 48).
     s().toggleProject('B');
     back(); back(); back(); forward(); await settle();
     expect(now()).toEqual(['chat', 'b1']);
-    expect(s().closedProjects).toEqual([]);
+    expect(s().closedProjects).toEqual(['B']);
     await s().openConversation('dm-bea');
     expect(now()).toEqual(['chat', 'dm-bea']);
     expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['dm-admin', 'b1', 'dm-bea']);

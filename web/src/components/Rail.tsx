@@ -1,7 +1,8 @@
 import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { needsYouItems, useActivity, waitingByConversation } from '../activity.ts';
-import { badgeFor, useStore, type AccountSection, type View } from '../store.ts';
+import type { ConversationWithMembers, LiveTurn, UnreadCounts } from 'shared';
+import { badgeFor, liveTurnsFor, useStore, visibleConversations, type AccountSection, type View } from '../store.ts';
 import { UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 
@@ -14,20 +15,38 @@ const ITEMS: { view: View; icon: string; label: string }[] = [
   { view: 'activity', icon: 'bell', label: 'Activity' },
 ];
 
-/** The far-left column, like Slack's: the views, starting with Home. Chat shows the sum of the sidebar badges, Activity the unread
- *  items. Your avatar sits at the bottom and opens your profile and account settings. */
+/** What the rail's Chat and Projects items show (stage 48), each for its own rows so nothing counts twice: Chat the sum
+ *  of the sidebar's badges (channels with no project and DMs); Projects the sum of what needs you in a project's threads,
+ *  and whether an agent works in one (its dot shows only while nothing needs you). */
+export function railMarks(conversations: ConversationWithMembers[], unread: UnreadCounts, waiting: Record<string, number>, liveTurns: Record<string, LiveTurn>):
+  { chat: number; projects: number; projectsLive: boolean } {
+  const visible = visibleConversations(conversations);
+  const inProject = (c: ConversationWithMembers) => c.kind === 'group' && !!c.workspaceId;
+  const threads = visible.filter(inProject);
+  return {
+    chat: visible.filter((c) => !inProject(c)).reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
+    projects: threads.reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
+    projectsLive: threads.some((c) => liveTurnsFor(liveTurns, c.id).length > 0),
+  };
+}
+
+/** The far-left column, like Slack's: the views, starting with Home. Chat shows the sum of the sidebar badges, Projects
+ *  what needs you in a project's threads (else a working dot), Activity the unread items. Your avatar sits at the bottom
+ *  and opens your profile and account settings. */
 export default function Rail() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const leaveEditor = useStore((s) => s.leaveEditor);
   const conversations = useStore((s) => s.conversations);
   const unread = useStore((s) => s.unread);
+  const liveTurns = useStore((s) => s.liveTurns);
   const items = useActivity((s) => s.items);
   const waiting = waitingByConversation(items);
+  const marks = railMarks(conversations, unread, waiting, liveTurns);
   const counts: Record<View, number> = {
     home: 0,
-    chat: conversations.reduce((n, c) => n + badgeFor(c, unread, waiting), 0),
-    projects: 0,
+    chat: marks.chat,
+    projects: marks.projects,
     task: 0,
     activity: needsYouItems(items).length,
     agents: 0,
@@ -38,10 +57,17 @@ export default function Rail() {
     <nav className="on-frame flex flex-col items-center gap-1 pt-2 relative" aria-label="Sections">
       {ITEMS.map((it) => {
         const n = counts[it.view];
+        // The working dot: Projects only, while no badge shows.
+        const dot = it.view === 'projects' && !n && marks.projectsLive;
+        const label = n ? `${it.label}, ${n} ${it.view === 'projects' ? 'need you' : 'unread'}` : dot ? `${it.label}, an agent is working` : it.label;
         return (
           <Button appearance="plain" key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => { if (it.view === 'agents') useStore.setState({ agentsProfile: null }); setView(it.view); })}
-            aria-label={n ? `${it.label}, ${n} unread` : it.label} aria-current={view === it.view ? 'page' : undefined}>
-            <span className="rail-icon"><Icon name={it.icon} size={24} filled={view === it.view} stroke={1.6} />{n > 0 && <span key={n} className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}</span>
+            aria-label={label} aria-current={view === it.view ? 'page' : undefined}>
+            <span className="rail-icon">
+              <Icon name={it.icon} size={24} filled={view === it.view} stroke={1.6} />
+              {n > 0 && <span key={n} className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}
+              {dot && <span className="rail-dot" aria-hidden />}
+            </span>
             <span className="text-2xs font-bold">{it.label}</span>
           </Button>
         );

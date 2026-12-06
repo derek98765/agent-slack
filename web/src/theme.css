@@ -386,6 +386,8 @@
 .tab, .act-tab, .task-tab, .new-agent-tab { position:relative; isolation:isolate; }
 .rail-icon { position:relative; }
 .rail-icon > .rail-badge { top:-10px; right:-14px; } /* the same spot as before, now measured from the icon */
+/* Projects' working dot (stage 48), on the badge's corner: the sidebar's live green, cut out of the rail like the badge. */
+.rail-dot { position:absolute; top:calc(-1 * var(--space-tight)); right:calc(-1 * var(--space-tight)); width:10px; height:10px; border-radius:var(--r-pill); background:var(--sb-live); border:2px solid var(--rail-bg); box-sizing:content-box; }
 .sb-chevron { transition:transform var(--dur-fast) var(--ease-out); }
 [aria-expanded="true"] > .sb-chevron { transform:rotate(90deg); }
 .tab-mark { position:absolute; z-index:-1; pointer-events:none; }

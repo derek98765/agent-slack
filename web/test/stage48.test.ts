@@ -134,3 +134,36 @@ describe('stage 48: the Projects page', () => {
     expect(html.indexOf('>Projects<')).toBeLessThan(html.indexOf('>Agents<'));
   });
 });
+
+describe("stage 48: the rail's Projects item shows what needs you", () => {
+  it('counts only project threads; the working dot shows while nothing needs you; Chat counts the sidebar only', async () => {
+    const { railMarks } = await import('../src/components/Rail.tsx');
+    const list = [
+      conv('fix'), conv('talk', { taskId: null }), conv('old', { archivedAt: '2026-01-02' }),
+      conv('ideas', { workspaceId: null, taskId: null }),
+      conv('dm', { kind: 'direct', workspaceId: 'A', title: 'PM', members: [agent('pm')], taskId: null }),
+    ];
+    const turn = (conversationId: string) => ({ t: { turnId: 't', conversationId, agentId: 'x' } as never });
+    // Waiting items in a project thread, an archived one, a no-project channel and a DM; unread replies too.
+    const waiting = { fix: 2, old: 5, ideas: 1, dm: 1 };
+    const unread = { talk: 3, dm: 4 };
+    expect(railMarks(list, unread, waiting, turn('talk'))).toEqual({ chat: 6, projects: 2, projectsLive: true });
+    expect(railMarks(list, unread, {}, turn('ideas'))).toEqual({ chat: 4, projects: 0, projectsLive: false });
+    expect(railMarks(list, {}, {}, turn('fix'))).toMatchObject({ projects: 0, projectsLive: true });
+  });
+
+  it('draws the red badge, else the working dot, on Projects', async () => {
+    const { default: Rail } = await import('../src/components/Rail.tsx');
+    ssrSet({ conversations: [conv('fix')], liveTurns: { t: { turnId: 't', conversationId: 'fix', agentId: 'x' } as never }, unread: {} });
+    let html = renderToStaticMarkup(createElement(Rail));
+    expect(html).toContain('aria-label="Projects, an agent is working"');
+    expect(html).toContain('rail-dot');
+    const { useActivity } = await import('../src/activity.ts');
+    const item = { id: 'i', kind: 'ask', conversationId: 'fix', read: false } as never;
+    Object.assign(useActivity.getInitialState(), { items: [item] });
+    html = renderToStaticMarkup(createElement(Rail));
+    Object.assign(useActivity.getInitialState(), { items: [] });
+    expect(html).toContain('aria-label="Projects, 1 need you"');
+    expect(html).not.toContain('rail-dot');
+  });
+});
