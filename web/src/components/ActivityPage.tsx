@@ -19,7 +19,7 @@ const TABS: { id: ActivityFilter; label: string; empty: string }[] = [
   { id: 'all', label: 'All', empty: 'Nothing here yet.' },
   { id: 'messages', label: 'Messages', empty: 'No direct messages or mentions yet.' },
   { id: 'needs', label: 'Needs you', empty: 'Nothing needs you right now.' },
-  { id: 'work', label: 'Work', empty: 'No finished work, files or problems yet.' },
+  { id: 'work', label: 'Work', empty: 'No finished work, pull requests or files yet.' },
 ];
 
 const isTask = (item: ActivityItem) => item.kind === 'task_assigned' || item.kind === 'task_review' || item.kind === 'task_ready';
@@ -37,6 +37,9 @@ export default function ActivityPage() {
   const workspaces = useStore((s) => s.workspaces);
   const unread = unreadItems(items).length;
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Each tab starts at the top of its list.
+  useEffect(() => { listRef.current?.scrollTo({ top: 0 }); }, [filter]);
 
   // The selected item stays listed under "Unreads" after viewing it reads it; it goes once another is picked.
   const shown = useMemo(
@@ -73,10 +76,11 @@ export default function ActivityPage() {
             const n = tabCount(items, t.id);
             const on = filter === t.id;
             return (
-              <Button appearance="plain" key={t.id} ref={(el) => { tabRefs.current[i] = el; }} role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
+              <Button appearance="plain" key={t.id} ref={(el) => { tabRefs.current[i] = el; }} role="tab" id={`act-tab-${t.id}`} aria-controls="act-panel"
+                aria-selected={on} tabIndex={on ? 0 : -1}
                 className={`act-tab ${on ? 'active' : ''}`} onClick={() => setFilter(t.id)}>
                 {t.label}
-                {n > 0 && <span className="act-tab-count" aria-label={`${n} need you`}>{n}</span>}
+                {n > 0 && <span className="act-tab-count" aria-label={`${n} unread`}>{n}</span>}
                 {on && <TabMark id="activity" />}
               </Button>
             );
@@ -88,10 +92,11 @@ export default function ActivityPage() {
           </label>
           <span className="ml-auto text-xs text-ink-muted">{unreadHere ? `${unreadHere} unread` : 'All caught up'}</span>
         </div>
-        <div className="act-list" role="list">
+        <div className="act-list" ref={listRef} id="act-panel" role="tabpanel" aria-labelledby={`act-tab-${filter}`}>
           {!loaded ? <ActivitySkeleton /> : items.length === 0 ? <EmptyActivity /> : shown.length === 0 && (
             <p className="px-4 py-8 text-sm text-ink-muted">{unreadOnly ? 'No unread items here.' : TABS.find((t) => t.id === filter)?.empty}</p>
           )}
+          <div role="list" aria-label={TABS.find((t) => t.id === filter)?.label}>
           <AnimatePresence initial={false}>
           {shown.map((item, idx) => {
             const day = dayLabel(item.createdAt);
@@ -104,6 +109,7 @@ export default function ActivityPage() {
             );
           })}
           </AnimatePresence>
+          </div>
         </div>
       </section>
       <SelectedPane item={selected} />
@@ -162,7 +168,7 @@ function ActivityRow({ item, conversations, workspaces, selected }: {
   // News that no agent sent (finished work, a PR, a merge, a failed start) is the channel's own: it leads the row.
   const byChannel = !agent && !isTask(item) && !!channel;
   const name = isTask(item) ? 'Tasks' : byChannel ? channel! : agent?.name ?? 'An agent';
-  const meta = placeLine(item, byChannel ? null : channel) + (project ? ` · ${project}` : '');
+  const what = placeLine(item, byChannel ? null : channel);
   const tone = kindTone(item);
   const open = () => void showActivityItem(item);
   return (
@@ -183,7 +189,8 @@ function ActivityRow({ item, conversations, workspaces, selected }: {
         </span>
         <span className={`act-place ${tone ?? ''}`}>
           <Icon name={KIND_ICON[item.kind]} size={14} />
-          <span className="truncate">{meta}</span>
+          <span className="act-place-what">{what}</span>
+          {project && <span className="act-place-project">· {project}</span>}
         </span>
         <span className="act-text block">{item.text}</span>
       </span>

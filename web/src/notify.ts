@@ -44,12 +44,15 @@ export function notificationFor(item: ActivityItem, conversations: ConversationW
   return { title: headline(item, agent?.name ?? 'An agent', conv?.kind === 'group' ? `#${conv.title}` : null), body: item.text };
 }
 
+/** Whether opening an item goes to its task on the board. A problem (a failed start, say) opens its conversation, like
+ *  the Activity page does, not the board. The Activity menu words its Open row by this. */
+export const opensTask = (item: ActivityItem): boolean => !!item.taskId && !!item.workspaceId && item.kind !== 'problem';
+
 /** Opens what an activity item points at: the task on its board, or the message / approval in its conversation. */
 export async function openActivityItem(item: ActivityItem): Promise<void> {
   const s = useStore.getState();
   if (!item.read) void useActivity.getState().markRead([item.id]);
-  // A problem (a failed start, say) opens its conversation, like the Activity page does, not the board.
-  if (item.taskId && item.workspaceId && item.kind !== 'problem') { await s.openTask(item.taskId, item.workspaceId); return; }
+  if (opensTask(item)) { await s.openTask(item.taskId!, item.workspaceId!); return; }
   if (!item.conversationId) return;
   await s.showInChat(item.conversationId, item.messageId);
 }

@@ -912,6 +912,12 @@ button.btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
 .act-place { display:flex; align-items:center; gap:var(--space-4); font-size:var(--text-xs); line-height:18px; color:var(--ink-muted); margin-top:var(--space-hairline); }
 .act-place.danger { color:var(--danger-ink); }
 .act-place.warn { color:var(--warn-ink); }
+/* Short of room, the project gives way first; the label only after it is gone. */
+.act-place-what, .act-place-project { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* The label never shrinks while the project can (a weighted shrink still cuts it by a hair); it is capped at the line
+   less the 14px icon and its gap, and cut only then. */
+.act-place-what { flex:0 0 auto; max-width:calc(100% - 14px - var(--space-4)); }
+.act-place-project { flex:0 1 auto; color:var(--ink-muted); }
 /* A problem still unread stands out by its edge, not a fill. */
 .act-card.problem.unread:not(.selected) { border-color:var(--danger-line); }
 /* News no agent sent leads with its channel (or Tasks): a quiet tile the size of an avatar. */

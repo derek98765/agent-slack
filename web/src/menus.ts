@@ -2,7 +2,7 @@ import { adminBlocker, AGENT_STATUSES, canWrite, isDiscussionChannel, TASK_PRIOR
 import { useActivity } from './activity.ts';
 import { api, FolderMissingError } from './api.ts';
 import { composer } from './composer.ts';
-import { openActivityItem } from './notify.ts';
+import { openActivityItem, opensTask } from './notify.ts';
 import { copyText, useMenu, type MenuSpec } from './menu.tsx';
 import { ask, askWithCheckbox, choose, errText, promptText, tell } from './dialog.tsx';
 import { linkTo } from './nav.ts';
@@ -418,7 +418,7 @@ export function projectMenu(ws: WorkspaceInfo): MenuSpec {
 export function activityMenu(item: ActivityItem): MenuSpec {
   const a = useActivity.getState();
   return [
-    { icon: 'arrow-up-right', label: item.taskId ? 'Open the task' : 'Open in chat', onSelect: () => openActivityItem(item) },
+    { icon: 'arrow-up-right', label: opensTask(item) ? 'Open the task' : 'Open in chat', onSelect: () => openActivityItem(item) },
     item.read
       ? { icon: 'unread', label: 'Mark as unread', onSelect: () => a.markUnread([item.id]) }
       : { icon: 'check-circle', label: 'Mark as read', onSelect: () => a.markRead([item.id]) },
