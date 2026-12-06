@@ -180,7 +180,7 @@ describe('stage 48: the Projects page marks a thread opened from elsewhere', () 
     expect(groupToOpen(list, ['A'], 'ideas')).toBeNull(); // not on this page
 
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    // The groups fold with motion, whose cancelled animations happy-dom rejects (as in home.test.ts): no animating here.
+    // The groups fold with motion, whose cancelled animations happy-dom rejects (as in views.test.ts): no animating here.
     MotionGlobalConfig.skipAnimations = true;
     document.body.innerHTML = '<div id="host"></div>';
     useStore.setState({ loaded: true, workspaces: [ws('A', 1), ws('B', 2), ws('C', 3)], conversations: list, closedProjects: ['A', 'B', 'C'], activeId: 'pm-test' });

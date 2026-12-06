@@ -68,7 +68,7 @@ describe('Agents page: a profile opened from the grid', () => {
     await s().load();
     s().setView('agents');
     s().openAgent('Bea');
-    s().setView('home');
+    s().setView('projects');
     expect(s().agentsProfile).toBeNull();
     s().setView('agents');
     expect(where()).toEqual(['agents', null, null]);
@@ -76,7 +76,7 @@ describe('Agents page: a profile opened from the grid', () => {
 
   it('from anywhere else a profile still opens in Chat', async () => {
     await s().load();
-    s().setView('home');
+    s().setView('projects');
     s().openAgent('Bea');
     expect(where()).toEqual(['chat', null, 'Bea']);
   });

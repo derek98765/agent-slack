@@ -109,7 +109,7 @@ export const useActivity = create<ActivityState>((set, get) => ({
 export const unreadItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read);
 
 /** Unread items that need the user: what the rail's badge counts. Files, PRs, merges, finished work and Manager
- *  actions are news and stay out. Home's Needs you line counts the Needs you tab (`inFilter(item, 'needs')`) instead. */
+ *  actions are news and stay out. */
 export const needsYouItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read && needsYou(i.kind));
 
 /** Unread items per conversation id that need the user: the mentions, questions, approvals and problems waiting in it. */

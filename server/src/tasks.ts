@@ -60,11 +60,6 @@ export class TaskStore {
     return this.many('WHERE t.archived_at IS NULL ORDER BY t.status, t.position, t.created_at', []);
   }
 
-  /** Every workspace's tasks that are still open and not archived (Home). */
-  listOpen(): Promise<Task[]> {
-    return this.many("WHERE t.archived_at IS NULL AND t.status <> 'done' ORDER BY t.status, t.position, t.created_at", []);
-  }
-
   /** The workspace's archived tasks, newest archive first (the Archived list). */
   listArchived(workspaceId: string): Promise<Task[]> {
     return this.many('WHERE t.workspace_id = $1 AND t.archived_at IS NOT NULL ORDER BY t.archived_at DESC', [workspaceId]);

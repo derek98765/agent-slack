@@ -387,7 +387,7 @@ export function taskMenu(task: Task): MenuSpec {
   ];
 }
 
-/** Opens the Tasks board filtered to one project (stage 47): a project's Open board and Home's board links. */
+/** Opens the Tasks board filtered to one project (stage 47): a project's Open board. */
 export function openProjectBoard(id: string): void {
   useTasks.getState().setFilter(id);
   st().setView('task');

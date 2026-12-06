@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, HomePeriod, HomeStats, LastLine, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -210,12 +210,10 @@ export const api = {
   loginCodex: () => post('/api/portraits/codex/login', 'POST').then(noBody),
   inspectSkills: (paths: string[]) => post('/api/skills/inspect', 'POST', { paths }).then((r) => json<SkillFolder[]>(r)),
   mindDetails: (id: string) => fetch(`/api/agents/${id}/mind`).then((r) => json<MindDetails>(r)),
-  overview: (period: HomePeriod, workspaceId: string | null = null) =>
-    fetch(`/api/overview?period=${period}${workspaceId ? `&workspace=${encodeURIComponent(workspaceId)}` : ''}`).then((r) => json<HomeStats>(r)),
-  lastLines: (ids: string[]) => fetch(`/api/last-lines?ids=${ids.map(encodeURIComponent).join(',')}`).then((r) => json<Record<string, LastLine>>(r)),
-  openTasks: () => fetch('/api/tasks').then((r) => json<Task[]>(r)),
+  overview: (period: UsagePeriod, workspaceId: string | null = null) =>
+    fetch(`/api/overview?period=${period}${workspaceId ? `&workspace=${encodeURIComponent(workspaceId)}` : ''}`).then((r) => json<UsageOverview>(r)),
   /** Every project's tasks that aren't archived, done ones too: the Tasks page. */
-  allTasks: () => fetch('/api/tasks?all=1').then((r) => json<Task[]>(r)),
+  allTasks: () => fetch('/api/tasks').then((r) => json<Task[]>(r)),
   agentOverview: (id: string) => fetch(`/api/agents/${id}/overview`).then((r) => json<AgentOverview>(r)),
   getMemory: (id: string) => memoryApi(`/api/agents/${id}/memory`).get(),
   putMemory: (id: string, text: string) => memoryApi(`/api/agents/${id}/memory`).put(text),
@@ -240,8 +238,6 @@ export const api = {
   activity: () => fetch('/api/activity').then((r) => json<ActivityItem[]>(r)),
   markActivityRead: (ids?: string[]) => post('/api/activity/read', 'POST', ids ? { ids } : {}).then((r) => json<{ ids: string[] }>(r)),
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
-  /** Each conversation's latest message, newest first (at most 8). */
-  recent: () => fetch('/api/conversations-recent').then((r) => json<Message[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string, images: string[] = []) => post(`/api/conversations/${id}/messages`, 'POST', { text, images }).then((r) => json<{ message: Message }>(r)),
   setReaction: (messageId: string, reaction: Reaction | null) => post(`/api/messages/${messageId}/reaction`, 'PUT', { reaction }).then((r) => json<Message>(r)),

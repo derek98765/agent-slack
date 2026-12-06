@@ -4,7 +4,6 @@ import { useActivity } from './activity.ts';
 import { api, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
-import { useHome } from './home.ts';
 import { useOnboarding } from './onboarding.ts';
 
 export type { LiveTurn } from 'shared';
@@ -12,7 +11,7 @@ export type { LiveTurn } from 'shared';
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace'; /** A DM to move into the new project (its chip's Add project…). */ moveDm?: string } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
-  | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
+  | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | null;
 
 /** Project settings' sections, in their order. */
 export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
@@ -23,11 +22,10 @@ export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'usage
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
 
-/** The left rail: Home is the overview of every workspace (and where someone new starts), Chat the messaging UI, Projects
- *  every project with its threads (stage 48), Task the board, Activity what needs the user, Agents your agents and the
- *  templates. Only the user moves between them: loading, another tab or a deletion may change the open conversation
- *  under a view, never the view. */
-export type View = 'home' | 'chat' | 'projects' | 'task' | 'activity' | 'agents';
+/** The left rail: Chat the messaging UI (where the app opens), Projects every project with its threads (stage 48), Task
+ *  the board, Activity what needs the user, Agents your agents and the templates. Only the user moves between them:
+ *  loading, another tab or a deletion may change the open conversation under a view, never the view. */
+export type View = 'chat' | 'projects' | 'task' | 'activity' | 'agents';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
 export type DetailsTab = 'about' | 'memory' | 'changes' | 'summary';
@@ -188,7 +186,7 @@ export const useStore = create<State>((set, get) => ({
   load: async () => {
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
-    // The checklist only decides where someone new starts, so the app never waits long for it: late, it still shows on Home.
+    // The tips only show in places, so the app never waits for them: late, they still show.
     void useOnboarding.getState().load().catch(() => { /* Tips may not be loaded yet. */ });
     const [conversations, profile, unread, agents] = await Promise.all([api.conversations(), api.profile(), api.unread(), api.agents().catch(() => [])]);
     set({ conversations, profile, unread, agents, loaded: true });
@@ -727,7 +725,6 @@ export function connectWebSocket(): () => void {
       void s.loadUnread();
       void useActivity.getState().load();
       if (useTasks.getState().loaded) void useTasks.getState().load();
-      if (s.view === 'home') void useHome.getState().load();
     };
     ws.onmessage = (ev) => {
       if (closed) return;

@@ -4,9 +4,8 @@ import ChatBubblesIcon from './ChatBubblesIcon.tsx';
 /** Flat line icons (24px grid, 2px stroke). `filled` is the selected state; only icons that have one honour it. */
 const OUTLINE: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
-  // `home`, `users`, `task` and `bell` are the rail's set, with `chats`: closed, rounded shapes about 18 units tall.
+  // `users`, `task` and `bell` are the rail's set, with `chats`: closed, rounded shapes about 18 units tall.
   task: <><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4.5" /><path d="m8.2 12.4 2.7 2.7 4.9-5.8" /></>,
-  home: <><path d="M3.8 10.9a2.5 2.5 0 0 1 .95-1.96l5.7-4.5a2.5 2.5 0 0 1 3.1 0l5.7 4.5a2.5 2.5 0 0 1 .95 1.96v6.9a2.7 2.7 0 0 1-2.7 2.7h-11a2.7 2.7 0 0 1-2.7-2.7z" /><path d="M9.5 20.5v-3.6a2.5 2.5 0 0 1 5 0v3.6" /></>,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
@@ -104,7 +103,6 @@ const FILLED: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="currentColor" />,
   // The check and the door are real holes, so the picked box shows through them in every theme.
   task: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M8.3 3h7.4A5.3 5.3 0 0 1 21 8.3v7.4a5.3 5.3 0 0 1-5.3 5.3H8.3A5.3 5.3 0 0 1 3 15.7V8.3A5.3 5.3 0 0 1 8.3 3zM8.91 11.69 10.84 13.62 15.04 8.65a1 1 0 0 1 1.52 1.3l-4.9 5.8a1 1 0 0 1-1.47.06l-2.7-2.7a1 1 0 0 1 1.42-1.42z" />,
-  home: <path fill="currentColor" stroke="none" d="M3 10.9a3.3 3.3 0 0 1 1.26-2.59l5.7-4.5a3.3 3.3 0 0 1 4.08 0l5.7 4.5A3.3 3.3 0 0 1 21 10.9v6.9a3.5 3.5 0 0 1-3.5 3.5h-3.2v-4.4a2.3 2.3 0 0 0-4.6 0v4.4H6.5A3.5 3.5 0 0 1 3 17.8z" />,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" fill="currentColor" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="currentColor" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,

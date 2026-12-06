@@ -67,7 +67,7 @@ describe('stage 47: projects in one sidebar', () => {
     expect((await db.getConversation(talky.id))?.lastMessageAt).toBe(m.createdAt);
   });
 
-  it('GET /api/tasks gives Home the open tasks, and with ?all=1 every project\'s tasks for the board, done ones too', async () => {
+  it('GET /api/tasks gives the board every project\'s tasks, done ones too, archived ones left out', async () => {
     const { db, dataDir, call } = await setup();
     const a = await db.createWorkspace({ name: 'A', path: join(dataDir, 'a') });
     const b = await db.createWorkspace({ name: 'B', path: join(dataDir, 'b') });
@@ -76,8 +76,7 @@ describe('stage 47: projects in one sidebar', () => {
     const archived = (await call('POST', `/api/workspaces/${b.id}/tasks`, { title: 'archived' })).body as { id: string };
     await db.sql.run('UPDATE tasks SET archived_at = $1 WHERE id = $2', [new Date().toISOString(), archived.id]);
     const titles = (body: unknown) => (body as { title: string }[]).map((t) => t.title).sort();
-    expect(titles((await call('GET', '/api/tasks')).body)).toEqual(['open in A']);
-    expect(titles((await call('GET', '/api/tasks?all=1')).body)).toEqual(['done in B', 'open in A']);
+    expect(titles((await call('GET', '/api/tasks')).body)).toEqual(['done in B', 'open in A']);
   });
 
   it('a card dropped on the board across projects lands where it was dropped among every project\'s cards', async () => {

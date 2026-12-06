@@ -7,7 +7,6 @@ import { UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
-  { view: 'home', icon: 'home', label: 'Home' },
   { view: 'chat', icon: 'chats', label: 'Chat' },
   { view: 'projects', icon: 'folder', label: 'Projects' },
   { view: 'agents', icon: 'users', label: 'Agents' },
@@ -30,7 +29,7 @@ export function railMarks(conversations: ConversationWithMembers[], unread: Unre
   };
 }
 
-/** The far-left column, like Slack's: the views, starting with Home. Chat shows the sum of the sidebar badges, Projects
+/** The far-left column, like Slack's: the views, starting with Chat. Chat shows the sum of the sidebar badges, Projects
  *  what needs you in a project's threads (else a working dot), Activity the unread items. Your avatar sits at the bottom
  *  and opens your profile and account settings. */
 export default function Rail() {
@@ -44,7 +43,6 @@ export default function Rail() {
   const waiting = waitingByConversation(items);
   const marks = railMarks(conversations, unread, waiting, liveTurns);
   const counts: Record<View, number> = {
-    home: 0,
     chat: marks.chat,
     projects: marks.projects,
     task: 0,

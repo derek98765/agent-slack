@@ -1,4 +1,4 @@
-import { HOME_PERIODS, type AgentOverview, type ConversationKind, type HomePeriod, type HomeStats, type LastLine } from 'shared';
+import { USAGE_PERIODS, type AgentOverview, type ConversationKind, type UsageOverview, type UsagePeriod } from 'shared';
 import type { Sql } from './pg.ts';
 import type { TaskStore } from './tasks.ts';
 import type { UsageStore } from './usage.ts';
@@ -41,12 +41,12 @@ export async function agentOverview(sql: Sql, tasks: TaskStore, usage: UsageStor
 /** The usage stats (Account settings' and Project settings' Usage), for what happened in the period (counted back from
  *  `now`): across every workspace, or for one. One workspace's are its channels' replies, plus the DM replies that ran in
  *  it (their `ran_in` block names it; a DM moves between projects, so its other replies count elsewhere), and its tasks. */
-export async function homeStats(sql: Sql, period: HomePeriod, now = new Date(), workspaceId: string | null = null): Promise<HomeStats> {
-  const days = HOME_PERIODS.find((p) => p.id === period)!.days;
+export async function usageOverview(sql: Sql, period: UsagePeriod, now = new Date(), workspaceId: string | null = null): Promise<UsageOverview> {
+  const days = USAGE_PERIODS.find((p) => p.id === period)!.days;
   const since = days === null ? '' : new Date(now.getTime() - days * 24 * 3600 * 1000).toISOString(); // '' sorts before any time
   const inWorkspace = workspaceId === null ? '' : ` AND ((c.kind = 'group' AND c.workspace_id = $2)
       OR (c.kind = 'direct' AND m.blocks::jsonb @> jsonb_build_array(jsonb_build_object('type', 'ran_in', 'workspaceId', $2::text))))`;
-  const rows = (await sql.many<HomeStats['channels'][number] & { kind: ConversationKind }>(`SELECT m.conversation_id AS "conversationId", c.kind, c.title,
+  const rows = (await sql.many<UsageOverview['channels'][number] & { kind: ConversationKind }>(`SELECT m.conversation_id AS "conversationId", c.kind, c.title,
       c.workspace_id AS "workspaceId", COALESCE(SUM(m.cost_usd), 0) AS usd, COUNT(*) AS replies, (c.archived_at IS NOT NULL) AS archived
     FROM messages m JOIN conversations c ON c.id = m.conversation_id
     WHERE m.sender = 'agent' AND m.created_at >= $1${inWorkspace}
@@ -62,22 +62,4 @@ export async function homeStats(sql: Sql, period: HomePeriod, now = new Date(), 
     channels: rows.filter((r) => r.kind === 'group').map(({ kind: _kind, ...r }) => r),
     direct: total(rows.filter((r) => r.kind === 'direct')),
   };
-}
-
-/** Kinds of message that aren't a line of the conversation: the Manager's routing notes, summaries, handovers. */
-const NOT_A_LINE = ['routing', 'summary', 'handover'];
-export const LAST_LINES_MAX = 20;
-
-/** The newest line from you or an agent in each conversation asked about (Home's Continue list), its text cut to 300
- *  characters. A conversation without one is left out. */
-export async function lastLines(sql: Sql, ids: string[]): Promise<Record<string, LastLine>> {
-  const list = [...new Set(ids)].slice(0, LAST_LINES_MAX);
-  if (!list.length) return {};
-  const rows = await sql.many<LastLine & { conversationId: string }>(`SELECT DISTINCT ON (m.conversation_id) m.conversation_id AS "conversationId",
-      m.sender, m.agent_id AS "agentId", m.text, m.created_at AS "createdAt"
-    FROM messages m
-    WHERE m.conversation_id IN (${list.map((_, i) => `$${i + 1}`).join(', ')})
-      AND m.sender IN ('user', 'agent') AND m.kind NOT IN (${NOT_A_LINE.map((k) => `'${k}'`).join(', ')}) AND btrim(m.text) <> ''
-    ORDER BY m.conversation_id, m.created_at DESC, m.seq DESC`, list);
-  return Object.fromEntries(rows.map(({ conversationId, ...r }) => [conversationId, { ...r, text: r.text.length > 300 ? `${r.text.slice(0, 300)}…` : r.text }]));
 }

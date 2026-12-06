@@ -13,7 +13,6 @@ import MembersModal from './components/MembersModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
-import HomePage from './components/HomePage.tsx';
 import ProjectsPage from './components/ProjectsPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
@@ -97,7 +96,7 @@ function AgentChat() {
   }, []);
   const chat = view === 'chat' && !editor;
   // Which page fills the stage beside the rail. A full page (Create / Edit agent) swipes in from the right over the
-  // view it came from and swipes back out; the side-by-side views (Home, Chat, Projects, Tasks, Activity, Agents) fade into each other.
+  // view it came from and swipes back out; the side-by-side views (Chat, Projects, Tasks, Activity, Agents) fade into each other.
   const pageKey = editor ?? view;
   const move = useStageMove(pageKey, editor !== null);
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
@@ -116,7 +115,6 @@ function AgentChat() {
             {chat && <ChatMain agentPage={agentPage} />}
             {editor === 'new' && <NewAgentPage />}
             {editor === 'edit' && <EditAgentPage />}
-            {!editor && view === 'home' && <HomePage />}
             {!editor && view === 'projects' && <ProjectsPage />}
             {!editor && view === 'task' && <TaskPage />}
             {!editor && view === 'activity' && <ActivityPage />}
@@ -130,7 +128,7 @@ function AgentChat() {
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" workspaceId={panel.workspaceId} initial={panel.section} />}
         {account && <AccountSettingsModal key="account" initial={account} />}
-        {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId ?? ''}`} agentId={panel.agentId} />}
+        {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}
         {detailsOpen && !editor && <DetailsModal key="details" />}
         {membersConv && <MembersModal key="members" conv={membersConv} onClose={closeMembers} />}

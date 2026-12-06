@@ -7,7 +7,7 @@ import {
   isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, HOME_PERIODS, PORTRAIT_AVATAR, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen,
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen,
 } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
@@ -15,7 +15,7 @@ import { CleanupReminder } from './cleanup.ts';
 import { branchHasWork, pullRequestMerged } from './archiveOffer.ts';
 import { ActivityStore, quietly } from './activity.ts';
 import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts';
-import { agentOverview, homeStats, lastLines } from './agentStats.ts';
+import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { addFirstRunRoutes, setupNameAnswer } from './firstRun.ts';
@@ -592,16 +592,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   /** The usage stats over a period: across every workspace (Account settings), or one with `?workspace=` (Project settings). */
   app.get('/api/overview', async (c) => {
-    const period = HOME_PERIODS.find((p) => p.id === c.req.query('period'))?.id;
-    if (!period) return c.json({ error: `period must be one of: ${HOME_PERIODS.map((p) => p.id).join(', ')}` }, 400);
+    const period = USAGE_PERIODS.find((p) => p.id === c.req.query('period'))?.id;
+    if (!period) return c.json({ error: `period must be one of: ${USAGE_PERIODS.map((p) => p.id).join(', ')}` }, 400);
     const workspaceId = c.req.query('workspace') ?? null;
     if (workspaceId !== null && !(await db.getWorkspace(workspaceId))) return c.json({ error: 'workspace not found' }, 404);
-    return c.json(await homeStats(db.sql, period, new Date(), workspaceId));
+    return c.json(await usageOverview(db.sql, period, new Date(), workspaceId));
   });
-  /** Home's Continue list: the newest line in each of the conversations named by `?ids=a,b,c`. */
-  app.get('/api/last-lines', async (c) => c.json(await lastLines(db.sql, (c.req.query('ids') ?? '').split(',').filter(Boolean))));
-  // Home asks for the open ones; the Tasks page (stage 47) for every project's, done ones too, with `?all=1`.
-  app.get('/api/tasks', async (c) => c.json(await (c.req.query('all') === '1' ? tasks.listAll() : tasks.listOpen())));
+  /** Every project's tasks that aren't archived, done ones too: the Tasks page's one board (stage 47). */
+  app.get('/api/tasks', async (c) => c.json(await tasks.listAll()));
 
   app.get('/api/agents/:id/overview', async (c) => {
     const id = c.req.param('id');
@@ -660,12 +658,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   memoryRoutes('/api/agents/:id/memory', (id) => (db.getAgent(id) ? agentMemory(turns.agentMemoryDir(id)) : null));
   memoryRoutes('/api/workspaces/:id/team', async (id) => ((await db.getWorkspace(id)) ? teamMemory(dataDir, id) : null));
   app.get('/api/conversations', async (c) => c.json((await db.listConversations())));
-  /** The latest message of each conversation that has one, newest first: the home page's recent conversations. */
-  app.get('/api/conversations-recent', async (c) => {
-    const last = [...(await db.lastMessages()).values()]
-      .sort((x, y) => y.createdAt.localeCompare(x.createdAt)).slice(0, 8);
-    return c.json(last);
-  });
 
   /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. `workspaceId: null` makes a
    *  channel with no project (stage 48): no branch and no card. */

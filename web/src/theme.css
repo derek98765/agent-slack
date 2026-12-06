@@ -86,7 +86,7 @@
   --content-width: 1180px;
   --search-indent: 36px;
   --editor-foot-clearance: 120px;
-  --team-member-avatar-size: 26px; --home-avatar-size: 36px;
+  --team-member-avatar-size: 26px;
   --lightbox-toolbar-height: 48px;
   --lightbox-nav-width: 48px;
 
@@ -357,12 +357,12 @@
 /* Hover and press: colours ease in, buttons and cards give a little under the pointer. */
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-head-action, .sb-hint-btn, .rail-item, .rail-icon,
   .ws-menu-item, .tab, .task-tab, .act-tab, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
-  .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .home-row, .agent-activity, .activity-row,
+  .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
   .card.pickable, .rail-me > *, .sb-section-actions, .proj-head, .proj-row, .proj-warn, .proj-actions, .sb-resizer, .tool-group-more, .task-title-input,
-  .task-desc-empty, .home-needs, .admin-pick, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
+  .task-desc-empty, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
   transition-property: background-color, color, border-color, box-shadow, opacity, transform;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-out);
@@ -699,9 +699,8 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 /* A light --line border right around each avatar, so white portraits don't melt into the white modal, then a 3px white
    halo so one avatar's border never touches the next one's. After the
    third avatar, the rest are a "+N" chip. */
-/* `.framed` gives any other stack the same look (Home's channel rows). */
-.details-members .avatar-stack > *, .avatar-stack.framed > * { border:1px solid var(--line); box-shadow:var(--shadow-framed-avatar-halo); }
-.details-members .avatar-stack > * + *, .avatar-stack.framed > * + * { margin-left:calc(-1 * var(--space-6)); }
+.details-members .avatar-stack > * { border:1px solid var(--line); box-shadow:var(--shadow-framed-avatar-halo); }
+.details-members .avatar-stack > * + * { margin-left:calc(-1 * var(--space-6)); }
 .avatar-more { display:grid; place-items:center; background:var(--surface-hover); color:var(--ink-muted); font-size:var(--text-2xs); font-weight:700; }
 @keyframes flash { from { background: var(--highlight-flash); } to { background: var(--highlight); } }
 .highlight > .msg-row { background: var(--highlight); animation: flash var(--dur-message-flash) var(--ease-message-flash); }

@@ -4,8 +4,8 @@ import { api } from './api.ts';
 import { useStore } from './store.ts';
 import { formatWhen } from './tasks.ts';
 
-// What each agent is doing right now: working (and where), idle or on vacation. One place for it, so Home and the
-// Agents page never disagree.
+// What each agent is doing right now: working (and where), idle or on vacation. One place for it, so every page that
+// shows it agrees.
 
 /** One place an agent works: a conversation and the turn running there. */
 export type Job = { conv: ConversationWithMembers; turn: LiveTurn };
@@ -74,7 +74,7 @@ export function useLastUsed(): Record<string, string> | null {
   return lastUsed;
 }
 
-// One clock for every status line on screen, so Home and the Agents page never say different times.
+// One clock for every status line and time on screen (the Agents page, the Projects page), so they never say different times.
 let clockNow = Date.now();
 const clockListeners = new Set<() => void>();
 let clockTimer: ReturnType<typeof setInterval> | undefined;

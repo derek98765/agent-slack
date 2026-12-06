@@ -43,7 +43,7 @@ const MARKS: [string, string[]][] = [
   ...each('--accent', [...PAGE, '--purple-200']), ...each('--warn', ['--surface', '--warn-faint', '--surface-raised']),
   ...each('--danger', ['--purple-200']), ...each('--green', ['--surface', '--success-faint']), ...each('--male', ['--surface']), ...each('--female', ['--surface']),
   ...each('--gray-600', ['--surface', '--surface-muted']),
-  // Home: a task's status is only its dot there, also on a hovered row (backlog is the line above, review is --accent); a cost bar on its track
+  // A task's status shown by its dot alone, also on a hovered row (backlog is the line above, review is --accent); a cost bar on its track
   ...each('--yellow', ['--surface', '--surface-muted']), ...each('--grad-accent', ['--surface-hover']), ['--sb-text-strong', ['--app-grad']], ['--sb-text-strong', ['--sb-grad']],
   // The Tasks page's lanes and list bands (--surface-lane): each status dot's ring and the + button; the same dots in
   // the agent profile's framed status pill (--surface-muted)

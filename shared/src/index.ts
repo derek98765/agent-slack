@@ -531,7 +531,7 @@ export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | '
   | 'problem' | 'pr_opened' | 'branch_merged' | 'work_done' | 'files' | 'staff_action';
 
 /** The kinds that count towards the rail's badge (with DMs and @mentions). A file, a PR or a Manager action is
- *  news, never a to-do. Home's Needs you line counts the Activity page's Needs you tab instead (`inFilter` in web). */
+ *  news, never a to-do. */
 export const NEEDS_YOU_KINDS: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
   'mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup',
 ]);
@@ -708,19 +708,19 @@ export function splitAttachments(text: string): { text: string; images: string[]
   return { text: kept.join('\n').trim(), images };
 }
 
-/** The periods Home's stats can cover, counted back from now; `days` null is everything. */
-export const HOME_PERIODS = [
+/** The periods the Usage sections can cover, counted back from now; `days` null is everything. */
+export const USAGE_PERIODS = [
   { id: 'week', label: 'Weekly', covers: 'Last 7 days', days: 7 },
   { id: 'month', label: 'Monthly', covers: 'Last 30 days', days: 30 },
   { id: 'all', label: 'All time', covers: 'Since the start', days: null },
 ] as const;
-export type HomePeriod = (typeof HOME_PERIODS)[number]['id'];
+export type UsagePeriod = (typeof USAGE_PERIODS)[number]['id'];
 
-/** Home's stats over a period, across every workspace: what the agents' replies cost, how many there were, and how many
+/** The usage over a period, across every workspace or for one: what the agents' replies cost, how many there were, and how many
  *  tasks were finished. Replies on a plan (the coding CLIs) or Minds count as replies with no $ figure. What was deleted
  *  (a workspace, a channel, a cleared history) isn't counted: its messages are gone. */
-export interface HomeStats {
-  period: HomePeriod;
+export interface UsageOverview {
+  period: UsagePeriod;
   usd: number;
   replies: number;
   /** Tasks in Done (archived ones too) that last got there in the period. */
@@ -731,13 +731,6 @@ export interface HomeStats {
   direct: { usd: number; replies: number };
 }
 
-/** A conversation's newest message from you or an agent (Home's Continue list): who said it and its text, cut short. */
-export interface LastLine {
-  sender: 'user' | 'agent';
-  agentId: string | null;
-  text: string;
-  createdAt: string;
-}
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */
 export interface AgentOverview {
@@ -809,14 +802,6 @@ export interface AgentFileInfo {
 export * from './templates.ts';
 export * from './questions.ts';
 export * from './plans.ts';
-
-/** The Getting started checklist on the welcome page. Each step is worked out from real data (so a second laptop that
- *  joined the sync is already done), except `agents`, which also counts opening the Agents page. */
-export interface OnboardingState {
-  steps: { workspace: boolean; agents: boolean; channel: boolean; request: boolean };
-  /** The user clicked Dismiss: the welcome page shows the short home instead. */
-  dismissed: boolean;
-}
 
 /** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card. */
 export type TipKind = 'channel' | 'dm' | 'approval' | 'tasks' | 'skills' | 'memory';

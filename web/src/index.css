@@ -352,60 +352,6 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .pack-list li + li { border-top:1px solid var(--line); }
 .pack-list .pack-desc { flex-basis:100%; padding-left:calc(var(--team-member-avatar-size) + var(--space-8)); font-size:var(--text-xs); color:var(--ink-muted); }
 
-/* Home: a quick look at what needs you, then Continue (the latest conversations) beside Projects. */
-.app-page > main.welcome-page { background:var(--surface-muted); }
-.welcome-inner { max-width:var(--content-width); margin:0 auto; padding:var(--space-section) var(--space-32) var(--space-page-end); container-type:inline-size; }
-@media (max-width: 640px) { .welcome-inner { padding:var(--space-24) var(--space-16); } }
-.welcome-title { font-size:var(--text-title); font-weight:900; line-height:1.15; }
-.home-head { display:flex; align-items:baseline; gap:var(--space-16); }
-.home-usage.link-btn { margin-left:auto; display:inline-flex; align-items:center; gap:var(--space-6); font-size:var(--text-ui); color:var(--ink-muted); }
-.home-usage.link-btn:hover { color:var(--ink); }
-/* Needs you: one line, held at its height while Activity loads so nothing below it jumps. */
-.home-needs-slot { display:flex; align-items:center; min-height:36px; margin-top:var(--space-12); }
-.home-caught-up { gap:var(--space-8); font-size:var(--text-sm); color:var(--ink-muted); }
-.home-caught-up svg { color:var(--success); }
-.home-needs { display:inline-flex; align-items:center; gap:var(--space-8); height:36px; padding:0 var(--space-12) 0 var(--space-6); border:1px solid var(--line); border-radius:var(--r-pill); background:var(--surface); box-shadow:var(--shadow-rest); font-size:var(--text-sm); font-weight:700; color:var(--ink); }
-.home-needs:hover { border-color:var(--accent-bright); box-shadow:var(--shadow-card); }
-.home-needs:active { transform:scale(.98); }
-.home-needs svg { color:var(--ink-muted); }
-.home-needs:hover svg { color:var(--ink); }
-.home-needs-count { display:inline-grid; place-items:center; min-width:24px; height:24px; padding:0 var(--space-6); border-radius:var(--r-pill); background:var(--danger-fill); color:var(--white); font-size:var(--text-xs); font-weight:900; font-variant-numeric:tabular-nums; }
-/* Continue takes the room; Projects is a column beside it, and goes under it when the page is narrow. */
-.home-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,360px); gap:var(--space-32); margin-top:var(--space-32); align-items:start; }
-@container (max-width: 820px) { .home-grid { grid-template-columns:minmax(0,1fr); gap:var(--space-24); } }
-.home-section-title { display:flex; align-items:center; gap:var(--space-8); margin-bottom:var(--space-12); font-size:var(--text-heading); font-weight:900; }
-.home-section-count { font-size:var(--text-ui); font-weight:400; color:var(--ink-muted); }
-.home-list { padding:var(--space-8) var(--space-12); }
-.home-list .home-rows { margin:0; }
-.home-row-top .ws-tag.home-row-project { flex:0 1 auto; max-width:200px; font-size:var(--text-xs); }
-.home-row-who { font-weight:700; color:var(--ink); }
-.home-row-side { display:flex; flex-direction:column; align-items:flex-end; gap:var(--space-4); flex-shrink:0; align-self:stretch; justify-content:center; }
-.home-row-side .home-row-when { margin-left:0; }
-.home-working { display:inline-flex; align-items:center; gap:var(--space-6); max-width:160px; font-size:var(--text-xs); font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.home-working::before { content:''; width:8px; height:8px; flex-shrink:0; border-radius:var(--r-pill); background:var(--green); }
-/* Nothing yet: a few calm lines and one way to start, inside the card where the list would be. */
-.home-none { display:flex; flex-direction:column; align-items:flex-start; padding:var(--space-24); }
-.home-list .home-none { padding:var(--space-16) var(--space-12); }
-.home-none-title { font-size:var(--text-sm); font-weight:900; }
-.home-none-text { margin-top:var(--space-4); max-width:440px; font-size:var(--text-ui); line-height:1.45; color:var(--ink-muted); }
-.home-none .btn { display:inline-flex; align-items:center; gap:var(--space-6); }
-/* A project: its logo and name with when it was last active, what's happening now, then its ways in. */
-.home-projects { display:flex; flex-direction:column; gap:var(--space-12); }
-.home-project { padding:var(--space-16) var(--space-20); }
-.home-project-head { display:flex; align-items:center; gap:var(--space-12); min-width:0; }
-.home-project-head img, .home-project-head > span:first-child { border-radius:var(--r-md); }
-.home-project-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-sm); font-weight:900; }
-.home-project-when { display:block; margin-top:var(--space-tight); font-size:var(--text-xs); color:var(--ink-muted); }
-.home-facts { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-4) var(--space-16); margin-top:var(--space-12); font-size:var(--text-ui); color:var(--ink-muted); }
-.home-fact { display:inline-flex; align-items:center; gap:var(--space-6); }
-.home-fact.link-btn { font-size:var(--text-ui); font-weight:400; color:var(--ink-muted); }
-.home-fact.link-btn:hover { color:var(--ink); }
-.home-fact.working { font-weight:700; color:var(--ink); }
-.home-fact-dot { width:8px; height:8px; border-radius:var(--r-pill); background:var(--green); }
-.home-fact.waiting { font-weight:700; color:var(--danger-ink); }
-.home-project-actions { display:flex; align-items:center; gap:var(--space-4); margin-top:var(--space-16); padding-top:var(--space-12); border-top:1px solid var(--line-soft); }
-.btn.home-continue { display:inline-flex; align-items:center; gap:var(--space-6); min-width:0; margin-right:auto; }
-.home-project-empty { margin-right:auto; font-size:var(--text-ui); color:var(--ink-muted); }
 /* Which workspace a row belongs to: its logo and name, on the row's second line. `.lead` has text after it. */
 .ws-tag { display:inline-flex; align-items:center; gap:var(--space-4); max-width:100%; min-width:0; vertical-align:bottom; font-size:var(--text-ui); color:var(--ink-muted); }
 .ws-tag.lead { max-width:200px; margin-right:var(--space-8); }
@@ -416,18 +362,6 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .project-chip-row { display:flex; margin:0 var(--space-20) var(--space-6); min-width:0; }
 .project-chip.pill.link { margin-left:0; gap:var(--space-6); }
 .msg-project { margin-left:var(--space-6); font-size:var(--text-xs); font-weight:400; max-width:200px; }
-/* Home's rows (Continue): each a full-width button, split by a hairline, with a quiet hover. */
-.home-rows > li + li { border-top:1px solid var(--line-soft); }
-.home-rows > li + li:has(.home-row:hover), .home-rows > li:has(.home-row:hover) + li { border-top-color:transparent; }
-.home-row { display:flex; align-items:center; gap:var(--space-12); width:100%; min-width:0; padding:var(--space-12); text-align:left; border-radius:var(--r-md); }
-.home-row:hover { background:var(--surface-muted); }
-.home-row-top { display:flex; align-items:center; gap:var(--space-8); min-width:0; }
-.home-row-name { min-width:0; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-sm); font-weight:900; color:var(--ink); }
-.home-row-when { flex-shrink:0; font-size:var(--text-xs); color:var(--ink-muted); }
-.home-row-text { display:block; margin-top:var(--space-tight); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-ui); color:var(--ink-muted); }
-.home-tile { width:var(--home-avatar-size); height:var(--home-avatar-size); flex-shrink:0; display:grid; place-items:center; border-radius:var(--r-md); background:var(--surface-hover); color:var(--ink-muted); }
-.home-live { position:relative; flex-shrink:0; line-height:0; }
-.home-live-dot { position:absolute; right:-3px; bottom:-3px; width:12px; height:12px; border-radius:var(--r-pill); background:var(--green); border:2px solid var(--surface); }
 /* Usage (Account and Project settings): the period, three figures in a divided row, then cost by channel. */
 .usage-period { display:flex; align-items:center; gap:var(--space-12); }
 .usage-figures { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); margin-top:var(--space-20); }
@@ -439,12 +373,7 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .usage-figure-sub { display:block; margin-top:var(--space-tight); font-size:var(--text-xs); color:var(--ink-muted); }
 .usage-empty { display:flex; align-items:center; gap:var(--space-8); margin-top:var(--space-16); font-size:var(--text-ui); color:var(--ink-muted); }
 .usage .cost-row { grid-template-columns:minmax(0,40%) minmax(0,1fr) 64px 80px; }
-/* Change admin: every agent to pick from, then what moving the badge does. */
-.admin-picks { display:flex; flex-direction:column; gap:var(--space-4); max-height:320px; overflow-y:auto; margin:var(--space-4) calc(-1 * var(--space-8)) 0; padding:0 var(--space-8); }
-.admin-pick { display:flex; align-items:center; gap:var(--space-12); width:100%; padding:var(--space-8) var(--space-10); text-align:left; border-radius:var(--r-md); border:1px solid transparent; }
-.admin-pick:hover:not(:disabled) { background:var(--surface-muted); }
-.admin-pick[aria-checked="true"] { background:var(--accent-soft); border-color:var(--accent-line); }
-.admin-pick:disabled { opacity:.5; cursor:not-allowed; }
+/* Set as Manager: what moving the badge does. */
 .admin-note { margin-top:var(--space-16); padding:var(--space-12) var(--space-12); border-radius:var(--r-md); background:var(--warn-soft); font-size:var(--text-ui); color:var(--ink); line-height:1.5; }
 .admin-note p + p { margin-top:var(--space-8); }
 

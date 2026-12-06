@@ -6,10 +6,8 @@ import { ownAgents, runAction, sidebarHints, tipFor, useOnboarding } from '../sr
 import { permanent } from '../src/menus.ts';
 import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
-import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
 import { createRows } from '../src/components/CreateMenu.tsx';
-import HomePage from '../src/components/HomePage.tsx';
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, name: id, slug: id, avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null,
@@ -28,20 +26,6 @@ function ssrSet<T extends object>(store: { getInitialState: () => T; setState: (
 }
 
 afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 'chat', activeId: null, conversations: [], workspaces: [] }); });
-
-it('renders Home as the overview without a setup checklist', () => {
-  const admin = agent(PM_ID, { name: 'PM', admin: true });
-  ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [admin])], workspaces: [] });
-  ssrSet(useActivity, { loaded: true, items: [] });
-  const html = renderToStaticMarkup(createElement(HomePage));
-  expect(html).not.toContain('Getting started');
-  // The 2026-12-06 Home: Needs you line, Continue and Projects; the Manager and Team cards are gone.
-  expect(html).toContain('Message PM');
-  expect(html).toContain('All caught up');
-  expect(html).toContain('Continue</h2>');
-  expect(html).toContain('Projects</h2>');
-  expect(html).not.toContain('Team</h2>');
-});
 
 describe('stage 31: empty states', () => {
   it('the sidebar explains each empty section, with its button', () => {

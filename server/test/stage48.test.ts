@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { isDiscussionChannel, type ConversationWithMembers, type ServerEvent, type Task } from 'shared';
 import { createApp } from '../src/app.ts';
 import { ensureAdmin } from '../src/admin.ts';
-import { homeStats } from '../src/agentStats.ts';
+import { usageOverview } from '../src/agentStats.ts';
 import { ensureMainChannels } from '../src/channels.ts';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
@@ -166,9 +166,9 @@ describe('stage 48: a channel with no project', () => {
   it("never counts in a project's usage", async () => {
     const { db, channel, project } = await withChannel();
     await db.insertMessage({ conversationId: channel.id, sender: 'agent', agentId: channel.members[0].id, text: 'idea', costUsd: 2 });
-    const scoped = await homeStats(db.sql, 'all', new Date(), project.id);
+    const scoped = await usageOverview(db.sql, 'all', new Date(), project.id);
     expect(scoped.channels.some((c) => c.conversationId === channel.id)).toBe(false);
-    const everything = await homeStats(db.sql, 'all', new Date());
+    const everything = await usageOverview(db.sql, 'all', new Date());
     expect(everything.channels.find((c) => c.conversationId === channel.id)).toMatchObject({ workspaceId: null });
   });
 });
