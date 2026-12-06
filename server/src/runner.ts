@@ -1,10 +1,12 @@
 import { query as sdkQuery, type CanUseTool, type McpSdkServerConfigWithInstance, type SdkMcpToolDefinition, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_SERVER, ENGINES, POST_UPDATE_TOOL, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
 import { expandHome } from './skills.ts';
-import { createPolicyHook, createSkillShellUpdateHook, type TurnPolicy } from './permissions.ts';
+import { createNotesReleaseHook, createPolicyHook, createSkillShellUpdateHook, type NotesScope, type TurnPolicy } from './permissions.ts';
+import { notesLock } from './notesLock.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import { readTeamIndex } from './memoryIndex.ts';
 import { saveToolImage } from './images.ts';
@@ -108,8 +110,11 @@ export function readToolContent(content: unknown, imagesDir?: string): { text: s
   return { text: texts.join('\n'), images };
 }
 
-export function buildOptions(input: RunTurnInput, postUpdate: (update: ProgressUpdate) => void = () => {}): Options {
+/** `turnKey`: this turn's holder prefix in the notes lock; runTurn releases whatever it still holds when the turn ends. */
+export function buildOptions(input: RunTurnInput, postUpdate: (update: ProgressUpdate) => void = () => {}, turnKey: string = randomUUID()): Options {
   const { agent } = input;
+  // One agent's turns in several channels (stage 49 lanes), and a project's turns, write their notes one at a time.
+  const notes: NotesScope = { lock: notesLock, dirs: [input.memoryDir, ...(input.team ? [input.team.dir] : [])], turnKey, cwd: input.cwd };
   const updatesEnabled = ENGINES[agent.engine].updateTool && !input.noTools;
   let firstUpdatePosted = false;
   const hasFirstUpdate = () => firstUpdatePosted;
@@ -125,7 +130,9 @@ export function buildOptions(input: RunTurnInput, postUpdate: (update: ProgressU
     disallowedTools: agent.disallowedTools,
     canUseTool: input.canUseTool ?? (async () => ({ behavior: 'allow' as const })),
     hooks: {
-      PreToolUse: [createPolicyHook(agent, input.policy, updatesEnabled ? hasFirstUpdate : undefined)],
+      PreToolUse: [createPolicyHook(agent, input.policy, updatesEnabled ? hasFirstUpdate : undefined, notes)],
+      PostToolUse: [createNotesReleaseHook(notes)],
+      PostToolUseFailure: [createNotesReleaseHook(notes)],
       ...(updatesEnabled || input.policy?.projectReadOnly
         ? { PreSkillShellCommand: [createSkillShellUpdateHook(hasFirstUpdate, !!input.policy?.projectReadOnly)] }
         : {}),
@@ -171,7 +178,8 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
     blocks.push(block);
     input.onEvent({ type: 'block', block });
   };
-  const options = buildOptions(input, push);
+  const turnKey = randomUUID();
+  const options = buildOptions(input, push, turnKey);
 
   let sawResult = false;
   let apiError: string | undefined;
@@ -249,6 +257,9 @@ export async function runTurn(input: RunTurnInput, deps: { query: QueryFn } = { 
   } catch (err) {
     // The SDK throws after the stream if the CLI exits non-zero. Keep what we got; only report it if no result arrived.
     if (!sawResult) error = err instanceof Error ? err.message : String(err);
+  } finally {
+    // A stopped turn may never report its last edit back.
+    notesLock.releaseAll(turnKey);
   }
 
   if (input.signal?.aborted && streamed.trim()) push({ type: 'text', text: streamed.trimEnd() });
