@@ -197,7 +197,7 @@ export interface ChannelOpsDeps extends ChannelDeps {
 /** A work channel and its card: whichever side the user started from, both are found. */
 interface Pair { conv: ConversationWithMembers | null; task: Task | null }
 
-/** Archive, unarchive, delete and rename for a channel and its card together (stage 39: one object, two views). */
+/** Archive, unarchive and delete for a channel and its card together (stage 39: one object, two views). Renaming touches only the channel. */
 export class ChannelOps {
   constructor(private readonly d: ChannelOpsDeps) {}
 

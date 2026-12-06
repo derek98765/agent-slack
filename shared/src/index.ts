@@ -484,7 +484,7 @@ export const TASK_PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }>
 ];
 
 /** A card on a workspace's board. `branch` null means work starts from main on a fresh branch. A card and its channel
- *  are one object (stage 39): archiving, unarchiving, deleting or renaming one does the same to the other. */
+ *  are one object (stage 39): archiving, unarchiving or deleting one does the same to the other. Each keeps its own name. */
 export interface Task {
   id: string;
   workspaceId: string;
