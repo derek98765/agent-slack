@@ -1370,7 +1370,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const channel = parsed.patch.branch && cur.conversationId ? (await db.getConversation(cur.conversationId)) : null;
     const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
     if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
-    // A new title is the task's own name: its channel and branch keep theirs.
+    // A new title renames only the card: its channel keeps its name. A patch that includes `branch` can still move the branch (and the channel with it).
     let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {

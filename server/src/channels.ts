@@ -301,7 +301,7 @@ export class ChannelOps {
     await this.d.prune();
   }
 
-  /** Renames both. A channel on the automatic branch (chat/<old name>) keeps it: the branch is pinned first. */
+  /** Renames the channel only; its card keeps its own title. A channel on the automatic branch (chat/<old name>) keeps it: the branch is pinned first. */
   async rename(p: Pair, title: string): Promise<Pair> {
     const { db, bus, tasks } = this.d;
     const t = title.trim().replace(/^#/, '');
@@ -314,14 +314,10 @@ export class ChannelOps {
       if (branch !== p.conv.branch && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
       await db.updateConversation(p.conv.id, { title: t, branch });
     }
-    // The card keeps a readable title of its own, unless it still carries the channel's name.
-    const followsChannel = !p.conv || p.task?.title === p.conv.title;
-    const task = p.task && followsChannel && t !== p.task.title ? await tasks.update(p.task.id, { title: t }) : p.task;
+    // The card keeps its own title: it is renamed from the card, never by a channel rename.
     const conv = p.conv ? (await db.getConversation(p.conv.id))! : null;
     if (conv && t !== p.conv!.title) bus.emit({ type: 'conversation.changed', conversation: conv });
-    const after = { conv, task };
-    if (task !== p.task) this.changed(after);
-    return after;
+    return { conv, task: p.task };
   }
 
   /** "Make this a task": a discussion channel gets its card (In progress) and a branch, and switches to Work mode. */

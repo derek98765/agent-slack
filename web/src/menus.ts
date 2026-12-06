@@ -97,7 +97,7 @@ export async function deleteChannelAndTask(conv: ConversationWithMembers | undef
 
 async function renameChannel(conv: ConversationWithMembers): Promise<void> {
   const title = await promptText({ title: `Rename #${conv.title}`, value: conv.title, confirmLabel: 'Rename',
-    body: conv.taskId ? 'Its task card is renamed too; the branch stays.' : undefined });
+    body: conv.taskId ? 'Its task card and branch keep their names.' : undefined });
   if (!title || title === conv.title) return;
   try { await st().updateLimits(conv.id, { title }); } catch (e) { void tell(errText(e)); }
 }

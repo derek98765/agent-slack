@@ -286,7 +286,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
     tool('update_channel', "Change a channel: its name, mode, members or limits.", {
       channel: z.string().describe('Channel id or name'),
-      name: z.string().optional().describe('A new name, without # (a work channel\'s card is renamed too; the branch stays)'),
+      name: z.string().optional().describe('A new name, without # (a work channel\'s card and branch keep their names)'),
       mode: z.enum(['work', 'discuss', 'plan']).optional().describe("A work channel's mode: 'work' (you assign the work), 'discuss' (each agent gives its view) or 'plan' (you plan first, the user approves)"),
       addMembers: z.array(z.string()).optional().describe('Agent ids or names to add'),
       removeMembers: z.array(z.string()).optional().describe('Agent ids or names to remove'),
