@@ -15,10 +15,10 @@ export type Panel =
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
 
 /** Project settings' sections, in their order. */
-export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory';
+export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
 
 /** Account settings' sections, in their order. */
-export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'tips';
+export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'usage' | 'tips';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';

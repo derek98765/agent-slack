@@ -714,8 +714,16 @@ export interface HomeStats {
   finishedTasks: number;
   /** The channels with replies in the period, the costliest first. */
   channels: { conversationId: string; title: string; workspaceId: string | null; usd: number; replies: number; archived: boolean }[];
-  /** Every DM together: they aren't in a workspace. */
+  /** Every DM together: they aren't in a workspace. For one workspace: the DM replies that ran in it. */
   direct: { usd: number; replies: number };
+}
+
+/** A conversation's newest message from you or an agent (Home's Continue list): who said it and its text, cut short. */
+export interface LastLine {
+  sender: 'user' | 'agent';
+  agentId: string | null;
+  text: string;
+  createdAt: string;
 }
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */

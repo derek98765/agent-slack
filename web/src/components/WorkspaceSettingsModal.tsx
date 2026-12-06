@@ -8,6 +8,7 @@ import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import Icon from './Icon.tsx';
 import SettingsModal, { SettingsGroup } from './SettingsModal.tsx';
 import MemoryEditor from './MemoryEditor.tsx';
+import UsageStats from './UsageStats.tsx';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
 import { ask, errText } from '../dialog.tsx';
@@ -16,7 +17,8 @@ import { confirmDeleteWorkspace, resolveMissingFolder } from '../menus.ts';
 /** Each action's error shows under its own control. */
 type Spot = 'logo' | 'name' | 'delete' | 'folder' | 'worktrees' | 'legacy';
 
-/** A workspace's settings: its logo and name (and deleting it), its folder on this laptop, its worktrees and its Team memory. */
+/** A workspace's settings: its logo and name (and deleting it), its folder on this laptop, its worktrees, its Team memory
+ *  and its usage. */
 export default function WorkspaceSettingsModal({ workspaceId, initial = 'general' }: { workspaceId: string; initial?: Section }) {
   const { closePanel, workspaces, renameWorkspace, setWorkspaceLogo, deleteWorkspace, legacyWorktrees, conversations, loadWorkspaces } = useStore();
   // The project it was opened from (its row's ⋯ or right-click menu), kept for as long as it's open.
@@ -225,6 +227,7 @@ export default function WorkspaceSettingsModal({ workspaceId, initial = 'general
       { id: 'folder', label: 'Folder', icon: 'folder', content: folder },
       { id: 'worktrees', label: 'Worktrees', icon: 'branch', count: worktrees ? worktrees.length + legacyWorktrees.length : undefined, content: worktreeList },
       { id: 'memory', label: 'Team memory', icon: 'file-text', unsaved: memoryDirty, fill: true, content: memory },
+      { id: 'usage', label: 'Usage', icon: 'chart', content: <UsageStats workspaceId={ws.id} /> },
     ]} />
   );
 }

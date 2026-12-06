@@ -352,7 +352,7 @@
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
   .card.pickable, .rail-me > *, .sb-section-actions, .sb-resizer, .tool-group-more, .task-title-input,
-  .task-desc-empty, .team-job, .admin-pick, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
+  .task-desc-empty, .home-needs, .admin-pick, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
   transition-property: background-color, color, border-color, box-shadow, opacity, transform;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-out);
@@ -687,8 +687,11 @@ button { cursor: pointer; }
 .btn.accent:hover:not(:disabled) { background:var(--grad-item-hover); }
 .btn:disabled { opacity:.5; cursor:default; }
 /* Busy with what it was pressed for: looks disabled but keeps the focus. The handler ignores another press. Buttons only:
-   a label that looks like one ("Always in", "Cleaned up") is a span with aria-disabled and keeps its own look. */
-button.btn[aria-disabled="true"] { opacity:.5; pointer-events:none; }
+   a label that looks like one ("Always in", "Cleaned up") is a span with aria-disabled and keeps its own look.
+   It fades under a half-strength veil of the page instead of with `opacity`, which would fade the focus ring too: the
+   veil covers only the button's own box, so the ring outside it stays at full strength. */
+button.btn[aria-disabled="true"] { position:relative; pointer-events:none; box-shadow:none; }
+button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-1px; border-radius:inherit; background:var(--surface); opacity:.5; pointer-events:none; }
 .tab { padding:var(--space-12) 0; margin-right:var(--space-24); font-weight:700; font-size:var(--text-sm); color: var(--ink-muted); border-bottom:2px solid transparent; }
 .tab.active { color: var(--accent); border-color: var(--accent); }
 /* The Details modal's top-row member summary: stacked avatars + a "Members (N)" chevron link, right of the tabs. */

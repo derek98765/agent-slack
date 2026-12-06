@@ -9,7 +9,7 @@ import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { TurnCoordinator } from '../src/turns.ts';
-import { agentOverview, homeStats } from '../src/agentStats.ts';
+import { agentOverview, homeStats, lastLines } from '../src/agentStats.ts';
 import { TaskStore } from '../src/tasks.ts';
 
 describe('agentOverview', () => {
@@ -86,6 +86,36 @@ describe('homeStats', () => {
     expect((await homeStats(await openTestDb().then((d) => d.sql), 'week', now))).toEqual({ period: 'week', usd: 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 } });
   });
 
+  it("one workspace's usage: its channels, the DM replies that ran in it, and its finished tasks", async () => {
+    const db = await openTestDb();
+    const tasks = new TaskStore(db.sql);
+    const bot = db.createAgent({ name: 'Bot' });
+    const one = await db.createWorkspace({ name: 'One', path: '/tmp/one' });
+    const two = await db.createWorkspace({ name: 'Two', path: '/tmp/two' });
+    const a = await db.createConversation({ kind: 'group', title: 'a', workspaceId: one.id });
+    const b = await db.createConversation({ kind: 'group', title: 'b', workspaceId: two.id });
+    // A DM that sits in One now: only the replies that ran in One count there, whatever its project is today.
+    const dm = await db.createConversation({ kind: 'direct', title: 'Bot', workspaceId: one.id });
+    const reply = (conversationId: string, costUsd: number, ranIn?: string | null) => db.insertMessage({
+      conversationId, sender: 'agent', agentId: bot.id, text: 'x', costUsd,
+      blocks: ranIn === undefined ? undefined : [{ type: 'text', text: 'x' }, { type: 'ran_in', workspaceId: ranIn, at: ago(1) }],
+    });
+    await reply(a.id, 1); await reply(a.id, 2); await reply(b.id, 4);
+    await reply(dm.id, 0.5, one.id); await reply(dm.id, 8, two.id); await reply(dm.id, 16, null); await reply(dm.id, 32);
+    const base = { description: '', assignee: null, priority: 'medium' as const, branch: null, conversationId: null };
+    await tasks.create(one.id, { ...base, title: 'done in one', status: 'done' });
+    await tasks.create(two.id, { ...base, title: 'done in two', status: 'done' });
+    await tasks.create(two.id, { ...base, title: 'also two', status: 'done' });
+
+    const forOne = await homeStats(db.sql, 'all', now, one.id);
+    expect(forOne).toMatchObject({ usd: 3.5, replies: 3, finishedTasks: 1, direct: { usd: 0.5, replies: 1 } });
+    expect(forOne.channels.map((c) => c.title)).toEqual(['a']);
+    expect(await homeStats(db.sql, 'all', now, two.id)).toMatchObject({ usd: 12, replies: 2, finishedTasks: 2, direct: { usd: 8, replies: 1 } });
+    await db.sql.run("UPDATE messages SET created_at = '2020-01-01T00:00:00.000Z' WHERE conversation_id = $1", [b.id]);
+    expect(await homeStats(db.sql, 'week', now, two.id)).toMatchObject({ usd: 8, replies: 1, finishedTasks: 2 });
+    expect(await homeStats(db.sql, 'all', now)).toMatchObject({ usd: 63.5, replies: 7, finishedTasks: 3 });
+  });
+
   it('counts a task by when it last got to Done; archiving and editing it change nothing, reopening takes it out', async () => {
     const db = await openTestDb();
     const tasks = new TaskStore(db.sql);
@@ -143,6 +173,33 @@ describe('homeStats', () => {
   });
 });
 
+describe('lastLines', () => {
+  it("each conversation's newest line from you or an agent, skipping notes, routing and empty text, cut to 300 characters", async () => {
+    const db = await openTestDb();
+    const bot = db.createAgent({ name: 'Bot' });
+    const ws = await db.createWorkspace({ name: 'W', path: '/tmp/w' });
+    const a = await db.createConversation({ kind: 'group', title: 'a', workspaceId: ws.id });
+    const b = await db.createConversation({ kind: 'direct', title: 'Bot' });
+    const quiet = await db.createConversation({ kind: 'group', title: 'quiet', workspaceId: ws.id });
+    const say = async (conversationId: string, sender: 'user' | 'agent' | 'system', text: string, at: string, kind?: 'routing') => {
+      const m = await db.insertMessage({ conversationId, sender, agentId: sender === 'agent' ? bot.id : null, text, kind });
+      await db.sql.run('UPDATE messages SET created_at = $1 WHERE id = $2', [at, m.id]);
+    };
+    await say(a.id, 'user', 'first', '2026-01-01T00:00:00.000Z');
+    await say(a.id, 'agent', 'the answer', '2026-01-02T00:00:00.000Z');
+    await say(a.id, 'system', 'Moved to Done.', '2026-01-03T00:00:00.000Z');
+    await say(a.id, 'agent', 'Routing to Bot', '2026-01-04T00:00:00.000Z', 'routing');
+    await say(a.id, 'agent', '  ', '2026-01-05T00:00:00.000Z');
+    await say(b.id, 'user', 'x'.repeat(400), '2026-01-01T00:00:00.000Z');
+    await say(quiet.id, 'system', 'Created.', '2026-01-01T00:00:00.000Z');
+    const lines = await lastLines(db.sql, [a.id, b.id, quiet.id, a.id]);
+    expect(Object.keys(lines).sort()).toEqual([a.id, b.id].sort());
+    expect(lines[a.id]).toEqual({ sender: 'agent', agentId: bot.id, text: 'the answer', createdAt: '2026-01-02T00:00:00.000Z' });
+    expect(lines[b.id].text).toBe(`${'x'.repeat(300)}…`);
+    expect(await lastLines(db.sql, [])).toEqual({});
+  });
+});
+
 describe('the Home routes', () => {
   it('/api/overview takes a known period; /api/tasks lists the open tasks of every workspace', async () => {
     const db = await openTestDb(), bus = new EventBus(), dataDir = mkdtempSync(join(tmpdir(), 'home-'));
@@ -152,6 +209,14 @@ describe('the Home routes', () => {
     const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: join(dataDir, 'none'), profile: new ProfileStore(db, dataDir, () => 'Sam') });
     for (const bad of ['', '?period=day']) expect((await app.request(`/api/overview${bad}`)).status).toBe(400);
     expect(await (await app.request('/api/overview?period=month')).json()).toMatchObject({ period: 'month', replies: 0 });
+    expect((await app.request('/api/overview?period=month&workspace=nope')).status).toBe(404);
+    const solo = await db.createWorkspace({ name: 'Solo', path: '/tmp/solo' });
+    const ch = await db.createConversation({ kind: 'group', title: 'solo', workspaceId: solo.id });
+    await db.insertMessage({ conversationId: ch.id, sender: 'agent', text: 'hi', costUsd: 2 });
+    expect(await (await app.request(`/api/overview?period=all&workspace=${solo.id}`)).json()).toMatchObject({ period: 'all', usd: 2, replies: 1 });
+    expect(await (await app.request(`/api/last-lines?ids=${ch.id},nope`)).json()).toEqual({ [ch.id]: expect.objectContaining({ sender: 'agent', text: 'hi' }) });
+    expect(await (await app.request('/api/last-lines')).json()).toEqual({});
+    await db.deleteWorkspace(solo.id);
     const tasks = new TaskStore(db.sql);
     const made: string[] = [];
     for (const name of ['One', 'Two']) {

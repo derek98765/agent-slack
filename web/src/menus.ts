@@ -399,6 +399,7 @@ export function projectMenu(ws: WorkspaceInfo): MenuSpec {
     { icon: 'file-text', label: 'Team memory', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id, section: 'memory' }) },
     { icon: 'task', label: 'Open board', onSelect: () => st().leaveEditor(() => void openProjectBoard(ws.id)) },
     { icon: 'hash', label: 'Create channel', onSelect: () => open({ kind: 'newChannel', workspaceId: ws.id }) },
+    { icon: 'chart', label: 'Usage', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id, section: 'usage' }) },
     'sep',
     { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },
     ws.path === null
