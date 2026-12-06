@@ -28,8 +28,8 @@ export default function TaskList() {
           <div key={col.id} role="rowgroup">
             <div className="task-group-row" role="row">
               <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
-              <span className="font-normal text-ink-muted">{loaded ? rows.length : '…'}</span>
-              <IconButton className="task-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={20} /></IconButton>
+              <span className="task-count">{loaded ? rows.length : '…'}</span>
+              <IconButton className="task-col-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={18} /></IconButton>
             </div>
             <AnimatePresence initial={false}>
             {!loaded && col.id === TASK_STATUSES[0].id && <ListSkeleton key="skel" />}
@@ -38,7 +38,7 @@ export default function TaskList() {
                 onClick={() => setOpen({ mode: 'edit', id: t.id })} onContextMenu={(e) => openMenuAt(e, taskMenu(t))}
                 onKeyDown={(e) => { if (e.key === 'Enter') setOpen({ mode: 'edit', id: t.id }); }}>
                 <span role="cell" className="flex items-center gap-2 min-w-0">
-                  <span className="font-bold truncate">{t.title}</span>
+                  <span className="task-row-title">{t.title}</span>
                   <WsTag id={t.workspaceId} className="task-row-project" />
                   {t.startError && <span className="task-err-dot" data-tip={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
                   {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-xs truncate shrink min-w-0" />}
@@ -49,7 +49,7 @@ export default function TaskList() {
                   <TaskWork task={t} agents={agents} size={18} />
                   <WaitingFlag task={t} />
                 </span>
-                <span role="cell" className="opt truncate">{t.branch ? <span className="branch-chip">{t.branch}</span> : <span className="text-ink-muted">from main</span>}</span>
+                <span role="cell" className="opt truncate">{t.branch ? <span className="task-branch" data-tip={t.branch}><Icon name="branch" size={12} /><span className="truncate">{t.branch}</span></span> : <span className="text-ink-muted">from main</span>}</span>
                 <span role="cell" className="opt text-ink-muted">{formatWhen(t.updatedAt)}</span>
               </motion.div>
             ))}

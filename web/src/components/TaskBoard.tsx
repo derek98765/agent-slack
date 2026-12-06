@@ -1,4 +1,5 @@
-import { Card, IconButton, Pill } from './ui/Controls.tsx';
+import { Card, IconButton } from './ui/Controls.tsx';
+import Icon from './Icon.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
@@ -20,9 +21,7 @@ function dropIndex(e: DragEvent<HTMLElement>, dragId: string): number {
   return i === -1 ? cards.length : i;
 }
 
-/** Kanban: the four fixed columns, cards dragged between and within them. */
-const STATUS_TONE: Record<string, string> = { backlog: '', in_progress: 'warn', review: 'accent', done: 'success' };
-
+/** Card view: the four fixed columns, cards dragged between and within them. */
 export default function TaskBoard() {
   const { tasks: all, filter, open, setOpen, move, loaded } = useTasks();
   const hasFilter = useStore((s) => s.workspaces.some((w) => w.id === filter));
@@ -50,9 +49,10 @@ export default function TaskBoard() {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.status === col.id ? null : d)); }}
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
-              <Pill className={`lg ${STATUS_TONE[col.id]}`}><span className={`status-dot s-${col.id}`} aria-hidden />{col.label}</Pill>
-              <span className="text-ui text-ink-muted">{cards.length}</span>
-              <IconButton className="ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task">+</IconButton>
+              <span className={`status-dot s-${col.id}`} aria-hidden />
+              <h2 className="task-col-title">{col.label}</h2>
+              <span className="task-count" aria-label={`${cards.length} ${cards.length === 1 ? 'task' : 'tasks'}`}>{cards.length}</span>
+              <IconButton className="task-col-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={18} /></IconButton>
             </header>
             <div className="task-col-body">
               <AnimatePresence initial={false}>
@@ -93,14 +93,16 @@ function BoardSkeleton() {
       {TASK_STATUSES.map((col, c) => (
         <section key={col.id} className={`task-col s-${col.id}`} aria-hidden>
           <header className="task-col-head">
-            <Pill className={`lg ${STATUS_TONE[col.id]}`}><span className={`status-dot s-${col.id}`} />{col.label}</Pill>
+            <span className={`status-dot s-${col.id}`} />
+            <span className="task-col-title">{col.label}</span>
           </header>
           <div className="task-col-body">
             {Array.from({ length: SKEL_CARDS[c] }, (_, i) => (
               <Card appearance="task" key={i}>
-                <Skeleton h={13} w={`${70 + ((i * 13 + c * 7) % 25)}%`} />
-                <Skeleton h={13} w="40%" className="mt-2" />
-                <span className="flex items-center gap-2 mt-3"><Skeleton h={18} w={56} shape="round" /><Skeleton h={20} w={20} shape="md" className="ml-auto" /></span>
+                <Skeleton h={16} w={`${70 + ((i * 13 + c * 7) % 25)}%`} />
+                <Skeleton h={12} w="45%" className="mt-2" />
+                <span className="task-card-state"><Skeleton h={20} w={60} shape="round" /><Skeleton h={20} w={20} shape="md" className="ml-auto" /></span>
+                <span className="task-card-where"><Skeleton h={12} w="35%" /><Skeleton h={12} w="30%" /></span>
               </Card>
             ))}
           </div>
@@ -120,19 +122,24 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       onDragStart={onDragStart} onDragEnd={onDragEnd} aria-label={task.title} onContextMenu={(e) => openMenuAt(e, taskMenu(task))}>
       <MoreButton items={() => taskMenu(task)} label={`${task.title}: more actions`} />
+      {/* What it is: the readable title leads, its project under it, then the latest update as one quiet line. */}
       <div className="task-card-title">{task.title}</div>
       <WsTag id={task.workspaceId} className="task-card-project" />
-      <div className="flex items-center gap-1.5 mt-2 min-w-0">
+      {task.lastReport && <p className="task-card-report" data-tip={task.lastReport}>{task.lastReport}</p>}
+      {/* Where it stands: priority, whether it waits on you, and who works on it. */}
+      <div className="task-card-state">
         <PriorityBadge priority={task.priority} />
-        {task.branch && <span className="branch-chip" data-tip={task.branch}>{task.branch}</span>}
-        <span className="ml-auto shrink-0"><WaitingFlag task={task} /></span>
+        <WaitingFlag task={task} />
+        <span className="ml-auto shrink-0"><TaskWork task={task} agents={agents} size={20} /></span>
       </div>
-      {(task.channel || task.prUrl) && (
-        <div className="flex items-center gap-1.5 mt-2 min-w-0 text-xs">
-          {task.conversationId && <ChannelLink conversationId={task.conversationId} className="truncate min-w-0" />}
+      {/* Where the work lives, as secondary details: its channel, what it cost there, its branch and PR. */}
+      {(task.conversationId || task.branch || task.prUrl) && (
+        <div className="task-card-where">
+          {task.conversationId && <ChannelLink conversationId={task.conversationId} className="task-card-channel" />}
+          {task.channel && task.channel.costUsd > 0 && <span className="shrink-0" data-tip="Spent in the task channel">{formatCost(task.channel.costUsd)}</span>}
           {task.prUrl && <a className="task-link shrink-0" href={task.prUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PR</a>}
-          {task.channel && task.channel.costUsd > 0 && <span className="shrink-0 text-ink-muted" data-tip="Spent in the task channel">{formatCost(task.channel.costUsd)}</span>}
-          <span className="ml-auto shrink-0"><TaskWork task={task} agents={agents} size={18} /></span>
+          {/* Last, so on a narrow card the branch is what moves to its own line. */}
+          {task.branch && <span className="task-branch" data-tip={task.branch}><Icon name="branch" size={12} /><span className="truncate">{task.branch}</span></span>}
         </div>
       )}
       <StartError task={task} compact />

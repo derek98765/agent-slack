@@ -484,7 +484,7 @@ export const TASK_PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }>
 ];
 
 /** A card on a workspace's board. `branch` null means work starts from main on a fresh branch. A card and its channel
- *  are one object (stage 39): archiving, unarchiving, deleting or renaming one does the same to the other. */
+ *  are one object (stage 39): archiving, unarchiving or deleting one does the same to the other. Each keeps its own name. */
 export interface Task {
   id: string;
   workspaceId: string;
@@ -523,7 +523,17 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
   return positionBetween(column[i - 1]?.position, column[i]?.position);
 }
 
-export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup';
+export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup'
+  // What agents did without messaging you: a reply or start that went wrong, work delivered (a PR, a merge, agents
+  // finishing in a channel), non-code files an agent made, and the Chief of Staff opening a work channel.
+  | 'problem' | 'pr_opened' | 'branch_merged' | 'work_done' | 'files' | 'staff_action';
+
+/** The kinds that count towards the rail's badge (with DMs and @mentions). A file, a PR or a Chief of Staff action is
+ *  news, never a to-do. Home's Needs you line counts the Activity page's Needs you tab instead (`inFilter` in web). */
+export const NEEDS_YOU_KINDS: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
+  'mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup',
+]);
+export const needsYou = (kind: ActivityKind): boolean => NEEDS_YOU_KINDS.has(kind);
 
 /** Something that needs the user's attention. The ids say where it points; `text` is a snippet captured when the item
  *  was made (the message, the tool call, or the task title), so the feed needs no joins. */
@@ -604,6 +614,7 @@ export type ServerEvent =
   | { type: 'turn.done'; turnId: string; message: Message; outcome?: 'stopped' | 'failed' }
   | { type: 'turn.silent'; turnId: string; conversationId: string } // finished with nothing to show (e.g. the PM said DONE)
   | { type: 'turn.error'; turnId: string; conversationId: string; error: string }
+  | { type: 'cost.capped'; conversationId: string; capUsd: number; spentUsd: number }
   | { type: 'conversation.cleared'; conversationId: string }
   | { type: 'approval.requested'; approval: Approval }
   | { type: 'approval.resolved'; approval: Approval }
@@ -714,8 +725,16 @@ export interface HomeStats {
   finishedTasks: number;
   /** The channels with replies in the period, the costliest first. */
   channels: { conversationId: string; title: string; workspaceId: string | null; usd: number; replies: number; archived: boolean }[];
-  /** Every DM together: they aren't in a workspace. */
+  /** Every DM together: they aren't in a workspace. For one workspace: the DM replies that ran in it. */
   direct: { usd: number; replies: number };
+}
+
+/** A conversation's newest message from you or an agent (Home's Continue list): who said it and its text, cut short. */
+export interface LastLine {
+  sender: 'user' | 'agent';
+  agentId: string | null;
+  text: string;
+  createdAt: string;
 }
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */

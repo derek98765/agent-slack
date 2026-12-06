@@ -13,9 +13,9 @@ import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
 import { CleanupReminder } from './cleanup.ts';
 import { branchHasWork, pullRequestMerged } from './archiveOffer.ts';
-import { ActivityStore } from './activity.ts';
+import { ActivityStore, quietly } from './activity.ts';
 import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts';
-import { agentOverview, homeStats } from './agentStats.ts';
+import { agentOverview, homeStats, lastLines } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { addFirstRunRoutes, setupNameAnswer } from './firstRun.ts';
@@ -589,12 +589,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(await mindDetails(agent.mindId));
   });
 
-  /** Home, across every workspace: the stats over a period, and the open tasks. */
+  /** The usage stats over a period: across every workspace (Account settings), or one with `?workspace=` (Project settings). */
   app.get('/api/overview', async (c) => {
     const period = HOME_PERIODS.find((p) => p.id === c.req.query('period'))?.id;
     if (!period) return c.json({ error: `period must be one of: ${HOME_PERIODS.map((p) => p.id).join(', ')}` }, 400);
-    return c.json(await homeStats(db.sql, period));
+    const workspaceId = c.req.query('workspace') ?? null;
+    if (workspaceId !== null && !(await db.getWorkspace(workspaceId))) return c.json({ error: 'workspace not found' }, 404);
+    return c.json(await homeStats(db.sql, period, new Date(), workspaceId));
   });
+  /** Home's Continue list: the newest line in each of the conversations named by `?ids=a,b,c`. */
+  app.get('/api/last-lines', async (c) => c.json(await lastLines(db.sql, (c.req.query('ids') ?? '').split(',').filter(Boolean))));
   // Home asks for the open ones; the Tasks page (stage 47) for every project's, done ones too, with `?all=1`.
   app.get('/api/tasks', async (c) => c.json(await (c.req.query('all') === '1' ? tasks.listAll() : tasks.listOpen())));
 
@@ -681,7 +685,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/start-work', async (c) => {
     const main = await db.getConversation(c.req.param('id'));
     if (!main?.isMain || !main.workspaceId) return c.json({ error: 'Open new work from the project’s main channel.' }, 404);
-    const input: { name?: unknown; brief?: unknown; members?: unknown; proposed?: unknown; sourceMessageId?: unknown } = await c.req.json().catch(() => ({}));
+    const input: { name?: unknown; title?: unknown; brief?: unknown; members?: unknown; proposed?: unknown; sourceMessageId?: unknown } = await c.req.json().catch(() => ({}));
     if (typeof input.name !== 'string' || typeof input.brief !== 'string' || !input.brief.trim()
       || input.name.length > 80 || input.brief.length > 4000 || !Array.isArray(input.members)) {
       return c.json({ error: 'Give the channel a name, members and a short brief.' }, 400);
@@ -697,7 +701,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       const alreadyOpened = history.some((message) => message.blocks.some((block) => block.type === 'work_link' && block.sourceMessageId === request.id));
       if (alreadyOpened && input.proposed !== true) return c.json({ error: 'This request already has a work channel. Ask before splitting it.' }, 409);
       const { conversation, task } = await createChannel(channelDeps, {
-        kind: 'work', title: input.name, workspaceId: main.workspaceId,
+        kind: 'work', title: input.name, taskTitle: typeof input.title === 'string' ? input.title.trim().slice(0, 80) : undefined, workspaceId: main.workspaceId,
         memberIds: input.members.filter((member): member is string => typeof member === 'string'),
       });
       if (task) {
@@ -713,6 +717,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       ] });
       bus.emit({ type: 'message.created', message: link });
       orchestrator.handleTaskBrief(conversation);
+      await quietly(activity.workOpened(conversation, db.admin()?.id ?? null, conversation.members.filter((m) => !m.admin).map((m) => m.name)));
       return c.json(conversation, 201);
     } catch (error) {
       return refused(c, error);
@@ -1370,10 +1375,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const channel = parsed.patch.branch && cur.conversationId ? (await db.getConversation(cur.conversationId)) : null;
     const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
     if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
-    // A new title renames its channel too (one object).
-    if (parsed.patch.title && parsed.patch.title !== cur.title && cur.conversationId) {
-      try { await ops.rename(await ops.fromTask(cur.id), parsed.patch.title); } catch (e) { return refused(c, e); }
-    }
+    // A new title renames only the card: its channel keeps its name. A patch that includes `branch` can still move the branch (and the channel with it).
     let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
@@ -1425,6 +1427,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     const note = (await db.insertMessage({ conversationId: b.conv.id, sender: 'system', text: `${profile.get().displayName} merged ${b.branch} into ${b.base} (${commit.slice(0, 7)}).` }));
     bus.emit({ type: 'message.created', message: note });
+    await quietly(activity.branchMerged(b.conv.id, task, b.branch, b.base, commit));
     let worktreeError: string | null = null;
     if (body.removeWorktree === true && b.worktree) {
       try { (await turns.workspaces.removeWorktree(b.ws, b.branch)); }
@@ -1459,6 +1462,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     bus.emit({ type: 'message.created', message: note });
     const after = task ? (await tasks.setMeta(task.id, { prUrl: url })) : null;
     if (after) bus.emit({ type: 'task.changed', task: after });
+    await quietly(activity.prOpened(b.conv.id, after ?? task, url));
     return c.json({ url, task: after });
   });
 

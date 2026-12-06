@@ -156,7 +156,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
         {task && <StartError task={task} />}
         {task?.lastReport && (
-          <div className="task-report"><span className="font-black">Latest report: </span>{task.lastReport}</div>
+          <div className="task-update"><span className="task-update-label">Latest report</span>{task.lastReport}</div>
         )}
         {task?.conversationId && task.channel && (
           <div className="flex items-center gap-2 flex-wrap">
@@ -198,8 +198,8 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         ) : (
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
-            <Button className="ml-auto" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</Button>
-            <Button appearance="danger" onClick={del} data-tip={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</Button>
+            <Button className="ml-auto shrink-0" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</Button>
+            <Button appearance="danger" className="shrink-0" onClick={del} data-tip={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</Button>
           </div>
         )}
       </div>

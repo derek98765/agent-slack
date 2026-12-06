@@ -232,6 +232,24 @@ describe('design system', () => {
     expect(found).toEqual([]);
   });
 
+  it("never blanks a portrait avatar: classes an avatar is drawn with don't use the background shorthand", () => {
+    // `.portrait-face` sets the crop with background-size/-position/-repeat; a `background:` on a class that sits on
+    // the same element (an avatar's className) resets them, and the portrait disappears.
+    const faces = new Set(['msg-avatar', 'task-face', 'photo-face']);
+    for (const f of code.filter((n) => n.endsWith('.tsx'))) {
+      for (const [, cls] of readFileSync(f, 'utf8').matchAll(/<(?:AgentAvatar|AvatarFace)\b[^>]*?className="([^"]+)"/g)) cls.split(/\s+/).forEach((c) => faces.add(c));
+    }
+    const found: string[] = [];
+    for (const file of ['theme.css', 'index.css']) {
+      const text = readFileSync(join(SRC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const [, selector, body] of text.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+        const last = selector.split(',').map((s) => s.trim().split(/[\s>+~]+/).pop() ?? '');
+        if (/(?:^|;)\s*background\s*:/.test(body) && last.some((s) => [...faces].some((c) => new RegExp(`^\\.${c}(?![\\w-])(?!.*portrait-face)`).test(s)))) found.push(`${file}: ${selector.trim()}`);
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
   it('finds a raw colour when one is added', () => {
     // Guards the scan itself: the same pattern must catch a colour in a component.
     expect([..."style={{ color: '#E01E5A' }}".matchAll(HEX)].length).toBe(1);

@@ -12,6 +12,7 @@ import { openActivityItem } from '../src/notify.ts';
 import { useOnboarding } from '../src/onboarding.ts';
 import { useTasks } from '../src/tasks.ts';
 import HomePage from '../src/components/HomePage.tsx';
+import UsageStats from '../src/components/UsageStats.tsx';
 
 MotionGlobalConfig.skipAnimations = true; // happy-dom rejects a cancelled one
 
@@ -45,14 +46,15 @@ beforeEach(() => {
     '/api/settings': { tipsSeen: [] }, '/api/agents-last-used': {}, '/api/activity': [], '/api/tasks': [],
     '/api/overview?period=week': stats('week'), '/api/overview?period=month': stats('month'), '/api/overview?period=all': stats('all'),
   };
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    const a = answers[url];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const a = answers[url] ?? answers[url.split('?')[0]];
     return Response.json((typeof a === 'function' ? await (a as () => unknown)() : a) ?? []);
   }));
   useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null });
   useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useActivity.setState({ items: [], loaded: false, filter: 'all' });
-  useHome.setState({ period: 'week', stats: null, tasks: null, statsFailed: false, tasksFailed: false });
+  useHome.setState({ period: 'week', scope: null, stats: null, tasks: null, lines: {}, statsFailed: false, tasksFailed: false });
+  useStore.setState({ account: null });
   useNav.setState({ places: [], index: -1 });
 });
 // What a test set off without waiting for it still asks the server: let it finish first.
@@ -233,6 +235,106 @@ describe('the Home page', () => {
   const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)!;
   const show = async () => { await act(async () => { root.render(createElement(HomePage)); await settle(); }); };
 
+  // Newest first: b1 (in B), the DM with Bea (in no project), a2, then a1 and dm-admin. A seventh one is archived.
+  const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
+  const RECENT = [
+    conv('dm-admin', null, { members: [admin], lastMessageAt: at(1) }), conv('dm-bea', null, { lastMessageAt: at(5) }),
+    conv('a1', 'A', { lastMessageAt: at(2) }), conv('a2', 'A', { position: 2, lastMessageAt: at(3) }), conv('b1', 'B', { lastMessageAt: at(6) }),
+    conv('old', 'B', { lastMessageAt: at(9), archivedAt: at(9) }), conv('a3', 'A', { lastMessageAt: null }),
+  ];
+
+  beforeEach(async () => {
+    document.body.innerHTML = '<div id="host"></div>';
+    root = createRoot(document.getElementById('host')!);
+    answers['/api/conversations'] = RECENT;
+    answers['/api/tasks'] = [task('ta1', 'A'), task('ta2', 'A', { status: 'review' }), task('tb', 'B')];
+    answers['/api/last-lines'] = { b1: { sender: 'agent', agentId: 'Bea', text: 'The **build** is green', createdAt: at(6) }, 'dm-bea': { sender: 'user', agentId: null, text: 'Thanks!', createdAt: at(5) } };
+    answers['/api/activity'] = [
+      { id: 'i1', kind: 'ask', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'See this', read: false, createdAt: at(6) },
+      { id: 'i4', kind: 'mention', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'Hi', read: false, createdAt: at(7) }, // in Messages, not counted on Home
+      { id: 'i2', kind: 'approval', conversationId: 'a2', messageId: null, agentId: 'Bea', text: 'Run it?', read: false, createdAt: at(3) },
+      { id: 'i3', kind: 'reply', conversationId: 'dm-bea', messageId: null, agentId: 'Bea', text: 'Done', read: true, createdAt: at(5) },
+    ];
+    await s().load();
+    await useActivity.getState().load();
+    await settle();
+    useStore.setState({ view: 'home', liveTurns: { t: { turnId: 't', conversationId: 'a2', agentId: 'Bea', blocks: [], liveText: 'Reading the code', startedAt: new Date().toISOString() } } });
+    await show();
+  });
+  afterEach(async () => { await act(() => root.unmount()); });
+
+  const rows = () => [...section('continue').querySelectorAll('li')].map((r) => r.textContent);
+  const project = (name: string) => [...document.querySelectorAll<HTMLElement>('.home-project')].find((p) => p.textContent!.includes(name))!;
+
+  it('Needs you is one line that opens Activity on its Needs you tab, or a quiet "All caught up"', async () => {
+    useActivity.getState().setFilter('messages'); // a tab picked there earlier
+    expect(button('2 things need you')).toBeTruthy();
+    await act(async () => { button('2 things need you').click(); await settle(); });
+    expect(s().view).toBe('activity');
+    expect(useActivity.getState().filter).toBe('needs');
+    await act(async () => { useStore.setState({ view: 'home' }); useActivity.setState({ items: useActivity.getState().items.map((i) => ({ ...i, read: true })) }); await settle(); });
+    expect(text()).toContain('All caught up');
+    expect(text()).not.toContain('need you');
+  });
+
+  it('Continue shows the latest 5 conversations, channels and DMs mixed, each with its project, last line and status', async () => {
+    // The W is the logo and the B Bea's face: a workspace or agent without a picture shows its initial.
+    expect(rows().map((r) => r!.slice(0, 22))).toEqual(['#b1WWorkspace BBea: Th', 'BBeaNo projectYou: Tha', '#a2WWorkspace ABea: Re', '#a1WWorkspace AJan 2', 'AAdminNo projectJan 1']);
+    expect(rows()[0]).toContain('Bea: The build is green'); // markdown marks dropped
+    expect(rows()[0]).toContain('Waiting on you');
+    expect(rows()[2]).toContain('Bea: Reading the code'); // while it works, its newest words
+    expect(rows()[2]).toContain('Waiting on you'); // what needs you wins over working
+    expect(text()).not.toContain('#old');
+    await act(async () => { useStore.setState({ liveTurns: { t: { turnId: 't', conversationId: 'a1', agentId: 'Bea', blocks: [], startedAt: new Date().toISOString() } } }); await settle(); });
+    expect(rows()[3]).toContain('Bea working');
+    await act(async () => { section('continue').querySelectorAll('button')[1].click(); await settle(); });
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-bea' });
+  });
+
+  it("each project says what's happening, continues in its latest channel, and opens Create channel and its usage", async () => {
+    expect(project('Workspace A').textContent).toContain('1 waiting on you');
+    expect(project('Workspace A').textContent).toContain('1 agent working');
+    expect(project('Workspace A').textContent).toContain('2 open tasks');
+    expect(project('Workspace B').textContent).toContain('1 open task');
+    expect(project('Workspace B').textContent).not.toContain('working');
+    expect(project('Workspace B').textContent).toContain('Active');
+    const inA = (label: string) => [...project('Workspace A').querySelectorAll('button')].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)!;
+    await act(async () => { inA('Create channel in Workspace A').click(); await settle(); });
+    expect(s().panel).toEqual({ kind: 'newChannel', workspaceId: 'A' });
+    await act(async () => { inA('Workspace A usage').click(); await settle(); });
+    expect(s().panel).toEqual({ kind: 'workspaceSettings', workspaceId: 'A', section: 'usage' });
+    useStore.setState({ panel: null });
+    await act(async () => { inA('2 open tasks, open Workspace A\'s board').click(); await settle(); });
+    expect(s().view).toBe('task');
+    expect(useTasks.getState().filter).toBe('A');
+    useTasks.getState().setFilter(null);
+    useStore.setState({ view: 'home' });
+    await act(async () => { await settle(); });
+    await act(async () => { inA('Continue in #a2').click(); await settle(); });
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
+  });
+
+  it('with nothing yet, says so and offers a way to start', async () => {
+    await act(async () => { useStore.setState({ workspaces: [], conversations: RECENT.map((c) => ({ ...c, lastMessageAt: null })) }); await settle(); });
+    expect(text()).toContain('Nothing to continue yet');
+    expect(text()).toContain('No projects yet');
+    await act(async () => { button('Create project').click(); await settle(); });
+    expect(s().panel).toEqual({ kind: 'addWorkspace' });
+  });
+
+  it('stats, tasks, the team and the Chief of Staff card have left Home; Usage opens Account settings', async () => {
+    for (const gone of ['Stats', 'Open tasks', 'Team', 'Change', 'By channel']) expect(text()).not.toContain(gone);
+    await act(async () => { button('Usage').click(); await settle(); });
+    expect(s().account).toBe('usage');
+  });
+});
+
+describe('the Usage section', () => {
+  let root: Root;
+  const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  const text = () => document.body.textContent ?? '';
+  const show = async (workspaceId: string | null) => { await act(async () => { root.render(createElement(UsageStats, { workspaceId })); await settle(); }); };
+
   beforeEach(async () => {
     document.body.innerHTML = '<div id="host"></div>';
     root = createRoot(document.getElementById('host')!);
@@ -240,70 +342,53 @@ describe('the Home page', () => {
       usd: 3, replies: 4, finishedTasks: 2, direct: { usd: 1, replies: 1 },
       channels: [{ conversationId: 'b1', title: 'b1', workspaceId: 'B', usd: 2, replies: 2, archived: true }, { conversationId: 'a1', title: 'a1', workspaceId: 'A', usd: 0, replies: 1, archived: false }],
     });
-    answers['/api/tasks'] = [...Array.from({ length: 5 }, (_, i) => task(`low${i}`, 'A', { priority: 'low' })), task('look', 'B', { status: 'review', priority: 'low' })];
-    answers['/api/activity'] = [{ id: 'i1', kind: 'mention', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'See this', read: false, createdAt: '2026-01-01T00:00:00.000Z' }];
+    answers['/api/overview?period=week&workspace=A'] = stats('week', { usd: 0.5, replies: 1, channels: [{ conversationId: 'a1', title: 'a1', workspaceId: 'A', usd: 0.5, replies: 1, archived: false }] });
     await s().load();
-    await settle();
-    useStore.setState({ view: 'home', liveTurns: { t: { turnId: 't', conversationId: 'b1', agentId: 'Bea', blocks: [], liveText: 'Reading the code', startedAt: new Date().toISOString() } } });
-    await show();
   });
   afterEach(async () => { await act(() => root.unmount()); });
 
-  it('says which workspace each item, channel, task and job belongs to', async () => {
-    expect(text()).toContain('Everything across your 2 projects');
-    expect(section('needs-you').textContent).toContain('Bea mentioned you in #b1');
-    expect(section('needs-you').textContent).toContain('Workspace B');
-    // The W is the logo: a workspace without one shows its initial.
-    const rows = [...section('stats').querySelectorAll('.cost-row')].map((r) => r.textContent);
+  it('every project: the figures, then cost by channel with each channel\'s project and the DMs as one row', async () => {
+    await show(null);
+    expect(text()).toContain('$3.00');
+    expect(text()).toContain('$0.75 per reply');
+    const rows = [...document.querySelectorAll('.cost-row')].map((r) => r.textContent);
     expect(rows).toEqual(['#b1 · archivedWWorkspace B$2.002 replies', 'Direct messages$1.001 reply', '#a1WWorkspace A$0.001 reply']);
-    expect(section('tasks').querySelector('li')!.textContent).toBe('lookWWorkspace BLow');
-    expect(section('team').textContent).toContain('1 working · 1 idle');
-    expect(section('team').querySelector('li')!.textContent).toContain('WWorkspace B#b1Reading the code');
   });
 
-  it('the period switch works with the arrow keys and says what it covers; tasks and team stay as they are', async () => {
-    expect(section('stats').querySelector('[role="status"]')!.textContent).toBe('Last 7 days');
+  it("one project's own figures, never another scope's, even for a moment", async () => {
+    await show(null);
+    expect(text()).toContain('$3.00');
+    await show('A');
+    expect(text()).toContain('$0.50');
+    expect(text()).not.toContain('$3.00');
+    expect([...document.querySelectorAll('.cost-row')].map((r) => r.textContent)).toEqual(['#a1$0.501 reply']);
+  });
+
+  it('the period switch works with the arrow keys and says what it covers', async () => {
+    await show(null);
+    expect(document.querySelector('.usage-period [role="status"]')!.textContent).toBe('Last 7 days');
     const radios = () => [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
     const press = (key: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); await settle(); });
     expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1]);
-    const rest = section('tasks').textContent! + section('team').textContent!;
     await act(() => radios()[0].focus());
     await press('ArrowRight');
     expect(document.activeElement).toBe(radios()[1]);
     expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
-    expect(section('stats').textContent).toContain('Last 30 days');
-    expect(section('stats').textContent).toContain('No replies in the last 30 days.');
+    expect(text()).toContain('Last 30 days');
+    expect(text()).toContain('No replies in the last 30 days.');
     await press('End');
-    expect(section('stats').textContent).toContain('No replies yet.');
+    expect(text()).toContain('No replies yet.');
     await press('ArrowRight');
     expect(document.activeElement).toBe(radios()[0]);
-    expect(section('tasks').textContent! + section('team').textContent!).toBe(rest);
   });
 
-  it('Show all shows all of them here, and each board link opens the board filtered to that project', async () => {
-    expect(section('tasks').querySelectorAll('li')).toHaveLength(5);
-    await act(() => button('Show all 6').click());
-    expect(section('tasks').querySelectorAll('li')).toHaveLength(6);
-    const boards = [...section('tasks').querySelectorAll<HTMLElement>('.home-boards button')];
-    expect(boards.map((b) => b.getAttribute('aria-label'))).toEqual(["Workspace A's board, 5 open", "Workspace B's board, 1 open"]);
-    await act(async () => { boards[1].click(); await settle(); });
-    expect(s().view).toBe('task');
-    expect(useTasks.getState().filter).toBe('B');
-    useTasks.getState().setFilter(null);
-  });
-
-  it('says when something could not load, and tries again', async () => {
+  it('says when it could not load, and tries again', async () => {
     const good = answers['/api/overview?period=week'];
     answers['/api/overview?period=week'] = () => { throw new Error('down'); };
-    await act(async () => { useHome.setState({ stats: null }); await useHome.getState().loadStats(); });
-    expect(section('stats').textContent).toContain("Couldn't load the stats.");
+    await show(null);
+    expect(text()).toContain("Couldn't load the usage.");
     answers['/api/overview?period=week'] = good;
     await act(async () => { button('Try again').click(); await settle(); });
-    expect(section('stats').textContent).toContain('$3.00');
-  });
-
-  it('keeps the overview on Home without a setup checklist', () => {
-    expect(text()).not.toContain('Getting started');
-    expect(document.getElementById('stats')).not.toBeNull();
+    expect(text()).toContain('$3.00');
   });
 });

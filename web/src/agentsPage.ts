@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { ENGINES, engineStatus, type Agent, type AgentTemplate, type EnginesInfo, type TemplateCategory } from 'shared';
+import { ENGINES, engineStatus, type Agent, type AgentTemplate, type EnginesInfo } from 'shared';
+import type { AgentState } from './agentStatus.ts';
 
 export type AgentSort = 'used' | 'created' | 'az' | 'za';
 export const AGENT_SORTS: { id: AgentSort; label: string }[] = [
@@ -9,20 +10,25 @@ export const AGENT_SORTS: { id: AgentSort; label: string }[] = [
   { id: 'za', label: 'Z–A' },
 ];
 
-/** The chips over the template grid: All, each category, then Teams. */
-export type TemplateChip = 'All' | TemplateCategory | 'Teams';
+/** The status chips over the agent grid. */
+export type StatusFilter = 'all' | AgentState;
+export const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'working', label: 'Working' },
+  { id: 'idle', label: 'Idle' },
+  { id: 'vacation', label: 'On vacation' },
+];
 
-/** What the Agents page shows; kept here so leaving the page and coming back keeps the chip, search and view. */
+/** What the Agents page shows; kept here so leaving the page and coming back keeps the search, chip and sort. */
 interface AgentsPageState {
-  chip: TemplateChip;
   query: string;
-  showAll: boolean;
+  status: StatusFilter;
   sort: AgentSort;
   set: (patch: Partial<Omit<AgentsPageState, 'set'>>) => void;
 }
 
 export const useAgentsPage = create<AgentsPageState>((set) => ({
-  chip: 'All', query: '', showAll: false, sort: 'used',
+  query: '', status: 'all', sort: 'used',
   set: (patch) => set(patch),
 }));
 
@@ -46,15 +52,35 @@ export function sortAgents<A extends Pick<Agent, 'id' | 'name' | 'createdAt' | '
   return [...agents].sort((a, b) => Number(!!b.admin) - Number(!!a.admin) || cmp[sort](a, b));
 }
 
-/** Whether a template or team matches the search box: every word appears in its name or description. */
+/** The order to show, keeping the one already on screen: cards never move while you look (a reply coming in doesn't
+ *  re-sort "Last used"). Agents that left are dropped; a new one goes in at its place in `sorted`. Without an order on
+ *  screen yet, `sorted` as it is. */
+export function keepOrder(shown: readonly string[] | null, sorted: readonly string[]): string[] {
+  if (!shown) return [...sorted];
+  const present = new Set(sorted);
+  const out = shown.filter((id) => present.has(id));
+  const had = new Set(out);
+  sorted.forEach((id, i) => { if (!had.has(id)) out.splice(Math.min(i, out.length), 0, id); });
+  return out;
+}
+
+/** Whether a template, team or agent matches the search box: every word appears in its name or description. */
 export function matchesSearch(item: { name: string; description: string }, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hay = `${item.name} ${item.description}`.toLowerCase();
   return words.every((w) => hay.includes(w));
 }
 
+const LABEL = /^([^:]{1,24}):\s*/;
+
 /** "Frontend: builds UI…" routes well for the PM; cards show the part after the label. */
-export const blurb = (d: string) => { const s = d.replace(/^[^:]{1,24}:\s*/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+export const blurb = (d: string) => { const s = d.replace(LABEL, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+/** The role at the front of a description ("Project manager: routes work…" → "Project manager"), or null. */
+export function roleOf(d: string): string | null {
+  const m = LABEL.exec(d.trim());
+  return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : null;
+}
 
 /** "sonnet", "Codex", or "Codex (not available)" when this Mac lacks that engine (known once `engines` has loaded). */
 export function modelLabel(t: Pick<AgentTemplate, 'engine' | 'model'>, engines: EnginesInfo | null | undefined): string {
@@ -62,3 +88,6 @@ export function modelLabel(t: Pick<AgentTemplate, 'engine' | 'model'>, engines: 
   const name = ENGINES[t.engine].short;
   return engines && !engineStatus(engines, t.engine).available ? `${name} (not available)` : name;
 }
+
+/** An agent's model for its card, next to the provider's logo: the model it's set to, else the engine ("Claude"). */
+export const agentModel = (a: Pick<Agent, 'engine' | 'model'>): string => a.model || ENGINES[a.engine].short;

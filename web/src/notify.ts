@@ -5,8 +5,8 @@ import { serverEventListeners, useStore } from './store.ts';
 const ON_KEY = 'notifications'; // 'on' | 'off' in this browser
 const ASKED_KEY = 'notificationsAsked';
 
-/** The items worth interrupting for: approvals, PM questions, @mentions and tasks ready for review. */
-export const NOTIFY_KINDS: ReadonlySet<ActivityKind> = new Set(['approval', 'ask', 'plan', 'mention', 'task_ready']);
+/** The items worth interrupting for: approvals, PM questions, @mentions, problems and tasks ready for review. */
+export const NOTIFY_KINDS: ReadonlySet<ActivityKind> = new Set(['approval', 'ask', 'plan', 'mention', 'task_ready', 'problem']);
 
 const supported = () => typeof window !== 'undefined' && 'Notification' in window;
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -44,11 +44,15 @@ export function notificationFor(item: ActivityItem, conversations: ConversationW
   return { title: headline(item, agent?.name ?? 'An agent', conv?.kind === 'group' ? `#${conv.title}` : null), body: item.text };
 }
 
+/** Whether opening an item goes to its task on the board. A problem (a failed start, say) opens its conversation, like
+ *  the Activity page does, not the board. The Activity menu words its Open row by this. */
+export const opensTask = (item: ActivityItem): boolean => !!item.taskId && !!item.workspaceId && item.kind !== 'problem';
+
 /** Opens what an activity item points at: the task on its board, or the message / approval in its conversation. */
 export async function openActivityItem(item: ActivityItem): Promise<void> {
   const s = useStore.getState();
   if (!item.read) void useActivity.getState().markRead([item.id]);
-  if (item.taskId && item.workspaceId) { await s.openTask(item.taskId, item.workspaceId); return; }
+  if (opensTask(item)) { await s.openTask(item.taskId!, item.workspaceId!); return; }
   if (!item.conversationId) return;
   await s.showInChat(item.conversationId, item.messageId);
 }

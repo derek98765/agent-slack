@@ -1,18 +1,49 @@
 import { create } from 'zustand';
-import type { ActivityItem, ActivityKind, ServerEvent } from 'shared';
+import { needsYou, type ActivityItem, type ActivityKind, type ServerEvent } from 'shared';
 import { api } from './api.ts';
 
-/** The tabs above the list, like Slack's All / DMs / Mentions. */
-export type ActivityFilter = 'all' | 'mentions' | 'dms' | 'approvals' | 'tasks';
+/** The tabs above the list, by what you do with an item: All · Messages · Needs you · Work. Task events are in both
+ *  Needs you (they wait on you) and Work (they are what happened to the work). */
+export type ActivityFilter = 'all' | 'messages' | 'needs' | 'work';
 
-const FILTER_KINDS: Record<Exclude<ActivityFilter, 'all'>, ReadonlySet<ActivityKind>> = {
-  mentions: new Set(['mention', 'ask', 'plan']),
-  dms: new Set(['reply']),
-  approvals: new Set(['approval']),
-  tasks: new Set(['task_assigned', 'task_review', 'task_ready']),
+const MESSAGE_KINDS: ReadonlySet<ActivityKind> = new Set(['mention', 'reply']);
+/** What waits on you to act: approvals, questions, plans, problems, and tasks assigned to you or in review. Narrower
+ *  than the badge's `NEEDS_YOU_KINDS`, which also counts DMs and mentions (they have their own tab). */
+const ACTION_KINDS: ReadonlySet<ActivityKind> = new Set(['ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready']);
+/** What happened to the work: delivered (finished, a PR, a merge, files), the task events, and the Chief of Staff's own
+ *  actions (a channel opened for you, a cleanup reminder). */
+const WORK_KINDS: ReadonlySet<ActivityKind> = new Set([
+  'work_done', 'pr_opened', 'branch_merged', 'files', 'staff_action', 'cleanup', 'task_assigned', 'task_review', 'task_ready',
+]);
+
+export function inFilter(item: ActivityItem, filter: ActivityFilter): boolean {
+  switch (filter) {
+    case 'all': return true;
+    case 'messages': return MESSAGE_KINDS.has(item.kind);
+    case 'needs': return ACTION_KINDS.has(item.kind);
+    case 'work': return WORK_KINDS.has(item.kind);
+  }
+}
+
+/** The red count on a tab: shown on Needs you only, as the number of its own unread items. It is not the rail's badge,
+ *  which counts DMs and mentions too. */
+export const tabCount = (items: ActivityItem[], filter: ActivityFilter): number =>
+  (filter === 'needs' ? items.filter((i) => !i.read && ACTION_KINDS.has(i.kind)).length : 0);
+
+/** Each kind's icon (`Icon.tsx`), shown before its label in the list. */
+export const KIND_ICON: Record<ActivityKind, string> = {
+  mention: 'at', reply: 'chat', ask: 'help', plan: 'clipboard', approval: 'shield', cleanup: 'archive',
+  task_assigned: 'task', task_review: 'task', task_ready: 'task',
+  problem: 'warning', pr_opened: 'pull-request', branch_merged: 'merge', work_done: 'check-circle', files: 'file', staff_action: 'crown',
 };
 
-export const inFilter = (item: ActivityItem, filter: ActivityFilter): boolean => filter === 'all' || FILTER_KINDS[filter].has(item.kind);
+/** How loud a row's label is: a problem is red, an approval amber while it waits (amber means "needs you now"), the rest
+ *  neutral, so the two that matter stand out. */
+export function kindTone(item: ActivityItem): 'danger' | 'warn' | null {
+  if (item.kind === 'problem') return 'danger';
+  if (item.kind === 'approval' && !item.read) return 'warn';
+  return null;
+}
 
 interface ActivityState {
   items: ActivityItem[]; // newest first
@@ -74,12 +105,17 @@ export const useActivity = create<ActivityState>((set, get) => ({
   },
 }));
 
+/** Every unread item, news included (the Activity page's own count). */
 export const unreadItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read);
 
-/** Unread items per conversation id: the mentions, questions and approvals waiting in it. */
+/** Unread items that need the user: what the rail's badge counts. Files, PRs, merges, finished work and Chief of Staff
+ *  actions are news and stay out. Home's Needs you line counts the Needs you tab (`inFilter(item, 'needs')`) instead. */
+export const needsYouItems = (items: ActivityItem[]): ActivityItem[] => items.filter((i) => !i.read && needsYou(i.kind));
+
+/** Unread items per conversation id that need the user: the mentions, questions, approvals and problems waiting in it. */
 export function waitingByConversation(items: ActivityItem[]): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const i of items) if (!i.read && i.conversationId) out[i.conversationId] = (out[i.conversationId] ?? 0) + 1;
+  for (const i of items) if (!i.read && needsYou(i.kind) && i.conversationId) out[i.conversationId] = (out[i.conversationId] ?? 0) + 1;
   return out;
 }
 
@@ -96,6 +132,12 @@ export function placeLine(item: ActivityItem, where: string | null): string {
     case 'task_review': return 'Task moved to Review';
     case 'task_ready': return 'Task ready for review';
     case 'cleanup': return 'Cleanup reminder';
+    case 'problem': return `Problem${at}`;
+    case 'pr_opened': return `Pull request opened${at}`;
+    case 'branch_merged': return `Branch merged${at}`;
+    case 'work_done': return `Work finished${at}`;
+    case 'files': return `Files created${at}`;
+    case 'staff_action': return `Channel opened${at}`;
   }
 }
 
@@ -121,5 +163,11 @@ export function headline(item: ActivityItem, who: string, where: string | null):
     case 'task_review': return 'A task moved to Review';
     case 'task_ready': return 'A task is ready for review';
     case 'cleanup': return `${who}: ${item.text}`;
+    case 'problem': return item.agentId ? `${who}'s reply ran into a problem${at}` : `Something went wrong${at}`;
+    case 'pr_opened': return `A pull request was opened${at}`;
+    case 'branch_merged': return `A branch was merged${at}`;
+    case 'work_done': return `Agents finished their work${at}`;
+    case 'files': return `${who} created files${at}`;
+    case 'staff_action': return `${who} opened a channel for your request`;
   }
 }

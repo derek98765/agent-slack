@@ -181,12 +181,12 @@ describe('stage 31: app tools', () => {
     let web = (await db.listConversations()).find((c) => c.title === 'web')!;
     expect(web).toMatchObject({ mode: 'discuss', maxCostUsd: 2 });
     expect(web.members.map((m) => m.name)).toContain('QA Reviewer');
-    // The admin itself can't leave; renaming renames the card too.
+    // The admin itself can't leave; renaming the channel leaves the card's title alone.
     expect((await tool('update_channel', { channel: 'web', removeMembers: ['PM'] })).isError).toBe(true);
     await tool('update_channel', { channel: 'web', name: 'site' });
     web = (await db.listConversations()).find((c) => c.id === web.id)!;
     expect(web.title).toBe('site');
-    expect((await new TaskStore(db.sql).get(web.taskId!))?.title).toBe('site');
+    expect((await new TaskStore(db.sql).get(web.taskId!))?.title).toBe('web');
     expect(out(await tool('remove_agent', { agent: 'UX UI Designer' }))).toMatch(/Removed/);
     expect(db.listAgents().some((a) => a.name === 'UX UI Designer')).toBe(false);
     expect((await tool('remove_agent', { agent: 'PM' })).isError).toBe(true);
