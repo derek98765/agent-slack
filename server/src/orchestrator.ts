@@ -636,6 +636,7 @@ export class Orchestrator {
       'This is #general, the main project channel, and project files are read-only here.',
       'Answer ordinary questions, discuss options and review or plan here. Do not open a channel for those.',
       'When the latest user request explicitly asks for a new piece of work that changes files, use open_requested_work once.',
+      'Give open_requested_work and open_suggested_work a title too: a few readable words like a session name ("Launch page for Hello Minds"), not the channel name.',
       'For your own idea or a split into several channels, use open_suggested_work, which asks first.',
       'For a follow-up to work with an existing channel, point the user there. Do not open another channel.',
     ].join('\n') : '';

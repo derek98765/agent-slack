@@ -17,6 +17,8 @@ const TEXT: [string, string[]][] = [
   ...each('--ink', [...PAGE, '--surface-pressed', ...TINTS]),
   ...each('--ink-muted', [...PAGE, '--surface-pressed', ...TINTS.filter((t) => t !== '--highlight-flash')]),
   ...each('--ink-faint', PAGE),
+  // The Tasks page's lanes, list bands and the detail panel's latest report
+  ...each('--ink', ['--surface-lane']), ...each('--ink-muted', ['--surface-lane']),
   ...each('--accent', [...PAGE, '--accent-soft', '--grad-picked', '--info-soft']), ...each('--accent-hover', PAGE),
   ...each('--accent-ink', ['--accent-soft', ...PAGE]), ...each('--accent-bright', ['--surface', '--surface-muted', '--surface-raised']),
   ...each('--danger', PAGE), ...each('--danger-ink', ['--danger-soft', ...PAGE]),
@@ -43,6 +45,9 @@ const MARKS: [string, string[]][] = [
   ...each('--gray-600', ['--surface', '--surface-muted']),
   // Home: a task's status is only its dot there, also on a hovered row (backlog is the line above, review is --accent); a cost bar on its track
   ...each('--yellow', ['--surface', '--surface-muted']), ...each('--grad-accent', ['--surface-hover']), ['--sb-text-strong', ['--app-grad']], ['--sb-text-strong', ['--sb-grad']],
+  // The Tasks page's lanes and list bands (--surface-lane): each status dot's ring and the + button; the same dots in
+  // the agent profile's framed status pill (--surface-muted)
+  ...['--warn-ink', '--accent', '--success', '--ink-muted'].flatMap((t): [string, string[]][] => [[t, ['--surface-lane']], [t, ['--surface-muted']]]),
   // On the frame: the working dot on a row, a hovered one and the picked one, and the focus ring
   ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
@@ -71,10 +76,10 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '::placeholder': [['', ['--surface']]],
   '.top-nav button': [['', BAR, 3]],
   'components/Sidebar.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3]], // a channel's #
-  'button.btn[aria-disabled="true"]': 'a busy button that ignores presses: the same as :disabled, which is left out too',
+  'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
-  '.file-card.gone': "the file is gone: it can't be opened", '.team-row.off .home-live': 'an avatar',
+  '.file-card.gone': "the file is gone: it can't be opened",
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',
   '.task-card.dragging': 'while it is dragged', '.sb-row.dragging': 'while it is dragged', '.sb-project.dragging': 'while it is dragged',
 };

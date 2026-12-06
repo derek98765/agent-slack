@@ -484,7 +484,7 @@ export const TASK_PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }>
 ];
 
 /** A card on a workspace's board. `branch` null means work starts from main on a fresh branch. A card and its channel
- *  are one object (stage 39): archiving, unarchiving, deleting or renaming one does the same to the other. */
+ *  are one object (stage 39): archiving, unarchiving or deleting one does the same to the other. Each keeps its own name. */
 export interface Task {
   id: string;
   workspaceId: string;
@@ -725,8 +725,16 @@ export interface HomeStats {
   finishedTasks: number;
   /** The channels with replies in the period, the costliest first. */
   channels: { conversationId: string; title: string; workspaceId: string | null; usd: number; replies: number; archived: boolean }[];
-  /** Every DM together: they aren't in a workspace. */
+  /** Every DM together: they aren't in a workspace. For one workspace: the DM replies that ran in it. */
   direct: { usd: number; replies: number };
+}
+
+/** A conversation's newest message from you or an agent (Home's Continue list): who said it and its text, cut short. */
+export interface LastLine {
+  sender: 'user' | 'agent';
+  agentId: string | null;
+  text: string;
+  createdAt: string;
 }
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */

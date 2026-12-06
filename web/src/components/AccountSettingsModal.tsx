@@ -7,12 +7,13 @@ import { currentTheme, setTheme, THEMES } from '../theme.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { AvatarFace } from './Avatar.tsx';
 import SettingsModal, { SettingsGroup } from './SettingsModal.tsx';
+import UsageStats from './UsageStats.tsx';
 import { useOnboarding } from '../onboarding.ts';
 import { errText } from '../dialog.tsx';
 
 const MAX_NAME = 40;
 
-/** Your own settings, the same in every workspace: your profile, the theme, notifications and tips. The avatar menu's Profile
+/** Your own settings, the same in every workspace: your profile, the theme, notifications, usage and tips. The avatar menu's Profile
  *  opens it on your profile. To add a section: its id in `AccountSection` (store.ts), a component, and a line below. */
 export default function AccountSettingsModal({ initial }: { initial: AccountSection }) {
   const close = useStore((s) => s.closeAccount);
@@ -24,6 +25,7 @@ export default function AccountSettingsModal({ initial }: { initial: AccountSect
       { id: 'profile', label: 'Profile', icon: 'user', unsaved, content: <ProfileSection onUnsaved={setUnsaved} onSaving={setSaving} /> },
       { id: 'appearance', label: 'Appearance', icon: 'palette', content: <AppearanceSection /> },
       { id: 'notifications', label: 'Notifications', icon: 'bell', content: <NotificationsSection /> },
+      { id: 'usage', label: 'Usage', icon: 'chart', content: <UsageStats /> },
       { id: 'tips', label: 'Tips', icon: 'info', content: <TipsSection /> },
     ]} />
   );

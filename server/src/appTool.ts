@@ -99,11 +99,12 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
   };
 
   const channelRequest = {
-    name: z.string().trim().min(1).max(80).describe('A short channel name'),
+    name: z.string().trim().min(1).max(80).describe('A short channel name (it becomes the channel and branch slug)'),
+    title: z.string().trim().max(80).optional().describe('The task title: a few readable words, like a session name ("Launch page for Hello Minds"), not the slug'),
     members: z.array(z.string()).min(1).describe('One or more agent names or IDs'),
     brief: z.string().trim().min(1).max(4000).describe('What is being built and the decisions already made here'),
   };
-  const openWork = (proposed: boolean, a: { name: string; members: string[]; brief: string }) => run(async () => {
+  const openWork = (proposed: boolean, a: { name: string; title?: string; members: string[]; brief: string }) => run(async () => {
     if (!here || !opts.main || !opts.workSourceId) throw new Error('Open new work from a user request in the project’s main channel.');
     const list = await agents();
     const members = [...new Set(a.members.map((name) => findAgent(list, name).id))];
@@ -285,7 +286,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
     tool('update_channel', "Change a channel: its name, mode, members or limits.", {
       channel: z.string().describe('Channel id or name'),
-      name: z.string().optional().describe('A new name, without # (a work channel\'s card is renamed too; the branch stays)'),
+      name: z.string().optional().describe('A new name, without # (a work channel\'s card and branch keep their names)'),
       mode: z.enum(['work', 'discuss', 'plan']).optional().describe("A work channel's mode: 'work' (you assign the work), 'discuss' (each agent gives its view) or 'plan' (you plan first, the user approves)"),
       addMembers: z.array(z.string()).optional().describe('Agent ids or names to add'),
       removeMembers: z.array(z.string()).optional().describe('Agent ids or names to remove'),

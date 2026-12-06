@@ -97,7 +97,7 @@ export async function deleteChannelAndTask(conv: ConversationWithMembers | undef
 
 async function renameChannel(conv: ConversationWithMembers): Promise<void> {
   const title = await promptText({ title: `Rename #${conv.title}`, value: conv.title, confirmLabel: 'Rename',
-    body: conv.taskId ? 'Its task card is renamed too; the branch stays.' : undefined });
+    body: conv.taskId ? 'Its task card and branch keep their names.' : undefined });
   if (!title || title === conv.title) return;
   try { await st().updateLimits(conv.id, { title }); } catch (e) { void tell(errText(e)); }
 }
@@ -399,6 +399,7 @@ export function projectMenu(ws: WorkspaceInfo): MenuSpec {
     { icon: 'file-text', label: 'Team memory', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id, section: 'memory' }) },
     { icon: 'task', label: 'Open board', onSelect: () => st().leaveEditor(() => void openProjectBoard(ws.id)) },
     { icon: 'hash', label: 'Create channel', onSelect: () => open({ kind: 'newChannel', workspaceId: ws.id }) },
+    { icon: 'chart', label: 'Usage', onSelect: () => open({ kind: 'workspaceSettings', workspaceId: ws.id, section: 'usage' }) },
     'sep',
     { icon: 'folder', label: 'Open in Finder', onSelect: () => revealWorkspace(ws) },
     ws.path === null

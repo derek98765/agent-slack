@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { useStore, type View } from './store.ts';
 import { useMenu } from './menu.tsx';
 
+/** `agentPage`: the profile on screen, in Chat (`agentPage`) or over the Agents grid (`agentsProfile`). */
 interface Place { view: View; activeId: string | null; agentPage: string | null }
 
 interface Nav {
@@ -31,6 +32,7 @@ async function move(p: Place) {
   if (p.activeId && p.activeId !== s.activeId) await s.select(p.activeId);
   if (p.view === 'chat') useStore.setState({ agentPage: p.agentPage });
   useStore.getState().setView(p.view);
+  if (p.view === 'agents') useStore.setState({ agentsProfile: p.agentPage });
 }
 
 const exists = (p: Place) => !p.activeId || useStore.getState().conversations.some((c) => c.id === p.activeId);
@@ -56,6 +58,15 @@ export const useNav = create<Nav>((set, get) => ({
   },
 }));
 
+/** A profile's Back over the Agents grid: the same step as the top bar's back arrow when the grid is the place before,
+ *  so the two always agree; else straight to the grid. Search, chip and sort are kept (`useAgentsPage`). */
+export function closeAgentsProfile(): void {
+  const { places, index, back } = useNav.getState();
+  const before = places[index - 1];
+  if (before && before.view === 'agents' && !before.agentPage) back();
+  else useStore.setState({ agentsProfile: null });
+}
+
 /** Records every place the user lands on. Returns the unsubscribe. */
 export function trackNav(): () => void {
   const record = () => {
@@ -64,7 +75,7 @@ export function trackNav(): () => void {
     if (s.view === 'chat' && !s.activeId && !s.agentPage) return; // still loading
     // Only Chat and Activity show a conversation: one that changes under another view is no new place.
     const shows = s.view === 'chat' || s.view === 'activity';
-    const here: Place = { view: s.view, activeId: shows ? s.activeId : null, agentPage: s.view === 'chat' ? s.agentPage : null };
+    const here: Place = { view: s.view, activeId: shows ? s.activeId : null, agentPage: s.view === 'chat' ? s.agentPage : s.view === 'agents' ? s.agentsProfile : null };
     const { places, index } = useNav.getState();
     if (index >= 0 && same(places[index], here)) return;
     useNav.setState({ places: [...places.slice(0, index + 1), here].slice(-50), index: Math.min(index + 1, 49) });
