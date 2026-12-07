@@ -1,10 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { motion } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { type Agent, type Approval, type LiveTurn, type MessageBlock } from 'shared';
 import { type ActivityTrace, hasWorkTrace, liveAgentStatus, traceForTurn } from '../agentActivity.ts';
 import { useStore } from '../store.ts';
+import { listItem } from '../motion.ts';
 import { AgentAvatar } from './Avatar.tsx';
+import TabMark from './TabMark.tsx';
 import Icon from './Icon.tsx';
 import Diff from './Diff.tsx';
 import { ToolCallRow } from './ToolCallRow.tsx';
@@ -114,17 +117,29 @@ const phaseLabel: Record<ActivityTrace['phase'], string> = {
 };
 
 type ActivityResult = Extract<MessageBlock, { type: 'tool_result' }>;
-function TraceBlocks({ blocks, liveText }: { blocks: MessageBlock[]; liveText?: string }) {
+/** A tool row or step: one that arrives while the panel is open slides in (`listItem`); the ones already there when it
+ *  opened, and the history of a finished turn, show at once. Always the same wrapper, so a row never remounts. */
+function TraceRow({ fresh, children }: { fresh: boolean; children: ReactNode }) {
+  return <motion.div className="agent-trace-row" variants={listItem} initial={fresh ? 'initial' : false} animate="animate">{children}</motion.div>;
+}
+
+function TraceBlocks({ traceId, blocks, liveText }: { traceId: string; blocks: MessageBlock[]; liveText?: string }) {
   const results = new Map(blocks.filter((block): block is ActivityResult => block.type === 'tool_result').map((block) => [block.toolUseId, block]));
+  const keyOf = (block: MessageBlock, i: number) => (block.type === 'tool_use' ? block.id : `${i}`);
+  // What the trace held when the panel opened on it: only rows added after that are new.
+  const seen = useRef<{ id: string; keys: Set<string> } | null>(null);
+  if (seen.current?.id !== traceId) seen.current = { id: traceId, keys: new Set(blocks.map(keyOf)) };
+  const known = seen.current.keys;
   return (
     <div className="agent-trace-timeline">
       {blocks.map((block, i) => {
-        if (block.type === 'tool_use') return <ToolCallRow key={block.id} call={{ use: block, result: results.get(block.id) }} />;
-        if (block.type === 'question') return <p key={i} className="agent-trace-step"><Icon name="chat" size={16} /><strong>Asked a question</strong></p>;
-        if (block.type === 'plan') return <div key={i} className="agent-trace-plan"><strong>Plan</strong><TraceText text={block.plan} /></div>;
-        if (block.type === 'update') return block.kind === 'plan'
-          ? <div key={i} className="agent-trace-plan"><strong>Plan</strong><TraceText text={block.text} /></div>
-          : <div key={i} className="agent-trace-step"><Icon name="check-circle" size={16} /><TraceText text={block.text} /></div>;
+        const fresh = !known.has(keyOf(block, i));
+        if (block.type === 'tool_use') return <TraceRow key={block.id} fresh={fresh}><ToolCallRow call={{ use: block, result: results.get(block.id) }} /></TraceRow>;
+        if (block.type === 'question') return <TraceRow key={i} fresh={fresh}><p className="agent-trace-step"><Icon name="chat" size={16} /><strong>Asked a question</strong></p></TraceRow>;
+        if (block.type === 'plan') return <TraceRow key={i} fresh={fresh}><div className="agent-trace-plan"><strong>Plan</strong><TraceText text={block.plan} /></div></TraceRow>;
+        if (block.type === 'update') return <TraceRow key={i} fresh={fresh}>{block.kind === 'plan'
+          ? <div className="agent-trace-plan"><strong>Plan</strong><TraceText text={block.text} /></div>
+          : <div className="agent-trace-step"><Icon name="check-circle" size={16} /><TraceText text={block.text} /></div>}</TraceRow>;
         if (block.type === 'text' && block.text.trim()) return <TraceText key={i} text={block.text} />;
         return null;
       })}
@@ -247,15 +262,16 @@ export function AgentActivityPanel({ trace, agent, liveStatus, canStop, onClose,
           id={`${tabId}-tab-${name}`} aria-controls={`${tabId}-panel-${name}`} aria-selected={tab === name}
           tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)}>
           {name === 'activity' ? 'Activity' : 'Changes'}
+          {tab === name && <TabMark id={`trace-${tabId}`} />}
         </Button>)}
       </Tabs>
       <div id={`${tabId}-panel-activity`} role="tabpanel" aria-labelledby={`${tabId}-tab-activity`} tabIndex={0}
-        className="agent-trace-scroll" hidden={tab !== 'activity'} ref={scroll} onScroll={(e) => {
+        className="agent-trace-scroll tab-pane" hidden={tab !== 'activity'} ref={scroll} onScroll={(e) => {
           const el = e.currentTarget;
           followsTail.current = el.scrollHeight - el.clientHeight - el.scrollTop <= 12;
         }}>
         {agent?.engine === 'minds' && <p className="agent-trace-empty">This Mind works on HelloMinds.</p>}
-        <TraceBlocks blocks={trace.blocks} liveText={trace.liveText} />
+        <TraceBlocks traceId={trace.id} blocks={trace.blocks} liveText={trace.liveText} />
         {!trace.blocks.some((block) => block.type === 'tool_use' || block.type === 'plan' || block.type === 'question'
           || block.type === 'update' || (block.type === 'text' && block.text.trim())) && !trace.liveText?.trim() && agent?.engine !== 'minds' && (
           <p className="agent-trace-empty">{live || trace.phase === 'queued' ? 'Activity will appear as the agent works.' : 'There are no recorded steps.'}</p>
@@ -263,7 +279,7 @@ export function AgentActivityPanel({ trace, agent, liveStatus, canStop, onClose,
         {trace.phase === 'failed' && trace.error && <p className="agent-trace-error">{trace.error}</p>}
       </div>
       <div id={`${tabId}-panel-changes`} role="tabpanel" aria-labelledby={`${tabId}-tab-changes`} tabIndex={0}
-        className="agent-trace-scroll" hidden={tab !== 'changes'}>
+        className="agent-trace-scroll tab-pane" hidden={tab !== 'changes'}>
         <TraceChanges trace={trace} mind={agent?.engine === 'minds'} onOpenChannelChanges={onOpenChannelChanges} />
       </div>
     </aside>

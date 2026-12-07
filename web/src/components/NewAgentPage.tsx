@@ -345,7 +345,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           {c.source && <Pill className="square" data-tip={`Linked to ${c.source}`}>linked</Pill>}
           {c.mind && (
             <Button appearance="plain" type="button" className="imp-id" onClick={copyId} data-tip={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
-              {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
+              {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} className={copied ? 'copy-done' : undefined} />
             </Button>
           )}
         </span>

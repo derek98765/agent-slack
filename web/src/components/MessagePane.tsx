@@ -50,9 +50,12 @@ export default function MessagePane() {
   const loaded = useStore((s) => s.loaded);
   const msgsLoaded = useStore((s) => (activeId ? !!s.loadedMsgs[activeId] : false));
   // Messages already there when the conversation opened show at once; ones that arrive while it's open slide in.
-  const initial = useRef<{ id: string | null; ids: Set<string> | null }>({ id: null, ids: null });
+  // `skeleton`: its messages were still loading when it opened, so they only fade in over the skeleton; a conversation
+  // that was ready fades and lifts 6px instead.
+  const initial = useRef<{ id: string | null; ids: Set<string> | null; skeleton: boolean }>({ id: null, ids: null, skeleton: false });
   if (initial.current.id !== activeId || (!initial.current.ids && msgsLoaded)) {
-    initial.current = { id: activeId, ids: msgsLoaded ? new Set(list.map((m) => m.id)) : null };
+    const skeleton = initial.current.id !== activeId ? !msgsLoaded : initial.current.skeleton;
+    initial.current = { id: activeId, ids: msgsLoaded ? new Set(list.map((m) => m.id)) : null, skeleton };
   }
   const fresh = (id: string) => !!initial.current.ids && !initial.current.ids.has(id);
   const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
@@ -239,7 +242,7 @@ export default function MessagePane() {
 
       <div ref={scroller} className="flex-1 overflow-y-auto pt-5 pb-7">
         {!msgsLoaded ? <SkelMessages /> : (
-        <motion.div key={activeId} {...variants(fade)}>
+        <motion.div key={activeId} {...variants(initial.current.skeleton ? fade : slideUp)}>
         {groups.length === 0 && (
           <div className="px-5 py-6">
             {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar channel-intro-avatar">#</div>}

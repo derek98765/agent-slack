@@ -88,7 +88,8 @@ export default function DetailsModal() {
         )}
         <Provider>
           <div className={`flex-1 overflow-y-auto min-h-0 details-body${conv.kind === 'group' ? '' : ' border-t border-line'}`}>
-            <div className="details-stack" hidden={tab !== 'about'}>
+            {/* Each pane fades in when its tab is picked (.tab-pane: the animation replays when `hidden` comes off). */}
+            <div className="details-stack tab-pane" hidden={tab !== 'about'}>
               {conv.kind === 'direct' && (
                 <Card appearance="details" className="text-ui text-ink-muted">
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
@@ -108,8 +109,8 @@ export default function DetailsModal() {
                 )}
               </Card>
             </div>
-            <div hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
-            {tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
+            <div className="tab-pane" hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
+            {tab === 'changes' && <div className="tab-pane"><ChangesPanel key={conv.id} conv={conv} /></div>}
           </div>
         </Provider>
         <div className="flex items-center gap-2 px-6 py-4 shrink-0 border-t border-line" hidden={tab !== 'about'}>

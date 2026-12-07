@@ -30,6 +30,7 @@ import { ContextMenu } from './menu.tsx';
 import Viewer from './components/Viewer.tsx';
 import { startNotifications } from './notify.ts';
 import { stage, type StageMove } from './motion.ts';
+import LaterEnters from './components/LaterEnters.tsx';
 import { DialogHost } from './dialog.tsx';
 import { TooltipHost } from './tooltip.tsx';
 
@@ -111,6 +112,7 @@ function AgentChat() {
           <motion.div key={pageKey} className={`app-page${chat ? ' chat' : ''}${editor ? ' full' : ''}`} custom={move}
             variants={stage} initial="initial" animate="animate" exit="exit"
             style={chat ? { gridTemplateColumns: `${sbWidth}px minmax(0,1fr)` } : undefined}>
+            <LaterEnters>
             {chat && <Sidebar />}
             {chat && <div className="sb-resizer" style={{ left: sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={resetSb} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
             {chat && <ChatMain agentPage={agentPage} home={home} />}
@@ -119,6 +121,7 @@ function AgentChat() {
             {!editor && view === 'task' && <TaskPage />}
             {!editor && view === 'activity' && <ActivityPage />}
             {!editor && view === 'agents' && <AgentsPage />}
+            </LaterEnters>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -149,7 +152,7 @@ function ChatMain({ agentPage, home }: { agentPage: string | null; home: boolean
     <AnimatePresence initial={false} mode="popLayout">
       <motion.div key={home ? 'home' : agentPage ? `agent:${agentPage}` : 'chat'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
         variants={stage} custom={{ kind: 'fade', dir: 0 } satisfies StageMove} initial="initial" animate="animate" exit="exit">
-        {home ? <ProjectsPage /> : agentPage ? <AgentPage agentId={agentPage} /> : <MessagePane />}
+        <LaterEnters>{home ? <ProjectsPage /> : agentPage ? <AgentPage agentId={agentPage} /> : <MessagePane />}</LaterEnters>
       </motion.div>
     </AnimatePresence>
   );
