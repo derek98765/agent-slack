@@ -48,7 +48,8 @@ interface State {
   load: () => Promise<void>;
   /** Opens a conversation. `reveal` (the user opened it: a click, a link, Activity, search, a task) also closes Home and
    *  puts the sidebar on the conversation's list, opening its project's group (stage 50), in the same step, so Back and
-   *  Forward record one place. */
+   *  Forward record one place. When the app picks a conversation for you (the open one was deleted or is gone, Chat had
+   *  nothing open) it reveals too, unless Home is on screen: then Home and the list stay. */
   select: (id: string, reveal?: boolean) => Promise<void>;
   /** Which list Chat's sidebar shows, remembered in this browser (stage 50). */
   chatMode: ChatMode;
@@ -105,8 +106,9 @@ interface State {
   setSearchQuery: (q: string) => void;
   jumpTo: (hit: SearchHit) => Promise<void>;
   highlightId: string | null;
-  /** Selects the conversation (switching workspace for a channel of another one) and flashes the message, if any. */
-  jumpToMessage: (conversationId: string, messageId: string | null) => Promise<void>;
+  /** Selects the conversation and flashes the message, if any. `reveal` (default) is the user opening it: the sidebar
+   *  follows it and Home closes (see `select`); off, only the open conversation changes. */
+  jumpToMessage: (conversationId: string, messageId: string | null, reveal?: boolean) => Promise<void>;
   /** Replies per conversation past the user's read position. The conversation on screen is read as replies arrive. */
   unread: UnreadCounts;
   loadUnread: () => Promise<void>;
@@ -334,7 +336,7 @@ export const useStore = create<State>((set, get) => ({
     const { conversations, activeId } = get();
     if (!activeId || !visibleConversations(conversations).some((c) => c.id === activeId)) {
       const first = conversationToOpen(get());
-      if (first) await get().select(first.id); else set({ activeId: null });
+      if (first) await get().select(first.id, !get().home); else set({ activeId: null });
     }
   },
   targets: {},
@@ -352,7 +354,7 @@ export const useStore = create<State>((set, get) => ({
     // Chat with nothing open opens something.
     const s = get();
     const open = view === 'chat' && s.loaded && !s.activeId && !s.agentPage ? conversationToOpen(s) : undefined;
-    if (open) void s.select(open.id);
+    if (open) void s.select(open.id, !s.home);
   },
 
   send: async (text, images = []) => {
@@ -450,7 +452,7 @@ export const useStore = create<State>((set, get) => ({
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
       const first = conversationToOpen(get());
-      if (first) void get().select(first.id); else set({ activeId: null });
+      if (first) void get().select(first.id, !get().home); else set({ activeId: null });
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
@@ -602,8 +604,11 @@ export const useStore = create<State>((set, get) => ({
     set({ searchQuery: '', searchHits: [] });
     await get().showInChat(hit.message.conversationId, hit.message.id);
   },
-  jumpToMessage: async (conversationId, messageId) => {
-    if (!(await get().trySelect(conversationId)) || !messageId) return;
+  jumpToMessage: async (conversationId, messageId, reveal = true) => {
+    // Without `reveal` (Activity's own first pick) the sidebar's list and Home stay as they are.
+    if (!reveal) { if (conversationId !== get().activeId) await get().select(conversationId); }
+    else if (!(await get().trySelect(conversationId))) return;
+    if (!messageId) return;
     set({ highlightId: messageId });
     clearTimeout(highlightTimer);
     highlightTimer = setTimeout(() => { if (get().highlightId === messageId) set({ highlightId: null }); }, 2000);
@@ -626,7 +631,7 @@ export const useStore = create<State>((set, get) => ({
     set({ conversations, agents });
     if (!activeId || conversations.some((c) => c.id === activeId)) return;
     const first = conversationToOpen(get());
-    if (first) await get().select(first.id);
+    if (first) await get().select(first.id, !get().home);
     else set({ activeId: null });
   },
 }));

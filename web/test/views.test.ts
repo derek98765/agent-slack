@@ -153,6 +153,38 @@ describe('stage 50: the sidebar follows what opens', () => {
     expect(s()).toMatchObject({ chatMode: 'projects', activeId: 'dm-bea' });
   });
 
+  it("Activity's own first pick keeps Chat's list and Home; an item you pick switches them", async () => {
+    const { showActivityItem } = await import('../src/notify.ts');
+    await s().load();
+    s().openHome();
+    s().setView('activity');
+    const item = (conversationId: string) => ({ id: `i-${conversationId}`, kind: 'mention', conversationId, messageId: 'm', read: true }) as ActivityItem;
+    await showActivityItem(item('dm-bea'), false);
+    expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'projects', home: true });
+    expect(localStorage.getItem('agent-chat.chatMode')).toBe('projects');
+    s().setView('chat');
+    expect(s()).toMatchObject({ chatMode: 'projects', home: true });
+    s().setView('activity');
+    await showActivityItem(item('dm-bea'));
+    expect(s()).toMatchObject({ chatMode: 'general', home: false });
+  });
+
+  it('a conversation the app picks for you follows its list, unless Home is on screen', async () => {
+    await s().load();
+    await s().openConversation('a1');
+    s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general', home: false });
+    await s().openConversation('a2');
+    s().openHome();
+    s().handle({ type: 'conversation.deleted', conversationId: 'a2' });
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'projects', home: true });
+    // A new agent's DM (the create page) opens like a click: Home closes, beside General.
+    await s().select('dm-bea', true);
+    expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'general', home: false });
+  });
+
   it('Home opens in Chat on Projects; a thread opened from it closes it; Back returns to Home', async () => {
     await s().load();
     const stop = trackNav();

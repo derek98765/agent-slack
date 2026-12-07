@@ -539,13 +539,19 @@ button { cursor: pointer; }
 .sb-proj-head:is(:hover, :has(:focus-visible)) .sb-project-end { display:none; }
 .sb-proj-rows { padding-bottom:var(--space-8); }
 .sb-item.sb-thread { padding-left:calc(var(--space-20) + var(--space-12)); }
-.sb-end { margin-left:auto; display:flex; align-items:center; gap:var(--space-6); flex-shrink:0; }
-.sb-when { display:none; font-size:var(--text-xs); font-weight:400; }
-.sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:inline; }
-/* The name keeps a few letters; past that the lane tag gives way, cut with an ellipsis. */
+/* Short of room, a thread row gives way in this order: the hover time, then the name down to 4em, then the lane tag.
+   The time and the tag show whole or not at all: each sits in a one-line box that clips, after a 0-wide spacer, so
+   whatever doesn't fit wraps out of sight instead of being squeezed (never an empty pill). The flex-shrink weights set
+   the order; the mark never gives way. */
 .sb-item.sb-thread > .truncate { min-width:4em; }
-.sb-item .pill.square { flex-shrink:1; background:rgb(var(--frame) / .14); color:var(--sb-text-strong); }
-.sb-item .pill.square svg { flex-shrink:0; }
+.sb-end { margin-left:auto; display:flex; align-items:center; flex-shrink:0; }
+:is(.sb-when, .sb-lane) { flex-wrap:wrap; align-items:center; min-width:0; height:18px; overflow:hidden; }
+:is(.sb-when, .sb-lane)::before { content:''; height:18px; }
+.sb-when { display:none; flex:0 1000 auto; margin-left:auto; font-size:var(--text-xs); font-weight:400; }
+.sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:flex; }
+.sb-row:is(:hover, :has(:focus-visible)) .sb-when + .sb-end { margin-left:0; }
+.sb-lane { display:flex; flex:0 0.001 auto; }
+.sb-item .pill.square { background:rgb(var(--frame) / .14); color:var(--sb-text-strong); }
 .sb-item.active .pill.square { background:var(--item-badge); color:var(--item-ink); }
 @media (pointer: coarse) {
   /* No hover on a touch screen: a project's actions always show, in their own place beside its marks. */

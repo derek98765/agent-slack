@@ -81,7 +81,7 @@ export function LaneTag({ c }: { c: Pick<ConversationWithMembers, 'lane'> | unde
   const look = laneLook(c.lane);
   return (
     <span className={`pill square shrink-0 ${look.tone}`} data-tip={look.tip} data-lane-tag>
-      {look.icon && <Icon name={look.icon} size={12} />}<span className="truncate">{look.text}</span>
+      {look.icon && <Icon name={look.icon} size={12} />}{look.text}
     </span>
   );
 }

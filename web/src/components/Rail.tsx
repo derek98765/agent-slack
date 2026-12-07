@@ -63,7 +63,8 @@ export default function Rail() {
         const n = counts[it.view];
         // The working dot: Chat only, while no badge shows.
         const dot = it.view === 'chat' && chat.dot;
-        const label = n ? `${it.label}, ${n} unread` : dot ? `${it.label}, an agent is working` : it.label;
+        // Chat's count mixes unread replies and what needs you (both lists); Activity's is Needs you items.
+        const label = n ? `${it.label}, ${n} ${it.view === 'chat' ? 'unread or need you' : 'unread'}` : dot ? `${it.label}, an agent is working` : it.label;
         return (
           <Button appearance="plain" key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => { if (it.view === 'agents') useStore.setState({ agentsProfile: null }); setView(it.view); })}
             aria-label={label} aria-current={view === it.view ? 'page' : undefined}>

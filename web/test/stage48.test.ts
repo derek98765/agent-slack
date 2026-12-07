@@ -167,7 +167,7 @@ describe("stage 48: what needs you in a project's threads", () => {
     rail = renderToStaticMarkup(createElement(Rail));
     side = renderToStaticMarkup(createElement(Sidebar));
     Object.assign(useActivity.getInitialState(), { items: [] });
-    expect(rail).toContain('aria-label="Chat, 1 unread"');
+    expect(rail).toContain('aria-label="Chat, 1 unread or need you"');
     expect(rail).not.toContain('rail-dot');
     expect(side).toContain('aria-label="Projects, 1 need you"');
     ssrSet({ liveTurns: {} });
