@@ -869,7 +869,7 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 /* On a narrow card the lane tag, PR and cost wrap below the channel link, so the link keeps room (a long name ends in an
    ellipsis, with the full name in its tooltip). */
 .task-card-links { flex-wrap:wrap; row-gap:var(--space-4); }
-.task-link.task-card-channel { min-width:min(100%, 14ch); max-width:100%; }
+.task-link.task-card-channel { min-width:0; max-width:100%; }
 .task-card-cost { flex-shrink:0; margin-inline-start:auto; font-variant-numeric:tabular-nums; }
 /* A branch as a quiet detail: the branch icon and its name in mono, cut first when short of room. */
 .task-branch { display:inline-flex; align-items:center; gap:var(--space-4); flex:0 10 auto; min-width:0; max-width:100%; font-family:var(--font-mono); font-size:var(--text-2xs); color:var(--ink-muted); }
