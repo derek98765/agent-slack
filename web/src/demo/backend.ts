@@ -1,0 +1,264 @@
+/** The demo's pretend server: just enough of the API, kept in memory, to walk through first run. It copies what
+ *  server/src/firstRun.ts creates. Anything it doesn't know answers 501. */
+import {
+  BUILT_IN_TEMPLATES, CLAUDE_MODELS, PM_ID, TEAM_PACKS,
+  type Agent, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
+  type Task, type TipKind, type UserProfile, type WorkspaceInfo,
+} from 'shared';
+
+export const STEPS = [
+  { id: 'welcome', label: '1 Welcome' },
+  { id: 'connect', label: '2 Connect AI' },
+  { id: 'guided', label: '3 First chat' },
+  { id: 'empty', label: 'Empty app' },
+] as const;
+export type Step = (typeof STEPS)[number]['id'];
+
+const STARTERS = ['developer', 'ux-ui-designer', 'qa-reviewer'];
+const DEFAULT_DRAFT: SetupDraft = {
+  name: 'Alex', description: 'Coordinates your agents and keeps you up to date on their work.',
+  avatar: '📋', portrait: null, engine: 'claude', model: 'sonnet',
+};
+const FOLDER = '/Users/you/Projects/my-app';
+
+type Body = Record<string, any>;
+type Reply = { status: number; data: unknown };
+const ok = (data: unknown = {}): Reply => ({ status: 200, data });
+const no = (status: number, error: string): Reply => ({ status, data: { error } });
+
+export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
+  let page: 'welcome' | 'provider' | 'app' = step === 'welcome' ? 'welcome' : 'provider';
+  let guided: 'name' | 'agents' | 'project' | null = null;
+  let profile: UserProfile = { displayName: 'You', avatar: 'tpl:initials' };
+  let tipsSeen: TipKind[] = [];
+  let codexReady = false;
+  let agents: Agent[] = [];
+  let conversations: ConversationWithMembers[] = [];
+  let workspaces: WorkspaceInfo[] = [];
+  let tasks: Task[] = [];
+  const messages: Record<string, Message[]> = {};
+  const unread: Record<string, number> = {};
+  let serial = 0;
+  const id = (prefix: string) => `demo-${prefix}-${++serial}`;
+  const now = () => new Date().toISOString();
+
+  const addAgent = (fields: Partial<Agent> & { name: string }): Agent => {
+    const agent: Agent = {
+      id: id('agent'), slug: fields.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), avatar: '', description: '',
+      persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: 'sonnet',
+      sandbox: 'workspace-write', networkAccess: false, mindId: null, disallowedTools: [], askPatterns: [],
+      alwaysAllow: [], maxBudgetUsd: null, createdAt: now(), updatedAt: now(), ...fields,
+    };
+    agents.push(agent);
+    return agent;
+  };
+  const addConversation = (fields: Partial<ConversationWithMembers> & { kind: 'direct' | 'group'; title: string }) => {
+    const conv: ConversationWithMembers = {
+      id: id('conv'), maxAgentTurns: 12, maxCostUsd: null, mode: 'work', discussRounds: 1, orchestratorId: null,
+      workspaceId: null, branch: null, starred: false, position: serial, archivedAt: null, createdAt: now(),
+      members: [], taskId: null, lastMessageAt: null, ...fields,
+    };
+    conversations.push(conv);
+    return conv;
+  };
+  const addProject = (name: string, path: string, memberIds: string[]) => {
+    const ws: WorkspaceInfo = {
+      id: id('project'), name, path, color: 'var(--accent)', logo: '', position: workspaces.length + 1, createdAt: now(),
+      isGit: false, branch: null, missing: false,
+    };
+    workspaces.push(ws);
+    const members = agents.filter((a) => a.admin || memberIds.includes(a.id));
+    const main = addConversation({ kind: 'group', title: 'general', workspaceId: ws.id, isMain: true, members, orchestratorId: agents.find((a) => a.admin)?.id ?? null });
+    return { ws, main };
+  };
+  const post = (conversationId: string, sender: 'user' | 'agent', text: string, agentId: string | null = null) => {
+    const message: Message = {
+      id: id('message'), conversationId, sender, agentId, kind: 'chat' as Message['kind'], text,
+      blocks: [{ type: 'text', text }], costUsd: null, createdAt: now(),
+    };
+    (messages[conversationId] ??= []).push(message);
+    const conv = conversations.find((c) => c.id === conversationId);
+    if (conv) conv.lastMessageAt = message.createdAt;
+    emit({ type: 'message.created', message });
+    return message;
+  };
+
+  const dmOf = (agentId: string) => conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
+  const admin = () => agents.find((a) => a.admin);
+
+  /** What finishing setup creates. `bare` (the Empty app step) leaves out the starter agents and the first project. */
+  const provision = (draft: SetupDraft, bare = false) => {
+    const manager = addAgent({ ...draft, id: PM_ID, role: 'Manager', admin: true });
+    addConversation({ kind: 'direct', title: manager.name, members: [manager] });
+    if (!bare) {
+      const starters = STARTERS.map((templateId) => {
+        const { id: _id, category: _category, portrait: _portrait, ...t } = BUILT_IN_TEMPLATES.find((x) => x.id === templateId)!;
+        const agent = addAgent({ ...t, engine: draft.engine, model: draft.model });
+        addConversation({ kind: 'direct', title: agent.name, members: [agent] });
+        return agent.id;
+      });
+      addProject('My Workspace', '/Users/you/Agent Chat/My Workspace', starters);
+      guided = 'name';
+      post(dmOf(PM_ID)!.id, 'agent', `Hi, I’m ${manager.name}, your Manager. What should I call you?`, PM_ID);
+    }
+    page = 'app';
+  };
+
+  if (step === 'guided') provision(DEFAULT_DRAFT);
+  if (step === 'empty') {
+    provision(DEFAULT_DRAFT, true);
+    tipsSeen = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory'];
+  }
+
+  const setupState = () => page === 'app'
+    ? { page, guidedStep: guided, conversationId: guided ? dmOf(PM_ID)?.id ?? null : null, chiefEngine: admin()?.engine ?? null }
+    : { page };
+
+  // The real server picks commands for its machine; the demo goes by the browser, or ?os=windows.
+  const windows = new URLSearchParams(location.search).get('os') === 'windows' || /^Win/.test(navigator.platform);
+  const providers = (): SetupProviders => {
+    const missing = (fix: string) => ({ state: 'not-installed' as const, models: [], recommended: null, fix });
+    return {
+      claude: windows
+        ? { ...missing('irm https://claude.ai/install.ps1 | iex'), models: [...CLAUDE_MODELS], recommended: 'sonnet' }
+        : { ...missing('brew install --cask claude-code'), models: [...CLAUDE_MODELS], recommended: 'sonnet' },
+      codex: { state: codexReady ? 'ready' : 'sign-in-needed', models: [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }], recommended: 'gpt-6.2-sol', fix: codexReady ? null : 'codex login' },
+      gemini: missing('npm install -g @google/gemini-cli'),
+      grok: missing('npm install -g @xai-official/grok'),
+      minds: missing('npm install -g @animocabrands/minds-cli'),
+    };
+  };
+
+  const noUsage = { costUsd: 0, turns: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  const noMemory = { indexChars: 0, indexLines: 0, topics: [], totalChars: 0, problems: [], limits: { indexLines: 200, indexChars: 25000, totalChars: 100000 } };
+  const noEngine = { available: false, version: null, authMode: null, models: [], reason: 'Not available in the demo.' };
+  const folder = { path: FOLDER, parent: '/Users/you/Projects', exists: true, isGit: false, branch: null, defaultBranch: null, dirs: [] };
+
+  return (method: string, url: URL, body: Body): Reply => {
+    const path = url.pathname.replace(/^\/api\//, '');
+    const [root, key, sub, extra] = path.split('/');
+    const is = (m: string, p: string) => method === m && path === p;
+
+    if (is('GET', 'setup')) return ok(setupState());
+    if (is('GET', 'setup/providers')) return ok(providers());
+    if (is('POST', 'portraits/codex/login')) { codexReady = true; return ok(); }
+    if (is('POST', 'setup/start')) { page = 'provider'; return ok(setupState()); }
+    if (is('POST', 'setup/complete')) { provision(body as SetupDraft); return ok(setupState()); }
+    if (is('POST', 'setup/advance')) {
+      if (body.step === guided) guided = guided === 'name' ? 'agents' : guided === 'agents' ? 'project' : null;
+      return ok(setupState());
+    }
+
+    if (is('GET', 'conversations')) return ok(conversations);
+    if (is('GET', 'agents')) return ok(agents);
+    if (is('GET', 'unread')) return ok(unread);
+    if (is('GET', 'queues') || is('GET', 'agents-last-used')) return ok({});
+    if (is('GET', 'activity') || is('GET', 'portraits')) return ok([]);
+    if (root === 'activity' && method === 'POST') return ok({ ids: [] });
+    if (is('GET', 'sync')) return ok({ state: 'off', message: null, lastSyncAt: null, otherMachine: null });
+    if (is('GET', 'search')) return ok([]);
+    if (is('GET', 'templates')) return ok({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS });
+    if (is('GET', 'engines')) return ok({ codex: noEngine, gemini: noEngine, grok: noEngine, minds: { available: false, version: null, minds: [], reason: noEngine.reason } });
+    if (is('GET', 'overview')) return ok({ period: url.searchParams.get('period'), usd: 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 } });
+
+    if (is('GET', 'settings')) return ok({ tipsSeen });
+    if (is('PUT', 'settings')) {
+      tipsSeen = body.tipSeen ? [...new Set([...tipsSeen, body.tipSeen as TipKind])] : [];
+      return ok({ tipsSeen });
+    }
+    if (is('GET', 'profile')) return ok(profile);
+    if (is('PUT', 'profile')) { profile = { ...profile, ...body }; emit({ type: 'profile.changed', profile }); return ok(profile); }
+
+    if (is('GET', 'workspaces')) return ok({ workspaces, legacyWorktrees: [] });
+    if (is('POST', 'workspaces')) {
+      const { ws, main } = addProject(body.name || body.path.split('/').pop(), body.path, []);
+      emit({ type: 'conversation.created', conversation: main });
+      return ok(ws);
+    }
+    if (is('POST', 'fs/pick')) return ok({ path: FOLDER, info: folder });
+    if (is('GET', 'fs/dirs')) return ok(folder);
+    if (root === 'workspaces' && sub === 'tasks') {
+      if (method === 'GET') return ok(tasks.filter((t) => t.workspaceId === key));
+      const task: Task = {
+        id: id('task'), workspaceId: key, title: '', description: '', status: 'backlog', assignee: null, priority: 'medium' as Task['priority'],
+        branch: null, conversationId: null, position: serial, prUrl: null, lastReport: null, startError: null,
+        createdAt: now(), updatedAt: now(), ...body,
+      } as Task;
+      tasks.push(task);
+      return ok(task);
+    }
+    if (is('GET', 'tasks')) return ok(tasks);
+    if (root === 'tasks' && !sub) {
+      if (method === 'DELETE') { tasks = tasks.filter((t) => t.id !== key); return ok(); }
+      const task = tasks.find((t) => t.id === key);
+      return task && method === 'PUT' ? ok(Object.assign(task, body)) : no(404, 'not found');
+    }
+
+    if (is('POST', 'agents')) {
+      const agent = addAgent(body as Agent);
+      const conversation = addConversation({ kind: 'direct', title: agent.name, members: [agent] });
+      emit({ type: 'conversation.created', conversation });
+      return ok({ agent, conversation });
+    }
+    if (root === 'agents') {
+      const agent = agents.find((a) => a.id === key);
+      if (!agent) return no(404, 'not found');
+      if (sub === 'overview') return ok({ usage: noUsage, cost: { totalUsd: 0, last7dUsd: 0, replies: 0, byConversation: [] }, recent: [], tasks: { open: [], done: [] } });
+      if (sub === 'memory' && method === 'GET') return ok({ text: '', status: noMemory });
+      if (!sub && method === 'PUT') return ok(Object.assign(agent, body));
+    }
+
+    if (is('POST', 'conversations')) {
+      const members = agents.filter((a) => a.admin || body.memberIds.includes(a.id));
+      const conv = addConversation({ kind: 'group', title: body.title, workspaceId: body.workspaceId, branch: body.branch, members, orchestratorId: admin()?.id ?? null });
+      emit({ type: 'conversation.created', conversation: conv });
+      return ok(conv);
+    }
+    if (root === 'conversations') {
+      const conv = conversations.find((c) => c.id === key);
+      if (!conv) return no(404, 'not found');
+      if (sub === 'messages' && method === 'GET') return ok(messages[key] ?? []);
+      if (sub === 'messages' && method === 'DELETE') { messages[key] = []; emit({ type: 'conversation.cleared', conversationId: key }); return ok(); }
+      if (sub === 'messages' && method === 'POST') {
+        const text = String(body.text ?? '').trim();
+        const message = post(key, 'user', text);
+        // In the name step a short answer is taken as the name, as the server does.
+        const isName = guided === 'name' && conv.members[0]?.admin && text.length <= 48 && /^\p{Lu}[\p{L}'’.-]+( \p{Lu}[\p{L}'’.-]*){0,2}$/u.test(text);
+        if (isName) {
+          profile = { ...profile, displayName: text };
+          guided = 'agents';
+          emit({ type: 'profile.changed', profile });
+        } else {
+          const replier = conv.members[0];
+          if (replier) setTimeout(() => post(key, 'agent', 'This is a demo, so no agent is running. In the real app I’d reply here.', replier.id), 900);
+        }
+        return ok({ message });
+      }
+      if (sub === 'approvals' || sub === 'handovers') return ok([]);
+      if (sub === 'files') return ok([]);
+      if (sub === 'read') return ok({ lastReadSeq: 0 });
+      if (sub === 'target') {
+        const ws = workspaces.find((w) => w.id === conv.workspaceId);
+        return ok({ cwd: ws?.path ?? '/Users/you/Agent Chat/scratch', mode: ws ? 'dir' : 'scratch', workspaceId: ws?.id ?? null, branch: null, warning: null });
+      }
+      if (sub === 'summary') return ok({ summary: null });
+      if (sub === 'usage') return ok({ totals: noUsage, byAgent: [], summaryThreshold: 100000 });
+      if (sub === 'session-review') return ok({ status: 'unavailable' });
+      if (sub === 'archive-offer') return ok({ ready: false });
+      if (sub === 'members') {
+        conv.members = method === 'POST'
+          ? [...conv.members, ...agents.filter((a) => a.id === body.agentId)]
+          : conv.members.filter((a) => a.id !== extra);
+        return ok(conv);
+      }
+      if (!sub && method === 'PUT') return ok(Object.assign(conv, body));
+      if (!sub && method === 'DELETE') {
+        conversations = conversations.filter((c) => c.id !== key);
+        emit({ type: 'conversation.deleted', conversationId: key });
+        return ok();
+      }
+    }
+
+    return no(501, 'Not part of this demo.');
+  };
+}

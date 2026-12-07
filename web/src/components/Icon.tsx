@@ -99,6 +99,8 @@ const OUTLINE: Record<string, ReactNode> = {
   merge: <><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M6 21V9a9 9 0 0 0 9 9" /></>,
   // Usage: three bars of a chart on a baseline.
   chart: <><path d="M3 21h18" /><rect x="5" y="11" width="3.5" height="7" rx="1" /><rect x="10.25" y="5" width="3.5" height="13" rx="1" /><rect x="15.5" y="8" width="3.5" height="10" rx="1" /></>,
+  // Reload: one arrow most of the way round, lighter than `refresh`.
+  reload: <><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></>,
   // Refresh: two arrows chasing each other in a circle.
   refresh: <><path d="M23 4v6h-6M1 20v-6h6" /><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M3.51 15a9 9 0 0 0 14.85 3.36L23 14" /></>,
 };

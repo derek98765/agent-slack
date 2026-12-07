@@ -78,7 +78,7 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
   );
 }
 
-function CopyCode({ text }: { text: string }) {
+export function CopyCode({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <span className="copy-code">

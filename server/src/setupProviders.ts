@@ -28,7 +28,7 @@ export function claudeSetupBinary(): string | undefined {
 
 export function claudeSetupStatus(bin = claudeSetupBinary()): ProviderSetup {
   const models = [...CLAUDE_MODELS];
-  if (!bin) return { state: 'not-installed', models, recommended: SETUP_MODELS.claude, fix: 'brew install --cask claude-code' };
+  if (!bin) return { state: 'not-installed', models, recommended: SETUP_MODELS.claude, fix: providerFix('claude', 'not-installed') };
   const check = spawnSync(bin, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 6000, maxBuffer: 200_000 });
   let authenticated = false;
   try {
@@ -71,11 +71,12 @@ export function isSetupEngine(value: unknown): value is SetupEngine {
   return value === 'claude' || value === 'codex';
 }
 
-export function providerFix(engine: AgentEngine, state: ProviderSetup['state']): string | null {
+/** The command that fixes a provider, for the machine the server (and so the CLI) runs on. Windows has no Homebrew. */
+export function providerFix(engine: AgentEngine, state: ProviderSetup['state'], platform: NodeJS.Platform = process.platform): string | null {
   if (state === 'ready') return null;
   const install: Record<AgentEngine, string> = {
-    claude: 'brew install --cask claude-code',
-    codex: 'brew install codex',
+    claude: platform === 'win32' ? 'irm https://claude.ai/install.ps1 | iex' : 'brew install --cask claude-code',
+    codex: platform === 'win32' ? 'npm install -g @openai/codex' : 'brew install codex',
     gemini: 'npm install -g @google/gemini-cli',
     grok: 'npm install -g @xai-official/grok',
     minds: 'npm install -g @animocabrands/minds-cli',

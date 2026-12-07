@@ -15,6 +15,16 @@
 .first-run-inner h1 { font-size: var(--text-title); font-weight: 900; }
 .first-run-inner p, .first-run-inner li { max-width: 60ch; }
 .first-run-inner ul { list-style: disc; padding-inline-start: var(--space-20); }
+.first-run.welcome { display: grid; align-content: center; }
+.welcome > .first-run-inner { align-items: center; text-align: center; width: 100%; }
+.welcome p { color: var(--ink-muted); }
+.welcome h1 > span { margin-inline-end: var(--space-6); }
+.btn.first-run-cta { height: 48px; min-width: 200px; margin-top: var(--space-24); padding: 0 var(--space-32); font-size: var(--text-lead); border-radius: var(--r-lg); }
+.first-run-grid { --tile: 83px; display: grid; grid-template-columns: repeat(7, minmax(0, var(--tile))); justify-content: center; gap: var(--space-12); width: 100%; margin-bottom: var(--space-32); mask-image: var(--mask-welcome-grid); }
+.first-run-grid > span { aspect-ratio: 1; border-radius: var(--r-lg); background-color: var(--surface-hover); }
+.first-run-grid > .portrait-face { background-color: var(--surface); background-repeat: no-repeat; background-size: 250% auto; background-position: 50% 0; border: 1px solid var(--line); box-shadow: var(--shadow-rest); }
+/* The middle row's two end faces are only a hint. */
+.first-run-grid > :is(:nth-child(8), :nth-child(14)) { opacity: .45; }
 .first-run-form { display: grid; gap: var(--space-12); width: 100%; }
 .first-run-form > button { justify-self: start; }
 .first-run-form label { display: grid; gap: var(--space-4); font-weight: 700; }
@@ -23,12 +33,27 @@
 .first-run-portrait { display: grid; align-content: start; gap: var(--space-8); width: 124px; }
 .first-run-portrait > :is(img, span) { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: var(--r-md); background: var(--surface); }
 .first-run-portrait > span { display: grid; place-items: center; }
-.first-run-providers { display: grid; gap: var(--space-6); }
-.first-run-providers legend { font-weight: 900; margin-bottom: var(--space-8); }
-.first-run-provider { padding: var(--space-8) var(--space-12); }
-.first-run-provider label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
-.first-run-provider label > :last-child { margin-inline-start: auto; font-size: var(--text-xs); color: var(--ink-muted); font-weight: 400; }
-.first-run-provider code { display: block; font-size: var(--text-xs); overflow-wrap: anywhere; }
+.first-run.connect > .first-run-inner { max-width: 760px; align-items: center; text-align: center; }
+.first-run-providers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12); width: 100%; text-align: left; }
+.first-run-providers h2 { grid-column: 1 / -1; font-size: var(--text-ui); font-weight: 900; color: var(--ink-muted); }
+.first-run-provider { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-16); }
+.first-run-provider-head { display: flex; align-items: center; gap: var(--space-12); min-height: 40px; }
+.first-run-provider-name { display: grid; margin-inline-end: auto; }
+.first-run-provider-name > span { font-size: var(--text-xs); color: var(--ink-muted); }
+.first-run-provider-head > .pill { display: inline-flex; align-items: center; gap: var(--space-4); }
+.connect > .first-run-inner > p { color: var(--ink-muted); }
+.first-run-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-12); margin-top: var(--space-16); }
+.first-run-actions > .first-run-cta { margin-top: 0; }
+.btn.first-run-refresh { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); min-width: 132px; height: 48px; font-size: var(--text-sm); border-radius: var(--r-lg); }
+.first-run-note { font-size: var(--text-xs); color: var(--ink-muted); }
+/* A terminal command: a dark block (light in a dark theme), pinned to the card's foot. */
+.first-run-code { margin-top: auto; padding: var(--space-8) var(--space-12); border-radius: var(--r-md); background: var(--ink); color: var(--surface); }
+.first-run-code .copy-code { display: flex; align-items: flex-start; gap: var(--space-8); }
+.first-run-code .copy-code code { flex: 1; padding: 0; background: transparent; color: inherit; font-size: var(--text-xs); overflow-wrap: anywhere; }
+.first-run-code .icon-btn { flex: none; color: inherit; }
+.first-run-code .icon-btn:hover { color: var(--ink); }
+@media (max-width: 640px) { .first-run-providers { grid-template-columns: minmax(0, 1fr); } }
+.first-run-runs-on { display: grid; justify-items: start; gap: var(--space-4); }
 
 .guided-setup {
   display: grid;
