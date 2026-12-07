@@ -217,16 +217,17 @@ describe("a lane's pauses and partial results (QA round 1)", () => {
   it("a lane's turn cap fits its items, never below the original's, at most 100", async () => {
     const { laneTurnCap } = await import('../src/lanes.ts');
     expect(laneTurnCap(1, 10)).toBe(10);
-    expect(laneTurnCap(4, 10)).toBe(40);
+    expect(laneTurnCap(4, 10)).toBe(46); // 12 x 4 - 2
+    expect(laneTurnCap(2, 10)).toBe(22);
     expect(laneTurnCap(2, 50)).toBe(50);
     expect(laneTurnCap(20, 10)).toBe(100);
     const s = await setup();
     const { lanes } = await s.open({ items, lanes: [{ items: [1] }, { items: [2, 3, 4] }] });
-    expect((await s.db.getConversation(lanes![0].id))!.maxAgentTurns).toBe(30);
+    expect((await s.db.getConversation(lanes![0].id))!.maxAgentTurns).toBe(34);
     expect((await s.db.getConversation(s.original.id))!.maxAgentTurns).toBe(10);
     const t = await setup();
     await t.open({ items, lanes: [{ items: [1, 2] }, { items: [3, 4] }] });
-    expect((await t.db.getConversation(t.original.id))!.maxAgentTurns).toBe(20);
+    expect((await t.db.getConversation(t.original.id))!.maxAgentTurns).toBe(22);
   });
 
   it('a lane paused by its cost cap waits for the user, and carries on once the cap is raised', async () => {

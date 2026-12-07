@@ -47,11 +47,15 @@ export function checkLanePlan(plan: LanePlan): string[] {
 /** The most agent-to-agent turns a channel allows (the Details form's limit). */
 export const MAX_CHANNEL_TURNS = 100;
 
-/** A lane's turn cap: a task channel's (TASK_AGENT_TURNS, one item built and reviewed with its fix rounds) for each of
- *  its items, never below the original's cap and at most MAX_CHANNEL_TURNS. With one task's cap, a lane of several
- *  items paused at the cap mid-run, and each pause read as the lane stopping without its report. */
+/** Turns a lane spends per item: a task channel's turns (TASK_AGENT_TURNS) plus two more (the Manager's assignment and
+ *  the nudge to call finish_lane). The last item's share of those two is not needed, hence the -2 in laneTurnCap. */
+const LANE_TURNS_PER_ITEM = TASK_AGENT_TURNS + 2;
+
+/** A lane's turn cap: 12 x items - 2, never below the original's cap and at most MAX_CHANNEL_TURNS. With one task's
+ *  cap, a lane of several items paused at the cap mid-run, and each pause read as the lane stopping without its
+ *  report; 10 per item was still a nudge short (stage 49 QA). */
 export function laneTurnCap(items: number, base: number): number {
-  return Math.min(MAX_CHANNEL_TURNS, Math.max(base, items * TASK_AGENT_TURNS));
+  return Math.min(MAX_CHANNEL_TURNS, Math.max(base, items * LANE_TURNS_PER_ITEM - 2));
 }
 
 /** "2nd", "3rd": a lane channel is the original's name with its lane number (the original is lane 1). */
