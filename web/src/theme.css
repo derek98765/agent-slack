@@ -574,13 +574,16 @@ button { cursor: pointer; }
   .sb-row:is(:hover, :has(:focus-visible)) .sb-thread > .pill.square { display:none; }
 }
 /* The HQ | Projects switch: each half keeps the room its icon, label and mark need (equal halves while both fit), so a
-   badge on Projects takes room from HQ rather than cutting "Projects". Short of room the icons go first, then the labels
-   may be cut; the mark never gives way. */
+   badge on Projects takes room from HQ rather than cutting "Projects". Short of room the icons go first; under 240px the
+   halves size to their content, and a label is cut only when both can't fit. The mark never gives way. */
 @container sidebar (width < 250px) {
   .seg.frame button > svg { display:none; }
 }
 @container sidebar (width < 240px) {
-  .seg.frame button { min-width:0; }
+  /* Each half starts from its own content and shares what is left, so HQ never holds room "Projects" needs; a label is
+     cut only when both can't fit, and the marked half gives way last. */
+  .seg.frame button { flex:1 1 auto; min-width:0; gap:var(--space-6); padding:0 var(--space-6); }
+  .seg.frame button:has(.sb-badge, .sb-live) { flex-shrink:0.2; }
   .sb-thread > .pill.square, .sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:none; }
   /* With the time hidden, the mark keeps its place at the right edge. */
   .sb-row:is(:hover, :has(:focus-visible)) .sb-when + .sb-end { margin-left:auto; }
