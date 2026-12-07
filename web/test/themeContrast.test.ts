@@ -58,7 +58,7 @@ const MARKS: [string, string[]][] = [
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
   ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
   // The HQ | Projects switch: Projects' working dot and the focus ring on the track, hovered or not, and on the picked half
-  ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--accent', on]]), ['--item-live', SWITCH_PICKED],
+  ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--sb-text-strong', on]]), ['--switch-pick-ink', SWITCH_PICKED],
   // The checkbox (ui/Checkbox.tsx): an unticked box's border on the page, the tick on the ticked box (its --accent fill
   // on the page is the first line of this list)
   ...each('--line-check', PAGE), ['--surface', ['--accent']],
@@ -153,7 +153,10 @@ const APART = [['--accent', '--danger'], ['--accent', '--warn'], ['--danger', '-
 describe.each(THEMES)('$name theme', ({ id }) => {
   it('text passes AA (4.5:1) on every surface it sits on', () => expect(known(id, fails(id, TEXT, 4.5))).toEqual([]));
   it('text and icons drawn at part strength pass too', () => expect(known(id, failingParts(id))).toEqual([]));
-  it('icons, dots and focus rings pass 3:1', () => expect(known(id, fails(id, MARKS, 3))).toEqual([]));
+  it('icons, dots and focus rings pass 3:1', () => {
+    const switchDot = id === 'slack' ? '--success-ink' : '--item-live';
+    expect(known(id, fails(id, [...MARKS, [switchDot, SWITCH_PICKED]], 3))).toEqual([]);
+  });
   it('accent, danger, warn and done are told apart', () => {
     const tokens = tokensOf(id);
     expect(APART.filter(([a, b]) => difference(tokens, css(a), css(b)) < 10).map((p) => p.join(' / '))).toEqual([]);

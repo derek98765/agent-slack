@@ -15,10 +15,10 @@
   --sb-live: var(--green); --item-live: var(--green); /* the working dot on a sidebar row, and on the picked one */
   --sb-ring: var(--accent); /* the focus ring of what sits on the frame (.on-frame) */
   --item-ring: var(--accent); --item-badge: rgb(var(--frame) / .18); /* on the picked row: the ⋯ button's focus ring, the ADMIN badge's fill */
-  /* The HQ | Projects switch at the top of the sidebar (.seg.frame): a light track, its border, the other half's text and
-     working dot, and the picked half, a solid aubergine pill with white text (its working dot is --item-live) */
-  --switch-track: var(--purple-100); --switch-line: transparent; --switch-ink: var(--gray-700); --switch-live: var(--success);
-  --switch-pick: var(--purple-800); --switch-pick-ink: var(--white);
+  /* The HQ | Projects switch at the top of the sidebar (.seg.frame): a tinted track, its border, the other half's text and
+     working dot, and the picked half (its working dot is --item-live) */
+  --switch-track: var(--sb-bg-hover); --switch-line: var(--sb-border); --switch-ink: var(--sb-text); --switch-live: var(--sb-live);
+  --switch-pick: var(--purple-200); --switch-pick-ink: var(--purple-900);
 
   /* Two grey sets (DESIGN.md): neutral (a hint of purple) for the content area, purple for brand surfaces. Roles
      point at a step. */
@@ -264,7 +264,7 @@
   --rail-hover: rgba(255,255,255,.5); --rail-active: rgba(255,255,255,.9); --stage-line: rgba(10,98,172,.16); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.8);
   --app-grad: linear-gradient(165deg, #DDF1FF 0%, #BFE3FD 60%, #D2ECFE 100%); --sb-grad: linear-gradient(180deg, #F5FBFF 0%, #E2F2FE 100%);
   --item-bg: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --item-live: #9BF5BE; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
-  --switch-track: var(--surface); --switch-line: var(--sb-border); --switch-ink: var(--ink-muted); --switch-live: var(--green);
+  --switch-track: rgb(var(--frame) / .06); --switch-line: var(--sb-border); --switch-ink: var(--sb-text); --switch-live: var(--green);
   --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-50: #F6FAFE; --gray-100: #ECF4FB; --gray-200: #E0ECF6; --gray-300: #D5E3F0; --gray-400: #BACFE1;
@@ -296,7 +296,7 @@
   --rail-active: rgba(246,238,218,.2); --stage-line: rgba(246,238,218,.2);
   --app-grad: linear-gradient(160deg, #23503B 0%, #163425 55%, #0E2218 100%); --sb-grad: linear-gradient(180deg, #1E4433 0%, #132C20 100%);
   --item-bg: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --item-ink: #FFFAF0; --sb-live: #5CCB8C; --item-live: #A6F2C0; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24); --sb-ring: var(--sb-text-strong);
-  --switch-track: var(--surface); --switch-line: transparent; --switch-ink: var(--ink-muted); --switch-live: var(--green);
+  --switch-track: var(--sb-bg-hover); --switch-line: var(--sb-border); --switch-ink: var(--sb-text-strong); --switch-live: var(--sb-live);
   --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-0: #FBF5E6; --gray-50: #F5EDD9; --gray-100: #EEE4CC; --gray-200: #E6DABF; --gray-300: #DDD0B3; --gray-400: #C8B997;
@@ -335,7 +335,7 @@
   --rail-hover: rgba(255,255,255,.28); --rail-active: rgba(255,255,255,.55); --stage-line: rgba(80,14,60,.2); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.8);
   --app-grad: linear-gradient(180deg, #D9A0CC 0%, #FF9F8E 55%, #FFCB94 100%); --sb-grad: linear-gradient(180deg, #F0CCE0 0%, #FFC9B8 50%, #FFE2BF 100%);
   --item-bg: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --item-live: #8DEBB0; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
-  --switch-track: var(--surface); --switch-line: var(--sb-border); --switch-ink: var(--ink-muted); --switch-live: var(--green);
+  --switch-track: rgb(var(--frame) / .06); --switch-line: var(--sb-border); --switch-ink: var(--sb-text); --switch-live: var(--success-ink);
   --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-0: #FFFDFC; --gray-50: #FFF7F3; --gray-100: #FCEDE6; --gray-200: #F7E2DA; --gray-300: #F0D6CD; --gray-400: #DFBFB7;
@@ -362,7 +362,7 @@
 }
 
 /* Hover and press: colours ease in, buttons and cards give a little under the pointer. */
-:where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-head-action, .sb-hint-btn, .rail-item, .rail-icon,
+:where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-hint-btn, .rail-item, .rail-icon,
   .ws-menu-item, .tab, .task-tab, .act-tab, .agent-trace-tabs > button, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
   .avatar-choice, .task-card, .act-card, .file-card, .search-hit, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
@@ -374,7 +374,7 @@
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-out);
 }
-:where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-head-action, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn):active:not(:disabled) { transform: scale(.96); }
+:where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn):active:not(:disabled) { transform: scale(.96); }
 .card.pickable:hover:not([data-off="true"]) { transform: translateY(-1px); }
 .card.pickable:active:not([data-off="true"]), .task-card:active, .act-card:active { transform: scale(.985); } /* after the hover: a pressed card is hovered too */
 .rail-item:hover .rail-icon { transform: scale(1.06); }
@@ -431,8 +431,7 @@
 @keyframes pop-in-up { from { opacity:0; translate:0 4px; scale:.98; } }
 @keyframes pop-in-down { from { opacity:0; translate:0 -4px; scale:.98; } }
 .ctx-menu { animation:pop-in var(--dur-base) var(--ease-out); }
-.ws-menu, .search-pop { animation:pop-in-down var(--dur-base) var(--ease-out); transform-origin:top center; }
-.ws-menu { transform-origin:top left; }
+.search-pop { animation:pop-in-down var(--dur-base) var(--ease-out); transform-origin:top center; }
 .mode-pop { animation:pop-in-up var(--dur-base) var(--ease-out); transform-origin:bottom right; }
 .notify-banner { animation:pop-in-down var(--dur-slow) var(--ease-out); }
 /* Things that appear in the chat as they happen: who's thinking or typing, the queue, a tip, a pinned question. */
@@ -459,9 +458,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .skel { animation:none; }
-  .ctx-menu, .ws-menu, .search-pop, .mode-pop, .link-box, .emoji-picker, .mention-pop, .me-menu, .notify-banner,
+  .ctx-menu, .search-pop, .mode-pop, .link-box, .emoji-picker, .mention-pop, .me-menu, .notify-banner,
   .live-row, .queue-strip, .tip-card, .q-pinned > *, .sb-badge, .rail-badge, .act-tab-count, .copy-done, .tooltip, .tooltip[data-side] { animation-name:fade-in; }
-  :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-head-action, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn,
+  :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn,
     .card.pickable, .task-card, .act-card, .rail-icon, .rail-me > *) { transform:none !important; }
   .sb-chevron { transition:none; }
   .highlight > .msg-row { animation:none; }
@@ -475,35 +474,21 @@
 .ws-menu-item { display:flex; align-items:center; gap:var(--space-10); width:100%; text-align:left; padding:var(--space-6) var(--space-8); border-radius:var(--r-md); }
 .ws-menu-item:hover { background: var(--surface-muted); }
 
-/* The top of the sidebar: the HQ | Projects switch (stage 50) and the + (CreateMenu) at the right edge. */
-.sb-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); height:49px; flex-shrink:0; padding:0 var(--space-16); border-bottom:1px solid var(--sb-border); }
-.sb-head > * + * { flex-shrink:0; }
-.sb-head-action { width:28px; height:28px; margin-right:calc(-1 * var(--space-6)); border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
-.sb-head-action:is(:hover, [aria-expanded="true"]) { background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
-/* A strong ring on the +, drawn by the shared focus rule (.on-frame). */
-.sb-head-action { --focus-ring:var(--sb-text-strong); }
-.sb-head-action:focus-visible { outline-offset:2px; }
-/* The switch on the frame (stage 50): the head's width, a light track (--switch-*), the picked half a solid pill. Each
-   half is its icon, a little before the label, then Projects' badge or working dot. */
-.seg.frame { display:flex; flex:1; min-width:0; padding:var(--space-tight); gap:var(--space-tight); border-color:var(--switch-line); border-radius:var(--r-md); background:var(--switch-track); }
+/* The HQ | Projects switch fills the sidebar header inside its usual side padding. */
+.sb-head { display:flex; flex-shrink:0; padding:var(--space-16) var(--space-16) var(--space-8); }
+.seg.frame { display:flex; flex:1; min-width:0; padding:calc(var(--space-tight) + var(--space-hairline)); gap:var(--space-tight); border-color:var(--switch-line); border-radius:var(--r-md); background:var(--switch-track); }
+/* The 4px inner radius follows the 8px track radius inside its 1px border and 3px padding. */
 .seg.frame button { flex:1 1 0; min-width:max-content; height:28px; display:inline-flex; align-items:center; justify-content:center; gap:var(--space-8); padding:0 var(--space-8); border-radius:var(--r-sm); background:transparent; color:var(--switch-ink); }
+.seg.frame button > svg { flex-shrink:0; }
 .seg.frame button + button { border-left:0; }
 .seg.frame button:not([aria-checked="true"]):hover { background:color-mix(in srgb, var(--switch-ink) 12%, transparent); }
 .seg.frame button::before { background:var(--switch-pick); }
 .seg.frame button[aria-checked="true"] { color:var(--switch-pick-ink); }
-.seg.frame button:focus-visible { outline-color:var(--accent); outline-offset:-2px; }
+.seg.frame button:focus-visible { outline-color:var(--sb-text-strong); outline-offset:-2px; }
 .seg.frame button[aria-checked="true"]:focus-visible { outline-color:var(--switch-pick-ink); outline-offset:-4px; }
 .seg.frame .sb-live { background:var(--switch-live); }
 .seg.frame button[aria-checked="true"] .sb-live { background:var(--item-live); }
-.ws-menu { position:fixed; z-index:40; display:flex; flex-direction:column; width:340px; max-height:calc(100vh - 120px); padding:var(--space-6); background:var(--surface-raised); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); outline:0; }
-.ws-menu.create { width:220px; }
-.ws-menu .ws-menu-item { flex-shrink:0; gap:var(--space-12); padding:var(--space-8); outline:0; }
-.ws-menu .ws-menu-item:hover { background:none; }
-.ws-menu .ws-menu-item:focus { background:var(--accent-soft); }
-.ws-menu .ws-menu-item:focus-visible { box-shadow:var(--shadow-focus-inset); }
-.ws-menu .ws-menu-item:disabled { color:var(--ink-faint); cursor:default; }
-.ws-menu.create .ws-menu-item > svg { flex-shrink:0; color:var(--ink-muted); }
-.ws-menu.create .ws-menu-item:disabled > svg { color:inherit; }
+:is(:root:not([data-theme]), [data-theme="slack"]) .seg.frame button[aria-checked="true"] .sb-live { background:var(--success-ink); }
 body { font-family: var(--font-sans); font-size: var(--text-base); color: var(--ink); background: var(--surface); }
 button { cursor: pointer; }
 @layer base { ::placeholder { color:var(--placeholder); } }
@@ -551,6 +536,9 @@ button { cursor: pointer; }
 .sb-section { display:flex; align-items:center; height:28px; margin:var(--space-16) var(--space-8) var(--space-4); color:var(--sb-text); font-size:var(--text-base); border-radius:var(--r-md); width: calc(100% - 16px); }
 .sb-section:hover, .sb-section:focus-within { background: var(--sb-bg-hover); color:var(--sb-text-strong); }
 .sb-section-toggle { flex:1; min-width:0; height:100%; display:flex; align-items:center; gap:var(--space-6); padding:0 var(--space-12); text-align:left; color:inherit; }
+/* Channels and Home start on the same row and share the same icon and label insets. */
+.sb > nav > :first-child > .sb-section { margin-top:0; }
+.sb-home > .sb-item { gap:var(--space-6); padding-left:var(--space-12); }
 .sb-mark { position:relative; width:16px; height:16px; flex-shrink:0; display:inline-block; }
 .sb-mark > span { position:absolute; inset:0; display:grid; place-items:center; transition:opacity var(--dur-fast) var(--ease-out); }
 .sb-mark-chev { opacity:0; }
@@ -591,9 +579,9 @@ button { cursor: pointer; }
   .sb-row:is(:hover, :has(:focus-visible)) .sb-thread > .pill.square { display:none; }
 }
 /* The HQ | Projects switch: each half keeps the room its icon, label and mark need (equal halves while both fit), so a
-   badge on Projects takes room from HQ rather than cutting "Projects". Short of room the icons go first; under 240px the
-   halves size to their content, and a label is cut only when both can't fit. The mark never gives way. */
-@container sidebar (width < 250px) {
+   badge on Projects takes room from HQ rather than cutting "Projects". Under 240px the halves size to their content. Below 220px the
+   icons give way, and a label is cut only when both can't fit. The mark never gives way. */
+@container sidebar (width < 220px) {
   .seg.frame button > svg { display:none; }
 }
 @container sidebar (width < 240px) {

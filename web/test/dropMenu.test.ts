@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceInfo } from 'shared';
 import { useStore } from '../src/store.ts';
 import Rail from '../src/components/Rail.tsx';
-import { CreateMenu } from '../src/components/CreateMenu.tsx';
+import Sidebar from '../src/components/Sidebar.tsx';
 
 const ws = (id: string): WorkspaceInfo => ({ id, name: id, color: '', logo: '', path: `/${id}`, createdAt: '', isGit: true, branch: 'main', missing: false } as unknown as WorkspaceInfo);
 
-describe('the menus under the sidebar\'s + and your photo, with the keyboard', () => {
+describe('the sidebar switch and the profile menu, with the keyboard', () => {
   let root: Root;
   const flush = () => flushSync(() => {});
   const focused = () => document.activeElement?.textContent ?? '';
@@ -37,23 +37,22 @@ describe('the menus under the sidebar\'s + and your photo, with the keyboard', (
     vi.unstubAllGlobals();
   });
 
-  it('↓ opens the create menu on its first row, then moves', async () => {
-    await show(CreateMenu, '.sb-head-action');
-    await press('ArrowDown');
-    expect(focused()).toBe('Create agent');
-    await press('ArrowDown');
-    expect(focused()).toBe('Create channel');
-    await press('ArrowUp');
-    await press('ArrowUp');
-    expect(focused()).toBe('Create project');
-  });
-
-  it('Enter and Space open the create menu on its first row; Esc gives the focus back', async () => {
-    await show(CreateMenu, '.sb-head-action');
-    await click();
-    expect(focused()).toBe('Create agent');
-    await press('Escape');
-    expect(document.activeElement?.className).toBe('sb-head-action');
+  it('moves focus and selection between HQ and Projects', async () => {
+    useStore.setState({ chatMode: 'general', conversations: [] });
+    await show(Sidebar, '.sb-head [role="radio"][tabindex="0"]');
+    expect(document.querySelectorAll('.sb-head button')).toHaveLength(2);
+    expect(focused()).toBe('HQ');
+    expect(document.activeElement?.querySelector('svg [fill="currentColor"]')).not.toBeNull();
+    expect(document.querySelector('[role="radio"][aria-checked="false"] svg [fill="currentColor"]')).toBeNull();
+    await press('ArrowRight');
+    expect(focused()).toBe('Projects');
+    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement?.querySelector('svg [fill="currentColor"]')).not.toBeNull();
+    expect(document.querySelector('[role="radio"][aria-checked="false"] svg [fill="currentColor"]')).toBeNull();
+    expect(document.querySelector('nav')?.getAttribute('aria-label')).toBe('Projects');
+    await press('Home');
+    expect(focused()).toBe('HQ');
+    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
   });
 
   it('↓, ↑, Enter and Space open the profile menu on its first row', async () => {

@@ -111,6 +111,8 @@ const FILLED: Record<string, ReactNode> = {
   task: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M8.3 3h7.4A5.3 5.3 0 0 1 21 8.3v7.4a5.3 5.3 0 0 1-5.3 5.3H8.3A5.3 5.3 0 0 1 3 15.7V8.3A5.3 5.3 0 0 1 8.3 3zM8.91 11.69 10.84 13.62 15.04 8.65a1 1 0 0 1 1.52 1.3l-4.9 5.8a1 1 0 0 1-1.47.06l-2.7-2.7a1 1 0 0 1 1.42-1.42z" />,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" fill="currentColor" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="currentColor" />,
+  building: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M4 20V5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4h2a3 3 0 0 1 3 3v8h.25a1 1 0 0 1 0 2H2.75a1 1 0 0 1 0-2H4ZM7.5 6v2.5h5V6zm0 4.5V13h5v-2.5zm0 4.5v2.5h5V15z" />,
+  'folder-open': <path fill="currentColor" stroke="none" d="M2 6a3 3 0 0 1 3-3h3.5a3 3 0 0 1 2.4 1.2L12.3 6H17a3 3 0 0 1 3 3v1h1a1.5 1.5 0 0 1 1.4 2.1l-2.5 7A3 3 0 0 1 17.1 21H5a3 3 0 0 1-3-3z" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
   users: <g fill="currentColor"><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.9 4.2a3.4 3.4 0 0 1 0 6.2zM18.1 14.4c1.9.6 3.1 2 3.1 3.7 0 1.2-.9 2.1-2.2 2.2.1-2-.1-4.2-.9-5.9z" /></g>,

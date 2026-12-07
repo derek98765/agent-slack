@@ -8,7 +8,6 @@ import { useActivity, waitingByConversation } from '../activity.ts';
 import { ago, useNow } from '../agentStatus.ts';
 import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
-import { CreateMenu } from './CreateMenu.tsx';
 import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, useDrag, useGrow, useLayoutKey } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
@@ -79,6 +78,7 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
 
 type SectionId = 'channels' | 'starred' | 'dms' | 'projects';
 const SECTIONS_KEY = 'agent-chat.closedSections';
+const SIDEBAR_AVATAR_SIZE = 24;
 function readClosedSections(): SectionId[] {
   try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => typeof x === 'string') : []; }
   catch { return []; }
@@ -103,7 +103,7 @@ const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on thi
 /** The two lists. HQ's id is still 'general', so the list saved in a browser (`agent-chat.chatMode`) keeps working. */
 const MODES: { id: ChatMode; label: string; icon: string }[] = [
   { id: 'general', label: 'HQ', icon: 'building' },
-  { id: 'projects', label: 'Projects', icon: 'folder' },
+  { id: 'projects', label: 'Projects', icon: 'folder-open' },
 ];
 
 /** HQ | Projects at the top of the sidebar (stage 50): which list shows. A radio group: Tab reaches the picked one,
@@ -137,7 +137,7 @@ function ChatModeSwitch() {
         return (
           <Button appearance="plain" key={m.id} type="button" role="radio" aria-checked={mode === m.id} tabIndex={mode === m.id ? 0 : -1}
             aria-label={label} onClick={() => setChatMode(m.id)}>
-            <Icon name={m.icon} size={14} />
+            <Icon name={m.icon} size={14} filled={mode === m.id} />
             <span className="truncate">{m.label}</span>
             {marked === 'needs' && <span key={marks.projects} className="sb-badge" aria-hidden>{count(marks.projects)}</span>}
             {marked === 'live' && <span className="sb-live shrink-0" aria-hidden />}
@@ -210,7 +210,7 @@ export default function Sidebar() {
     <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
       {...(c.id === assistantDm?.id ? {} : convDrag.row(c))}>
       <Button appearance="plain" className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
-        <AgentAvatar agent={c.members[0]} size={24} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+        <AgentAvatar agent={c.members[0]} size={SIDEBAR_AVATAR_SIZE} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="truncate">{c.title}</span>
         {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
         {c.members[0]?.admin && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
@@ -224,7 +224,6 @@ export default function Sidebar() {
     <aside className="sb on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
       <div className="sb-head">
         <ChatModeSwitch />
-        <CreateMenu />
       </div>
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'HQ'}>
         <LayoutKey.Provider value={layoutKey}>
@@ -275,7 +274,7 @@ function ProjectsList({ sections }: { sections: ReturnType<typeof useClosedSecti
   const atHome = home && view === 'chat';
   return (
     <>
-      <div className="sb-row">
+      <div className="sb-row sb-home">
         <Button appearance="plain" className={`sb-item ${atHome ? 'active' : ''}`} onClick={() => leaveEditor(openHome)} aria-current={atHome ? 'page' : undefined}>
           <span className="sb-icon opacity-70" aria-hidden><Icon name="home" size={16} /></span>
           <span className="truncate">Home</span>
@@ -312,7 +311,9 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
       <div className="sb-section sb-proj-head" onContextMenu={(e) => openMenuAt(e, projectMenu(ws))} {...dragProps}>
         <Button appearance="plain" className={`sb-section-toggle ${!open && (needed > 0 || unreadIn > 0) ? 'unread' : ''}`} onClick={() => toggleProject(ws.id)}
           aria-expanded={open} data-tip={`${ws.name}\n${ws.path ?? 'Folder not set on this laptop'}`} data-tip-side="right">
-          <FoldMark size={18} icon={ws.logo ? <WorkspaceAvatar ws={ws} size={18} /> : <Icon name={open ? 'folder-open' : 'folder'} size={16} />} open={open} />
+          <FoldMark size={SIDEBAR_AVATAR_SIZE} open={open} icon={ws.logo
+            ? <WorkspaceAvatar ws={ws} size={SIDEBAR_AVATAR_SIZE} />
+            : <Icon name={open ? 'folder-open' : 'folder'} size={SIDEBAR_AVATAR_SIZE} />} />
           <span className="sb-proj-name truncate">{ws.name}</span>
           {!open && <ProjectEnd live={own.some(live)} needs={needed} unread={unreadIn} />}
         </Button>

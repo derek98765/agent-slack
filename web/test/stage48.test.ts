@@ -6,7 +6,6 @@ import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
 import { useStore } from '../src/store.ts';
 import { channelMenu } from '../src/menus.ts';
 import { cleanItems } from '../src/menu.tsx';
-import { createRows } from '../src/components/CreateMenu.tsx';
 import NewChannelModal from '../src/components/NewChannelModal.tsx';
 import Sidebar from '../src/components/Sidebar.tsx';
 
@@ -30,18 +29,12 @@ afterEach(() => {
 });
 
 describe('stage 48: create a channel with no project', () => {
-  it('Create channel is always on in the Create menu', () => {
-    const rows = createRows();
-    expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
-    expect(rows.some((r) => r.off)).toBe(false);
-  });
-
   it('the Project select offers every project and No project; it starts on No project unless a project opened it', () => {
     ssrSet({ workspaces: [ws('A', 1), ws('B', 2)], panel: { kind: 'newChannel' } });
-    localStorage.setItem('agent-chat.lastChannelProject', 'B'); // the Create menu no longer starts on the last project
-    const fromMenu = renderToStaticMarkup(createElement(NewChannelModal));
-    expect(fromMenu).toMatch(/aria-label="Project"[^>]*><span class="truncate">No project</);
-    expect(fromMenu).toContain('no folder, branch or task card');
+    localStorage.setItem('agent-chat.lastChannelProject', 'B'); // the channel form starts on No project
+    const fromHQ = renderToStaticMarkup(createElement(NewChannelModal));
+    expect(fromHQ).toMatch(/aria-label="Project"[^>]*><span class="truncate">No project</);
+    expect(fromHQ).toContain('no folder, branch or task card');
     ssrSet({ panel: { kind: 'newChannel', workspaceId: 'B' } });
     const fromProject = renderToStaticMarkup(createElement(NewChannelModal));
     expect(fromProject).toMatch(/aria-label="Project"[^>]*><span class="truncate">Project B</);
