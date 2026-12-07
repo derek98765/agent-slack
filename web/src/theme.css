@@ -5,7 +5,7 @@
   color-scheme: light;
   /* The frame (rail, sidebar, top bar) */
   --sb-bg: var(--purple-900); --sb-bg-hover: rgba(255,255,255,.1); --sb-text: var(--purple-300); --sb-text-strong: var(--white);
-  --sb-border: rgba(255,255,255,.12); --top-bg: #3A0E3F; --top-search: rgba(255,255,255,.2); --rail-bg: var(--purple-800); --rail-hover: rgba(255,255,255,.12); --rail-active: rgba(255,255,255,.22); --brand: var(--purple-500);
+  --sb-border: rgba(255,255,255,.12); --top-bg: #3A0E3F; --top-search: rgba(255,255,255,.2); --rail-bg: var(--purple-800); --rail-hover: rgba(255,255,255,.12); --rail-active: rgba(255,255,255,.22);
   --frame: 255 255 255; /* what hovers, hairlines and quiet text on the frame are mixed from: rgb(var(--frame) / .2) */
   --stage-line: rgba(255,255,255,.22); --logo-filter: none;
   --app-grad: linear-gradient(160deg, #4A1250 0%, #2F0B35 55%, #200722 100%);
@@ -39,7 +39,7 @@
      the dark one takes its hue from the surface (.tooltip below). */
   --tip-light-bg: #FFFFFF; --tip-light-ink: #1F1A21; --tip-light-shadow: 0 0 0 1px rgba(40,20,40,.2), 0 8px 20px -4px rgba(40,20,40,.3), 0 2px 6px rgba(40,20,40,.1);
   --tip-dark-ink: #FFFFFF; --tip-dark-shadow: 0 0 0 1px rgba(255,255,255,.22), 0 8px 20px -4px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.3);
-  --glass: 255 255 255; --scroll: 29 28 29; /* Activity cards over their gradient; scrollbar thumbs */
+  --scroll: 29 28 29; /* scrollbar thumbs */
 
   /* Colours */
   --accent: #7A3E85; --accent-hover: #6A2F75; --accent-soft: #F5EEF7; --accent-line: #DCC7E1; --accent-ink: #6A2F75;
@@ -56,7 +56,6 @@
   --warn: #E8912D; --warn-soft: #FFF1DB; --warn-faint: #FFF9F0; --warn-line: #F3D29A; --warn-ink: #8A4B00;
   --yellow: #ECB22E; --blue: #2F7BEA;
   --highlight: #FFF9E0; --highlight-flash: #FFE58A;
-  --backdrop: rgba(30,10,32,.45);
 
   /* Gradients (DESIGN.md says where each may go). White text only on --grad-primary and --grad-item. */
   --grad-primary: linear-gradient(135deg, #0B7D65 0%, #0B6F80 100%);
@@ -91,6 +90,7 @@
   --lightbox-nav-width: 48px;
 
   /* Fixed scrims keep overlays and controls readable in every theme. */
+  --backdrop: rgb(0 0 0 / .5);
   --media-control-bg: rgba(0,0,0,.65);
   --lightbox-bg: rgba(0,0,0,.86); --lightbox-hover: rgba(255,255,255,.14);
   --file-panel-backdrop: rgba(0,0,0,.25);
@@ -113,7 +113,6 @@
   --shadow-framed-avatar-halo: 0 0 0 3px var(--surface);
   --shadow-search-hit: inset 3px 0 0 var(--accent);
   --shadow-inset-ring: inset 0 0 0 var(--space-hairline) var(--accent);
-  --shadow-inset-brand: inset 0 0 0 var(--space-hairline) var(--brand);
   --shadow-inset-control: inset 0 0 0 var(--space-hairline) var(--line-strong);
   --shadow-panel: -8px 0 24px rgba(0,0,0,.15);
   --shadow-portrait-label: 0 0 4px var(--portrait-glow), 0 0 2px var(--portrait-glow);
@@ -122,11 +121,9 @@
   --grad-skeleton: linear-gradient(90deg, var(--surface-hover) 25%, var(--surface-muted) 50%, var(--surface-hover) 75%);
   --grad-skeleton-on-frame: linear-gradient(90deg, rgb(var(--frame) / .08) 25%, rgb(var(--frame) / .16) 50%, rgb(var(--frame) / .08) 75%);
   --grad-skeleton-compact: linear-gradient(90deg, var(--surface-pressed) 25%, var(--surface-hover) 50%, var(--surface-pressed) 75%);
-  --grad-activity: linear-gradient(180deg, var(--purple-50) 0%, var(--purple-200) 100%);
   --grad-link-decoration: linear-gradient(currentColor, currentColor);
   --grad-portrait-fade: linear-gradient(to bottom, transparent, var(--portrait-fade));
   --mask-portrait-shine: linear-gradient(105deg, transparent 32%, var(--ink) 50%, transparent 68%);
-  --first-run-scrim: rgb(0 0 0 / .5);
   --mask-welcome-grid: radial-gradient(closest-side, var(--ink) 55%, transparent 135%);
   --mask-activity-edge: linear-gradient(to bottom, var(--ink) 55%, transparent);
   /* The agent status spinner: a grey arc fading round its tail, cut to a 2px ring. */
@@ -163,7 +160,7 @@
   --ink-faint: #696969; --scroll: 0 0 0; --line-check: var(--ink-faint); /* gray-600 is under 3:1 on a hovered row */
 
   --accent-soft: #EEEEEE; --accent-line: #D4D4D4; --accent-bright: #3D3D3D; --accent-bright-soft: #E7E7E7; --info-soft: #F7F7F7;
-  --danger: #C42B55; --warn: #B35C00; --green: #15803D; --female: #C93480; --backdrop: rgba(0,0,0,.4);
+  --danger: #C42B55; --warn: #B35C00; --green: #15803D; --female: #C93480;
   --grad-tag: linear-gradient(90deg, #8F4A9C 0%, #7A3E85 100%);
   --grad-picked: linear-gradient(#F9F9F9, #F9F9F9); --grad-surface: linear-gradient(#F9F9F9, #F9F9F9);
   --code-keyword: #C4303F; --code-builtin: #B34700; --code-tag: #1B7030;
@@ -189,16 +186,16 @@
   --gray-0: #181818; --gray-50: #1F1F1F; --gray-100: #2B2B2B; --gray-200: #363636; --gray-300: #3A3A3A; --gray-400: #4D4D4D;
   --gray-500: #5C5C5C; --gray-600: #6E6E6E; --gray-700: #B3B3B3; --gray-900: #ECECEC;
   --purple-50: #1F1F1F; --purple-100: #2B2B2B; --purple-200: #1B1B1B; --purple-300: #454545;
-  --white: #FFFFFF; --ink-faint: #9C9C9C; --line-soft: #2C2C2C; --surface-raised: #222222; --glass: 48 48 48; --scroll: 255 255 255;
+  --white: #FFFFFF; --ink-faint: #9C9C9C; --line-soft: #2C2C2C; --surface-raised: #222222; --scroll: 255 255 255;
   --line-check: var(--ink-faint); /* gray-600 is under 3:1 on a hovered row */
 
-  --accent: #CB93D6; --accent-hover: #DDB4E5; --accent-soft: #3A343C; --accent-line: #5C4D60; --accent-ink: #DDB4E5; --brand: var(--accent);
+  --accent: #CB93D6; --accent-hover: #DDB4E5; --accent-soft: #3A343C; --accent-line: #5C4D60; --accent-ink: #DDB4E5;
   --accent-bright: #C9C9C9; --accent-bright-soft: #3A3A3A; --info-soft: #221F23;
   --success: #4CC38A; --success-soft: #17362A; --success-faint: #17211C; --success-line: #2A5441; --success-ink: #7FDDB0;
   --danger: #F47C98; --danger-soft: #42202A; --danger-line: #6E3040; --danger-ink: #FF9DB2; --danger-fill: #D2335F;
   --female: #C93480;
   --warn: #F0A24A; --warn-soft: #40301A; --warn-faint: #241F18; --warn-line: #6B4E24; --warn-ink: #FFC98A;
-  --highlight: #38321D; --highlight-flash: #5E511F; --backdrop: rgba(0,0,0,.6);
+  --highlight: #38321D; --highlight-flash: #5E511F;
   --grad-item-hover: #6A2F75; --grad-tag: linear-gradient(90deg, #8F4A9C 0%, #7A3E85 100%);
   --grad-picked: linear-gradient(#262427, #262427); --grad-surface: linear-gradient(#1F1F1F, #1F1F1F);
   --portrait-fade: transparent; --portrait-ground: #F4F4F4; --portrait-ink: #1F1F1F; --portrait-hover: #7A3E85; --portrait-glow: #FFFFFF; --portrait-gap: 16px;
@@ -229,16 +226,16 @@
   --gray-0: #161A22; --gray-50: #1B202A; --gray-100: #242A35; --gray-200: #2F3643; --gray-300: #323A48; --gray-400: #465061;
   --gray-500: #566276; --gray-600: #707C91; --gray-700: #AEB6C5; --gray-900: #EEEBE3;
   --purple-50: #1A2233; --purple-100: #252F43; --purple-200: #121928; --purple-300: #3B475E;
-  --white: #FFFFFF; --ink-faint: #97A1B2; --placeholder: var(--ink-faint); --line-soft: #262C37; --surface-raised: #1D232E; --glass: 46 56 76; --scroll: 236 232 222;
+  --white: #FFFFFF; --ink-faint: #97A1B2; --placeholder: var(--ink-faint); --line-soft: #262C37; --surface-raised: #1D232E; --scroll: 236 232 222;
 
-  --accent: #D9BC82; --accent-hover: #EAD4A6; --accent-soft: #332F28; --accent-line: #62563F; --accent-ink: #EBD5A8; --quiet: 96%; --brand: var(--accent);
+  --accent: #D9BC82; --accent-hover: #EAD4A6; --accent-soft: #332F28; --accent-line: #62563F; --accent-ink: #EBD5A8; --quiet: 96%;
   --accent-bright: #F3D08A; --accent-bright-soft: #3A3427; --info-soft: #1A2232;
   --primary: #D0B074; --primary-ink: #1A1408;
   --success: #52C493; --success-soft: #17362E; --success-faint: #16221F; --success-line: #2A5446; --success-ink: #84DDB5;
   --danger: #F47C98; --danger-soft: #41212D; --danger-line: #6E3043; --danger-ink: #FF9DB2; --danger-fill: #CF3158;
   --female: #C93480;
   --warn: #F2803A; --warn-soft: #44281B; --warn-faint: #261D1B; --warn-line: #74452C; --warn-ink: #FFB893; --yellow: #F2803A;
-  --highlight: #372F26; --highlight-flash: #5E4B2D; --backdrop: rgba(3,6,14,.66);
+  --highlight: #372F26; --highlight-flash: #5E4B2D;
 
   --grad-primary: linear-gradient(135deg, #E6CD98 0%, #C7A566 100%); --grad-primary-hover: linear-gradient(135deg, #F0DBAD 0%, #D5B578 100%);
   --grad-item: linear-gradient(90deg, #3E5A92 0%, #2E4676 100%); --grad-item-hover: #4866A3; --grad-tag: var(--grad-item);
@@ -272,10 +269,10 @@
   --purple-50: #F5FBFF; --purple-100: #E5F3FE; --purple-200: #D6ECFD; --purple-300: #B2D6F0;
   --ink-faint: #566E85; --placeholder: var(--ink-faint); --scroll: 6 46 88;
 
-  --accent: #0A68B4; --accent-hover: #07548F; --accent-soft: #E4F2FE; --accent-line: #B2D9F7; --accent-ink: #08528E; --quiet: 92%; --fade-min: 90%; --brand: var(--accent);
+  --accent: #0A68B4; --accent-hover: #07548F; --accent-soft: #E4F2FE; --accent-line: #B2D9F7; --accent-ink: #08528E; --quiet: 92%; --fade-min: 90%;
   --accent-bright: #086FC6; --accent-bright-soft: #D8EEFF; --info-soft: #F1F9FF;
   --primary: #0B72C4;
-  --danger: #C42B55; --warn: #B35C00; --yellow: #B98300; --green: #15803D; --female: #C93480; --backdrop: rgba(8,44,80,.38);
+  --danger: #C42B55; --warn: #B35C00; --yellow: #B98300; --green: #15803D; --female: #C93480;
   --grad-primary: linear-gradient(135deg, #1277CC 0%, #0870AE 100%); --grad-primary-hover: linear-gradient(135deg, #0D66B2 0%, #075F95 100%);
   --grad-item: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --grad-accent: linear-gradient(90deg, #3490D6 0%, #1478CC 100%); --grad-tag: var(--grad-item);  --grad-picked: linear-gradient(180deg, #F8FCFF 0%, #EAF5FE 100%); --grad-surface: linear-gradient(180deg, #F8FCFF 0%, #EFF7FE 100%);
   --code-bg: var(--surface-muted); --code-keyword: #C4303F; --code-builtin: #B34700; --code-tag: #1B7030; --code-comment: #5C6B7A;
@@ -302,15 +299,15 @@
   --gray-0: #FBF5E6; --gray-50: #F5EDD9; --gray-100: #EEE4CC; --gray-200: #E6DABF; --gray-300: #DDD0B3; --gray-400: #C8B997;
   --gray-500: #B4A381; --gray-600: #89795A; --gray-700: #5A4E39; --gray-900: #261F14;
   --purple-50: #F3EEDB; --purple-100: #E6E2C8; --purple-200: #DCDCBE; --purple-300: #BFC3A0;
-  --white: #FFFFFF; --ink-faint: #695C43; --placeholder: var(--ink-faint); --surface-raised: #FFFBF1; --glass: 255 251 241; --scroll: 60 45 20;
+  --white: #FFFFFF; --ink-faint: #695C43; --placeholder: var(--ink-faint); --surface-raised: #FFFBF1; --scroll: 60 45 20;
 
-  --accent: #9A4518; --accent-hover: #7F3710; --accent-soft: #F3DBC3; --accent-line: #DFB893; --accent-ink: #7C350F; --quiet: 92%; --fade-min: 90%; --brand: var(--accent);
+  --accent: #9A4518; --accent-hover: #7F3710; --accent-soft: #F3DBC3; --accent-line: #DFB893; --accent-ink: #7C350F; --quiet: 92%; --fade-min: 90%;
   --accent-bright: #B4490B; --accent-bright-soft: #F9DDC0; --info-soft: #F9E8D2;
   --primary: #2B6A48;
   --success: #1C7043; --success-soft: #DAE8CD; --success-faint: #E9EFD8; --success-line: #B4CFA5; --success-ink: #1B5A38; --green: #247A48;
   --danger: #B50E4A; --danger-soft: #F7DBE0; --danger-line: #E5AFBB; --danger-ink: #930C3C; --danger-fill: #B50E4A; --female: #B92D73;
   --warn: #B07A00; --warn-soft: #F8E3A8; --warn-faint: #FAF0D0; --warn-line: #DFC06C; --warn-ink: #694500; --yellow: #A87900;
-  --highlight: #F8E9B4; --highlight-flash: #F3D87C; --backdrop: rgba(20,30,18,.5);
+  --highlight: #F8E9B4; --highlight-flash: #F3D87C;
   --grad-primary: linear-gradient(135deg, #2F7350 0%, #215C4B 100%); --grad-primary-hover: linear-gradient(135deg, #265F42 0%, #1A4B3D 100%);
   --grad-item: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --grad-accent: linear-gradient(90deg, #C06C3C 0%, #A04525 100%); --grad-tag: var(--grad-item);
   --grad-warn: linear-gradient(90deg, #E8B73A 0%, #C98A0C 100%);  --grad-picked: linear-gradient(180deg, #FDF4E6 0%, #F8E8D7 100%); --grad-surface: linear-gradient(180deg, #F8F0DE 0%, #F3EAD3 100%);
@@ -343,12 +340,12 @@
   --purple-50: #FFF3EA; --purple-100: #FFE4DA; --purple-200: #FADAE4; --purple-300: #E8BCC6;
   --white: #FFFFFF; --ink-faint: #7B5864; --placeholder: var(--ink-faint); --scroll: 44 6 36;
 
-  --accent: #96286C; --accent-hover: #7B1D57; --accent-soft: #FBE8F1; --accent-line: #EBBFD4; --accent-ink: #7F1F5A; --quiet: 88%; --fade-min: 90%; --brand: var(--accent);
+  --accent: #96286C; --accent-hover: #7B1D57; --accent-soft: #FBE8F1; --accent-line: #EBBFD4; --accent-ink: #7F1F5A; --quiet: 88%; --fade-min: 90%;
   --accent-bright: #C42A78; --accent-bright-soft: #FFE0EC; --info-soft: #FDF1F7;
   --primary: #FF8D6E; --primary-ink: #3B0A25;
   --danger: #C4201C; --danger-soft: #FDE7E3; --danger-line: #F4BDB5; --danger-ink: #9C1612; --danger-fill: #C4201C; --female: #C93480;
   --warn: #A86A00; --warn-soft: #FFEDBF; --warn-faint: #FFF8E2; --warn-line: #EFCF80; --warn-ink: #744700; --yellow: #B98300; --green: #15803D;
-  --highlight: #FFF3CC; --highlight-flash: #FFE08A; --backdrop: rgba(44,8,38,.42);
+  --highlight: #FFF3CC; --highlight-flash: #FFE08A;
   --grad-primary: linear-gradient(135deg, #FF8A70 0%, #FFB171 100%); --grad-primary-hover: linear-gradient(135deg, #FA785C 0%, #FBA15C 100%);
   --grad-item: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --grad-accent: linear-gradient(90deg, #C8609D 0%, #96286C 100%); --grad-tag: var(--grad-item);
   --grad-warn: linear-gradient(90deg, #F5C04A 0%, #E0940F 100%);  --grad-picked: linear-gradient(180deg, #FFFAF8 0%, #FCEEF3 100%); --grad-surface: linear-gradient(180deg, #FFFAF7 0%, #FFF1EA 100%);
@@ -1027,55 +1024,64 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 /* Activity: Slack's split, the list on the left and the selected item's conversation on the right. */
 .act-page { display:grid; grid-template-columns: minmax(300px, 380px) minmax(0,1fr); min-height:0; min-width:0; background:var(--surface); }
 .act-page > main { background:var(--surface); min-height:0; }
-/* Fades a little darker toward the bottom. Fixed to the window so the sticky date separators, which paint the same
-   gradient, match whatever part of the panel is behind them. */
-.act-list-pane { --act-bg: var(--grad-activity) fixed; display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); background:var(--act-bg); }
+/* The Chat sidebar gradient also paints sticky date separators at the same window position. */
+.act-list-pane { --act-bg: var(--sb-grad) fixed; display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--sb-border); background:var(--act-bg); color:var(--sb-text); --focus-ring:var(--sb-text-strong); }
 .act-list-head { display:flex; align-items:center; gap:var(--space-10); padding:0 var(--space-16); height:56px; flex-shrink:0; }
-.act-tabs { display:flex; gap:var(--space-4); padding:0 var(--space-12); border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; flex-shrink:0; }
-.act-tab { display:inline-flex; align-items:center; gap:var(--space-6); padding:var(--space-8) var(--space-6) var(--space-8); font-size:var(--text-ui); font-weight:700; color:var(--ink-muted); border-bottom:2px solid transparent; white-space:nowrap; }
-.act-tab:hover { color:var(--ink); }
-.act-tab.active { color:var(--ink); border-color:var(--accent); }
+.act-list-head h1 { color:var(--sb-text-strong); }
+.act-list-head .btn { background:transparent; color:var(--sb-text-strong); border-color:var(--sb-border); box-shadow:none; }
+.act-list-head .btn:hover:not(:disabled) { background:var(--sb-bg-hover); }
+.act-tabs { display:flex; gap:var(--space-4); padding:0 var(--space-12); border-bottom:1px solid var(--sb-border); overflow-x:auto; scrollbar-width:none; flex-shrink:0; }
+.act-tab { display:inline-flex; align-items:center; gap:var(--space-6); padding:var(--space-8) var(--space-6) var(--space-8); font-size:var(--text-ui); font-weight:700; color:inherit; border-bottom:2px solid transparent; white-space:nowrap; }
+.act-tab:is(:hover, .active) { color:var(--sb-text-strong); }
+.act-tab.active { border-color:var(--sb-text-strong); }
+.act-tab .tab-mark.line { background:var(--sb-text-strong); }
+.act-tab:focus-visible { outline-offset:-2px; }
 .act-tab-count { min-width:18px; height:18px; padding:0 var(--space-4); border-radius:var(--r-pill); background:var(--danger-fill); color:var(--white); font-size:var(--text-2xs); font-weight:900; display:inline-grid; place-items:center; }
 .act-toolbar { display:flex; align-items:center; gap:var(--space-8); padding:var(--space-8) var(--space-16); flex-shrink:0; }
-.act-unreads { display:inline-flex; align-items:center; gap:var(--space-6); font-size:var(--text-ui); cursor:pointer; }
+.act-unreads { display:inline-flex; align-items:center; gap:var(--space-6); font-size:var(--text-ui); color:var(--sb-text-strong); cursor:pointer; }
+.act-unreads .checkbox-box { background:transparent; border-color:var(--sb-text); color:var(--sb-bg); }
+.act-unreads:hover .checkbox-input:not(:checked) + .checkbox-box { border-color:var(--sb-text-strong); }
+.act-unreads .checkbox-input:checked + .checkbox-box { background:var(--sb-text-strong); border-color:var(--sb-text-strong); }
 .act-list { flex:1; min-height:0; overflow-y:auto; padding:0 var(--space-10) var(--space-12); }
 .act-day { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:0; padding:var(--space-10) 0 var(--space-6); background:var(--act-bg); }
 /* Drawn as borders like the pill's, so both snap to the same pixels and look the same width. */
-.act-day::before, .act-day::after { content:''; flex:1; height:0; border-top:1px solid var(--purple-300); }
-.act-day span { font-size:var(--text-xs); line-height:17px; font-weight:700; padding:var(--space-4) var(--space-12); border:1px solid var(--purple-300); border-radius:var(--r-pill); background:var(--surface); }
-.act-card { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr); column-gap:var(--space-10); align-items:start; padding:var(--space-10) var(--space-12); margin-bottom:var(--space-6); border:1px solid var(--line); border-radius:var(--r-md); background:rgb(var(--glass) / .55); cursor:pointer; }
-.act-card:hover { background:rgb(var(--glass) / .85); }
-.act-card.selected { border-color:var(--brand); box-shadow:var(--shadow-inset-brand); background:var(--surface); }
-.act-card:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.act-day::before, .act-day::after { content:''; flex:1; height:0; border-top:1px solid var(--sb-border); }
+.act-day span { font-size:var(--text-xs); line-height:17px; font-weight:700; padding:var(--space-4) var(--space-12); border:1px solid var(--sb-border); border-radius:var(--r-pill); background:var(--sb-bg); }
+.act-card { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr); column-gap:var(--space-10); align-items:start; padding:var(--space-10) var(--space-12); margin-bottom:var(--space-6); border:1px solid var(--sb-border); border-radius:var(--r-md); cursor:pointer; }
+.act-card:hover { background:var(--sb-bg-hover); }
+.act-card.selected { border-color:transparent; box-shadow:var(--item-shadow); background:var(--item-bg); color:var(--item-ink); }
+.act-card:focus-visible { outline:2px solid var(--focus-ring); outline-offset:1px; }
 .act-name { font-size:var(--text-sm); line-height:20px; font-weight:700; }
+.act-card:not(.selected) .act-name, .act-card.unread:not(.selected) .act-text { color:var(--sb-text-strong); }
 .act-card.unread .act-name { font-weight:900; }
-.act-when { font-size:var(--text-2xs); line-height:16px; color:var(--ink-muted); }
-/* What happened and where: the kind's icon, then its label. Red for a problem, amber for an approval still waiting. */
-.act-place { display:flex; align-items:center; gap:var(--space-4); font-size:var(--text-xs); line-height:18px; color:var(--ink-muted); margin-top:var(--space-hairline); }
-.act-place.danger { color:var(--danger-ink); }
-.act-place.warn { color:var(--warn-ink); }
+.act-when { font-size:var(--text-2xs); line-height:16px; }
+/* Keep the status colors on the icons, using their paired fills for contrast on every sidebar theme. */
+.act-place { display:flex; align-items:center; gap:var(--space-4); font-size:var(--text-xs); line-height:18px; margin-top:var(--space-hairline); }
+.act-place > svg { flex-shrink:0; }
+.act-place.danger > svg { color:var(--danger-ink); background:var(--danger-soft); border-radius:var(--r-sm); }
+.act-place.warn > svg { color:var(--warn-ink); background:var(--warn-soft); border-radius:var(--r-sm); }
 /* Short of room, the project gives way first; the label only after it is gone. */
 .act-place-what, .act-place-project { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* The label never shrinks while the project can (a weighted shrink still cuts it by a hair); it is capped at the line
    less the 14px icon and its gap, and cut only then. */
 .act-place-what { flex:0 0 auto; max-width:calc(100% - 14px - var(--space-4)); }
-.act-place-project { flex:0 1 auto; color:var(--ink-muted); }
+.act-place-project { flex:0 1 auto; }
 /* A problem still unread stands out by its edge, not a fill. */
-.act-card.problem.unread:not(.selected) { border-color:var(--danger-line); }
+.act-card.problem.unread:not(.selected) { border-color:var(--danger); }
 /* News no agent sent leads with its channel (or Tasks): a quiet tile the size of an avatar. */
-.msg-avatar.act-face { width:36px; height:36px; color:var(--ink-muted); }
-.act-text { font-size:var(--text-ui); line-height:20px; margin-top:var(--space-4); color:var(--ink); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-.act-card:not(.unread) .act-text { color:var(--ink-muted); }
-.act-dot { width:8px; height:8px; border-radius:var(--r-pill); background:var(--danger); display:inline-block; }
-/* Unread news (finished work, a PR, files, a channel opened) is new, not waiting on you: a purple dot, like the sidebar's quiet count. */
-.act-dot.quiet { background:var(--accent); }
+.msg-avatar.act-face { width:36px; height:36px; background-color:rgb(var(--frame) / .14); color:inherit; }
+.act-text { font-size:var(--text-ui); line-height:20px; margin-top:var(--space-4); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.act-dot { width:8px; height:8px; border-radius:var(--r-pill); background:var(--danger-fill); outline:var(--space-hairline) solid currentColor; display:inline-block; }
+/* Unread news (finished work, a PR, files, a channel opened) is new, not waiting on you: a neutral dot, like the sidebar's quiet count. */
+.act-dot.quiet { background:currentColor; outline:none; }
 .act-more { position:absolute; right:8px; bottom:8px; }
-.act-card .more-btn { width:24px; height:24px; background:var(--surface); border-radius:var(--r-sm); }
+.act-card .more-btn { width:24px; height:24px; background:var(--sb-bg); border:var(--space-hairline) solid transparent; border-radius:var(--r-sm); color:var(--sb-text-strong); }
+.act-card .more-btn:hover { background:var(--sb-bg); border-color:var(--sb-text); }
 .act-card:hover .more-btn, .act-card .more-btn:focus-visible { visibility:visible; opacity:1; }
 /* Too narrow for both: the list on top, the conversation below. */
 @media (max-width: 760px) {
   .act-page { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,40%) minmax(0,1fr); }
-  .act-list-pane { border-right:0; border-bottom:1px solid var(--line); }
+  .act-list-pane { border-right:0; border-bottom:1px solid var(--sb-border); }
 }
 
 .rail-me:focus-visible { outline: 2px solid var(--sb-text-strong); outline-offset: 2px; }
@@ -1252,6 +1258,8 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .empty-title { font-weight:700; font-size:var(--text-sm); }
 .empty-text { font-size:var(--text-ui); color:var(--ink-muted); }
 .empty.col { flex-direction:column; align-items:flex-start; gap:var(--space-4); padding:var(--space-20); }
+.empty-pane { display:flex; flex-direction:column; align-items:center; gap:var(--space-24); text-align:center; color:var(--ink-muted); }
+.empty-pane-icon { width:calc(2 * var(--space-24)); aspect-ratio:1; display:grid; place-items:center; border-radius:var(--r-lg); background:var(--surface-hover); }
 
 /* Pill: a small rounded label. Tones set the colour; .framed adds a border (header chips), .square is a tag. */
 .pill { display:inline-flex; align-items:center; gap:var(--space-4); min-width:0; padding:var(--space-hairline) var(--space-8); border-radius:var(--r-pill); font-size:var(--text-2xs); font-weight:700; line-height:16px; white-space:nowrap; background:var(--surface-hover); color:var(--ink-muted); }

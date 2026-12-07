@@ -33,6 +33,7 @@ export default function ActivityPage() {
   const selectedId = useActivity((s) => s.selectedId);
   const filter = useActivity((s) => s.filter);
   const unreadOnly = useActivity((s) => s.unreadOnly);
+  const empty = loaded && items.length === 0;
   const { markRead, setFilter, setUnreadOnly } = useActivity.getState();
   const conversations = useStore((s) => s.conversations);
   const workspaces = useStore((s) => s.workspaces);
@@ -67,7 +68,7 @@ export default function ActivityPage() {
 
   return (
     <div className="act-page">
-      <section className="act-list-pane" aria-label="Activity">
+      <section className="act-list-pane on-frame" aria-label="Activity">
         <header className="act-list-head">
           <h1 className="font-black text-heading">Activity</h1>
           <Button className="ml-auto" disabled={!unread} onClick={() => void markRead()}>Mark all as read</Button>
@@ -91,11 +92,11 @@ export default function ActivityPage() {
           <label className="act-unreads">
             <Checkbox checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> Unreads only
           </label>
-          <span className="ml-auto text-xs text-ink-muted">{unreadHere ? `${unreadHere} unread` : 'All caught up'}</span>
+          <span className="ml-auto text-xs">{unreadHere ? `${unreadHere} unread` : 'All caught up'}</span>
         </div>
-        <div className="act-list" ref={listRef} id="act-panel" role="tabpanel" aria-labelledby={`act-tab-${filter}`}>
-          {!loaded ? <ActivitySkeleton /> : items.length === 0 ? <EmptyActivity /> : shown.length === 0 && (
-            <p className="px-4 py-8 text-sm text-ink-muted">{unreadOnly ? 'No unread items here.' : TABS.find((t) => t.id === filter)?.empty}</p>
+        <div className="act-list dark-scroll" ref={listRef} id="act-panel" role="tabpanel" aria-labelledby={`act-tab-${filter}`}>
+          {!loaded ? <ActivitySkeleton /> : empty ? <ActivityExamples /> : shown.length === 0 && (
+            <p className="px-4 py-8 text-sm">{unreadOnly ? 'No unread items here.' : TABS.find((t) => t.id === filter)?.empty}</p>
           )}
           <div role="list" aria-label={TABS.find((t) => t.id === filter)?.label}>
           <AnimatePresence initial={false}>
@@ -113,7 +114,7 @@ export default function ActivityPage() {
           </div>
         </div>
       </section>
-      <SelectedPane item={selected} />
+      <SelectedPane item={selected} empty={empty} />
     </div>
   );
 }
@@ -122,14 +123,14 @@ export default function ActivityPage() {
 function ActivitySkeleton() {
   return (
     <SkelBox label="Loading activity…">
-      <div className="act-day" aria-hidden><span><Skeleton h={12} w={48} /></span></div>
+      <div className="act-day" aria-hidden><span><Skeleton h={12} w={48} dark /></span></div>
       {Array.from({ length: 6 }, (_, i) => (
         <Card appearance="activity" key={i} aria-hidden>
-          <Skeleton w={36} h={36} shape="md" />
+          <Skeleton w={36} h={36} shape="md" dark />
           <span className="flex flex-col gap-2 min-w-0">
-            <span className="flex items-center gap-2"><Skeleton h={13} w={`${35 + ((i * 11) % 20)}%`} /><Skeleton h={10} w={40} className="ml-auto" /></span>
-            <Skeleton h={10} w="45%" />
-            <SkelLines lines={2} seed={i} h={11} />
+            <span className="flex items-center gap-2"><Skeleton h={13} w={`${35 + ((i * 11) % 20)}%`} dark /><Skeleton h={10} w={40} className="ml-auto" dark /></span>
+            <Skeleton h={10} w="45%" dark />
+            <SkelLines lines={2} seed={i} h={11} dark />
           </span>
         </Card>
       ))}
@@ -140,17 +141,16 @@ function ActivitySkeleton() {
 /** What the feed is for, before anything has landed in it: one example per tab's kind of item. */
 const EXAMPLES = [
   { icon: 'chat', text: 'An agent replied in your DM or mentioned you' },
-  { icon: 'shield', text: 'An agent asks before running a command' },
+  { icon: 'code', text: 'An agent asks before running a command' },
   { icon: 'warning', text: 'A reply or a task ran into a problem' },
   { icon: 'check-circle', text: 'Agents finished work, opened a PR or created files' },
 ];
-function EmptyActivity() {
+function ActivityExamples() {
   return (
     <div className="act-empty">
-      <h2 className="font-black text-lead">Nothing here yet</h2>
-      <p className="text-ui mt-1 text-ink-muted">When an agent needs you or finishes work, it shows up here. For example:</p>
+      <p className="text-ui">When an agent needs you or finishes work, it shows up here. For example:</p>
       <ul className="act-empty-list">
-        {EXAMPLES.map((x) => <li key={x.text}><span className="act-empty-icon" aria-hidden><Icon name={x.icon} size={16} /></span>{x.text}</li>)}
+        {EXAMPLES.map((x) => <li key={x.text}><Icon name={x.icon} size={20} />{x.text}</li>)}
       </ul>
     </div>
   );
@@ -201,7 +201,7 @@ function ActivityRow({ item, conversations, workspaces, selected }: {
 }
 
 /** The right side: the item's conversation, or for a task item without a channel, a way to open the task. */
-function SelectedPane({ item }: { item: ActivityItem | null }) {
+function SelectedPane({ item, empty }: { item: ActivityItem | null; empty: boolean }) {
   const activeId = useStore((s) => s.activeId);
   const hasConv = useStore((s) => !!item?.conversationId && s.conversations.some((c) => c.id === item.conversationId));
   if (item && hasConv && activeId === item.conversationId) return <MessagePane />;
@@ -209,8 +209,15 @@ function SelectedPane({ item }: { item: ActivityItem | null }) {
   if (item && hasConv) return <main className="flex flex-col min-h-0 justify-end"><SkelMessages /></main>;
   return (
     <main className="grid place-items-center px-6 text-center text-ink-muted">
-      {!item ? <p>Pick an item on the left to see it here.</p>
-        : isTask(item) ? (
+      {!item ? (
+        <div className="empty-pane">
+          <div className="empty-pane-icon"><Icon name="bell" size={24} /></div>
+          <div className="grid gap-1">
+            {empty && <h2 className="font-black text-lead text-ink">Nothing here yet</h2>}
+            <p>Pick an item on the left to see it here.</p>
+          </div>
+        </div>
+      ) : isTask(item) ? (
           <div className="max-w-sm">
             <Icon name="task" size={40} stroke={1.4} className="mx-auto mb-3" />
             <p className="font-bold text-lead text-ink">{item.text}</p>

@@ -32,11 +32,14 @@ export default function TaskPage() {
 
   if (!workspaces.length) {
     return (
-      <main className="grid place-items-center text-ink-muted">
-        <div className="text-center max-w-md">
+      <main className="grid place-items-center">
+        <div className="empty-pane max-w-md">
+          <div className="empty-pane-icon">
+            <Icon name="task" size={24} />
+          </div>
           <h2 className="font-black text-title text-ink">Tasks</h2>
-          <p className="mt-2">Tasks belong to a project: create one first. The Manager adds tasks when you ask it for work, and you can add your own.</p>
-          <Button appearance="primary" className="mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create project</Button>
+          <p className="text-ink-muted">Tasks belong to a project: create one first. The Manager adds tasks when you ask it for work, and you can add your own.</p>
+          <Button appearance="primary" className="h-9! px-4!" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create project</Button>
         </div>
       </main>
     );

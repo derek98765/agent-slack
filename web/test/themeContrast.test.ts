@@ -32,6 +32,7 @@ const TEXT: [string, string[]][] = [
   ...each('--primary-ink', ['--grad-primary', '--grad-primary-hover']),
   ...each('--white', ['--grad-item', '--grad-item-hover', '--grad-tag', '--danger-fill', '--male', '--female']),
   // The frame: the sidebar, then the rail and the top bar
+  ['--sb-text', ['--sb-bg']], // Activity's date labels
   ...['--sb-text', '--sb-text-strong'].flatMap((t): [string, string[]][] => [[t, ['--sb-grad']], [t, ['--sb-grad', '--sb-bg-hover']]]),
   ['--item-ink', ['--sb-grad', '--item-bg']], ['--item-ink', ['--sb-grad', '--item-bg', '--item-badge']], // the picked row and its ADMIN badge
   ['--sb-text-strong', ['--sb-grad', 'rgb(var(--frame) / .18)']], ['--sb-text-strong', ['--sb-grad', '--sb-bg-hover', 'rgb(var(--frame) / .18)']], // the badge on the other rows
@@ -59,6 +60,9 @@ const MARKS: [string, string[]][] = [
   ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
   // The HQ | Projects switch: Projects' working dot and the focus ring on the track, hovered or not, and on the picked half
   ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--sb-text-strong', on]]), ['--switch-pick-ink', SWITCH_PICKED],
+  // Activity's status icons and unread filter use these paired colors on the frame.
+  ['--danger-ink', ['--danger-soft']], ['--warn-ink', ['--warn-soft']],
+  ['--sb-text', ['--sb-grad']], ['--sb-bg', ['--sb-text-strong']],
   // The checkbox (ui/Checkbox.tsx): an unticked box's border on the page, the tick on the ticked box (its --accent fill
   // on the page is the first line of this list)
   ...each('--line-check', PAGE), ['--surface', ['--accent']],
@@ -75,6 +79,7 @@ const BAR = ['--app-grad'], ROW = ['--sb-grad'], HOVERED = ['--sb-grad', '--sb-b
  *  components, so a new one fails until it is here, with what it sits on or why it doesn't count. The strength is read
  *  from the source. Each is [its full colour, the layers under it, 3 for an icon]; `:disabled` rules are left out. */
 const PARTS: Record<string, string | [string, string[], 3?][]> = {
+  '.act-empty-list li > svg': [['--sb-text', HOVERED, 3]],
   '.ctx-item.active .ctx-hint': [['--accent-ink', ['--accent-soft']], ['--white', ['--danger-fill']]], // a marked menu row, and the red one (Delete)
   '.mention-pop .quiet': [['', ['--accent']]],
   '.pill.num > .cap': [['--ink-muted', ['--surface-muted']], ['--warn-ink', ['--warn-soft']], ['--danger-ink', ['--danger-soft']]],
