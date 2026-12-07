@@ -1,7 +1,7 @@
 import { Button, Tabs } from './ui/Controls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { DUR, spring, variants } from '../motion.ts';
+import { DUR, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
@@ -9,7 +9,7 @@ import { ago, useNow } from '../agentStatus.ts';
 import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { CreateMenu } from './CreateMenu.tsx';
-import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, rowGrowLate, useDrag, useLayoutKey } from './GroupBits.tsx';
+import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, useDrag, useGrow, useLayoutKey } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
@@ -41,8 +41,9 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
  *  (Starred) sits in a `RowPresence` with `appears`: it grows in like a row arriving in a removed row's place. */
 function Section({ ref, title, icon, open, onToggle, actions = [], appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; appears?: boolean; children: React.ReactNode }) {
   const layoutDependency = useLayoutKey();
+  const grow = useGrow(true);
   return (
-    <motion.div ref={ref} layout="position" layoutDependency={layoutDependency} transition={spring} {...(appears ? { ...variants(rowGrowLate), style: { originY: 0 } } : {})}>
+    <motion.div ref={ref} layout="position" layoutDependency={layoutDependency} transition={spring} {...(appears ? grow : {})}>
       <div className="sb-section">
         <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
           <FoldMark icon={<Icon name={icon} size={16} />} open={open} />

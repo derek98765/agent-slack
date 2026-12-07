@@ -1,30 +1,48 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type Ref, type RefObject } from 'react';
-import { AnimatePresence, motion, useIsPresent, useMotionValue, type HTMLMotionProps, type Variants } from 'motion/react';
+import { AnimatePresence, motion, PresenceContext, useIsPresent, useMotionValue, useReducedMotion, useTransform, type HTMLMotionProps, type Variants } from 'motion/react';
 import type { ConversationWithMembers } from 'shared';
 import { DUR, EASE_IN, EASE_OUT, spring, variants } from '../motion.ts';
 import Icon from './Icon.tsx';
 
 /** Pieces shared by the sidebar's groups (HQ's and Projects') and Home's groups (stages 48 and 50). */
 
-/** A sidebar row coming or going (stage 36). It grows from its top edge (`scaleY`, `originY: 0`) on the same spring
- *  the rows below glide on, so its bottom edge and their top edge move together and no row is ever drawn over another;
- *  it fades as it does. Under reduced motion the scale and the glide jump, so only the fade is left. */
+/** A sidebar row coming or going (stage 36). Its box grows from its top edge (`scaleY`, `originY: 0`) on the same
+ *  spring the rows below glide on, so its bottom edge and their top edge move together and no row is ever drawn over
+ *  another. Its content shows only near full height (`useGrow`: opacity follows the scale over its last 12%), so text
+ *  is never seen squashed: the gap opens, then the row fades in; a removed row fades out as it starts to shrink. */
 // The rows below start gliding a frame or two after a new row mounts (their layout is measured after the render), so
 // the new row starts growing a moment later: the gap opens first, and its edge never runs into theirs.
 const growing = { ...spring, delay: DUR.fast / 2 };
-export const rowGrow: Variants = {
-  initial: { opacity: 0, scaleY: 0 },
-  animate: { opacity: 1, scaleY: 1, transition: { scaleY: growing, opacity: { duration: DUR.base, ease: EASE_OUT } } },
-  exit: { opacity: 0, scaleY: 0, transition: { scaleY: spring, opacity: { duration: DUR.fast, ease: EASE_IN } } },
+const rowGrow: Variants = {
+  initial: { scaleY: 0 },
+  animate: { scaleY: 1, transition: { scaleY: growing } },
+  exit: { scaleY: 0, transition: { scaleY: spring } },
 };
+/** For what takes a removed row's place (an empty list's hint, the Starred group): it grows the same way, and goes
+ *  at once, so the row arriving in its place never shows over it. */
+const rowGrowLate: Variants = { ...rowGrow, exit: { scaleY: 0, transition: { duration: 0 } } };
 
-/** For what takes a removed row's place (an empty list's hint, the Starred group): it grows the same way but only
- *  shows once a row leaving there has faded, and goes at once, so the row arriving in its place never shows over it. */
-export const rowGrowLate: Variants = {
-  ...rowGrow,
-  animate: { opacity: 1, scaleY: 1, transition: { scaleY: growing, opacity: { duration: DUR.base, ease: EASE_OUT, delay: DUR.fast } } },
+/** Under reduced motion the scale and the glide jump, so a row fades in instead; one that goes is gone at once. */
+const rowFade: Variants = {
+  initial: { opacity: 0, scaleY: 0 },
+  animate: { opacity: 1, scaleY: 1, transition: { opacity: { duration: DUR.base, ease: EASE_OUT } } },
   exit: { opacity: 0, scaleY: 0, transition: { duration: 0 } },
 };
+
+/** From which height (a share of the full one) a growing row starts to show, and when it's fully shown. */
+const SHOWN_FROM = [0.88, 1];
+
+/** The motion props of a sidebar row, group or section that comes and goes (`late`: one taking a removed row's
+ *  place). Rows there at first (`initial={false}`) start full and shown. */
+export function useGrow(late = false) {
+  const presence = useContext(PresenceContext);
+  const reduce = useReducedMotion();
+  const scaleY = useMotionValue(presence?.initial === false ? 1 : 0);
+  const opacity = useTransform(scaleY, SHOWN_FROM, [0, 1]);
+  return reduce
+    ? { ...variants(rowFade), style: { originY: 0 } }
+    : { ...variants(late ? rowGrowLate : rowGrow), style: { originY: 0, scaleY, opacity } };
+}
 
 /** Around a sidebar list's rows (stage 36): a row that's added grows in and one that's removed shrinks out (`rowGrow`)
  *  while the rows around it glide to their new place, so nothing jumps. Nothing moves on first load or when the list
@@ -37,11 +55,12 @@ export function RowPresence({ children }: { children: React.ReactNode }) {
 const before = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 /** When a row that holds the focus is removed, the focus goes to the next row in its list, else the one before, else
- *  the nearest row or group head above it in the sidebar. */
+ *  the nearest row or group head above it in the sidebar. Never to a list's hint (`data-list-hint`), which is still
+ *  hidden while it takes the last row's place: the group head above gets it instead. */
 function handFocusOn(el: HTMLElement) {
   if (!el.contains(document.activeElement)) return;
   const staying = (n: Element) => n !== el && !el.contains(n) && !n.closest('[data-motion-pop-id]');
-  const peers = [...(el.parentElement?.children ?? [])].filter((n) => n.hasAttribute('data-list-item') && staying(n));
+  const peers = [...(el.parentElement?.children ?? [])].filter((n) => n.hasAttribute('data-list-item') && !n.hasAttribute('data-list-hint') && staying(n));
   const peer = peers.find((n) => before(el, n)) ?? peers.reverse().find((n) => before(n, el));
   const above = () => [...(el.closest('nav') ?? document).querySelectorAll<HTMLElement>('button.sb-item, button.sb-section-toggle')]
     .filter((b) => staying(b) && before(b, el)).pop();
@@ -65,6 +84,7 @@ export function useLayoutKey(own = '') {
  *  or go (`LayoutKey`). `order`: its list's order, when the list reorders itself and the rows should glide then too. */
 export function ListItem({ ref, children, late = false, order = '', style, ...props }: Omit<HTMLMotionProps<'div'>, 'layoutDependency'> & { ref?: Ref<HTMLDivElement>; late?: boolean; order?: string }) {
   const layoutDependency = useLayoutKey(order);
+  const grow = useGrow(late);
   const own = useRef<HTMLDivElement | null>(null);
   const present = useIsPresent();
   const leaving = useRef(false);
@@ -82,8 +102,8 @@ export function ListItem({ ref, children, late = false, order = '', style, ...pr
     return () => { if (leaving.current && node) handFocusOn(node); };
   }, []);
   return (
-    <motion.div data-list-item ref={setRef} layout="position" layoutDependency={layoutDependency} transition={spring} {...variants(late ? rowGrowLate : rowGrow)}
-      style={{ originY: 0, ...style }} {...props}>
+    <motion.div data-list-item {...(late ? { 'data-list-hint': true } : {})} ref={setRef} layout="position" layoutDependency={layoutDependency}
+      transition={spring} {...grow} style={{ ...grow.style, ...style }} {...props}>
       {children}
     </motion.div>
   );
