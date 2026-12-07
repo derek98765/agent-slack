@@ -7,9 +7,10 @@ import {
 } from 'shared';
 
 export const STEPS = [
-  { id: 'welcome', label: '1 Welcome' },
-  { id: 'connect', label: '2 Connect AI' },
-  { id: 'guided', label: '3 First chat' },
+  { id: 'welcome', label: 'Welcome' },
+  { id: 'connect', label: 'Step 1' },
+  { id: 'manager', label: 'Step 2' },
+  { id: 'guided', label: 'First chat' },
   { id: 'empty', label: 'Empty app' },
 ] as const;
 export type Step = (typeof STEPS)[number]['id'];
@@ -17,7 +18,7 @@ export type Step = (typeof STEPS)[number]['id'];
 const STARTERS = ['developer', 'ux-ui-designer', 'qa-reviewer'];
 const DEFAULT_DRAFT: SetupDraft = {
   name: 'Alex', description: 'Coordinates your agents and keeps you up to date on their work.',
-  avatar: '📋', portrait: null, engine: 'claude', model: 'sonnet',
+  avatar: 'portrait', portrait: 'oscar-yip.webp', engine: 'claude', model: 'sonnet',
 };
 const FOLDER = '/Users/you/Projects/my-app';
 
@@ -31,7 +32,6 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   let guided: 'name' | 'agents' | 'project' | null = null;
   let profile: UserProfile = { displayName: 'You', avatar: 'tpl:initials' };
   let tipsSeen: TipKind[] = [];
-  let codexReady = false;
   let agents: Agent[] = [];
   let conversations: ConversationWithMembers[] = [];
   let workspaces: WorkspaceInfo[] = [];
@@ -116,16 +116,20 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
 
   // The real server picks commands for its machine; the demo goes by the browser, or ?os=windows.
   const windows = new URLSearchParams(location.search).get('os') === 'windows' || /^Win/.test(navigator.platform);
+  /** Commands the user has copied: the demo takes them as run, so the next check moves that provider on. */
+  // Claude Code starts connected, so setup can go on. Codex starts installed but signed out, to show a half-done one.
+  const ran = new Set<string>(['claude auth login', 'brew install codex', 'npm install -g @openai/codex']);
   const providers = (): SetupProviders => {
-    const missing = (fix: string) => ({ state: 'not-installed' as const, models: [], recommended: null, fix });
+    const provider = (install: string, signIn: string, models: { id: string; label: string }[] = [], recommended: string | null = null) => ({
+      state: ran.has(signIn) ? 'ready' as const : ran.has(install) ? 'sign-in-needed' as const : 'not-installed' as const,
+      models, recommended, install, signIn, shell: windows ? 'PowerShell' as const : 'Terminal' as const,
+    });
     return {
-      claude: windows
-        ? { ...missing('irm https://claude.ai/install.ps1 | iex'), models: [...CLAUDE_MODELS], recommended: 'sonnet' }
-        : { ...missing('brew install --cask claude-code'), models: [...CLAUDE_MODELS], recommended: 'sonnet' },
-      codex: { state: codexReady ? 'ready' : 'sign-in-needed', models: [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }], recommended: 'gpt-6.2-sol', fix: codexReady ? null : 'codex login' },
-      gemini: missing('npm install -g @google/gemini-cli'),
-      grok: missing('npm install -g @xai-official/grok'),
-      minds: missing('npm install -g @animocabrands/minds-cli'),
+      claude: provider(windows ? 'irm https://claude.ai/install.ps1 | iex' : 'brew install --cask claude-code', 'claude auth login', [...CLAUDE_MODELS], 'sonnet'),
+      codex: provider(windows ? 'npm install -g @openai/codex' : 'brew install codex', 'codex login', [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }], 'gpt-6.2-sol'),
+      gemini: provider('npm install -g @google/gemini-cli', 'gemini'),
+      grok: provider('npm install -g @xai-official/grok', 'grok login'),
+      minds: provider('npm install -g @animocabrands/minds-cli', windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv"),
     };
   };
 
@@ -141,7 +145,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
 
     if (is('GET', 'setup')) return ok(setupState());
     if (is('GET', 'setup/providers')) return ok(providers());
-    if (is('POST', 'portraits/codex/login')) { codexReady = true; return ok(); }
+    if (is('POST', 'demo/copied')) { ran.add(String(body.text)); return ok(); }
     if (is('POST', 'setup/start')) { page = 'provider'; return ok(setupState()); }
     if (is('POST', 'setup/complete')) { provision(body as SetupDraft); return ok(setupState()); }
     if (is('POST', 'setup/advance')) {

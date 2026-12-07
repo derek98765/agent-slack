@@ -126,6 +126,7 @@
   --grad-link-decoration: linear-gradient(currentColor, currentColor);
   --grad-portrait-fade: linear-gradient(to bottom, transparent, var(--portrait-fade));
   --mask-portrait-shine: linear-gradient(105deg, transparent 32%, var(--ink) 50%, transparent 68%);
+  --first-run-scrim: rgb(0 0 0 / .5);
   --mask-welcome-grid: radial-gradient(closest-side, var(--ink) 55%, transparent 135%);
   --mask-activity-edge: linear-gradient(to bottom, var(--ink) 55%, transparent);
   /* The agent status spinner: a grey arc fading round its tail, cut to a 2px ring. */
@@ -1168,7 +1169,7 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .chg-note { font-size:var(--text-ui); background:var(--warn-faint); border:1px solid var(--warn-line); color:var(--warn-ink); border-radius:var(--r-md); padding:var(--space-8) var(--space-10); }
 
 /* Stage 17: the one-time notifications question, the ASK card, the queue strip, the cost chip. */
-.banner-stack { position:fixed; top:54px; left:50%; transform:translateX(-50%); z-index:28; display:flex; flex-direction:column; gap:var(--space-8); width:min(720px, calc(100vw - 32px)); pointer-events:none; }
+.banner-stack { position:fixed; top:54px; left:50%; transform:translateX(-50%); z-index:28; display:flex; flex-direction:column; gap:var(--space-8); width:min(860px, calc(100vw - 32px)); pointer-events:none; }
 .banner-stack > * { pointer-events:auto; }
 .wrap-any { overflow-wrap:anywhere; }
 .dialog-body { color:var(--ink-muted); overflow-wrap:anywhere; }

@@ -8,9 +8,9 @@ export default function NotificationBanner() {
   const [show, setShow] = useState(shouldAskForNotifications);
   if (!show) return null;
   return (
-    <div className="notify-banner" role="region" aria-label="Notifications">
+    <div className="notify-banner self-center" role="region" aria-label="Notifications">
       <Icon name="bell" size={18} />
-      <span className="min-w-0">Get a notification when an agent needs you: approvals, Manager questions, @mentions and tasks ready for review. Only while this tab is in the background.</span>
+      <span className="min-w-0 mr-4">Get notified when an agent needs you: approvals, questions, @mentions and tasks to review.</span>
       <Button appearance="primary" compact onClick={() => { void setNotifications(true).finally(() => setShow(false)); }}>Turn on</Button>
       <Button compact onClick={() => { dismissNotificationAsk(); setShow(false); }}>Not now</Button>
     </div>

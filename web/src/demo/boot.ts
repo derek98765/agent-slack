@@ -48,6 +48,13 @@ const backend = createBackend(step, (event) => {
   for (const s of sockets) s.onmessage?.({ data: JSON.stringify(event) });
 });
 
+// A copied command counts as run (see backend.ts).
+const copy = navigator.clipboard.writeText.bind(navigator.clipboard);
+navigator.clipboard.writeText = (text) => {
+  backend('POST', new URL('/api/demo/copied', location.href), { text });
+  return copy(text);
+};
+
 // Every request is answered here. Only data: and blob: URLs (already in the page) go to the real fetch.
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -62,6 +69,8 @@ window.fetch = async (input, init) => {
 const url = new URL(location.href);
 url.searchParams.set('step', step);
 history.replaceState(null, '', url);
+const { useSetup } = await import('../setup.ts');
+if (step === 'manager') useSetup.setState({ connected: true });
 await import('../main.tsx');
 
 // The step switcher sits outside the app's root. Each step is a fresh load, so nothing carries over.
@@ -79,15 +88,27 @@ style.textContent = `
   .demo-bar button { cursor: pointer; padding: var(--space-4); }
 `;
 const title = document.createElement('b');
-title.textContent = 'Demo, start at';
+title.textContent = 'Demo';
 bar.append(title);
-for (const s of STEPS) {
+const links = STEPS.map((s) => {
   const link = document.createElement('a');
   link.href = `${location.pathname}?step=${s.id}`;
   link.textContent = s.label;
-  if (s.id === step) link.setAttribute('aria-current', 'page');
   bar.append(link);
-}
+  return { id: s.id, link };
+});
+// The marked step follows you through setup.
+const mark = () => {
+  const { state, connected } = useSetup.getState();
+  const at = state?.page === 'welcome' ? 'welcome' : state?.page === 'provider' ? (connected ? 'manager' : 'connect')
+    : step === 'empty' ? 'empty' : 'guided';
+  for (const { id, link } of links) {
+    if (id === at) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+};
+useSetup.subscribe(mark);
+mark();
 const hide = document.createElement('button');
 hide.textContent = '×';
 hide.setAttribute('aria-label', 'Hide demo steps (reload to bring them back)');

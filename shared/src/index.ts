@@ -825,7 +825,10 @@ export interface ProviderSetup {
   state: 'ready' | 'sign-in-needed' | 'not-installed';
   models: { id: string; label: string }[];
   recommended: string | null;
-  fix: string | null;
+  /** The commands the user runs themselves, for the server's machine; `shell` is where they paste them. */
+  install: string;
+  signIn: string;
+  shell: 'Terminal' | 'PowerShell';
 }
 
 export type SetupProviders = Record<AgentEngine, ProviderSetup>;

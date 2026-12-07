@@ -1,26 +1,34 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ENGINES, type AgentEngine, type SetupDraft, type SetupProviders } from 'shared';
+import { AnimatePresence } from 'motion/react';
+import { ENGINES, PORTRAIT_AVATAR, type AgentEngine, type SetupDraft, type SetupProviders } from 'shared';
 import { api } from '../api.ts';
-import { PORTRAITS, portraitUrl } from '../portraits.ts';
+import { portraitUrl } from '../portraits.ts';
 import { useSetup } from '../setup.ts';
-import { CopyCode } from './CodexSetupModal.tsx';
+import { ContextMenu } from '../menu.tsx';
+import { TooltipHost } from '../tooltip.tsx';
 import Icon from './Icon.tsx';
+import ManagerPortrait, { MANAGER_PORTRAITS } from './ManagerPortrait.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
-import { Button, Card, Tabs, TextArea, TextField } from './ui/Controls.tsx';
+import ProviderSetupModal from './ProviderSetupModal.tsx';
+import Select from './Select.tsx';
+import { Button, Card, TextArea, TextField } from './ui/Controls.tsx';
 import '../first-run.css';
 
 /** The Manager can run on these; the rest only run other agents. */
 const MANAGER_ENGINES = ['claude', 'codex'] as const;
 const PROVIDER_GROUPS: { title: string; engines: AgentEngine[] }[] = [
-  { title: 'For your Manager and agents', engines: [...MANAGER_ENGINES] },
-  { title: 'For other agents (optional)', engines: ['gemini', 'grok', 'minds'] },
+  { title: 'Requires at least one', engines: [...MANAGER_ENGINES] },
+  { title: 'Optional', engines: ['gemini', 'grok', 'minds'] },
 ];
 const choices = { ready: 'Connected', 'sign-in-needed': 'Sign in needed', 'not-installed': 'Not installed' };
+/** A card's button: what's left to do. */
+const remaining = (engine: AgentEngine, state: 'sign-in-needed' | 'not-installed' | 'ready') =>
+  state === 'not-installed' ? 'Install' : engine === 'minds' ? 'Add API key' : 'Sign in';
 const initial = (): SetupDraft => ({
   name: 'Alex',
   description: 'Coordinates your agents and keeps you up to date on their work.',
-  avatar: '📋',
-  portrait: PORTRAITS[0]?.id ?? null,
+  avatar: PORTRAIT_AVATAR,
+  portrait: MANAGER_PORTRAITS[0].id,
   engine: 'claude',
   model: 'sonnet',
 });
@@ -40,7 +48,7 @@ function WelcomeGrid() {
 }
 
 export default function FirstRun({ children }: { children: ReactNode }) {
-  const { state, error: loadError, load, setState } = useSetup();
+  const { state, error: loadError, load, setState, connected } = useSetup();
   const [providers, setProviders] = useState<SetupProviders | null>(null);
   const [checking, setChecking] = useState(false);
   const [draft, setDraft] = useState(initial);
@@ -49,8 +57,9 @@ export default function FirstRun({ children }: { children: ReactNode }) {
   const [repairRequired, setRepairRequired] = useState(false);
   const [repaired, setRepaired] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [codexAction, setCodexAction] = useState(false);
-  const [connected, setConnected] = useState(false);
+  const [setting, setSetting] = useState<AgentEngine | null>(null);
+
+  const setConnected = (value: boolean) => useSetup.setState({ connected: value });
 
   const check = async (fresh: boolean) => {
     setChecking(true);
@@ -90,7 +99,6 @@ export default function FirstRun({ children }: { children: ReactNode }) {
   const welcome = state?.page === 'welcome';
   const usable = providers?.[draft.engine]?.state === 'ready';
   const ready = MANAGER_ENGINES.filter((engine) => providers?.[engine].state === 'ready');
-  const portrait = portraitUrl(draft.portrait);
 
   const submit = async () => {
     setBusy(true); setError(null);
@@ -107,16 +115,6 @@ export default function FirstRun({ children }: { children: ReactNode }) {
     }
   };
 
-  const codexSetup = (installing: boolean) => {
-    setCodexAction(true); setError(null);
-    const action = installing ? api.installCodex().then(({ ok }) => {
-      if (!ok) throw new Error('The Codex install failed. Try the terminal command.');
-    }) : api.loginCodex();
-    void action.then(() => check(true))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open Codex setup.'))
-      .finally(() => setCodexAction(false));
-  };
-
   const providerList = <>
     {PROVIDER_GROUPS.map((group) => <section key={group.title} className="first-run-providers" aria-label={group.title}>
       <h2>{group.title}</h2>
@@ -124,22 +122,19 @@ export default function FirstRun({ children }: { children: ReactNode }) {
         const info = providers?.[engine];
         return <Card key={engine} className="first-run-provider">
           <div className="first-run-provider-head">
-            <ProviderLogo engine={engine} size={24} />
+            <ProviderLogo engine={engine} size={36} />
             <div className="first-run-provider-name">
               <b>{ENGINES[engine].label}</b>
-              {info?.state !== 'ready' && <span>{info ? choices[info.state] : 'Checking…'}</span>}
+              {info?.state !== 'ready' && <span>{!info ? 'Checking…' : engine === 'minds' && info.state === 'sign-in-needed' ? 'API key needed' : choices[info.state]}</span>}
             </div>
-            {info?.state === 'ready' && <span className="pill success"><Icon name="check" size={12} />{choices.ready}</span>}
-            {engine === 'codex' && info && info.state !== 'ready' && (
-              <Button type="button" compact disabled={codexAction} onClick={() => codexSetup(info.state === 'not-installed')}>
-                {codexAction ? 'Working…' : info.state === 'not-installed' ? 'Install' : 'Sign in'}
+            {info?.state === 'ready' && <Button type="button" className="first-run-act connected" disabled><Icon name="check" size={16} />{choices.ready}</Button>}
+            {info && info.state !== 'ready' && (
+              <Button type="button" className={(MANAGER_ENGINES as readonly AgentEngine[]).includes(engine) ? 'first-run-act strong' : 'first-run-act'} aria-label={`${remaining(engine, info.state)}: ${ENGINES[engine].label}`}
+                onClick={() => { setSetting(engine); void check(true); }}>
+                {remaining(engine, info.state)}
               </Button>
             )}
           </div>
-          {/* The Minds sign-in is a sentence, not a command. */}
-          {info?.fix && (engine === 'minds' && info.state === 'sign-in-needed'
-            ? <p className="first-run-note">{info.fix}</p>
-            : <div className="first-run-code"><CopyCode text={info.fix} /></div>)}
         </Card>;
       })}
     </section>)}
@@ -149,23 +144,38 @@ export default function FirstRun({ children }: { children: ReactNode }) {
     <Icon name="reload" size={16} />{checking ? 'Checking…' : 'Refresh'}
   </Button>;
 
-  /** Which connected subscription the Manager runs on, and its model. */
+  /** Which connected subscription the Manager runs on, and its model: the create agent page's controls. */
+  const models = providers?.[draft.engine].models ?? [];
   const runsOn = <>
-    {ready.length > 1 && <div className="first-run-runs-on">
-      <b>Runs on</b>
-      <Tabs appearance="segmented" role="radiogroup" aria-label="Runs on">
-        {ready.map((engine) => <Button appearance="plain" key={engine} type="button" role="radio" aria-checked={draft.engine === engine}
-          onClick={() => { setDraft({ ...draft, engine, model: providers?.[engine].recommended ?? '' }); setSelected(true); }}>{ENGINES[engine].label}</Button>)}
-      </Tabs>
-    </div>}
-    <label>Model<TextField required list="first-run-models" value={draft.model} onChange={(e) => { setDraft({ ...draft, model: e.target.value }); setSelected(true); }} /></label>
-    <datalist id="first-run-models">
-      {providers?.[draft.engine].models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-    </datalist>
+    <div>
+      <b id="first-run-engine">Runs on</b>
+      <div className="engine-grid mt-1" role="radiogroup" aria-labelledby="first-run-engine">
+        {MANAGER_ENGINES.map((engine) => {
+          const off = providers?.[engine].state !== 'ready';
+          return <Card as="button" pickable key={engine} type="button" role="radio" aria-checked={draft.engine === engine} disabled={off}
+            className="engine-card" data-off={off || undefined}
+            onClick={() => { setDraft({ ...draft, engine, model: providers?.[engine].recommended ?? '' }); setSelected(true); }}>
+            <span className="engine-radio" aria-hidden />
+            <ProviderLogo engine={engine} size={20} />
+            <span className="min-w-0">
+              <span className="engine-card-name">{ENGINES[engine].label}</span>
+              <span className="engine-card-sub">{off ? 'Not connected' : ENGINES[engine].provider}</span>
+            </span>
+          </Card>;
+        })}
+      </div>
+    </div>
+    <div>
+      <b>Model</b>
+      <Select aria-label="Model" className="mt-1 max-w-[280px]" value={draft.model} onChange={(model) => { setDraft({ ...draft, model }); setSelected(true); }} options={[
+        ...models.map((m) => ({ value: m.id, label: m.label })),
+        ...(draft.model && !models.some((m) => m.id === draft.model) ? [{ value: draft.model, label: draft.model }] : []),
+      ]} />
+    </div>
   </>;
 
   return (
-    <main className={welcome ? 'first-run welcome' : state && connecting ? 'first-run connect' : 'first-run'}>
+    <main className={welcome ? 'first-run welcome' : !state ? 'first-run' : connecting ? 'first-run connect' : 'first-run manager'}>
       <div className="first-run-inner">
         {!state ? <>
           <h1>Opening Agent Chat</h1>
@@ -177,8 +187,8 @@ export default function FirstRun({ children }: { children: ReactNode }) {
           <Button appearance="primary" className="first-run-cta" disabled={busy} onClick={() => void submit()}>Get started</Button>
         </> : connecting ? <>
           <h1>{repair ? 'Choose a provider' : 'Connect your AI model subscriptions'}</h1>
-          <p>{repair ? 'The provider for your Manager is unavailable on this Mac. Sign in or choose another provider.'
-            : 'Your agents run on the plans you already pay for. Connect Claude or Codex to continue; the rest can wait.'}</p>
+          {!repair && <p className="first-run-step">Step 1 of 2</p>}
+          {repair && <p>The provider for your Manager is unavailable on this Mac. Sign in or choose another provider.</p>}
           {providerList}
           {repair ? <form className="first-run-form" onSubmit={(e) => { e.preventDefault(); if (usable && !busy) void submit(); }}>
             {runsOn}
@@ -194,37 +204,37 @@ export default function FirstRun({ children }: { children: ReactNode }) {
             <p id="first-run-need" className="first-run-note">{ready.length ? '' : 'Connect Claude or Codex to continue.'}</p>
           </>}
         </> : <>
-          <Button appearance="link" onClick={() => { setError(null); setConnected(false); }}>Back</Button>
-          <h1>Meet your Manager</h1>
-          <p>Your Manager runs your team of AI agents. Say what you need in plain words, and it gets the right agents on it.</p>
-          <ul>
-            <li>Hands out the work to the agents best suited for it</li>
-            <li>Keeps you posted and asks when a decision is yours</li>
-            <li>Sets things up for you, like new agents, channels and tasks</li>
-          </ul>
-          <form className="first-run-form" onSubmit={(e) => { e.preventDefault(); if (usable && !busy) void submit(); }}>
-            <div className="first-run-identity">
-              <div className="first-run-fields">
-                <label>Name<TextField required value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-                <label>Description<TextArea rows={2} value={draft.description} maxLength={2000} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
-                <label>Avatar<TextField value={draft.avatar} maxLength={32} onChange={(e) => setDraft({ ...draft, avatar: e.target.value })} /></label>
+          <Button appearance="link" className="first-run-back" onClick={() => { setError(null); setConnected(false); }}><Icon name="arrow-left" size={16} />Back</Button>
+          <header>
+            <h1>Setup your Manager agent</h1>
+            <p className="first-run-step">Step 2 of 2</p>
+          </header>
+          <div className="first-run-columns">
+            <form id="first-run-manager" className="first-run-form" onSubmit={(e) => { e.preventDefault(); if (usable && !busy) void submit(); }}>
+              <p>Your Manager runs your team of agents. Say what you need, and it gets the right ones on it.</p>
+              <label>Name<TextField required value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+              <label>Description<TextArea rows={4} value={draft.description} maxLength={2000} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+              {runsOn}
+              <div className="first-run-submit">
+                <Button type="submit" appearance="primary" className="first-run-create" disabled={busy || !usable || !draft.model.trim() || !draft.name.trim()}>
+                  {busy ? 'Checking your provider…' : 'Create Now'}
+                </Button>
+                <p className="first-run-assure"><span aria-hidden><Icon name="check" size={13} stroke={4} /></span>You’ll be able to change these settings anytime.</p>
               </div>
-              <div className="first-run-portrait">
-                {portrait ? <img src={portrait} alt="Selected portrait" /> : <span>{draft.avatar}</span>}
-                <Button type="button" onClick={() => {
-                  const next = PORTRAITS.findIndex((item) => item.id === draft.portrait) + 1;
-                  setDraft({ ...draft, portrait: PORTRAITS[next]?.id ?? null });
-                }}>Change portrait</Button>
-              </div>
+            </form>
+            <div className="first-run-side">
+              <ManagerPortrait value={draft.portrait} onChange={(id) => setDraft((current) => ({ ...current, portrait: id }))} />
             </div>
-            {runsOn}
-            <Button type="submit" appearance="primary" disabled={busy || !usable || !draft.model.trim() || !draft.name.trim()}>
-              {busy ? 'Checking your provider…' : 'Create Manager'}
-            </Button>
-          </form>
+          </div>
         </>}
         {error && <p role="alert" className="text-danger">{error}</p>}
       </div>
+      <ContextMenu />
+      <TooltipHost />
+      <AnimatePresence>
+        {connecting && setting && providers && <ProviderSetupModal key={setting} engine={setting} info={providers[setting]}
+          onCheck={() => void check(true)} onClose={() => setSetting(null)} />}
+      </AnimatePresence>
     </main>
   );
 }
