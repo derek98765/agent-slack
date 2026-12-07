@@ -96,9 +96,13 @@ const NO_CHANNELS: Hint = { text: 'Channels are chats with no project: ideas, pl
 /** In place of an empty Projects list. */
 const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.', action: { label: 'Create project', panel: { kind: 'addWorkspace' } } };
 
-const MODES: { id: ChatMode; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'projects', label: 'Projects' }];
+/** The two lists. HQ's id is still 'general', so the list saved in a browser (`agent-chat.chatMode`) keeps working. */
+const MODES: { id: ChatMode; label: string; icon: string }[] = [
+  { id: 'general', label: 'HQ', icon: 'building' },
+  { id: 'projects', label: 'Projects', icon: 'folder' },
+];
 
-/** General | Projects at the top of the sidebar (stage 50): which list shows. A radio group: Tab reaches the picked one,
+/** HQ | Projects at the top of the sidebar (stage 50): which list shows. A radio group: Tab reaches the picked one,
  *  the arrow keys, Home and End pick the other. Projects carries what needs you in a project's threads (the red badge),
  *  else the working dot while an agent works in one. */
 function ChatModeSwitch() {
@@ -129,6 +133,7 @@ function ChatModeSwitch() {
         return (
           <Button appearance="plain" key={m.id} type="button" role="radio" aria-checked={mode === m.id} tabIndex={mode === m.id ? 0 : -1}
             aria-label={label} onClick={() => setChatMode(m.id)}>
+            <Icon name={m.icon} size={14} />
             <span className="truncate">{m.label}</span>
             {marked === 'needs' && <span key={marks.projects} className="sb-badge" aria-hidden>{count(marks.projects)}</span>}
             {marked === 'live' && <span className="sb-live shrink-0" aria-hidden />}
@@ -139,7 +144,7 @@ function ChatModeSwitch() {
   );
 }
 
-/** The sidebar (stages 48 and 50): the General | Projects switch, then one list. General: Channels (no project), Starred
+/** The sidebar (stages 48 and 50): the HQ | Projects switch, then one list. HQ: Channels (no project), Starred
  *  (some of those) and Direct messages. Projects: Home, then every project's group with its threads. */
 export default function Sidebar() {
   const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, chatMode, home } = useStore();
@@ -212,7 +217,7 @@ export default function Sidebar() {
         <ChatModeSwitch />
         <CreateMenu />
       </div>
-      <nav ref={nav} className="flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'General'}>
+      <nav ref={nav} className="flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'HQ'}>
         {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList sections={sections} /> : <>
         <Section title="Channels" icon="hash" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
           actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>

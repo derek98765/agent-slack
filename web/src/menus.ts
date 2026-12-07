@@ -62,7 +62,7 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     ]);
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
-    const list = conversation?.workspaceId ? 'Projects list' : 'General list';
+    const list = conversation?.workspaceId ? 'Projects list' : 'HQ list';
     const effect = conversationId
       ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? `They leave the ${list} and the board for good; the channel's` : `It leaves the ${list} for good; its`} history is kept, read-only.`
       : 'This archives the task card. It leaves the board for good.';

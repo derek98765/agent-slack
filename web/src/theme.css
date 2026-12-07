@@ -15,6 +15,10 @@
   --sb-live: var(--green); --item-live: var(--green); /* the working dot on a sidebar row, and on the picked one */
   --sb-ring: var(--accent); /* the focus ring of what sits on the frame (.on-frame) */
   --item-ring: var(--accent); --item-badge: rgb(var(--frame) / .18); /* on the picked row: the ⋯ button's focus ring, the ADMIN badge's fill */
+  /* The HQ | Projects switch at the top of the sidebar (.seg.frame): a light track, its border, the other half's text and
+     working dot, and the picked half, a solid aubergine pill with white text (its working dot is --item-live) */
+  --switch-track: var(--purple-100); --switch-line: transparent; --switch-ink: var(--gray-700); --switch-live: var(--success);
+  --switch-pick: var(--purple-800); --switch-pick-ink: var(--white);
 
   /* Two grey sets (DESIGN.md): neutral (a hint of purple) for the content area, purple for brand surfaces. Roles
      point at a step. */
@@ -152,6 +156,8 @@
   --rail-active: rgba(0,0,0,.12); --stage-line: rgba(0,0,0,.12); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.8);
   --app-grad: linear-gradient(#EAEAEA, #EAEAEA); --sb-grad: linear-gradient(#F3F3F3, #F3F3F3);
   --item-bg: rgba(0,0,0,.1); --item-ink: #000000; --item-shadow: none;
+  --switch-track: rgb(var(--frame) / .06); --switch-line: transparent; --switch-ink: var(--ink-muted); --switch-live: var(--green);
+  --switch-pick: var(--ink); --switch-pick-ink: var(--surface);
 
   --gray-50: #F9F9F9; --gray-100: #F0F0F0; --gray-200: #E7E7E7; --gray-300: #DEDEDE; --gray-400: #C8C8C8;
   --gray-500: #B8B8B8; --gray-600: #8C8C8C; --gray-700: #555555; --gray-900: #0D0D0D;
@@ -179,6 +185,8 @@
   --rail-active: rgba(255,255,255,.17); --stage-line: rgba(255,255,255,.12);
   --app-grad: var(--grain), linear-gradient(#222222, #222222); --sb-grad: var(--grain), linear-gradient(#2A2A2A, #2A2A2A);
   --item-bg: rgba(255,255,255,.16); --item-shadow: none;
+  --switch-track: rgb(var(--frame) / .08); --switch-line: rgb(var(--frame) / .2); --switch-ink: var(--sb-text); --switch-live: var(--success);
+  --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-0: #181818; --gray-50: #1F1F1F; --gray-100: #2B2B2B; --gray-200: #363636; --gray-300: #3A3A3A; --gray-400: #4D4D4D;
   --gray-500: #5C5C5C; --gray-600: #6E6E6E; --gray-700: #B3B3B3; --gray-900: #ECECEC;
@@ -216,6 +224,8 @@
   --rail-active: rgba(226,182,94,.26); --stage-line: rgba(217,188,130,.24);
   --app-grad: linear-gradient(160deg, #13213F 0%, #0A1225 55%, #060B17 100%); --sb-grad: linear-gradient(180deg, #152443 0%, #0C1529 100%);
   --item-bg: linear-gradient(90deg, #6A4F2B 0%, #3F332C 100%); --item-ink: #F8E7BF; --item-shadow: inset 0 0 0 1px rgba(226,190,118,.42); --item-live: #6FE0A4; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
+  --switch-track: rgb(var(--frame) / .08); --switch-line: rgb(var(--frame) / .2); --switch-ink: var(--sb-text); --switch-live: var(--sb-live);
+  --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-0: #161A22; --gray-50: #1B202A; --gray-100: #242A35; --gray-200: #2F3643; --gray-300: #323A48; --gray-400: #465061;
   --gray-500: #566276; --gray-600: #707C91; --gray-700: #AEB6C5; --gray-900: #EEEBE3;
@@ -257,6 +267,8 @@
   --rail-hover: rgba(255,255,255,.5); --rail-active: rgba(255,255,255,.9); --stage-line: rgba(10,98,172,.16); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.8);
   --app-grad: linear-gradient(165deg, #DDF1FF 0%, #BFE3FD 60%, #D2ECFE 100%); --sb-grad: linear-gradient(180deg, #F5FBFF 0%, #E2F2FE 100%);
   --item-bg: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --item-live: #9BF5BE; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
+  --switch-track: var(--surface); --switch-line: var(--sb-border); --switch-ink: var(--ink-muted); --switch-live: var(--green);
+  --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-50: #F6FAFE; --gray-100: #ECF4FB; --gray-200: #E0ECF6; --gray-300: #D5E3F0; --gray-400: #BACFE1;
   --gray-500: #A6BED3; --gray-600: #738DA5; --gray-700: #48617A; --gray-900: #0F2438;
@@ -289,6 +301,8 @@
   --rail-active: rgba(246,238,218,.2); --stage-line: rgba(246,238,218,.2);
   --app-grad: linear-gradient(160deg, #23503B 0%, #163425 55%, #0E2218 100%); --sb-grad: linear-gradient(180deg, #1E4433 0%, #132C20 100%);
   --item-bg: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --item-ink: #FFFAF0; --sb-live: #5CCB8C; --item-live: #A6F2C0; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24); --sb-ring: var(--sb-text-strong);
+  --switch-track: var(--surface); --switch-line: transparent; --switch-ink: var(--ink-muted); --switch-live: var(--green);
+  --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-0: #FBF5E6; --gray-50: #F5EDD9; --gray-100: #EEE4CC; --gray-200: #E6DABF; --gray-300: #DDD0B3; --gray-400: #C8B997;
   --gray-500: #B4A381; --gray-600: #89795A; --gray-700: #5A4E39; --gray-900: #261F14;
@@ -328,6 +342,8 @@
   --rail-hover: rgba(255,255,255,.28); --rail-active: rgba(255,255,255,.55); --stage-line: rgba(80,14,60,.2); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.8);
   --app-grad: linear-gradient(180deg, #D9A0CC 0%, #FF9F8E 55%, #FFCB94 100%); --sb-grad: linear-gradient(180deg, #F0CCE0 0%, #FFC9B8 50%, #FFE2BF 100%);
   --item-bg: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --item-live: #8DEBB0; --item-ring: var(--item-ink); --item-badge: rgba(0,0,0,.24);
+  --switch-track: var(--surface); --switch-line: var(--sb-border); --switch-ink: var(--ink-muted); --switch-live: var(--green);
+  --switch-pick: var(--item-bg); --switch-pick-ink: var(--item-ink);
 
   --gray-0: #FFFDFC; --gray-50: #FFF7F3; --gray-100: #FCEDE6; --gray-200: #F7E2DA; --gray-300: #F0D6CD; --gray-400: #DFBFB7;
   --gray-500: #CEAAA6; --gray-600: #9C777B; --gray-700: #6B4855; --gray-900: #2A1120;
@@ -464,7 +480,7 @@
 .ws-menu-item { display:flex; align-items:center; gap:var(--space-10); width:100%; text-align:left; padding:var(--space-6) var(--space-8); border-radius:var(--r-md); }
 .ws-menu-item:hover { background: var(--surface-muted); }
 
-/* The top of the sidebar: the General | Projects switch (stage 50) and the + (CreateMenu) at the right edge. */
+/* The top of the sidebar: the HQ | Projects switch (stage 50) and the + (CreateMenu) at the right edge. */
 .sb-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); height:49px; flex-shrink:0; padding:0 var(--space-16); border-bottom:1px solid var(--sb-border); }
 .sb-head > * + * { flex-shrink:0; }
 .sb-head-action { width:28px; height:28px; margin-right:calc(-1 * var(--space-6)); border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
@@ -472,14 +488,16 @@
 /* A strong ring on the +, drawn by the shared focus rule (.on-frame). */
 .sb-head-action { --focus-ring:var(--sb-text-strong); }
 .sb-head-action:focus-visible { outline-offset:2px; }
-/* The switch on the frame (stage 50): the head's width, a see-through track, the picked side drawn like the picked row. */
-.seg.frame { display:flex; flex:1; min-width:0; padding:var(--space-hairline); gap:var(--space-hairline); border-color:rgb(var(--frame) / .2); border-radius:var(--r-md); background:rgb(var(--frame) / .08); }
-.seg.frame button { flex:1 1 0; min-width:0; height:28px; display:inline-flex; align-items:center; justify-content:center; gap:var(--space-6); padding:0 var(--space-8); border-radius:var(--r-sm); background:transparent; color:var(--sb-text); }
+/* The switch on the frame (stage 50): the head's width, a light track (--switch-*), the picked half a solid pill. Each
+   half is its icon, a little before the label, then Projects' badge or working dot. */
+.seg.frame { display:flex; flex:1; min-width:0; padding:var(--space-tight); gap:var(--space-tight); border-color:var(--switch-line); border-radius:var(--r-md); background:var(--switch-track); }
+.seg.frame button { flex:1 1 0; min-width:max-content; height:28px; display:inline-flex; align-items:center; justify-content:center; gap:var(--space-8); padding:0 var(--space-8); border-radius:var(--r-sm); background:transparent; color:var(--switch-ink); }
 .seg.frame button + button { border-left:0; }
-.seg.frame button:hover { background:var(--sb-bg-hover); color:var(--sb-text-strong); }
-.seg.frame button[aria-checked="true"] { background:var(--item-bg); color:var(--item-ink); box-shadow:var(--item-shadow); }
-.seg.frame button:focus-visible { outline-color:var(--sb-ring); outline-offset:-2px; }
-.seg.frame button[aria-checked="true"]:focus-visible { outline-color:var(--item-ink); outline-offset:-4px; }
+.seg.frame button:not([aria-checked="true"]):hover { background:color-mix(in srgb, var(--switch-ink) 12%, transparent); }
+.seg.frame button[aria-checked="true"] { background:var(--switch-pick); color:var(--switch-pick-ink); }
+.seg.frame button:focus-visible { outline-color:var(--accent); outline-offset:-2px; }
+.seg.frame button[aria-checked="true"]:focus-visible { outline-color:var(--switch-pick-ink); outline-offset:-4px; }
+.seg.frame .sb-live { background:var(--switch-live); }
 .seg.frame button[aria-checked="true"] .sb-live { background:var(--item-live); }
 .ws-menu { position:fixed; z-index:40; display:flex; flex-direction:column; width:340px; max-height:calc(100vh - 120px); padding:var(--space-6); background:var(--surface-raised); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); outline:0; }
 .ws-menu.create { width:220px; }
@@ -555,7 +573,14 @@ button { cursor: pointer; }
 @container sidebar (width < 340px) {
   .sb-row:is(:hover, :has(:focus-visible)) .sb-thread > .pill.square { display:none; }
 }
+/* The HQ | Projects switch: each half keeps the room its icon, label and mark need (equal halves while both fit), so a
+   badge on Projects takes room from HQ rather than cutting "Projects". Short of room the icons go first, then the labels
+   may be cut; the mark never gives way. */
+@container sidebar (width < 250px) {
+  .seg.frame button > svg { display:none; }
+}
 @container sidebar (width < 240px) {
+  .seg.frame button { min-width:0; }
   .sb-thread > .pill.square, .sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:none; }
   /* With the time hidden, the mark keeps its place at the right edge. */
   .sb-row:is(:hover, :has(:focus-visible)) .sb-when + .sb-end { margin-left:auto; }

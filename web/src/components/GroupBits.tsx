@@ -4,7 +4,7 @@ import type { ConversationWithMembers } from 'shared';
 import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
 import Icon from './Icon.tsx';
 
-/** Pieces shared by the sidebar's groups (General's and Projects') and Home's groups (stages 48 and 50). */
+/** Pieces shared by the sidebar's groups (HQ's and Projects') and Home's groups (stages 48 and 50). */
 
 /** Rows that fold open and shut instead of jumping. */
 export function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {

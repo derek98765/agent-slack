@@ -242,7 +242,7 @@ describe('stage 50: the Projects list in the sidebar', () => {
       conv('dm', { kind: 'direct', workspaceId: 'A', members: [agent('pm')] })];
     expect(groupToOpen(list, ['A', 'B'], 'pm-test')).toBe('A');
     expect(groupToOpen(list, ['B'], 'pm-test')).toBeNull(); // already open
-    expect(groupToOpen(list, ['A'], 'ideas')).toBeNull(); // in General
+    expect(groupToOpen(list, ['A'], 'ideas')).toBeNull(); // in HQ
     expect(['pm-test', 'ideas', 'dm', 'old', 'gone'].map((id) => modeOf(list, id))).toEqual(['projects', 'general', 'general', null, null]);
   });
 
@@ -266,7 +266,7 @@ describe('stage 50: the Projects list in the sidebar', () => {
     expect(html).toMatch(/data-row-id="fix"><button aria-current="true" class="sb-item sb-thread active/);
     expect(html).not.toContain('>b-work<'); // B is closed
     expect(html).toContain('aria-label="2 unread"'); // its unread add up on its head
-    expect(html).not.toContain('>ideas<'); // a no-project channel is in General
+    expect(html).not.toContain('>ideas<'); // a no-project channel is in HQ
     expect(html).toContain('aria-label="Create channel in Project A"');
     expect(html).toContain('aria-label="Create project"');
     expect(html).toContain('aria-label="Project B&#x27;s folder is missing: fix it"');

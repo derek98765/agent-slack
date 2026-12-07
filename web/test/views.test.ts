@@ -114,7 +114,7 @@ describe('where the app opens', () => {
     expect(s()).toMatchObject({ view: 'task', activeId: 'dm-admin' });
   });
 
-  it('opens on the last list and conversation; the first time ever on General, on the Manager (stage 50)', async () => {
+  it('opens on the last list and conversation; the first time ever on HQ, on the Manager (stage 50)', async () => {
     await s().load();
     expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-admin' });
     expect(localStorage.getItem('agent-chat.chatMode')).toBe('general');
@@ -133,7 +133,7 @@ describe('where the app opens', () => {
 });
 
 describe('stage 50: the sidebar follows what opens', () => {
-  it('a project thread opens on Projects with its group open; a channel with no project or a DM on General', async () => {
+  it('a project thread opens on Projects with its group open; a channel with no project or a DM on HQ', async () => {
     answers['/api/conversations'] = [...CONVERSATIONS, conv('ideas', null, { kind: 'group', taskId: null })];
     await s().load();
     s().toggleProject('A');
@@ -180,7 +180,7 @@ describe('stage 50: the sidebar follows what opens', () => {
     s().handle({ type: 'conversation.deleted', conversationId: 'a2' });
     await settle();
     expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'projects', home: true });
-    // A new agent's DM (the create page) opens like a click: Home closes, beside General.
+    // A new agent's DM (the create page) opens like a click: Home closes, beside HQ.
     await s().select('dm-bea', true);
     expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'general', home: false });
   });

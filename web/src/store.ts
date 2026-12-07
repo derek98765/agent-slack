@@ -22,13 +22,13 @@ export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'usage
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
 
-/** The left rail: Chat the messaging UI (where the app opens; its sidebar holds General and Projects, stage 50), Task
+/** The left rail: Chat the messaging UI (where the app opens; its sidebar holds HQ and Projects, stage 50), Task
  *  the board, Activity what needs the user, Agents your agents and the templates. Only the user moves between them:
  *  loading, another tab or a deletion may change the open conversation under a view, never the view. */
 export type View = 'chat' | 'task' | 'activity' | 'agents';
 
-/** Which list Chat's sidebar shows (stage 50): General (channels with no project, Starred, DMs) or Projects (Home and
- *  every project's threads). */
+/** Which list Chat's sidebar shows (stage 50): HQ (channels with no project, Starred, DMs) or Projects (Home and
+ *  every project's threads). HQ was called General: its id stays 'general', so the list saved in a browser still works. */
 export type ChatMode = 'general' | 'projects';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
@@ -186,7 +186,7 @@ interface State {
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** Where the closed project groups are saved in this browser. Above `create`, which reads it while the module loads. */
 const CLOSED_KEY = 'agent-chat.closedProjects';
-/** Where the sidebar's list (General or Projects) is saved in this browser; above `create` too. */
+/** Where the sidebar's list (HQ or Projects) is saved in this browser; above `create` too. */
 const MODE_KEY = 'agent-chat.chatMode';
 
 /** Code outside the store that reacts to server events (notifications). */
@@ -722,12 +722,12 @@ function readChatMode(): ChatMode | null {
 
 /** Saves the sidebar's list and its closed groups. */
 function saveSidebar(s: Pick<State, 'chatMode' | 'closedProjects'>): void {
-  try { localStorage.setItem(MODE_KEY, s.chatMode); } catch { /* General again next time */ }
+  try { localStorage.setItem(MODE_KEY, s.chatMode); } catch { /* HQ again next time */ }
   saveClosedProjects(s.closedProjects);
 }
 
 /** The list a conversation lives in (stage 50): a project's thread in Projects, a channel with no project or a DM in
- *  General. Null when it has no row in either (an archived channel) or isn't known (still loading). */
+ *  HQ. Null when it has no row in either (an archived channel) or isn't known (still loading). */
 export function modeOf(conversations: ConversationWithMembers[], id: string): ChatMode | null {
   const c = conversations.find((x) => x.id === id);
   if (!c || (c.kind === 'group' && c.archivedAt)) return null;

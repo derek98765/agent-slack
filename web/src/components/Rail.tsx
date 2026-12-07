@@ -14,7 +14,7 @@ const ITEMS: { view: View; icon: string; label: string }[] = [
 ];
 
 /** What Chat's two lists hold (stages 48 and 50), each for its own rows so nothing counts twice: `chat` the sum of
- *  General's badges (channels with no project and DMs); `projects` the sum of what needs you in a project's threads, and
+ *  HQ's badges (channels with no project and DMs); `projects` the sum of what needs you in a project's threads, and
  *  whether an agent works in one. The Projects switch shows the latter (its dot only while nothing needs you); the rail's
  *  Chat item adds both up (`chatMark`). */
 export function railMarks(conversations: ConversationWithMembers[], unread: UnreadCounts, waiting: Record<string, number>, liveTurns: Record<string, LiveTurn>):
