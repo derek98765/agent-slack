@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { act } from 'react';
-import { MotionGlobalConfig } from 'motion/react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
 import { useStore } from '../src/store.ts';
 import { channelMenu } from '../src/menus.ts';
@@ -71,7 +68,7 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(at('>Starred<')).toBeLessThan(at('>Council<'));
     expect(at('>Council<')).toBeLessThan(at('>Direct messages<'));
     expect(html).not.toContain('>launch<');
-    expect(html).not.toContain('>Projects<');
+    expect(html).not.toContain('>Home<'); // the Projects list shows only on Projects (stage 50)
   });
 
   it('shows Channels with a hint to create one while there is none, and no Starred', () => {
@@ -91,12 +88,6 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(inProject).toContain('Make this a task');
     expect(inProject).not.toContain('Star this channel');
     expect(labels(conv('old', { starred: true }))).not.toContain('Unstar this channel');
-  });
-
-  it('opening a thread from a link leaves the groups alone in the store (the Projects page opens it when it shows)', () => {
-    useStore.setState({ conversations: [conv('a1')], closedProjects: ['A'] });
-    expect('revealConversation' in useStore.getState()).toBe(false);
-    expect(useStore.getState().closedProjects).toEqual(['A']);
   });
 
   it('only a channel with no project is in Starred', async () => {
@@ -130,15 +121,18 @@ describe('stage 48: the Projects page', () => {
     expect(html).toContain('Create channel in Project A');
   });
 
-  it('has a Projects rail item after Chat', async () => {
+  it('is Home now: the rail has no Projects item (stage 50)', async () => {
     const { default: Rail } = await import('../src/components/Rail.tsx');
     const html = renderToStaticMarkup(createElement(Rail));
-    expect(html.indexOf('>Chat<')).toBeLessThan(html.indexOf('>Projects<'));
-    expect(html.indexOf('>Projects<')).toBeLessThan(html.indexOf('>Agents<'));
+    expect(html).not.toContain('>Projects<');
+    expect([...html.matchAll(/class="rail-item/g)]).toHaveLength(4);
+    expect(html.indexOf('>Chat<')).toBeLessThan(html.indexOf('>Agents<'));
+    const { default: ProjectsPage } = await import('../src/components/ProjectsPage.tsx');
+    expect(renderToStaticMarkup(createElement(ProjectsPage))).toContain('>Home</h1>');
   });
 });
 
-describe("stage 48: the rail's Projects item shows what needs you", () => {
+describe("stage 48: what needs you in a project's threads", () => {
   it('counts only project threads; the working dot shows while nothing needs you; Chat counts the sidebar only', async () => {
     const { railMarks } = await import('../src/components/Rail.tsx');
     const list = [
@@ -155,55 +149,79 @@ describe("stage 48: the rail's Projects item shows what needs you", () => {
     expect(railMarks(list, {}, {}, turn('fix'))).toMatchObject({ projects: 0, projectsLive: true });
   });
 
-  it('draws the red badge, else the working dot, on Projects', async () => {
-    const { default: Rail } = await import('../src/components/Rail.tsx');
-    ssrSet({ conversations: [conv('fix')], liveTurns: { t: { turnId: 't', conversationId: 'fix', agentId: 'x' } as never }, unread: {} });
-    let html = renderToStaticMarkup(createElement(Rail));
-    expect(html).toContain('aria-label="Projects, an agent is working"');
-    expect(html).toContain('rail-dot');
+  it("draws the red badge, else the working dot, on the Projects switch; the rail's Chat adds it up (stage 50)", async () => {
+    const { default: Rail, chatMark } = await import('../src/components/Rail.tsx');
+    expect(chatMark({ chat: 2, projects: 3, projectsLive: true })).toEqual({ n: 5, dot: false });
+    expect(chatMark({ chat: 0, projects: 0, projectsLive: true })).toEqual({ n: 0, dot: true });
+    expect(chatMark({ chat: 0, projects: 0, projectsLive: false })).toEqual({ n: 0, dot: false });
+    ssrSet({ loaded: true, chatMode: 'general', conversations: [conv('fix')], liveTurns: { t: { turnId: 't', conversationId: 'fix', agentId: 'x' } as never }, unread: {} });
+    let rail = renderToStaticMarkup(createElement(Rail));
+    let side = renderToStaticMarkup(createElement(Sidebar));
+    expect(rail).toContain('aria-label="Chat, an agent is working"');
+    expect(rail).toContain('rail-dot');
+    expect(side).toContain('aria-label="Projects, an agent is working"');
+    expect(side).toContain('sb-live');
     const { useActivity } = await import('../src/activity.ts');
     const item = { id: 'i', kind: 'ask', conversationId: 'fix', read: false } as never;
     Object.assign(useActivity.getInitialState(), { items: [item] });
-    html = renderToStaticMarkup(createElement(Rail));
+    rail = renderToStaticMarkup(createElement(Rail));
+    side = renderToStaticMarkup(createElement(Sidebar));
     Object.assign(useActivity.getInitialState(), { items: [] });
-    expect(html).toContain('aria-label="Projects, 1 need you"');
-    expect(html).not.toContain('rail-dot');
+    expect(rail).toContain('aria-label="Chat, 1 unread"');
+    expect(rail).not.toContain('rail-dot');
+    expect(side).toContain('aria-label="Projects, 1 need you"');
+    ssrSet({ liveTurns: {} });
   });
 });
 
-describe('stage 48: the Projects page marks a thread opened from elsewhere', () => {
-  it('opens the closed group holding the open thread on mount and when the thread changes, and nothing else', async () => {
-    const { default: ProjectsPage, groupToOpen } = await import('../src/components/ProjectsPage.tsx');
-    const list = [conv('pm-test'), conv('b-work', { workspaceId: 'B' }), conv('c-work', { workspaceId: 'C' }), conv('ideas', { workspaceId: null, taskId: null })];
+describe('stage 50: the Projects list in the sidebar', () => {
+  it('opens the closed group holding a thread, and only that one', async () => {
+    const { groupToOpen, modeOf } = await import('../src/store.ts');
+    const list = [conv('pm-test'), conv('b-work', { workspaceId: 'B' }), conv('ideas', { workspaceId: null, taskId: null }), conv('old', { archivedAt: 'x' }),
+      conv('dm', { kind: 'direct', workspaceId: 'A', members: [agent('pm')] })];
     expect(groupToOpen(list, ['A', 'B'], 'pm-test')).toBe('A');
     expect(groupToOpen(list, ['B'], 'pm-test')).toBeNull(); // already open
-    expect(groupToOpen(list, ['A'], 'ideas')).toBeNull(); // not on this page
+    expect(groupToOpen(list, ['A'], 'ideas')).toBeNull(); // in General
+    expect(['pm-test', 'ideas', 'dm', 'old', 'gone'].map((id) => modeOf(list, id))).toEqual(['projects', 'general', 'general', null, null]);
+  });
 
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    // The groups fold with motion, whose cancelled animations happy-dom rejects (as in views.test.ts): no animating here.
-    MotionGlobalConfig.skipAnimations = true;
-    document.body.innerHTML = '<div id="host"></div>';
-    useStore.setState({ loaded: true, workspaces: [ws('A', 1), ws('B', 2), ws('C', 3)], conversations: list, closedProjects: ['A', 'B', 'C'], activeId: 'pm-test' });
-    const root = createRoot(document.getElementById('host')!);
-    try {
-      await act(() => root.render(createElement(ProjectsPage)));
-      expect(useStore.getState().closedProjects).toEqual(['B', 'C']); // A opened, the others kept
-      expect(document.querySelector('[data-row-id="pm-test"] .proj-row.active')).toBeTruthy();
+  it('shows Home first, then each project with its threads, lane tag and marks; the open thread is marked', () => {
+    ssrSet({
+      loaded: true, chatMode: 'projects', home: false, workspaces: [ws('A', 1), { ...ws('B', 2), missing: true }], closedProjects: ['B'], activeId: 'fix',
+      conversations: [
+        conv('general', { isMain: true, taskId: null }), conv('fix', { lane: { n: 2, of: 3, status: 'running' } as never, lastMessageAt: '2026-01-02' }),
+        conv('b-work', { workspaceId: 'B' }), conv('ideas', { workspaceId: null, taskId: null }),
+      ],
+      unread: { 'b-work': 2 },
+    });
+    const html = renderToStaticMarkup(createElement(Sidebar));
+    const at = (s: string) => html.indexOf(s);
+    expect(at('>Home<')).toBeGreaterThan(at('>Projects<')); // the switch, then Home
+    expect(at('>Home<')).toBeLessThan(at('>Project A<'));
+    expect(at('>Project A<')).toBeLessThan(at('>general<'));
+    expect(at('>general<')).toBeLessThan(at('>fix<'));
+    expect(html).toContain('>Lane 2 of 3<');
+    expect(html).toContain('sb-when'); // the time, shown on hover
+    expect(html).toMatch(/data-row-id="fix"><button aria-current="true" class="sb-item sb-thread active/);
+    expect(html).not.toContain('>b-work<'); // B is closed
+    expect(html).toContain('aria-label="2 unread"'); // its unread add up on its head
+    expect(html).not.toContain('>ideas<'); // a no-project channel is in General
+    expect(html).toContain('aria-label="Create channel in Project A"');
+    expect(html).toContain('aria-label="Create project"');
+    expect(html).toContain('aria-label="Project B&#x27;s folder is missing: fix it"');
+    // Home open: its row is marked instead of the thread.
+    ssrSet({ home: true, view: 'chat' });
+    const atHome = renderToStaticMarkup(createElement(Sidebar));
+    expect(atHome).toContain('aria-current="page" class="sb-item active"');
+    expect(atHome).not.toContain('sb-thread active');
+    ssrSet({ home: false, chatMode: 'general' });
+  });
 
-      // A click on the head closes it again, and it stays closed while the same thread is open.
-      const head = [...document.querySelectorAll<HTMLButtonElement>('.proj-toggle')].find((b) => b.textContent?.includes('Project A'))!;
-      await act(() => { head.click(); });
-      expect(useStore.getState().closedProjects).toEqual(['B', 'C', 'A']);
-      await act(() => useStore.setState({ unread: { 'b-work': 1 } })); // any re-render
-      expect(useStore.getState().closedProjects).toEqual(['B', 'C', 'A']);
-
-      // Another thread opened from elsewhere (Activity, a link) opens its own group only.
-      await act(() => useStore.setState({ activeId: 'b-work' }));
-      expect(useStore.getState().closedProjects).toEqual(['C', 'A']);
-    } finally {
-      await act(() => root.unmount());
-      MotionGlobalConfig.skipAnimations = false;
-      vi.unstubAllGlobals();
-    }
+  it('explains projects in the list while there is none', () => {
+    ssrSet({ loaded: true, chatMode: 'projects', workspaces: [], conversations: [] });
+    const html = renderToStaticMarkup(createElement(Sidebar));
+    expect(html).toContain('No projects yet. A project is a folder on this laptop');
+    expect(html).toContain('>Create project<');
+    ssrSet({ chatMode: 'general' });
   });
 });

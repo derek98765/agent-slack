@@ -389,7 +389,7 @@
 .tab, .act-tab, .task-tab, .new-agent-tab { position:relative; isolation:isolate; }
 .rail-icon { position:relative; }
 .rail-icon > .rail-badge { top:-10px; right:-14px; } /* the same spot as before, now measured from the icon */
-/* Projects' working dot (stage 48), on the badge's corner: the sidebar's live green, cut out of the rail like the badge. */
+/* Chat's working dot (stages 48 and 50: only a project is busy), on the badge's corner: the sidebar's live green, cut out of the rail like the badge. */
 .rail-dot { position:absolute; top:calc(-1 * var(--space-tight)); right:calc(-1 * var(--space-tight)); width:10px; height:10px; border-radius:var(--r-pill); background:var(--sb-live); border:2px solid var(--rail-bg); box-sizing:content-box; }
 .sb-chevron { transition:transform var(--dur-fast) var(--ease-out); }
 [aria-expanded="true"] > .sb-chevron { transform:rotate(90deg); }
@@ -464,15 +464,23 @@
 .ws-menu-item { display:flex; align-items:center; gap:var(--space-10); width:100%; text-align:left; padding:var(--space-6) var(--space-8); border-radius:var(--r-md); }
 .ws-menu-item:hover { background: var(--surface-muted); }
 
-/* The top of the sidebar: "Chats" and the + (CreateMenu) at the right edge. */
+/* The top of the sidebar: the General | Projects switch (stage 50) and the + (CreateMenu) at the right edge. */
 .sb-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); height:49px; flex-shrink:0; padding:0 var(--space-16); border-bottom:1px solid var(--sb-border); }
 .sb-head > * + * { flex-shrink:0; }
-.sb-title { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--sb-text-strong); font-size:var(--text-base); font-weight:900; }
 .sb-head-action { width:28px; height:28px; margin-right:calc(-1 * var(--space-6)); border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
 .sb-head-action:is(:hover, [aria-expanded="true"]) { background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 /* A strong ring on the +, drawn by the shared focus rule (.on-frame). */
 .sb-head-action { --focus-ring:var(--sb-text-strong); }
 .sb-head-action:focus-visible { outline-offset:2px; }
+/* The switch on the frame (stage 50): the head's width, a see-through track, the picked side drawn like the picked row. */
+.seg.frame { display:flex; flex:1; min-width:0; padding:var(--space-hairline); gap:var(--space-hairline); border-color:rgb(var(--frame) / .2); border-radius:var(--r-md); background:rgb(var(--frame) / .08); }
+.seg.frame button { flex:1 1 0; min-width:0; height:28px; display:inline-flex; align-items:center; justify-content:center; gap:var(--space-6); padding:0 var(--space-8); border-radius:var(--r-sm); background:transparent; color:var(--sb-text); }
+.seg.frame button + button { border-left:0; }
+.seg.frame button:hover { background:var(--sb-bg-hover); color:var(--sb-text-strong); }
+.seg.frame button[aria-checked="true"] { background:var(--item-bg); color:var(--item-ink); box-shadow:var(--item-shadow); }
+.seg.frame button:focus-visible { outline-color:var(--sb-ring); outline-offset:-2px; }
+.seg.frame button[aria-checked="true"]:focus-visible { outline-color:var(--item-ink); outline-offset:-4px; }
+.seg.frame button[aria-checked="true"] .sb-live { background:var(--item-live); }
 .ws-menu { position:fixed; z-index:40; display:flex; flex-direction:column; width:340px; max-height:calc(100vh - 120px); padding:var(--space-6); background:var(--surface-raised); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); outline:0; }
 .ws-menu.create { width:220px; }
 .ws-menu .ws-menu-item { flex-shrink:0; gap:var(--space-12); padding:var(--space-8); outline:0; }
@@ -518,6 +526,33 @@ button { cursor: pointer; }
 .sb-section-action { width:24px; height:24px; border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
 .sb-section-action:hover { background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 .sb-icon { display:inline-flex; flex-shrink:0; }
+/* The Projects list (stage 50): each project's head is a group row with its logo and its name in bold; its threads sit
+   one step in, so the head reads as their group. A thread's time shows only while its row is hovered or focused. */
+.sb-section.sb-proj-head { position:relative; margin-top:var(--space-4); }
+/* Its Create channel and ⋯ float over the right end on hover, where a closed group's marks line up with the threads'. */
+.sb-proj-head .sb-section-actions { position:absolute; top:50%; right:0; translate:0 -50%; }
+.sb-proj-head:is(:hover, :has(:focus-visible)) .sb-section-toggle { padding-right:calc(var(--space-24) * 2 + var(--space-8)); }
+.sb-proj-head .sb-section-toggle { gap:var(--space-8); }
+.sb-proj-name { font-size:var(--text-sm); font-weight:700; color:var(--sb-text-strong); }
+.sb-proj.dragging { opacity:.4; }
+.sb-proj-warn { flex-shrink:0; color:var(--sb-text-strong); }
+.sb-proj-head:is(:hover, :has(:focus-visible)) .sb-project-end { display:none; }
+.sb-proj-rows { padding-bottom:var(--space-8); }
+.sb-item.sb-thread { padding-left:calc(var(--space-20) + var(--space-12)); }
+.sb-end { margin-left:auto; display:flex; align-items:center; gap:var(--space-6); flex-shrink:0; }
+.sb-when { display:none; font-size:var(--text-xs); font-weight:400; }
+.sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:inline; }
+/* The name keeps a few letters; past that the lane tag gives way, cut with an ellipsis. */
+.sb-item.sb-thread > .truncate { min-width:4em; }
+.sb-item .pill.square { flex-shrink:1; background:rgb(var(--frame) / .14); color:var(--sb-text-strong); }
+.sb-item .pill.square svg { flex-shrink:0; }
+.sb-item.active .pill.square { background:var(--item-badge); color:var(--item-ink); }
+@media (pointer: coarse) {
+  /* No hover on a touch screen: a project's actions always show, in their own place beside its marks. */
+  .sb-proj-head .sb-section-actions { visibility:visible; opacity:1; position:static; translate:none; }
+  .sb-proj-head:is(:hover, :has(:focus-visible)) .sb-section-toggle { padding-right:var(--space-12); }
+  .sb-proj-head:is(:hover, :has(:focus-visible)) .sb-project-end { display:flex; }
+}
 .msg-row { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:var(--space-8); padding:var(--space-12) var(--space-20); }
 .msg-row:hover, :where(.msg-wrap:is(:hover, :has(.msg-actions :focus-visible))) > .msg-row { background: var(--surface-muted); }
 .msg-row.cont { padding-top:var(--space-4); padding-bottom:var(--space-4); }

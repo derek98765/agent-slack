@@ -222,7 +222,7 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
     !conv.isMain && conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
     // A channel with no project has no board for a card (stage 48).
     isDiscussionChannel(conv) && !!conv.workspaceId && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
-    // Starred holds only channels with no project (stage 48); a project's thread lives on the Projects page.
+    // Starred holds only channels with no project (stage 48); a project's thread lives in the Projects list.
     !conv.isMain && !conv.workspaceId && { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),

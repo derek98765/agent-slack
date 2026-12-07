@@ -1,11 +1,10 @@
-import { useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import type { ConversationWithMembers, WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { ago, useNow } from '../agentStatus.ts';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
 import { channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
-import { DUR, spring } from '../motion.ts';
+import { spring } from '../motion.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
 import { ChannelEnd, ChannelIcon, Fold, FoldMark, LaneTag, ProjectEnd, useDrag } from './GroupBits.tsx';
@@ -14,41 +13,23 @@ import { SkelBox, Skeleton } from './Skeleton.tsx';
 import { Button, IconButton } from './ui/Controls.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
-/** The Projects rail item (stage 48): every project as a group with its threads, in the order you dragged them into.
- *  A thread opens in Chat; coming back, the open one is marked. Groups open and close like the sidebar's, and which
- *  are closed is remembered in this browser (the store's `closedProjects`). */
+/** Home (stage 50; the Projects page of stage 48): the first row of Chat's Projects list, shown in Chat's main pane.
+ *  Every project as a group with its threads, in the order you dragged them into; a thread opens beside it in Chat.
+ *  Groups open and close like the sidebar's and share which are closed (the store's `closedProjects`). A later task
+ *  turns the groups into cards. */
 export default function ProjectsPage() {
   const loaded = useStore((s) => s.loaded);
   const workspaces = useStore((s) => s.workspaces);
-  const activeId = useStore((s) => s.activeId);
   const openPanel = useStore((s) => s.openPanel);
   const moveWorkspace = useStore((s) => s.moveWorkspace);
   const drag = useDrag<WorkspaceInfo>('wsId', () => 'projects', moveWorkspace, false);
-  const page = useRef<HTMLElement>(null);
-
-  // The open thread is marked when the page shows and whenever it changes (a link, Activity, search, Back): its group
-  // opens if it was closed, and its row comes into view once the fold is done. Only then: a click that closes the group
-  // afterwards keeps it closed, and the other closed groups stay as they are. A row already in view stays put.
-  useEffect(() => {
-    if (!loaded || !activeId) return;
-    const s = useStore.getState();
-    const ws = groupToOpen(s.conversations, s.closedProjects, activeId);
-    if (ws) s.toggleProject(ws);
-    const t = setTimeout(() => {
-      const row = page.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(activeId)}"]`);
-      if (!row || !page.current) return;
-      const box = page.current.getBoundingClientRect(), r = row.getBoundingClientRect();
-      if (r.top < box.top || r.bottom > box.bottom) row.scrollIntoView({ block: 'center' });
-    }, ws ? DUR.slow * 1000 + 40 : 0);
-    return () => clearTimeout(t);
-  }, [loaded, activeId]);
 
   return (
-    <main className="agents-page" ref={page}>
+    <main className="agents-page">
       <div className="agents-inner proj-inner">
         <header className="agents-head">
           <div className="min-w-0">
-            <h1 className="agents-title">Projects</h1>
+            <h1 className="agents-title">Home</h1>
             {loaded && workspaces.length > 0 && (
               <p className="task-sub">{workspaces.length} {workspaces.length === 1 ? 'project' : 'projects'}</p>
             )}
@@ -75,34 +56,35 @@ export default function ProjectsPage() {
   );
 }
 
-/** The closed group holding the open thread, which the page opens so the thread is marked; null when it has none or it
- *  is open (a DM or a channel with no project isn't on this page). */
-export function groupToOpen(conversations: ConversationWithMembers[], closedProjects: string[], activeId: string | null): string | null {
-  const c = conversations.find((x) => x.id === activeId);
-  const ws = c?.kind === 'group' && !c.archivedAt ? c.workspaceId : null;
-  return ws && closedProjects.includes(ws) ? ws : null;
-}
-
-/** One project: its head (logo, name, and on hover + and ⋯) and its threads. */
-function ProjectGroup({ ws, dragging, dragProps }: { ws: WorkspaceInfo; dragging: boolean; dragProps: object }) {
+/** A project's threads in their order (`orderProjectChannels`) and what marks them: shared by Home's groups and the
+ *  sidebar's Projects list (stage 50). */
+export function useProjectThreads(ws: WorkspaceInfo) {
   const conversations = useStore((s) => s.conversations);
   const liveTurns = useStore((s) => s.liveTurns);
   const unread = useStore((s) => s.unread);
-  const activeId = useStore((s) => s.activeId);
   const closedProjects = useStore((s) => s.closedProjects);
-  const toggleProject = useStore((s) => s.toggleProject);
-  const openPanel = useStore((s) => s.openPanel);
-  const openConversation = useStore((s) => s.openConversation);
   const items = useActivity((s) => s.items);
-  const now = useNow();
   const waiting = waitingByConversation(items);
   const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
   const own = orderProjectChannels(visibleConversations(conversations).filter((c) => c.kind === 'group' && c.workspaceId === ws.id), busy);
-  const open = !closedProjects.includes(ws.id);
-  const needed = own.reduce((n, c) => n + needs(c), 0);
-  const unreadIn = own.reduce((n, c) => n + (unread[c.id] ?? 0), 0);
+  return {
+    own, live, needs, unread,
+    open: !closedProjects.includes(ws.id),
+    needed: own.reduce((n, c) => n + needs(c), 0),
+    unreadIn: own.reduce((n, c) => n + (unread[c.id] ?? 0), 0),
+  };
+}
+
+/** One project: its head (logo, name, and on hover + and ⋯) and its threads. */
+function ProjectGroup({ ws, dragging, dragProps }: { ws: WorkspaceInfo; dragging: boolean; dragProps: object }) {
+  const activeId = useStore((s) => s.activeId);
+  const toggleProject = useStore((s) => s.toggleProject);
+  const openPanel = useStore((s) => s.openPanel);
+  const openConversation = useStore((s) => s.openConversation);
+  const now = useNow();
+  const { own, live, needs, unread, open, needed, unreadIn } = useProjectThreads(ws);
   const createLabel = `Create channel in ${ws.name}`;
 
   return (

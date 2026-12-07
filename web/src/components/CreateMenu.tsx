@@ -94,7 +94,7 @@ export const createRows = (): { icon: string; label: string; action: () => void;
   { icon: 'folder', label: 'Create project', action: addWorkspace },
 ];
 
-/** The + at the right of the sidebar's head ("Chats"): a menu to create an agent, a channel or a project. */
+/** The + at the right of the sidebar's head (after the General | Projects switch):a menu to create an agent, a channel or a project. */
 export function CreateMenu() {
   const loading = useStore((s) => !s.loaded && !s.workspaces.length);
   const { open, byKey, trigger, close, triggerProps } = useDropMenu();

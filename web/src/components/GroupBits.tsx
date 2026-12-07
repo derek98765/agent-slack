@@ -4,7 +4,7 @@ import type { ConversationWithMembers } from 'shared';
 import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
 import Icon from './Icon.tsx';
 
-/** Pieces shared by the sidebar's groups and the Projects page's groups (stage 48). */
+/** Pieces shared by the sidebar's groups (General's and Projects') and Home's groups (stages 48 and 50). */
 
 /** Rows that fold open and shut instead of jumping. */
 export function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
@@ -81,7 +81,7 @@ export function LaneTag({ c }: { c: Pick<ConversationWithMembers, 'lane'> | unde
   const look = laneLook(c.lane);
   return (
     <span className={`pill square shrink-0 ${look.tone}`} data-tip={look.tip} data-lane-tag>
-      {look.icon && <Icon name={look.icon} size={12} />}{look.text}
+      {look.icon && <Icon name={look.icon} size={12} />}<span className="truncate">{look.text}</span>
     </span>
   );
 }

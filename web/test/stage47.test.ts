@@ -101,11 +101,12 @@ describe('stage 47: project groups', () => {
     };
     Object.assign(useStore.getInitialState(), patch);
     const html = renderToStaticMarkup(createElement(Sidebar));
-    const order = ['>Chats<', '>Channels<', '>ideas<', '>Starred<', '>council<', '>Direct messages<', '>PM<'].map((s) => html.indexOf(s));
+    // The General | Projects switch heads it (stage 50), on General.
+    const order = ['>General<', '>Projects<', '>Channels<', '>ideas<', '>Starred<', '>council<', '>Direct messages<', '>PM<'].map((s) => html.indexOf(s));
     expect(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]))).toBe(true);
     expect(html.match(/>council</g)).toHaveLength(1); // a starred channel leaves Channels
     expect(html).toContain('aria-label="2 unread"');
-    for (const gone of ['>Projects<', '>Project A<', '>Project B<', '>general<', '>fix<', '>b-work<', 'sb-project']) expect(html).not.toContain(gone);
+    for (const gone of ['>Home<', '>Project A<', '>Project B<', '>general<', '>fix<', '>b-work<', 'sb-project']) expect(html).not.toContain(gone);
   });
 });
 

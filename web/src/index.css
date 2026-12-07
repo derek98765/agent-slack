@@ -301,7 +301,7 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 /* With only the Manager: a dashed card beside it pointing to Create agent. */
 .empty.col.agent-first { justify-content:center; min-height:200px; }
 
-/* The Projects page (stage 48): the Agents page's head over one column of project cards. */
+/* Home (stage 50; the Projects page of stage 48), in Chat's main pane: the Agents page's head over one column of project cards. */
 .proj-inner { max-width:920px; }
 .proj-list { display:flex; flex-direction:column; gap:var(--space-12); }
 .proj-list .drop-line { margin:calc(-1 * var(--space-8)) 0 var(--space-6); }

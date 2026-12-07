@@ -48,7 +48,7 @@ describe('stage 49: the lane tag', () => {
     const merged = tag({ lane: { n: 2, of: 3, status: 'merged' } });
     expect(merged.startsWith('<span class="pill square shrink-0 success" data-tip="Lane 2 of 3: merged into lane 1')).toBe(true);
     expect(merged).toContain('<svg');
-    expect(merged.endsWith('Lane 2 of 3</span>')).toBe(true);
+    expect(merged.endsWith('<span class="truncate">Lane 2 of 3</span></span>')).toBe(true); // cut short in a narrow sidebar (stage 50)
     expect(tag({ lane: { n: 2, of: 3, status: 'running' } })).not.toContain('<svg');
     expect(tag({})).toBe('');
   });

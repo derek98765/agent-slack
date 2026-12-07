@@ -78,12 +78,15 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   // a channel's # or branch: in the sidebar, and on the Projects page (a row, a hovered one and the open one)
   'components/GroupBits.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3],
     ['--ink', ['--surface'], 3], ['--ink', ['--surface-muted'], 3], ['--accent-ink', ['--accent-soft'], 3]],
+  // Home's house in the sidebar's Projects list (stage 50): a row, a hovered one and the open one
+  'components/Sidebar.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3]],
   'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened",
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',
   '.task-card.dragging': 'while it is dragged', '.sb-row.dragging': 'while it is dragged', '.proj-group.dragging': 'while it is dragged',
+  '.sb-proj.dragging': 'while it is dragged',
 };
 
 /** Where part strength is used, with its colour given the full one: from the CSS rules, then Tailwind classes in components. */

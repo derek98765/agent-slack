@@ -49,7 +49,7 @@ beforeEach(() => {
     const a = answers[url] ?? answers[url.split('?')[0]];
     return Response.json((typeof a === 'function' ? await (a as () => unknown)() : a) ?? []);
   }));
-  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null });
+  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null, chatMode: 'general', home: false, closedProjects: [] });
   useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useActivity.setState({ items: [], loaded: false, filter: 'all' });
   useUsage.setState({ period: 'week', scope: null, stats: null, statsFailed: false });
@@ -70,14 +70,14 @@ describe('where the app opens', () => {
     const settings = later();
     answers['/api/settings'] = async () => { await settings.p; return { tipsSeen: ['dm'] }; };
     const loading = s().load();
-    s().setView('projects');
+    s().setView('task');
     await loading;
-    expect(s()).toMatchObject({ loaded: true, view: 'projects', activeId: 'dm-admin' });
+    expect(s()).toMatchObject({ loaded: true, view: 'task', activeId: 'dm-admin' });
     expect(useOnboarding.getState().tipsSeen).toBeNull();
     settings.go();
     await settle();
     expect(useOnboarding.getState().tipsSeen).toEqual(['dm']);
-    expect(s().view).toBe('projects');
+    expect(s().view).toBe('task');
   });
 
   it('a failed tip settings request leaves Chat available', async () => {
@@ -100,7 +100,7 @@ describe('where the app opens', () => {
     expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('dm-admin');
     expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true, workspaceId: null } : c)))).toBe('b1');
     expect(open([])).toBeUndefined();
-    useStore.setState({ activeId: null, view: 'projects' });
+    useStore.setState({ activeId: null, view: 'task' });
     s().setView('chat');
     expect(s().activeId).toBe('a2');
   });
@@ -108,24 +108,101 @@ describe('where the app opens', () => {
   it('a deleted conversation changes what is open behind another view, not the view', async () => {
     await s().load();
     await s().select('a1');
-    s().setView('projects');
+    s().setView('task');
     s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
     await settle();
-    expect(s()).toMatchObject({ view: 'projects', activeId: 'dm-admin' });
+    expect(s()).toMatchObject({ view: 'task', activeId: 'dm-admin' });
+  });
+
+  it('opens on the last list and conversation; the first time ever on General, on the Manager (stage 50)', async () => {
+    await s().load();
+    expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-admin' });
+    expect(localStorage.getItem('agent-chat.chatMode')).toBe('general');
+    // A list saved last time is kept, even beside a conversation from the other list.
+    s().setChatMode('projects');
+    useStore.setState({ activeId: null, loaded: false });
+    await s().load();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'projects' });
+    // Nothing saved yet (a laptop used before stage 50): the list follows the conversation that opens.
+    localStorage.clear();
+    localStorage.setItem('agent-chat.lastConversation', 'a2');
+    useStore.setState({ activeId: null, loaded: false, chatMode: 'general' });
+    await s().load();
+    expect(s()).toMatchObject({ activeId: 'a2', chatMode: 'projects' });
+  });
+});
+
+describe('stage 50: the sidebar follows what opens', () => {
+  it('a project thread opens on Projects with its group open; a channel with no project or a DM on General', async () => {
+    answers['/api/conversations'] = [...CONVERSATIONS, conv('ideas', null, { kind: 'group', taskId: null })];
+    await s().load();
+    s().toggleProject('A');
+    s().setView('task');
+    await s().openConversation('a2');
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'a2', chatMode: 'projects', closedProjects: [] });
+    expect(localStorage.getItem('agent-chat.closedProjects')).toBe('[]');
+    await s().openConversation('ideas');
+    expect(s().chatMode).toBe('general');
+    s().setChatMode('projects');
+    await s().jumpTo({ conversationTitle: 'dm-bea', message: { id: 'm', conversationId: 'dm-bea' } } as never);
+    expect(s().chatMode).toBe('general');
+    // Switching by hand never opens anything, and coming back from another view keeps the list.
+    s().setChatMode('projects');
+    s().setView('activity');
+    s().setView('chat');
+    expect(s()).toMatchObject({ chatMode: 'projects', activeId: 'dm-bea' });
+  });
+
+  it('Home opens in Chat on Projects; a thread opened from it closes it; Back returns to Home', async () => {
+    await s().load();
+    const stop = trackNav();
+    s().openHome();
+    expect(s()).toMatchObject({ view: 'chat', home: true, chatMode: 'projects', activeId: 'dm-admin' });
+    await s().openConversation('a2');
+    expect(s()).toMatchObject({ home: false, activeId: 'a2' });
+    expect(useNav.getState().places.map((p) => [p.activeId, p.home])).toEqual([['dm-admin', false], ['dm-admin', true], ['a2', false]]);
+    useNav.getState().back();
+    await settle();
+    expect(s()).toMatchObject({ view: 'chat', home: true, chatMode: 'projects' });
+    useNav.getState().back();
+    await settle();
+    expect(s()).toMatchObject({ home: false, activeId: 'dm-admin', chatMode: 'general' });
+    // The thread open behind Home is the one you were in, again with a click on it.
+    s().openHome();
+    await s().trySelect('dm-admin');
+    expect(s()).toMatchObject({ home: false, chatMode: 'general' });
+    stop();
+  });
+
+  it('Back lands on the list of the conversation it shows, with its group opened (stage 50)', async () => {
+    await s().load();
+    const stop = trackNav();
+    await s().openConversation('b1');
+    s().setChatMode('general'); // switching lists by hand is no new place
+    await s().openConversation('dm-bea');
+    expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['dm-admin', 'b1', 'dm-bea']);
+    s().toggleProject('B');
+    useNav.getState().back();
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'b1', chatMode: 'projects', closedProjects: [] });
+    useNav.getState().back();
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general' });
+    stop();
   });
 });
 
 describe('going somewhere from another view', () => {
-  it('Back from a conversation opened on the Projects page returns there', async () => {
+  it('Back from a conversation opened on the Tasks page returns there', async () => {
     await s().load();
     const stop = trackNav();
-    s().setView('projects');
+    s().setView('task');
     await s().openConversation('a2');
     expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
-    expect(useNav.getState().places.map((p) => [p.view, p.activeId])).toEqual([['chat', 'dm-admin'], ['projects', null], ['chat', 'a2']]);
+    expect(useNav.getState().places.map((p) => [p.view, p.activeId])).toEqual([['chat', 'dm-admin'], ['task', null], ['chat', 'a2']]);
     useNav.getState().back();
     await settle();
-    expect(s().view).toBe('projects');
+    expect(s().view).toBe('task');
     useNav.getState().back();
     await settle();
     expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-admin' });
@@ -136,23 +213,23 @@ describe('going somewhere from another view', () => {
     await s().load();
     const stop = trackNav();
     await s().openConversation('b1');
-    s().setView('projects');
+    s().setView('task');
     await s().openConversation('a2');
     await s().openConversation('dm-bea');
     const now = () => [s().view, s().activeId];
     const { back, forward } = useNav.getState();
     expect(now()).toEqual(['chat', 'dm-bea']);
     back(); back(); await settle();
-    expect(now()).toEqual(['projects', 'a2']);
+    expect(now()).toEqual(['task', 'a2']);
     back(); await settle();
     expect(now()).toEqual(['chat', 'b1']);
     forward(); forward(); await settle();
     expect(now()).toEqual(['chat', 'a2']);
-    // A link back into a closed group just opens the thread: its group on the Projects page stays closed (stage 48).
+    // Back into a closed group opens it, so the thread's row is marked (stage 50).
     s().toggleProject('B');
     back(); back(); back(); forward(); await settle();
     expect(now()).toEqual(['chat', 'b1']);
-    expect(s().closedProjects).toEqual(['B']);
+    expect(s().closedProjects).toEqual([]);
     await s().openConversation('dm-bea');
     expect(now()).toEqual(['chat', 'dm-bea']);
     expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['dm-admin', 'b1', 'dm-bea']);
@@ -161,7 +238,7 @@ describe('going somewhere from another view', () => {
 
   it('a search hit, an activity item and a new channel all show in Chat', async () => {
     await s().load();
-    const away = () => useStore.setState({ view: 'projects', activeId: 'a1' });
+    const away = () => useStore.setState({ view: 'task', activeId: 'a1' });
     away();
     await s().jumpTo({ conversationTitle: 'a2', message: { id: 'm', conversationId: 'a2' } } as never);
     expect(s()).toMatchObject({ view: 'chat', activeId: 'a2', highlightId: 'm' });
@@ -177,7 +254,7 @@ describe('going somewhere from another view', () => {
 
   it('a task of any project lands on that task on the one board, without switching project (stage 47)', async () => {
     await s().load();
-    s().setView('projects');
+    s().setView('activity');
     answers['/api/tasks'] = [task('ta', 'A'), task('tb', 'B')];
     useTasks.getState().setFilter('A'); // a filter that would hide it is cleared
     await s().openTask('tb', 'B');

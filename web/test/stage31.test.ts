@@ -67,7 +67,7 @@ describe('stage 31: empty states', () => {
     expect(html).toContain('app-badge');
   });
 
-  it('the + next to "Chats" creates an agent, a channel or a project; none is off (stage 48: a channel may have no project)', () => {
+  it('the + at the top of the sidebar creates an agent, a channel or a project; none is off (stage 48: a channel may have no project)', () => {
     const rows = createRows();
     expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
     expect(rows.some((r) => r.off)).toBe(false);
