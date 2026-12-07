@@ -109,16 +109,20 @@ export type ChannelKind = 'work' | 'task';
 export interface NewChannel {
   kind: ChannelKind;
   title: string;
-  /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Chief of Staff. The channel and
+  /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Manager. The channel and
    *  branch keep `title` (the slug). Blank or missing: the card is named like the channel, as before. */
   taskTitle?: string;
-  workspaceId: string;
+  /** null: a channel with no project (stage 48). It has no branch and no card, whatever `kind` says, and stays in
+   *  Discuss mode like every channel without a card. */
+  workspaceId: string | null;
   /** Unchecked input; blank uses the default work branch. */
   branch?: unknown;
-  /** Agents besides the Chief of Staff. At least one, except for a task channel: the admin picks its team when the task starts. */
+  /** Agents besides the Manager. At least one, except for a task channel: the admin picks its team when the task starts. */
   memberIds: string[];
   /** Discuss mode and channel type are independent. */
   mode?: ConversationMode;
+  /** A lane channel (stage 49): the work channel it is opened from, and its branch, where the lane's branch starts. */
+  lane?: { of: string; baseBranch: string };
 }
 
 /** The one way a channel is made (stage 39): the new channel modal, team packs, the admin's create_channel and use_team
@@ -129,13 +133,14 @@ const channelQueues = new WeakMap<Db, Map<string, Promise<unknown>>>();
 export async function createChannel(d: ChannelDeps, input: NewChannel): Promise<{ conversation: ConversationWithMembers; task: Task | null }> {
   const queues = channelQueues.get(d.db) ?? new Map<string, Promise<unknown>>();
   channelQueues.set(d.db, queues);
-  const previous = queues.get(input.workspaceId) ?? Promise.resolve();
+  const key = input.workspaceId ?? '';
+  const previous = queues.get(key) ?? Promise.resolve();
   const next = previous.catch(() => {}).then(() => createNextChannel(d, input));
-  queues.set(input.workspaceId, next);
+  queues.set(key, next);
   try {
     return await next;
   } finally {
-    if (queues.get(input.workspaceId) === next) queues.delete(input.workspaceId);
+    if (queues.get(key) === next) queues.delete(key);
   }
 }
 
@@ -144,13 +149,14 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   const requested = input.title.trim().replace(/^#/, '');
   if (!requested) throw new ChannelError('title is required');
   if (requested.toLowerCase() === MAIN_CHANNEL_TITLE) throw new ChannelError('#general is the project’s main channel');
+  if (input.workspaceId === null) return createChannelWithoutProject(d, requested, input.memberIds);
   const ws = await db.getWorkspace(input.workspaceId);
   if (!ws) throw new ChannelError('workspaceId must be an existing project');
   const admin = db.admin();
-  if (!admin) throw new ChannelError('there is no Chief of Staff; restart the app to set one up', 409);
+  if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
   const ids = [...new Set(input.memberIds)].filter((id) => id !== admin.id);
   if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
-  if (input.kind !== 'task' && !ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Chief of Staff`);
+  if (input.kind !== 'task' && !ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Manager`);
   const parsed = parseBranch(input.branch, ws.path, join(d.dataDir, 'worktrees'));
   if ('error' in parsed) throw new ChannelError(parsed.error);
   const channels = await db.conversationsInWorkspace(ws.id);
@@ -168,6 +174,7 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
 
   const created = await db.createConversation({
     kind: 'group', title, workspaceId: ws.id, branch, mode, maxAgentTurns: TASK_AGENT_TURNS,
+    ...(input.lane && branch ? { laneOf: input.lane.of, baseBranch: input.lane.baseBranch } : {}),
   });
   for (const id of [admin.id, ...ids]) await db.addMember(created.id, id);
   let task: Task | null = null;
@@ -180,6 +187,26 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   const conversation = (await db.getConversation(created.id))!;
   bus.emit({ type: 'conversation.created', conversation });
   return { conversation, task };
+}
+
+/** A channel with no project (stage 48): a discussion with the Manager and the agents picked, in its own empty folder.
+ *  No branch, no worktree and no task card, so it never reaches the board or a project's usage. */
+async function createChannelWithoutProject(d: ChannelDeps, requested: string, memberIds: string[]): Promise<{ conversation: ConversationWithMembers; task: null }> {
+  const { db, bus } = d;
+  const admin = db.admin();
+  if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
+  const ids = [...new Set(memberIds)].filter((id) => id !== admin.id);
+  if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
+  if (!ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Manager`);
+  const title = chooseWorkChannelName({
+    desired: requested, repoPath: null,
+    reservedTitles: (await db.channelsWithoutProject()).map((channel) => channel.title), reservedBranches: [],
+  });
+  const created = await db.createConversation({ kind: 'group', title, workspaceId: null, branch: null, mode: 'discuss', maxAgentTurns: TASK_AGENT_TURNS });
+  for (const id of [admin.id, ...ids]) await db.addMember(created.id, id);
+  const conversation = (await db.getConversation(created.id))!;
+  bus.emit({ type: 'conversation.created', conversation });
+  return { conversation, task: null };
 }
 
 /** Where a channel's branch stands: whether removing its worktree would lose work. `merged` is null outside git. */
@@ -310,7 +337,8 @@ export class ChannelOps {
     if (p.conv?.isMain && t !== p.conv.title) throw new ChannelError('the main channel is always named #general');
     if (p.conv && t !== p.conv.title && t.toLowerCase() === MAIN_CHANNEL_TITLE) throw new ChannelError('#general is the project’s main channel');
     if (p.conv && t !== p.conv.title) {
-      const branch = p.conv.branch ?? this.d.workspaces.branchFor(p.conv);
+      // A channel with no project has no branch to keep.
+      const branch = p.conv.workspaceId ? p.conv.branch ?? this.d.workspaces.branchFor(p.conv) : null;
       if (branch !== p.conv.branch && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
       await db.updateConversation(p.conv.id, { title: t, branch });
     }
@@ -327,7 +355,8 @@ export class ChannelOps {
     if (conv.isMain) throw new ChannelError('#general cannot become a task');
     if (conv.taskId) throw new ChannelError('this channel already has a task', 409);
     if (conv.archivedAt) throw new ChannelError('unarchive the channel first', 409);
-    const ws = conv.workspaceId ? await db.getWorkspace(conv.workspaceId) : null;
+    if (!conv.workspaceId) throw new ChannelError('a channel with no project has no board for a task card');
+    const ws = await db.getWorkspace(conv.workspaceId);
     if (!ws) throw new ChannelError("the channel's project no longer exists");
     const branch = conv.branch ?? workspaces.branchFor(conv);
     if (ws.path && isGitRepo(ws.path) && isProtectedBranch(ws.path, branch)) throw new ChannelError(`agents never work on ${branch}; pick another branch`);

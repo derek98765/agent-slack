@@ -73,6 +73,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     avatar: optStr(f.avatar) ?? '',
     portrait: isPortraitName(f.portrait) ? currentPortrait(f.portrait) : null,
     description: optStr(f.description) ?? '',
+    ...(optStr(f.role) ? { role: optStr(f.role)! } : {}),
     persona: body.replace(/^\r?\n/, '').replace(/\s+$/, ''),
     language: clip(optStr(f.language), MAX_LANGUAGE),
     replyLength: replyLength as ReplyLength,
@@ -100,7 +101,7 @@ export function serializeAgent(a: Agent): string {
   const front = {
     name: a.name,
     // A linked agent's description and instructions stay in its source file: never copied here.
-    ...(a.source ? { source: a.source } : { description: a.description }), avatar: a.avatar,
+    ...(a.source ? { source: a.source } : { description: a.description }), ...(a.role ? { role: a.role } : {}), avatar: a.avatar,
     // Written only when set, so older files stay as they were.
     ...(a.portrait ? { portrait: a.portrait } : {}),
     language: a.language, replyLength: a.replyLength, tone: a.tone, engine: a.engine, model: a.model,
@@ -162,7 +163,7 @@ export class AgentStore {
     const agent: Agent = withSource({
       id: randomUUID(), name: input.name, slug: slugify(input.name), avatar: input.avatar ?? '',
       portrait: input.portrait ?? null,
-      description: input.description ?? '', persona: input.persona ?? '', language: input.language ?? null,
+      description: input.description ?? '', ...(input.role ? { role: input.role } : {}), persona: input.persona ?? '', language: input.language ?? null,
       replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
       sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false, mindId: input.mindId ?? null,
       ...(input.skills?.length ? { skills: input.skills } : {}), ...(input.source ? { source: input.source } : {}), ...(input.useChrome ? { useChrome: true } : {}),

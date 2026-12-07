@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
 import { applyWorkspaceMove, useStore } from '../src/store.ts';
-import { orderProjectChannels, shownChannels } from '../src/sidebarOrder.ts';
+import { orderProjectChannels } from '../src/sidebarOrder.ts';
 import { projectMenu } from '../src/menus.ts';
 import { cleanItems } from '../src/menu.tsx';
 import Sidebar from '../src/components/Sidebar.tsx';
@@ -33,15 +33,6 @@ describe('stage 47: a project\'s channels', () => {
     expect(orderProjectChannels(list, (c) => c.id === 'busy').map((c) => c.id)).toEqual(['general', 'busy', 'new', 'quiet', 'old']);
   });
 
-  it('shows 5, and never hides a busy or open channel behind Show more', () => {
-    const many = Array.from({ length: 8 }, (_, i) => conv(`c${i}`));
-    expect(shownChannels(many, () => false, false)).toMatchObject({ hidden: 3 });
-    const kept = shownChannels(many, (c) => c.id === 'c6' || c.id === 'c7', false);
-    expect(kept.shown.map((c) => c.id)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c6', 'c7']);
-    expect(kept.hidden).toBe(1);
-    expect(shownChannels(many, () => false, true)).toMatchObject({ hidden: 0 });
-  });
-
   it('a new message moves its channel up: the newest time only goes forward', () => {
     useStore.setState({ conversations: [conv('a', { lastMessageAt: at(5) })], messages: {} });
     const message = (createdAt: string) => ({ id: createdAt, conversationId: 'a', sender: 'agent', agentId: 'x', kind: 'text', text: '', blocks: [], costUsd: null, createdAt, reaction: null }) as never;
@@ -61,15 +52,12 @@ describe('stage 47: project groups', () => {
     vi.resetModules();
   });
 
-  it('remembers closed groups in this browser, and a link into a closed group opens it', () => {
-    useStore.setState({ conversations: [conv('a1'), conv('b1', { workspaceId: 'B' }), conv('dm', { kind: 'direct', workspaceId: null })] });
+  it('remembers closed groups in this browser', () => {
     useStore.getState().toggleProject('A');
     useStore.getState().toggleProject('B');
     expect(JSON.parse(localStorage.getItem('agent-chat.closedProjects')!)).toEqual(['A', 'B']);
-    useStore.getState().revealConversation('dm');
-    useStore.getState().revealConversation('b1');
-    expect(useStore.getState().closedProjects).toEqual(['A']); // other groups stay as they were
-    expect(JSON.parse(localStorage.getItem('agent-chat.closedProjects')!)).toEqual(['A']);
+    useStore.getState().toggleProject('A');
+    expect(useStore.getState().closedProjects).toEqual(['B']);
   });
 
   it('moves a project among the others, as the server does', () => {
@@ -90,28 +78,26 @@ describe('stage 47: project groups', () => {
     useStore.setState({ panel: null });
   });
 
-  it('draws Starred across projects, Direct messages, then every project as a group; a closed one adds up its badges', () => {
+  it('draws Channels, Starred and Direct messages, and no project (stage 48: projects have their own page)', () => {
     // Server rendering reads the store's initial state, so this sets both (last in the file).
     const patch: Partial<ReturnType<typeof useStore.getState>> = {
       loaded: true, workspaces: [ws('A', 1), ws('B', 2, { missing: true })], closedProjects: ['B'],
       conversations: [
         conv('dm-pm', { kind: 'direct', workspaceId: null, title: 'PM', members: [agent('pm', true)] }),
         conv('general', { isMain: true, taskId: null }), conv('fix', { starred: true }),
-        conv('b-work', { workspaceId: 'B' }), conv('b-two', { workspaceId: 'B' }),
+        conv('ideas', { workspaceId: null, taskId: null }), conv('council', { workspaceId: null, taskId: null, starred: true }),
+        conv('b-work', { workspaceId: 'B' }),
       ],
-      unread: { 'b-work': 2, 'b-two': 1 },
-      liveTurns: { t: { turnId: 't', conversationId: 'b-two', agentId: 'x' } as never },
+      unread: { ideas: 2 },
     };
     Object.assign(useStore.getInitialState(), patch);
     const html = renderToStaticMarkup(createElement(Sidebar));
-    const order = ['>Chats<', '>Starred<', '>Direct messages<', '>Projects<', '>Project A<', '>Project B<'].map((s) => html.lastIndexOf(s));
+    // The HQ | Projects switch heads it (stage 50), on HQ.
+    const order = ['>HQ<', '>Projects<', '>Channels<', '>ideas<', '>Starred<', '>council<', '>Direct messages<', '>PM<'].map((s) => html.indexOf(s));
     expect(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]))).toBe(true);
-    expect(html).toContain('sb-project-tag">Project A<'); // a starred channel names its project
-    expect(html).not.toContain('>b-work<'); // B is closed
-    expect(html).toContain('aria-label="3 unread"'); // its unread add up
-    expect(html).toContain('aria-label="An agent is working"');
-    expect(html).toContain("Project B&#x27;s folder is missing: fix it");
-    expect(html).not.toContain('ws-stack');
+    expect(html.match(/>council</g)).toHaveLength(1); // a starred channel leaves Channels
+    expect(html).toContain('aria-label="2 unread"');
+    for (const gone of ['>Home<', '>Project A<', '>Project B<', '>general<', '>fix<', '>b-work<', 'sb-project']) expect(html).not.toContain(gone);
   });
 });
 

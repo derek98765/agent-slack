@@ -149,6 +149,9 @@ export class Orchestrator {
 
   onIdle(fn: IdleListener): void { this.idleListeners.push(fn); }
   onPmReply(fn: PmReplyListener): void { this.pmReplyListeners.push(fn); }
+  /** Extra instructions for the PM's turns in a channel ('' for none): a lane's items and how it reports (laneRun.ts). */
+  private pmNotes: ((conversationId: string) => Promise<string>)[] = [];
+  addPmNote(fn: (conversationId: string) => Promise<string>): void { this.pmNotes.push(fn); }
 
   /** A fresh round: caps and the "who replied" set start over. */
   private resetRound(conversationId: string): ConvState {
@@ -640,7 +643,9 @@ export class Orchestrator {
       'For your own idea or a split into several channels, use open_suggested_work, which asks first.',
       'For a follow-up to work with an existing channel, point the user there. Do not open another channel.',
     ].join('\n') : '';
-    const withMain = (text: string) => mainInstructions ? `${mainInstructions}\n\n${text}` : text;
+    const notes = (await Promise.all(this.pmNotes.map((fn) => fn(conversationId).catch(() => '')))).filter(Boolean);
+    const before = [mainInstructions, ...notes].filter(Boolean).join('\n\n');
+    const withMain = (text: string) => before ? `${before}\n\n${text}` : text;
     const box: { parsed: ParsedReply | null } = { parsed: null };
     const workSourceId = conv.isMain ? [...messages].reverse().find((message) => message.sender === 'user')?.id : undefined;
     const pmResult = await turns.startTurn(conversationId, pmId, withMain(prompt), {

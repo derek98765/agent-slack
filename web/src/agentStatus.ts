@@ -4,8 +4,8 @@ import { api } from './api.ts';
 import { useStore } from './store.ts';
 import { formatWhen } from './tasks.ts';
 
-// What each agent is doing right now: working (and where), idle or on vacation. One place for it, so Home and the
-// Agents page never disagree.
+// What each agent is doing right now: working (and where), idle or on vacation. One place for it, so every page that
+// shows it agrees.
 
 /** One place an agent works: a conversation and the turn running there. */
 export type Job = { conv: ConversationWithMembers; turn: LiveTurn };
@@ -49,11 +49,9 @@ export function ago(iso: string, now: number): string {
   return formatWhen(iso, new Date(now));
 }
 
-/** The one short line for an agent's status: "Working 4m", "Working on 2 tasks", "Idle · 2h ago", "On vacation". */
-export function statusText(s: Pick<AgentStatus, 'state' | 'jobs'>, lastUsed: string | undefined, now: number): string {
-  if (s.state === 'working') return s.jobs.length > 1 ? `Working on ${s.jobs.length} tasks` : `Working ${since(s.jobs[0]?.turn.startedAt, now)}`;
-  if (s.state === 'vacation') return 'On vacation';
-  return lastUsed ? `Idle · ${ago(lastUsed, now)}` : 'Idle · no replies yet';
+/** The one short word for an agent's status: "Working", "Available" or "Not available". */
+export function statusText(s: Pick<AgentStatus, 'state'>): string {
+  return s.state === 'working' ? 'Working' : s.state === 'vacation' ? 'Not available' : 'Available';
 }
 
 /** Every agent's status, kept current with the store. */
@@ -76,7 +74,7 @@ export function useLastUsed(): Record<string, string> | null {
   return lastUsed;
 }
 
-// One clock for every status line on screen, so Home and the Agents page never say different times.
+// One clock for every status line and time on screen (the Agents page, Home, the sidebar's Projects list), so they never say different times.
 let clockNow = Date.now();
 const clockListeners = new Set<() => void>();
 let clockTimer: ReturnType<typeof setInterval> | undefined;
@@ -94,5 +92,5 @@ function subscribeClock(listener: () => void): () => void {
 
 /** The time now, ticking every 30s for everyone at once, so "Working 4m" and "2h ago" keep up. */
 export function useNow(): number {
-  return useSyncExternalStore(subscribeClock, () => clockNow);
+  return useSyncExternalStore(subscribeClock, () => clockNow, () => clockNow);
 }

@@ -27,25 +27,38 @@ export default function TaskList() {
         return (
           <div key={col.id} role="rowgroup">
             <div className="task-group-row" role="row">
-              <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
-              <span className="task-count">{loaded ? rows.length : '…'}</span>
-              <IconButton className="task-col-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={18} /></IconButton>
+              <div className="task-group-head" role="rowheader" aria-colspan={5}>
+                <span className={`status-dot s-${col.id}`} aria-hidden />{col.label}
+                <span className="task-count" aria-label={loaded ? `${rows.length} ${rows.length === 1 ? 'task' : 'tasks'}` : 'Loading tasks'}>{loaded ? rows.length : '…'}</span>
+                <IconButton className="task-col-add ml-auto" onClick={() => setOpen({ mode: 'new', status: col.id })} aria-label={`New task in ${col.label}`} data-tip="New task"><Icon name="plus" size={18} /></IconButton>
+              </div>
             </div>
             <AnimatePresence initial={false}>
             {!loaded && col.id === TASK_STATUSES[0].id && <ListSkeleton key="skel" />}
             {rows.map((t, i) => (
               <motion.div key={t.id} layout="position" transition={{ layout: spring }} variants={listItem} custom={i} initial="initial" animate="animate" exit="exit" role="row" className={`task-grid task-row ${open?.mode === 'edit' && open.id === t.id ? 'active' : ''}`} tabIndex={0}
                 onClick={() => setOpen({ mode: 'edit', id: t.id })} onContextMenu={(e) => openMenuAt(e, taskMenu(t))}
-                onKeyDown={(e) => { if (e.key === 'Enter') setOpen({ mode: 'edit', id: t.id }); }}>
-                <span role="cell" className="flex items-center gap-2 min-w-0">
-                  <span className="task-row-title">{t.title}</span>
-                  <WsTag id={t.workspaceId} className="task-row-project" />
-                  {t.startError && <span className="task-err-dot" data-tip={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
-                  {t.conversationId && <ChannelLink conversationId={t.conversationId} className="text-xs truncate shrink min-w-0" />}
-                  <MoreButton items={() => taskMenu(t)} label={`${t.title}: more actions`} className="shrink-0" />
-                </span>
-                <span role="cell"><PriorityBadge priority={t.priority} /></span>
-                <span role="cell" className="flex items-center gap-2 min-w-0">
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                  e.preventDefault();
+                  setOpen({ mode: 'edit', id: t.id });
+                }}>
+                <div role="cell" className="task-row-identity">
+                  <div className="task-row-details">
+                    <div className="task-row-heading">
+                      <span className="task-row-title" data-tip={t.title}>{t.title}</span>
+                      {t.startError && <span className="task-err-dot" data-tip={`Couldn't start: ${t.startError}`} aria-label="Couldn't start" />}
+                    </div>
+                    <div className="task-row-meta">
+                      <WsTag id={t.workspaceId} className="task-row-project" />
+                      <span className="task-row-separator" aria-hidden>·</span>
+                      {t.conversationId && <ChannelLink conversationId={t.conversationId} className="task-row-channel" />}
+                    </div>
+                  </div>
+                  <MoreButton items={() => taskMenu(t)} label={`${t.title}: more actions`} />
+                </div>
+                <span role="cell" className="task-row-priority"><PriorityBadge priority={t.priority} /></span>
+                <span role="cell" className="task-row-agents">
                   <TaskWork task={t} agents={agents} size={18} />
                   <WaitingFlag task={t} />
                 </span>
@@ -67,9 +80,14 @@ function ListSkeleton() {
     <SkelBox label="Loading tasks…">
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="task-grid task-row" aria-hidden>
-          <span><Skeleton h={13} w={`${45 + ((i * 17) % 35)}%`} /></span>
-          <span><Skeleton h={18} w={56} shape="round" /></span>
-          <span className="flex items-center gap-2"><Skeleton w={20} h={20} shape="md" /><Skeleton h={12} w="60%" /></span>
+          <div className="task-row-identity">
+            <div className="task-row-details">
+              <Skeleton h={14} w={`${45 + ((i * 17) % 35)}%`} />
+              <Skeleton h={12} w="55%" />
+            </div>
+          </div>
+          <span className="task-row-priority"><Skeleton h={18} w={56} shape="round" /></span>
+          <span className="task-row-agents"><Skeleton w={20} h={20} shape="md" /><Skeleton h={12} w="60%" /></span>
           <span className="opt"><Skeleton h={16} w="70%" /></span>
           <span className="opt"><Skeleton h={12} w="50%" /></span>
         </div>

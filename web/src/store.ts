@@ -4,7 +4,6 @@ import { useActivity } from './activity.ts';
 import { api, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
-import { useHome } from './home.ts';
 import { useOnboarding } from './onboarding.ts';
 
 export type { LiveTurn } from 'shared';
@@ -12,7 +11,7 @@ export type { LiveTurn } from 'shared';
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace'; /** A DM to move into the new project (its chip's Add project…). */ moveDm?: string } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
-  | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId?: string } | null;
+  | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | null;
 
 /** Project settings' sections, in their order. */
 export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
@@ -23,10 +22,14 @@ export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'usage
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
 
-/** The left rail: Home is the overview of every workspace (and where someone new starts), Chat the messaging UI, Task the
- *  workspace's board, Activity what needs the user, Agents your agents and the templates. Only the user moves between
- *  them: loading, another tab or a deletion may change the open conversation under a view, never the view. */
-export type View = 'home' | 'chat' | 'task' | 'activity' | 'agents';
+/** The left rail: Chat the messaging UI (where the app opens; its sidebar holds HQ and Projects, stage 50), Task
+ *  the board, Activity what needs the user, Agents your agents and the templates. Only the user moves between them:
+ *  loading, another tab or a deletion may change the open conversation under a view, never the view. */
+export type View = 'chat' | 'task' | 'activity' | 'agents';
+
+/** Which list Chat's sidebar shows (stage 50): HQ (channels with no project, Starred, DMs) or Projects (Home and
+ *  every project's threads). HQ was called General: its id stays 'general', so the list saved in a browser still works. */
+export type ChatMode = 'general' | 'projects';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
 export type DetailsTab = 'about' | 'memory' | 'changes' | 'summary';
@@ -43,7 +46,20 @@ interface State {
   liveTurns: Record<string, LiveTurn>; // keyed by turnId; several agents can run in one channel at once
   error: string | null;
   load: () => Promise<void>;
-  select: (id: string) => Promise<void>;
+  /** Opens a conversation. `reveal` (the user opened it: a click, a link, Activity, search, a task) also closes Home and
+   *  puts the sidebar on the conversation's list, opening its project's group (stage 50), in the same step, so Back and
+   *  Forward record one place. When the app picks a conversation for you (the open one was deleted or is gone, Chat had
+   *  nothing open) it reveals too, unless Home is on screen: then Home and the list stay. */
+  select: (id: string, reveal?: boolean) => Promise<void>;
+  /** Which list Chat's sidebar shows, remembered in this browser (stage 50). */
+  chatMode: ChatMode;
+  setChatMode: (mode: ChatMode) => void;
+  /** Home (the old Projects page) fills Chat's main pane instead of a conversation (stage 50). */
+  home: boolean;
+  /** Shows Home in Chat, with the sidebar on Projects. */
+  openHome: () => void;
+  /** Opens the closed project group holding a conversation, if any. */
+  openGroupOf: (conversationId: string) => void;
   /** Every agent, with or without a DM (`GET /api/agents`), loaded with the conversations. */
   agents: Agent[];
   /** The agent whose detail page fills the main area (chat view), instead of a conversation. */
@@ -90,8 +106,9 @@ interface State {
   setSearchQuery: (q: string) => void;
   jumpTo: (hit: SearchHit) => Promise<void>;
   highlightId: string | null;
-  /** Selects the conversation (switching workspace for a channel of another one) and flashes the message, if any. */
-  jumpToMessage: (conversationId: string, messageId: string | null) => Promise<void>;
+  /** Selects the conversation and flashes the message, if any. `reveal` (default) is the user opening it: the sidebar
+   *  follows it and Home closes (see `select`); off, only the open conversation changes. */
+  jumpToMessage: (conversationId: string, messageId: string | null, reveal?: boolean) => Promise<void>;
   /** Replies per conversation past the user's read position. The conversation on screen is read as replies arrive. */
   unread: UnreadCounts;
   loadUnread: () => Promise<void>;
@@ -109,20 +126,19 @@ interface State {
   clearHistory: (id?: string) => Promise<void>;
   /** Like select(), but asks before discarding unsaved memory edits. Resolves to false if the user declined. */
   trySelect: (id: string) => Promise<boolean>;
-  createChannel: (workspaceId: string, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
+  /** `workspaceId` null: a channel with no project (stage 48). */
+  createChannel: (workspaceId: string | null, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
   /** Archives a channel and its card after confirmation. 'stop' is set only when the user agreed to stop active turns. */
   archive: (target: { conversationId?: string; taskId?: string }, stop?: boolean) => Promise<ArchiveResult>;
   /** The data sync between laptops (null until loaded). */
   sync: SyncStatus | null;
   // ---- workspaces
   workspaces: WorkspaceInfo[];
-  /** Projects whose sidebar group is closed (stage 47), remembered in this browser. Every other group is open. */
+  /** Projects whose group is closed in the sidebar's Projects list (stages 47, 48 and 50), remembered in this browser.
+   *  Every other group is open. Opening a thread from elsewhere opens its group (stage 50). */
   closedProjects: string[];
   toggleProject: (id: string) => void;
-  /** Opens the group of a channel's project if it was closed, so its row can be marked (Home, Activity, search, a task,
-   *  a link). A DM or a channel whose group is open changes nothing. */
-  revealConversation: (conversationId: string) => void;
-  /** Moves a project to `index` of the sidebar's Projects (counted without it), right away, then asks the server. */
+  /** Moves a project to `index` of the Projects list (counted without it), right away, then asks the server. */
   moveWorkspace: (id: string, index: number) => Promise<void>;
   legacyWorktrees: string[];
   /** Reloads the project list. */
@@ -170,6 +186,8 @@ interface State {
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** Where the closed project groups are saved in this browser. Above `create`, which reads it while the module loads. */
 const CLOSED_KEY = 'agent-chat.closedProjects';
+/** Where the sidebar's list (HQ or Projects) is saved in this browser; above `create` too. */
+const MODE_KEY = 'agent-chat.chatMode';
 
 /** Code outside the store that reacts to server events (notifications). */
 export const serverEventListeners = new Set<(e: ServerEvent) => void>();
@@ -188,7 +206,7 @@ export const useStore = create<State>((set, get) => ({
   load: async () => {
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
-    // The checklist only decides where someone new starts, so the app never waits long for it: late, it still shows on Home.
+    // The tips only show in places, so the app never waits for them: late, they still show.
     void useOnboarding.getState().load().catch(() => { /* Tips may not be loaded yet. */ });
     const [conversations, profile, unread, agents] = await Promise.all([api.conversations(), api.profile(), api.unread(), api.agents().catch(() => [])]);
     set({ conversations, profile, unread, agents, loaded: true });
@@ -197,8 +215,9 @@ export const useStore = create<State>((set, get) => ({
     // Every project's tasks are always at hand: task channels show their task in the header.
     void useTasks.getState().load();
     // Chat reopens the last conversation, whichever view is on screen.
+    // The sidebar keeps the last list; the first time (nothing saved yet) it follows what opened.
     const open = conversationToOpen(get());
-    if (!get().activeId && open) { get().revealConversation(open.id); await get().select(open.id); }
+    if (!get().activeId && open) await get().select(open.id, readChatMode() === null);
   },
 
   agents: [],
@@ -207,9 +226,10 @@ export const useStore = create<State>((set, get) => ({
   // From the Agents page the profile opens in place: the rail stays on Agents, and Back returns to the grid.
   openAgent: (agentId) => set((s) => (s.view === 'agents' && !s.panel
     ? { agentsProfile: agentId, ...withoutEditor(s) }
-    : { agentPage: agentId, agentsProfile: null, view: 'chat', ...withoutEditor(s) })),
-  select: async (id) => {
-    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null }));
+    : { agentPage: agentId, agentsProfile: null, view: 'chat', home: false, ...withoutEditor(s) })),
+  select: async (id, reveal = false) => {
+    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(reveal ? { home: false, ...revealIn(s, id) } : {}) }));
+    if (reveal) saveSidebar(get());
     try { localStorage.setItem(LAST_KEY, id); } catch { /* Chat starts on the first channel instead */ }
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
     set((s) => ({ messages: { ...s.messages, [id]: messages }, loadedMsgs: { ...s.loadedMsgs, [id]: true }, approvals: { ...s.approvals, [id]: approvals } }));
@@ -254,12 +274,19 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ closedProjects: s.closedProjects.includes(id) ? s.closedProjects.filter((x) => x !== id) : [...s.closedProjects, id] }));
     saveClosedProjects(get().closedProjects);
   },
-  revealConversation: (conversationId) => {
-    const conv = get().conversations.find((c) => c.id === conversationId);
-    const id = conv?.kind === 'group' ? conv.workspaceId : null;
-    if (!id || !get().closedProjects.includes(id)) return;
-    set((s) => ({ closedProjects: s.closedProjects.filter((x) => x !== id) }));
-    saveClosedProjects(get().closedProjects);
+  openGroupOf: (conversationId) => {
+    const ws = groupToOpen(get().conversations, get().closedProjects, conversationId);
+    if (ws) get().toggleProject(ws);
+  },
+  chatMode: readChatMode() ?? 'general',
+  setChatMode: (chatMode) => {
+    set({ chatMode });
+    saveSidebar(get());
+  },
+  home: false,
+  openHome: () => {
+    set((s) => ({ view: 'chat', home: true, agentPage: null, agentsProfile: null, chatMode: 'projects', ...withoutEditor(s) }));
+    saveSidebar(get());
   },
   moveWorkspace: async (id, index) => {
     set((s) => ({ workspaces: applyWorkspaceMove(s.workspaces, id, index) }));
@@ -309,7 +336,7 @@ export const useStore = create<State>((set, get) => ({
     const { conversations, activeId } = get();
     if (!activeId || !visibleConversations(conversations).some((c) => c.id === activeId)) {
       const first = conversationToOpen(get());
-      if (first) await get().select(first.id); else set({ activeId: null });
+      if (first) await get().select(first.id, !get().home); else set({ activeId: null });
     }
   },
   targets: {},
@@ -327,7 +354,7 @@ export const useStore = create<State>((set, get) => ({
     // Chat with nothing open opens something.
     const s = get();
     const open = view === 'chat' && s.loaded && !s.activeId && !s.agentPage ? conversationToOpen(s) : undefined;
-    if (open) void s.select(open.id);
+    if (open) void s.select(open.id, !s.home);
   },
 
   send: async (text, images = []) => {
@@ -425,7 +452,7 @@ export const useStore = create<State>((set, get) => ({
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
       const first = conversationToOpen(get());
-      if (first) void get().select(first.id); else set({ activeId: null });
+      if (first) void get().select(first.id, !get().home); else set({ activeId: null });
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
@@ -477,8 +504,13 @@ export const useStore = create<State>((set, get) => ({
   },
 
   trySelect: async (id) => {
-    if (id === get().activeId) { set({ agentPage: null }); return true; }
-    await get().select(id);
+    if (id === get().activeId) {
+      set((s) => ({ agentPage: null, home: false, ...revealIn(s, id) }));
+      saveSidebar(get());
+      get().onVisible(); // back from Home: what arrived meanwhile is read
+      return true;
+    }
+    await get().select(id, true);
     return true;
   },
 
@@ -572,9 +604,11 @@ export const useStore = create<State>((set, get) => ({
     set({ searchQuery: '', searchHits: [] });
     await get().showInChat(hit.message.conversationId, hit.message.id);
   },
-  jumpToMessage: async (conversationId, messageId) => {
-    get().revealConversation(conversationId);
-    if (!(await get().trySelect(conversationId)) || !messageId) return;
+  jumpToMessage: async (conversationId, messageId, reveal = true) => {
+    // Without `reveal` (Activity's own first pick) the sidebar's list and Home stay as they are.
+    if (!reveal) { if (conversationId !== get().activeId) await get().select(conversationId); }
+    else if (!(await get().trySelect(conversationId))) return;
+    if (!messageId) return;
     set({ highlightId: messageId });
     clearTimeout(highlightTimer);
     highlightTimer = setTimeout(() => { if (get().highlightId === messageId) set({ highlightId: null }); }, 2000);
@@ -597,7 +631,7 @@ export const useStore = create<State>((set, get) => ({
     set({ conversations, agents });
     if (!activeId || conversations.some((c) => c.id === activeId)) return;
     const first = conversationToOpen(get());
-    if (first) await get().select(first.id);
+    if (first) await get().select(first.id, !get().home);
     else set({ activeId: null });
   },
 }));
@@ -625,8 +659,8 @@ function withoutEditor(s: Pick<State, 'panel' | 'details'>): Pick<State, 'panel'
 
 /** The active conversation only counts as read while the chat view is on screen. */
 /** The open conversation is on screen: in Chat, or on the right of the Activity page for the selected item. */
-function canMarkRead(s: Pick<State, 'view' | 'activeId'>): boolean {
-  const shown = s.view === 'chat' || (s.view === 'activity' && !!s.activeId && activityShows(s.activeId));
+function canMarkRead(s: Pick<State, 'view' | 'activeId' | 'home'>): boolean {
+  const shown = (s.view === 'chat' && !s.home) || (s.view === 'activity' && !!s.activeId && activityShows(s.activeId));
   return shown && (typeof document === 'undefined' || document.visibilityState === 'visible');
 }
 
@@ -673,12 +707,45 @@ export function visibleConversations(conversations: ConversationWithMembers[]): 
 const LAST_KEY = 'agent-chat.lastConversation';
 
 /** What Chat opens when no conversation is: the last one open in this browser, if the sidebar still shows it, else the
- *  first starred channel, else the Chief of Staff's DM, else anything the sidebar shows. */
+ *  first starred channel, else the Manager's DM, else anything the sidebar shows. */
 export function conversationToOpen({ conversations }: Pick<State, 'conversations'>): ConversationWithMembers | undefined {
   const visible = visibleConversations(conversations);
   let last: string | null = null;
   try { last = localStorage.getItem(LAST_KEY); } catch { /* not remembered */ }
   return visible.find((c) => c.id === last) ?? sidebarColumnOf(visible, 'starred')[0] ?? adminDm(visible) ?? visible[0];
+}
+
+/** The list Chat's sidebar showed last in this browser, or null the first time. */
+function readChatMode(): ChatMode | null {
+  try { const v = localStorage.getItem(MODE_KEY); return v === 'general' || v === 'projects' ? v : null; } catch { return null; }
+}
+
+/** Saves the sidebar's list and its closed groups. */
+function saveSidebar(s: Pick<State, 'chatMode' | 'closedProjects'>): void {
+  try { localStorage.setItem(MODE_KEY, s.chatMode); } catch { /* HQ again next time */ }
+  saveClosedProjects(s.closedProjects);
+}
+
+/** The list a conversation lives in (stage 50): a project's thread in Projects, a channel with no project or a DM in
+ *  HQ. Null when it has no row in either (an archived channel) or isn't known (still loading). */
+export function modeOf(conversations: ConversationWithMembers[], id: string): ChatMode | null {
+  const c = conversations.find((x) => x.id === id);
+  if (!c || (c.kind === 'group' && c.archivedAt)) return null;
+  return c.kind === 'group' && c.workspaceId ? 'projects' : 'general';
+}
+
+/** The closed group holding a project's thread, which must open so the thread is marked; null when it has none or the
+ *  group is open (a DM or a channel with no project has no group). */
+export function groupToOpen(conversations: ConversationWithMembers[], closedProjects: string[], activeId: string | null): string | null {
+  const c = conversations.find((x) => x.id === activeId);
+  const ws = c?.kind === 'group' && !c.archivedAt ? c.workspaceId : null;
+  return ws && closedProjects.includes(ws) ? ws : null;
+}
+
+/** What opening a conversation changes in the sidebar: its list, and its project's group opened. */
+function revealIn(s: Pick<State, 'conversations' | 'closedProjects' | 'chatMode'>, id: string): Pick<State, 'chatMode' | 'closedProjects'> {
+  const ws = groupToOpen(s.conversations, s.closedProjects, id);
+  return { chatMode: modeOf(s.conversations, id) ?? s.chatMode, closedProjects: ws ? s.closedProjects.filter((x) => x !== ws) : s.closedProjects };
 }
 
 function readClosedProjects(): string[] {
@@ -735,7 +802,6 @@ export function connectWebSocket(): () => void {
       void s.loadUnread();
       void useActivity.getState().load();
       if (useTasks.getState().loaded) void useTasks.getState().load();
-      if (s.view === 'home') void useHome.getState().load();
     };
     ws.onmessage = (ev) => {
       if (closed) return;

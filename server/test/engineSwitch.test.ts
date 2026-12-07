@@ -234,7 +234,7 @@ describe('switching an agent that is replying', () => {
     expect(await t.db.sql.many('SELECT * FROM engine_switches')).toEqual([]);
   });
 
-  it("on Home, the switch is no reply and nothing that needs you: its summary counts as the chat's usage only", async () => {
+  it("in the usage overview, the switch is no reply and nothing that needs you: its summary counts as the chat's usage only", async () => {
     const t = await setup();
     t.state.handover = async () => ({ text: 'NOTES', usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1, contextTokens: 1000 } });
     await t.start(t.dm.id, 'find the bug');

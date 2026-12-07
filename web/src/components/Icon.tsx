@@ -4,9 +4,8 @@ import ChatBubblesIcon from './ChatBubblesIcon.tsx';
 /** Flat line icons (24px grid, 2px stroke). `filled` is the selected state; only icons that have one honour it. */
 const OUTLINE: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
-  // `home`, `users`, `task` and `bell` are the rail's set, with `chats`: closed, rounded shapes about 18 units tall.
+  // `users`, `task` and `bell` are the rail's set, with `chats`: closed, rounded shapes about 18 units tall.
   task: <><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4.5" /><path d="m8.2 12.4 2.7 2.7 4.9-5.8" /></>,
-  home: <><path d="M3.8 10.9a2.5 2.5 0 0 1 .95-1.96l5.7-4.5a2.5 2.5 0 0 1 3.1 0l5.7 4.5a2.5 2.5 0 0 1 .95 1.96v6.9a2.7 2.7 0 0 1-2.7 2.7h-11a2.7 2.7 0 0 1-2.7-2.7z" /><path d="M9.5 20.5v-3.6a2.5 2.5 0 0 1 5 0v3.6" /></>,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   x: <path d="M18 6 6 18M6 6l12 12" />,
   'chevron-down': <path d="m6 9 6 6 6-6" />,
@@ -17,6 +16,11 @@ const OUTLINE: Record<string, ReactNode> = {
   edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" /></>,
   download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />,
+  // Home (stage 50): the first row of the sidebar's Projects list. A house with a door.
+  home: <><path d="M3.5 10.2 12 3.2l8.5 7" /><path d="M5.5 8.6V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.6" /><path d="M10 21v-5.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21" /></>,
+  // HQ (stage 50): the sidebar switch's first half. An office tower with a lower wing and windows, on the ground: not a house.
+  building: <><path d="M3 21h18" /><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16" /><path d="M15 9h2a2 2 0 0 1 2 2v10" /><path d="M9 7h2M9 11h2M9 15h2" /></>,
+  'folder-open': <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />,
   branch: <><path d="M6 3v12" /><circle cx="18" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M18 9a9 9 0 0 1-9 9" /></>,
   warning: <><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
@@ -41,6 +45,8 @@ const OUTLINE: Record<string, ReactNode> = {
   at: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94" /></>,
   search: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  // Write, like Slack's compose: a square open at its top-right corner, with a pencil writing into that corner.
+  write: <><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" /><path d="M17.6 3.4a2 2 0 0 1 2.9 2.9L12.3 14.5 9 15.1l.6-3.3z" /></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   check: <path d="M20 6 9 17l-5-5" />,
   'x-circle': <><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6M9 9l6 6" /></>,
@@ -101,8 +107,8 @@ const FILLED: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="currentColor" />,
   // The check and the door are real holes, so the picked box shows through them in every theme.
   task: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M8.3 3h7.4A5.3 5.3 0 0 1 21 8.3v7.4a5.3 5.3 0 0 1-5.3 5.3H8.3A5.3 5.3 0 0 1 3 15.7V8.3A5.3 5.3 0 0 1 8.3 3zM8.91 11.69 10.84 13.62 15.04 8.65a1 1 0 0 1 1.52 1.3l-4.9 5.8a1 1 0 0 1-1.47.06l-2.7-2.7a1 1 0 0 1 1.42-1.42z" />,
-  home: <path fill="currentColor" stroke="none" d="M3 10.9a3.3 3.3 0 0 1 1.26-2.59l5.7-4.5a3.3 3.3 0 0 1 4.08 0l5.7 4.5A3.3 3.3 0 0 1 21 10.9v6.9a3.5 3.5 0 0 1-3.5 3.5h-3.2v-4.4a2.3 2.3 0 0 0-4.6 0v4.4H6.5A3.5 3.5 0 0 1 3 17.8z" />,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" fill="currentColor" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
+  folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="currentColor" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
   users: <g fill="currentColor"><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.9 4.2a3.4 3.4 0 0 1 0 6.2zM18.1 14.4c1.9.6 3.1 2 3.1 3.7 0 1.2-.9 2.1-2.2 2.2.1-2-.1-4.2-.9-5.9z" /></g>,

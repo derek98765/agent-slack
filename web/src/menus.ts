@@ -32,7 +32,7 @@ export function adminChangeNote(agent: Agent, current: Agent | undefined): strin
   const lines = [current
     ? `${current.name} will leave every channel, and ${agent.name} will join all of them to run the work. Messages already sent stay where they are.`
     : `${agent.name} will join every channel to run the work. Messages already sent stay where they are.`];
-  if (canWrite(agent)) lines.push(`As Chief of Staff, ${agent.name} only reads and hands out work in channels, so it won't edit files or run commands there. In its DM it keeps its usual permissions.`);
+  if (canWrite(agent)) lines.push(`As Manager, ${agent.name} only reads and hands out work in channels, so it won't edit files or run commands there. In its DM it keeps its usual permissions.`);
   return lines;
 }
 
@@ -62,8 +62,9 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     ]);
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
+    const list = conversation?.workspaceId ? 'Projects list' : 'HQ list';
     const effect = conversationId
-      ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? "They leave the sidebar and the board for good; the channel's" : 'It leaves the sidebar for good; its'} history is kept, read-only.`
+      ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? `They leave the ${list} and the board for good; the channel's` : `It leaves the ${list} for good; its`} history is kept, read-only.`
       : 'This archives the task card. It leaves the board for good.';
     const reviewNote = review?.status === 'reviewed' ? 'This session has already been reviewed.'
       : review?.status === 'running' ? 'A session review is already in progress.' : '';
@@ -86,8 +87,9 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
 export async function deleteChannelAndTask(conv: ConversationWithMembers | undefined, task: Pick<Task, 'id' | 'title'> | null): Promise<void> {
   const what = conv && task ? `#${conv.title} and its task card` : conv ? `#${conv.title}` : `the task "${task!.title}"`;
   const extra = conv ? ', with its history,' : '';
+  const kept = conv && !conv.branch ? 'The agents themselves are kept.' : 'The agents themselves are kept, and so is the git branch.';
   const ok = await ask({ title: `Delete ${conv ? `#${conv.title}` : 'this task'}?`, danger: true, confirmLabel: 'Delete',
-    body: `This deletes ${what}${extra} for good. The agents themselves are kept, and so is the git branch.${await unmergedNote(conv?.id)}` });
+    body: `This deletes ${what}${extra} for good. ${kept}${await unmergedNote(conv?.id)}` });
   if (!ok) return;
   try {
     if (conv) await st().deleteChannel(conv.id);
@@ -190,13 +192,13 @@ export function agentMenu(agent: Agent): MenuSpec {
     canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
     {
       icon: 'smile', label: 'Status', submenu: AGENT_STATUSES.map((s) => ({
-        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The Chief of Staff can't go on vacation: make another agent Chief of Staff first." : s.hint,
+        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The Manager can't go on vacation: make another agent Manager first." : s.hint,
         checked: (agent.status ?? 'working') === s.id, disabled: !!agent.admin && s.id === 'vacation',
         onSelect: () => setStatus(agent, s.id),
       })),
     },
     // The admin gets neither row: the badge moves from another agent's menu, and it can't be deleted.
-    !agent.admin && { icon: 'crown', label: 'Set as Chief of Staff', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
+    !agent.admin && { icon: 'crown', label: 'Set as Manager', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
     'sep',
     ...(dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
@@ -220,8 +222,10 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
   return [
     { icon: 'arrow-up-right', label: 'Open', onSelect: () => st().openConversation(conv.id) },
     !conv.isMain && conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
-    isDiscussionChannel(conv) && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
-    !conv.isMain && { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
+    // A channel with no project has no board for a card (stage 48).
+    isDiscussionChannel(conv) && !!conv.workspaceId && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
+    // Starred holds only channels with no project (stage 48); a project's thread lives in the Projects list.
+    !conv.isMain && !conv.workspaceId && { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),
     { icon: 'info', label: 'Details', onSelect: () => st().openDetails('about', conv.id) },
@@ -385,7 +389,7 @@ export function taskMenu(task: Task): MenuSpec {
   ];
 }
 
-/** Opens the Tasks board filtered to one project (stage 47): a project's Open board and Home's board links. */
+/** Opens the Tasks board filtered to one project (stage 47): a project's Open board. */
 export function openProjectBoard(id: string): void {
   useTasks.getState().setFilter(id);
   st().setView('task');

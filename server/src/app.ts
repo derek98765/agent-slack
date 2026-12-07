@@ -7,7 +7,7 @@ import {
   isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, HOME_PERIODS, PORTRAIT_AVATAR, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen,
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen,
 } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
@@ -15,7 +15,7 @@ import { CleanupReminder } from './cleanup.ts';
 import { branchHasWork, pullRequestMerged } from './archiveOffer.ts';
 import { ActivityStore, quietly } from './activity.ts';
 import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts';
-import { agentOverview, homeStats, lastLines } from './agentStats.ts';
+import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { addFirstRunRoutes, setupNameAnswer } from './firstRun.ts';
@@ -41,6 +41,10 @@ import { defaultBranch, isGitRepo } from './worktrees.ts';
 import { folderMissingMessage, needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
+import { openLanes } from './lanes.ts';
+import { LaneRunner } from './laneRun.ts';
+import { LaneMerger } from './laneMerge.ts';
+import { postLaneReport } from './laneReport.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
@@ -87,7 +91,7 @@ export interface AppDeps {
 }
 
 type AgentBody = {
-  name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; persona?: unknown; model?: unknown;
+  name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; role?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
   engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
@@ -142,6 +146,7 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     if (typeof b.description !== 'string') return { error: 'description must be a string' };
     patch.description = b.description.replace(/\s+/g, ' ').trim();
   }
+  if (b.role !== undefined) { const r = optText(b.role, 'role', 40); if ('error' in r) return r; patch.role = r.value ?? ''; }
   if (b.persona !== undefined) {
     if (typeof b.persona !== 'string') return { error: 'persona must be a string' };
     patch.persona = b.persona;
@@ -265,6 +270,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   void activity.backfill().catch((err: unknown) => console.error('activity backfill:', err));
   const userName = () => profile.get().displayName;
   const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
+  const laneRuns = new LaneRunner({ db, bus, orchestrator });
+  const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
+  laneMerges.onMerged = (id) => postLaneReport({ db, bus, userName }, id);
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
   const ops = new ChannelOps({
@@ -381,8 +389,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const settings = { ...Object.fromEntries(ENGINE_FIELDS.map((k) => [k, (cur.switching?.to ?? cur)[k]])), ...Object.fromEntries(ENGINE_FIELDS.filter((k) => parsed.patch[k] !== undefined).map((k) => [k, parsed.patch[k]])) } as EngineSettings;
     const touched = ENGINE_FIELDS.some((k) => parsed.patch[k] !== undefined);
     // The admin needs a provider with app tools and must be available to orchestrate every channel.
-    if (cur.admin && !ENGINES[settings.engine].assistant) return c.json({ error: `${cur.name} is the Chief of Staff. Choose Claude or Codex, or make another agent Chief of Staff first.` }, 400);
-    if (cur.admin && parsed.patch.status === 'vacation') return c.json({ error: `${cur.name} is the Chief of Staff and can't go on vacation. Make another agent Chief of Staff first.` }, 400);
+    if (cur.admin && !ENGINES[settings.engine].assistant) return c.json({ error: `${cur.name} is the Manager. Choose Claude or Codex, or make another agent Manager first.` }, 400);
+    if (cur.admin && parsed.patch.status === 'vacation') return c.json({ error: `${cur.name} is the Manager and can't go on vacation. Make another agent Manager first.` }, 400);
     const unavailable = touched && settings.engine !== cur.engine ? engineMissing(settings.engine) : null;
     if (unavailable) return c.json({ error: unavailable }, 400);
     if (touched && settings.engine === 'minds' && (cur.engine !== 'minds' || settings.mindId !== cur.mindId)) {
@@ -449,7 +457,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const id = c.req.param('id');
     const agent = db.getAgent(id);
     if (!agent) return c.json({ error: 'not found' }, 404);
-    if (agent.admin) return c.json({ error: `${agent.name} is the Chief of Staff and can't be deleted. Make another agent Chief of Staff first.` }, 400);
+    if (agent.admin) return c.json({ error: `${agent.name} is the Manager and can't be deleted. Make another agent Manager first.` }, 400);
     // Running, or queued to run: a queued turn would otherwise start for an agent that no longer exists.
     if (await agentBusy(id)) {
       return c.json({ error: 'agent has a turn running' }, 409);
@@ -553,7 +561,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!ws) return c.json({ error: 'workspaceId must be an existing project' }, 400);
     const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
     if ('error' in branch) return c.json({ error: branch.error }, 400);
-    if (!db.admin()) return c.json({ error: 'there is no Chief of Staff; restart the app to set one up' }, 409);
+    if (!db.admin()) return c.json({ error: 'there is no Manager; restart the app to set one up' }, 409);
 
     const info = engines();
     const created: Agent[] = [];
@@ -591,16 +599,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   /** The usage stats over a period: across every workspace (Account settings), or one with `?workspace=` (Project settings). */
   app.get('/api/overview', async (c) => {
-    const period = HOME_PERIODS.find((p) => p.id === c.req.query('period'))?.id;
-    if (!period) return c.json({ error: `period must be one of: ${HOME_PERIODS.map((p) => p.id).join(', ')}` }, 400);
+    const period = USAGE_PERIODS.find((p) => p.id === c.req.query('period'))?.id;
+    if (!period) return c.json({ error: `period must be one of: ${USAGE_PERIODS.map((p) => p.id).join(', ')}` }, 400);
     const workspaceId = c.req.query('workspace') ?? null;
     if (workspaceId !== null && !(await db.getWorkspace(workspaceId))) return c.json({ error: 'workspace not found' }, 404);
-    return c.json(await homeStats(db.sql, period, new Date(), workspaceId));
+    return c.json(await usageOverview(db.sql, period, new Date(), workspaceId));
   });
-  /** Home's Continue list: the newest line in each of the conversations named by `?ids=a,b,c`. */
-  app.get('/api/last-lines', async (c) => c.json(await lastLines(db.sql, (c.req.query('ids') ?? '').split(',').filter(Boolean))));
-  // Home asks for the open ones; the Tasks page (stage 47) for every project's, done ones too, with `?all=1`.
-  app.get('/api/tasks', async (c) => c.json(await (c.req.query('all') === '1' ? tasks.listAll() : tasks.listOpen())));
+  /** Every project's tasks that aren't archived, done ones too: the Tasks page's one board (stage 47). */
+  app.get('/api/tasks', async (c) => c.json(await tasks.listAll()));
 
   app.get('/api/agents/:id/overview', async (c) => {
     const id = c.req.param('id');
@@ -659,14 +665,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   memoryRoutes('/api/agents/:id/memory', (id) => (db.getAgent(id) ? agentMemory(turns.agentMemoryDir(id)) : null));
   memoryRoutes('/api/workspaces/:id/team', async (id) => ((await db.getWorkspace(id)) ? teamMemory(dataDir, id) : null));
   app.get('/api/conversations', async (c) => c.json((await db.listConversations())));
-  /** The latest message of each conversation that has one, newest first: the home page's recent conversations. */
-  app.get('/api/conversations-recent', async (c) => {
-    const last = [...(await db.lastMessages()).values()]
-      .sort((x, y) => y.createdAt.localeCompare(x.createdAt)).slice(0, 8);
-    return c.json(last);
-  });
 
-  /** A new work channel gets a card. The Chief of Staff joins; memberIds supplies the other agents. */
+  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. `workspaceId: null` makes a
+   *  channel with no project (stage 48): no branch and no card. */
   app.post('/api/conversations', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
     const invalid = newChannelError(body);
@@ -674,7 +675,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const ids = Array.isArray(body.memberIds) ? body.memberIds.filter((x): x is string => typeof x === 'string') : [];
     try {
       const { conversation } = await createChannel(channelDeps, {
-        kind: 'work', title: typeof body.title === 'string' ? body.title : '', workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId : '',
+        kind: 'work', title: typeof body.title === 'string' ? body.title : '', workspaceId: body.workspaceId === null ? null : typeof body.workspaceId === 'string' ? body.workspaceId : '',
         branch: body.branch, memberIds: ids, mode: isMode(body.mode) ? body.mode : undefined,
       });
       return c.json(conversation, 201);
@@ -726,6 +727,36 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
   });
 
+  /** Stage 49: the Manager's open_lanes tool. The channel is lane 1; lanes 2 and 3 get work channels of their own. */
+  app.post('/api/conversations/:id/lanes', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown; lanes?: unknown; alone?: unknown; brief?: unknown };
+    const numbers = (x: unknown) => Array.isArray(x) && x.every((n) => typeof n === 'number');
+    if (!Array.isArray(body.items) || !body.items.every((t) => typeof t === 'string' && t.trim()) || !Array.isArray(body.lanes)
+      || !body.lanes.every((l) => l && typeof l === 'object' && numbers((l as { items?: unknown }).items))
+      || (body.alone !== undefined && !numbers(body.alone)) || (body.brief !== undefined && typeof body.brief !== 'string')) {
+      return c.json({ error: 'Give the TODO items and the lanes (item numbers per lane).' }, 400);
+    }
+    try {
+      const { lanes } = await openLanes({
+        ...channelDeps,
+        startLane: (lane) => orchestrator.handleTaskBrief(lane),
+        opened: (lane) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
+      }, c.req.param('id'), { items: body.items as string[], lanes: body.lanes as { items: number[] }[], alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
+      return c.json({ lanes }, 201);
+    } catch (e) { return refused(c, e); }
+  });
+
+  /** Stage 49: the Manager's finish_lane tool. The lane reports each of its items: done, or open with its issues. */
+  app.post('/api/conversations/:id/lane-finish', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown; partial?: unknown };
+    const ok = Array.isArray(body.items) && body.items.every((i) => i && typeof i === 'object'
+      && typeof (i as { n?: unknown }).n === 'number' && typeof (i as { done?: unknown }).done === 'boolean'
+      && ((i as { issues?: unknown }).issues === undefined || typeof (i as { issues?: unknown }).issues === 'string'));
+    if (!ok || (body.partial !== undefined && typeof body.partial !== 'boolean')) return c.json({ error: 'Report each item: its number, done (true or false) and, when open, its issues.' }, 400);
+    try { return c.json({ text: await laneRuns.finish(c.req.param('id'), body.items as { n: number; done: boolean; issues?: string }[], body.partial === true) }); }
+    catch (e) { return refused(c, e); }
+  });
+
   /** Adds an agent to a channel. It catches up on the history the next time it is mentioned or assigned. */
   app.post('/api/conversations/:id/members', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
@@ -740,17 +771,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   /** Removes an agent from a channel. Not the admin (it is in every channel), and not while it has a turn running here.
-   *  A channel keeps at least one agent besides the Chief of Staff, except a task channel (the admin can staff it again). */
+   *  A channel keeps at least one agent besides the Manager, except a task channel (the admin can staff it again). */
   app.delete('/api/conversations/:id/members/:agentId', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     if (conv.kind !== 'group') return c.json({ error: 'only channels have members you can change' }, 400);
     const agent = conv.members.find((m) => m.id === c.req.param('agentId'));
     if (!agent) return c.json({ error: 'not a member of this channel' }, 404);
-    if (agent.admin) return c.json({ error: `${agent.name} is the Chief of Staff: it is in every channel and orchestrates it` }, 400);
+    if (agent.admin) return c.json({ error: `${agent.name} is the Manager: it is in every channel and orchestrates it` }, 400);
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it first` }, 409);
     if (!conv.isMain && !conv.taskId && !conv.members.some((m) => !m.admin && m.id !== agent.id)) {
-      return c.json({ error: 'a channel needs at least one agent besides the Chief of Staff; delete the channel instead' }, 400);
+      return c.json({ error: 'a channel needs at least one agent besides the Manager; delete the channel instead' }, 400);
     }
     if (turns.isAgentBusyIn(conv.id, agent.id)) return c.json({ error: `${agent.name} is still working here; wait for it to finish or press Stop` }, 409);
     const { byAdmin } = (await c.req.json().catch(() => ({}))) as { byAdmin?: unknown };
@@ -778,6 +809,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.starred !== undefined) {
       if (typeof body.starred !== 'boolean') return c.json({ error: 'starred must be a boolean' }, 400);
       if (conv.isMain && body.starred) return c.json({ error: '#general already stays at the top of its project' }, 400);
+      // Starred holds only channels with no project (stage 48): a project's threads live on the Projects page.
+      if (conv.kind === 'group' && conv.workspaceId && body.starred) return c.json({ error: "a project's channels are on the Projects page; only a channel with no project can be starred" }, 400);
       patch.starred = body.starred;
     }
     // The mode applies from the next message: a discussion or work round already running finishes as it started.
@@ -838,7 +871,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/conversations/:id/move', async (c) => {
     const conv = await db.getConversation(c.req.param('id'));
     if (!conv) return c.json({ error: 'not found' }, 404);
-    if (!sidebarColumn(conv)) return c.json({ error: conv.archivedAt ? 'an archived channel is not in the sidebar' : conv.kind === 'group' ? "a project's channels are ordered by activity; only starred channels move" : 'the Chief of Staff chat stays first' }, 400);
+    if (!sidebarColumn(conv)) return c.json({ error: conv.archivedAt ? 'an archived channel is not in the sidebar' : conv.kind === 'group' ? "a project's channels are ordered by activity; only starred channels move" : 'the Manager chat stays first' }, 400);
     const { index } = (await c.req.json().catch(() => ({}))) as { index?: unknown };
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) return c.json({ error: 'index must be a whole number, 0 or more' }, 400);
     const changed = (await db.moveConversation(conv.id, index))!;
@@ -994,8 +1027,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it to reply`, archived: true }, 409);
     // The admin's post_message tool: the message shows as from the admin and is handled like the user's.
     const admin = body.asAdmin === true ? db.admin() : null;
-    if (body.asAdmin === true && conv.kind !== 'group') return c.json({ error: 'the Chief of Staff posts for you in channels only' }, 400);
-    if (body.asAdmin === true && !admin) return c.json({ error: 'there is no Chief of Staff' }, 400);
+    if (body.asAdmin === true && conv.kind !== 'group') return c.json({ error: 'the Manager posts for you in channels only' }, 400);
+    if (body.asAdmin === true && !admin) return c.json({ error: 'there is no Manager' }, 400);
     const images = Array.isArray(body.images) ? body.images : [];
     if (!words && !images.length) return c.json({ error: 'text is required' }, 400);
     if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);

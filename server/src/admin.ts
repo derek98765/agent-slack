@@ -54,7 +54,7 @@ export async function setAdmin(db: Db, bus: EventBus, agentId: string, isBusy: (
     if (old) await db.removeMember(c.id, old.id);
     await db.addMember(c.id, next.id);
     if (!c.archivedAt) {
-      const message = await db.insertMessage({ conversationId: c.id, sender: 'system', text: `${next.name} is the Chief of Staff now, so it orchestrates this channel${old ? ` instead of ${old.name}` : ''}.` });
+      const message = await db.insertMessage({ conversationId: c.id, sender: 'system', text: `${next.name} is the Manager now, so it orchestrates this channel${old ? ` instead of ${old.name}` : ''}.` });
       bus.emit({ type: 'message.created', message });
     }
     bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(c.id))! });

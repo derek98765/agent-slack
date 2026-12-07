@@ -48,7 +48,7 @@ export class WorkspaceService {
     return conv.workspaceId ? this.db.getWorkspace(conv.workspaceId) : null;
   }
 
-  /** A DM's own empty folder for No project, in the app's data folder: no repo, nothing of a project's. */
+  /** A DM's or a no-project channel's own empty folder, in the app's data folder: no repo, nothing of a project's. */
   scratchDir(conv: Pick<Conversation, 'id'>): string {
     return join(this.dataDir, 'scratch', conv.id);
   }
@@ -66,7 +66,8 @@ export class WorkspaceService {
   /** Resolves where an agent would run, without creating anything. */
   async targetFor(conv: Conversation, agentSlug?: string): Promise<RunTarget> {
     const ws = await this.workspaceFor(conv);
-    if (!ws && conv.kind === 'direct') return { cwd: this.scratchDir(conv), mode: 'scratch', workspaceId: null, branch: null, warning: null };
+    // No project: a DM in No project, or a channel with none (stage 48), runs in its own empty folder.
+    if (!conv.workspaceId || (!ws && conv.kind === 'direct')) return { cwd: this.scratchDir(conv), mode: 'scratch', workspaceId: null, branch: null, warning: null };
     if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No project: the agent runs in data/workspace. Add a project folder to start work.' };
     if (ws.path === null) return { cwd: '', mode: 'dir', workspaceId: ws.id, branch: null, warning: needsPathMessage(ws), needsPath: true };
     if (conv.isMain || !isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
@@ -90,28 +91,29 @@ export class WorkspaceService {
     }
     if (t.warning) throw new Error(t.warning);
     const ws = (await this.db.getWorkspace(t.workspaceId!))!;
-    await this.ensureWorktree(ws, t.branch!, t.cwd);
+    await this.ensureWorktree(ws, t.branch!, t.cwd, conv.baseBranch ?? null);
     return t.cwd;
   }
 
   /** Worktrees being created right now, by folder: agents of one wave share a branch and start together. */
   private creating = new Map<string, Promise<void>>();
 
-  private ensureWorktree(ws: Workspace, branch: string, dir: string): Promise<void> {
+  /** `startPoint`: where a branch that doesn't exist yet starts (a lane: its original channel's branch). */
+  private ensureWorktree(ws: Workspace, branch: string, dir: string, startPoint: string | null): Promise<void> {
     const running = this.creating.get(dir);
     if (running) return running;
-    const p = this.createWorktree(ws, branch, dir).finally(() => this.creating.delete(dir));
+    const p = this.createWorktree(ws, branch, dir, startPoint).finally(() => this.creating.delete(dir));
     this.creating.set(dir, p);
     return p;
   }
 
-  private async createWorktree(ws: Workspace, branch: string, dir: string): Promise<void> {
+  private async createWorktree(ws: Workspace, branch: string, dir: string, startPoint: string | null): Promise<void> {
     const known = await this.db.getWorktree(ws.id, branch);
     if (known && existsSync(join(known.path, '.git'))) return;
     const repo = requirePath(ws);
     // A folder deleted by hand leaves git thinking the branch is still checked out; prune first.
     pruneWorktrees(repo);
-    try { addWorktree({ repoPath: repo, dir, branch }); }
+    try { addWorktree({ repoPath: repo, dir, branch, startPoint }); }
     catch (e) { throw new Error(`could not create a worktree for ${branch}: ${gitError(e)}`); }
     await this.db.registerWorktree({ workspaceId: ws.id, branch, path: dir });
   }

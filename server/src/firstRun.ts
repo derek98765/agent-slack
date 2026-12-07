@@ -93,13 +93,13 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
       if (initial && STARTER_TEMPLATES.some((id) => sameAgentName(BUILT_IN_TEMPLATES.find((t) => t.id === id)!.name, draft.name))) {
         return c.json({ error: 'Choose a name different from Developer, UX UI Designer and QA Reviewer.' }, 400);
       }
-      if (!initial && (!chief || opts.isBusy?.(chief.id))) return c.json({ error: 'Wait for the Chief of Staff to finish its current work.' }, 409);
+      if (!initial && (!chief || opts.isBusy?.(chief.id))) return c.json({ error: 'Wait for the Manager to finish its current work.' }, 409);
       const checked = await (opts.verify ?? verifySetupProvider)(draft.engine, draft.model, c.req.raw.signal);
       if ('error' in checked) return c.json(checked, 422);
       if (!initial && chief) {
         const current = db.admin();
         if (!current || current.id !== chief.id || opts.isBusy?.(current.id)) {
-          return c.json({ error: 'The Chief of Staff changed or is busy. Check again and retry.' }, 409);
+          return c.json({ error: 'The Manager changed or is busy. Check again and retry.' }, 409);
         }
         if (!opts.repairProvider) return c.json({ error: 'Provider changes are unavailable.' }, 409);
         await opts.repairProvider(current, draft);
@@ -122,7 +122,7 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
         });
         const dm = (await db.conversationsForAgent(configured.id)).find((item) => item.kind === 'direct');
         if (dm && !(await db.listMessages(dm.id)).length) {
-          const text = `Hi, I’m ${configured.name}, your Chief of Staff. What should I call you?`;
+          const text = `Hi, I’m ${configured.name}, your Manager. What should I call you?`;
           const message = await db.insertMessage({ conversationId: dm.id, agentId: configured.id, sender: 'agent', text, blocks: [{ type: 'text', text }] });
           bus.emit({ type: 'message.created', message });
         }

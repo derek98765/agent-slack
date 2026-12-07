@@ -57,13 +57,14 @@ export async function openActivityItem(item: ActivityItem): Promise<void> {
   await s.showInChat(item.conversationId, item.messageId);
 }
 
-/** Shows an item on the right of the Activity page: its conversation, scrolled to the message. Viewing it reads it. */
-export async function showActivityItem(item: ActivityItem): Promise<void> {
+/** Shows an item on the right of the Activity page: its conversation, scrolled to the message. Viewing it reads it.
+ *  `picked` is false for the page's own first pick: then Chat's sidebar keeps its list and Home (stage 50). */
+export async function showActivityItem(item: ActivityItem, picked = true): Promise<void> {
   const a = useActivity.getState();
   a.select(item.id);
   if (!item.read) void a.markRead([item.id]);
   if (item.conversationId && useStore.getState().conversations.some((c) => c.id === item.conversationId)) {
-    await useStore.getState().jumpToMessage(item.conversationId, item.messageId);
+    await useStore.getState().jumpToMessage(item.conversationId, item.messageId, picked);
   }
 }
 

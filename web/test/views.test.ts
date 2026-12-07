@@ -3,16 +3,15 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActivityItem, Agent, ConversationWithMembers, HomePeriod, HomeStats, Task, WorkspaceInfo } from 'shared';
+import type { ActivityItem, Agent, ConversationWithMembers, Task, UsageOverview, UsagePeriod, WorkspaceInfo } from 'shared';
 import { conversationToOpen, useStore } from '../src/store.ts';
 import { useActivity } from '../src/activity.ts';
-import { useHome, watchHome } from '../src/home.ts';
 import { trackNav, useNav } from '../src/nav.ts';
 import { openActivityItem } from '../src/notify.ts';
 import { useOnboarding } from '../src/onboarding.ts';
 import { useTasks } from '../src/tasks.ts';
-import HomePage from '../src/components/HomePage.tsx';
 import UsageStats from '../src/components/UsageStats.tsx';
+import { useUsage } from '../src/usage.ts';
 
 MotionGlobalConfig.skipAnimations = true; // happy-dom rejects a cancelled one
 
@@ -27,7 +26,7 @@ const task = (id: string, workspaceId: string, over: Partial<Task> = {}): Task =
   id, workspaceId, title: id, description: '', status: 'in_progress', assignee: null, priority: 'medium', branch: null, conversationId: null, position: 1,
   prUrl: null, lastReport: null, startError: null, archivedAt: null, channel: null, createdAt: '', updatedAt: '', ...over,
 });
-const stats = (period: HomePeriod, over: Partial<HomeStats> = {}): HomeStats => ({ period, usd: 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 }, ...over });
+const stats = (period: UsagePeriod, over: Partial<UsageOverview> = {}): UsageOverview => ({ period, usd: 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 }, ...over });
 
 const CONVERSATIONS = [conv('dm-admin', null, { members: [admin] }), conv('dm-bea', null), conv('a1', 'A'), conv('a2', 'A', { position: 2 }), conv('b1', 'B')];
 
@@ -50,10 +49,10 @@ beforeEach(() => {
     const a = answers[url] ?? answers[url.split('?')[0]];
     return Response.json((typeof a === 'function' ? await (a as () => unknown)() : a) ?? []);
   }));
-  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null });
+  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null, chatMode: 'general', home: false, closedProjects: [] });
   useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useActivity.setState({ items: [], loaded: false, filter: 'all' });
-  useHome.setState({ period: 'week', scope: null, stats: null, tasks: null, lines: {}, statsFailed: false, tasksFailed: false });
+  useUsage.setState({ period: 'week', scope: null, stats: null, statsFailed: false });
   useStore.setState({ account: null });
   useNav.setState({ places: [], index: -1 });
 });
@@ -61,18 +60,24 @@ beforeEach(() => {
 afterEach(async () => { await settle(); vi.unstubAllGlobals(); });
 
 describe('where the app opens', () => {
+  it('opens on Chat: Home is gone (stage 48)', async () => {
+    expect(useStore.getInitialState().view).toBe('chat');
+    await s().load();
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-admin' });
+  });
+
   it('delayed tip settings do not block the app or change the user’s view', async () => {
     const settings = later();
     answers['/api/settings'] = async () => { await settings.p; return { tipsSeen: ['dm'] }; };
     const loading = s().load();
-    s().setView('home');
+    s().setView('task');
     await loading;
-    expect(s()).toMatchObject({ loaded: true, view: 'home', activeId: 'dm-admin' });
+    expect(s()).toMatchObject({ loaded: true, view: 'task', activeId: 'dm-admin' });
     expect(useOnboarding.getState().tipsSeen).toBeNull();
     settings.go();
     await settle();
     expect(useOnboarding.getState().tipsSeen).toEqual(['dm']);
-    expect(s().view).toBe('home');
+    expect(s().view).toBe('task');
   });
 
   it('a failed tip settings request leaves Chat available', async () => {
@@ -91,34 +96,145 @@ describe('where the app opens', () => {
     const gone = CONVERSATIONS.map((c) => (c.id === 'a2' ? { ...c, archivedAt: 'x' } : c));
     expect(open(CONVERSATIONS)).toBe('a2'); // whichever project it is in
     expect(open(gone)).toBe('dm-admin');
-    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('b1');
+    // Only a channel with no project can be starred (stage 48): an old star on a project thread doesn't count.
+    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('dm-admin');
+    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true, workspaceId: null } : c)))).toBe('b1');
     expect(open([])).toBeUndefined();
-    useStore.setState({ activeId: null, view: 'home' });
+    useStore.setState({ activeId: null, view: 'task' });
     s().setView('chat');
     expect(s().activeId).toBe('a2');
   });
 
-  it('a deleted conversation changes what is open behind Home, not the view', async () => {
+  it('a deleted conversation changes what is open behind another view, not the view', async () => {
     await s().load();
     await s().select('a1');
-    s().setView('home');
+    s().setView('task');
     s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
     await settle();
-    expect(s()).toMatchObject({ view: 'home', activeId: 'dm-admin' });
+    expect(s()).toMatchObject({ view: 'task', activeId: 'dm-admin' });
+  });
+
+  it('opens on the last list and conversation; the first time ever on HQ, on the Manager (stage 50)', async () => {
+    await s().load();
+    expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-admin' });
+    expect(localStorage.getItem('agent-chat.chatMode')).toBe('general');
+    // A list saved last time is kept, even beside a conversation from the other list.
+    s().setChatMode('projects');
+    useStore.setState({ activeId: null, loaded: false });
+    await s().load();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'projects' });
+    // Nothing saved yet (a laptop used before stage 50): the list follows the conversation that opens.
+    localStorage.clear();
+    localStorage.setItem('agent-chat.lastConversation', 'a2');
+    useStore.setState({ activeId: null, loaded: false, chatMode: 'general' });
+    await s().load();
+    expect(s()).toMatchObject({ activeId: 'a2', chatMode: 'projects' });
   });
 });
 
-describe('going somewhere from Home', () => {
-  it('Back from a conversation opened on Home returns to Home', async () => {
+describe('stage 50: the sidebar follows what opens', () => {
+  it('a project thread opens on Projects with its group open; a channel with no project or a DM on HQ', async () => {
+    answers['/api/conversations'] = [...CONVERSATIONS, conv('ideas', null, { kind: 'group', taskId: null })];
+    await s().load();
+    s().toggleProject('A');
+    s().setView('task');
+    await s().openConversation('a2');
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'a2', chatMode: 'projects', closedProjects: [] });
+    expect(localStorage.getItem('agent-chat.closedProjects')).toBe('[]');
+    await s().openConversation('ideas');
+    expect(s().chatMode).toBe('general');
+    s().setChatMode('projects');
+    await s().jumpTo({ conversationTitle: 'dm-bea', message: { id: 'm', conversationId: 'dm-bea' } } as never);
+    expect(s().chatMode).toBe('general');
+    // Switching by hand never opens anything, and coming back from another view keeps the list.
+    s().setChatMode('projects');
+    s().setView('activity');
+    s().setView('chat');
+    expect(s()).toMatchObject({ chatMode: 'projects', activeId: 'dm-bea' });
+  });
+
+  it("Activity's own first pick keeps Chat's list and Home; an item you pick switches them", async () => {
+    const { showActivityItem } = await import('../src/notify.ts');
+    await s().load();
+    s().openHome();
+    s().setView('activity');
+    const item = (conversationId: string) => ({ id: `i-${conversationId}`, kind: 'mention', conversationId, messageId: 'm', read: true }) as ActivityItem;
+    await showActivityItem(item('dm-bea'), false);
+    expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'projects', home: true });
+    expect(localStorage.getItem('agent-chat.chatMode')).toBe('projects');
+    s().setView('chat');
+    expect(s()).toMatchObject({ chatMode: 'projects', home: true });
+    s().setView('activity');
+    await showActivityItem(item('dm-bea'));
+    expect(s()).toMatchObject({ chatMode: 'general', home: false });
+  });
+
+  it('a conversation the app picks for you follows its list, unless Home is on screen', async () => {
+    await s().load();
+    await s().openConversation('a1');
+    s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general', home: false });
+    await s().openConversation('a2');
+    s().openHome();
+    s().handle({ type: 'conversation.deleted', conversationId: 'a2' });
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'projects', home: true });
+    // A new agent's DM (the create page) opens like a click: Home closes, beside HQ.
+    await s().select('dm-bea', true);
+    expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'general', home: false });
+  });
+
+  it('Home opens in Chat on Projects; a thread opened from it closes it; Back returns to Home', async () => {
     await s().load();
     const stop = trackNav();
-    s().setView('home');
+    s().openHome();
+    expect(s()).toMatchObject({ view: 'chat', home: true, chatMode: 'projects', activeId: 'dm-admin' });
     await s().openConversation('a2');
-    expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
-    expect(useNav.getState().places.map((p) => [p.view, p.activeId])).toEqual([['chat', 'dm-admin'], ['home', null], ['chat', 'a2']]);
+    expect(s()).toMatchObject({ home: false, activeId: 'a2' });
+    expect(useNav.getState().places.map((p) => [p.activeId, p.home])).toEqual([['dm-admin', false], ['dm-admin', true], ['a2', false]]);
     useNav.getState().back();
     await settle();
-    expect(s().view).toBe('home');
+    expect(s()).toMatchObject({ view: 'chat', home: true, chatMode: 'projects' });
+    useNav.getState().back();
+    await settle();
+    expect(s()).toMatchObject({ home: false, activeId: 'dm-admin', chatMode: 'general' });
+    // The thread open behind Home is the one you were in, again with a click on it.
+    s().openHome();
+    await s().trySelect('dm-admin');
+    expect(s()).toMatchObject({ home: false, chatMode: 'general' });
+    stop();
+  });
+
+  it('Back lands on the list of the conversation it shows, with its group opened (stage 50)', async () => {
+    await s().load();
+    const stop = trackNav();
+    await s().openConversation('b1');
+    s().setChatMode('general'); // switching lists by hand is no new place
+    await s().openConversation('dm-bea');
+    expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['dm-admin', 'b1', 'dm-bea']);
+    s().toggleProject('B');
+    useNav.getState().back();
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'b1', chatMode: 'projects', closedProjects: [] });
+    useNav.getState().back();
+    await settle();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general' });
+    stop();
+  });
+});
+
+describe('going somewhere from another view', () => {
+  it('Back from a conversation opened on the Tasks page returns there', async () => {
+    await s().load();
+    const stop = trackNav();
+    s().setView('task');
+    await s().openConversation('a2');
+    expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
+    expect(useNav.getState().places.map((p) => [p.view, p.activeId])).toEqual([['chat', 'dm-admin'], ['task', null], ['chat', 'a2']]);
+    useNav.getState().back();
+    await settle();
+    expect(s().view).toBe('task');
     useNav.getState().back();
     await settle();
     expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-admin' });
@@ -129,19 +245,19 @@ describe('going somewhere from Home', () => {
     await s().load();
     const stop = trackNav();
     await s().openConversation('b1');
-    s().setView('home');
+    s().setView('task');
     await s().openConversation('a2');
     await s().openConversation('dm-bea');
     const now = () => [s().view, s().activeId];
     const { back, forward } = useNav.getState();
     expect(now()).toEqual(['chat', 'dm-bea']);
     back(); back(); await settle();
-    expect(now()).toEqual(['home', 'a2']);
+    expect(now()).toEqual(['task', 'a2']);
     back(); await settle();
     expect(now()).toEqual(['chat', 'b1']);
     forward(); forward(); await settle();
     expect(now()).toEqual(['chat', 'a2']);
-    // A link back into a closed group opens it.
+    // Back into a closed group opens it, so the thread's row is marked (stage 50).
     s().toggleProject('B');
     back(); back(); back(); forward(); await settle();
     expect(now()).toEqual(['chat', 'b1']);
@@ -154,14 +270,14 @@ describe('going somewhere from Home', () => {
 
   it('a search hit, an activity item and a new channel all show in Chat', async () => {
     await s().load();
-    const home = () => useStore.setState({ view: 'home', activeId: 'a1' });
-    home();
+    const away = () => useStore.setState({ view: 'task', activeId: 'a1' });
+    away();
     await s().jumpTo({ conversationTitle: 'a2', message: { id: 'm', conversationId: 'a2' } } as never);
     expect(s()).toMatchObject({ view: 'chat', activeId: 'a2', highlightId: 'm' });
-    home();
+    away();
     await openActivityItem({ id: 'i', kind: 'mention', conversationId: 'dm-bea', messageId: 'm2', read: true } as ActivityItem);
     expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-bea', highlightId: 'm2' });
-    home();
+    away();
     answers['/api/conversations'] = CONVERSATIONS;
     vi.mocked(fetch).mockImplementationOnce(async () => Response.json(CONVERSATIONS[3]));
     await s().createChannel('A', 'a2', ['Bea'], null, 'work');
@@ -170,8 +286,8 @@ describe('going somewhere from Home', () => {
 
   it('a task of any project lands on that task on the one board, without switching project (stage 47)', async () => {
     await s().load();
-    s().setView('home');
-    answers['/api/tasks?all=1'] = [task('ta', 'A'), task('tb', 'B')];
+    s().setView('activity');
+    answers['/api/tasks'] = [task('ta', 'A'), task('tb', 'B')];
     useTasks.getState().setFilter('A'); // a filter that would hide it is cleared
     await s().openTask('tb', 'B');
     expect(s().view).toBe('task');
@@ -180,153 +296,34 @@ describe('going somewhere from Home', () => {
   });
 });
 
-describe('the Home store', () => {
+describe('the Usage store', () => {
   it('drops an answer for a period the user has left, and keeps the old figures until the new ones are in', async () => {
     const week = later();
-    await useHome.getState().loadStats();
+    await useUsage.getState().loadStats();
     answers['/api/overview?period=month'] = async () => { await week.p; return stats('month', { replies: 30 }); };
-    useHome.getState().setPeriod('month');
-    expect(useHome.getState().stats?.period).toBe('week');
-    useHome.getState().setPeriod('all');
+    useUsage.getState().setPeriod('month');
+    expect(useUsage.getState().stats?.period).toBe('week');
+    useUsage.getState().setPeriod('all');
     await settle();
-    expect(useHome.getState().stats?.period).toBe('all');
+    expect(useUsage.getState().stats?.period).toBe('all');
     week.go();
     await settle();
-    expect(useHome.getState().stats?.period).toBe('all');
+    expect(useUsage.getState().stats?.period).toBe('all');
     expect(localStorage.getItem('agent-chat.homePeriod')).toBe('all');
   });
 
   it('an error is an error, not zeros; a failed refresh keeps what is on show', async () => {
     const fail = () => { throw new Error('down'); };
-    await useHome.getState().load();
-    answers['/api/overview?period=week'] = fail; answers['/api/tasks'] = fail;
-    await useHome.getState().load();
-    expect(useHome.getState()).toMatchObject({ statsFailed: false, tasksFailed: false, tasks: [] });
+    await useUsage.getState().loadStats();
+    answers['/api/overview?period=week'] = fail;
+    await useUsage.getState().loadStats();
+    expect(useUsage.getState()).toMatchObject({ statsFailed: false, stats: { period: 'week' } });
     answers['/api/overview?period=month'] = fail;
-    useHome.getState().setPeriod('month');
+    useUsage.getState().setPeriod('month');
     await settle();
-    expect(useHome.getState()).toMatchObject({ stats: null, statsFailed: true });
+    expect(useUsage.getState()).toMatchObject({ stats: null, statsFailed: true });
   });
 
-  it('reloads once after a burst of changes, and not after it is left', async () => {
-    vi.useFakeTimers();
-    const listeners = new Set<(e: never) => void>();
-    const load = vi.fn(async () => {});
-    const real = useHome.getState().load;
-    useHome.setState({ load });
-    const stop = watchHome(listeners as never);
-    const fire = (type: string) => listeners.forEach((fn) => fn({ type } as never));
-    fire('turn.delta'); vi.advanceTimersByTime(1000);
-    expect(load).toHaveBeenCalledTimes(1);
-    fire('turn.done'); fire('task.changed'); vi.advanceTimersByTime(1000);
-    expect(load).toHaveBeenCalledTimes(2);
-    fire('task.deleted'); stop(); vi.advanceTimersByTime(1000);
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(listeners.size).toBe(0);
-    useHome.setState({ load: real });
-    vi.useRealTimers();
-  });
-});
-
-describe('the Home page', () => {
-  let root: Root;
-  const text = () => document.body.textContent ?? '';
-  const section = (id: string) => document.getElementById(id)!.closest('section')!;
-  const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)!;
-  const show = async () => { await act(async () => { root.render(createElement(HomePage)); await settle(); }); };
-
-  // Newest first: b1 (in B), the DM with Bea (in no project), a2, then a1 and dm-admin. A seventh one is archived.
-  const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
-  const RECENT = [
-    conv('dm-admin', null, { members: [admin], lastMessageAt: at(1) }), conv('dm-bea', null, { lastMessageAt: at(5) }),
-    conv('a1', 'A', { lastMessageAt: at(2) }), conv('a2', 'A', { position: 2, lastMessageAt: at(3) }), conv('b1', 'B', { lastMessageAt: at(6) }),
-    conv('old', 'B', { lastMessageAt: at(9), archivedAt: at(9) }), conv('a3', 'A', { lastMessageAt: null }),
-  ];
-
-  beforeEach(async () => {
-    document.body.innerHTML = '<div id="host"></div>';
-    root = createRoot(document.getElementById('host')!);
-    answers['/api/conversations'] = RECENT;
-    answers['/api/tasks'] = [task('ta1', 'A'), task('ta2', 'A', { status: 'review' }), task('tb', 'B')];
-    answers['/api/last-lines'] = { b1: { sender: 'agent', agentId: 'Bea', text: 'The **build** is green', createdAt: at(6) }, 'dm-bea': { sender: 'user', agentId: null, text: 'Thanks!', createdAt: at(5) } };
-    answers['/api/activity'] = [
-      { id: 'i1', kind: 'ask', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'See this', read: false, createdAt: at(6) },
-      { id: 'i4', kind: 'mention', conversationId: 'b1', messageId: 'm', agentId: 'Bea', text: 'Hi', read: false, createdAt: at(7) }, // in Messages, not counted on Home
-      { id: 'i2', kind: 'approval', conversationId: 'a2', messageId: null, agentId: 'Bea', text: 'Run it?', read: false, createdAt: at(3) },
-      { id: 'i3', kind: 'reply', conversationId: 'dm-bea', messageId: null, agentId: 'Bea', text: 'Done', read: true, createdAt: at(5) },
-    ];
-    await s().load();
-    await useActivity.getState().load();
-    await settle();
-    useStore.setState({ view: 'home', liveTurns: { t: { turnId: 't', conversationId: 'a2', agentId: 'Bea', blocks: [], liveText: 'Reading the code', startedAt: new Date().toISOString() } } });
-    await show();
-  });
-  afterEach(async () => { await act(() => root.unmount()); });
-
-  const rows = () => [...section('continue').querySelectorAll('li')].map((r) => r.textContent);
-  const project = (name: string) => [...document.querySelectorAll<HTMLElement>('.home-project')].find((p) => p.textContent!.includes(name))!;
-
-  it('Needs you is one line that opens Activity on its Needs you tab, or a quiet "All caught up"', async () => {
-    useActivity.getState().setFilter('messages'); // a tab picked there earlier
-    expect(button('2 things need you')).toBeTruthy();
-    await act(async () => { button('2 things need you').click(); await settle(); });
-    expect(s().view).toBe('activity');
-    expect(useActivity.getState().filter).toBe('needs');
-    await act(async () => { useStore.setState({ view: 'home' }); useActivity.setState({ items: useActivity.getState().items.map((i) => ({ ...i, read: true })) }); await settle(); });
-    expect(text()).toContain('All caught up');
-    expect(text()).not.toContain('need you');
-  });
-
-  it('Continue shows the latest 5 conversations, channels and DMs mixed, each with its project, last line and status', async () => {
-    // The W is the logo and the B Bea's face: a workspace or agent without a picture shows its initial.
-    expect(rows().map((r) => r!.slice(0, 22))).toEqual(['#b1WWorkspace BBea: Th', 'BBeaNo projectYou: Tha', '#a2WWorkspace ABea: Re', '#a1WWorkspace AJan 2', 'AAdminNo projectJan 1']);
-    expect(rows()[0]).toContain('Bea: The build is green'); // markdown marks dropped
-    expect(rows()[0]).toContain('Waiting on you');
-    expect(rows()[2]).toContain('Bea: Reading the code'); // while it works, its newest words
-    expect(rows()[2]).toContain('Waiting on you'); // what needs you wins over working
-    expect(text()).not.toContain('#old');
-    await act(async () => { useStore.setState({ liveTurns: { t: { turnId: 't', conversationId: 'a1', agentId: 'Bea', blocks: [], startedAt: new Date().toISOString() } } }); await settle(); });
-    expect(rows()[3]).toContain('Bea working');
-    await act(async () => { section('continue').querySelectorAll('button')[1].click(); await settle(); });
-    expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-bea' });
-  });
-
-  it("each project says what's happening, continues in its latest channel, and opens Create channel and its usage", async () => {
-    expect(project('Workspace A').textContent).toContain('1 waiting on you');
-    expect(project('Workspace A').textContent).toContain('1 agent working');
-    expect(project('Workspace A').textContent).toContain('2 open tasks');
-    expect(project('Workspace B').textContent).toContain('1 open task');
-    expect(project('Workspace B').textContent).not.toContain('working');
-    expect(project('Workspace B').textContent).toContain('Active');
-    const inA = (label: string) => [...project('Workspace A').querySelectorAll('button')].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)!;
-    await act(async () => { inA('Create channel in Workspace A').click(); await settle(); });
-    expect(s().panel).toEqual({ kind: 'newChannel', workspaceId: 'A' });
-    await act(async () => { inA('Workspace A usage').click(); await settle(); });
-    expect(s().panel).toEqual({ kind: 'workspaceSettings', workspaceId: 'A', section: 'usage' });
-    useStore.setState({ panel: null });
-    await act(async () => { inA('2 open tasks, open Workspace A\'s board').click(); await settle(); });
-    expect(s().view).toBe('task');
-    expect(useTasks.getState().filter).toBe('A');
-    useTasks.getState().setFilter(null);
-    useStore.setState({ view: 'home' });
-    await act(async () => { await settle(); });
-    await act(async () => { inA('Continue in #a2').click(); await settle(); });
-    expect(s()).toMatchObject({ view: 'chat', activeId: 'a2' });
-  });
-
-  it('with nothing yet, says so and offers a way to start', async () => {
-    await act(async () => { useStore.setState({ workspaces: [], conversations: RECENT.map((c) => ({ ...c, lastMessageAt: null })) }); await settle(); });
-    expect(text()).toContain('Nothing to continue yet');
-    expect(text()).toContain('No projects yet');
-    await act(async () => { button('Create project').click(); await settle(); });
-    expect(s().panel).toEqual({ kind: 'addWorkspace' });
-  });
-
-  it('stats, tasks, the team and the Chief of Staff card have left Home; Usage opens Account settings', async () => {
-    for (const gone of ['Stats', 'Open tasks', 'Team', 'Change', 'By channel']) expect(text()).not.toContain(gone);
-    await act(async () => { button('Usage').click(); await settle(); });
-    expect(s().account).toBe('usage');
-  });
 });
 
 describe('the Usage section', () => {

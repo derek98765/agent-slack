@@ -56,10 +56,13 @@ function branchExists(repoPath: string, branch: string): boolean {
   try { git(repoPath, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]); return true; } catch { return false; }
 }
 
-/** Checks the branch out into `dir` as a linked worktree, creating the branch from HEAD when it doesn't exist yet. */
-export function addWorktree(a: { repoPath: string; dir: string; branch: string }): void {
+/** Checks the branch out into `dir` as a linked worktree. A branch that doesn't exist yet is created from `startPoint`
+ *  (a lane starts from its original channel's branch, stage 49), else from the main folder's HEAD. An existing branch is
+ *  checked out as it is, whatever `startPoint` says. */
+export function addWorktree(a: { repoPath: string; dir: string; branch: string; startPoint?: string | null }): void {
   mkdirSync(dirname(a.dir), { recursive: true });
-  git(a.repoPath, branchExists(a.repoPath, a.branch) ? ['worktree', 'add', a.dir, a.branch] : ['worktree', 'add', '-b', a.branch, a.dir]);
+  if (branchExists(a.repoPath, a.branch)) git(a.repoPath, ['worktree', 'add', a.dir, a.branch]);
+  else git(a.repoPath, ['worktree', 'add', '-b', a.branch, a.dir, ...(a.startPoint ? [a.startPoint] : [])]);
 }
 
 /** Removes the worktree directory even if it has uncommitted changes. The branch is kept. */

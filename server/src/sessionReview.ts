@@ -142,10 +142,10 @@ export class SessionReviewService {
     const prompt = sessionReviewPrompt(messages, agents, targets);
     let answer: string;
     try { answer = await (this.deps.review ?? runSessionReviewModel)(receiver.chief, prompt); }
-    catch { throw new Error('The Chief of Staff could not review this session. Check its provider and try again.'); }
+    catch { throw new Error('The Manager could not review this session. Check its provider and try again.'); }
     let result: z.infer<typeof reviewOutput>;
     try { result = reviewOutput.parse(JSON.parse(answer.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''))); }
-    catch { throw new Error('The Chief of Staff returned an unreadable proposal. Try the review again.'); }
+    catch { throw new Error('The Manager returned an unreadable proposal. Try the review again.'); }
 
     const lessons: SessionLesson[] = [];
     const approvedTargets: Record<string, StoredReviewTarget> = {};
@@ -172,7 +172,7 @@ export class SessionReviewService {
       // Claim the source before posting into the DM. This also deduplicates overlapping reviews on a shared database.
       const claimed = await this.db.sql.run('INSERT INTO session_reviews (conversation_id,machine_id,message_id,targets) VALUES ($1,$2,$3,$4) ON CONFLICT (conversation_id) DO NOTHING', [source.id, this.db.machineId, randomUUID(), JSON.stringify(approvedTargets)]);
       if (!claimed) return null;
-      if (!await this.db.getConversation(receiver.conversationId)) throw new Error('The Chief of Staff chat was removed before the review finished.');
+      if (!await this.db.getConversation(receiver.conversationId)) throw new Error('The Manager chat was removed before the review finished.');
       const text = lessons.length ? `Review proposed lessons from ${source.title}.` : `No lasting lessons from ${source.title}.`;
       const saved = await this.db.insertMessage({ conversationId: receiver.conversationId, agentId: receiver.chief.id, sender: 'agent', kind: lessons.length ? 'ask' : 'chat', text, blocks: [block] });
       await this.db.sql.run('UPDATE session_reviews SET message_id = $2 WHERE conversation_id = $1', [source.id, saved.id]);

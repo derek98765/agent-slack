@@ -809,7 +809,7 @@ describe('agent style and avatar', () => {
     expect(await ensureAdmin(db)).toMatchObject({ id: agent.id, engine: 'codex' });
     const blocked = await call('PUT', `/api/agents/${agent.id}`, { engine: 'gemini' });
     expect(blocked.status).toBe(400);
-    expect((await blocked.json()).error).toContain('Chief of Staff');
+    expect((await blocked.json()).error).toContain('Manager');
   });
 
   it('refuses Codex when this machine has none, and reports the engines', async () => {

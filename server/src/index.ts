@@ -57,7 +57,8 @@ if (sync) {
 }
 // First start on Postgres: bring over the SQLite database the app used before (stage 26), once.
 const SQLITE_PATH = join(DATA_DIR, 'app.db');
-if (existsSync(SQLITE_PATH) && await isEmpty(db.sql)) {
+const importsSqlite = existsSync(SQLITE_PATH) && await isEmpty(db.sql);
+if (importsSqlite) {
   const { tables, agentsMoved } = await importSqlite(db.sql, SQLITE_PATH, db.agents, machine.id);
   console.log(`imported the old SQLite database: ${Object.entries(tables).map(([t, n]) => `${n} ${t}`).join(', ')}`);
   if (agentsMoved) console.log(`moved ${agentsMoved} agent(s) from the database into ${join(DATA_DIR, 'agents')}`);
@@ -72,7 +73,9 @@ if (!firstRun) {
 }
 const splitMemories = prepareMemories(db, DATA_DIR);
 if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) into an index and topic files (originals kept as MEMORY.backup.md)`);
-const defaultWs = firstRun ? null : await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
+// Only data from before stage 9 lacks projects, and it only arrives in an old SQLite file: since stage 48 a channel
+// with no project is normal, and must not be moved into a "Default" project.
+const defaultWs = firstRun || !importsSqlite ? null : await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
 if (!firstRun) await ensureMainChannels(db);
 const converted = await convertFolderOverrides(db, bus);

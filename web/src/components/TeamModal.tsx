@@ -68,7 +68,7 @@ export default function TeamModal() {
           {data && (
             <ul className="pack-list">
               {pm && (
-                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><Pill className="square">Chief of Staff · orchestrator</Pill>
+                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><Pill className="square">Manager · orchestrator</Pill>
                   <span className="pack-desc">Joins every channel and assigns your messages to the team</span></li>
               )}
               {members.map(({ t, have }) => (

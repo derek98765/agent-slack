@@ -50,7 +50,7 @@ export default function ActivityPage() {
   const selected = shown.find((i) => i.id === selectedId) ?? null;
   const first = shown[0];
   useEffect(() => {
-    if (!selected && first) void showActivityItem(first);
+    if (!selected && first) void showActivityItem(first, false); // not your pick: Chat's list stays (stage 50)
   }, [selected, first]);
 
   // A tab row: ← → (and Home / End) move between the tabs and pick, Tab leaves the row from the picked one.
@@ -163,7 +163,7 @@ function ActivityRow({ item, conversations, workspaces, selected }: {
   const conv = conversations.find((c) => c.id === item.conversationId);
   const agent = item.agentId ? conv?.members.find((m) => m.id === item.agentId) : undefined;
   const channel = conv?.kind === 'group' ? `#${conv.title}` : null;
-  // Every project has a #general: name a channel's project once there is more than one. A DM has none (as on Home).
+  // Every project has a #general: name a channel's project once there is more than one. A DM has none.
   const project = channel && conv?.workspaceId && workspaces.length > 1 ? workspaces.find((w) => w.id === conv.workspaceId)?.name : undefined;
   // News that no agent sent (finished work, a PR, a merge, a failed start) is the channel's own: it leads the row.
   const byChannel = !agent && !isTask(item) && !!channel;

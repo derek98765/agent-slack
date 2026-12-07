@@ -13,7 +13,7 @@ import MembersModal from './components/MembersModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
-import HomePage from './components/HomePage.tsx';
+import ProjectsPage from './components/ProjectsPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
 import AccountSettingsModal from './components/AccountSettingsModal.tsx';
@@ -67,6 +67,7 @@ function AgentChat() {
   const membersConv = useStore((s) => s.conversations.find((c) => c.id === s.membersFor));
   const closeMembers = useStore((s) => s.closeMembers);
   const agentPage = useStore((s) => s.agentPage);
+  const home = useStore((s) => s.home);
   const panel = useStore((s) => s.panel);
   const account = useStore((s) => s.account);
   const view = useStore((s) => s.view);
@@ -96,7 +97,7 @@ function AgentChat() {
   }, []);
   const chat = view === 'chat' && !editor;
   // Which page fills the stage beside the rail. A full page (Create / Edit agent) swipes in from the right over the
-  // view it came from and swipes back out; the side-by-side views (Home, Chat, Tasks, Activity, Agents) fade into each other.
+  // view it came from and swipes back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
   const pageKey = editor ?? view;
   const move = useStageMove(pageKey, editor !== null);
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
@@ -112,10 +113,9 @@ function AgentChat() {
             style={chat ? { gridTemplateColumns: `${sbWidth}px minmax(0,1fr)` } : undefined}>
             {chat && <Sidebar />}
             {chat && <div className="sb-resizer" style={{ left: sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={resetSb} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
-            {chat && <ChatMain agentPage={agentPage} />}
+            {chat && <ChatMain agentPage={agentPage} home={home} />}
             {editor === 'new' && <NewAgentPage />}
             {editor === 'edit' && <EditAgentPage />}
-            {!editor && view === 'home' && <HomePage />}
             {!editor && view === 'task' && <TaskPage />}
             {!editor && view === 'activity' && <ActivityPage />}
             {!editor && view === 'agents' && <AgentsPage />}
@@ -128,7 +128,7 @@ function AgentChat() {
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" workspaceId={panel.workspaceId} initial={panel.section} />}
         {account && <AccountSettingsModal key="account" initial={account} />}
-        {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId ?? ''}`} agentId={panel.agentId} />}
+        {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}
         {detailsOpen && !editor && <DetailsModal key="details" />}
         {membersConv && <MembersModal key="members" conv={membersConv} onClose={closeMembers} />}
@@ -143,13 +143,13 @@ function AgentChat() {
   );
 }
 
-/** The chat view's main pane: a conversation, or an agent's profile, fading into each other. */
-function ChatMain({ agentPage }: { agentPage: string | null }) {
+/** The chat view's main pane: a conversation, an agent's profile or Home (stage 50), fading into each other. */
+function ChatMain({ agentPage, home }: { agentPage: string | null; home: boolean }) {
   return (
     <AnimatePresence initial={false} mode="popLayout">
-      <motion.div key={agentPage ? `agent:${agentPage}` : 'chat'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
+      <motion.div key={home ? 'home' : agentPage ? `agent:${agentPage}` : 'chat'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
         variants={stage} custom={{ kind: 'fade', dir: 0 } satisfies StageMove} initial="initial" animate="animate" exit="exit">
-        {agentPage ? <AgentPage agentId={agentPage} /> : <MessagePane />}
+        {home ? <ProjectsPage /> : agentPage ? <AgentPage agentId={agentPage} /> : <MessagePane />}
       </motion.div>
     </AnimatePresence>
   );

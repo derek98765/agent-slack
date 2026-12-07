@@ -6,10 +6,8 @@ import { ownAgents, runAction, sidebarHints, tipFor, useOnboarding } from '../sr
 import { permanent } from '../src/menus.ts';
 import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
-import { useActivity } from '../src/activity.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
 import { createRows } from '../src/components/CreateMenu.tsx';
-import HomePage from '../src/components/HomePage.tsx';
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, name: id, slug: id, avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null,
@@ -29,41 +27,16 @@ function ssrSet<T extends object>(store: { getInitialState: () => T; setState: (
 
 afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 'chat', activeId: null, conversations: [], workspaces: [] }); });
 
-it('renders Home as the overview without a setup checklist', () => {
-  const admin = agent(PM_ID, { name: 'PM', admin: true });
-  ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [admin])], workspaces: [] });
-  ssrSet(useActivity, { loaded: true, items: [] });
-  const html = renderToStaticMarkup(createElement(HomePage));
-  expect(html).not.toContain('Getting started');
-  // The 2026-12-06 Home: Needs you line, Continue and Projects; the Chief of Staff and Team cards are gone.
-  expect(html).toContain('Message PM');
-  expect(html).toContain('All caught up');
-  expect(html).toContain('Continue</h2>');
-  expect(html).toContain('Projects</h2>');
-  expect(html).not.toContain('Team</h2>');
-});
-
 describe('stage 31: empty states', () => {
   it('the sidebar explains each empty section, with its button', () => {
-    expect(sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 3 })).toEqual({
-      channels: { text: 'Add a project folder to start a channel.', action: { label: 'Create project', panel: { kind: 'addWorkspace' } } },
-      agents: null,
-    });
-    expect(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 1 }).channels)
-      .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } });
-    expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
-    expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
-      .toEqual({ text: 'Create agents from templates, or ask the Chief of Staff.', action: { label: 'Browse templates', view: 'agents' } });
+    expect(sidebarHints({ ownAgentCount: 3 })).toEqual({ agents: null });
+    expect(sidebarHints({ ownAgentCount: 0 }).agents)
+      .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } });
     expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 
   it('each button opens the right modal or page', () => {
-    const hints = sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 0 });
-    runAction(hints.channels!.action);
-    expect(useStore.getState().panel).toEqual({ kind: 'addWorkspace' });
-    runAction(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 0 }).channels!.action);
-    expect(useStore.getState().panel).toEqual({ kind: 'newChannel' });
-    runAction(hints.agents!.action);
+    runAction(sidebarHints({ ownAgentCount: 0 }).agents!.action);
     expect(useStore.getState().view).toBe('agents');
     runAction({ label: 'New task', newTask: true });
     expect(useStore.getState().view).toBe('task');
@@ -75,17 +48,18 @@ describe('stage 31: empty states', () => {
     const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
     ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })] });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    expect(html).toContain('Add a project folder to start a channel.');
+    // A channel needs no project (stage 48): the empty Channels group explains channels instead of asking for a folder.
+    expect(html).toContain('Channels are chats with no project');
+    expect(html).not.toContain('Add a project folder to start a channel.');
     expect(html).not.toContain('Create a project first');
     expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
     expect(html).toContain('app-badge');
   });
 
-  it('the + next to "Chats" creates an agent, a channel or a project; Create channel is off only without a project', () => {
-    const rows = createRows({ hasWorkspaces: true });
+  it('the + at the top of the sidebar creates an agent, a channel or a project; none is off (stage 48: a channel may have no project)', () => {
+    const rows = createRows();
     expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
     expect(rows.some((r) => r.off)).toBe(false);
-    expect(createRows({ hasWorkspaces: false }).map((r) => r.off)).toEqual([undefined, 'Create a project first', undefined]);
     const opened = rows.map((r) => { r.action(); return useStore.getState().panel?.kind; });
     expect(opened).toEqual(['new', 'newChannel', 'addWorkspace']);
     // An open agent page is asked first, so its unsaved edits aren't dropped.

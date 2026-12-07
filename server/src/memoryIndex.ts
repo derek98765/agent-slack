@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { join } from 'node:path';
 import type { MemoryStatus } from 'shared';
 import type { Db } from './db.ts';
+import { createEmptyFile } from './linked.ts';
 import type { TeamMemoryRef } from './prompt.ts';
 
 /** The index goes into every new session, so it has a cap; topic files are read only when needed. */
@@ -141,10 +142,12 @@ export function readTeamIndex(team: TeamMemoryRef | null | undefined): string | 
   return team && existsSync(team.indexPath) ? readFileSync(team.indexPath, 'utf8') : null;
 }
 
-/** The team notes of a workspace as the prompt names them; creates the folder so the agent can write there. */
+/** The team notes of a workspace as the prompt names them; creates the folder, with an empty TEAM.md, so the agent can
+ *  write there. The empty index makes turns running at once read before they write, as with MEMORY.md (ensureMemoryDir). */
 export function teamRef(dataDir: string, workspace: { id: string; name: string }): TeamMemoryRef {
   const p = teamMemory(dataDir, workspace.id);
   mkdirSync(topicsPath(p), { recursive: true });
+  createEmptyFile(indexPath(p));
   return { workspaceName: workspace.name, dir: p.dir, indexPath: indexPath(p), topicsDir: topicsPath(p) };
 }
 

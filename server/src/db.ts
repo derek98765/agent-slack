@@ -50,7 +50,7 @@ type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
   mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number;
-  archived_at: string | null; created_at: string; is_main: boolean;
+  archived_at: string | null; created_at: string; is_main: boolean; base_branch: string | null; lane_of: string | null; lane_state?: string | null;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null; last_message_at: string | null };
@@ -75,7 +75,21 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
   mode: r.mode, discussRounds: r.discuss_rounds, starred: r.starred, position: r.position,
   archivedAt: r.archived_at ?? null, createdAt: r.created_at,
   ...(r.is_main ? { isMain: true } : {}),
+  ...(r.lane_of ? { laneOf: r.lane_of } : {}),
+  ...(r.base_branch ? { baseBranch: r.base_branch } : {}),
+  ...laneOfRow(r.lane_state),
 });
+
+/** The lane tag's data from a channel's saved lane state (laneRun.ts): its number, the run's size, and where it stands. */
+function laneOfRow(raw: string | null | undefined): { lane?: Conversation['lane'] } {
+  if (!raw) return {};
+  try {
+    const s = JSON.parse(raw) as { n?: unknown; of?: unknown; status?: unknown; merge?: unknown };
+    if (typeof s.n !== 'number' || typeof s.of !== 'number') return {};
+    const status = s.merge === 'merged' || s.merge === 'skipped' ? s.merge : s.status === 'waiting' || s.status === 'finished' ? s.status : 'running';
+    return { lane: { n: s.n, of: s.of, status } };
+  } catch { return {}; }
+}
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', position: r.position ?? 0, createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,
@@ -140,7 +154,8 @@ export class Db {
   /** Rows from before stage 27 (machine '') belong to this laptop: its data is where they came from. */
   claimLocalRows(): Promise<void> { return claimRows(this.sql, this.machineId); }
 
-  /** First boot after stage 9: everything that existed lands in one "Default" workspace. Its folder is the most common
+  /** First boot after stage 9 (only after importing an old SQLite file: a channel with no project is normal since
+   *  stage 48): everything that existed lands in one "Default" workspace. Its folder is the most common
    *  old per-agent workingDir, else `fallbackPath`. Channels and session rows without a workspace move into it. Returns it. */
   async ensureDefaultWorkspace(fallbackPath: string): Promise<Workspace | null> {
     if ((await this.listWorkspaces()).length) return null;
@@ -221,26 +236,57 @@ export class Db {
   // ---- conversations
   /** New conversations go to the end of their sidebar section: after every DM, or after every channel of the workspace
    *  (a task channel isn't linked to its task yet here, and the end of all of them is the end of each section). */
-  async createConversation(input: { kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode; maxAgentTurns?: number }): Promise<Conversation> {
+  async createConversation(input: {
+    kind: ConversationKind; title: string; workspaceId?: string | null; branch?: string | null; mode?: ConversationMode; maxAgentTurns?: number;
+    /** A lane channel (stage 49): the channel it was opened from, and the branch its own branch starts from. */
+    laneOf?: string | null; baseBranch?: string | null;
+  }): Promise<Conversation> {
     const workspaceId = input.workspaceId ?? null;
     const last = await this.sql.one<{ p: number | null }>(
       "SELECT MAX(position) AS p FROM conversations WHERE kind = $1 AND (kind = 'direct' OR workspace_id IS NOT DISTINCT FROM $2)", [input.kind, workspaceId]);
-    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at, max_agent_turns)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-    [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now(), input.maxAgentTurns ?? DEFAULT_AGENT_TURNS]);
+    const r = await this.sql.one<ConversationRow>(`INSERT INTO conversations (id, kind, title, workspace_id, branch, mode, position, created_at, max_agent_turns, lane_of, base_branch)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    [randomUUID(), input.kind, input.title, workspaceId, input.branch ?? null, input.mode ?? 'work', (last?.p ?? 0) + 1, now(), input.maxAgentTurns ?? DEFAULT_AGENT_TURNS,
+      input.laneOf ?? null, input.baseBranch ?? null]);
     return conversationFromRow(r!);
+  }
+
+  /** A lane run's saved progress (stage 49, laneRun.ts): the original's plan, and each lane channel's own state. JSON;
+   *  null when the channel isn't part of a run. */
+  async getLaneData(id: string): Promise<{ plan: unknown; state: unknown }> {
+    const r = await this.sql.one<{ lane_plan: string | null; lane_state: string | null }>('SELECT lane_plan, lane_state FROM conversations WHERE id = $1', [id]);
+    const parse = (s: string | null | undefined) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
+    return { plan: parse(r?.lane_plan), state: parse(r?.lane_state) };
+  }
+  async setLanePlan(id: string, plan: unknown): Promise<void> {
+    await this.sql.run('UPDATE conversations SET lane_plan = $2 WHERE id = $1', [id, plan == null ? null : JSON.stringify(plan)]);
+  }
+  async setLaneState(id: string, state: unknown): Promise<void> {
+    await this.sql.run('UPDATE conversations SET lane_state = $2 WHERE id = $1', [id, state == null ? null : JSON.stringify(state)]);
+  }
+
+  /** The lane channels opened from a work channel (stage 49), oldest first: lane 2, then lane 3. Archived ones too. */
+  async listLanes(originalId: string): Promise<ConversationWithMembers[]> {
+    const rows = await this.sql.many<{ id: string }>('SELECT id FROM conversations WHERE lane_of = $1 ORDER BY created_at, id', [originalId]);
+    const out: ConversationWithMembers[] = [];
+    for (const { id } of rows) { const c = await this.getConversation(id); if (c) out.push(c); }
+    return out;
   }
 
   /** The workspace id gives both laptops the same main channel when they upgrade independently. */
   async ensureMainChannel(workspaceId: string, chiefId: string | undefined, starterIds: readonly string[], addStarters = false): Promise<ConversationWithMembers> {
     return this.sql.tx(async () => {
-      const existing = await this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]);
-      const created = existing ? undefined : await this.sql.one<{ id: string }>(`INSERT INTO conversations
+      const findMain = () => this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]);
+      const insert = (id: string) => this.sql.one<{ id: string }>(`INSERT INTO conversations
         (id, kind, title, workspace_id, position, created_at, is_main)
         VALUES ($1, 'group', $2, $3, 0, $4, TRUE)
         ON CONFLICT DO NOTHING RETURNING id`,
-      [`general-${workspaceId}`, MAIN_CHANNEL_TITLE, workspaceId, now()]);
-      const main = created ?? existing ?? (await this.sql.one<{ id: string }>('SELECT id FROM conversations WHERE workspace_id = $1 AND is_main', [workspaceId]))!;
+      [id, MAIN_CHANNEL_TITLE, workspaceId, now()]);
+      const existing = await findMain();
+      // A #general that left its project (stage 48: it became a no-project channel) keeps its id, so the new one
+      // takes the second id, the same on both laptops.
+      const created = existing ? undefined : await insert(`general-${workspaceId}`) ?? (await findMain() ? undefined : await insert(`main-${workspaceId}`));
+      const main = created ?? existing ?? (await findMain())!;
       const members = new Set(created || addStarters ? starterIds : []);
       if (chiefId) members.add(chiefId);
       for (const id of members) await this.addMember(main.id, id);
@@ -336,6 +382,10 @@ export class Db {
   /** Channels of one workspace (not the DMs that are in it now). */
   conversationsInWorkspace(workspaceId: string): Promise<ConversationWithMembers[]> {
     return this.loadConversations("WHERE c.workspace_id = $1 AND c.kind = 'group' ORDER BY c.is_main DESC, c.created_at", [workspaceId]);
+  }
+  /** Channels with no project (stage 48): chats with no folder, branch or task card. */
+  channelsWithoutProject(): Promise<ConversationWithMembers[]> {
+    return this.loadConversations("WHERE c.workspace_id IS NULL AND c.kind = 'group' ORDER BY c.created_at");
   }
   /** Total spend so far: the sum of every message's cost in the conversation. */
   async conversationCost(id: string): Promise<number> {

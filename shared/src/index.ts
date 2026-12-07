@@ -91,6 +91,8 @@ export interface Agent {
   /** A full-body portrait's file name from web/src/assets/portraits, shown in the agent form; missing = none. */
   portrait?: string | null;
   description: string; // one line on what this agent is for; the orchestrator routes by it
+  /** The agent's job title for its card ("Project manager"). Required in the create form; older agents may lack it. */
+  role?: string;
   persona: string; // system prompt append
   language: string | null; // null = reply in the user's language
   replyLength: ReplyLength;
@@ -205,6 +207,10 @@ export const canWrite = (a: Pick<Agent, 'engine' | 'sandbox' | 'disallowedTools'
   ENGINES[a.engine].sandbox ? a.sandbox !== 'read-only'
     : !WRITE_TOOLS.every((t) => allDisallowed(a).includes(t) || (!!a.linked?.tools && !a.linked.tools.some((x) => x.split('(')[0] === t)));
 
+/** Where a lane of a run stands (stage 49): waiting (runs alone, after the others), running, finished, then merged into
+ *  the original's branch or skipped. The original (lane 1) stays finished. */
+export type LaneStatus = 'waiting' | 'running' | 'finished' | 'merged' | 'skipped';
+
 export interface Conversation {
   id: string;
   kind: ConversationKind;
@@ -219,7 +225,14 @@ export interface Conversation {
   branch: string | null; // work branches only; #general always reads directly from the project folder
   /** A project's permanent #general channel, reading directly from the project folder. */
   isMain?: boolean;
-  starred: boolean; // shown in the sidebar's Starred section, above Channels
+  /** A lane channel (stage 49): the work channel it was opened from (lane 1). Missing on every other conversation. */
+  laneOf?: string;
+  /** The branch this channel's own branch starts from when it is first made (a lane: the original's branch). Missing =
+   *  what the project's main folder has checked out, as for every other channel. */
+  baseBranch?: string;
+  /** Part of a lane run (stage 49): lane `n` of `of` (the original is lane 1) and where it stands. Missing otherwise. */
+  lane?: { n: number; of: number; status: LaneStatus };
+  starred: boolean; // shown in the sidebar's Starred section; only a channel with no project (stage 48)
   position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
   /** ISO when archived (stage 39): read-only, out of the sidebar, in the Archived list. Its task is archived with it. */
   archivedAt: string | null;
@@ -234,14 +247,14 @@ export interface ConversationWithMembers extends Conversation {
   lastMessageAt: string | null;
 }
 
-/** The sidebar section a conversation is dragged within (stages 37 and 47): Starred, across every project, and the DMs.
- *  null for what doesn't drag: the Chief of Staff's DM (always first), an archived channel (not in the sidebar), and the
- *  channels inside a project, which are ordered by activity instead. Client and server use this so a drop index means
+/** The sidebar section a conversation is dragged within (stages 37, 47 and 48): Starred (channels with no project only)
+ *  and the DMs. null for what doesn't drag: the Manager's DM (always first), an archived channel (not in the sidebar),
+ *  and a project's channels, which are on the Projects page, ordered by activity. Client and server use this so a drop index means
  *  the same list on both sides. */
 export function sidebarColumn(c: ConversationWithMembers): string | null {
   if (c.kind === 'direct') return c.members[0]?.admin ? null : 'dm';
   if (c.archivedAt) return null;
-  return c.starred ? 'starred' : null;
+  return c.starred && !c.workspaceId ? 'starred' : null;
 }
 
 export const MAIN_CHANNEL_TITLE = 'general';
@@ -469,9 +482,9 @@ export interface SearchHit { message: Message; conversationTitle: string }
 
 export type TaskStatus = 'backlog' | 'in_progress' | 'review' | 'done';
 export const TASK_STATUSES: ReadonlyArray<{ id: TaskStatus; label: string }> = [
-  { id: 'backlog', label: 'Backlog' },
+  { id: 'backlog', label: 'To-do' },
   { id: 'in_progress', label: 'In progress' },
-  { id: 'review', label: 'Review' },
+  { id: 'review', label: 'Blocked' },
   { id: 'done', label: 'Done' },
 ];
 
@@ -525,11 +538,11 @@ export function positionAt(column: ReadonlyArray<{ position: number }>, index: n
 
 export type ActivityKind = 'mention' | 'ask' | 'plan' | 'reply' | 'approval' | 'task_assigned' | 'task_review' | 'task_ready' | 'cleanup'
   // What agents did without messaging you: a reply or start that went wrong, work delivered (a PR, a merge, agents
-  // finishing in a channel), non-code files an agent made, and the Chief of Staff opening a work channel.
+  // finishing in a channel), non-code files an agent made, and the Manager opening a work channel.
   | 'problem' | 'pr_opened' | 'branch_merged' | 'work_done' | 'files' | 'staff_action';
 
-/** The kinds that count towards the rail's badge (with DMs and @mentions). A file, a PR or a Chief of Staff action is
- *  news, never a to-do. Home's Needs you line counts the Activity page's Needs you tab instead (`inFilter` in web). */
+/** The kinds that count towards the rail's badge (with DMs and @mentions). A file, a PR or a Manager action is
+ *  news, never a to-do. */
 export const NEEDS_YOU_KINDS: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
   'mention', 'reply', 'ask', 'plan', 'approval', 'problem', 'task_assigned', 'task_review', 'task_ready', 'cleanup',
 ]);
@@ -706,19 +719,19 @@ export function splitAttachments(text: string): { text: string; images: string[]
   return { text: kept.join('\n').trim(), images };
 }
 
-/** The periods Home's stats can cover, counted back from now; `days` null is everything. */
-export const HOME_PERIODS = [
+/** The periods the Usage sections can cover, counted back from now; `days` null is everything. */
+export const USAGE_PERIODS = [
   { id: 'week', label: 'Weekly', covers: 'Last 7 days', days: 7 },
   { id: 'month', label: 'Monthly', covers: 'Last 30 days', days: 30 },
   { id: 'all', label: 'All time', covers: 'Since the start', days: null },
 ] as const;
-export type HomePeriod = (typeof HOME_PERIODS)[number]['id'];
+export type UsagePeriod = (typeof USAGE_PERIODS)[number]['id'];
 
-/** Home's stats over a period, across every workspace: what the agents' replies cost, how many there were, and how many
+/** The usage over a period, across every workspace or for one: what the agents' replies cost, how many there were, and how many
  *  tasks were finished. Replies on a plan (the coding CLIs) or Minds count as replies with no $ figure. What was deleted
  *  (a workspace, a channel, a cleared history) isn't counted: its messages are gone. */
-export interface HomeStats {
-  period: HomePeriod;
+export interface UsageOverview {
+  period: UsagePeriod;
   usd: number;
   replies: number;
   /** Tasks in Done (archived ones too) that last got there in the period. */
@@ -729,13 +742,6 @@ export interface HomeStats {
   direct: { usd: number; replies: number };
 }
 
-/** A conversation's newest message from you or an agent (Home's Continue list): who said it and its text, cut short. */
-export interface LastLine {
-  sender: 'user' | 'agent';
-  agentId: string | null;
-  text: string;
-  createdAt: string;
-}
 
 /** What an agent's detail page shows: what it has cost, what it said recently, and its tasks. */
 export interface AgentOverview {
@@ -807,14 +813,6 @@ export interface AgentFileInfo {
 export * from './templates.ts';
 export * from './questions.ts';
 export * from './plans.ts';
-
-/** The Getting started checklist on the welcome page. Each step is worked out from real data (so a second laptop that
- *  joined the sync is already done), except `agents`, which also counts opening the Agents page. */
-export interface OnboardingState {
-  steps: { workspace: boolean; agents: boolean; channel: boolean; request: boolean };
-  /** The user clicked Dismiss: the welcome page shows the short home instead. */
-  dismissed: boolean;
-}
 
 /** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card. */
 export type TipKind = 'channel' | 'dm' | 'approval' | 'tasks' | 'skills' | 'memory';

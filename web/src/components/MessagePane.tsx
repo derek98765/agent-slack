@@ -246,17 +246,17 @@ export default function MessagePane() {
             <h2 className="font-black text-title mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p className="text-ink-muted">
               {primary?.admin ? (
-                <>This is your Chief of Staff. Tell it what you're building and it can set up a project, a team of agents and a channel. It also runs every channel, and asks you here when it's time to clean up old ones.</>
+                <>This is your Manager. Tell it what you're building and it can set up a project, a team of agents and a channel. It also runs every channel, and asks you here when it's time to clean up old ones.</>
               ) : conv.kind === 'direct' ? (
                 <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
               ) : conv.isMain ? (
-                <>Ask a question, discuss an idea, or tell the Chief of Staff what work you need.</>
+                <>Ask a question, discuss an idea, or tell the Manager what work you need.</>
               ) : conv.mode === 'discuss' ? (
                 <>This is the very beginning of <b>#{conv.title}</b>. It is in Discuss mode: say what's on your mind and every agent takes a turn on it, reading what the others said. Mention agents with @ to hear from just them.</>
               ) : conv.mode === 'plan' ? (
-                <>This is the very beginning of <b>#{conv.title}</b>. It is in Plan mode: say what you need and <b>{adminOf(conv.members)?.name ?? 'the Chief of Staff'}</b> asks what's unclear and writes a plan. Once you approve it, the team carries it out.</>
+                <>This is the very beginning of <b>#{conv.title}</b>. It is in Plan mode: say what you need and <b>{adminOf(conv.members)?.name ?? 'the Manager'}</b> asks what's unclear and writes a plan. Once you approve it, the team carries it out.</>
               ) : (
-                <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{adminOf(conv.members)?.name ?? 'the Chief of Staff'}</b> will assign it, or mention an agent with @ to talk to it directly.</>
+                <>This is the very beginning of <b>#{conv.title}</b>. Just say what you need and <b>{adminOf(conv.members)?.name ?? 'the Manager'}</b> will assign it, or mention an agent with @ to talk to it directly.</>
               )}
             </p>
           </div>

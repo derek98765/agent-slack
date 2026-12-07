@@ -4,23 +4,28 @@ import type { Agent } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import Select from './Select.tsx';
-import { projectToStart, rememberProject } from '../lastProject.ts';
+import { rememberProject } from '../lastProject.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import Icon from './Icon.tsx';
 import { SkelAvatarRow } from './Skeleton.tsx';
 
 
+/** The Project select's value for a channel with no project (stage 48). */
+const NO_PROJECT = '';
+
 /** A new channel, laid out like the Details modal: a grey body with a white card per section (Channel, Agents) and a
- *  footer that stays put while the body scrolls. A channel gets a task card, and a branch in git projects.
+ *  footer that stays put while the body scrolls. A channel in a project gets a task card, and a branch in git projects;
+ *  one with No project gets neither (stage 48).
  *  Agents are picked like the Members modal's search results: each row has `+ Add`, which turns into a
  *  pressed `✓ Added` (click again to take it out). The admin is always in, as orchestrator, and isn't in the list. */
 export default function NewChannelModal() {
   const { closePanel, createChannel, workspaces } = useStore();
-  // The project whose + or ⋯ opened it, else the last one a channel was created in, else the first.
+  // The project whose + or ⋯ opened it; else (the Create menu, the Channels group) No project.
   const [wsId, setWsId] = useState(() => {
     const s = useStore.getState();
-    return projectToStart(s.workspaces, s.panel?.kind === 'newChannel' ? s.panel.workspaceId : null);
+    const from = s.panel?.kind === 'newChannel' ? s.panel.workspaceId : undefined;
+    return from && s.workspaces.some((w) => w.id === from) ? from : NO_PROJECT;
   });
   const ws = workspaces.find((w) => w.id === wsId);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -39,15 +44,15 @@ export default function NewChannelModal() {
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const q = query.trim().toLowerCase();
   const shown = q ? agents.filter((a) => a.name.toLowerCase().includes(q) || (a.description ?? '').toLowerCase().includes(q)) : agents;
-  const ok = !!ws && title.trim().length > 0 && picked.size >= 1;
+  const ok = (!!ws || wsId === NO_PROJECT) && title.trim().length > 0 && picked.size >= 1;
   const submit = async () => {
-    if (!ok || !ws || saving) return;
+    if (!ok || saving) return;
     setSaving(true); setError(null);
-    try { await createChannel(ws.id, title.trim(), [...picked], null, 'work'); rememberProject(ws.id); closePanel(); }
+    try { await createChannel(ws?.id ?? null, title.trim(), [...picked], null, 'work'); if (ws) rememberProject(ws.id); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
-  const need = !ws ? 'Choose a project' : !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
+  const need = !ws && wsId !== NO_PROJECT ? 'Choose a project' : !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
 
   return (
     <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[640px] h-[min(90vh,820px)]">
@@ -59,9 +64,11 @@ export default function NewChannelModal() {
               <div className="details-card-title">Channel</div>
               <div className="details-field">
                 <span className="details-label">Project</span>
-                <Select aria-label="Project" value={wsId ?? ''} onChange={setWsId} placeholder="Choose a project"
-                  options={workspaces.map((w) => ({ value: w.id, label: w.name }))} />
-                {ws && <p className="hint new-channel-path" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</p>}
+                <Select aria-label="Project" value={wsId} onChange={setWsId} placeholder="Choose a project"
+                  options={[...workspaces.map((w) => ({ value: w.id, label: w.name })), { value: NO_PROJECT, label: 'No project' }]} />
+                {ws
+                  ? <p className="hint new-channel-path" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</p>
+                  : <p className="hint">A chat to think things through: no folder, branch or task card.</p>}
               </div>
               <label className="details-field">
                 <span className="details-label">Name</span>
@@ -90,11 +97,11 @@ export default function NewChannelModal() {
                     <AgentAvatar agent={admin} size={40} />
                     <div className="min-w-0 flex-1">
                       <div className="font-black text-sm leading-tight flex items-center gap-2">
-                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Chief of Staff · Orchestrator</Pill>
+                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Manager · Orchestrator</Pill>
                       </div>
                       <div className="text-xs truncate text-ink-muted">Joins every channel and hands your messages to the agents.</div>
                     </div>
-                    <span className="btn small member-pick" aria-disabled="true" data-tip="The Chief of Staff is in every channel"><Icon name="check" size={14} />Always in</span>
+                    <span className="btn small member-pick" aria-disabled="true" data-tip="The Manager is in every channel"><Icon name="check" size={14} />Always in</span>
                   </li>
                 )}
                 {shown.map((a) => {
@@ -115,7 +122,7 @@ export default function NewChannelModal() {
                 })}
                 {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={40} lines={2} seed={i} /></li>)}
                 {ready && q && shown.length === 0 && <li className="text-ui text-ink-muted">No agents match “{query.trim()}”.</li>}
-                {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the Chief of Staff.</li>}
+                {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the Manager.</li>}
               </ul>
             </Card>
 

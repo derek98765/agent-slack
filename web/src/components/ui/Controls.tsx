@@ -64,7 +64,6 @@ export function Pill({ className, ...props }: ComponentPropsWithRef<'span'>) {
 const cardStyles = {
   details: 'details-card',
   surface: 'card',
-  home: 'card lg home-card',
   task: 'task-card',
   activity: 'act-card',
 };
