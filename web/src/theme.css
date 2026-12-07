@@ -58,17 +58,12 @@
   --highlight: #FFF9E0; --highlight-flash: #FFE58A;
   --backdrop: rgba(30,10,32,.45);
 
-  /* Gradients (DESIGN.md says where each may go). White text only on --grad-primary, --grad-item and --grad-brand. */
+  /* Gradients (DESIGN.md says where each may go). White text only on --grad-primary and --grad-item. */
   --grad-primary: linear-gradient(135deg, #0B7D65 0%, #0B6F80 100%);
   --grad-primary-hover: linear-gradient(135deg, #096A56 0%, #095E6D 100%);
-  --grad-green: linear-gradient(135deg, #15874F 0%, #0B6B45 100%);
-  --grad-green-hover: linear-gradient(135deg, #0F7A46 0%, #095C3B 100%);
-  --shadow-green: 0 1px 2px rgba(5,60,30,.2), 0 4px 12px -4px rgba(11,107,69,.5);
   --grad-item: linear-gradient(90deg, #9B4FA8 0%, #7A3E85 100%);
   --grad-accent: linear-gradient(90deg, #B569C2 0%, #7A3E85 100%);
-  --grad-warn: linear-gradient(90deg, #F2A33C 0%, #E8742D 100%);
-  --grad-brand: radial-gradient(120% 140% at 100% 0%, #9B4FA8 0%, transparent 50%), linear-gradient(135deg, #5A1A61 0%, #2A0A2E 100%);
-  --grad-picked: linear-gradient(180deg, #FCFAFC 0%, #F6EFF7 100%);
+  --grad-warn: linear-gradient(90deg, #F2A33C 0%, #E8742D 100%);  --grad-picked: linear-gradient(180deg, #FCFAFC 0%, #F6EFF7 100%);
   --grad-surface: linear-gradient(180deg, #FCFAFC 0%, #F6F2F6 100%);
 
   --grad-item-hover: var(--accent-hover); --grad-tag: var(--grad-accent); /* tag: behind white text */
@@ -245,9 +240,7 @@
 
   --grad-primary: linear-gradient(135deg, #E6CD98 0%, #C7A566 100%); --grad-primary-hover: linear-gradient(135deg, #F0DBAD 0%, #D5B578 100%);
   --grad-item: linear-gradient(90deg, #3E5A92 0%, #2E4676 100%); --grad-item-hover: #4866A3; --grad-tag: var(--grad-item);
-  --grad-accent: linear-gradient(90deg, #EAD4A6 0%, #BF9D60 100%); --grad-warn: linear-gradient(90deg, #F79A55 0%, #E0602E 100%);
-  --grad-brand: radial-gradient(120% 140% at 100% 0%, #6E5B38 0%, transparent 50%), linear-gradient(135deg, #1B2D55 0%, #0A1225 100%);
-  --grad-picked: linear-gradient(#222B3B, #222B3B); --grad-surface: linear-gradient(180deg, #1B212C 0%, #181D26 100%);
+  --grad-accent: linear-gradient(90deg, #EAD4A6 0%, #BF9D60 100%); --grad-warn: linear-gradient(90deg, #F79A55 0%, #E0602E 100%);  --grad-picked: linear-gradient(#222B3B, #222B3B); --grad-surface: linear-gradient(180deg, #1B212C 0%, #181D26 100%);
   --portrait-fade: transparent; --portrait-ground: #F3F2EE; --portrait-ink: #1A1F28; --portrait-hover: #7A5C22; --portrait-glow: #FFFFFF; --portrait-gap: 16px;
 
   --code-bg: var(--surface-muted); --code-ink: #E4E4E0; --code-keyword: #F0A07C; --code-title: #E8CB92; --code-constant: #8EB8F2;
@@ -282,9 +275,7 @@
   --primary: #0B72C4;
   --danger: #C42B55; --warn: #B35C00; --yellow: #B98300; --green: #15803D; --female: #C93480; --backdrop: rgba(8,44,80,.38);
   --grad-primary: linear-gradient(135deg, #1277CC 0%, #0870AE 100%); --grad-primary-hover: linear-gradient(135deg, #0D66B2 0%, #075F95 100%);
-  --grad-item: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --grad-accent: linear-gradient(90deg, #3490D6 0%, #1478CC 100%); --grad-tag: var(--grad-item);
-  --grad-brand: radial-gradient(120% 140% at 100% 0%, #1E78BE 0%, transparent 50%), linear-gradient(135deg, #0C64AC 0%, #083E70 100%);
-  --grad-picked: linear-gradient(180deg, #F8FCFF 0%, #EAF5FE 100%); --grad-surface: linear-gradient(180deg, #F8FCFF 0%, #EFF7FE 100%);
+  --grad-item: linear-gradient(90deg, #1478CC 0%, #0B69B6 100%); --grad-accent: linear-gradient(90deg, #3490D6 0%, #1478CC 100%); --grad-tag: var(--grad-item);  --grad-picked: linear-gradient(180deg, #F8FCFF 0%, #EAF5FE 100%); --grad-surface: linear-gradient(180deg, #F8FCFF 0%, #EFF7FE 100%);
   --code-bg: var(--surface-muted); --code-keyword: #C4303F; --code-builtin: #B34700; --code-tag: #1B7030; --code-comment: #5C6B7A;
 
   --shadow-rest: 0 1px 2px rgba(10,60,110,.06); --shadow-card: 0 6px 18px -4px rgba(10,70,130,.14), 0 2px 4px rgba(10,70,130,.05);
@@ -320,9 +311,7 @@
   --highlight: #F8E9B4; --highlight-flash: #F3D87C; --backdrop: rgba(20,30,18,.5);
   --grad-primary: linear-gradient(135deg, #2F7350 0%, #215C4B 100%); --grad-primary-hover: linear-gradient(135deg, #265F42 0%, #1A4B3D 100%);
   --grad-item: linear-gradient(90deg, #BA5630 0%, #A04525 100%); --grad-accent: linear-gradient(90deg, #C06C3C 0%, #A04525 100%); --grad-tag: var(--grad-item);
-  --grad-warn: linear-gradient(90deg, #E8B73A 0%, #C98A0C 100%);
-  --grad-brand: radial-gradient(120% 140% at 100% 0%, #A04525 0%, transparent 50%), linear-gradient(135deg, #23503B 0%, #0E2218 100%);
-  --grad-picked: linear-gradient(180deg, #FDF4E6 0%, #F8E8D7 100%); --grad-surface: linear-gradient(180deg, #F8F0DE 0%, #F3EAD3 100%);
+  --grad-warn: linear-gradient(90deg, #E8B73A 0%, #C98A0C 100%);  --grad-picked: linear-gradient(180deg, #FDF4E6 0%, #F8E8D7 100%); --grad-surface: linear-gradient(180deg, #F8F0DE 0%, #F3EAD3 100%);
 
   --code-bg: var(--surface-muted); --code-ink: #2B2417; --code-keyword: #A83A14; --code-title: #6A4590; --code-constant: #1C5C8A;
   --code-string: #3B6420; --code-builtin: #8F4A00; --code-comment: #6D6149; --code-tag: #256438; --code-bullet: #735200;
@@ -360,9 +349,7 @@
   --highlight: #FFF3CC; --highlight-flash: #FFE08A; --backdrop: rgba(44,8,38,.42);
   --grad-primary: linear-gradient(135deg, #FF8A70 0%, #FFB171 100%); --grad-primary-hover: linear-gradient(135deg, #FA785C 0%, #FBA15C 100%);
   --grad-item: linear-gradient(90deg, #7A2668 0%, #A8325F 100%); --grad-accent: linear-gradient(90deg, #C8609D 0%, #96286C 100%); --grad-tag: var(--grad-item);
-  --grad-warn: linear-gradient(90deg, #F5C04A 0%, #E0940F 100%);
-  --grad-brand: radial-gradient(120% 140% at 100% 0%, #C2452F 0%, transparent 55%), linear-gradient(135deg, #5C1D57 0%, #9C2D5E 100%);
-  --grad-picked: linear-gradient(180deg, #FFFAF8 0%, #FCEEF3 100%); --grad-surface: linear-gradient(180deg, #FFFAF7 0%, #FFF1EA 100%);
+  --grad-warn: linear-gradient(90deg, #F5C04A 0%, #E0940F 100%);  --grad-picked: linear-gradient(180deg, #FFFAF8 0%, #FCEEF3 100%); --grad-surface: linear-gradient(180deg, #FFFAF7 0%, #FFF1EA 100%);
   --code-bg: var(--surface-muted); --code-keyword: #BF2638; --code-builtin: #A84600; --code-tag: #1B7030; --code-comment: #6C6470;
 
   --shadow-rest: 0 1px 2px rgba(90,30,50,.07); --shadow-card: 0 6px 16px -4px rgba(110,36,60,.15), 0 2px 4px rgba(110,36,60,.05);
@@ -375,7 +362,7 @@
 /* Hover and press: colours ease in, buttons and cards give a little under the pointer. */
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-head-action, .sb-hint-btn, .rail-item, .rail-icon,
   .ws-menu-item, .tab, .task-tab, .act-tab, .agent-trace-tabs > button, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
-  .avatar-choice, .task-card, .task-row, .act-card, .file-card, .search-hit, .agent-activity, .activity-row,
+  .avatar-choice, .task-card, .act-card, .file-card, .search-hit, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
@@ -419,7 +406,7 @@
 .new-agent-tab[aria-current="page"]::before { opacity:1; }
 .task-tab[aria-selected="true"]:has(> .tab-mark) { background:transparent; }
 .tab.active:has(> .tab-mark), .act-tab.active:has(> .tab-mark) { border-color:transparent; }
-[aria-busy="true"] :is(.task-card, .task-row) { cursor:default; }
+[aria-busy="true"] .task-card { cursor:default; }
 /* What shows only on hover (a row's ⋯, a section's +) fades in. Hidden with visibility (not display), so it still isn't a Tab stop while hidden. */
 .sb-row > .more-btn, :is(.act-card, .task-card, .task-row) .more-btn, .sb-section-actions {
   visibility:hidden; opacity:0; transition-property:opacity, visibility, background-color, color, border-color, box-shadow, transform;
@@ -965,7 +952,7 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-card:is(:hover, :focus-within) .btn.task-archive { visibility:visible; opacity:1; }
 @media (hover:none) { .btn.task-archive { visibility:visible; opacity:1; } }
 .task-card.dragging { opacity:.4; }
-.task-card:focus-visible, .task-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.task-card:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .task-card-heading, .task-card-project-row, .task-card-people, .task-card-links { display:flex; align-items:center; gap:var(--space-8); min-width:0; }
 .task-card-heading { align-items:flex-start; justify-content:space-between; }
 .task-card-heading > .pill { flex-shrink:0; }
@@ -988,33 +975,16 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .status-dot.s-backlog { border-color:var(--gray-600); } .status-dot.s-in_progress { border-color:var(--blue); background:color-mix(in srgb, var(--blue) 33%, transparent); }
 .status-dot.s-review { border-color:var(--yellow); background:color-mix(in srgb, var(--yellow) 33%, transparent); } .status-dot.s-done { border-color:var(--green); background:var(--green); }
 /* Task headers and the profile's task status pills use stronger status marks for contrast. */
-:is(.task-col-head, .task-group-row, .task-status) .status-dot.s-backlog { border-color:var(--ink-muted); }
-:is(.task-col-head, .task-group-row, .task-status) .status-dot.s-in_progress { border-color:var(--blue); background:var(--blue); }
-:is(.task-col-head, .task-group-row, .task-status) .status-dot.s-review { border-color:var(--warn-ink); background:var(--yellow); }
-:is(.task-col-head, .task-group-row, .task-status) .status-dot.s-done { border-color:var(--success); background:var(--success); }
+:is(.task-col-head, .task-status) .status-dot.s-backlog { border-color:var(--ink-muted); }
+:is(.task-col-head, .task-status) .status-dot.s-in_progress { border-color:var(--blue); background:var(--blue); }
+:is(.task-col-head, .task-status) .status-dot.s-review { border-color:var(--warn-ink); background:var(--yellow); }
+:is(.task-col-head, .task-status) .status-dot.s-done { border-color:var(--success); background:var(--success); }
 .pill.task-status { gap:var(--space-6); }
 .branch-chip { font-family: var(--font-mono); font-size:var(--text-2xs); padding:var(--space-hairline) var(--space-6); border-radius:var(--r-sm); background:var(--surface-hover); color: var(--ink); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* background-color, not the shorthand: this comes after .portrait-face, and `background:` would reset its size,
    position and repeat, leaving a portrait avatar blank. */
 .task-face { display:grid; place-items:center; border-radius:var(--r-md); background-color:var(--surface-hover); flex-shrink:0; }
 .task-face-empty { background:transparent; border:1.5px dashed var(--line-strong); border-radius:var(--r-pill); }
-.task-list { flex:1; min-height:0; overflow:auto; padding:var(--space-12) var(--task-gutter) var(--space-32); container:task-list / inline-size; font-size:var(--text-sm); }
-.task-grid { display:grid; grid-template-columns:minmax(0, 47fr) minmax(88px, 10fr) minmax(110px, 10fr) minmax(0, 22fr) minmax(80px, 11fr); gap:0 var(--space-12); align-items:center; padding-inline:var(--space-12); }
-.task-list-head { position:sticky; top:0; background:var(--surface); font-size:var(--text-xs); color:var(--ink-muted); font-weight:700; min-height:38px; border-bottom:1px solid var(--line); z-index:1; }
-.task-group-head { display:flex; align-items:center; gap:var(--space-8); min-height:36px; padding-inline:var(--space-12); border-bottom:1px solid var(--line); font-size:var(--text-sm); font-weight:900; color:var(--ink); }
-.task-row { cursor:pointer; min-height:56px; padding-block:var(--space-8); border-bottom:1px solid var(--line-soft); }
-.task-row:hover { background:var(--surface-muted); }
-.task-row.active { background:var(--accent-soft); }
-.task-row-identity, .task-row-heading, .task-row-meta, .task-row-agents { display:flex; align-items:center; gap:var(--space-6); min-width:0; }
-.task-row-heading, .task-row-meta { min-height:16px; }
-.task-row-details { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-tight); }
-.task-row-title { min-width:0; font-weight:700; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.task-row-meta { color:var(--ink-muted); font-size:var(--text-xs); }
-.task-row-separator { display:none; }
-.task-row-meta:has(.task-row-project):has(.task-row-channel) .task-row-separator { display:inline; }
-.task-row-channel { min-width:0; }
-.task-row-agents { flex-wrap:wrap; row-gap:var(--space-tight); }
-.task-list .task-branch { max-width:100%; }
 
 .task-detail-slot { max-width:100%; }
 .task-detail { width:400px; flex:none; border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; background:var(--surface); }
@@ -1044,19 +1014,9 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
   .task-project-select { width:100%; }
   .task-board { grid-template-columns:minmax(0, 1fr); }
 }
-@container task-list (max-width: 720px) {
-  .task-grid { grid-template-columns:minmax(0, 1fr) 84px minmax(104px, 120px); }
-  .task-list .opt { display:none; }
-}
-@container task-list (max-width: 380px) {
-  .task-grid { grid-template-columns:max-content minmax(0, 1fr); }
-  .task-list-head { position:absolute; width:1px; height:1px; min-height:0; padding:0; overflow:hidden; clip-path:inset(50%); border:0; }
-  .task-row { row-gap:var(--space-6); }
-  .task-row-identity { grid-column:1 / -1; }
-}
 @media (pointer: coarse) {
   .task-tab, .task-project-select, .btn.task-new { min-height:44px; }
-  :is(.task-card, .task-row) .more-btn { visibility:visible; opacity:1; min-width:44px; min-height:44px; }
+  .task-card .more-btn { visibility:visible; opacity:1; min-width:44px; min-height:44px; }
 }
 
 .task-title-input { width:100%; font-size:var(--text-heading); font-weight:900; border:1px solid transparent; border-radius:var(--r-sm); padding:var(--space-4) var(--space-6); margin-left:calc(-1 * var(--space-6)); }
@@ -1189,7 +1149,6 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-link:hover { text-decoration:underline; }
 .task-start-error { margin-top:var(--space-8); display:flex; align-items:flex-start; gap:var(--space-8); font-size:var(--text-xs); line-height:1.35; color:var(--danger-ink); background:var(--danger-soft); border:1px solid var(--danger-line); border-radius:var(--r-md); padding:var(--space-6) var(--space-8); overflow-wrap:anywhere; cursor:default; }
 .task-start-error > span { flex:1; min-width:0; }
-.task-err-dot { width:8px; height:8px; border-radius:var(--r-pill); background:var(--danger); flex-shrink:0; }
 .task-brief { border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:var(--r-md); padding:var(--space-8) var(--space-12); background:var(--surface-muted); max-width:680px; }
 /* The detail panel's latest update: neutral, like the card's quiet line (green would read as done). */
 .task-update { display:flex; flex-direction:column; gap:var(--space-4); font-size:var(--text-ui); line-height:1.45; color:var(--ink); background:var(--surface-lane); border-radius:var(--r-lg); padding:var(--space-10) var(--space-12); overflow-wrap:anywhere; }
@@ -1376,8 +1335,8 @@ button.pill.reaction:hover { border-color:var(--accent); }
 .sb-item.active + .more-btn { color:var(--item-ink); --focus-ring:var(--item-ring); }
 .sb-row:hover > .more-btn, .sb-row > .more-btn:focus-visible { visibility:visible; opacity:1; }
 .sb-row:hover > .sb-item { padding-right:var(--space-section); }
-:is(.task-card, .task-row) .more-btn { flex:none; width:24px; height:24px; }
-:is(.task-card, .task-row):is(:hover, :focus-within) .more-btn { visibility:visible; opacity:1; }
+.task-card .more-btn { flex:none; width:24px; height:24px; }
+.task-card:is(:hover, :focus-within) .more-btn { visibility:visible; opacity:1; }
 
 /* Stage 19: usage in Details. */
 .usage-row { display:grid; grid-template-columns: minmax(0,140px) 120px minmax(0,1fr); align-items:center; gap:var(--space-10); }

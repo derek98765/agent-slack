@@ -167,6 +167,74 @@ function rawDesignValues(css: string): string[] {
   return values;
 }
 
+/** Raw easings in a transition or animation outside the token blocks: `step-end` and `step-start` (a deliberate jump) pass. */
+function rawEasings(css: string): string[] {
+  const rules = css.replace(/^(?::root[^\n{]*|\[data-theme="\w+"\])\s*\{[\s\S]*?^\}/gm, (block) => block.replace(/[^\n]/g, ' '));
+  const found: string[] = [];
+  rules.split('\n').forEach((line, index) => {
+    const uncommented = line.replace(/\/\*.*?\*\//g, '');
+    for (const [, property, value] of uncommented.matchAll(/(?:^|[;{])\s*([a-z][\w-]*)\s*:\s*([^;{}]+)/g)) {
+      if (!/^(?:animation|transition)(?:-|$)/.test(property)) continue;
+      const bare = value.replace(/var\([^)]*\)/g, ''); // `var(--ease-out)` is the token, not a keyword
+      if (/cubic-bezier\(|steps\(|\bease(?:-in-out|-in|-out)?\b(?!-)|\blinear\b(?!-)/.test(bare)) found.push(`${index + 1}: ${property}: ${value.trim()}`);
+    }
+  });
+  return found;
+}
+
+/** Raw motion numbers in code: a duration, delay, ease or spring figure that isn't from motion.ts. 0 (instant) passes, and so does any expression (`DUR.fast / 2`). */
+function rawMotionNumbers(name: string, source: string): string[] {
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const isNumber = (n: ts.Expression) => ts.isNumericLiteral(n) || (ts.isPrefixUnaryExpression(n) && ts.isNumericLiteral(n.operand));
+  const visit = (node: ts.Node) => {
+    if (ts.isPropertyAssignment(node) || ts.isJsxAttribute(node)) {
+      const key = node.name.getText(file);
+      const value = ts.isPropertyAssignment(node) ? node.initializer
+        : node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
+      const v = value && ts.isParenthesizedExpression(value) ? ts.skipParentheses(value) : value;
+      const at = `${name}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${key}`;
+      if (v && /^(?:duration|delay)$/.test(key) && ts.isExpression(v) && isNumber(v) && Number(v.getText(file)) !== 0) found.push(at);
+      if (v && key === 'ease' && (ts.isArrayLiteralExpression(v) || ts.isStringLiteralLike(v))) found.push(at);
+      if (v && /^(?:stiffness|damping|mass)$/.test(key) && ts.isExpression(v) && isNumber(v)) found.push(at);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+describe('motion', () => {
+  it('uses the easing tokens, never a raw easing, in authored CSS', () => {
+    expect(code.filter((f) => f.endsWith('.css')).flatMap((f) =>
+      rawEasings(readFileSync(f, 'utf8')).map((value) => `${rel(f)}:${value}`),
+    )).toEqual([]);
+  });
+
+  it('uses DUR, the easings and spring from motion.ts, never raw motion numbers, in TS and TSX', () => {
+    expect(code.filter((f) => /\.tsx?$/.test(f) && rel(f) !== 'motion.ts').flatMap((f) => rawMotionNumbers(rel(f), readFileSync(f, 'utf8')))).toEqual([]);
+  });
+
+  it('finds a raw easing or motion number when one is added', () => {
+    expect(rawEasings([
+      '.a { transition: opacity 1s cubic-bezier(.2,.8,.2,1); }',
+      '.b { animation: x var(--dur-base) ease-in-out; }',
+      '.c { transition-timing-function: ease; }',
+      '.d { animation: x var(--dur-base) linear infinite; }',
+      '.e { animation-timing-function: steps(4); }',
+      '.f { transition: opacity var(--dur-fast) var(--ease-out), stroke-dashoffset var(--dur-fast) step-end; }',
+      '.g { background: linear-gradient(red, blue); transition: opacity var(--dur-fast) var(--ease-linear); }',
+      ':root {', '  --ease-out: cubic-bezier(.2,.8,.2,1);', '}',
+    ].join('\n'))).toEqual([
+      '1: transition: opacity 1s cubic-bezier(.2,.8,.2,1)', '2: animation: x var(--dur-base) ease-in-out', '3: transition-timing-function: ease',
+      '4: animation: x var(--dur-base) linear infinite', '5: animation-timing-function: steps(4)',
+    ]);
+    expect(rawMotionNumbers('x.tsx', `const a = <motion.div animate={{ opacity: 1, transition: { duration: 0.3, ease: [0.2, 0.8, 0.2, 1] } }} exit={{ transition: { duration: 0, delay: DUR.fast / 2, ease: EASE_IN } }} />;
+      const b = { type: 'spring', stiffness: 400, damping: 30 }; const c = { delay: 0.1, ease: 'easeOut', duration: DUR.base };`))
+      .toEqual(['x.tsx:1: duration', 'x.tsx:1: ease', 'x.tsx:2: stiffness', 'x.tsx:2: damping', 'x.tsx:2: delay', 'x.tsx:2: ease']);
+  });
+});
+
 describe('design system', () => {
   it('uses token spacing, typography, corner radii, color, effects, and motion in authored CSS', () => {
     expect(code.filter((f) => f.endsWith('.css')).flatMap((f) =>

@@ -193,7 +193,7 @@
 .imp-toolbar .link-btn:disabled { color:var(--ink-muted); opacity:.6; text-decoration:none; cursor:default; }
 /* Two columns when there's room for two 260px cards, else one; never three, so the list still reads top to bottom. */
 .imp-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(max(280px, calc((100% - 12px) / 2)), 1fr)); gap:var(--space-12); }
-.imp-card { display:flex; align-items:flex-start; gap:var(--space-12); padding:var(--space-12) var(--space-16); }
+.imp-card { position:relative; display:flex; align-items:flex-start; gap:var(--space-12); padding:var(--space-12) var(--space-16); }
 .imp-card[data-kind="mind"] { align-items:center; }
 .imp-card[data-added="true"] { background:var(--surface-muted); }
 .imp-card[data-added="true"] > :not(.pill) { opacity:.55; }
@@ -225,6 +225,8 @@
 .imp-check .checkbox-box { padding:var(--space-tight); }
 .imp-card[data-kind="file"] .imp-check, .imp-card[data-kind="file"] > .pill { margin-top:var(--space-tight); }
 .imp-card:hover .checkbox-input:not(:checked, :disabled) + .checkbox-box { border-color:var(--accent-bright); }
+/* A focused card shows the card's ring (.card.pickable:has(input:focus-visible)), not a second one on the box. */
+.imp-card .checkbox-input:focus-visible + .checkbox-box { outline:0; }
 /* Already added: the Added pill stands in its place; the ticked, disabled input stays for screen readers. */
 .imp-card[data-added="true"] .imp-check { position:absolute; opacity:0; pointer-events:none; }
 @media (prefers-reduced-motion: reduce) { .imp-skel { animation:none; } }
@@ -348,7 +350,6 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .ws-tag.lead { max-width:200px; margin-right:var(--space-8); }
 /* On the Tasks page (stage 47): under a card's title, and after a list row's title, where it gives way first. */
 .ws-tag.task-card-project { flex:1 1 104px; font-size:var(--text-xs); }
-.ws-tag.task-row-project { max-width:70%; font-size:var(--text-xs); }
 /* Stage 47: a DM's project. The chip sits over the message box, on its left edge; the tag follows a reply's name. */
 .project-chip-row { display:flex; margin:0 var(--space-20) var(--space-6); min-width:0; }
 .project-chip.pill.link { margin-left:0; gap:var(--space-6); }

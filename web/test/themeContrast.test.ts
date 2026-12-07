@@ -30,7 +30,7 @@ const TEXT: [string, string[]][] = [
   ...each('--surface', ['--accent', '--accent-ink', '--success', '--ink']),
   // On a fill
   ...each('--primary-ink', ['--grad-primary', '--grad-primary-hover']),
-  ...each('--white', ['--grad-item', '--grad-item-hover', '--grad-tag', '--grad-green', '--grad-green-hover', '--grad-brand', '--danger-fill', '--male', '--female']),
+  ...each('--white', ['--grad-item', '--grad-item-hover', '--grad-tag', '--danger-fill', '--male', '--female']),
   // The frame: the sidebar, then the rail and the top bar
   ...['--sb-text', '--sb-text-strong'].flatMap((t): [string, string[]][] => [[t, ['--sb-grad']], [t, ['--sb-grad', '--sb-bg-hover']]]),
   ['--item-ink', ['--sb-grad', '--item-bg']], ['--item-ink', ['--sb-grad', '--item-bg', '--item-badge']], // the picked row and its ADMIN badge
