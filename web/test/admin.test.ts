@@ -21,7 +21,7 @@ const conv = (id: string, over: Partial<ConversationWithMembers> = {}): Conversa
 const labels = (spec: ReturnType<typeof channelMenu>) => spec.flatMap((x) => (x && typeof x === 'object' ? [x.label] : []));
 
 describe('stage 39: archived channels', () => {
-  it('leave the sidebar for good (stage 47: no Archived list)', () => {
+  it('leave their list for good (stage 47: no Archived list)', () => {
     const list = [conv('live'), conv('old', { archivedAt: '2026-09-01' }), conv('older', { archivedAt: '2026-08-01' }), conv('dm', { kind: 'direct', workspaceId: null })];
     expect(visibleConversations(list).map((c) => c.id)).toEqual(['live', 'dm']);
   });

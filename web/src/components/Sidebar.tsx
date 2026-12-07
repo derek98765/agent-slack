@@ -155,7 +155,7 @@ export default function Sidebar() {
   const assistantDm = findAdminDm(visible);
   const movableDms = sidebarColumnOf(visible, 'dm');
   const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
-  const hints = sidebarHints({ hasWorkspace: true, channelCount: loose.length, ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
+  const hints = sidebarHints({ ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
   const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);

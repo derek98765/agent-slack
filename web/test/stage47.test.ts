@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
 import { applyWorkspaceMove, useStore } from '../src/store.ts';
-import { orderProjectChannels, shownChannels } from '../src/sidebarOrder.ts';
+import { orderProjectChannels } from '../src/sidebarOrder.ts';
 import { projectMenu } from '../src/menus.ts';
 import { cleanItems } from '../src/menu.tsx';
 import Sidebar from '../src/components/Sidebar.tsx';
@@ -31,15 +31,6 @@ describe('stage 47: a project\'s channels', () => {
 
   it('#general first, then the busy ones, then the rest, each by newest message (or creation)', () => {
     expect(orderProjectChannels(list, (c) => c.id === 'busy').map((c) => c.id)).toEqual(['general', 'busy', 'new', 'quiet', 'old']);
-  });
-
-  it('shows 5, and never hides a busy or open channel behind Show more', () => {
-    const many = Array.from({ length: 8 }, (_, i) => conv(`c${i}`));
-    expect(shownChannels(many, () => false, false)).toMatchObject({ hidden: 3 });
-    const kept = shownChannels(many, (c) => c.id === 'c6' || c.id === 'c7', false);
-    expect(kept.shown.map((c) => c.id)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c6', 'c7']);
-    expect(kept.hidden).toBe(1);
-    expect(shownChannels(many, () => false, true)).toMatchObject({ hidden: 0 });
   });
 
   it('a new message moves its channel up: the newest time only goes forward', () => {

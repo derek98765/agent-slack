@@ -29,25 +29,14 @@ afterEach(() => { vi.unstubAllGlobals(); useStore.setState({ panel: null, view: 
 
 describe('stage 31: empty states', () => {
   it('the sidebar explains each empty section, with its button', () => {
-    expect(sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 3 })).toEqual({
-      channels: { text: 'Add a project folder to start a channel.', action: { label: 'Create project', panel: { kind: 'addWorkspace' } } },
-      agents: null,
-    });
-    expect(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 1 }).channels)
-      .toEqual({ text: 'Channels are where a team of agents works on a topic.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } });
-    expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
-    expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
+    expect(sidebarHints({ ownAgentCount: 3 })).toEqual({ agents: null });
+    expect(sidebarHints({ ownAgentCount: 0 }).agents)
       .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } });
     expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 
   it('each button opens the right modal or page', () => {
-    const hints = sidebarHints({ hasWorkspace: false, channelCount: 0, ownAgentCount: 0 });
-    runAction(hints.channels!.action);
-    expect(useStore.getState().panel).toEqual({ kind: 'addWorkspace' });
-    runAction(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 0 }).channels!.action);
-    expect(useStore.getState().panel).toEqual({ kind: 'newChannel' });
-    runAction(hints.agents!.action);
+    runAction(sidebarHints({ ownAgentCount: 0 }).agents!.action);
     expect(useStore.getState().view).toBe('agents');
     runAction({ label: 'New task', newTask: true });
     expect(useStore.getState().view).toBe('task');

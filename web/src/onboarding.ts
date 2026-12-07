@@ -23,13 +23,8 @@ export const ownAgents = (agents: Agent[]) => agents.filter((a) => !a.admin);
 export interface Hint { text: string; action: Action }
 
 /** The sidebar's explanations, in place of greyed-out rows. Null where the section has something to show. */
-export function sidebarHints(ctx: { hasWorkspace: boolean; channelCount: number; ownAgentCount: number }): { channels: Hint | null; agents: Hint | null } {
+export function sidebarHints(ctx: { ownAgentCount: number }): { agents: Hint | null } {
   return {
-    channels: !ctx.hasWorkspace
-      ? { text: 'Add a project folder to start a channel.', action: { label: 'Create project', panel: { kind: 'addWorkspace' } } }
-      : ctx.channelCount === 0
-        ? { text: 'Channels are where a team of agents works on a topic.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } }
-        : null,
     agents: ctx.ownAgentCount === 0
       ? { text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } }
       : null,
