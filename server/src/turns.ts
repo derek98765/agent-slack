@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINES, allDisallowed, allSkills, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type EditsMode, type MessageKind } from 'shared';
+import { ENGINES, allDisallowed, allSkills, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type Conversation, type EditsMode, type MessageKind } from 'shared';
 import { ensureMemoryDir } from './linked.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -16,7 +16,7 @@ import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
-import { planModeNote, type RunAgent, type TeamMemoryRef } from './prompt.ts';
+import { planModeNote, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
 import { parsePlanBlock, parseQuestionBlocks, planMessage, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
 import type { AppTools } from './appTool.ts';
@@ -226,10 +226,11 @@ export class TurnCoordinator {
       const team = await this.teamFor(conv);
       const teamBefore = team ? snapshotDir(team.dir) : null;
       const session = await db.getSession(conversationId, agentId, scope);
-      return { conv, scope, team, teamBefore, session };
+      const lane = await this.laneFor(conv);
+      return { conv, scope, team, teamBefore, session, lane };
     })();
     type Prep = Awaited<typeof prep>;
-    const runOnce = async ({ conv, team }: Prep, sessionId: string | null, text = prompt) => {
+    const runOnce = async ({ conv, team, lane }: Prep, sessionId: string | null, text = prompt) => {
       // A Mind runs on HelloMinds, not here: it gets no worktree (its "folder" is its own agent folder, never touched).
       const cwd = !facts.localFiles ? agentDir : await this.workspaces.ensureCwd(conv, agent.slug);
       const projectFiles = facts.localFiles ? await this.workspaces.projectFilesFor(conv, cwd, agent.engine) : [];
@@ -252,6 +253,7 @@ export class TurnCoordinator {
         ...(agent.linked ? { linked: { ...agent.linked, skills: [], disallowedTools: [] } } : {}),
         disallowedTools: plan && !projectReadOnly ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
         ...(inChannel ? { inChannel } : {}),
+        ...(lane ? { lane } : {}),
         ...(plan && agent.admin ? { model: ADMIN_PLAN_MODELS[agent.engine] ?? agent.model } : {}),
         ...((plan || opts.handover || projectReadOnly || (inChannel && agent.engine === 'codex')) && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
       };
@@ -469,6 +471,18 @@ export class TurnCoordinator {
   }
 
   /** The team notes of the workspace a conversation's turns run in (none for a DM pointed at another folder). */
+  /** Which lane a channel is (stage 49): a lane channel, or the original once lanes were opened from it; else null. */
+  async laneFor(conv: Conversation): Promise<LaneInfo | null> {
+    if (conv.kind !== 'group') return null;
+    const root = conv.laneOf ?? conv.id;
+    const lanes = await this.deps.db.listLanes(root);
+    if (!conv.laneOf && !lanes.length) return null;
+    const original = conv.laneOf ? (await this.deps.db.getConversation(root))?.title ?? 'the original channel' : conv.title;
+    // listLanes includes archived lanes, so a lane always finds itself; 2 is only a fallback.
+    const n = conv.laneOf ? Math.max(2, lanes.findIndex((l) => l.id === conv.id) + 2) : 1;
+    return { n, of: lanes.length + 1, original };
+  }
+
   async teamFor(conv: Parameters<WorkspaceService['targetFor']>[0]): Promise<TeamMemoryRef | null> {
     const id = (await this.workspaces.targetFor(conv)).workspaceId;
     const ws = id ? await this.deps.db.getWorkspace(id) : null;

@@ -121,6 +121,8 @@ export interface NewChannel {
   memberIds: string[];
   /** Discuss mode and channel type are independent. */
   mode?: ConversationMode;
+  /** A lane channel (stage 49): the work channel it is opened from, and its branch, where the lane's branch starts. */
+  lane?: { of: string; baseBranch: string };
 }
 
 /** The one way a channel is made (stage 39): the new channel modal, team packs, the admin's create_channel and use_team
@@ -172,6 +174,7 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
 
   const created = await db.createConversation({
     kind: 'group', title, workspaceId: ws.id, branch, mode, maxAgentTurns: TASK_AGENT_TURNS,
+    ...(input.lane && branch ? { laneOf: input.lane.of, baseBranch: input.lane.baseBranch } : {}),
   });
   for (const id of [admin.id, ...ids]) await db.addMember(created.id, id);
   let task: Task | null = null;

@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path';
 import { ENGINES, TONE_PRESETS, allSkills, runsReadOnly, type Agent, type ReplyLength } from 'shared';
 import type { MemoryStatus } from 'shared';
+import { MAX_LANES } from './lanes.ts';
 import { INDEX_MAX_CHARS, INDEX_MAX_LINES } from './memoryIndex.ts';
 import { agentSkills, skillsSection } from './skills.ts';
 
@@ -25,8 +26,12 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
   ].join('\n');
 }
 
-/** The agent a turn runs as. `inChannel`: the admin in a channel, where it only reads and coordinates. */
-export type RunAgent = Agent & { inChannel?: boolean };
+/** Where a lane channel's turn runs (stage 49): lane `n` of `of`, opened from the original channel (lane 1). */
+export interface LaneInfo { n: number; of: number; original: string }
+
+/** The agent a turn runs as. `inChannel`: the admin in a channel, where it only reads and coordinates. `lane`: the
+ *  channel is one of a TODO's parallel lanes. */
+export type RunAgent = Agent & { inChannel?: boolean; lane?: LaneInfo };
 
 /** The admin's knowledge of the app, always in its prompt (its persona is only the editable personality). In a channel
  *  it gets the short version: what it may do there. */
@@ -48,12 +53,13 @@ export function adminGuide(inChannel: boolean): string[] {
     return [
       `# You are the Manager`,
       `In channels you only read and coordinate: you can't edit files or run commands here, and you never do the work`,
-      `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents), and`,
-      `create_task (a card on this project's board). You may invite an agent into this channel at any time, without`,
+      `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents),`,
+      `create_task (a card on this project's board), and open_lanes and finish_lane (see Lanes). You may invite an agent into this channel at any time, without`,
       `asking, as soon as you judge the task needs their skills (add_member): the channel shows "joined the channel".`,
       `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,
       ``,
+      ...laneSplitLines(),
       ...app,
     ];
   }
@@ -71,6 +77,26 @@ export function adminGuide(inChannel: boolean): string[] {
     `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
     `post_message counts as the user's request there. You can add tasks (create_task) when the user asks for work.`,
     `Editing or removing things shows the user an approval card first.`,
+    ``,
+  ];
+}
+
+/** How the Manager splits a TODO into parallel lanes (stage 49). The grouping is its judgment; open_lanes checks that the
+ *  plan holds together (lanes.ts) before it opens anything. */
+export function laneSplitLines(): string[] {
+  return [
+    `# Lanes`,
+    `When the user gives you a TODO in a work channel (a list of several items to build), run it in up to ${MAX_LANES} lanes`,
+    `at once when that helps. Group the items first:`,
+    `- Items that touch the same files, or where one needs another, go in one lane, in the TODO's order.`,
+    `- An item that changes sign-in, dependencies (package files, lockfiles) or project-wide config (build, lint, CI,`,
+    `  environment) runs in a lane of its own.`,
+    `- At most ${MAX_LANES} lanes. One lane is fine: when the items all depend on each other, work through the list here.`,
+    `With 2 or 3 lanes, open them with open_lanes before you assign anything: this channel is lane 1, and each other lane`,
+    `gets its own work channel, on a branch from this one, with this channel's agents and its items as the brief. Then`,
+    `assign lane 1's items here as usual. Lanes are opened only from the original channel, once. A lane that runs alone`,
+    `starts by itself once the others have finished. Each lane reports with finish_lane when it is done; then the app`,
+    `merges the verified lanes into this channel's branch and posts the report.`,
     ``,
   ];
 }
@@ -124,6 +150,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel) : []),
     ...(facts.browserTools ? browserLines(!!agent.useChrome && facts.chrome) : []),
     ...(agent.source ? linkedLines(agent) : []),
+    ...((agent as RunAgent).lane ? laneLines((agent as RunAgent).lane!) : []),
     ...askingLines(facts.askTool ? 'tool' : 'block'),
     ...progressLines(facts.updateTool ? 'tool' : 'text', userName),
     `# Your definition`,
@@ -281,6 +308,21 @@ function linkedLines(agent: Agent): string[] {
     `- Approval: messages from the user here are the owner's own words, so their approval counts and you may ask them.`,
     `- Memory: the Memory section above is your shared memory. Its index is already in the conversation: don't read it again`,
     `  at the start. memory/history.md may hold dated attempts.`,
+    ``,
+  ];
+}
+
+/** For every agent in a lane channel (stage 49), linked or not: lanes run at once, each on its own branch and folder, so
+ *  a worktree or a subagent of its own would only hide work the Manager can't see or merge. */
+export function laneLines(lane: LaneInfo): string[] {
+  return [
+    `# Working in a lane`,
+    `This channel is lane ${lane.n} of ${lane.of}: a TODO was split so its lanes run at the same time, each in its own channel,`,
+    `branch and folder${lane.n === 1 ? `. The other lanes are channels opened from this one (#${lane.original}).` : `. Lane 1 is #${lane.original}, where it was opened.`} The Manager merges them at the end.`,
+    `- Git: the app already put you on this lane's branch, in its own folder. Stay on it: don't fetch, switch, create or`,
+    `  merge branches, and don't make worktrees.`,
+    `- Don't start subagents (the Agent or Task tool): do the work yourself, so it shows in this channel.`,
+    `- Work only on this lane's items. The other lanes change other files at the same time: leave their items alone.`,
     ``,
   ];
 }

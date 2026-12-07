@@ -2,6 +2,7 @@ import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance, type Sdk
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
+import { MAX_LANES } from './lanes.ts';
 import {
   APP_SERVER, APP_TOOLS, nextFreeName, sameAgentName, templateEngine,
   type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TeamPack, type WorkspaceInfo,
@@ -241,6 +242,33 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       const x = findAgent(await agents(), a.agent);
       await call('POST', `/api/conversations/${conv.id}/members`, { agentId: x.id, byAdmin: true });
       return `Added ${x.name} to #${conv.title}.`;
+    }), { alwaysLoad: true }),
+
+    tool('open_lanes', `Run a TODO in up to ${MAX_LANES} lanes at once. ${here ? 'This channel' : 'The channel'} is lane 1; each other lane gets its own work channel (<name>-2nd, <name>-3rd) on a branch from this channel's branch, with this channel's agents and its items as the brief, and starts right away. Group first: items that touch the same files or depend on each other share a lane, in the TODO's order; an item that changes sign-in, dependencies or project-wide config runs alone. Once per channel.`, {
+      ...(here ? {} : { channel: z.string().describe('The work channel to split (id or name)') }),
+      items: z.array(z.string().trim().min(1).max(300)).min(1).max(40).describe("The TODO's items, in its order: a short title each"),
+      lanes: z.array(z.object({ items: z.array(z.number().int()).describe('Item numbers (1-based), in the order this lane runs them') })).min(1)
+        .describe('Lane 1 first (it stays in this channel), then lanes 2 and 3'),
+      alone: z.array(z.number().int()).optional().describe('Item numbers that change sign-in, dependencies or project-wide config'),
+      brief: z.string().trim().max(4000).optional().describe('What every lane needs to know: decisions made, how to check the work'),
+    }, (a: { channel?: string; items: string[]; lanes: { items: number[] }[]; alone?: number[]; brief?: string }) => run(async () => {
+      const conv = await channelFor(a.channel);
+      const { lanes } = await call<{ lanes: ConversationWithMembers[] }>('POST', `/api/conversations/${conv.id}/lanes`, { items: a.items, lanes: a.lanes, alone: a.alone, brief: a.brief });
+      if (!lanes.length) return `One lane: work through the items here in #${conv.title}, as usual.`;
+      return `Opened ${lanes.map((l, i) => `lane ${i + 2} [#${l.title}](#/c/${l.id})`).join(' and ')}, each with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'no agents yet'}; they start on their items now. #${conv.title} is lane 1: assign its items (${a.lanes[0].items.join(', ')}) here.`;
+    }), { alwaysLoad: true }),
+
+    tool('finish_lane', `Report ${here ? 'this lane' : 'a lane'}'s items: done (it passed review) or open (it still fails after the fix rounds), with what is still wrong. With partial: true, record items as they pass and keep working. Without it, the lane is finished: every item must be reported, now or earlier. When every lane has finished, the app merges the verified lanes and posts the report.`, {
+      ...(here ? {} : { channel: z.string().describe('The lane channel (id or name)') }),
+      items: z.array(z.object({
+        n: z.number().int().describe('The item number, as in the TODO'),
+        done: z.boolean().describe('True when it passed review'),
+        issues: z.string().trim().max(2000).optional().describe('For an open item: what is still wrong'),
+      })).min(1).describe('The items to report (without partial: every item not reported earlier)'),
+      partial: z.boolean().optional().describe('True: record these items now and keep working; the lane stays open'),
+    }, (a: { channel?: string; items: { n: number; done: boolean; issues?: string }[]; partial?: boolean }) => run(async () => {
+      const conv = await channelFor(a.channel);
+      return (await call<{ text: string }>('POST', `/api/conversations/${conv.id}/lane-finish`, { items: a.items, partial: a.partial })).text;
     }), { alwaysLoad: true }),
 
     tool('remove_member', `Remove an agent from ${here ? 'this channel' : 'a channel'}. You can't remove yourself.`, {

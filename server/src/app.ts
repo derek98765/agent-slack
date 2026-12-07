@@ -41,6 +41,10 @@ import { defaultBranch, isGitRepo } from './worktrees.ts';
 import { folderMissingMessage, needsPathMessage } from './workspaces.ts';
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
+import { openLanes } from './lanes.ts';
+import { LaneRunner } from './laneRun.ts';
+import { LaneMerger } from './laneMerge.ts';
+import { postLaneReport } from './laneReport.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
@@ -266,6 +270,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   void activity.backfill().catch((err: unknown) => console.error('activity backfill:', err));
   const userName = () => profile.get().displayName;
   const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
+  const laneRuns = new LaneRunner({ db, bus, orchestrator });
+  const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
+  laneMerges.onMerged = (id) => postLaneReport({ db, bus, userName }, id);
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
   const ops = new ChannelOps({
@@ -718,6 +725,36 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     } finally {
       promoting.delete(main.id);
     }
+  });
+
+  /** Stage 49: the Manager's open_lanes tool. The channel is lane 1; lanes 2 and 3 get work channels of their own. */
+  app.post('/api/conversations/:id/lanes', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown; lanes?: unknown; alone?: unknown; brief?: unknown };
+    const numbers = (x: unknown) => Array.isArray(x) && x.every((n) => typeof n === 'number');
+    if (!Array.isArray(body.items) || !body.items.every((t) => typeof t === 'string' && t.trim()) || !Array.isArray(body.lanes)
+      || !body.lanes.every((l) => l && typeof l === 'object' && numbers((l as { items?: unknown }).items))
+      || (body.alone !== undefined && !numbers(body.alone)) || (body.brief !== undefined && typeof body.brief !== 'string')) {
+      return c.json({ error: 'Give the TODO items and the lanes (item numbers per lane).' }, 400);
+    }
+    try {
+      const { lanes } = await openLanes({
+        ...channelDeps,
+        startLane: (lane) => orchestrator.handleTaskBrief(lane),
+        opened: (lane) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
+      }, c.req.param('id'), { items: body.items as string[], lanes: body.lanes as { items: number[] }[], alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
+      return c.json({ lanes }, 201);
+    } catch (e) { return refused(c, e); }
+  });
+
+  /** Stage 49: the Manager's finish_lane tool. The lane reports each of its items: done, or open with its issues. */
+  app.post('/api/conversations/:id/lane-finish', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { items?: unknown; partial?: unknown };
+    const ok = Array.isArray(body.items) && body.items.every((i) => i && typeof i === 'object'
+      && typeof (i as { n?: unknown }).n === 'number' && typeof (i as { done?: unknown }).done === 'boolean'
+      && ((i as { issues?: unknown }).issues === undefined || typeof (i as { issues?: unknown }).issues === 'string'));
+    if (!ok || (body.partial !== undefined && typeof body.partial !== 'boolean')) return c.json({ error: 'Report each item: its number, done (true or false) and, when open, its issues.' }, 400);
+    try { return c.json({ text: await laneRuns.finish(c.req.param('id'), body.items as { n: number; done: boolean; issues?: string }[], body.partial === true) }); }
+    catch (e) { return refused(c, e); }
   });
 
   /** Adds an agent to a channel. It catches up on the history the next time it is mentioned or assigned. */

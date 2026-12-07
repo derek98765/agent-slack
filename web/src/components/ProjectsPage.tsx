@@ -8,7 +8,7 @@ import { channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
 import { DUR, spring } from '../motion.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { badgeFor, liveTurnsFor, useStore, visibleConversations } from '../store.ts';
-import { ChannelEnd, ChannelIcon, Fold, FoldMark, ProjectEnd, useDrag } from './GroupBits.tsx';
+import { ChannelEnd, ChannelIcon, Fold, FoldMark, LaneTag, ProjectEnd, useDrag } from './GroupBits.tsx';
 import Icon from './Icon.tsx';
 import { SkelBox, Skeleton } from './Skeleton.tsx';
 import { Button, IconButton } from './ui/Controls.tsx';
@@ -147,6 +147,7 @@ function ProjectGroup({ ws, dragging, dragProps }: { ws: WorkspaceInfo; dragging
                   onClick={() => void openConversation(c.id)} aria-current={active ? 'true' : undefined}>
                   <ChannelIcon c={c} size={16} />
                   <span className="truncate">{c.title}</span>
+                  <LaneTag c={c} />
                   <span className="proj-row-end">
                     {c.lastMessageAt && <span className="proj-row-when">{ago(c.lastMessageAt, now)}</span>}
                     <ChannelEnd live={live(c)} needs={needs(c)} unread={unread[c.id] ?? 0} />

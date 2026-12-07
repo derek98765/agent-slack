@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { Agent, LinkedAgent } from 'shared';
@@ -84,13 +84,24 @@ export function memoryDirOf(agentsDir: string, agent: Pick<Agent, 'id' | 'source
   return repo ? join(repo, 'agent-memory', basename(source!, '.md')) : join(agentsDir, agent.id);
 }
 
+/** Makes the notes folder with an empty MEMORY.md when it has none. Claude's Write tool creates a missing file without
+ *  reading it first, so two turns of one agent in different channels (stage 49 lanes) could both create it and the second
+ *  would drop the first one's line. With the file there, both read before they write, and the notes lock makes the
+ *  second one see the first one's change (notesLock.ts). */
 export function ensureMemoryDir(agentsDir: string, agent: Pick<Agent, 'id' | 'source'>): string {
   const dir = memoryDirOf(agentsDir, agent);
   mkdirSync(dir, { recursive: true });
+  createEmptyFile(join(dir, 'MEMORY.md'));
   return dir;
 }
 
-const real = (p: string): string => {
+/** Creates an empty file, leaving one that is already there alone. */
+export function createEmptyFile(path: string): void {
+  try { writeFileSync(path, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+}
+
+/** The path with links resolved, for a file that may not exist yet (its folder is resolved instead). */
+export const real = (p: string): string => {
   try { return realpathSync(p); } catch { /* not there (yet): resolve its folder */ }
   const dir = dirname(p);
   return dir === p ? p : join(real(dir), basename(p));

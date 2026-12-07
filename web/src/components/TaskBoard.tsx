@@ -11,6 +11,7 @@ import { archiveItem, taskMenu } from '../menus.ts';
 import { listItem, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { ChannelLink, formatCost, PriorityBadge, StartError, TaskWork, WaitingFlag } from './TaskBits.tsx';
+import { LaneTag } from './GroupBits.tsx';
 
 type Drop = { status: TaskStatus; index: number };
 
@@ -124,7 +125,8 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
   onDragStart: (e: DragEvent<HTMLElement>) => void; onDragEnd: () => void;
 }) {
   const agents = useTasks((s) => s.agents);
-  const hasChannelLink = useStore((s) => s.conversations.some((conversation) => conversation.id === task.conversationId));
+  const channel = useStore((s) => s.conversations.find((conversation) => conversation.id === task.conversationId));
+  const hasChannelLink = !!channel;
   const cost = task.channel?.costUsd ?? 0;
 
   return (
@@ -157,6 +159,7 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
           {(hasChannelLink || cost > 0 || task.prUrl) && (
             <div className="task-card-links">
               {task.conversationId && <ChannelLink conversationId={task.conversationId} className="task-card-channel" />}
+              <LaneTag c={channel} />
               {task.prUrl && <a className="task-link shrink-0" href={task.prUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PR</a>}
               {cost > 0 && <span className="task-card-cost" data-tip="Spent in the task channel">{formatCost(cost)}</span>}
             </div>

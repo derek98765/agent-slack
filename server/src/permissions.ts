@@ -5,6 +5,7 @@ import { APP_ASK_TOOLS, APP_SERVER, POST_UPDATE_TOOL, UPDATES_SERVER, WRITE_TOOL
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import { isRepoGuidance } from './linked.ts';
+import { notesFolderOf, type NotesLock } from './notesLock.ts';
 import { expandHome } from './paths.ts';
 import { questionsFromTool, toolAnswers, type QuestionBroker } from './questions.ts';
 
@@ -124,7 +125,11 @@ const APP_TOOL_PREFIX = `mcp__${APP_SERVER}__`;
 const STARTS_WORK = new Set([...WRITE_TOOLS, 'PowerShell', 'Agent', 'Task', 'mcp__browser__dev_server']);
 const FIRST_UPDATE_REQUIRED = `Post a short first update with ${POST_UPDATE_TOOL} (kind "plan"), then retry. Post it before starting commands or making changes.`;
 
+/** App tools that coordinate rather than start work (stage 49): a lane's report and the split itself. */
+const COORDINATES = new Set(['finish_lane', 'open_lanes'].map((name) => `${APP_TOOL_PREFIX}${name}`));
+
 function startsWork(toolName: string): boolean {
+  if (COORDINATES.has(toolName)) return false;
   return STARTS_WORK.has(toolName) || (toolName.startsWith(APP_TOOL_PREFIX) && !toolName.startsWith(`${APP_TOOL_PREFIX}list_`));
 }
 
@@ -142,10 +147,19 @@ export function createSkillShellUpdateHook(firstUpdatePosted: () => boolean, pro
   };
 }
 
+/** A turn's share of the notes lock (notesLock.ts): the notes folders it writes to (the agent's own, the project's team
+ *  notes) and its holder prefix. Each allowed file edit in one of them holds the folder's lock until the edit reports
+ *  back (createNotesReleaseHook), so one agent's turns in several channels write their notes one after another. */
+export interface NotesScope { lock: NotesLock; dirs: string[]; turnKey: string; cwd: string }
+
+const holderFor = (notes: NotesScope, toolUseId: string) => `${notes.turnKey}:${toolUseId}`;
+
 /** PreToolUse hook carrying the agent's policy. The CLI applies its own allow rules (including the user's ~/.claude
  *  settings, often `Bash(*)`) before it would ever call canUseTool, which would silently skip ask patterns. A hook
- *  decision runs ahead of those rules: "ask" routes the call to canUseTool, "deny" blocks it, no decision = hands-off. */
-export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, firstUpdatePosted?: () => boolean): HookCallbackMatcher {
+ *  decision runs ahead of those rules: "ask" routes the call to canUseTool, "deny" blocks it, no decision = hands-off.
+ *  With `notes`, an allowed edit under a notes folder waits for that folder's lock first. An edit that asks first is
+ *  left out, so a pending approval card never blocks the agent's other turns. */
+export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, firstUpdatePosted?: () => boolean, notes?: NotesScope): HookCallbackMatcher {
   return {
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreToolUse') return {};
@@ -155,6 +169,10 @@ export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, first
       if (verdict !== 'deny' && firstUpdatePosted && !firstUpdatePosted() && startsWork(input.tool_name)) {
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };
       }
+      if (verdict === 'allow' && notes && FILE_EDIT_TOOLS.has(input.tool_name)) {
+        const folder = notesFolderOf(primaryInput(input.tool_name, toolInput), notes.dirs, input.cwd || notes.cwd);
+        if (folder) await notes.lock.acquire(folder, holderFor(notes, input.tool_use_id));
+      }
       if (verdict === 'allow') return {};
       return {
         hookSpecificOutput: {
@@ -163,6 +181,16 @@ export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, first
           permissionDecisionReason: verdict === 'deny' ? `${input.tool_name} is disallowed for ${agent.name}.` : 'Matches an ask pattern; approve it in Agent Chat.',
         },
       };
+    }],
+  };
+}
+
+/** PostToolUse and PostToolUseFailure hook: the edit has finished (or failed), so its notes lock is released. */
+export function createNotesReleaseHook(notes: NotesScope): HookCallbackMatcher {
+  return {
+    hooks: [async (input) => {
+      if (input.hook_event_name === 'PostToolUse' || input.hook_event_name === 'PostToolUseFailure') notes.lock.release(holderFor(notes, input.tool_use_id));
+      return {};
     }],
   };
 }
