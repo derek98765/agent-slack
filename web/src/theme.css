@@ -539,18 +539,25 @@ button { cursor: pointer; }
 .sb-proj-head:is(:hover, :has(:focus-visible)) .sb-project-end { display:none; }
 .sb-proj-rows { padding-bottom:var(--space-8); }
 .sb-item.sb-thread { padding-left:calc(var(--space-20) + var(--space-12)); }
-/* Short of room, a thread row gives way in this order: the hover time, then the name down to 4em, then the lane tag.
-   The time and the tag show whole or not at all: each sits in a one-line box that clips, after a 0-wide spacer, so
-   whatever doesn't fit wraps out of sight instead of being squeezed (never an empty pill). The flex-shrink weights set
-   the order; the mark never gives way. */
+/* A thread row short of room (stage 50). At rest the name gives way first, down to 4em, then the lane tag, cut with an
+   ellipsis but never below "Lane…" (its tiny flex-shrink lets the name go first). On hover the time and the ⋯ need the
+   room, so in a sidebar under 340px the tag steps aside (display:none, so its space goes back to the name); the time
+   shows whole and the name gives way for it. Under 240px the tags and the hover time don't show at all. The mark never
+   gives way. The sidebar is a size container (`.sb`) for these widths. */
+.sb { container:sidebar / inline-size; }
 .sb-item.sb-thread > .truncate { min-width:4em; }
+.sb-item.sb-thread > .pill.square { flex:0 0.0001 auto; min-width:5.5em; overflow:hidden; }
+.sb-item.sb-thread > .pill.square svg { flex-shrink:0; }
 .sb-end { margin-left:auto; display:flex; align-items:center; flex-shrink:0; }
-:is(.sb-when, .sb-lane) { flex-wrap:wrap; align-items:center; min-width:0; height:18px; overflow:hidden; }
-:is(.sb-when, .sb-lane)::before { content:''; height:18px; }
-.sb-when { display:none; flex:0 1000 auto; margin-left:auto; font-size:var(--text-xs); font-weight:400; }
-.sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:flex; }
+.sb-when { display:none; flex-shrink:0; margin-left:auto; font-size:var(--text-xs); font-weight:400; }
+.sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:inline; }
 .sb-row:is(:hover, :has(:focus-visible)) .sb-when + .sb-end { margin-left:0; }
-.sb-lane { display:flex; flex:0 0.001 auto; }
+@container sidebar (width < 340px) {
+  .sb-row:is(:hover, :has(:focus-visible)) .sb-thread > .pill.square { display:none; }
+}
+@container sidebar (width < 240px) {
+  .sb-thread > .pill.square, .sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:none; }
+}
 .sb-item .pill.square { background:rgb(var(--frame) / .14); color:var(--sb-text-strong); }
 .sb-item.active .pill.square { background:var(--item-badge); color:var(--item-ink); }
 @media (pointer: coarse) {

@@ -207,7 +207,7 @@ export default function Sidebar() {
   );
 
   return (
-    <aside className="on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
+    <aside className="sb on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
       <div className="sb-head">
         <ChatModeSwitch />
         <CreateMenu />
@@ -316,8 +316,8 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
                   onClick={() => void trySelect(c.id)} aria-current={active ? 'true' : undefined}>
                   <ChannelIcon c={c} />
                   <span className="truncate">{c.title}</span>
-                  {c.lane && <span className="sb-lane"><LaneTag c={c} /></span>}
-                  {c.lastMessageAt && <span className="sb-when"><span>{ago(c.lastMessageAt, now)}</span></span>}
+                  <LaneTag c={c} />
+                  {c.lastMessageAt && <span className="sb-when">{ago(c.lastMessageAt, now)}</span>}
                   <span className="sb-end">
                     <ChannelEnd live={live(c)} needs={needs(c)} unread={unread[c.id] ?? 0} />
                   </span>
