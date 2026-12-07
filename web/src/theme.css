@@ -557,6 +557,8 @@ button { cursor: pointer; }
 }
 @container sidebar (width < 240px) {
   .sb-thread > .pill.square, .sb-row:is(:hover, :has(:focus-visible)) .sb-when { display:none; }
+  /* With the time hidden, the mark keeps its place at the right edge. */
+  .sb-row:is(:hover, :has(:focus-visible)) .sb-when + .sb-end { margin-left:auto; }
 }
 .sb-item .pill.square { background:rgb(var(--frame) / .14); color:var(--sb-text-strong); }
 .sb-item.active .pill.square { background:var(--item-badge); color:var(--item-ink); }
