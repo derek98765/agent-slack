@@ -1,15 +1,35 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type Ref, type RefObject } from 'react';
-import { AnimatePresence, motion, useIsPresent, type HTMLMotionProps } from 'motion/react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type Ref, type RefObject } from 'react';
+import { AnimatePresence, motion, useIsPresent, useMotionValue, type HTMLMotionProps, type Variants } from 'motion/react';
 import type { ConversationWithMembers } from 'shared';
-import { DUR, EASE_IN, EASE_OUT, listItem, spring, variants } from '../motion.ts';
+import { DUR, EASE_IN, EASE_OUT, spring, variants } from '../motion.ts';
 import Icon from './Icon.tsx';
 
 /** Pieces shared by the sidebar's groups (HQ's and Projects') and Home's groups (stages 48 and 50). */
 
-/** Around a sidebar list's rows (stage 36): a row that's added fades in and one that's removed fades out while the rows
- *  around it glide to their new place, so nothing jumps. Nothing moves on first load or when the list remounts
- *  (switching HQ | Projects, a group folding open). A removed row leaves the flow at once (`popLayout`), so the element
- *  around the rows must be positioned (`relative`). */
+/** A sidebar row coming or going (stage 36). It grows from its top edge (`scaleY`, `originY: 0`) on the same spring
+ *  the rows below glide on, so its bottom edge and their top edge move together and no row is ever drawn over another;
+ *  it fades as it does. Under reduced motion the scale and the glide jump, so only the fade is left. */
+// The rows below start gliding a frame or two after a new row mounts (their layout is measured after the render), so
+// the new row starts growing a moment later: the gap opens first, and its edge never runs into theirs.
+const growing = { ...spring, delay: DUR.fast / 2 };
+export const rowGrow: Variants = {
+  initial: { opacity: 0, scaleY: 0 },
+  animate: { opacity: 1, scaleY: 1, transition: { scaleY: growing, opacity: { duration: DUR.base, ease: EASE_OUT } } },
+  exit: { opacity: 0, scaleY: 0, transition: { scaleY: spring, opacity: { duration: DUR.fast, ease: EASE_IN } } },
+};
+
+/** For what takes a removed row's place (an empty list's hint, the Starred group): it grows the same way but only
+ *  shows once a row leaving there has faded, and goes at once, so the row arriving in its place never shows over it. */
+export const rowGrowLate: Variants = {
+  ...rowGrow,
+  animate: { opacity: 1, scaleY: 1, transition: { scaleY: growing, opacity: { duration: DUR.base, ease: EASE_OUT, delay: DUR.fast } } },
+  exit: { opacity: 0, scaleY: 0, transition: { duration: 0 } },
+};
+
+/** Around a sidebar list's rows (stage 36): a row that's added grows in and one that's removed shrinks out (`rowGrow`)
+ *  while the rows around it glide to their new place, so nothing jumps. Nothing moves on first load or when the list
+ *  remounts (switching HQ | Projects, a group folding open). A removed row leaves the flow at once (`popLayout`), so
+ *  the element around the rows must be positioned (`relative`). */
 export function RowPresence({ children }: { children: React.ReactNode }) {
   return <AnimatePresence initial={false} mode="popLayout">{children}</AnimatePresence>;
 }
@@ -28,10 +48,23 @@ function handFocusOn(el: HTMLElement) {
   (peer?.querySelector<HTMLElement>('button') ?? above())?.focus();
 }
 
-/** One row (or project group) of a `RowPresence` list: fades in with `listItem` when it's added, fades out when it's
- *  removed, and glides (`layout`, `spring`) when the rows around it come or go. Pass `layoutDependency` to glide only
- *  when it changes (the dragged lists: not while the drop line moves, nor on a drop, which lands at once). */
-export function ListItem({ ref, children, ...props }: HTMLMotionProps<'div'> & { ref?: Ref<HTMLDivElement> }) {
+/** What makes the sidebar's rows, groups and sections glide (stage 36): which conversations and projects there are,
+ *  and which channels are starred. Every one of them measures when it changes, all together: one that didn't would be
+ *  drawn at its old place while a section around it glides. A drag's drop line and a drop change none of it, so they
+ *  set nothing moving (a drop lands at once). */
+export const LayoutKey = createContext('');
+
+/** The `layoutDependency` for a sidebar motion element: the sidebar's `LayoutKey`, plus `own` (a list's order, for the
+ *  lists that reorder themselves by activity). */
+export function useLayoutKey(own = '') {
+  return `${useContext(LayoutKey)}|${own}`;
+}
+
+/** One row (or project group) of a `RowPresence` list: grows in when it's added and shrinks out when it's removed
+ *  (`rowGrow`; `late` for a list's hint: `rowGrowLate`), and glides (`layout`, `spring`) when the rows around it come
+ *  or go (`LayoutKey`). `order`: its list's order, when the list reorders itself and the rows should glide then too. */
+export function ListItem({ ref, children, late = false, order = '', style, ...props }: Omit<HTMLMotionProps<'div'>, 'layoutDependency'> & { ref?: Ref<HTMLDivElement>; late?: boolean; order?: string }) {
+  const layoutDependency = useLayoutKey(order);
   const own = useRef<HTMLDivElement | null>(null);
   const present = useIsPresent();
   const leaving = useRef(false);
@@ -49,7 +82,30 @@ export function ListItem({ ref, children, ...props }: HTMLMotionProps<'div'> & {
     return () => { if (leaving.current && node) handFocusOn(node); };
   }, []);
   return (
-    <motion.div data-list-item ref={setRef} layout="position" transition={spring} {...variants(listItem)} {...props}>
+    <motion.div data-list-item ref={setRef} layout="position" layoutDependency={layoutDependency} transition={spring} {...variants(late ? rowGrowLate : rowGrow)}
+      style={{ originY: 0, ...style }} {...props}>
+      {children}
+    </motion.div>
+  );
+}
+
+const foldRows: Variants = {
+  shut: { height: 0, opacity: 0 },
+  open: { height: 'auto', opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT } },
+  leaving: { height: 0, opacity: 0, transition: { duration: DUR.base, ease: EASE_IN } },
+};
+
+/** A fold's rows: clipped while they open or shut, `overflow: visible` once open. A `transitionEnd` often never ran
+ *  after a fold reopened, so `overflow: hidden` stayed and the group was 4px taller (stage 36 QA). So it's set here:
+ *  hidden when the rows start to leave, visible when they have opened. Not on every animation start: one can start
+ *  after the opening with no end to follow. Rows shown at once (first load) start unclipped. */
+function FoldRows({ animated, children }: { animated: boolean; children: React.ReactNode }) {
+  const overflow = useMotionValue(animated ? 'hidden' : 'visible');
+  const present = useIsPresent();
+  useLayoutEffect(() => { if (!present) overflow.set('hidden'); }, [present, overflow]);
+  return (
+    <motion.div variants={foldRows} initial="shut" animate="open" exit="leaving" style={{ overflow }}
+      onAnimationComplete={(name) => { if (name === 'open') overflow.set('visible'); }}>
       {children}
     </motion.div>
   );
@@ -57,16 +113,12 @@ export function ListItem({ ref, children, ...props }: HTMLMotionProps<'div'> & {
 
 /** Rows that fold open and shut instead of jumping. */
 export function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
+  // Open on the first render: shown at once (`initial={false}`), so not clipped.
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; }, []);
   return (
     <AnimatePresence initial={false}>
-      {open && (
-        <motion.div key="rows" style={{ overflow: 'hidden' }}
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT }, transitionEnd: { overflow: 'visible' } }}
-          exit={{ height: 0, opacity: 0, overflow: 'hidden', transition: { duration: DUR.base, ease: EASE_IN } }}>
-          {children}
-        </motion.div>
-      )}
+      {open && <FoldRows key="rows" animated={mounted.current}>{children}</FoldRows>}
     </AnimatePresence>
   );
 }
@@ -184,18 +236,17 @@ export function useDrag<T extends { id: string }>(attr: 'convId' | 'wsId', keyOf
       end();
     },
   });
-  /** The rows of a list with the drop line where the dragged row would land. Rows fade in and out as they're added
-   *  and removed (`RowPresence`); the others glide only then, so the drop line and a drop work as before. Put them
-   *  in a `relative` element. `also`: anything else that should make them glide when it changes (a project's threads). */
-  const rows = (list: T[], key: string, render: (item: T) => React.ReactNode, also = '') => {
+  /** The rows of a list with the drop line where the dragged row would land. Rows grow in and out as they're added
+   *  and removed (`RowPresence`); the others glide only then (`LayoutKey`), so the drop line and a drop work as
+   *  before. Put them in a `relative` element. */
+  const rows = (list: T[], key: string, render: (item: T) => React.ReactNode) => {
     const at = drop?.key === key ? drop.index : -1;
     const shown = list.filter((c) => c.id !== drag?.id);
-    const members = `${list.map((c) => c.id).sort().join(' ')}|${also}`;
     return (
       <>
         <RowPresence>
           {list.map((c) => (
-            <ListItem key={c.id} layoutDependency={members}>
+            <ListItem key={c.id}>
               {c.id !== drag?.id && shown.indexOf(c) === at && <div className={line} />}
               {render(c)}
             </ListItem>
