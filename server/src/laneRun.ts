@@ -113,8 +113,11 @@ export class LaneRunner {
     return out;
   }
 
+  /** Saves a lane's state and tells open tabs (its lane tag shows where it stands). */
   private async save(conv: Pick<ConversationWithMembers, 'id'>, state: LaneState): Promise<void> {
     await this.d.db.setLaneState(conv.id, state);
+    const changed = await this.d.db.getConversation(conv.id);
+    if (changed) this.d.bus.emit({ type: 'conversation.changed', conversation: changed });
   }
 
   /** The first agent the Manager assigns in a lane is its builder (a merge conflict goes back to the original's). */

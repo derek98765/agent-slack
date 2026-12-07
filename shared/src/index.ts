@@ -207,6 +207,10 @@ export const canWrite = (a: Pick<Agent, 'engine' | 'sandbox' | 'disallowedTools'
   ENGINES[a.engine].sandbox ? a.sandbox !== 'read-only'
     : !WRITE_TOOLS.every((t) => allDisallowed(a).includes(t) || (!!a.linked?.tools && !a.linked.tools.some((x) => x.split('(')[0] === t)));
 
+/** Where a lane of a run stands (stage 49): waiting (runs alone, after the others), running, finished, then merged into
+ *  the original's branch or skipped. The original (lane 1) stays finished. */
+export type LaneStatus = 'waiting' | 'running' | 'finished' | 'merged' | 'skipped';
+
 export interface Conversation {
   id: string;
   kind: ConversationKind;
@@ -226,6 +230,8 @@ export interface Conversation {
   /** The branch this channel's own branch starts from when it is first made (a lane: the original's branch). Missing =
    *  what the project's main folder has checked out, as for every other channel. */
   baseBranch?: string;
+  /** Part of a lane run (stage 49): lane `n` of `of` (the original is lane 1) and where it stands. Missing otherwise. */
+  lane?: { n: number; of: number; status: LaneStatus };
   starred: boolean; // shown in the sidebar's Starred section; only a channel with no project (stage 48)
   position: number; // order within its sidebar section (see sidebarColumn); fractional, like a task's
   /** ISO when archived (stage 39): read-only, out of the sidebar, in the Archived list. Its task is archived with it. */

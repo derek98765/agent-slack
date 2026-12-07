@@ -79,6 +79,10 @@ export interface LaneItemResult { n: number; done: boolean; issues: string }
 export interface LaneState {
   /** Lane number: 1 is the original. */
   n: number;
+  /** How many lanes the run has. */
+  of: number;
+  /** Set by the merge (a lane after the original): merged into the original's branch, or skipped. */
+  merge?: 'merged' | 'skipped';
   /** The original channel (lane 1). */
   originalId: string;
   status: 'waiting' | 'running' | 'finished';
@@ -185,8 +189,10 @@ export async function openLanes(d: OpenLanesDeps, originalId: string, plan: Lane
     const run: LaneRunPlan = { items: plan.items, lanes: plan.lanes, alone: plan.alone ?? [], brief: brief.trim(), laneIds: all.map((c) => c.id), phase: 'running', merges: [] };
     await db.setLanePlan(original.id, run);
     for (const [i, c] of all.entries()) {
-      const state: LaneState = { n: i + 1, originalId: original.id, status: isAloneLane(plan, i + 1) ? 'waiting' : 'running', items: [], ...(isAloneLane(plan, i + 1) ? {} : { startedAt: now }) };
+      const state: LaneState = { n: i + 1, of: all.length, originalId: original.id, status: isAloneLane(plan, i + 1) ? 'waiting' : 'running', items: [], ...(isAloneLane(plan, i + 1) ? {} : { startedAt: now }) };
       await db.setLaneState(c.id, state);
+      const changed = await db.getConversation(c.id);
+      if (changed) bus.emit({ type: 'conversation.changed', conversation: changed });
     }
     for (const [i, lane] of lanes.entries()) {
       const n = i + 2;

@@ -62,6 +62,30 @@ export function ChannelIcon({ c, size = 14 }: { c: ConversationWithMembers; size
   return <span className="sb-icon opacity-70" aria-hidden><Icon name={c.taskId ? 'branch' : 'hash'} size={size} /></span>;
 }
 
+/** A lane tag's look (stage 49): its words, an icon for where it stands, the pill's tone and the tooltip. */
+export function laneLook(lane: NonNullable<ConversationWithMembers['lane']>): { text: string; icon: 'check' | 'merge' | 'x' | null; tone: '' | 'success'; tip: string } {
+  const name = `Lane ${lane.n} of ${lane.of}`;
+  const original = lane.n === 1;
+  switch (lane.status) {
+    case 'waiting': return { text: `${name} · waits`, icon: null, tone: '', tip: `${name}: runs alone, once the other lanes have finished` };
+    case 'finished': return { text: name, icon: 'check', tone: '', tip: original ? `${name}: finished; the other lanes merge into its branch` : `${name}: finished, waiting for the merge` };
+    case 'merged': return { text: name, icon: 'merge', tone: 'success', tip: `${name}: merged into lane 1's branch` };
+    case 'skipped': return { text: name, icon: 'x', tone: '', tip: `${name}: not merged (the report in lane 1 says why)` };
+    default: return { text: name, icon: null, tone: '', tip: original ? `${name}: the original; the other lanes merge into its branch` : `${name}: works on its items beside the other lanes` };
+  }
+}
+
+/** "Lane 2 of 3" on a lane channel's thread row and task card (stage 49), or nothing outside a lane run. */
+export function LaneTag({ c }: { c: Pick<ConversationWithMembers, 'lane'> | undefined }) {
+  if (!c?.lane) return null;
+  const look = laneLook(c.lane);
+  return (
+    <span className={`pill square shrink-0 ${look.tone}`} data-tip={look.tip} data-lane-tag>
+      {look.icon && <Icon name={look.icon} size={12} />}{look.text}
+    </span>
+  );
+}
+
 /** Where in a list the pointer is: the number of other draggable rows whose middle is above it. */
 function dropIndex(e: DragEvent<HTMLElement>, attr: 'convId' | 'wsId', dragId: string): number {
   const sel = attr === 'convId' ? '[data-conv-id]' : '[data-ws-id]';

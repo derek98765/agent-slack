@@ -94,6 +94,13 @@ export class LaneMerger {
     const save = async (r: LaneMergeResult) => {
       plan.merges = [...plan.merges.filter((m) => m.laneId !== r.laneId), r];
       await db.setLanePlan(originalId, plan);
+      // The lane's own state says it too, for its lane tag.
+      if (r.result === 'conflict') return;
+      const state = (await db.getLaneData(r.laneId)).state as LaneState | null;
+      if (!state) return;
+      await db.setLaneState(r.laneId, { ...state, merge: r.result });
+      const changed = await db.getConversation(r.laneId);
+      if (changed) this.d.bus.emit({ type: 'conversation.changed', conversation: changed });
     };
     const where = await this.whereToMerge(original);
     for (const laneId of plan.laneIds.slice(1)) {

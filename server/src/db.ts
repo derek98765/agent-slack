@@ -50,7 +50,7 @@ type ConversationRow = {
   id: string; kind: ConversationKind; title: string; max_agent_turns: number;
   max_cost_usd: number | null; orchestrator_id: string | null; workspace_id: string | null; branch: string | null;
   mode: ConversationMode; discuss_rounds: number; starred: boolean; position: number;
-  archived_at: string | null; created_at: string; is_main: boolean; base_branch: string | null; lane_of: string | null;
+  archived_at: string | null; created_at: string; is_main: boolean; base_branch: string | null; lane_of: string | null; lane_state?: string | null;
 };
 /** A conversation row with its member ids (comma-joined) and task id, from one query. */
 type ConversationFullRow = ConversationRow & { member_ids: string | null; task_id: string | null; last_message_at: string | null };
@@ -77,7 +77,19 @@ const conversationFromRow = (r: ConversationRow): Conversation => ({
   ...(r.is_main ? { isMain: true } : {}),
   ...(r.lane_of ? { laneOf: r.lane_of } : {}),
   ...(r.base_branch ? { baseBranch: r.base_branch } : {}),
+  ...laneOfRow(r.lane_state),
 });
+
+/** The lane tag's data from a channel's saved lane state (laneRun.ts): its number, the run's size, and where it stands. */
+function laneOfRow(raw: string | null | undefined): { lane?: Conversation['lane'] } {
+  if (!raw) return {};
+  try {
+    const s = JSON.parse(raw) as { n?: unknown; of?: unknown; status?: unknown; merge?: unknown };
+    if (typeof s.n !== 'number' || typeof s.of !== 'number') return {};
+    const status = s.merge === 'merged' || s.merge === 'skipped' ? s.merge : s.status === 'waiting' || s.status === 'finished' ? s.status : 'running';
+    return { lane: { n: s.n, of: s.of, status } };
+  } catch { return {}; }
+}
 const workspaceFromRow = (r: WorkspaceRow): Workspace => ({ id: r.id, name: r.name, path: r.path, color: r.color, logo: r.logo ?? '', position: r.position ?? 0, createdAt: r.created_at });
 const messageFromRow = (r: MessageRow): Message => ({
   id: r.id, conversationId: r.conversation_id, sender: r.sender, agentId: r.agent_id, kind: r.kind,

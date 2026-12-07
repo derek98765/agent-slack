@@ -55,6 +55,8 @@ async function setup(opts: { builderDoes?: (dir: string, prompt: string) => void
   cleanups.push(() => db.close());
   await ensureAdmin(db);
   const bus = new EventBus();
+  const changed: ConversationWithMembers[] = [];
+  bus.subscribe((e) => { if (e.type === 'conversation.changed') changed.push(e.conversation); });
   const approvals = new ApprovalBroker({ db, bus });
   const builderTurns: string[] = [];
   const run = async (input: RunTurnInput) => {
@@ -93,7 +95,7 @@ async function setup(opts: { builderDoes?: (dir: string, prompt: string) => void
   const plan = async () => (await db.getLaneData(original.id)).plan as LaneRunPlan;
   const reported = () => waitFor(async () => { const p = await plan(); return p.phase === 'reported' ? p : null; });
   const notes = async () => (await db.listMessages(original.id)).filter((m) => m.sender === 'system').map((m) => m.text);
-  return { db, repo, original, origDir, dirOf, open, finish, plan, reported, notes, builderTurns, builder };
+  return { db, repo, original, origDir, dirOf, open, finish, plan, reported, notes, builderTurns, builder, changed };
 }
 
 describe('merging the lanes', () => {
@@ -119,6 +121,31 @@ describe('merging the lanes', () => {
     expect(git(s.repo, 'rev-parse', 'HEAD')).toBe(mainHead);
     expect(git(s.repo, 'rev-parse', mainBranch)).toBe(mainHead);
     expect((await s.notes()).some((t) => t.startsWith('Merged lane 2 ([#todo-run-2nd]'))).toBe(true);
+    // The lane tag's data rides on the conversation (stage 49 UI).
+    expect((await s.db.getConversation(s.original.id))!.lane).toEqual({ n: 1, of: 3, status: 'finished' });
+    expect((await s.db.getConversation(second.id))!.lane).toEqual({ n: 2, of: 3, status: 'merged' });
+  });
+
+  it('a lane tag says waiting, running, finished, merged or skipped as the run goes, and every change reaches open tabs', async () => {
+    const s = await setup();
+    const [second, third] = await s.open([[1], [2], [3]], [3]);
+    const lane = async (id: string) => (await s.db.getConversation(id))!.lane;
+    expect(await lane(s.original.id)).toEqual({ n: 1, of: 3, status: 'running' });
+    expect(await lane(second.id)).toEqual({ n: 2, of: 3, status: 'running' });
+    expect(await lane(third.id)).toEqual({ n: 3, of: 3, status: 'waiting' });
+    expect((await s.db.getConversation((await s.db.conversationsInWorkspace(s.original.workspaceId!)).find((c) => c.isMain)!.id))!.lane).toBeUndefined();
+    commit(s.dirOf(second.branch!), 'settings.txt');
+    await s.finish(second.id, [{ n: 2, done: false, issues: 'broken' }]);
+    expect(await lane(second.id)).toEqual({ n: 2, of: 3, status: 'finished' });
+    await s.finish(s.original.id, [{ n: 1, done: true }]);
+    await waitFor(async () => (await lane(third.id))?.status === 'running');
+    await s.finish(third.id, [{ n: 3, done: true }]);
+    await s.reported();
+    expect(await lane(second.id)).toEqual({ n: 2, of: 3, status: 'skipped' });
+    expect(await lane(third.id)).toEqual({ n: 3, of: 3, status: 'merged' });
+    const seen = (id: string) => s.changed.filter((c) => c.id === id).map((c) => c.lane?.status);
+    expect(seen(third.id)).toEqual(expect.arrayContaining(['waiting', 'running', 'finished', 'merged']));
+    expect(seen(second.id)).toEqual(expect.arrayContaining(['running', 'finished', 'skipped']));
   });
 
   it('skips a lane with open items and still merges the verified one', async () => {
