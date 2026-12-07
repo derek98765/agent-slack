@@ -1,10 +1,59 @@
-import { useState, type DragEvent } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type Ref, type RefObject } from 'react';
+import { AnimatePresence, motion, useIsPresent, type HTMLMotionProps } from 'motion/react';
 import type { ConversationWithMembers } from 'shared';
-import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
+import { DUR, EASE_IN, EASE_OUT, listItem, spring, variants } from '../motion.ts';
 import Icon from './Icon.tsx';
 
 /** Pieces shared by the sidebar's groups (HQ's and Projects') and Home's groups (stages 48 and 50). */
+
+/** Around a sidebar list's rows (stage 36): a row that's added fades in and one that's removed fades out while the rows
+ *  around it glide to their new place, so nothing jumps. Nothing moves on first load or when the list remounts
+ *  (switching HQ | Projects, a group folding open). A removed row leaves the flow at once (`popLayout`), so the element
+ *  around the rows must be positioned (`relative`). */
+export function RowPresence({ children }: { children: React.ReactNode }) {
+  return <AnimatePresence initial={false} mode="popLayout">{children}</AnimatePresence>;
+}
+
+const before = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+/** When a row that holds the focus is removed, the focus goes to the next row in its list, else the one before, else
+ *  the nearest row or group head above it in the sidebar. */
+function handFocusOn(el: HTMLElement) {
+  if (!el.contains(document.activeElement)) return;
+  const staying = (n: Element) => n !== el && !el.contains(n) && !n.closest('[data-motion-pop-id]');
+  const peers = [...(el.parentElement?.children ?? [])].filter((n) => n.hasAttribute('data-list-item') && staying(n));
+  const peer = peers.find((n) => before(el, n)) ?? peers.reverse().find((n) => before(n, el));
+  const above = () => [...(el.closest('nav') ?? document).querySelectorAll<HTMLElement>('button.sb-item, button.sb-section-toggle')]
+    .filter((b) => staying(b) && before(b, el)).pop();
+  (peer?.querySelector<HTMLElement>('button') ?? above())?.focus();
+}
+
+/** One row (or project group) of a `RowPresence` list: fades in with `listItem` when it's added, fades out when it's
+ *  removed, and glides (`layout`, `spring`) when the rows around it come or go. Pass `layoutDependency` to glide only
+ *  when it changes (the dragged lists: not while the drop line moves, nor on a drop, which lands at once). */
+export function ListItem({ ref, children, ...props }: HTMLMotionProps<'div'> & { ref?: Ref<HTMLDivElement> }) {
+  const own = useRef<HTMLDivElement | null>(null);
+  const present = useIsPresent();
+  const leaving = useRef(false);
+  leaving.current = !present;
+  const setRef = useCallback((n: HTMLDivElement | null) => {
+    own.current = n;
+    if (typeof ref === 'function') ref(n);
+    else if (ref) (ref as RefObject<HTMLDivElement | null>).current = n;
+  }, [ref]);
+  useEffect(() => { if (!present && own.current) handFocusOn(own.current); }, [present]);
+  // The focus may come back to the row while it fades (a dialog opened from its menu closing): hand it on again
+  // just before the row goes.
+  useLayoutEffect(() => {
+    const node = own.current;
+    return () => { if (leaving.current && node) handFocusOn(node); };
+  }, []);
+  return (
+    <motion.div data-list-item ref={setRef} layout="position" transition={spring} {...variants(listItem)} {...props}>
+      {children}
+    </motion.div>
+  );
+}
 
 /** Rows that fold open and shut instead of jumping. */
 export function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
@@ -135,18 +184,23 @@ export function useDrag<T extends { id: string }>(attr: 'convId' | 'wsId', keyOf
       end();
     },
   });
-  /** The rows of a list with the drop line where the dragged row would land. */
-  const rows = (list: T[], key: string, render: (item: T) => React.ReactNode) => {
+  /** The rows of a list with the drop line where the dragged row would land. Rows fade in and out as they're added
+   *  and removed (`RowPresence`); the others glide only then, so the drop line and a drop work as before. Put them
+   *  in a `relative` element. `also`: anything else that should make them glide when it changes (a project's threads). */
+  const rows = (list: T[], key: string, render: (item: T) => React.ReactNode, also = '') => {
     const at = drop?.key === key ? drop.index : -1;
     const shown = list.filter((c) => c.id !== drag?.id);
+    const members = `${list.map((c) => c.id).sort().join(' ')}|${also}`;
     return (
       <>
-        {list.map((c) => (
-          <div key={c.id}>
-            {c.id !== drag?.id && shown.indexOf(c) === at && <div className={line} />}
-            {render(c)}
-          </div>
-        ))}
+        <RowPresence>
+          {list.map((c) => (
+            <ListItem key={c.id} layoutDependency={members}>
+              {c.id !== drag?.id && shown.indexOf(c) === at && <div className={line} />}
+              {render(c)}
+            </ListItem>
+          ))}
+        </RowPresence>
         {at === shown.length && <div className={line} />}
       </>
     );

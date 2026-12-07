@@ -263,7 +263,10 @@ describe('stage 50: the Projects list in the sidebar', () => {
     expect(at('>general<')).toBeLessThan(at('>fix<'));
     expect(html).toContain('>Lane 2 of 3<');
     expect(html).toContain('sb-when'); // the time, shown on hover
-    expect(html).toMatch(/data-row-id="fix"><button aria-current="true" class="sb-item sb-thread active/);
+    expect(html).toMatch(/data-row-id="fix"[^>]*><button aria-current="true" class="sb-item sb-thread active/);
+    // Stage 36: the projects and their threads fade in and out as they come and go, but nothing does on first load.
+    expect(html.match(/data-list-item="true"/g)).toHaveLength(4);
+    expect(html).not.toContain('opacity:0');
     expect(html).not.toContain('>b-work<'); // B is closed
     expect(html).toContain('aria-label="2 unread"'); // its unread add up on its head
     expect(html).not.toContain('>ideas<'); // a no-project channel is in HQ

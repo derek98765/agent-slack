@@ -9,7 +9,7 @@ import { ago, useNow } from '../agentStatus.ts';
 import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { CreateMenu } from './CreateMenu.tsx';
-import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, ProjectEnd, useDrag } from './GroupBits.tsx';
+import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, ListItem, ProjectEnd, RowPresence, useDrag } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
@@ -36,10 +36,11 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
   );
 }
 
-/** A collapsible sidebar section. Its actions (e.g. "+") show on the right while the header is hovered or focused. */
+/** A collapsible sidebar section. Its actions (e.g. "+") show on the right while the header is hovered or focused.
+ *  It glides (`layout`) when a row comes or goes in a section above it (stage 36). */
 function Section({ title, icon, open, onToggle, actions = [], children }: { title: string; icon: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; children: React.ReactNode }) {
   return (
-    <>
+    <motion.div layout="position" transition={spring}>
       <div className="sb-section">
         <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
           <FoldMark icon={<Icon name={icon} size={16} />} open={open} />
@@ -48,7 +49,7 @@ function Section({ title, icon, open, onToggle, actions = [], children }: { titl
         <SectionActions actions={actions} />
       </div>
       <Fold open={open}>{children}</Fold>
-    </>
+    </motion.div>
   );
 }
 
@@ -167,6 +168,8 @@ export default function Sidebar() {
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
   // The busy ones first, then each by newest message, like a project's threads.
   const channels = orderProjectChannels(loose.filter((c) => !sidebarColumn(c)), busy);
+  // They glide only when this order changes, not on every render (a drag's drop line elsewhere).
+  const channelOrder = channels.map((c) => c.id).join(' ');
   // Slack-style: any unread reply makes the row bold.
   const rowClass = (c: ConversationWithMembers) =>
     `sb-item ${!home && activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || needs(c) > 0 ? 'unread' : ''}`;
@@ -221,19 +224,21 @@ export default function Sidebar() {
         {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList sections={sections} /> : <>
         <Section title="Channels" icon="hash" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
           actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>
-          {channels.map((c) => (
-            <motion.div key={c.id} layout="position" transition={spring}>{channelRow(c)}</motion.div>
-          ))}
+          <div className="relative">
+            <RowPresence>
+              {channels.map((c) => <ListItem key={c.id} layoutDependency={channelOrder}>{channelRow(c)}</ListItem>)}
+            </RowPresence>
+          </div>
           {!loose.length && <SectionHint hint={NO_CHANNELS} />}
         </Section>
         {starred.length > 0 && (
           <Section title="Starred" icon="star" open={sections.isOpen('starred')} onToggle={() => sections.toggle('starred')}>
-            <div {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>
+            <div className="relative" {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>
           </Section>
         )}
         <Section title="Direct messages" icon="chat" open={sections.isOpen('dms')} onToggle={() => sections.toggle('dms')}
           actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
-          <div {...convDrag.zone('dm')}>
+          <div className="relative" {...convDrag.zone('dm')}>
             {assistantDm && dmRow(assistantDm)}
             {convDrag.rows(movableDms, 'dm', dmRow)}
             {hints.agents && <SectionHint hint={hints.agents} />}
@@ -257,6 +262,9 @@ function ProjectsList({ sections }: { sections: ReturnType<typeof useClosedSecti
   const moveWorkspace = useStore((s) => s.moveWorkspace);
   const drag = useDrag<WorkspaceInfo>('wsId', () => 'projects', moveWorkspace);
   const atHome = home && view === 'chat';
+  // The groups glide when a thread comes or goes in a group above them (stage 36), but not when a group folds: the
+  // fold moves them itself.
+  const threads = useStore((s) => visibleConversations(s.conversations).filter((c) => c.workspaceId).map((c) => c.id).sort().join(' '));
   return (
     <>
       <div className="sb-row">
@@ -268,8 +276,8 @@ function ProjectsList({ sections }: { sections: ReturnType<typeof useClosedSecti
       <Section title="Projects" icon="folder" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
         actions={[{ icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
         {workspaces.length === 0 ? <SectionHint hint={NO_PROJECTS} /> : (
-          <div {...drag.zone('projects')}>
-            {drag.rows(workspaces, 'projects', (ws) => <SidebarProject ws={ws} dragging={drag.dragId === ws.id} dragProps={drag.row(ws)} />)}
+          <div className="relative" {...drag.zone('projects')}>
+            {drag.rows(workspaces, 'projects', (ws) => <SidebarProject ws={ws} dragging={drag.dragId === ws.id} dragProps={drag.row(ws)} />, threads)}
           </div>
         )}
       </Section>
@@ -289,6 +297,8 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
   const { own, live, needs, unread, open, needed, unreadIn } = useProjectThreads(ws);
   const createLabel = `Create channel in ${ws.name}`;
   const nothing: Hint = { text: 'Nothing here yet.', action: { label: 'Create channel', panel: { kind: 'newChannel', workspaceId: ws.id } } };
+  // The threads glide only when their order changes: when the group itself moves (a drop), they go with it.
+  const order = own.map((c) => c.id).join(' ');
   return (
     <div className={`sb-proj ${dragging ? 'dragging' : ''}`}>
       <div className="sb-section sb-proj-head" onContextMenu={(e) => openMenuAt(e, projectMenu(ws))} {...dragProps}>
@@ -310,13 +320,14 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
         ]} />
       </div>
       <Fold open={open}>
-        <div className="sb-proj-rows">
+        <div className="sb-proj-rows relative">
           {own.length === 0 && <SectionHint hint={nothing} />}
+          <RowPresence>
           {own.map((c) => {
             const active = !home && c.id === activeId;
             const isUnread = (unread[c.id] ?? 0) > 0 || needs(c) > 0;
             return (
-              <motion.div key={c.id} layout="position" transition={spring} className="sb-row" data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}>
+              <ListItem key={c.id} layoutDependency={order} className="sb-row" data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}>
                 <Button appearance="plain" className={['sb-item sb-thread', active && 'active', isUnread && 'unread'].filter(Boolean).join(' ')}
                   onClick={() => void trySelect(c.id)} aria-current={active ? 'true' : undefined}>
                   <ChannelIcon c={c} />
@@ -328,9 +339,10 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
                   </span>
                 </Button>
                 <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
-              </motion.div>
+              </ListItem>
             );
           })}
+          </RowPresence>
         </div>
       </Fold>
     </div>
