@@ -28,7 +28,7 @@ export function sidebarHints(ctx: { hasWorkspace: boolean; channelCount: number;
     channels: !ctx.hasWorkspace
       ? { text: 'Add a project folder to start a channel.', action: { label: 'Create project', panel: { kind: 'addWorkspace' } } }
       : ctx.channelCount === 0
-        ? { text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } }
+        ? { text: 'Channels are where a team of agents works on a topic.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } }
         : null,
     agents: ctx.ownAgentCount === 0
       ? { text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } }

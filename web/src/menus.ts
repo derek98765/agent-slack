@@ -62,8 +62,9 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     ]);
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
+    const list = conversation?.workspaceId ? 'Projects list' : 'General list';
     const effect = conversationId
-      ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? "They leave the sidebar and the board for good; the channel's" : 'It leaves the sidebar for good; its'} history is kept, read-only.`
+      ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? `They leave the ${list} and the board for good; the channel's` : `It leaves the ${list} for good; its`} history is kept, read-only.`
       : 'This archives the task card. It leaves the board for good.';
     const reviewNote = review?.status === 'reviewed' ? 'This session has already been reviewed.'
       : review?.status === 'running' ? 'A session review is already in progress.' : '';
@@ -86,8 +87,9 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
 export async function deleteChannelAndTask(conv: ConversationWithMembers | undefined, task: Pick<Task, 'id' | 'title'> | null): Promise<void> {
   const what = conv && task ? `#${conv.title} and its task card` : conv ? `#${conv.title}` : `the task "${task!.title}"`;
   const extra = conv ? ', with its history,' : '';
+  const kept = conv && !conv.branch ? 'The agents themselves are kept.' : 'The agents themselves are kept, and so is the git branch.';
   const ok = await ask({ title: `Delete ${conv ? `#${conv.title}` : 'this task'}?`, danger: true, confirmLabel: 'Delete',
-    body: `This deletes ${what}${extra} for good. The agents themselves are kept, and so is the git branch.${await unmergedNote(conv?.id)}` });
+    body: `This deletes ${what}${extra} for good. ${kept}${await unmergedNote(conv?.id)}` });
   if (!ok) return;
   try {
     if (conv) await st().deleteChannel(conv.id);

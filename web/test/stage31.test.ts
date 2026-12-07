@@ -34,7 +34,7 @@ describe('stage 31: empty states', () => {
       agents: null,
     });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 0, ownAgentCount: 1 }).channels)
-      .toEqual({ text: 'Channels are where a team of agents works on this project.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } });
+      .toEqual({ text: 'Channels are where a team of agents works on a topic.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } });
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 1 }).channels).toBeNull();
     expect(sidebarHints({ hasWorkspace: true, channelCount: 2, ownAgentCount: 0 }).agents)
       .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } });

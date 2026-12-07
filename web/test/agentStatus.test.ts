@@ -11,7 +11,7 @@ const turn = (turnId: string, agentId: string, conversationId: string, startedAt
 
 const NOW = new Date('2026-12-06T12:00:00Z').getTime();
 
-describe('agent status: one helper for Home and the Agents page', () => {
+describe('agent status: one helper for the Agents page', () => {
   const builder = agent('builder');
   const writer = agent('writer');
   const away = agent('away', { status: 'vacation' } as Partial<Agent>);
