@@ -1,5 +1,6 @@
 import { ContextTip } from './TipCard.tsx';
 import { Button, IconButton, Tabs, TextArea, TextField, Card } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
@@ -403,7 +404,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
           </span></label>
         {facts.networkToggle && f.sandbox === 'workspace-write' && (
           <label className="flex items-start gap-2 text-ui font-bold">
-            <input type="checkbox" className="mt-0.5" checked={f.networkAccess} onChange={(e) => setF({ ...f, networkAccess: e.target.checked })} />
+            <Checkbox className="mt-0.5" checked={f.networkAccess} onChange={(e) => setF({ ...f, networkAccess: e.target.checked })} />
             <span>Network access<span className="hint">Needed for git push, package installs and web requests.</span></span>
           </label>
         )}
@@ -418,7 +419,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
           <span className="hint">One per line, like <code>WebSearch</code>.{!!agent?.linked?.disallowedTools.length && <> The linked file also blocks {agent.linked.disallowedTools.join(', ')}.</>}{agent?.linked?.tools && <> The linked file allows only {agent.linked.tools.join(', ')}.</>}</span></label>
         {facts.chrome && (
           <label className="flex items-start gap-2 text-ui font-bold">
-            <input type="checkbox" className="mt-0.5" checked={f.useChrome} onChange={(e) => setF({ ...f, useChrome: e.target.checked })} />
+            <Checkbox className="mt-0.5" checked={f.useChrome} onChange={(e) => setF({ ...f, useChrome: e.target.checked })} />
             <span>Use my Chrome<span className="hint">Opens pages in your own Chrome, signed in as you, through the Claude extension. If Chrome can't be reached it uses the app's headless browser and says so.</span></span>
           </label>
         )}

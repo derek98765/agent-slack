@@ -1,4 +1,5 @@
 import { Button, Card, Tabs } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { needsYou, type ActivityItem, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
@@ -88,7 +89,7 @@ export default function ActivityPage() {
         </Tabs>
         <div className="act-toolbar">
           <label className="act-unreads">
-            <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> Unreads only
+            <Checkbox checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /> Unreads only
           </label>
           <span className="ml-auto text-xs text-ink-muted">{unreadHere ? `${unreadHere} unread` : 'All caught up'}</span>
         </div>

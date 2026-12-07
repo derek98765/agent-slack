@@ -180,6 +180,12 @@ describe('design system', () => {
     expect(found).toEqual([]);
   });
 
+  it('draws every checkbox with the shared Checkbox', () => {
+    const found = code.filter((f) => f.endsWith('.tsx') && rel(f) !== 'components/ui/Checkbox.tsx')
+      .flatMap((f) => elements(rel(f), readFileSync(f, 'utf8')).filter((e) => e.tag === 'input' && e.inputType === 'checkbox').map((e) => e.at));
+    expect(found).toEqual([]);
+  });
+
   it('uses CSS tokens or scale utilities for static JSX styles', () => {
     expect(code.filter((f) => f.endsWith('.tsx')).flatMap((f) => inlineDesignValues(rel(f), readFileSync(f, 'utf8')))).toEqual([]);
     expect(inlineDesignValues('example.tsx', '<div className="px-[13px]" style={{ gap: 0.5, marginTop: -3, height: 0, width: draggedWidth }} />'))

@@ -1,4 +1,5 @@
 import { Button, TextField, Card } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TEMPLATES } from 'shared';
 import { notificationState, setNotifications } from '../notify.ts';
@@ -146,7 +147,7 @@ function NotificationsSection() {
   return (
     <SettingsGroup label="Notifications" help="Shown only while the tab is in the background. Clicking one opens the item. Saved in this browser.">
       <label className="flex items-start gap-2 text-sm max-w-[640px]">
-        <input type="checkbox" className="mt-1" checked={notify === 'on'} disabled={notify === 'unsupported' || notify === 'blocked'}
+        <Checkbox className="mt-1" checked={notify === 'on'} disabled={notify === 'unsupported' || notify === 'blocked'}
           onChange={(e) => { void setNotifications(e.target.checked).then(setNotify); }} />
         <span>Notify me when an agent needs me: approval requests, Manager questions, @mentions and tasks ready for review.
           {(notify === 'blocked' || notify === 'unsupported') && (

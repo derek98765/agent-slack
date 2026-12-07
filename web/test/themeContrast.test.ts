@@ -59,6 +59,9 @@ const MARKS: [string, string[]][] = [
   ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
   // The HQ | Projects switch: Projects' working dot and the focus ring on the track, hovered or not, and on the picked half
   ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--accent', on]]), ['--item-live', SWITCH_PICKED],
+  // The checkbox (ui/Checkbox.tsx): an unticked box's border on the page, the tick on the ticked box (its --accent fill
+  // on the page is the first line of this list)
+  ...each('--line-check', PAGE), ['--surface', ['--accent']],
 ];
 const css = (t: string) => (t.startsWith('--') ? `var(${t})` : t);
 const fails = (id: string, pairs: [string, string[]][], min: number) => {

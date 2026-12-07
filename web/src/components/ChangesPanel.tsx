@@ -1,4 +1,5 @@
 import { Button, Card } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BranchChanges, ConversationWithMembers } from 'shared';
@@ -212,8 +213,8 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
         <Confirm key="merge" title={`Merge into ${data.base}`} confirmLabel="Merge" busy={busy} error={dialogError} onConfirm={() => void merge()} onClose={closeDialog}>
           <p>Merges <b>{data.branch}</b> into <b>{data.base}</b> in <span className="font-mono text-xs">{data.repoPath}</span>, with a merge commit.</p>
           <p className="text-ui text-ink-muted">Your checkout must be on {data.base} with no uncommitted changes. On a conflict nothing is changed.</p>
-          {conv.taskId && <label className="flex items-center gap-2"><input type="checkbox" checked={moveToDone} onChange={(e) => setMoveToDone(e.target.checked)} />Move the task to Done</label>}
-          {data.worktreePath && <label className="flex items-center gap-2"><input type="checkbox" checked={removeWorktree} onChange={(e) => setRemoveWorktree(e.target.checked)} />Remove the worktree (the branch is kept)</label>}
+          {conv.taskId && <label className="flex items-center gap-2"><Checkbox checked={moveToDone} onChange={(e) => setMoveToDone(e.target.checked)} />Move the task to Done</label>}
+          {data.worktreePath && <label className="flex items-center gap-2"><Checkbox checked={removeWorktree} onChange={(e) => setRemoveWorktree(e.target.checked)} />Remove the worktree (the branch is kept)</label>}
         </Confirm>
       )}
       {dialog === 'pr' && (

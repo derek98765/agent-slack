@@ -31,6 +31,7 @@
   --ink: var(--gray-900); --ink-muted: var(--gray-700); --ink-faint: var(--gray-600); --white: var(--gray-0);
   --placeholder: color-mix(in oklab, currentcolor 50%, transparent); /* Tailwind's own; the composer and the search box have theirs */
   --line-strong: var(--gray-500); --line-dashed: var(--gray-400); --line: var(--gray-300); --line-soft: var(--gray-200);
+  --line-check: var(--gray-600); /* an unticked checkbox's border: 3:1 on the page, so the box reads as a control */
   --surface: var(--gray-0); --surface-muted: var(--gray-50); --surface-hover: var(--gray-100); --surface-pressed: var(--gray-200);
   --surface-raised: var(--surface); /* what floats over the page: menus, popovers, banners, modals */
   --surface-lane: #F0F0F0; /* the Tasks page's lanes and list bands: a true neutral grey, so white cards stand out from it */
@@ -162,7 +163,7 @@
   --gray-50: #F9F9F9; --gray-100: #F0F0F0; --gray-200: #E7E7E7; --gray-300: #DEDEDE; --gray-400: #C8C8C8;
   --gray-500: #B8B8B8; --gray-600: #8C8C8C; --gray-700: #555555; --gray-900: #0D0D0D;
   --purple-50: #F9F9F9; --purple-100: #F0F0F0; --purple-200: #EDEDED; --purple-300: #D4D4D4;
-  --ink-faint: #696969; --scroll: 0 0 0;
+  --ink-faint: #696969; --scroll: 0 0 0; --line-check: var(--ink-faint); /* gray-600 is under 3:1 on a hovered row */
 
   --accent-soft: #EEEEEE; --accent-line: #D4D4D4; --accent-bright: #3D3D3D; --accent-bright-soft: #E7E7E7; --info-soft: #F7F7F7;
   --danger: #C42B55; --warn: #B35C00; --green: #15803D; --female: #C93480; --backdrop: rgba(0,0,0,.4);
@@ -192,6 +193,7 @@
   --gray-500: #5C5C5C; --gray-600: #6E6E6E; --gray-700: #B3B3B3; --gray-900: #ECECEC;
   --purple-50: #1F1F1F; --purple-100: #2B2B2B; --purple-200: #1B1B1B; --purple-300: #454545;
   --white: #FFFFFF; --ink-faint: #9C9C9C; --line-soft: #2C2C2C; --surface-raised: #222222; --glass: 48 48 48; --scroll: 255 255 255;
+  --line-check: var(--ink-faint); /* gray-600 is under 3:1 on a hovered row */
 
   --accent: #CB93D6; --accent-hover: #DDB4E5; --accent-soft: #3A343C; --accent-line: #5C4D60; --accent-ink: #DDB4E5; --brand: var(--accent);
   --accent-bright: #C9C9C9; --accent-bright-soft: #3A3A3A; --info-soft: #221F23;
@@ -378,7 +380,7 @@
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
   .card.pickable, .rail-me > *, .sb-section-actions, .proj-row, .proj-warn, .sb-resizer, .tool-group-more, .task-title-input,
-  .task-desc-empty, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
+  .task-desc-empty, .add-member-row, .imp-id, .checkbox-box, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
   transition-property: background-color, color, border-color, box-shadow, opacity, transform;
   transition-duration: var(--dur-fast);
   transition-timing-function: var(--ease-out);
@@ -518,6 +520,27 @@ button { cursor: pointer; }
 @layer base { ::placeholder { color:var(--placeholder); } }
 /* The focus ring (DESIGN.md): on everything clickable, unless a piece sets its own (white on the purple frame). */
 :where(a, button, input[type="checkbox"], input[type="radio"], summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])):focus-visible { outline:2px solid var(--focus-ring, var(--accent)); outline-offset:1px; }
+/* The checkbox (components/ui/Checkbox.tsx): the real input lies invisible over a drawn box, so it keeps Tab, Space, the
+   label and the form. Ticking fills the box with --accent (the shared transition above) and draws the tick in (its
+   stroke-dashoffset over --dur-base); unticking fades the tick out over --dur-fast, then resets it. 13px like the browser's
+   own, so no row moves; a piece that wants another size sets --check-size. */
+.checkbox { --check-size:13px; position:relative; display:inline-grid; flex:none; width:var(--check-size); height:var(--check-size); }
+.checkbox-input { position:absolute; inset:0; z-index:1; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.checkbox-box { display:grid; place-items:center; border:1.5px solid var(--line-check); border-radius:var(--r-sm); background:var(--surface); color:var(--surface); }
+.checkbox-tick { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
+  stroke-dasharray:1; stroke-dashoffset:1; opacity:0; transition:opacity var(--dur-fast) var(--ease-out), stroke-dashoffset var(--dur-fast) step-end; }
+.checkbox-input:checked + .checkbox-box { background:var(--accent); border-color:var(--accent); }
+.checkbox-input:checked + .checkbox-box .checkbox-tick { stroke-dashoffset:0; opacity:1; transition:stroke-dashoffset var(--dur-base) var(--ease-out); }
+:where(label:hover) .checkbox-input:not(:disabled, :checked) + .checkbox-box, .checkbox-input:hover:not(:disabled, :checked) + .checkbox-box { border-color:var(--accent); }
+.checkbox-input:focus-visible + .checkbox-box { outline:2px solid var(--focus-ring, var(--accent)); outline-offset:1px; }
+:where(label:active) .checkbox-input:not(:disabled) + .checkbox-box, .checkbox-input:active:not(:disabled) + .checkbox-box { transform:scale(.9); }
+.checkbox:has(> .checkbox-input:disabled) { opacity:.5; }
+.checkbox-input:disabled { cursor:default; }
+/* Reduced motion: the tick fades in and out instead of drawing itself, and the box doesn't press. */
+@media (prefers-reduced-motion: reduce) {
+  .checkbox-box { transform:none !important; }
+  .checkbox-tick, .checkbox-input:checked + .checkbox-box .checkbox-tick { stroke-dashoffset:0; transition:opacity var(--dur-fast) var(--ease-out); }
+}
 /* The top bar, the rail and the sidebar: the ring of every control there. Their menus float over the page, so they keep the page's ring. */
 .on-frame { --focus-ring:var(--sb-ring); }
 .on-frame :is(.me-menu, .search-pop) { --focus-ring:var(--accent); }
@@ -1449,7 +1472,7 @@ button.pill.reaction:hover { border-color:var(--accent); }
 .cleanup-row > button:first-child { border-radius:var(--r-sm); }
 .cleanup-row .btn { display:inline-flex; align-items:center; gap:var(--space-6); }
 .task-check { display:flex; align-items:center; gap:var(--space-8); padding-top:var(--space-8); cursor:pointer; }
-.task-check input { accent-color:var(--accent); width:16px; height:16px; }
+.task-check .checkbox { --check-size:16px; }
 
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width:thin; scrollbar-color:rgb(var(--scroll) / .25) transparent; }

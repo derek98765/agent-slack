@@ -1,4 +1,5 @@
 import { Button, TextArea, TextField } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -120,7 +121,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
             options={TASK_STATUSES.map((s) => ({ value: s.id, label: s.label }))} />
           <label>Waiting on you</label>
           <label className="task-check">
-            <input type="checkbox" checked={assignee === 'user'} aria-label="Waiting on you"
+            <Checkbox checked={assignee === 'user'} aria-label="Waiting on you"
               onChange={(e) => pick(setAssignee, 'assignee')(e.target.checked ? 'user' : null)} />
             <span className="text-ui text-ink-muted">Flag it when {profile.displayName} has to do something next</span>
           </label>

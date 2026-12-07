@@ -5,6 +5,7 @@ import { errText } from '../dialog.tsx';
 import { linkTo } from '../nav.ts';
 import { useStore } from '../store.ts';
 import { Button, Pill } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 
 const areas = { general: 'General', design: 'Design', qa: 'QA', others: 'Other' };
 
@@ -43,7 +44,7 @@ export default function SessionReviewCard({ messageId, review }: { messageId: st
               </div>
               {pending ? (
                 <label className="mt-2 flex items-start gap-2 text-ui font-bold">
-                  <input type="checkbox" className="mt-1" disabled={busy} checked={selected.has(lesson.id)}
+                  <Checkbox className="mt-1" disabled={busy} checked={selected.has(lesson.id)}
                     onChange={(e) => {
                       const checked = e.currentTarget.checked;
                       setSelected((previous) => {

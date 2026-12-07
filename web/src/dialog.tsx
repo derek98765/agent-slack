@@ -1,4 +1,5 @@
 import { Button, TextField } from './components/ui/Controls.tsx';
+import { Checkbox } from './components/ui/Checkbox.tsx';
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { create } from 'zustand';
@@ -95,7 +96,7 @@ function Dialog({ d }: { d: Open }) {
         {d.opts.body && <div className="dialog-body">{d.opts.body.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}
         {d.kind === 'ask' && d.opts.checkbox && (
           <label className="mt-4 flex w-fit items-center gap-2 text-ui font-bold">
-            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+            <Checkbox checked={checked} onChange={(e) => setChecked(e.target.checked)} />
             {d.opts.checkbox.label}
           </label>
         )}

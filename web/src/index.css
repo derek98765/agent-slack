@@ -219,12 +219,14 @@
 .imp-cog[data-level="out"] .imp-cog-label { color:var(--danger-ink); opacity:.8; }
 .imp-skel { display:inline-block; width:52px; height:16px; border-radius:var(--r-sm); background:var(--grad-skeleton-compact); background-size:200% 100%; animation:imp-shimmer var(--dur-import-shimmer) var(--ease-linear) infinite; }
 @keyframes imp-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
-/* A square check, like a checkbox: import picks several, it isn't a radio. */
-.imp-check { flex:none; width:20px; height:20px; border-radius:var(--r-sm); border:1.5px solid var(--line-dashed); background:var(--surface); color:var(--surface); display:grid; place-items:center; }
+/* A checkbox, not a radio: import picks several. The shared Checkbox at 20px, first in the card so Tab reaches it before
+   the copy-id button, drawn last. */
+.imp-check { --check-size:20px; order:1; }
+.imp-check .checkbox-box { padding:var(--space-tight); }
 .imp-card[data-kind="file"] .imp-check, .imp-card[data-kind="file"] > .pill { margin-top:var(--space-tight); }
-.imp-card:hover .imp-check { border-color:var(--accent-bright); }
-.imp-card[data-picked="true"] .imp-check { background:var(--accent); border-color:var(--accent); }
-.imp-card[data-off="true"] .imp-check { border-color:var(--line); }
+.imp-card:hover .checkbox-input:not(:checked, :disabled) + .checkbox-box { border-color:var(--accent-bright); }
+/* Already added: the Added pill stands in its place; the ticked, disabled input stays for screen readers. */
+.imp-card[data-added="true"] .imp-check { position:absolute; opacity:0; pointer-events:none; }
 @media (prefers-reduced-motion: reduce) { .imp-skel { animation:none; } }
 .tpl-chips { display:flex; flex-wrap:wrap; gap:var(--space-6); }
 .tpl-chip { height:30px; padding:0 var(--space-12); border-radius:var(--r-pill); border:1px solid var(--line); font-size:var(--text-ui); font-weight:700; color:var(--ink); background:var(--surface); }

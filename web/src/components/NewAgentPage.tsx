@@ -1,4 +1,5 @@
 import { Button, Pill, TextField, Card } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ENGINES, engineStatus, nextFreeName, TEMPLATE_CATEGORIES, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo, type TemplateCategory } from 'shared';
 import { api, type ImportSource } from '../api.ts';
@@ -321,7 +322,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
 /** How a cognition balance reads: two decimals, a real minus sign. */
 const cognitionText = (n: number) => `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
 
-/** A selectable card. The real checkbox is visually hidden but kept, so Tab, Space and screen readers work as before.
+/** A selectable card. Its mark is the shared Checkbox, so Tab, Space and screen readers work as before.
  *  A Mind card shows only what tells Minds apart: name, model, short id, and its cognition balance (large, on the right).
  *  `cognition`: undefined while loading, null when it couldn't be read. */
 function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: Item; picked: boolean; disabled: boolean; onToggle: () => void; cognition: number | null | undefined }) {
@@ -336,7 +337,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
   const avatarUrl = mindsFace || NONE_PORTRAIT_URL;
   return (
     <Card as="label" pickable className="imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
-      <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
+      <Checkbox className="imp-check" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
       {avatarUrl && <span className={`imp-avatar portrait-face${mindsFace ? ' minds-face' : ''}`} style={{ backgroundImage: `url("${avatarUrl}")` }} aria-hidden />}
       <span className="imp-body">
         <span className="imp-name" data-tip={c.name}>{c.name}</span>
@@ -358,8 +359,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           <span className="imp-cog-label">{level === 'out' ? 'cognition · out' : 'cognition'}</span>
         </span>
       )}
-      {c.imported ? <Pill className="success flex-none">Added</Pill>
-        : <span className="imp-check" aria-hidden>{picked && <Icon name="check" size={12} />}</span>}
+      {c.imported && <Pill className="success flex-none">Added</Pill>}
     </Card>
   );
 }
