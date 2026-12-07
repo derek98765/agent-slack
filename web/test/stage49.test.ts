@@ -53,15 +53,18 @@ describe('stage 49: the lane tag', () => {
     expect(tag({})).toBe('');
   });
 
-  it("shows on a lane's thread row on the Projects page, the original's included, and not on other threads", async () => {
+  it("shows on a lane's thread row on Home's cards, the original's included, and not on other threads", async () => {
     const { default: ProjectsPage } = await import('../src/components/ProjectsPage.tsx');
-    ssrSet({ loaded: true, workspaces: [ws('A')], conversations: run });
+    // Home's card lists the 3 newest: plain, todo and todo-2nd.
+    const newest: Record<string, string> = { plain: '07', todo: '06', 'todo-2nd': '05', 'todo-3rd': '04' };
+    ssrSet({ loaded: true, workspaces: [ws('A')], conversations: run.map((c) => ({ ...c, lastMessageAt: `2026-12-${newest[c.id]}T10:00:00.000Z` })) });
     const html = renderToStaticMarkup(createElement(ProjectsPage));
     const row = (id: string) => html.slice(html.indexOf(`data-row-id="${id}"`), html.indexOf('</button>', html.indexOf(`data-row-id="${id}"`)));
     expect(row('todo')).toContain('>Lane 1 of 3</span>');
     expect(row('todo-2nd')).toContain('class="pill square shrink-0 success"');
-    expect(row('todo-3rd')).toContain('>Lane 3 of 3 · waits</span>');
     expect(row('plain')).not.toContain('data-lane-tag');
+    expect(html).not.toContain('>todo-3rd<'); // the 4th newest isn't on the card
+    expect(html.match(/data-lane-tag/g)).toHaveLength(2);
     // After the name, before the time and marks.
     expect(row('todo-2nd').indexOf('>todo-2nd<')).toBeLessThan(row('todo-2nd').indexOf('data-lane-tag'));
     expect(row('todo-2nd').indexOf('data-lane-tag')).toBeLessThan(row('todo-2nd').indexOf('proj-row-end'));

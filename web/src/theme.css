@@ -361,7 +361,7 @@
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
-  .card.pickable, .rail-me > *, .sb-section-actions, .proj-head, .proj-row, .proj-warn, .proj-actions, .sb-resizer, .tool-group-more, .task-title-input,
+  .card.pickable, .rail-me > *, .sb-section-actions, .proj-row, .proj-warn, .sb-resizer, .tool-group-more, .task-title-input,
   .task-desc-empty, .add-member-row, .imp-id, .imp-check, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
   transition-property: background-color, color, border-color, box-shadow, opacity, transform;
   transition-duration: var(--dur-fast);
@@ -403,7 +403,7 @@
 .tab.active:has(> .tab-mark), .act-tab.active:has(> .tab-mark) { border-color:transparent; }
 [aria-busy="true"] :is(.task-card, .task-row) { cursor:default; }
 /* What shows only on hover (a row's ⋯, a section's +) fades in. Hidden with visibility (not display), so it still isn't a Tab stop while hidden. */
-.sb-row > .more-btn, :is(.act-card, .task-card, .task-row) .more-btn, .sb-section-actions, .proj-actions, .proj-row-wrap > .more-btn {
+.sb-row > .more-btn, :is(.act-card, .task-card, .task-row) .more-btn, .sb-section-actions {
   visibility:hidden; opacity:0; transition-property:opacity, visibility, background-color, color, border-color, box-shadow, transform;
 }
 /* Flipping through portraits (‹ ›, Random): the new one fades in over the old spot. So does a settings section when it's picked. */

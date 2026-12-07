@@ -97,28 +97,89 @@ describe('stage 48: the sidebar is for chats', () => {
   });
 });
 
-describe('stage 48: the Projects page', () => {
-  it('draws every project as a group with its threads, # or branch, and marks the open one', async () => {
+describe('stage 50: Home, project cards', () => {
+  const at = (h: number) => `2026-12-07T${String(h).padStart(2, '0')}:00:00.000Z`;
+
+  it('draws a card per project in the saved order with its 3 most recent channels, its folder and Go to project', async () => {
     const { default: ProjectsPage } = await import('../src/components/ProjectsPage.tsx');
     ssrSet({
-      loaded: true, workspaces: [ws('A', 1), ws('B', 2)], closedProjects: ['B'], activeId: 'fix',
+      loaded: true, workspaces: [ws('A', 1), { ...ws('B', 2), path: '/Users/me/Projects/b' }], closedProjects: ['B'], activeId: 'fix',
       conversations: [
-        conv('general', { isMain: true, taskId: null }), conv('fix'), conv('talk', { taskId: null }),
+        conv('general', { isMain: true, taskId: null, lastMessageAt: at(1) }), conv('fix', { lastMessageAt: at(5) }),
+        conv('talk', { taskId: null, lastMessageAt: at(4) }), conv('docs', { lastMessageAt: at(3) }),
         conv('b-work', { workspaceId: 'B' }), conv('ideas', { workspaceId: null, taskId: null }),
         conv('dm', { kind: 'direct', workspaceId: 'A', title: 'PM', members: [agent('pm', true)], taskId: null }),
       ],
       unread: { 'b-work': 2 },
     });
     const html = renderToStaticMarkup(createElement(ProjectsPage));
+    const card = (name: string) => html.slice(html.indexOf(`aria-label="${name}"`), html.indexOf('</section>', html.indexOf(`aria-label="${name}"`)));
     expect(html.indexOf('>Project A<')).toBeLessThan(html.indexOf('>Project B<'));
-    expect(html).toContain('>general<');
-    expect(html).toContain('data-row-id="fix"><button aria-current="true" class="proj-row active');
-    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+    // The 3 newest, newest first; #general has no fixed place.
+    const a = card('Project A');
+    expect(a.indexOf('>fix<')).toBeLessThan(a.indexOf('>talk<'));
+    expect(a.indexOf('>talk<')).toBeLessThan(a.indexOf('>docs<'));
+    expect(a).not.toContain('>general<');
+    const rows = a.slice(a.indexOf('class="proj-rows"'));
+    expect(rows).not.toContain(' ago'); // no date per channel
+    expect(rows).not.toContain('proj-row-when');
+    expect(a.slice(0, a.indexOf('class="proj-rows"'))).toContain('>Active '); // the head has the last activity
+    expect(a).toContain('>/A</span>');
+    expect(a).toContain('Go to project');
+    expect(html).not.toContain('aria-current'); // Home marks no thread: the sidebar does
     expect(html).not.toContain('>ideas<'); // a no-project channel stays in the sidebar
     expect(html).not.toContain('>PM<'); // so do DMs
-    expect(html).not.toContain('>b-work<'); // B is closed
-    expect(html).toContain('aria-label="2 unread"'); // its unread add up on its head
-    expect(html).toContain('Create channel in Project A');
+    // A closed group in the sidebar is still a card here, with the home folder as ~.
+    const b = card('Project B');
+    expect(b).toContain('>b-work<');
+    expect(b).toContain('>~/Projects/b</span>');
+    expect(b).toContain('aria-label="2 unread"');
+    expect(b).not.toContain('Active '); // only after a message
+    expect(html).not.toContain('avatar-stack'); // nobody is working
+  });
+
+  it('works out the recent channels, where Go to project goes, the last activity and who is working', async () => {
+    const { homeCard, workingLabel } = await import('../src/components/ProjectsPage.tsx');
+    const ada = agent('Ada'), lin = agent('Lin');
+    const general = conv('general', { isMain: true, taskId: null, members: [ada, lin] });
+    const fix = conv('fix', { lastMessageAt: at(2), members: [ada] });
+    const docs = conv('docs', { lastMessageAt: at(6), members: [lin] });
+    const turn = (conversationId: string, agentId: string, h: number) => ({ turnId: `${conversationId}-${agentId}`, conversationId, agentId, blocks: [], liveText: '', startedAt: at(h) });
+    const card = homeCard([general, fix, docs], { t1: turn('docs', 'Lin', 3), t2: turn('fix', 'Ada', 1), t3: turn('general', 'Ada', 4), t4: turn('elsewhere', 'Bo', 0) });
+    expect(card.recent.map((c) => c.id)).toEqual(['docs', 'fix', 'general']);
+    expect(card.target?.id).toBe('docs');
+    expect(card.lastActive).toBe(at(6));
+    expect(card.working.map((a) => a.id)).toEqual(['Ada', 'Lin']); // each once, first started first; not other projects'
+    // Nothing has a message yet: Go to project opens #general.
+    expect(homeCard([conv('fix'), general], {}).target?.id).toBe('general');
+    expect(homeCard([], {}).target).toBeNull();
+    expect(workingLabel([ada])).toBe('Ada is working');
+    expect(workingLabel([ada, lin, agent('Bo')])).toBe('Ada, Lin and Bo are working');
+  });
+
+  it('shows one stack of the agents working in the project, with a +N past 3', async () => {
+    const { default: ProjectsPage } = await import('../src/components/ProjectsPage.tsx');
+    const crew = ['Ada', 'Bo', 'Cy', 'Di'].map((id) => agent(id));
+    const turn = (conversationId: string, agentId: string) => ({ turnId: agentId, conversationId, agentId, blocks: [], liveText: '' });
+    ssrSet({
+      loaded: true, workspaces: [ws('A', 1)],
+      conversations: [conv('fix', { members: crew, lastMessageAt: at(2) }), conv('docs', { members: crew, lastMessageAt: at(1) })],
+      liveTurns: { a: turn('fix', 'Ada'), b: turn('fix', 'Bo'), c: turn('docs', 'Cy'), d: turn('docs', 'Di') },
+    });
+    const html = renderToStaticMarkup(createElement(ProjectsPage));
+    expect(html.match(/class="avatar-stack proj-working"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Ada, Bo, Cy and Di are working"');
+    expect(html).toContain('>+1</span>');
+    expect(html).toContain('aria-label="An agent is working"'); // the rows keep the working dot
+    ssrSet({ liveTurns: {} });
+  });
+
+  it("the empty state's Create project keeps its + beside the text", async () => {
+    const { default: ProjectsPage } = await import('../src/components/ProjectsPage.tsx');
+    ssrSet({ loaded: true, workspaces: [], conversations: [] });
+    const html = renderToStaticMarkup(createElement(ProjectsPage));
+    expect(html).toContain('No projects yet');
+    expect(html).toMatch(/class="btn mt-3 inline-flex items-center[^"]*"><svg/);
   });
 
   it('is Home now: the rail has no Projects item (stage 50)', async () => {
