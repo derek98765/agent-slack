@@ -11,6 +11,7 @@ import { agentMenu } from '../menus.ts';
 import { useStore } from '../store.ts';
 import { useTasks } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
+import { portraitUrl } from '../portraits.ts';
 import ProviderLogo from './ProviderLogo.tsx';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
@@ -19,6 +20,9 @@ import { listItem, spring, stage, type StageMove } from '../motion.ts';
 import { SkelBox, Skeleton } from './Skeleton.tsx';
 
 const stateOf = (a: Agent, statuses: Map<string, AgentStatus>): AgentState => statuses.get(a.id)?.state ?? (onVacation(a) ? 'vacation' : 'idle');
+
+/** The faces on the first-teammate banner; the middle one is the largest. */
+const TEAMMATE_FACES = ['venus-lau-1', 'chris-wong', 'van-chow', 'felix-wong', 'gwen-ho'];
 
 /** What the grid remembers while a profile is open over it, so Back finds it as it was: the order and the scroll. It
  *  lives as long as the Agents view, so opening the view again starts afresh. */
@@ -120,12 +124,17 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
             <AnimatePresence mode="popLayout" initial={false}>
               {visible.map((a, i) => <AgentCard key={a.id} agent={a} status={statuses.get(a.id)} index={i} />)}
               {onlyChief && (
-                <motion.div key="first" className="agent-first empty col" variants={listItem} custom={visible.length} initial="initial" animate="animate" exit="exit">
-                  <span className="empty-title">Create your first teammate</span>
-                  <span className="empty-text">Your Manager runs the team. Pick an expert template, start from scratch or import an agent you already have.</span>
-                  <Button className="agent-first-btn mt-2 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>
-                    <Icon name="plus" size={14} />Create agent
-                  </Button>
+                <motion.div key="first" className="agent-first" variants={listItem} custom={visible.length} initial="initial" animate="animate" exit="exit">
+                  <div className="agent-first-copy">
+                    <span className="agent-first-title">Create your first teammate</span>
+                    <span className="agent-first-text">Your Manager runs the team. Pick an expert template, start from scratch or import an agent you already have.</span>
+                    <Button className="agent-first-btn mt-2 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>
+                      <Icon name="plus" size={14} />Create agent
+                    </Button>
+                  </div>
+                  <div className="agent-first-faces" aria-hidden>
+                    {TEAMMATE_FACES.map((id) => <span key={id} className="tpl-face portrait-face" style={{ backgroundImage: `url("${portraitUrl(`${id}.webp`)}")` }} />)}
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>

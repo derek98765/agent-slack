@@ -27,6 +27,7 @@ const TEXT: [string, string[]][] = [
   ...each('--danger', PAGE), ...each('--danger-ink', ['--danger-soft', ...PAGE]),
   ...each('--success', ['--surface', '--surface-muted', '--surface-raised']), ...each('--success-ink', ['--success-soft', '--success-faint', ...PAGE]),
   ...each('--warn-ink', ['--warn-soft', '--warn-faint', ...PAGE]), ...each('--green', ['--surface']),
+  ...each('--item-deep', ['--white']),
   ...each('--surface', ['--accent', '--accent-ink', '--success', '--ink']),
   // On a fill
   ...each('--primary-ink', ['--grad-primary', '--grad-primary-hover']),
@@ -99,6 +100,7 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened",
+  '.agent-first-faces > :is(:nth-child(2), :nth-child(4))': 'decorative portraits', '.agent-first-faces > :is(:first-child, :last-child)': 'decorative portraits',
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',
   '.task-card.dragging': 'while it is dragged', '.sb-row.dragging': 'while it is dragged',
   '.sb-proj.dragging': 'while it is dragged',
