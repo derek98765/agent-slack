@@ -288,7 +288,7 @@ describe('going somewhere from another view', () => {
     await s().load();
     s().setView('activity');
     answers['/api/tasks'] = [task('ta', 'A'), task('tb', 'B')];
-    useTasks.getState().setFilter('A'); // a filter that would hide it is cleared
+    useTasks.getState().setFilter(['A']); // a filter that would hide it is cleared
     await s().openTask('tb', 'B');
     expect(s().view).toBe('task');
     expect(useTasks.getState()).toMatchObject({ filter: null, open: { mode: 'edit', id: 'tb' } });

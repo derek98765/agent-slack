@@ -26,7 +26,7 @@ export interface Hint { text: string; action: Action }
 export function sidebarHints(ctx: { ownAgentCount: number }): { agents: Hint | null } {
   return {
     agents: ctx.ownAgentCount === 0
-      ? { text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } }
+      ? { text: 'Create agents from templates, or ask the Manager.', action: { label: 'Create agent', panel: { kind: 'new', tab: 'templates' } } }
       : null,
   };
 }

@@ -35,7 +35,11 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   const { profile, workspaces, openConversation, openDetails, conversations } = useStore();
   const isNew = !task;
   // A task's own project (stage 47). A new one starts in the filter's project, else the last one used, else the first.
-  const [newWsId, setNewWsId] = useState(() => projectToStart(useStore.getState().workspaces, useTasks.getState().filter, 'task'));
+  const [newWsId, setNewWsId] = useState(() => {
+    const all = useStore.getState().workspaces;
+    const shown = all.filter((w) => useTasks.getState().filter?.includes(w.id));
+    return projectToStart(shown.length ? shown : all, null, 'task');
+  });
   const ws = workspaces.find((w) => w.id === (task ? task.workspaceId : newWsId));
 
   const [title, setTitle] = useState(task?.title ?? '');

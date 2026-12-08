@@ -84,7 +84,7 @@ export default function NewAgentPage() {
         <header className="agent-editor-head">
           <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
-        <div className="agent-editor-body">
+        <div className="agent-editor-body new-agent-body">
           <nav className="new-agent-tabs" aria-label="How to start">
             {TABS.map((x) => (
               <Button appearance="plain" key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>

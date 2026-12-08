@@ -3,7 +3,7 @@ import Icon from './Icon.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
-import { columnOf, useTasks, visibleTasks } from '../tasks.ts';
+import { columnOf, liveFilter, useTasks, visibleTasks } from '../tasks.ts';
 import { useStore } from '../store.ts';
 import WsTag from './WsTag.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
@@ -25,8 +25,8 @@ function dropIndex(e: DragEvent<HTMLElement>, dragId: string): number {
 /** Card view: the four fixed columns, cards dragged between and within them. */
 export default function TaskBoard() {
   const { tasks: all, filter, open, setOpen, move, loaded } = useTasks();
-  const hasFilter = useStore((s) => s.workspaces.some((w) => w.id === filter));
-  const tasks = visibleTasks(all, hasFilter ? filter : null);
+  const workspaces = useStore((s) => s.workspaces);
+  const tasks = visibleTasks(all, liveFilter(workspaces.map((w) => w.id), filter));
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
 

@@ -1,6 +1,6 @@
 /** The first-run demo (/demo.html): the real app, with a pretend server in the page. The fakes go in before any app
  *  code loads (hence the dynamic import), so nothing reaches the API or this browser's saved settings. Reload starts
- *  over. */
+ *  over, except that an answered notifications banner stays answered while the tab is open. */
 import { createBackend, STEPS, type Step } from './backend.ts';
 
 const asked = new URLSearchParams(location.search).get('step');
@@ -8,13 +8,17 @@ const step: Step = STEPS.find((s) => s.id === asked)?.id ?? 'welcome';
 
 // Settings live in memory: the real app on this origin keeps its own.
 const saved = new Map<string, string>();
+// The banner's answer must outlive a reload or a step switch, so it goes in this tab's session too.
+const KEPT = 'notificationsAsked';
+const answered = sessionStorage.getItem(`demo.${KEPT}`);
+if (answered) saved.set(KEPT, answered);
 const memory: Storage = {
   get length() { return saved.size; },
   clear: () => saved.clear(),
   getItem: (k) => saved.get(k) ?? null,
   key: (i) => [...saved.keys()][i] ?? null,
   removeItem: (k) => { saved.delete(k); },
-  setItem: (k, v) => { saved.set(k, String(v)); },
+  setItem: (k, v) => { saved.set(k, String(v)); if (k === KEPT) sessionStorage.setItem(`demo.${KEPT}`, String(v)); },
 };
 Object.defineProperty(window, 'localStorage', { configurable: true, value: memory });
 

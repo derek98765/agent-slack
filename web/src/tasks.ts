@@ -34,13 +34,32 @@ function savedView(): TaskView {
 }
 
 const FILTER_KEY = 'agent-chat.taskProject';
-function savedFilter(): string | null {
-  try { return localStorage.getItem(FILTER_KEY) || null; } catch { return null; }
+function savedFilter(): string[] | null {
+  try {
+    const saved = localStorage.getItem(FILTER_KEY);
+    if (!saved) return null;
+    // A single id is what was saved while the filter picked one project.
+    return saved.startsWith('[') ? JSON.parse(saved) as string[] : [saved];
+  } catch { return null; }
 }
 
-/** The tasks the board and list show: every project's, or the filter's project only. */
-export function visibleTasks(tasks: Task[], filter: string | null): Task[] {
-  return filter ? tasks.filter((t) => t.workspaceId === filter) : tasks;
+/** The tasks the board and list show: every project's, or the filter's projects only. */
+export function visibleTasks(tasks: Task[], filter: string[] | null): Task[] {
+  return filter ? tasks.filter((t) => filter.includes(t.workspaceId)) : tasks;
+}
+
+/** The filter without projects that were removed: null (all) when none of its projects are left, or all are in it. */
+export function liveFilter(ids: string[], filter: string[] | null): string[] | null {
+  if (!filter) return null;
+  const kept = ids.filter((id) => filter.includes(id));
+  return kept.length && kept.length < ids.length ? kept : null;
+}
+
+/** The filter after ticking or unticking one project. The last ticked one stays, so the board always shows a project. */
+export function toggleProject(ids: string[], filter: string[] | null, id: string): string[] | null {
+  const now = filter ?? ids;
+  const next = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+  return next.length ? liveFilter(ids, next) : filter;
 }
 
 /** Where a dropped card lands among every project's cards in its column (the board can show several projects at once,
@@ -58,9 +77,9 @@ interface TaskState {
   error: string | null;
   view: TaskView;
   setView: (v: TaskView) => void;
-  /** The Project filter: a project's id, or null for All projects. Remembered in this browser. */
-  filter: string | null;
-  setFilter: (id: string | null) => void;
+  /** The Project filter: the ticked projects' ids, or null for all of them. Remembered in this browser. */
+  filter: string[] | null;
+  setFilter: (ids: string[] | null) => void;
   open: OpenTask;
   setOpen: (o: OpenTask) => void;
   load: () => Promise<void>;
@@ -85,7 +104,7 @@ export const useTasks = create<TaskState>((set, get) => ({
   },
   filter: savedFilter(),
   setFilter: (filter) => {
-    try { if (filter) localStorage.setItem(FILTER_KEY, filter); else localStorage.removeItem(FILTER_KEY); } catch { /* not remembered */ }
+    try { if (filter) localStorage.setItem(FILTER_KEY, JSON.stringify(filter)); else localStorage.removeItem(FILTER_KEY); } catch { /* not remembered */ }
     set({ filter });
   },
   open: null,

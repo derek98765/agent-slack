@@ -122,7 +122,16 @@ describe('stage 47: Tasks covers every project', () => {
     const { visibleTasks } = await import('../src/tasks.ts');
     const all = [task('a1', 'A', 1), task('b1', 'B', 2)];
     expect(visibleTasks(all, null)).toEqual(all);
-    expect(visibleTasks(all, 'B').map((t: { id: string }) => t.id)).toEqual(['b1']);
+    expect(visibleTasks(all, ['B']).map((t: { id: string }) => t.id)).toEqual(['b1']);
+  });
+
+  it('ticking projects narrows the filter; ticking them all clears it, and the last one stays', async () => {
+    const { toggleProject, liveFilter } = await import('../src/tasks.ts');
+    const ids = ['A', 'B', 'C'];
+    expect(toggleProject(ids, null, 'B')).toEqual(['A', 'C']);
+    expect(toggleProject(ids, ['A', 'C'], 'B')).toBeNull();
+    expect(toggleProject(ids, ['A'], 'A')).toEqual(['A']);
+    expect(liveFilter(ids, ['gone'])).toBeNull();
   });
 
   it('a drop tells the server where it goes among every project\'s cards in the column, hidden ones too', async () => {
@@ -135,8 +144,8 @@ describe('stage 47: Tasks covers every project', () => {
 
   it('remembers the Project filter in this browser', async () => {
     const { useTasks } = await import('../src/tasks.ts');
-    useTasks.getState().setFilter('B');
-    expect(localStorage.getItem('agent-chat.taskProject')).toBe('B');
+    useTasks.getState().setFilter(['B']);
+    expect(localStorage.getItem('agent-chat.taskProject')).toBe('["B"]');
     useTasks.getState().setFilter(null);
     expect(localStorage.getItem('agent-chat.taskProject')).toBeNull();
   });

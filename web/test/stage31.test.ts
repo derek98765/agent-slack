@@ -30,13 +30,13 @@ describe('stage 31: empty states', () => {
   it('the sidebar explains each empty section, with its button', () => {
     expect(sidebarHints({ ownAgentCount: 3 })).toEqual({ agents: null });
     expect(sidebarHints({ ownAgentCount: 0 }).agents)
-      .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } });
+      .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Create agent', panel: { kind: 'new', tab: 'templates' } } });
     expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 
   it('each button opens the right modal or page', () => {
     runAction(sidebarHints({ ownAgentCount: 0 }).agents!.action);
-    expect(useStore.getState().view).toBe('agents');
+    expect(useStore.getState().panel).toEqual({ kind: 'new', tab: 'templates' });
     runAction({ label: 'New task', newTask: true });
     expect(useStore.getState().view).toBe('task');
     expect(useTasks.getState().open).toEqual({ mode: 'new', status: 'backlog' });

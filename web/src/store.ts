@@ -482,7 +482,7 @@ export const useStore = create<State>((set, get) => ({
     set(withoutEditor);
     get().setView('task');
     const t = useTasks.getState();
-    if (t.filter && t.filter !== workspaceId) t.setFilter(null);
+    if (t.filter && !t.filter.includes(workspaceId)) t.setFilter(null);
     await t.load();
     useTasks.getState().setOpen({ mode: 'edit', id: taskId });
   },

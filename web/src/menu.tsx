@@ -20,6 +20,12 @@ export interface MenuAction {
   toggle?: boolean;
   /** A short line under the label saying what the option does. */
   hint?: string;
+  /** Draws a checkbox, empty or ticked, in place of the check mark. */
+  box?: boolean;
+  /** A small picture before the label, such as a project's logo. */
+  media?: React.ReactNode;
+  /** Picking it leaves the menu open: `onSelect` reopens it with the rows' new state. */
+  keepOpen?: boolean;
 }
 export type MenuItem = MenuAction | 'sep';
 /** What menu builders return: `false` / `null` / `''` entries are dropped, so optional items can be written inline. */
@@ -43,6 +49,8 @@ interface OpenMenu {
   minWidth?: number;
   /** Opens upward, its bottom at `y` (a control just above the message box), or down from `below` when there's no room. */
   above?: { below: number };
+  /** A roomier menu, for a short list of things with pictures (the project filter). */
+  roomy?: boolean;
   /** What it was opened from: a scroll moves the menu off it only when the scrolled box holds it. */
   anchor?: Element | null;
 }
@@ -91,11 +99,11 @@ export function openMenuUnder(el: HTMLElement, spec: MenuSpec): void {
 
 /** Opens a `Select`'s dropdown under its trigger, left-aligned and at least as wide as it (unlike a ⋯ menu, which
  *  hugs its own content and lines up with the button's right edge). */
-export function openSelectMenu(el: HTMLElement, spec: MenuSpec): void {
+export function openSelectMenu(el: HTMLElement, spec: MenuSpec, roomy = false): void {
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, items, fromButton: false, minWidth: r.width, anchor: el } });
+  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, items, fromButton: false, minWidth: roomy ? 240 : r.width, roomy, anchor: el } });
 }
 
 /** Opens a dropdown above its trigger, left-aligned and at least as wide as it: for a control near the window's bottom,
@@ -161,23 +169,26 @@ function placeAbove(el: HTMLElement, x: number, y: number, below: number): React
   return { left, top, transformOrigin: `${up ? 'bottom' : 'top'} left` };
 }
 
-function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter }: {
+function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter, roomy }: {
   items: MenuItem[]; active: number; onHover: (i: number) => void; onPick: (i: number) => void; subOpen: number;
-  listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string; onEnter?: () => void;
+  listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string; onEnter?: () => void; roomy?: boolean;
 }) {
   const acts = items.filter((it): it is MenuAction => it !== 'sep');
   const hasIcons = acts.some((it) => it.icon);
   // The check column is only there for lists that mark a choice (or have no icons, to keep the text off the edge).
   const hasChecks = !hasIcons || acts.some((it) => it.checked !== undefined);
   return (
-    <div ref={listRef} className={`ctx-menu ${hasIcons ? 'with-icons' : ''}`} role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()} onMouseEnter={onEnter}>
+    <div ref={listRef} className={`ctx-menu ${hasIcons ? 'with-icons' : ''} ${roomy ? 'roomy' : ''}`} role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()} onMouseEnter={onEnter}>
       {items.map((it, i) => it === 'sep'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
           <Button appearance="plain" key={i} type="button" role={it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={it.checked !== undefined ? !!it.checked : undefined} data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
             className={`ctx-item ${active === i ? 'active' : ''} ${it.danger ? 'danger' : ''}`}
             onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
-            {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={13} /> : null}</span>}
+            {hasChecks && (it.box
+              ? <span className="checkbox" aria-hidden><span className={`checkbox-box ${it.checked ? 'on' : ''}`}><svg className="checkbox-tick" viewBox="0 0 12 12" focusable="false"><path d="M2.6 6.4 5 8.8 9.6 3.6" pathLength={1} /></svg></span></span>
+              : <span className="ctx-check">{it.checked ? <Icon name="check" size={13} /> : null}</span>)}
+            {it.media}
             {hasIcons && <span className="ctx-icon">{it.icon ? <Icon name={it.icon} size={14} /> : null}</span>}
             {it.hint
               ? <span className="ctx-text"><span className="truncate">{it.label}</span><span className="ctx-hint">{it.hint}</span></span>
@@ -247,6 +258,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     const it = list[i];
     if (!it || !actionable(it)) return;
     if (it.submenu) { if (isRoot) { setSubOpen(i); setSubActive(-1); } return; }
+    if (it.keepOpen) { it.onSelect?.(); return; }
     close();
     // After the menu is gone, so a dialog it opens doesn't sit on top of it.
     setTimeout(() => {
@@ -325,7 +337,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   const rootStyle = { ...(pos ?? hidden), ...(menu.minWidth ? { minWidth: menu.minWidth } : {}) };
   return (
     <>
-      <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions"
+      <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions" roomy={menu.roomy}
         style={rootStyle}
         onHover={hoverRoot}
         onPick={(i) => pick(items, i, true)} />

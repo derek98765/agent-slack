@@ -88,6 +88,8 @@
 .agent-editor-profile { display:inline-flex; align-items:center; gap:var(--space-8); height:36px; padding:0 var(--space-16); font-size:var(--text-sm); border-radius:var(--r-lg); }
 .agent-editor-body { display:flex; align-items:flex-start; justify-content:center; gap:var(--space-32); padding-bottom:var(--space-32); }
 .agent-editor-body > section { max-width:684px; }
+/* The create page fills its width on every tab, so the tabs line up with Back and the title and never shift. */
+.agent-editor-body.new-agent-body > section { max-width:none; }
 /* The tab's content (a form, the template grid, the import list) sits straight on the page background, no card; its
    action row sticks to the bottom of the window. */
 .agent-editor-card { flex:1; min-width:0; padding-bottom:var(--editor-foot-clearance); }
