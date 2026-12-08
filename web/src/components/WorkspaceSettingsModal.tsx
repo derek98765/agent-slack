@@ -92,7 +92,7 @@ export default function WorkspaceSettingsModal({ workspaceId, initial = 'general
     <>
       <SettingsGroup label="Logo" help="Shown next to the project's name in the sidebar, on Home, on Tasks and in forms. Images are cropped to a square." error={errors.logo}>
         <div className="flex items-center gap-4">
-          <WorkspaceAvatar ws={ws} size={64} />
+          <WorkspaceAvatar ws={ws} size={58} />
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
           <div className="flex gap-2">
             <Button onClick={() => file.current?.click()}>Upload logo</Button>
@@ -127,7 +127,7 @@ export default function WorkspaceSettingsModal({ workspaceId, initial = 'general
           </div>
         ) : (
           <div className="settings-row boxed">
-            <Icon name="folder" size={18} className="shrink-0 text-ink-muted" />
+            <Icon name="folder" size={16} className="shrink-0 text-ink-muted" />
             <span className="min-w-0 flex-1 font-mono text-xs break-all">{ws.path}</span>
             <Button compact disabled={choosing} onClick={() => void chooseFolder()}>{choosing ? 'Choosing…' : 'Change…'}</Button>
           </div>
@@ -149,7 +149,7 @@ export default function WorkspaceSettingsModal({ workspaceId, initial = 'general
           {ws.isGit && (
             <div className="flex items-center gap-2 min-w-0 text-ui">
               <span className="shrink-0">Your checkout is on</span>
-              {ws.branch ? <Pill className="framed" data-tip={ws.branch}><Icon name="branch" size={13} className="shrink-0" /><span className="truncate">{ws.branch}</span></Pill> : <b>a detached HEAD</b>}
+              {ws.branch ? <Pill className="framed" data-tip={ws.branch}><Icon name="branch" size={12} className="shrink-0" /><span className="truncate">{ws.branch}</span></Pill> : <b>a detached HEAD</b>}
             </div>
           )}
         </SettingsGroup>
@@ -168,7 +168,7 @@ export default function WorkspaceSettingsModal({ workspaceId, initial = 'general
         ) : (
           <SkelBox label="Loading worktrees…">
             <div className="settings-list" aria-hidden>
-              {[0, 1, 2].map((i) => <div key={i} className="settings-row"><div className="flex-1 space-y-2"><Skeleton h={12} w={110 + i * 20} /><Skeleton h={11} w="60%" /></div><Skeleton h={28} w={66} shape="md" /></div>)}
+              {[0, 1, 2].map((i) => <div key={i} className="settings-row"><div className="flex-1 space-y-2"><Skeleton h={11} w={99 + i * 20} /><Skeleton h={10} w="60%" /></div><Skeleton h={25} w={59} shape="md" /></div>)}
             </div>
           </SkelBox>
         ))}
@@ -222,7 +222,7 @@ export default function WorkspaceSettingsModal({ workspaceId, initial = 'general
   );
 
   return (
-    <SettingsModal<Section> title={`${ws.name} settings`} lead={<WorkspaceAvatar ws={ws} size={32} />} section={section} onSection={setSection} onClose={closePanel} sections={[
+    <SettingsModal<Section> title={`${ws.name} settings`} lead={<WorkspaceAvatar ws={ws} size={29} />} section={section} onSection={setSection} onClose={closePanel} sections={[
       { id: 'general', label: 'General', icon: 'sliders', unsaved: typed !== null && newName !== ws.name, content: general },
       { id: 'folder', label: 'Folder', icon: 'folder', content: folder },
       { id: 'worktrees', label: 'Worktrees', icon: 'branch', count: worktrees ? worktrees.length + legacyWorktrees.length : undefined, content: worktreeList },

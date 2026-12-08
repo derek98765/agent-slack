@@ -9,7 +9,7 @@ export function avatarImageUrl(avatar: string): string | null {
 }
 
 /** Draws an avatar value: an uploaded image, a template (emoji on a color), or the initial of the name. */
-export function AvatarFace({ avatar, name, size = 44, className = 'msg-avatar' }: { avatar: string; name: string; size?: number; className?: string }) {
+export function AvatarFace({ avatar, name, size = 40, className = 'msg-avatar' }: { avatar: string; name: string; size?: number; className?: string }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.6) };
   const url = avatarImageUrl(avatar);
   if (url) return <img className={`${className} object-cover`} style={style} src={url} alt="" />;
@@ -50,7 +50,7 @@ export function avatarText(agent: Pick<Agent, 'avatar'>): string {
 
 /** The model provider's mark, as a small badge on the avatar's bottom right (like Slack's external-organization badge). */
 function ProviderBadge({ engine, size }: { engine: string; size: number }) {
-  const box = Math.max(9, Math.round(size * 0.3));
+  const box = Math.max(8, Math.round(size * 0.3));
   const f = engineFacts(engine);
   const title = f.id === 'minds' ? 'HelloMinds Mind' : `${f.label} (${f.provider})`;
   return (
@@ -63,11 +63,11 @@ function ProviderBadge({ engine, size }: { engine: string; size: number }) {
 /** Every agent avatar: the uploaded image, the emoji, or the initial on the agent's color, with its provider's badge.
  *  Missing agent = a bot icon. `badge: false` drops the provider mark, for rows too small or too dense for it (the
  *  sidebar's agent list). */
-export function AgentAvatar({ agent, size = 44, className = 'msg-avatar', preview, badge = true }: {
+export function AgentAvatar({ agent, size = 40, className = 'msg-avatar', preview, badge = true }: {
   agent: AgentFace | undefined; size?: number; className?: string; preview?: string | null; badge?: boolean;
 }) {
   const face = <AgentFaceOnly agent={agent} size={size} className={className} preview={preview} />;
-  if (!badge || !agent?.engine || size < 20) return face;
+  if (!badge || !agent?.engine || size < 18) return face;
   return <span className="avatar-wrap" style={{ width: size, height: size }}>{face}<ProviderBadge engine={agent.engine} size={size} /></span>;
 }
 

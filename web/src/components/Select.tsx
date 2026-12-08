@@ -15,7 +15,7 @@ export default function Select({ value, onChange, options, placeholder = '', cla
     <Button appearance="plain" type="button" className={`field select-field ${className}`} aria-label={ariaLabel} aria-haspopup="listbox"
       onClick={(e) => openSelectMenu(e.currentTarget, items)}>
       <span className="truncate">{current?.label ?? placeholder}</span>
-      <Icon name="chevron-down" size={16} className="select-chevron" />
+      <Icon name="chevron-down" size={14} className="select-chevron" />
     </Button>
   );
 }

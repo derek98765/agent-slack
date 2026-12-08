@@ -1,4 +1,4 @@
-import { Button, Card } from './ui/Controls.tsx';
+import { Button, Card, Pill } from './ui/Controls.tsx';
 import Icon from './Icon.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -50,8 +50,7 @@ export default function TaskBoard() {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.status === col.id ? null : d)); }}
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
-              <span className={`status-dot s-${col.id}`} aria-hidden />
-              <h2 className="task-col-title">{col.label}</h2>
+              <h2><Pill className="lg task-col-title"><span className="status-dot" aria-hidden />{col.label}</Pill></h2>
               <span className="task-count" aria-label={`${cards.length} ${cards.length === 1 ? 'task' : 'tasks'}`}>{cards.length}</span>
             </header>
             <div className="task-col-body">
@@ -73,7 +72,7 @@ export default function TaskBoard() {
               })}
               </AnimatePresence>
               {indicatorAt === shown.length && <div className="drop-line" />}
-              <Button appearance="plain" type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={18} />New task</Button>
+              <Button appearance="plain" type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={16} />New task</Button>
             </div>
           </section>
         );
@@ -93,23 +92,22 @@ function BoardSkeleton() {
       {TASK_STATUSES.map((col, c) => (
         <section key={col.id} className={`task-col s-${col.id}`} aria-hidden>
           <header className="task-col-head">
-            <span className={`status-dot s-${col.id}`} />
-            <span className="task-col-title">{col.label}</span>
+            <Pill className="lg task-col-title"><span className="status-dot" />{col.label}</Pill>
           </header>
           <div className="task-col-body">
             {Array.from({ length: SKEL_CARDS[c] }, (_, i) => (
               <Card appearance="task" key={i}>
                 <div className="task-card-heading">
-                  <Skeleton h={16} w={`${70 + ((i * 13 + c * 7) % 25)}%`} />
-                  <Skeleton h={18} w={56} shape="round" />
+                  <Skeleton h={14} w={`${70 + ((i * 13 + c * 7) % 25)}%`} />
+                  <Skeleton h={16} w={50} shape="round" />
                 </div>
                 <div className="task-card-project-row">
-                  <Skeleton h={16} w="45%" />
-                  <Skeleton h={20} w={20} shape="md" className="ml-auto" />
+                  <Skeleton h={14} w="45%" />
+                  <Skeleton h={18} w={18} shape="md" className="ml-auto" />
                 </div>
                 <div className="task-card-where">
-                  <div className="task-card-links"><Skeleton h={12} w="35%" /><Skeleton h={12} w="16%" className="ml-auto" /></div>
-                  <Skeleton h={12} w="42%" />
+                  <div className="task-card-links"><Skeleton h={11} w="35%" /><Skeleton h={11} w="16%" className="ml-auto" /></div>
+                  <Skeleton h={11} w="42%" />
                 </div>
               </Card>
             ))}
@@ -144,7 +142,7 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
       <div className="task-card-project-row">
         <WsTag id={task.workspaceId} className="task-card-project" />
         <div className="task-card-people">
-          <TaskWork task={task} agents={agents} size={20} />
+          <TaskWork task={task} agents={agents} size={18} />
           {task.status === 'done' && (
             <Button compact className="task-archive" onClick={(e) => { e.stopPropagation(); void archiveItem({ taskId: task.id }, `"${task.title}"`); }}
               onKeyDown={(e) => e.stopPropagation()}>Archive</Button>
@@ -164,7 +162,7 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
               {cost > 0 && <span className="task-card-cost" data-tip="Spent in the task channel">{formatCost(cost)}</span>}
             </div>
           )}
-          {task.branch && <span className="task-branch" data-tip={task.branch}><Icon name="branch" size={12} /><span className="truncate">{task.branch}</span></span>}
+          {task.branch && <span className="task-branch" data-tip={task.branch}><Icon name="branch" size={11} /><span className="truncate">{task.branch}</span></span>}
         </div>
       )}
       <StartError task={task} compact />

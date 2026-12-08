@@ -5,7 +5,7 @@ function classes(base: string, extra?: string): string {
 }
 
 type ButtonProps = ComponentPropsWithRef<'button'>;
-type ButtonStyle = 'neutral' | 'primary' | 'accent' | 'danger' | 'link' | 'plain';
+type ButtonStyle = 'neutral' | 'primary' | 'accent' | 'danger' | 'link' | 'underlined' | 'plain';
 
 const buttonStyles: Record<ButtonStyle, string> = {
   neutral: 'btn',
@@ -13,6 +13,7 @@ const buttonStyles: Record<ButtonStyle, string> = {
   accent: 'btn accent',
   danger: 'btn danger',
   link: 'link-btn',
+  underlined: 'link-btn underlined',
   plain: '',
 };
 

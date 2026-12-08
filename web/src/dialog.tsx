@@ -90,7 +90,7 @@ function Dialog({ d }: { d: Open }) {
   };
   const danger = d.kind === 'ask' && d.opts.danger;
   return (
-    <Modal label={d.opts.title} onClose={cancel} top className="w-[480px] dialog">
+    <Modal label={d.opts.title} onClose={cancel} top className="w-[432px] dialog">
       <ModalHead title={d.opts.title} onClose={cancel} small className="px-6 pt-6 pb-2" />
       <form className="px-6 pb-6" onSubmit={(e) => { e.preventDefault(); ok(); }}>
         {d.opts.body && <div className="dialog-body">{d.opts.body.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}

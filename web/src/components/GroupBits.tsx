@@ -144,11 +144,11 @@ export function Fold({ open, children }: { open: boolean; children: React.ReactN
 }
 
 /** A group's icon, which turns into a chevron (down while open, right while closed) when its row is hovered or focused, like Slack. */
-export function FoldMark({ icon, open, size = 16 }: { icon: React.ReactNode; open: boolean; size?: number }) {
+export function FoldMark({ icon, open, size = 14 }: { icon: React.ReactNode; open: boolean; size?: number }) {
   return (
     <span className="sb-mark" style={{ width: size, height: size }} aria-hidden="true">
       <span className="sb-mark-icon">{icon}</span>
-      <span className="sb-mark-chev"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></span>
+      <span className="sb-mark-chev"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={13} /></span>
     </span>
   );
 }
@@ -179,7 +179,7 @@ export function ProjectEnd({ live, needs, unread }: { live: boolean; needs: numb
 }
 
 /** The icon before a channel's name: # for a discussion (and a project's #general), a branch for a work channel. */
-export function ChannelIcon({ c, size = 14 }: { c: ConversationWithMembers; size?: number }) {
+export function ChannelIcon({ c, size = 13 }: { c: ConversationWithMembers; size?: number }) {
   return <span className="sb-icon opacity-70" aria-hidden><Icon name={c.taskId ? 'branch' : 'hash'} size={size} /></span>;
 }
 
@@ -202,7 +202,7 @@ export function LaneTag({ c }: { c: Pick<ConversationWithMembers, 'lane'> | unde
   const look = laneLook(c.lane);
   return (
     <span className={`pill square shrink-0 ${look.tone}`} data-tip={look.tip} data-lane-tag>
-      {look.icon && <Icon name={look.icon} size={12} />}<span className="truncate">{look.text}</span>
+      {look.icon && <Icon name={look.icon} size={11} />}<span className="truncate">{look.text}</span>
     </span>
   );
 }

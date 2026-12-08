@@ -58,6 +58,22 @@ async function setup(opts: { replies?: Record<string, (n: number) => string>; ho
 }
 
 describe('stage 23: Discuss mode', () => {
+  it('lets the Manager answer directly when it is the only member of an HQ channel', async () => {
+    const s = await setup();
+    try {
+      await s.db.removeMember(s.conv.id, s.builder.id);
+      await s.db.removeMember(s.conv.id, s.designer.id);
+      await s.db.setSetting('guided_setup_step', 'name');
+      await s.post('What can we discuss here?');
+      await s.orch.whenIdle(s.conv.id);
+      expect(s.started).toEqual(['PM']);
+      expect(s.prompts.PM[0]).toBe('What can we discuss here?');
+      expect(await s.texts()).toEqual(['What can we discuss here?', 'PM take 1']);
+    } finally {
+      await s.db.close();
+    }
+  });
+
   it('members but the PM speak one at a time for each round, each reading the reply before it; then the PM sums up', async () => {
     const s = (await setup({ replies: { PM: () => 'SAY: they agree on tabs' } }));
     await s.post('tabs or a sidebar?');

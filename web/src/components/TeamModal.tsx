@@ -55,25 +55,25 @@ export default function TeamModal() {
   };
 
   return (
-    <Modal label={data?.pack.name ?? 'Team'} onClose={closePanel} busy={saving} className="w-[560px]">
+    <Modal label={data?.pack.name ?? 'Team'} onClose={closePanel} busy={saving} className="w-[504px]">
         <ModalHead title={data?.pack.name ?? 'Team'} onClose={closePanel} small className="px-6 pt-5 pb-3"
           lead={data && <span className="tpl-face">{data.pack.avatar}</span>}
           description={data && `${data.pack.description}. Every agent also gets its own DM, and you can edit each one afterwards.`} />
         <div className="modal-body px-6 pb-3 space-y-4">
           {!data && !error && (
             <SkelBox label="Loading…" className="pack-list">
-              {[0, 1, 2, 3].map((i) => <div key={i} className="px-2.5 py-2" aria-hidden><SkelAvatarRow size={26} lines={0} seed={i} /></div>)}
+              {[0, 1, 2, 3].map((i) => <div key={i} className="px-2.5 py-2" aria-hidden><SkelAvatarRow size={23} lines={0} seed={i} /></div>)}
             </SkelBox>
           )}
           {data && (
             <ul className="pack-list">
               {pm && (
-                <li><AgentAvatar agent={pm} size={26} /><b>{pm.name}</b><Pill className="square">Manager · orchestrator</Pill>
+                <li><AgentAvatar agent={pm} size={23} /><b>{pm.name}</b><Pill className="square">Manager · orchestrator</Pill>
                   <span className="pack-desc">Joins every channel and assigns your messages to the team</span></li>
               )}
               {members.map(({ t, have }) => (
                 <li key={t.id}>
-                  {have ? <AgentAvatar agent={have} size={26} /> : <span className="tpl-face small">{t.avatar}</span>}
+                  {have ? <AgentAvatar agent={have} size={23} /> : <span className="tpl-face small">{t.avatar}</span>}
                   <b>{have?.name ?? t.name}</b>
                   {have ? <Pill className="square">already have</Pill> : <Pill className="square success">new</Pill>}
                   {!have && engines && templateEngine(t, engines).engine !== t.engine && <Pill className="square">on Claude (no {ENGINES[t.engine].short})</Pill>}

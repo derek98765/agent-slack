@@ -231,7 +231,7 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
           ) : (
             <IconButton key={i} type="button" data-tip={`${f.name} (${shortcutLabel(f.keys)})`} aria-label={f.label}
               aria-pressed={!!state?.active[f.active]} onMouseDown={(e) => e.preventDefault()} onClick={() => editor && f.run(editor)}>
-              <Icon name={f.icon} size={16} />
+              <Icon name={f.icon} size={14} />
             </IconButton>
           ))}
         </div>
@@ -248,14 +248,14 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
         )}
         <div className="composer-bar">
           <input ref={file} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addImages([...(e.target.files ?? [])]); e.target.value = ''; }} />
-          <IconButton className="composer-plus" data-tip="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={18} /></IconButton>
+          <IconButton className="composer-plus" data-tip="Attach an image" aria-label="Attach an image" onClick={() => file.current?.click()}><Icon name="plus" size={16} /></IconButton>
           <span className="relative inline-flex">
-            <IconButton ref={emojiBtn} data-tip="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={18} /></IconButton>
+            <IconButton ref={emojiBtn} data-tip="Emoji" aria-label="Emoji" aria-haspopup="true" aria-expanded={emojiOpen} onClick={() => setEmojiOpen((o) => !o)}><Icon name="smile" size={16} /></IconButton>
             {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
           </span>
-          {isGroup && <IconButton data-tip="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={18} /></IconButton>}
+          {isGroup && <IconButton data-tip="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={16} /></IconButton>}
           {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
-          <Button appearance="plain" className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={16} filled /></Button>
+          <Button appearance="plain" className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={14} filled /></Button>
         </div>
       </div>
     </div>
@@ -306,7 +306,7 @@ function LinkButton({ editor, active, open, setOpen }: { editor: Editor | null; 
     <span className="relative inline-flex" ref={box}>
       <IconButton type="button" data-tip="Link" aria-label="Link" aria-pressed={active} aria-haspopup="dialog" aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()} onClick={toggle}>
-        <Icon name="link" size={16} />
+        <Icon name="link" size={14} />
       </IconButton>
       {open && (
         <div className="link-box" role="dialog" aria-label="Add a link">

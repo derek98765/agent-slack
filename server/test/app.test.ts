@@ -59,7 +59,7 @@ const flush = () => new Promise((r) => setTimeout(r, 10));
 describe('first chat', () => {
   it('saves the name sent in chat and lets the user keep chatting without accepting the suggested team', async () => {
     const prompts: string[] = [];
-    const { call, db, agent, conv } = await setup(async (input) => {
+    const { call, db, agent, conv, events } = await setup(async (input) => {
       prompts.push(input.prompt);
       return { text: 'I can help.', blocks: [], sessionId: 's', costUsd: 0, error: null };
     });
@@ -72,10 +72,14 @@ describe('first chat', () => {
     expect((await call('POST', url, { text: 'My name is @Avery' })).status).toBe(400);
     expect(await db.listMessages(conv.id)).toEqual([]);
     expect((await call('POST', url, { text: 'My name is Avery J. Lee' })).status).toBe(201);
+    expect(events.filter((event) => event.type === 'message.created')).toMatchObject([
+      { message: { sender: 'user' } },
+      { message: { sender: 'agent' }, typingMs: 2_000 },
+    ]);
     expect(await (await call('GET', '/api/profile')).json()).toEqual({ displayName: 'Avery J. Lee', avatar: 'tpl:initials' });
     expect((await db.listMessages(conv.id)).map(({ sender, text }) => [sender, text])).toEqual([
       ['user', 'My name is Avery J. Lee'],
-      ['agent', expect.stringContaining('Nice to meet you, Avery J. Lee! Here are four agents')],
+      ['agent', expect.stringContaining('Nice to meet you, Avery J. Lee! Here are 4 agents I’d suggest starting with.')],
     ]);
     expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
     expect(prompts).toEqual([]);
@@ -84,6 +88,31 @@ describe('first chat', () => {
     expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
     expect(db.listAgents()).toHaveLength(1);
     await vi.waitFor(() => expect(prompts[0]).toContain('Help me outline a talk'));
+  });
+
+  it('takes a typed team answer like the card, and keeps the last card until it is answered', async () => {
+    const prompts: string[] = [];
+    const { call, db, agent, conv } = await setup(async (input) => {
+      prompts.push(input.prompt);
+      return { text: 'I can help.', blocks: [], sessionId: 's', costUsd: 0, error: null };
+    });
+    await db.setSetting('admin_id', agent.id);
+    await db.loadAdmin();
+    await db.setSetting('seeded', '1');
+    await db.setSetting('guided_setup_step', 'team');
+    const url = `/api/conversations/${conv.id}/messages`;
+
+    expect((await call('POST', url, { text: 'add the developer' })).status).toBe(201);
+    expect(db.listAgents().map(({ name }) => name)).toContain('Developer');
+    expect((await db.listMessages(conv.id)).map(({ text }) => text)).toEqual(['add the developer', 'Looks good.\n\nNext, what would you like to begin with?']);
+    expect(prompts).toEqual([]);
+
+    expect((await call('POST', url, { text: 'what is a project?' })).status).toBe(201);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'task' });
+    await vi.waitFor(() => expect(prompts[0]).toContain('Continue on existing project'));
+
+    expect((await call('POST', url, { text: 'just chatting' })).status).toBe(201);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: null });
   });
 
   it('keeps the suggested team optional when the Manager chat moves into a project', async () => {

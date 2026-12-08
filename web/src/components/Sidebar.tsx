@@ -28,7 +28,7 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
       {actions.map((a) => (
         <Button appearance="plain" key={a.label} className="sb-section-action" onClick={a.onClick} data-tip={a.label} aria-label={a.label}
           {...(a.menu ? { 'aria-haspopup': 'menu' as const } : {})}>
-          <Icon name={a.icon} size={14} />
+          <Icon name={a.icon} size={13} />
         </Button>
       ))}
     </span>
@@ -45,7 +45,7 @@ function Section({ ref, title, icon, open, onToggle, actions = [], appears = fal
     <motion.div ref={ref} layout="position" layoutDependency={layoutDependency} transition={spring} {...(appears ? grow : {})}>
       <div className="sb-section">
         <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
-          <FoldMark icon={<Icon name={icon} size={16} />} open={open} />
+          <FoldMark icon={<Icon name={icon} size={14} />} open={open} />
           <span>{title}</span>
         </Button>
         <SectionActions actions={actions} />
@@ -78,7 +78,7 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
 
 type SectionId = 'channels' | 'starred' | 'dms' | 'projects';
 const SECTIONS_KEY = 'agent-chat.closedSections';
-const SIDEBAR_AVATAR_SIZE = 24;
+const SIDEBAR_AVATAR_SIZE = 22;
 function readClosedSections(): SectionId[] {
   try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => typeof x === 'string') : []; }
   catch { return []; }
@@ -137,7 +137,7 @@ function ChatModeSwitch() {
         return (
           <Button appearance="plain" key={m.id} type="button" role="radio" aria-checked={mode === m.id} tabIndex={mode === m.id ? 0 : -1}
             aria-label={label} onClick={() => setChatMode(m.id)}>
-            <Icon name={m.icon} size={14} filled={mode === m.id} />
+            <Icon name={m.icon} size={13} filled={mode === m.id} />
             <span className="truncate">{m.label}</span>
             {marked === 'needs' && <span key={marks.projects} className="sb-badge" aria-hidden>{count(marks.projects)}</span>}
             {marked === 'live' && <span className="sb-live shrink-0" aria-hidden />}
@@ -228,7 +228,7 @@ export default function Sidebar() {
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'HQ'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList sections={sections} /> : <>
-        <Section title="Channels" icon="hash" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
+        <Section title="Channels" icon="hash-square" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
           actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>
           <div className="relative">
             <RowPresence>
@@ -276,7 +276,7 @@ function ProjectsList({ sections }: { sections: ReturnType<typeof useClosedSecti
     <>
       <div className="sb-row sb-home">
         <Button appearance="plain" className={`sb-item ${atHome ? 'active' : ''}`} onClick={() => leaveEditor(openHome)} aria-current={atHome ? 'page' : undefined}>
-          <span className="sb-icon opacity-70" aria-hidden><Icon name="home" size={16} /></span>
+          <span className="sb-icon opacity-70" aria-hidden><Icon name="home" size={14} /></span>
           <span className="truncate">Home</span>
         </Button>
       </div>
@@ -320,7 +320,7 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
         {ws.missing && (
           <Button appearance="plain" className="sb-section-action sb-proj-warn" onClick={() => void resolveMissingFolder(ws)}
             data-tip="Folder missing: fix it" aria-label={`${ws.name}'s folder is missing: fix it`}>
-            <Icon name="warning" size={14} />
+            <Icon name="warning" size={13} />
           </Button>
         )}
         <SectionActions actions={[
@@ -362,11 +362,11 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
 function SidebarSkeleton() {
   const section = (rows: number, avatar: boolean, seed: number) => (
     <>
-      <div className="sb-section" aria-hidden><span className="px-3 flex"><Skeleton dark h={12} w={70 + seed * 6} /></span></div>
+      <div className="sb-section" aria-hidden><span className="px-3 flex"><Skeleton dark h={11} w={63 + seed * 6} /></span></div>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="sb-item tall pointer-events-none" aria-hidden>
-          {avatar ? <Skeleton dark w={20} h={20} shape="md" /> : <Skeleton dark w={14} h={14} />}
-          <Skeleton dark h={11} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
+          {avatar ? <Skeleton dark w={18} h={18} shape="md" /> : <Skeleton dark w={13} h={13} />}
+          <Skeleton dark h={10} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
         </div>
       ))}
     </>

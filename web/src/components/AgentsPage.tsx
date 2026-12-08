@@ -80,10 +80,10 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
           <h1 className="agents-title">Agents</h1>
           <div className="agents-head-actions">
             <Button className="agents-new inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'import' })}>
-              <Icon name="download" size={18} />Import
+              <Icon name="download" size={16} />Import
             </Button>
             <Button appearance="primary" className="agents-new inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>
-              <Icon name="plus" size={18} />Create agent
+              <Icon name="plus" size={16} />Create agent
             </Button>
           </div>
         </header>
@@ -97,11 +97,11 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
             ))}
           </div>
           <label className="search-field agents-search">
-            <Icon name="search" size={15} />
+            <Icon name="search" size={14} />
             <TextField appearance="inline" value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search agents" aria-label="Search agents" />
           </label>
           <div className="agents-sort">
-            <Icon name="sort" size={16} />
+            <Icon name="sort" size={14} />
             <span>Sort</span>
             <Select aria-label="Sort" className="!w-auto agents-sort-select" value={sort} onChange={(v) => set({ sort: v as AgentSort })}
               options={AGENT_SORTS.map((s) => ({ value: s.id, label: s.label }))} />
@@ -124,7 +124,7 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
                   <span className="empty-title">Create your first teammate</span>
                   <span className="empty-text">Your Manager runs the team. Pick an expert template, start from scratch or import an agent you already have.</span>
                   <Button className="mt-2 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>
-                    <Icon name="grid" size={16} />Browse templates
+                    <Icon name="grid" size={14} />Browse templates
                   </Button>
                 </motion.div>
               )}
@@ -163,7 +163,7 @@ function AgentCard({ agent, status, index }: { agent: Agent; status: AgentStatus
         <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
         <div className="agent-card-head">
           <span className="agent-face-wrap">
-            <AgentAvatar agent={agent} size={64} badge={false} className="msg-avatar agent-face" />
+            <AgentAvatar agent={agent} size={58} badge={false} className="msg-avatar agent-face" />
             {state === 'working' && <span className="agent-live" aria-hidden />}
           </span>
           <span className="agent-card-id">
@@ -181,10 +181,10 @@ function AgentCard({ agent, status, index }: { agent: Agent; status: AgentStatus
           {line ? <><span className="agent-card-task-label">{line.kind === 'working' ? 'Working on' : 'Last task'}</span><span className="agent-card-task-title">{line.title}{line.more > 0 && ` +${line.more} more`}</span></> : 'Hasn’t taken a task yet'}
         </p>
         <div className="agent-card-foot">
-          <span className="agent-model"><ProviderLogo engine={agent.engine} size={18} /><span className="truncate">{agentModel(agent)}</span></span>
+          <span className="agent-model"><ProviderLogo engine={agent.engine} size={16} /><span className="truncate">{agentModel(agent)}</span></span>
           <Button compact className="agent-message inline-flex items-center gap-1.5" onClick={message} aria-disabled={dm ? undefined : true}
             data-tip={dm ? undefined : noDm} aria-description={dm ? undefined : noDm}>
-            <Icon name="chat" size={14} />Message
+            <Icon name="chat" size={13} />Message
           </Button>
         </div>
       </Card>
@@ -196,16 +196,16 @@ function AgentCard({ agent, status, index }: { agent: Agent; status: AgentStatus
  *  classes, `.agent-skel-line`), two lines of description, and the first card (always the Manager) has its badge
  *  line too. So the grid doesn't jump when the agents arrive. */
 function AgentCardSkeleton({ seed }: { seed: number }) {
-  const line = (cls: string, w: string) => <span className={`${cls} agent-skel-line`}><Skeleton h={10} w={w} /></span>;
+  const line = (cls: string, w: string) => <span className={`${cls} agent-skel-line`}><Skeleton h={9} w={w} /></span>;
   return (
     <div className="agent-card-wrap" aria-hidden>
       <Card className="agent-card">
         <div className="agent-card-head">
-          <Skeleton w={64} h={64} shape="lg" />
+          <Skeleton w={58} h={58} shape="lg" />
           <span className="agent-card-id">
             <span className="agent-card-title">
               {line('agent-card-name', `${50 + ((seed * 13) % 30)}%`)}
-              {seed === 0 && <Skeleton h={22} w={104} shape="md" />}
+              {seed === 0 && <Skeleton h={20} w={94} shape="md" />}
             </span>
             {line('agent-card-role', '40%')}
             {line('agent-card-status', '55%')}
@@ -216,8 +216,8 @@ function AgentCardSkeleton({ seed }: { seed: number }) {
           {line('', `${50 + ((seed * 17) % 35)}%`)}
         </span>
         <div className="agent-card-foot">
-          <Skeleton h={20} w={72} shape="md" />
-          <Skeleton h={28} w={96} shape="md" className="ml-auto" />
+          <Skeleton h={18} w={65} shape="md" />
+          <Skeleton h={25} w={86} shape="md" className="ml-auto" />
         </div>
       </Card>
     </div>

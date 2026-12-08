@@ -31,8 +31,8 @@ export default function MentionPopover({ candidates, selected, onPick }: { candi
   return (
     <MentionList title="Mention an agent" candidates={candidates} selected={selected} onPick={onPick} row={(a, picked) => <>
       {a.id === 'channel'
-        ? <><span className="grid size-5 place-items-center shrink-0"><Icon name="at" size={16} /></span><span className="font-bold">@channel</span></>
-        : <><AgentAvatar agent={a} size={20} /><span className="font-bold">{a.name}</span></>}
+        ? <><span className="grid size-5 place-items-center shrink-0"><Icon name="at" size={14} /></span><span className="font-bold">@channel</span></>
+        : <><AgentAvatar agent={a} size={18} /><span className="font-bold">{a.name}</span></>}
       <span className={`truncate text-xs ${picked ? 'quiet' : 'text-ink-muted'}`}>{a.persona.split('\n')[0]}</span>
     </>} />
   );
@@ -42,7 +42,7 @@ export default function MentionPopover({ candidates, selected, onPick }: { candi
 export function ProjectMentionPopover({ candidates, selected, onPick }: { candidates: WorkspaceInfo[]; selected: number; onPick: (w: WorkspaceInfo) => void }) {
   return (
     <MentionList title="Move this chat to a project" candidates={candidates} selected={selected} onPick={onPick} row={(w, picked) => <>
-      <WorkspaceAvatar ws={w} size={20} />
+      <WorkspaceAvatar ws={w} size={18} />
       <span className="font-bold shrink-0">{w.name}</span>
       <span className={`truncate text-xs ${picked ? 'quiet' : 'text-ink-muted'}`}>
         {w.missing ? 'Folder missing on this laptop' : w.path ? shortenPath(w.path) : 'No folder on this laptop yet'}

@@ -13,7 +13,7 @@ function summarize({ use }: ToolCall): string {
   return `${use.name}${first ? `  ${String(first).slice(0, 90)}` : ''}`;
 }
 
-const status = (c: ToolCall) => (c.result ? (c.result.isError ? <Icon name="x-circle" size={13} /> : <Icon name="check" size={13} />) : '…');
+const status = (c: ToolCall) => (c.result ? (c.result.isError ? <Icon name="x-circle" size={12} /> : <Icon name="check" size={12} />) : '…');
 
 /** One tool call: its name and main argument, expandable to the full input and output. */
 export function ToolCallRow({ call }: { call: ToolCall }) {
@@ -21,7 +21,7 @@ export function ToolCallRow({ call }: { call: ToolCall }) {
   return (
     <div className="tool-row" onContextMenu={(e) => openMenuAt(e, toolMenu(call.use.input, call.result?.content))}>
       <Button appearance="plain" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="text-ink-muted"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
+        <span className="text-ink-muted"><Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} /></span>
         <span className="truncate">{summarize(call)}</span>
         <span className="ml-auto text-xs">{status(call)}</span>
       </Button>
@@ -44,7 +44,7 @@ export default function ToolCallGroup({ calls, steps = calls.map((call) => ({ ki
   return (
     <div className="tool-group">
       <Button appearance="plain" className="tool-group-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /></span>
+        <span><Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} /></span>
         <span className="truncate">{summarizeCalls(calls)}{running ? '…' : ''}</span>
         {failed > 0 && <span className="text-xs text-danger">{failed} failed</span>}
         <span className="tool-group-more">{open ? 'Hide details' : 'Show details'}</span>

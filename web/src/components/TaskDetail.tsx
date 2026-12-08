@@ -102,7 +102,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
   return (
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
-      <div className="corner-close-head flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
+      <div className="corner-close-head flex items-center gap-2 px-4 h-[44px] shrink-0 border-b border-line">
         <span className="font-black text-lead">{isNew ? 'New task' : 'Task'}</span>
         <CornerClose onClose={() => setOpen(null)} />
       </div>
@@ -199,7 +199,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         ) : (
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
-            <Button className="ml-auto shrink-0" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</Button>
+            <Button className="ml-auto shrink-0" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={12} className="inline -mt-0.5 mr-1" />Archive</Button>
             <Button appearance="danger" className="shrink-0" onClick={del} data-tip={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</Button>
           </div>
         )}

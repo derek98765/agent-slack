@@ -54,21 +54,21 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
   };
 
   return (
-    <Modal label="Members" onClose={onClose} className="w-[600px] max-h-[80vh]" busy={busy}>
+    <Modal label="Members" onClose={onClose} className="w-[540px] max-h-[80vh]" busy={busy}>
         <ModalHead title={`Members · ${conv.members.length}`} onClose={onClose} className="px-7 pt-7 pb-5 border-b border-line" />
         <ul className="overflow-y-auto p-7 space-y-5">
           {isGroup && !archived && (
             <li>
               {searching ? (
                 <label className="search-field">
-                  <Icon name="search" size={15} />
+                  <Icon name="search" size={14} />
                   <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search agents to add" aria-label="Search agents to add" autoFocus
                     onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeSearch(); } }} />
-                  <IconButton onClick={closeSearch} aria-label="Close search" data-tip="Close search"><Icon name="x" size={14} /></IconButton>
+                  <IconButton onClick={closeSearch} aria-label="Close search" data-tip="Close search"><Icon name="x" size={13} /></IconButton>
                 </label>
               ) : (
                 <Button appearance="plain" className="add-member-row" onClick={() => setSearching(true)}>
-                  <span className="add-member-icon" aria-hidden><Icon name="plus" size={20} /></span>
+                  <span className="add-member-icon" aria-hidden><Icon name="plus" size={18} /></span>
                   <span className="font-black text-sm">Add agents</span>
                 </Button>
               )}
@@ -77,21 +77,21 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
           {query.trim() && matches.length === 0 && <li className="text-ui text-ink-muted">No agents match “{query.trim()}”.</li>}
           {query.trim() && matches.map(({ agent: a, added }) => (
             <li key={a.id} className={`member-item ${added ? 'added' : ''}`}>
-              <AgentAvatar agent={a} size={44} />
+              <AgentAvatar agent={a} size={40} />
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight truncate">{a.name}</div>
                 <div className="text-ui truncate text-ink-muted">{a.description || a.persona.split('\n')[0]}</div>
               </div>
               {added
-                ? <Button compact className="inline-flex items-center gap-1" disabled><Icon name="check" size={14} />Added</Button>
+                ? <Button compact className="inline-flex items-center gap-1" disabled><Icon name="check" size={13} />Added</Button>
                 : <Button compact className="inline-flex items-center gap-1" disabled={busy} onClick={() => void add(a)} aria-label={`Add ${a.name}`}>
-                    <Icon name="plus" size={14} />{addingId === a.id ? 'Adding…' : 'Add'}
+                    <Icon name="plus" size={13} />{addingId === a.id ? 'Adding…' : 'Add'}
                   </Button>}
             </li>
           ))}
           {!query.trim() && isGroup && (
             <li className="member-item">
-              <AvatarFace avatar={profile.avatar} name={profile.displayName} size={44} />
+              <AvatarFace avatar={profile.avatar} name={profile.displayName} size={40} />
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight truncate">{profile.displayName} (You)</div>
                 <div className="text-ui truncate text-ink-muted">Your messages go to the Manager, or to the agents you @mention.</div>
@@ -100,7 +100,7 @@ export default function MembersModal({ conv, onClose }: { conv: ConversationWith
           )}
           {!query.trim() && shown.map((m) => (
             <li key={m.id} className="member-item">
-              <AgentAvatar agent={m} size={44} />
+              <AgentAvatar agent={m} size={40} />
               <div className="min-w-0 flex-1">
                 <div className="font-black text-sm leading-tight flex items-center gap-2">
                   <span className="truncate">{m.name}</span>

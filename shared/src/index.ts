@@ -615,7 +615,7 @@ export interface TeamRound {
 
 // Events sent from server to UI over WebSocket.
 export type ServerEvent =
-  | { type: 'message.created'; message: Message }
+  | { type: 'message.created'; message: Message; typingMs?: number } // Show typing briefly before displaying a scripted reply.
   /** A message changed in place: a question was answered, cancelled, or orphaned. */
   | { type: 'message.updated'; message: Message }
   /** First frame on each connection, followed by live events on the same socket. */
@@ -848,4 +848,4 @@ export interface SetupDraft {
 
 export type SetupState =
   | { page: 'welcome' | 'provider' }
-  | { page: 'app'; guidedStep: 'name' | 'team' | 'task' | null; conversationId: string | null; chiefEngine: AgentEngine | null };
+  | { page: 'app'; guidedStep: 'name' | 'team' | 'task' | null; conversationId: string | null; chiefEngine: AgentEngine | null; starterWorkspaceId?: string };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import FirstRun from './components/FirstRun.tsx';
 import { useSetup } from './setup.ts';
@@ -35,8 +35,8 @@ import { DialogHost } from './dialog.tsx';
 import { TooltipHost } from './tooltip.tsx';
 
 const SB_KEY = 'sidebarWidth';
-const SB_MIN = 200;
-const SB_MAX = 480;
+const SB_MIN = 180;
+const SB_MAX = 432;
 const clampSb = (n: number) => Math.min(SB_MAX, Math.max(SB_MIN, n));
 
 export default function App() {
@@ -45,7 +45,7 @@ export default function App() {
 
 function AgentChat() {
   const [sbWidth, setSbWidth] = useState(() => {
-    try { return clampSb(Number(localStorage.getItem(SB_KEY)) || 260); } catch { return 260; }
+    try { return clampSb(Number(localStorage.getItem(SB_KEY)) || 234); } catch { return 234; }
   });
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -104,14 +104,14 @@ function AgentChat() {
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
   return (
     <MotionConfig reducedMotion="user">
-    <div className="h-screen grid grid-rows-[46px_1fr] grid-cols-[72px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
+    <div className="h-screen grid grid-rows-[41px_1fr] grid-cols-[65px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
       <TopBar />
       <Rail />
       <div className="app-stage">
         <AnimatePresence initial={false} custom={move}>
           <motion.div key={pageKey} className={`app-page${chat ? ' chat' : ''}${editor ? ' full' : ''}`} custom={move}
             variants={stage} initial="initial" animate="animate" exit="exit"
-            style={chat ? { gridTemplateColumns: `${sbWidth}px minmax(0,1fr)` } : undefined}>
+            style={chat ? { '--chat-sidebar-width': `${sbWidth}px` } as CSSProperties : undefined}>
             <LaterEnters>
             {chat && <Sidebar />}
             {chat && <div className="sb-resizer" style={{ left: sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={resetSb} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}

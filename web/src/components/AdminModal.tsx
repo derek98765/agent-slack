@@ -34,7 +34,7 @@ export default function AdminModal({ agentId }: { agentId: string }) {
 
   const title = next ? `Make ${next.name} the Manager?` : 'Change Manager';
   return (
-    <Modal label={title} onClose={closePanel} busy={busy} className="w-[520px] max-h-[80vh]">
+    <Modal label={title} onClose={closePanel} busy={busy} className="w-[468px] max-h-[80vh]">
       <ModalHead title={title} onClose={closePanel} className="px-7 pt-7 pb-2" />
       <div className="px-7 overflow-y-auto min-h-0">
         {next && (

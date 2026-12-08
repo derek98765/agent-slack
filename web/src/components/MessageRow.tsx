@@ -1,9 +1,9 @@
-import { Button, Card, Pill, TextArea } from './ui/Controls.tsx';
-import { useRef, useState, type ReactNode } from 'react';
+import { Button, Pill, TextArea } from './ui/Controls.tsx';
+import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, FIRST_CHAT_TASK_PROMPT, firstChatRoster, planOf, PORTRAIT_AVATAR, questionOf, sameAgentName, sessionReviewOf, splitAttachments, STARTER_AGENTS, type Agent } from 'shared';
+import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import SessionReviewCard from './SessionReviewCard.tsx';
 import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
@@ -20,6 +20,7 @@ import PlanCard from './PlanCard.tsx';
 import MessageActions, { ReactionPill } from './MessageActions.tsx';
 import { openMenuAt, type MenuSpec } from '../menu.tsx';
 import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
+import { StarterTeamCard } from './GuidedSetup.tsx';
 
 /** Images an agent made or mentioned (screenshots included): a file that cannot be served (deleted, out of reach) simply
  *  does not show. Clicking one opens the lightbox, with arrows between them. */
@@ -83,7 +84,7 @@ function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolea
     <div className={`ask-card ${waiting ? '' : 'answered'}`}>
       <div className="qc-meta">
         <span>Question for you</span>
-        <Pill className={`${waiting ? 'accent' : ''}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={12} />Answered</>}</Pill>
+        <Pill className={`${waiting ? 'accent' : ''}`}>{waiting ? 'Waiting for you' : <><Icon name="check" size={11} />Answered</>}</Pill>
       </div>
       <Markdown text={text} memberNames={memberNames} />
       {waiting && (
@@ -128,7 +129,7 @@ function PartView({ part, memberNames }: { part: Part; memberNames: string[] }) 
   if (part.kind === 'tools') return <ToolCallGroup calls={part.calls} steps={part.steps} />;
   // A progress update (stage 38): the plan reads as the agent's own text; a step done is one line with a check.
   if (part.kind === 'update' && part.update === 'done') {
-    return <div className="update-done"><Icon name="check-circle" size={14} /><span><InlineMarkdown text={part.text} /></span></div>;
+    return <div className="update-done"><Icon name="check-circle" size={13} /><span><InlineMarkdown text={part.text} /></span></div>;
   }
   if (part.kind === 'update') return <div className="update-plan"><Markdown text={part.text} memberNames={memberNames} /></div>;
   return <Markdown text={part.text} memberNames={memberNames} />;
@@ -140,7 +141,9 @@ interface Props {
   waiting?: boolean;
   /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
-  teamActions?: ReactNode;
+  continues?: boolean;
+  teamSetupId?: string;
+  starterMembers?: Agent[];
   onActivity?: (button: HTMLButtonElement) => void;
   /** In a DM, the project this reply ran in (id null: No project), shown next to the agent's name (stage 47). */
   project?: { id: string | null };
@@ -150,13 +153,13 @@ interface Props {
 function ReplyProject({ id }: { id: string | null }) {
   // A project's tag is the shared one (nothing for a project removed since); No project has no logo, so a folder.
   if (id) return <WsTag id={id} className="msg-project" />;
-  return <span className="ws-tag msg-project"><Icon name="folder" size={14} /><span>No project</span></span>;
+  return <span className="ws-tag msg-project"><Icon name="folder" size={13} /><span>No project</span></span>;
 }
 
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
  *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamActions }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, continues }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -176,7 +179,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const qParts = question || plan || review ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const isLive = item.liveText !== undefined;
-  const taskPrompt = group.sender === 'agent' && !isLive && item.text === FIRST_CHAT_TASK_PROMPT;
+  const taskPrompt = group.sender === 'agent' && !isLive && isFirstChatTaskPrompt(item.text);
   const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
   const messageRows: Part[] = attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
@@ -188,15 +191,12 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
     ? messageRows.filter((part) => part.kind !== 'text' || part.text !== roster.question)
     : messageRows;
   if (!parts.length) return null;
-  const teamList = roster && <ul className="first-chat-team" role="list">
+  const isTextRow = (part: Part | undefined) => part?.kind === 'text' && part.text !== roster?.markdown;
+  const teamList = roster && !roster.suggested && <ul className="first-chat-team" role="list">
     {roster.agents.map(({ name, role }) => {
       const teammate = conversations.find((dm) => dm.kind === 'direct' && dm.members[0] && sameAgentName(dm.members[0].name, name))?.members[0];
-      const starter = STARTER_AGENTS.find(({ agent }) => sameAgentName(agent.name, name))?.agent;
-      const face = roster.suggested && starter
-        ? { id: name, name, portrait: starter.portrait, avatar: PORTRAIT_AVATAR, updatedAt: '' }
-        : teammate;
       return <li key={name}>
-        <AgentAvatar agent={face} size={roster.suggested ? 44 : 32} badge={false} />
+        <AgentAvatar agent={teammate} size={29} badge={false} />
         <div><strong>{name}</strong><div className="text-ui text-ink-muted">{role}</div></div>
       </li>;
     })}
@@ -229,8 +229,11 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
+        const plainText = isTextRow(part);
+        const followsText = plainText && (i === 0 ? !first : isTextRow(parts[i - 1]));
+        const followedByText = plainText && (last ? continues : isTextRow(parts[i + 1]));
         return (
-          <div key={part.key} className={`msg-row ${head ? '' : 'cont'}`}>
+          <div key={part.key} className={`msg-row${head ? '' : ' cont'}${followsText ? ' text-continuation' : ''}${followedByText ? ' text-followed' : ''}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
                 ? <Button appearance="plain" className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></Button>
@@ -252,10 +255,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   : item.kind === 'task'
                     ? <TaskBrief text={item.text} memberNames={memberNames} />
                     : roster && part.kind === 'text' && part.text === roster.markdown
-                      ? (roster.suggested ? <Card className="guided-team" large>
-                        {teamList}
-                        {teamActions && <><hr aria-hidden />{teamActions}</>}
-                      </Card> : teamList)
+                      ? (roster.suggested ? <StarterTeamCard agents={roster.agents} conversationId={teamSetupId} starterMembers={starterMembers} /> : teamList)
                       : <PartView part={part} memberNames={memberNames} />}
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}

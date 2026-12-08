@@ -65,6 +65,7 @@ const OUTLINE: Record<string, ReactNode> = {
   reply: <path d="M9 17 4 12l5-5M20 18v-2a4 4 0 0 0-4-4H4" />,
   flag: <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 8 2a6 6 0 0 0 3.6-1.2.6.6 0 0 1 .4.6V14a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.5" />,
   hash: <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />,
+  'hash-square': <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M7.5 10h9m-9 4h9M10.5 7.5l-1 9m5-9-1 9" strokeWidth="1.75" /></>,
   eraser: <path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21M22 21H7M5 11l9 9" />,
   maximize: <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />,
   type: <path d="M4 7V4h16v3M9 20h6M12 4v16" />,
@@ -127,7 +128,7 @@ const SPECIAL: Record<string, (p: { size: number; filled: boolean }) => ReactNod
 };
 
 /** `stroke` is the line width on the 24px grid (2 by default; the rail's big icons use a lighter line). */
-export default function Icon({ name, size = 16, filled = false, stroke = 2, className }: { name: string; size?: number; filled?: boolean; stroke?: number; className?: string }) {
+export default function Icon({ name, size = 14, filled = false, stroke = 2, className }: { name: string; size?: number; filled?: boolean; stroke?: number; className?: string }) {
   const special = SPECIAL[name];
   if (special) return <>{special({ size, filled })}</>;
   const body = (filled ? FILLED[name] : undefined) ?? OUTLINE[name];

@@ -52,7 +52,7 @@ const joinPreset = (choice: string, custom: string): string | null => (choice ==
 /** The model picker: Auto (the engine's own default) first, then `models`, plus the stored model when it isn't one of them. */
 function ModelSelect({ value, models, onChange }: { value: string; models: ReadonlyArray<{ id: string; label: string }>; onChange: (m: string) => void }) {
   return (
-    <Select aria-label="Model" className="mt-1 max-w-[280px]" value={value} onChange={onChange} options={[
+    <Select aria-label="Model" className="mt-1 max-w-[252px]" value={value} onChange={onChange} options={[
       { value: '', label: 'Auto' },
       ...models.map((m) => ({ value: m.id, label: m.label })),
       ...(value && !models.some((m) => m.id === value) ? [{ value, label: value }] : []),
@@ -66,10 +66,10 @@ function ExpandedText({ title, value, placeholder, readOnly, onChange, onClose }
 }) {
   const id = useId();
   return (
-    <Modal labelledBy={id} onClose={onClose} top className="w-[1120px] expand-modal">
+    <Modal labelledBy={id} onClose={onClose} top className="w-[1008px] expand-modal">
       {/* A step inside the form, not a separate dialog: ← goes back to it. */}
       <div className="modal-head px-5 pt-5 pb-3">
-        <IconButton type="button" className="shrink-0" onClick={onClose} aria-label="Back to the form" data-tip="Back"><Icon name="arrow-left" size={18} /></IconButton>
+        <IconButton type="button" className="shrink-0" onClick={onClose} aria-label="Back to the form" data-tip="Back"><Icon name="arrow-left" size={16} /></IconButton>
         <h2 id={id} className="modal-title text-title">{title}</h2>
       </div>
       <div className="expand-body">
@@ -271,8 +271,8 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
             <span className="identity-photo-label text-ui font-bold">Avatar</span>
             <div className="identity-photo-body">
             <div className="identity-photo-frame">
-              <AgentAvatar agent={face} size={128} className="msg-avatar photo-face" preview={upload} />
-              {!initial && <Button appearance="plain" type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" data-tip="Remove photo"><Icon name="x" size={12} /></Button>}
+              <AgentAvatar agent={face} size={115} className="msg-avatar photo-face" preview={upload} />
+              {!initial && <Button appearance="plain" type="button" className="identity-photo-remove" onClick={removePhoto} aria-label="Remove photo" data-tip="Remove photo"><Icon name="x" size={11} /></Button>}
             </div>
             <div className="identity-photo-actions">
               <Button type="button" onClick={() => file.current?.click()}>Upload photo</Button>
@@ -304,7 +304,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
                     setF({ ...f, engine: e, model: e === saved.engine ? saved.model : e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
                   }}>
                   <span className="engine-radio" aria-hidden />
-                  <ProviderLogo engine={e} size={20} />
+                  <ProviderLogo engine={e} size={18} />
                   <span className="min-w-0">
                     <span className="engine-card-name">{ENGINES[e].label}</span>
                     <span className="engine-card-sub">{missing ? (status.version ? 'Sign in needed' : 'Not installed') : ENGINES[e].provider}</span>
@@ -339,7 +339,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         <div>
           <div className="flex items-center justify-between">
             <label className="text-ui font-bold" htmlFor={`${uid}-instructions`}>Instructions</label>
-            <IconButton type="button" onClick={() => setExpanded(true)} aria-label="Expand instructions" data-tip="Expand to full view"><Icon name="maximize" size={16} /></IconButton>
+            <IconButton type="button" onClick={() => setExpanded(true)} aria-label="Expand instructions" data-tip="Expand to full view"><Icon name="maximize" size={14} /></IconButton>
           </div>
           <TextArea id={`${uid}-instructions`} className="mt-1" rows={16} placeholder={INSTRUCTIONS_HINT} value={f.persona} onChange={set('persona')} readOnly={!!source} />
           {source
@@ -354,7 +354,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
 
       <Section title="Style">
         <div className="flex flex-wrap gap-x-6 gap-y-4 items-start">
-        <div className="flex-[1_1_180px] max-w-[240px]">
+        <div className="flex-[1_1_162px] max-w-[216px]">
           <label className="block text-ui font-bold">Language
             <Select aria-label="Language" className="mt-1" value={f.language} onChange={(v) => setF({ ...f, language: v })} options={[
               { value: SAME, label: 'Same as the user' },
@@ -373,7 +373,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
           <span className="hint">{LENGTH_HINT[f.replyLength]}</span>
         </div>
         </div>
-        <div className="max-w-[320px]">
+        <div className="max-w-[288px]">
           <label className="block text-ui font-bold">Tone
             <Select aria-label="Tone" className="mt-1" value={f.tone} onChange={(v) => setF({ ...f, tone: v })} options={[
               { value: SAME, label: 'No preference' },
@@ -440,10 +440,10 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
       ) : (
       <Section title="Model & budget">
         <div className="flex flex-wrap gap-x-6 gap-y-3 items-start">
-          <label className="block w-[280px] text-ui font-bold">Model
+          <label className="block w-[252px] text-ui font-bold">Model
             <ModelSelect value={f.model} models={CLAUDE_MODELS} onChange={(model) => setF((cur) => ({ ...cur, model }))} />
             <span className="hint">Auto uses Claude Code's default model.</span></label>
-          <label className="block w-[160px] text-ui font-bold">Max $ per turn
+          <label className="block w-[144px] text-ui font-bold">Max $ per turn
             <TextField className="mt-1" placeholder="No limit" value={f.maxBudgetUsd} onChange={set('maxBudgetUsd')} inputMode="decimal" /></label>
         </div>
       </Section>

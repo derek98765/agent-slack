@@ -50,17 +50,17 @@ export function AgentStatusBar({ conversationId, direct, orchestratorId, turns, 
       {hasStatus && <Button type="button" appearance="plain" className="agent-work-toggle" aria-expanded={expanded} aria-controls={detailsId}
         onClick={() => setExpanded((open) => !open)}>
         <span className="agent-work-avatars avatar-stack" aria-hidden="true">
-          {participants.slice(0, 4).map((id) => <span key={id}><AgentAvatar agent={agents.get(id)} size={28} /></span>)}
+          {participants.slice(0, 4).map((id) => <span key={id}><AgentAvatar agent={agents.get(id)} size={25} /></span>)}
         </span>
         <span className="agent-work-summary" aria-live="polite">
           <strong>{headline}</strong>
           {subline && <span className="agent-work-waiting">{subline}</span>}
         </span>
         {working > 0 && <span className="agent-work-spinner spinner small" aria-hidden="true" />}
-        <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16} className="agent-work-chevron" />
+        <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={14} className="agent-work-chevron" />
       </Button>}
       {onOpenTeam && <Button type="button" appearance="plain" className="agent-work-team" onClick={(e) => onOpenTeam(e.currentTarget)}>
-        <Icon name="users" size={16} />Team view
+        <Icon name="users" size={14} />Team view
       </Button>}
       </div>
       <div id={detailsId} className="agent-work-details" hidden={!expanded || !hasStatus}>
@@ -70,18 +70,18 @@ export function AgentStatusBar({ conversationId, direct, orchestratorId, turns, 
               <li key={trace.id} className="agent-work-row" data-waiting={status.waiting || undefined}>
                 <Button appearance="plain" type="button" className="agent-work-select" aria-current={selected?.id === trace.id || undefined}
                   onClick={(e) => onOpen(trace, e.currentTarget)}>
-                  <AgentAvatar agent={agents.get(trace.agentId)} size={28} />
+                  <AgentAvatar agent={agents.get(trace.agentId)} size={25} />
                   <span className="agent-work-row-copy">
                     <strong className="truncate">{labelFor(trace.agentId)}</strong>
                     {trace.task && <span className="agent-work-task truncate">{trace.task}</span>}
                     <span className="agent-work-action truncate">{status.label}</span>
                   </span>
-                  <Icon name="chevron-right" size={16} />
+                  <Icon name="chevron-right" size={14} />
                 </Button>
                 {(direct || trace.agentId !== orchestratorId) && (
                   <IconButton type="button" className="agent-work-stop" onClick={() => void stop(trace.agentId, conversationId)}
                     aria-label={`Stop ${labelFor(trace.agentId)}`} data-tip={`Stop only ${labelFor(trace.agentId)}`}>
-                    <Icon name="stop" size={14} />
+                    <Icon name="stop" size={13} />
                   </IconButton>
                 )}
               </li>
@@ -94,11 +94,11 @@ export function AgentStatusBar({ conversationId, direct, orchestratorId, turns, 
   );
 }
 
-export function DirectTyping({ turns, agent }: { turns: LiveTurn[]; agent?: Agent }) {
-  if (!turns.some((turn) => !hasWorkTrace(turn.blocks) && (!turn.blocks.length || turn.liveText.trim()))) return null;
+export function DirectTyping({ turns, agent, scripted }: { turns: LiveTurn[]; agent?: Agent; scripted?: boolean }) {
+  if (!scripted && !turns.some((turn) => !hasWorkTrace(turn.blocks) && (!turn.blocks.length || turn.liveText.trim()))) return null;
   return (
     <div className="live-row" role="status" aria-label={`${agent?.name ?? 'Agent'} is typing`}>
-      <AgentAvatar agent={agent} size={28} />
+      <AgentAvatar agent={agent} size={25} />
       <div className="live-bubble" aria-hidden="true"><span className="dots"><i /><i /><i /></span></div>
     </div>
   );
@@ -135,11 +135,11 @@ function TraceBlocks({ traceId, blocks, liveText }: { traceId: string; blocks: M
       {blocks.map((block, i) => {
         const fresh = !known.has(keyOf(block, i));
         if (block.type === 'tool_use') return <TraceRow key={block.id} fresh={fresh}><ToolCallRow call={{ use: block, result: results.get(block.id) }} /></TraceRow>;
-        if (block.type === 'question') return <TraceRow key={i} fresh={fresh}><p className="agent-trace-step"><Icon name="chat" size={16} /><strong>Asked a question</strong></p></TraceRow>;
+        if (block.type === 'question') return <TraceRow key={i} fresh={fresh}><p className="agent-trace-step"><Icon name="chat" size={14} /><strong>Asked a question</strong></p></TraceRow>;
         if (block.type === 'plan') return <TraceRow key={i} fresh={fresh}><div className="agent-trace-plan"><strong>Plan</strong><TraceText text={block.plan} /></div></TraceRow>;
         if (block.type === 'update') return <TraceRow key={i} fresh={fresh}>{block.kind === 'plan'
           ? <div className="agent-trace-plan"><strong>Plan</strong><TraceText text={block.text} /></div>
-          : <div className="agent-trace-step"><Icon name="check-circle" size={16} /><TraceText text={block.text} /></div>}</TraceRow>;
+          : <div className="agent-trace-step"><Icon name="check-circle" size={14} /><TraceText text={block.text} /></div>}</TraceRow>;
         if (block.type === 'text' && block.text.trim()) return <TraceText key={i} text={block.text} />;
         return null;
       })}
@@ -167,7 +167,7 @@ function TraceChanges({ trace, mind, onOpenChannelChanges }: { trace: ActivityTr
   return (
     <>
       {onOpenChannelChanges && <Button type="button" appearance="link" className="agent-changes-link" onClick={onOpenChannelChanges}>
-        Open channel code changes<Icon name="chevron-right" size={14} />
+        Open channel code changes<Icon name="chevron-right" size={13} />
       </Button>}
       {files.length ? <div className="agent-changes-files">
         {files.map(({ path, patch }, i) => {
@@ -177,7 +177,7 @@ function TraceChanges({ trace, mind, onOpenChannelChanges }: { trace: ActivityTr
             <div className="chg-file" key={path}>
               <Button appearance="plain" type="button" aria-expanded={open} aria-controls={contentId}
                 onClick={() => setExpanded((old) => new Map(old).set(path, !open))}>
-                <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
+                <Icon name={open ? 'chevron-down' : 'chevron-right'} size={13} />
                 <span className="agent-changes-path">{path}</span>
               </Button>
               <div id={contentId} hidden={!open}>{open && <Diff chunk={patch} />}</div>
@@ -230,10 +230,10 @@ export function AgentActivityPanel({ trace, agent, liveStatus, canStop, onClose,
     }}>
       <header className="agent-trace-header">
         {onBackToTeam && <Button compact type="button" appearance="link" className="agent-trace-back" onClick={onBackToTeam}>
-          <Icon name="chevron-left" size={14} />Team view
+          <Icon name="chevron-left" size={13} />Team view
         </Button>}
         <div className="agent-trace-agent">
-          <AgentAvatar agent={agent} size={32} />
+          <AgentAvatar agent={agent} size={29} />
           <div className="agent-trace-identity">
             <h2 id={headingId} tabIndex={-1} ref={heading}>{name}</h2>
             <p className="agent-trace-meta" data-phase={trace.phase}>
@@ -245,7 +245,7 @@ export function AgentActivityPanel({ trace, agent, liveStatus, canStop, onClose,
             <Button type="button" appearance="danger" compact className="agent-trace-stop" onClick={() => void stop(trace.agentId, trace.conversationId)}>Stop</Button>
           )}
           <IconButton type="button" className="agent-trace-close" aria-label="Close activity" data-tip="Close activity" onClick={onClose}>
-            <Icon name="x" size={16} />
+            <Icon name="x" size={14} />
           </IconButton>
         </div>
         {trace.task && <p className="agent-trace-task">{trace.task}</p>}

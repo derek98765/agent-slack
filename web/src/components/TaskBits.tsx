@@ -20,14 +20,14 @@ export function WaitingFlag({ task }: { task: Pick<Task, 'assignee'> }) {
   if (task.assignee !== 'user') return null;
   return (
     <Pill className="warn" data-tip={`Waiting on ${profile.displayName}`}>
-      <AvatarFace avatar={profile.avatar} name={profile.displayName} size={14} className="task-face" />Waiting on you
+      <AvatarFace avatar={profile.avatar} name={profile.displayName} size={13} className="task-face" />Waiting on you
     </Pill>
   );
 }
 
 /** Who is on the task: its channel's members (the admin, who is in every channel, left out). The ones running show
  *  with "working…"; the rest are faded. Nothing until the card has a channel. */
-export function TaskWork({ task, agents, size = 20 }: { task: Task; agents: Agent[]; size?: number }) {
+export function TaskWork({ task, agents, size = 18 }: { task: Task; agents: Agent[]; size?: number }) {
   const liveTurns = useStore((s) => s.liveTurns);
   const working = task.conversationId ? workingAgentIds(liveTurns, task.conversationId) : [];
   if (!task.channel) return null;

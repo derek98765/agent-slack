@@ -23,12 +23,12 @@ export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
   const state = (done: boolean, current: boolean) => done ? 'complete' : current ? 'current' : '';
   /** A step's circle: its number, or a tick once it's finished. */
   const mark = (n: number, done: boolean) => <span className="codex-step-mark">
-    {done ? <span role="img" aria-label="Done" className="grid"><Icon name="check" size={18} stroke={3.5} /></span> : n}
+    {done ? <span role="img" aria-label="Done" className="grid"><Icon name="check" size={16} stroke={3.5} /></span> : n}
   </span>;
   const keyed = engine === 'minds';
 
   return (
-    <Modal label={title} onClose={onClose} className="w-[560px]">
+    <Modal label={title} onClose={onClose} className="w-[504px]">
       <ModalHead title={title} onClose={onClose} className="px-7 pt-7 pb-2" />
       <div className="px-7 text-sm text-ink-muted overflow-y-auto">
         <p>Run these commands in {shell}.</p>

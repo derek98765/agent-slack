@@ -149,11 +149,14 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     }), { alwaysLoad: true }),
 
     // ---- additions (no approval)
-    tool('add_workspace', 'Create a project from a folder. A missing folder is created.', {
-      path: z.string().describe('The folder, e.g. ~/Projects/shop'),
-      name: z.string().optional().describe('Default: the folder name'),
+    tool('add_workspace', 'Create a project after the user agrees. For new projects without a requested path, supply only the name to use the user’s default project location.', {
+      path: z.string().optional().describe('Supply a path when the user wants a specific folder. A missing folder is created.'),
+      name: z.string().optional().describe('Required when no path is supplied. Otherwise defaults to the folder name.'),
     }, (a) => run(async () => {
-      const ws = await call<WorkspaceInfo>('POST', '/api/workspaces', { path: expandPath(a.path), ...(a.name?.trim() ? { name: a.name.trim() } : {}) });
+      const path = a.path?.trim();
+      const ws = await call<WorkspaceInfo>('POST', '/api/workspaces', {
+        name: a.name?.trim(), ...(path ? { path: expandPath(path) } : { newFolder: true }),
+      });
       return `Created the project ${ws.name} (id ${ws.id}) at ${ws.path}.${ws.isGit ? '' : ' It is not a git repo, so agents work in the folder itself, not on a branch.'}`;
     }), { alwaysLoad: true }),
 

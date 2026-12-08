@@ -36,7 +36,7 @@ function NeedsPathBanner() {
   };
   return (
     <div className="notify-banner warn" role="region" aria-label="Project folder">
-      <Icon name="folder" size={18} />
+      <Icon name="folder" size={16} />
       <span className="min-w-0">
         Where is <b>{ws.name}</b> on this laptop? Agents can't work in it until you pick its folder.
         {error && <span className="block text-danger">{error}</span>}
@@ -56,7 +56,7 @@ function MissingFolderBanner() {
   const hide = () => dismissMissing(ws);
   return (
     <div className="notify-banner warn" role="region" aria-label="Project folder">
-      <Icon name="folder" size={18} />
+      <Icon name="folder" size={16} />
       <span className="min-w-0 flex flex-1">
         <b className="truncate">{ws.name}</b><span className="shrink-0">'s folder was moved or deleted.</span>
       </span>
@@ -83,7 +83,7 @@ function SyncBanner() {
   };
   return (
     <div className={`notify-banner ${sync.state === 'offline' ? '' : 'warn'}`} role="region" aria-label="Data sync">
-      <Icon name="warning" size={18} />
+      <Icon name="warning" size={16} />
       <span className="min-w-0">
         {sync.message}
         {error && <span className="block text-danger">{error}</span>}

@@ -59,14 +59,14 @@ export default function EditAgentPage() {
       <div className="agent-editor-inner">
         <div className="agent-editor-body">
           <section className="flex-1 min-w-0">
-            <Button appearance="link" className="agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={16} />Back</Button>
+            <Button appearance="link" className="agent-editor-back" onClick={() => leave()}><Icon name="arrow-left" size={14} />Back</Button>
             <header className="agent-editor-head">
-              <AgentAvatar agent={agent} size={36} />
+              <AgentAvatar agent={agent} size={32} />
               <h1 className="agent-editor-title flex-1">
                 Edit {agent.name}
                 {agent.engine !== 'claude' && <Pill className="framed ml-2 align-middle">{ENGINES[agent.engine].label}</Pill>}
               </h1>
-              <Button className="agent-editor-profile" onClick={() => leave(() => openAgent(agent.id))}><Icon name="user" size={16} />View Profile</Button>
+              <Button className="agent-editor-profile" onClick={() => leave(() => openAgent(agent.id))}><Icon name="user" size={14} />View Profile</Button>
             </header>
             <div className="flex border-b border-line">
               <Button appearance="plain" className={`tab ${tab === 'about' ? 'active' : ''}`} onClick={() => openDetails('about', conv.id)}>About{tab === 'about' && <TabMark id="edit-agent" />}</Button>
@@ -82,11 +82,11 @@ export default function EditAgentPage() {
                 <UsagePanel conv={conv} />
                 <Card appearance="details" className="rows">
                   <Button appearance="plain" className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
-                    <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
+                    <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={14} />
                   </Button>
                   {!permanent(agent) && (
                     <Button appearance="plain" className="details-row text-danger" onClick={() => void remove()}>
-                      <span>Delete agent</span><Icon name="chevron-right" size={16} />
+                      <span>Delete agent</span><Icon name="chevron-right" size={14} />
                     </Button>
                   )}
                 </Card>

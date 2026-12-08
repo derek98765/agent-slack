@@ -113,7 +113,7 @@ export function MoreButton({ items, label = 'More actions', className = '' }: { 
     <Button appearance="plain" type="button" className={`more-btn ${className}`} aria-label={label} data-tip={label} aria-haspopup="menu"
       onClick={(e) => { e.stopPropagation(); e.preventDefault(); openMenuUnder(e.currentTarget, items()); }}
       onMouseDown={(e) => e.stopPropagation()}>
-      <Icon name="more" size={16} />
+      <Icon name="more" size={14} />
     </Button>
   );
 }
@@ -136,18 +136,18 @@ export async function copyText(text: string, what = 'Copied'): Promise<void> {
 
 const actionable = (it: MenuItem): it is MenuAction => it !== 'sep' && !it.disabled;
 
-/** Keeps a box inside the window, 8px from the edges. `flipX` is where to go instead when the box doesn't fit on the right.
+/** Keeps a box inside the window, 7px from the edges. `flipX` is where to go instead when the box doesn't fit on the right.
  *  It grows from the corner it opened at: `right` when its right edge is the fixed one. */
 function place(el: HTMLElement, x: number, y: number, flipX: number, right = false): React.CSSProperties {
   // Not getBoundingClientRect: the box is already at the first, smaller frame of its opening animation.
   const w = el.offsetWidth, h = el.offsetHeight;
   if (right) x -= w;
   const W = window.innerWidth, H = window.innerHeight;
-  let left = x + w > W - 8 ? flipX - w : x;
-  left = Math.max(8, Math.min(left, W - w - 8));
-  let top = y + h > H - 8 ? y - h : y;
-  top = Math.max(8, Math.min(top, H - h - 8));
-  const transformOrigin = `${y + h > H - 8 ? 'bottom' : 'top'} ${right || x + w > W - 8 ? 'right' : 'left'}`;
+  let left = x + w > W - 7 ? flipX - w : x;
+  left = Math.max(7, Math.min(left, W - w - 7));
+  let top = y + h > H - 7 ? y - h : y;
+  top = Math.max(7, Math.min(top, H - h - 7));
+  const transformOrigin = `${y + h > H - 7 ? 'bottom' : 'top'} ${right || x + w > W - 7 ? 'right' : 'left'}`;
   return { left, top, transformOrigin };
 }
 
@@ -155,9 +155,9 @@ function place(el: HTMLElement, x: number, y: number, flipX: number, right = fal
 function placeAbove(el: HTMLElement, x: number, y: number, below: number): React.CSSProperties {
   const w = el.offsetWidth, h = el.offsetHeight;
   const W = window.innerWidth, H = window.innerHeight;
-  const left = Math.max(8, Math.min(x, W - w - 8));
-  const up = y - h >= 8;
-  const top = up ? y - h : Math.max(8, Math.min(below, H - h - 8));
+  const left = Math.max(7, Math.min(x, W - w - 7));
+  const up = y - h >= 7;
+  const top = up ? y - h : Math.max(7, Math.min(below, H - h - 7));
   return { left, top, transformOrigin: `${up ? 'bottom' : 'top'} left` };
 }
 
@@ -177,12 +177,12 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
           <Button appearance="plain" key={i} type="button" role={it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={it.checked !== undefined ? !!it.checked : undefined} data-index={i} disabled={it.disabled} aria-haspopup={it.submenu ? 'menu' : undefined} aria-expanded={it.submenu ? subOpen === i : undefined}
             className={`ctx-item ${active === i ? 'active' : ''} ${it.danger ? 'danger' : ''}`}
             onMouseEnter={() => onHover(i)} onClick={() => onPick(i)}>
-            {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={14} /> : null}</span>}
-            {hasIcons && <span className="ctx-icon">{it.icon ? <Icon name={it.icon} size={16} /> : null}</span>}
+            {hasChecks && <span className="ctx-check">{it.checked ? <Icon name="check" size={13} /> : null}</span>}
+            {hasIcons && <span className="ctx-icon">{it.icon ? <Icon name={it.icon} size={14} /> : null}</span>}
             {it.hint
               ? <span className="ctx-text"><span className="truncate">{it.label}</span><span className="ctx-hint">{it.hint}</span></span>
               : <span className="truncate">{it.label}</span>}
-            {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={13} /></span>}
+            {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={12} /></span>}
           </Button>
         ))}
     </div>

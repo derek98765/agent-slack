@@ -122,12 +122,12 @@ export default function FirstRun({ children }: { children: ReactNode }) {
         const info = providers?.[engine];
         return <Card key={engine} className="first-run-provider">
           <div className="first-run-provider-head">
-            <ProviderLogo engine={engine} size={36} />
+            <ProviderLogo engine={engine} size={32} />
             <div className="first-run-provider-name">
               <b>{ENGINES[engine].label}</b>
               {info?.state !== 'ready' && <span>{!info ? 'Checking…' : engine === 'minds' && info.state === 'sign-in-needed' ? 'API key needed' : choices[info.state]}</span>}
             </div>
-            {info?.state === 'ready' && <Button type="button" className="first-run-act connected" disabled><Icon name="check" size={16} />{choices.ready}</Button>}
+            {info?.state === 'ready' && <Button type="button" className="first-run-act connected" disabled><Icon name="check" size={14} />{choices.ready}</Button>}
             {info && info.state !== 'ready' && (
               <Button type="button" className={(MANAGER_ENGINES as readonly AgentEngine[]).includes(engine) ? 'first-run-act strong' : 'first-run-act'} aria-label={`${remaining(engine, info.state)}: ${ENGINES[engine].label}`}
                 onClick={() => { setSetting(engine); void check(true); }}>
@@ -141,7 +141,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
   </>;
 
   const refresh = <Button type="button" className="first-run-refresh" disabled={checking} onClick={() => void check(true)}>
-    <Icon name="reload" size={16} />{checking ? 'Checking…' : 'Refresh'}
+    <Icon name="reload" size={14} />{checking ? 'Checking…' : 'Refresh'}
   </Button>;
 
   /** Which connected subscription the Manager runs on, and its model: the create agent page's controls. */
@@ -156,7 +156,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
             className="engine-card" data-off={off || undefined}
             onClick={() => { setDraft({ ...draft, engine, model: providers?.[engine].recommended ?? '' }); setSelected(true); }}>
             <span className="engine-radio" aria-hidden />
-            <ProviderLogo engine={engine} size={20} />
+            <ProviderLogo engine={engine} size={18} />
             <span className="min-w-0">
               <span className="engine-card-name">{ENGINES[engine].label}</span>
               <span className="engine-card-sub">{off ? 'Not connected' : ENGINES[engine].provider}</span>
@@ -167,7 +167,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
     </div>
     <div>
       <b>Model</b>
-      <Select aria-label="Model" className="mt-1 max-w-[280px]" value={draft.model} onChange={(model) => { setDraft({ ...draft, model }); setSelected(true); }} options={[
+      <Select aria-label="Model" className="mt-1 max-w-[252px]" value={draft.model} onChange={(model) => { setDraft({ ...draft, model }); setSelected(true); }} options={[
         ...models.map((m) => ({ value: m.id, label: m.label })),
         ...(draft.model && !models.some((m) => m.id === draft.model) ? [{ value: draft.model, label: draft.model }] : []),
       ]} />
@@ -204,7 +204,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
             <p id="first-run-need" className="first-run-note">{ready.length ? '' : 'Connect Claude or Codex to continue.'}</p>
           </>}
         </> : <>
-          <Button appearance="link" className="first-run-back" onClick={() => { setError(null); setConnected(false); }}><Icon name="arrow-left" size={16} />Back</Button>
+          <Button appearance="link" className="first-run-back" onClick={() => { setError(null); setConnected(false); }}><Icon name="arrow-left" size={14} />Back</Button>
           <header>
             <h1>Setup your Manager agent</h1>
             <p className="first-run-step">Step 2 of 2</p>
@@ -219,7 +219,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
                 <Button type="submit" appearance="primary" className="first-run-create" disabled={busy || !usable || !draft.model.trim() || !draft.name.trim()}>
                   {busy ? 'Checking your provider…' : 'Create Now'}
                 </Button>
-                <p className="first-run-assure"><span aria-hidden><Icon name="check" size={13} stroke={4} /></span>You’ll be able to change these settings anytime.</p>
+                <p className="first-run-assure"><span aria-hidden><Icon name="check" size={12} stroke={4} /></span>You’ll be able to change these settings anytime.</p>
               </div>
             </form>
             <div className="first-run-side">

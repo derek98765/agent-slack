@@ -9,7 +9,7 @@ import type { TaskStore } from './tasks.ts';
 import type { WorkspaceService } from './workspaces.ts';
 import { checkedOutAt, defaultBranch, isBranchMerged, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
 
-async function projectStarterIds(db: Db): Promise<string[]> {
+export async function projectStarterIds(db: Db): Promise<string[]> {
   const saved = await db.getSetting('starter_agent_ids');
   const agents = db.listAgents();
   if (saved) {

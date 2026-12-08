@@ -63,11 +63,11 @@ export default function CleanupCard({ messageId, block }: { messageId: string; b
     <div className="cleanup-card">
       {block.cleaned ? (
         <Button compact disabled={busy} onClick={() => void run(() => api.cleanupUndo(messageId))}>
-          <Icon name="refresh" size={13} />{busy ? 'Undoing…' : 'Undo'}
+          <Icon name="refresh" size={12} />{busy ? 'Undoing…' : 'Undo'}
         </Button>
       ) : <>
         <Button appearance="primary" compact disabled={busy} onClick={() => void run(() => cleanUpAll(messageId))}>
-          <Icon name="archive" size={13} />{busy ? 'Cleaning up…' : 'Clean up all'}
+          <Icon name="archive" size={12} />{busy ? 'Cleaning up…' : 'Clean up all'}
         </Button>
         <Button compact disabled={busy} onClick={() => openPanel({ kind: 'cleanup', messageId })}>Take a look</Button>
       </>}
@@ -89,13 +89,13 @@ export function CleanupModal({ messageId }: { messageId: string }) {
     try { await archiveItem({ conversationId: r.id }, `#${r.title}`); await load(); } finally { setBusyId(null); }
   };
   return (
-    <Modal label="Inactive channels" onClose={closePanel} className="w-[560px] max-h-[80vh]">
+    <Modal label="Inactive channels" onClose={closePanel} className="w-[504px] max-h-[80vh]">
       <ModalHead title="Inactive channels" onClose={closePanel} className="px-6 pt-6 pb-4 border-b border-line" />
       <div className="overflow-y-auto p-6">
         <p className="text-ui text-ink-muted mb-4">Their tasks are Done and nobody has posted in them for 30 days. Cleaning up archives a channel with its card; its branch is kept.</p>
         {error && <p className="text-ui text-danger" role="alert">{error}</p>}
         <ul className="space-y-3">
-          {!rows && !error && [0, 1, 2].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={28} lines={1} seed={i} /></li>)}
+          {!rows && !error && [0, 1, 2].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={25} lines={1} seed={i} /></li>)}
           {rows?.length === 0 && <li className="text-ui text-ink-muted">Nothing to clean up right now.</li>}
           {rows?.map((r) => (
             <li key={r.id} className="cleanup-row">
@@ -107,7 +107,7 @@ export function CleanupModal({ messageId }: { messageId: string }) {
                 ? <Pill className="success">Merged</Pill>
                 : <Pill data-tip="Its worktree stays when it is archived">Not merged</Pill>}
               {r.archived
-                ? <span className="btn small" aria-disabled="true"><Icon name="check" size={13} />Cleaned up</span>
+                ? <span className="btn small" aria-disabled="true"><Icon name="check" size={12} />Cleaned up</span>
                 : <Button compact disabled={busyId === r.id} onClick={() => void clean(r)}>{busyId === r.id ? 'Cleaning up…' : 'Clean up'}</Button>}
             </li>
           ))}

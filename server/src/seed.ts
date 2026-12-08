@@ -16,9 +16,10 @@ export async function ensureSeed(db: Db): Promise<void> {
 }
 
 /** A first-run retry reuses the agents it already created. */
-export async function createStarterAgents(db: Db, provider?: Pick<Agent, 'engine' | 'model'>): Promise<Agent[]> {
+export async function createStarterAgents(db: Db, provider?: Pick<Agent, 'engine' | 'model'>, names?: readonly string[]): Promise<Agent[]> {
   const agents: Agent[] = [];
   for (const { agent: starter } of STARTER_AGENTS) {
+    if (names && !names.includes(starter.name)) continue;
     const existing = db.listAgents().find((agent) => sameAgentName(agent.name, starter.name));
     const agent = existing ?? db.createAgent({ ...starter, ...provider, avatar: PORTRAIT_AVATAR });
     await ensureDm(db, agent);

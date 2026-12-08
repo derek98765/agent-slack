@@ -1,8 +1,8 @@
 /** The demo's pretend server: just enough of the API, kept in memory, to walk through first run. It copies what
  *  server/src/firstRun.ts creates. Anything it doesn't know answers 501. */
 import {
-  BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_TASK_PROMPT, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
-  STARTER_AGENTS, TEAM_PACKS, firstChatTeamOffer, firstChatWelcome, sameAgentName, setupNameAnswer,
+  BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAIN_CHANNEL_TITLE, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
+  STARTER_AGENTS, TEAM_PACKS, firstChatStarterSelection, firstChatTaskPrompt, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, sameAgentName, setupNameAnswer, setupTeamAnswer, isSetupChatAnswer,
   type Agent, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
   type Task, type TipKind, type UserProfile, type WorkspaceInfo,
 } from 'shared';
@@ -33,6 +33,8 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   let firstMain: ConversationWithMembers | undefined;
   let profile: UserProfile = { displayName: 'You', avatar: 'tpl:initials' };
   let tipsSeen: TipKind[] = [];
+  const defaultProjectPath = '/Users/you/Projects';
+  let projectPath = defaultProjectPath;
   let agents: Agent[] = [];
   let conversations: ConversationWithMembers[] = [];
   let workspaces: WorkspaceInfo[] = [];
@@ -72,7 +74,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     const main = addConversation({ kind: 'group', title: 'general', workspaceId: ws.id, isMain: true, members, orchestratorId: agents.find((a) => a.admin)?.id ?? null });
     return { ws, main };
   };
-  const post = (conversationId: string, sender: 'user' | 'agent', text: string, agentId: string | null = null) => {
+  const post = (conversationId: string, sender: 'user' | 'agent', text: string, agentId: string | null = null, typingMs?: number) => {
     const message: Message = {
       id: id('message'), conversationId, sender, agentId, kind: 'chat' as Message['kind'], text,
       blocks: [{ type: 'text', text }], costUsd: null, createdAt: now(),
@@ -80,19 +82,46 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     (messages[conversationId] ??= []).push(message);
     const conv = conversations.find((c) => c.id === conversationId);
     if (conv) conv.lastMessageAt = message.createdAt;
-    emit({ type: 'message.created', message });
+    emit({ type: 'message.created', message, ...(typingMs && { typingMs }) });
     return message;
   };
 
   const dmOf = (agentId: string) => conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === agentId);
   const admin = () => agents.find((a) => a.admin);
+  const addStarters = (names: string[]) => {
+    const manager = admin()!;
+    const starters = STARTER_AGENTS.filter(({ agent }) => names.includes(agent.name)).map(({ agent: starter }) => {
+      const agent = agents.find((candidate) => sameAgentName(candidate.name, starter.name))
+        ?? addAgent({ ...starter, avatar: PORTRAIT_AVATAR, engine: manager.engine, model: manager.model });
+      if (!dmOf(agent.id)) addConversation({ kind: 'direct', title: agent.name, members: [agent] });
+      return agent;
+    });
+    if (firstMain) {
+      const existing = new Set(firstMain.members.map((member) => member.id));
+      firstMain.members = [...firstMain.members, ...starters.filter((agent) => !existing.has(agent.id))];
+      emit({ type: 'conversation.changed', conversation: firstMain });
+    }
+    emit({ type: 'agents.changed' });
+  };
+
+  /** Answers the team offer, from the card or a typed reply; none of `names` means skipped. */
+  const resolveTeam = (names: string[], said: string) => {
+    if (names.length) addStarters(names);
+    guided = 'task';
+    const conversationId = dmOf(PM_ID)!.id;
+    const message = post(conversationId, 'user', said);
+    post(conversationId, 'agent', firstChatTaskPrompt(names.length > 0), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
+    emit({ type: 'setup.changed' });
+    return message;
+  };
 
   /** What finishing setup creates. `bare` (the Empty app step) leaves out the starter agents and the first project. */
   const provision = (draft: SetupDraft, bare = false) => {
     const manager = addAgent({ ...draft, id: PM_ID, role: 'Manager', admin: true });
     addConversation({ kind: 'direct', title: manager.name, members: [manager] });
     if (!bare) {
-      firstMain = addProject('My Workspace', '/Users/you/Agent Chat/My Workspace', []).main;
+      addConversation({ kind: 'group', title: MAIN_CHANNEL_TITLE, mode: 'discuss', members: [manager], orchestratorId: manager.id });
+      firstMain = addProject('My Workspace', `${projectPath}/My Workspace`, []).main;
       guided = 'name';
       post(dmOf(PM_ID)!.id, 'agent', firstChatWelcome(manager.name), PM_ID);
     }
@@ -105,9 +134,14 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     tipsSeen = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory'];
   }
 
-  const setupState = () => page === 'app'
-    ? { page, guidedStep: guided, conversationId: guided ? dmOf(PM_ID)?.id ?? null : null, chiefEngine: admin()?.engine ?? null }
-    : { page };
+  const starterWorkspaceId = () => guided === 'task' || guided === null ? firstMain?.workspaceId : null;
+  const setupState = () => {
+    const workspaceId = starterWorkspaceId();
+    return page === 'app'
+      ? { page, guidedStep: guided, conversationId: guided || workspaceId ? dmOf(PM_ID)?.id ?? null : null, chiefEngine: admin()?.engine ?? null,
+        ...(workspaceId && { starterWorkspaceId: workspaceId }) }
+      : { page };
+  };
 
   // The real server picks commands for its machine; the demo goes by the browser, or ?os=windows.
   const windows = new URLSearchParams(location.search).get('os') === 'windows' || /^Win/.test(navigator.platform);
@@ -144,26 +178,24 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     if (is('POST', 'demo/copied')) { ran.add(String(body.text)); return ok(); }
     if (is('POST', 'setup/start')) { page = 'provider'; return ok(setupState()); }
     if (is('POST', 'setup/complete')) { provision(body as SetupDraft); return ok(setupState()); }
+    if (is('POST', 'setup/starter-agent')) {
+      const names = firstChatStarterSelection([body.name]);
+      if (!names) return no(400, 'Choose a suggested agent.');
+      if (!firstMain || !starterWorkspaceId()) return no(409, 'The starter team is unavailable.');
+      addStarters(names);
+      return ok(firstMain);
+    }
     if (is('POST', 'setup/advance')) {
       if (body.step === 'name' && guided === 'name') {
         guided = 'team';
-        post(dmOf(PM_ID)!.id, 'agent', firstChatTeamOffer(), PM_ID);
+        const conversationId = dmOf(PM_ID)!.id;
+        post(conversationId, 'user', FIRST_CHAT_NAME_SKIP_REPLY);
+        post(conversationId, 'agent', firstChatTeamOffer(), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
         emit({ type: 'setup.changed' });
       } else if ((body.step === 'team' || body.step === 'dismiss-team') && guided === 'team') {
-        if (body.step === 'team') {
-          const manager = admin()!;
-          const starters = STARTER_AGENTS.map(({ agent: starter }) => {
-            const agent = agents.find((candidate) => sameAgentName(candidate.name, starter.name))
-              ?? addAgent({ ...starter, avatar: PORTRAIT_AVATAR, engine: manager.engine, model: manager.model });
-            if (!dmOf(agent.id)) addConversation({ kind: 'direct', title: agent.name, members: [agent] });
-            return agent;
-          });
-          if (firstMain) firstMain.members = [manager, ...starters];
-          emit({ type: 'agents.changed' });
-        }
-        guided = 'task';
-        post(dmOf(PM_ID)!.id, 'agent', FIRST_CHAT_TASK_PROMPT, PM_ID);
-        emit({ type: 'setup.changed' });
+        const names = body.step === 'team' ? firstChatStarterSelection(body.starterNames) : [];
+        if (!names) return no(400, 'Select at least one suggested agent.');
+        resolveTeam(names, firstChatTeamReply(names.length));
       } else if (body.step === 'finish-task' && guided === 'task') {
         guided = null;
         emit({ type: 'setup.changed' });
@@ -187,6 +219,16 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     });
     if (is('GET', 'overview')) return ok({ period: url.searchParams.get('period'), usd: 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 } });
 
+    if (root === 'settings' && key === 'project-location') {
+      if (method === 'PUT') {
+        const path = body.path?.trim();
+        if (body.path !== null && !path?.startsWith('/') && path !== '~' && !path?.startsWith('~/')) {
+          return no(400, 'Choose an existing folder for new projects.');
+        }
+        projectPath = path?.startsWith('~') ? `/Users/you${path.slice(1)}` : path ?? defaultProjectPath;
+      }
+      return ok({ path: projectPath, defaultPath: defaultProjectPath });
+    }
     if (is('GET', 'settings')) return ok({ tipsSeen });
     if (is('PUT', 'settings')) {
       tipsSeen = body.tipSeen ? [...new Set([...tipsSeen, body.tipSeen as TipKind])] : [];
@@ -197,7 +239,8 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
 
     if (is('GET', 'workspaces')) return ok({ workspaces, legacyWorktrees: [] });
     if (is('POST', 'workspaces')) {
-      const { ws, main } = addProject(body.name || body.path.split('/').pop(), body.path, []);
+      const path = body.path ?? `${projectPath}/${body.name}`;
+      const { ws, main } = addProject(body.name || path.split('/').pop(), path, []);
       emit({ type: 'conversation.created', conversation: main });
       return ok(ws);
     }
@@ -254,15 +297,17 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
         if (name && (name.length > MAX_DISPLAY_NAME || name.startsWith('@'))) {
           return no(400, `Enter a name of up to ${MAX_DISPLAY_NAME} characters that doesn’t start with @.`);
         }
+        const team = manager && guided === 'team' && !body.images?.length ? setupTeamAnswer(text) : undefined;
+        if (team) return ok({ message: resolveTeam(team, text) });
         const message = post(key, 'user', text);
         if (manager && name) {
           profile = { ...profile, displayName: name };
           guided = 'team';
-          post(key, 'agent', firstChatTeamOffer(name), manager.id);
+          post(key, 'agent', firstChatTeamOffer(name), manager.id, FIRST_CHAT_REPLY_TYPING_MS);
           emit({ type: 'profile.changed', profile });
           emit({ type: 'setup.changed' });
         } else {
-          if (manager && guided === 'task') {
+          if (manager && guided === 'task' && isSetupChatAnswer(text)) {
             guided = null;
             emit({ type: 'setup.changed' });
           }

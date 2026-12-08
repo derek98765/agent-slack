@@ -8,7 +8,7 @@ type Size = number | string;
 const px = (v: Size | undefined) => (typeof v === 'number' ? `${v}px` : v);
 
 /** One shimmer block. `w` / `h` are its size (numbers are px); `shape` rounds it. */
-export function Skeleton({ w = '100%', h = 14, shape, dark = false, className = '', style }: {
+export function Skeleton({ w = '100%', h = 13, shape, dark = false, className = '', style }: {
   w?: Size; h?: Size; shape?: 'round' | 'md' | 'lg'; dark?: boolean; className?: string; style?: CSSProperties;
 }) {
   return <span aria-hidden className={`skel shrink-0${shape ? ` ${shape}` : ''}${dark ? ' on-dark' : ''} ${className}`}
@@ -25,7 +25,7 @@ const WIDTHS = ['92%', '78%', '64%', '86%', '52%', '70%', '95%', '58%'];
 const width = (i: number) => WIDTHS[i % WIDTHS.length];
 
 /** A few lines of text; the last one is shorter, like the end of a paragraph. */
-export function SkelLines({ lines = 3, h = 12, gap = 8, seed = 0, dark = false }: { lines?: number; h?: number; gap?: number; seed?: number; dark?: boolean }) {
+export function SkelLines({ lines = 3, h = 11, gap = 7, seed = 0, dark = false }: { lines?: number; h?: number; gap?: number; seed?: number; dark?: boolean }) {
   return (
     <span aria-hidden className="flex flex-col min-w-0 flex-1" style={{ gap }}>
       {Array.from({ length: lines }, (_, i) => (
@@ -36,14 +36,14 @@ export function SkelLines({ lines = 3, h = 12, gap = 8, seed = 0, dark = false }
 }
 
 /** A row: a square (or round) avatar, then a name bar and optional lines of text under it. */
-export function SkelAvatarRow({ size = 36, lines = 1, seed = 0, round = false, dark = false, className = '' }: {
+export function SkelAvatarRow({ size = 32, lines = 1, seed = 0, round = false, dark = false, className = '' }: {
   size?: number; lines?: number; seed?: number; round?: boolean; dark?: boolean; className?: string;
 }) {
   return (
     <div aria-hidden className={`skel-row ${className}`}>
       <Skeleton w={size} h={size} shape={round ? 'round' : 'md'} dark={dark} />
       <span className="skel-stack skel-avatar-stack">
-        <Skeleton h={12} w={`${30 + ((seed * 17) % 25)}%`} dark={dark} />
+        <Skeleton h={11} w={`${30 + ((seed * 17) % 25)}%`} dark={dark} />
         {lines > 0 && <SkelLines lines={lines} seed={seed} dark={dark} />}
       </span>
     </div>
@@ -55,9 +55,9 @@ export function SkelMessage({ seed = 0 }: { seed?: number }) {
   const lines = 1 + (seed % 3);
   return (
     <div aria-hidden className="msg-row">
-      <Skeleton w={44} h={44} shape="md" />
+      <Skeleton w={40} h={40} shape="md" />
       <span className="skel-message-stack flex flex-col min-w-0">
-        <span className="flex items-center gap-2"><Skeleton h={13} w={90 + ((seed * 37) % 60)} /><Skeleton h={10} w={48} /></span>
+        <span className="flex items-center gap-2"><Skeleton h={12} w={81 + ((seed * 37) % 60)} /><Skeleton h={9} w={43} /></span>
         <SkelLines lines={lines} seed={seed} />
       </span>
     </div>
@@ -80,16 +80,16 @@ export function SkelCard({ className = '', face = 64, lines = 3, seed = 0, cente
       {center ? (
         <span className="flex flex-col items-center gap-2 w-full">
           <Skeleton w={face} h={face} shape="md" />
-          <Skeleton h={13} w="60%" />
-          <Skeleton h={10} w="80%" />
+          <Skeleton h={12} w="60%" />
+          <Skeleton h={9} w="80%" />
         </span>
       ) : (
         <>
           <span className="flex items-center gap-3">
             <Skeleton w={face} h={face} shape="lg" />
-            <span className="skel-stack"><Skeleton h={14} w="70%" /><Skeleton h={10} w="40%" /></span>
+            <span className="skel-stack"><Skeleton h={13} w="70%" /><Skeleton h={9} w="40%" /></span>
           </span>
-          <span className="mt-3 flex"><SkelLines lines={lines} seed={seed} h={10} /></span>
+          <span className="mt-3 flex"><SkelLines lines={lines} seed={seed} h={9} /></span>
         </>
       )}
     </Card>

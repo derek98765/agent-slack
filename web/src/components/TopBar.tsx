@@ -48,11 +48,11 @@ export default function TopBar() {
     <header ref={root} className="on-frame relative flex items-center justify-center col-span-full">
       <div className="top-nav">
         <img src={snackLogo} alt="Snack" className="top-nav-logo" />
-        <Button appearance="plain" onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" data-tip="Back"><Icon name="arrow-left" size={18} /></Button>
-        <Button appearance="plain" onClick={() => leaveEditor(forward)} disabled={index >= places.length - 1} aria-label="Forward" data-tip="Forward"><Icon name="arrow-right" size={18} /></Button>
+        <Button appearance="plain" onClick={() => leaveEditor(back)} disabled={index <= 0} aria-label="Back" data-tip="Back"><Icon name="arrow-left" size={16} /></Button>
+        <Button appearance="plain" onClick={() => leaveEditor(forward)} disabled={index >= places.length - 1} aria-label="Forward" data-tip="Forward"><Icon name="arrow-right" size={16} /></Button>
       </div>
       <div className="search-wrap">
-      <Icon name="search" size={15} className="search-icon" />
+      <Icon name="search" size={14} className="search-icon" />
       <TextField appearance="inline"
         className="search-input"
         placeholder="Search Agent Chat"
@@ -72,8 +72,8 @@ export default function TopBar() {
             <SkelBox label="Searching…">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="search-hit" aria-hidden>
-                  <span className="flex items-center gap-2"><Skeleton h={12} w={90 + i * 14} /><Skeleton h={11} w={60} /><Skeleton h={10} w={48} className="ml-auto" /></span>
-                  <Skeleton h={12} w={`${60 + i * 12}%`} className="mt-2" />
+                  <span className="flex items-center gap-2"><Skeleton h={11} w={81 + i * 14} /><Skeleton h={10} w={54} /><Skeleton h={9} w={43} className="ml-auto" /></span>
+                  <Skeleton h={11} w={`${60 + i * 12}%`} className="mt-2" />
                 </div>
               ))}
             </SkelBox>

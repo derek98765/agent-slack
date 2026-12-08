@@ -35,7 +35,7 @@ export default function ProjectsPage() {
           </div>
           <div className="agents-head-actions">
             <Button appearance="primary" className="agents-new inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'addWorkspace' })}>
-              <Icon name="plus" size={18} />Create project
+              <Icon name="plus" size={16} />Create project
             </Button>
           </div>
         </header>
@@ -43,7 +43,7 @@ export default function ProjectsPage() {
           <div className="empty col">
             <span className="empty-title">No projects yet</span>
             <span className="empty-text">A project is a folder on this laptop that agents work in, with its own channels and board.</span>
-            <Button className="mt-3 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'addWorkspace' })}><Icon name="plus" size={16} />Create project</Button>
+            <Button className="mt-3 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'addWorkspace' })}><Icon name="plus" size={14} />Create project</Button>
           </div>
         ) : (
           <div className="proj-grid">
@@ -128,14 +128,14 @@ function ProjectCard({ ws }: { ws: WorkspaceInfo }) {
   return (
     <Card as="section" large className="proj-card" aria-label={ws.name}>
       <div className="proj-card-head" onContextMenu={(e) => openMenuAt(e, projectMenu(ws))}>
-        <span className="proj-card-logo"><WorkspaceAvatar ws={ws} size={40} /></span>
+        <span className="proj-card-logo"><WorkspaceAvatar ws={ws} size={36} /></span>
         <div className="proj-card-id">
           <div className="proj-card-title">
             <h2 className="proj-name truncate">{ws.name}</h2>
             {ws.missing && (
               <Button appearance="plain" className="pill framed warn proj-warn" onClick={() => void resolveMissingFolder(ws)}
                 data-tip="Its folder was moved or deleted: fix it" aria-label={`${ws.name}'s folder is missing: fix it`}>
-                <Icon name="warning" size={14} />Folder missing
+                <Icon name="warning" size={13} />Folder missing
               </Button>
             )}
           </div>
@@ -147,13 +147,13 @@ function ProjectCard({ ws }: { ws: WorkspaceInfo }) {
         <div className="proj-card-end">
           {working.length > 0 && (
             <span className="avatar-stack proj-working" role="img" aria-label={workingLabel(working)} data-tip={workingLabel(working)}>
-              {shown.map((a) => <span key={a.id}><AgentAvatar agent={a} size={28} badge={false} /></span>)}
+              {shown.map((a) => <span key={a.id}><AgentAvatar agent={a} size={25} badge={false} /></span>)}
               {working.length > shown.length && <span className="avatar-more">+{working.length - shown.length}</span>}
             </span>
           )}
           {target && (
             <Button appearance="link" className="proj-go" onClick={() => void openConversation(target.id)}>
-              Go to project<Icon name="chevron-right" size={16} />
+              Go to project<Icon name="chevron-right" size={14} />
             </Button>
           )}
         </div>
@@ -171,7 +171,7 @@ function ProjectCard({ ws }: { ws: WorkspaceInfo }) {
           return (
             <motion.div key={c.id} layout="position" transition={spring} data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}>
               <Button appearance="plain" className={`proj-row ${isUnread ? 'unread' : ''}`} onClick={() => void openConversation(c.id)}>
-                <ChannelIcon c={c} size={16} />
+                <ChannelIcon c={c} size={14} />
                 <span className="truncate">{c.title}</span>
                 <LaneTag c={c} />
                 <span className="proj-row-end">
@@ -191,12 +191,12 @@ function ProjectsSkeleton() {
   const card = (seed: number) => (
     <div className="card lg proj-card" aria-hidden>
       <div className="proj-card-head">
-        <Skeleton w={40} h={40} shape="md" />
-        <div className="proj-card-id"><Skeleton h={14} w={110 + seed * 20} /><Skeleton h={10} w={160 + seed * 10} /></div>
+        <Skeleton w={36} h={36} shape="md" />
+        <div className="proj-card-id"><Skeleton h={13} w={99 + seed * 20} /><Skeleton h={9} w={144 + seed * 10} /></div>
       </div>
       <div className="proj-rows">
         {Array.from({ length: CARD_CHANNELS }, (_, i) => (
-          <div key={i} className="proj-row"><Skeleton w={16} h={16} /><Skeleton h={12} w={`${30 + ((i * 23 + seed * 11) % 40)}%`} /></div>
+          <div key={i} className="proj-row"><Skeleton w={14} h={14} /><Skeleton h={11} w={`${30 + ((i * 23 + seed * 11) % 40)}%`} /></div>
         ))}
       </div>
     </div>

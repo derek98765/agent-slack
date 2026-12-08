@@ -1,10 +1,22 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { AgentEngine, Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
 import { addWorktree, currentBranch, isGitRepo, isProtectedBranch, pruneWorktrees, removeOwnWorktree, removeWorktree } from './worktrees.ts';
+
+const projectLocationKey = (db: Db) => `project_location:${db.machineId}` as const;
+
+export async function projectLocation(db: Db): Promise<{ path: string; defaultPath: string }> {
+  const defaultPath = join(homedir(), 'Projects');
+  return { path: await db.getSetting(projectLocationKey(db)) ?? defaultPath, defaultPath };
+}
+
+export function setProjectLocation(db: Db, path: string | null): Promise<void> {
+  return db.setSetting(projectLocationKey(db), path);
+}
 
 /** The project instructions each engine reads by itself, from the folder it runs in. */
 const PROJECT_FILES: Partial<Record<AgentEngine, string[]>> = { claude: ['CLAUDE.md'], codex: ['AGENTS.md'], gemini: ['GEMINI.md'], grok: ['AGENTS.md', 'CLAUDE.md'] };

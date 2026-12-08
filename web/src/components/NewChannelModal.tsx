@@ -55,7 +55,7 @@ export default function NewChannelModal() {
   const need = !ws && wsId !== NO_PROJECT ? 'Choose a project' : !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
 
   return (
-    <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[640px] h-[min(90vh,820px)]">
+    <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[576px] h-[min(90vh,738px)]">
       <ModalHead title="Create a channel" onClose={closePanel} className="px-6 pt-6 pb-5 border-b border-line" />
       <form className="flex-1 min-h-0 flex flex-col" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <div className="flex-1 min-h-0 overflow-y-auto details-body">
@@ -73,7 +73,7 @@ export default function NewChannelModal() {
               <label className="details-field">
                 <span className="details-label">Name</span>
                 <span className="search-field form">
-                  <Icon name="hash" size={16} />
+                  <Icon name="hash" size={14} />
                   <TextField appearance="inline" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus spellCheck={false} />
                 </span>
               </label>
@@ -86,41 +86,41 @@ export default function NewChannelModal() {
                 <Pill className={`${picked.size >= 1 ? 'accent' : ''}`}>{picked.size} added</Pill>
               </div>
               <label className="search-field mb-4">
-                <Icon name="search" size={15} />
+                <Icon name="search" size={14} />
                 <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search agents" aria-label="Search agents"
                   onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
-                {query && <IconButton type="button" onClick={() => setQuery('')} aria-label="Clear search" data-tip="Clear search"><Icon name="x" size={14} /></IconButton>}
+                {query && <IconButton type="button" onClick={() => setQuery('')} aria-label="Clear search" data-tip="Clear search"><Icon name="x" size={13} /></IconButton>}
               </label>
               <ul className="space-y-4">
                 {admin && !q && (
                   <li className="member-item">
-                    <AgentAvatar agent={admin} size={40} />
+                    <AgentAvatar agent={admin} size={36} />
                     <div className="min-w-0 flex-1">
                       <div className="font-black text-sm leading-tight flex items-center gap-2">
                         <span className="truncate">{admin.name}</span><Pill className="orchestrator">Manager · Orchestrator</Pill>
                       </div>
                       <div className="text-xs truncate text-ink-muted">Joins every channel and hands your messages to the agents.</div>
                     </div>
-                    <span className="btn small member-pick" aria-disabled="true" data-tip="The Manager is in every channel"><Icon name="check" size={14} />Always in</span>
+                    <span className="btn small member-pick" aria-disabled="true" data-tip="The Manager is in every channel"><Icon name="check" size={13} />Always in</span>
                   </li>
                 )}
                 {shown.map((a) => {
                   const on = picked.has(a.id);
                   return (
                     <li key={a.id} className="member-item">
-                      <AgentAvatar agent={a} size={40} />
+                      <AgentAvatar agent={a} size={36} />
                       <div className="min-w-0 flex-1">
                         <div className="font-black text-sm leading-tight truncate">{a.name}</div>
                         <div className="text-xs truncate text-ink-muted">{a.description || a.persona.split('\n')[0]}</div>
                       </div>
                       <Button compact type="button" className="member-pick" aria-pressed={on} onClick={() => toggle(a.id)}
                         aria-label={on ? `Remove ${a.name}` : `Add ${a.name}`} data-tip={on ? 'Click to remove' : undefined}>
-                        <Icon name={on ? 'check' : 'plus'} size={14} />{on ? 'Added' : 'Add'}
+                        <Icon name={on ? 'check' : 'plus'} size={13} />{on ? 'Added' : 'Add'}
                       </Button>
                     </li>
                   );
                 })}
-                {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={40} lines={2} seed={i} /></li>)}
+                {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={36} lines={2} seed={i} /></li>)}
                 {ready && q && shown.length === 0 && <li className="text-ui text-ink-muted">No agents match “{query.trim()}”.</li>}
                 {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the Manager.</li>}
               </ul>

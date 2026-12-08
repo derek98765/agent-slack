@@ -123,14 +123,14 @@ export default function ActivityPage() {
 function ActivitySkeleton() {
   return (
     <SkelBox label="Loading activity…">
-      <div className="act-day" aria-hidden><span><Skeleton h={12} w={48} dark /></span></div>
+      <div className="act-day" aria-hidden><span><Skeleton h={11} w={43} dark /></span></div>
       {Array.from({ length: 6 }, (_, i) => (
         <Card appearance="activity" key={i} aria-hidden>
-          <Skeleton w={36} h={36} shape="md" dark />
+          <Skeleton w={32} h={32} shape="md" dark />
           <span className="flex flex-col gap-2 min-w-0">
-            <span className="flex items-center gap-2"><Skeleton h={13} w={`${35 + ((i * 11) % 20)}%`} dark /><Skeleton h={10} w={40} className="ml-auto" dark /></span>
-            <Skeleton h={10} w="45%" dark />
-            <SkelLines lines={2} seed={i} h={11} dark />
+            <span className="flex items-center gap-2"><Skeleton h={12} w={`${35 + ((i * 11) % 20)}%`} dark /><Skeleton h={9} w={36} className="ml-auto" dark /></span>
+            <Skeleton h={9} w="45%" dark />
+            <SkelLines lines={2} seed={i} h={10} dark />
           </span>
         </Card>
       ))}
@@ -150,7 +150,7 @@ function ActivityExamples() {
     <div className="act-empty">
       <p className="text-ui">When an agent needs you or finishes work, it shows up here. For example:</p>
       <ul className="act-empty-list">
-        {EXAMPLES.map((x) => <li key={x.text}><Icon name={x.icon} size={20} />{x.text}</li>)}
+        {EXAMPLES.map((x) => <li key={x.text}><Icon name={x.icon} size={18} />{x.text}</li>)}
       </ul>
     </div>
   );
@@ -177,9 +177,9 @@ function ActivityRow({ item, conversations, workspaces, selected }: {
       className={`${item.read ? '' : 'unread'} ${selected ? 'selected' : ''} ${item.kind === 'problem' ? 'problem' : ''}`} onClick={open}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } }}
       onContextMenu={(e) => openMenuAt(e, activityMenu(item))}>
-      {agent ? <AgentAvatar agent={agent} size={36} /> : (
+      {agent ? <AgentAvatar agent={agent} size={32} /> : (
         <span className="msg-avatar act-face" aria-hidden>
-          <Icon name={isTask(item) ? 'task' : conv?.taskId ? 'branch' : channel ? 'hash' : 'user'} size={18} stroke={1.6} />
+          <Icon name={isTask(item) ? 'task' : conv?.taskId ? 'branch' : channel ? 'hash' : 'user'} size={16} stroke={1.6} />
         </span>
       )}
       <span className="min-w-0">
@@ -189,7 +189,7 @@ function ActivityRow({ item, conversations, workspaces, selected }: {
           {!item.read && <span className={`act-dot shrink-0 ${needsYou(item.kind) ? '' : 'quiet'}`} role="img" aria-label="unread" />}
         </span>
         <span className={`act-place ${tone ?? ''}`}>
-          <Icon name={KIND_ICON[item.kind]} size={14} />
+          <Icon name={KIND_ICON[item.kind]} size={13} />
           <span className="act-place-what">{what}</span>
           {project && <span className="act-place-project">· {project}</span>}
         </span>
@@ -211,7 +211,7 @@ function SelectedPane({ item, empty }: { item: ActivityItem | null; empty: boole
     <main className="grid place-items-center px-6 text-center text-ink-muted">
       {!item ? (
         <div className="empty-pane">
-          <div className="empty-pane-icon"><Icon name="bell" size={24} /></div>
+          <div className="empty-pane-icon"><Icon name="bell" size={22} /></div>
           <div className="grid gap-1">
             {empty && <h2 className="font-black text-lead text-ink">Nothing here yet</h2>}
             <p>Pick an item on the left to see it here.</p>
@@ -219,7 +219,7 @@ function SelectedPane({ item, empty }: { item: ActivityItem | null; empty: boole
         </div>
       ) : isTask(item) ? (
           <div className="max-w-sm">
-            <Icon name="task" size={40} stroke={1.4} className="mx-auto mb-3" />
+            <Icon name="task" size={36} stroke={1.4} className="mx-auto mb-3" />
             <p className="font-bold text-lead text-ink">{item.text}</p>
             <p className="mt-1 mb-4">{placeLine(item, null)}</p>
             <Button appearance="primary" onClick={() => void openActivityItem(item)}>Open the task</Button>

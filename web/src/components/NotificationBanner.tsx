@@ -9,7 +9,7 @@ export default function NotificationBanner() {
   if (!show) return null;
   return (
     <div className="notify-banner self-center" role="region" aria-label="Notifications">
-      <Icon name="bell" size={18} />
+      <Icon name="bell" size={16} />
       <span className="min-w-0 mr-4">Get notified when an agent needs you: approvals, questions, @mentions and tasks to review.</span>
       <Button appearance="primary" compact onClick={() => { void setNotifications(true).finally(() => setShow(false)); }}>Turn on</Button>
       <Button compact onClick={() => { dismissNotificationAsk(); setShow(false); }}>Not now</Button>

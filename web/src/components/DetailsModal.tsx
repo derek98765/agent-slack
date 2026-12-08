@@ -66,7 +66,7 @@ export default function DetailsModal() {
 
   return (
     <Modal label={pending ? 'Discard your unsaved changes?' : `${title} settings`} onClose={pending ? () => setPending(null) : close}
-      className="w-[760px] h-[min(90vh,860px)]">
+      className="w-[684px] h-[min(90vh,774px)]">
       {/* Kept mounted (not swapped out) so a stray edit never gets lost: `hidden` only covers it while the discard question is up. */}
       <div className="flex-1 min-w-0 flex flex-col min-h-0" hidden={!!pending}>
         <ModalHead onClose={close} className="px-6 pt-6 pb-2 gap-3" title={`${title} settings`} />
@@ -79,10 +79,10 @@ export default function DetailsModal() {
             </Tabs>
             <Button appearance="plain" className="details-members" onClick={() => guarded(() => openMembers(conv.id))}>
               <span className="avatar-stack" aria-hidden>
-                {conv.members.slice(0, 3).map((m, i) => <div key={m.id} style={{ zIndex: 10 - i }}><AgentAvatar agent={m} size={28} /></div>)}
+                {conv.members.slice(0, 3).map((m, i) => <div key={m.id} style={{ zIndex: 10 - i }}><AgentAvatar agent={m} size={25} /></div>)}
                 {conv.members.length > 3 && <div className="avatar-more">+{conv.members.length - 3}</div>}
               </span>
-              <span className="link-btn">Members ({conv.members.length})<Icon name="chevron-right" size={16} /></span>
+              <span className="link-btn">Members ({conv.members.length})<Icon name="chevron-right" size={14} /></span>
             </Button>
           </div>
         )}
@@ -100,11 +100,11 @@ export default function DetailsModal() {
               <UsagePanel conv={conv} />
               <Card appearance="details" className="rows">
                 <Button appearance="plain" className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
-                  <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
+                  <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={14} />
                 </Button>
                 {(!conv.isMain && (conv.kind === 'group' || conv.members.length === 0)) && (
                   <Button appearance="plain" className="details-row text-danger" onClick={() => void removeChannel()}>
-                    <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={16} />
+                    <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={14} />
                   </Button>
                 )}
               </Card>

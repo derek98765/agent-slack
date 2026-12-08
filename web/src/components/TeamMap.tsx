@@ -137,7 +137,7 @@ export default function TeamMap({ round, profile, agents, liveStatuses, returnTo
       <header className="agent-trace-header team-map-head">
         <h2 id={id} ref={heading} tabIndex={-1}>Team view</h2>
         <IconButton className="agent-trace-close" type="button" aria-label="Close team view" data-tip="Close team view" onClick={onClose}>
-          <Icon name="x" size={16} />
+          <Icon name="x" size={14} />
         </IconButton>
       </header>
       <div className="agent-trace-scroll team-map-scroll">
@@ -158,18 +158,18 @@ export default function TeamMap({ round, profile, agents, liveStatuses, returnTo
             const job = actorId ? jobs.get(actorId) : undefined;
             const status = job ? statusFor(job, job.turnId ? liveStatuses.get(job.turnId) : undefined, name) : undefined;
             const face = <span className="team-map-avatar" data-phase={status?.key}>
-              {actorId === null ? <UserAvatar profile={profile} size={28} /> : <AgentAvatar agent={agents.get(actorId)} size={28} />}
+              {actorId === null ? <UserAvatar profile={profile} size={25} /> : <AgentAvatar agent={agents.get(actorId)} size={25} />}
             </span>;
             const copy = <span className="team-map-node-copy">
               <strong>{name(actorId)}</strong>
               {status && <span className="team-map-status" data-phase={status.key}>
-                {status.key === 'done' && <Icon name="check" size={13} />}{status.label}
+                {status.key === 'done' && <Icon name="check" size={12} />}{status.label}
               </span>}
               {job?.task && <span className="team-map-task">{job.task}</span>}
             </span>;
             return job ? <Button key={actorId} ref={refFor(actorId)} type="button" appearance="plain" className="team-map-node team-map-pick"
               onClick={() => onActivity(job)} aria-description={`Assigned by ${name(job.fromAgentId)}`}>
-              {face}{copy}<Icon name="chevron-right" size={14} />
+              {face}{copy}<Icon name="chevron-right" size={13} />
             </Button>
               : <div key={actorId ?? 'you'} ref={refFor(actorId)} className="team-map-node">{face}{copy}</div>;
           })}

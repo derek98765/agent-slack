@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APP_TOOLS, ASSISTANT_ID, PM_ID, appToolName, type Message, type ServerEvent } from 'shared';
 import { openTestDb, type Db } from '../src/db.ts';
@@ -48,6 +48,32 @@ const dmOf = async (db: Db, agentId: string) => (await db.conversationsForAgent(
 const idle = async (orchestrator: Orchestrator, id: string) => { for (let i = 0; i < 200 && (orchestrator.isActive(id)); i++) await new Promise((r) => setTimeout(r, 10)); };
 
 describe('stage 31/39: the admin', () => {
+  it('uses the device’s chosen project location when no project path is supplied', async () => {
+    const { db, call, tool } = await setup();
+    try {
+      const route = '/api/settings/project-location';
+      const defaultPath = join(homedir(), 'Projects');
+      expect(await (await call('GET', route)).json()).toEqual({ path: defaultPath, defaultPath });
+      expect((await call('PUT', route, { path: 'relative' })).status).toBe(400);
+      expect(await (await call('PUT', route, { path: ' ~ ' })).json()).toEqual({ path: homedir(), defaultPath });
+      const custom = mkdtempSync(join(tmpdir(), 'project-location-'));
+      expect(await (await call('PUT', route, { path: custom })).json()).toEqual({ path: custom, defaultPath });
+
+      const created = await call('POST', '/api/workspaces', { name: 'My project', newFolder: true });
+      expect(created.status).toBe(201);
+      expect(await created.json()).toMatchObject({ name: 'My project', path: join(custom, 'My project') });
+      expect(existsSync(join(custom, 'My project'))).toBe(true);
+      expect((await call('POST', '/api/workspaces', { name: '../outside', newFolder: true })).status).toBe(400);
+      expect((await tool('add_workspace', { name: 'Team project' })).isError).toBeUndefined();
+      expect(existsSync(join(custom, 'Team project'))).toBe(true);
+
+      expect(await (await call('PUT', route, { path: null })).json()).toEqual({ path: defaultPath, defaultPath });
+      expect(existsSync(join(custom, 'My project'))).toBe(true);
+    } finally {
+      await db.close();
+    }
+  });
+
   it('a new install starts with the PM as admin and four starter agents, each with a DM, once', async () => {
     const { db } = await setup();
     const names = db.listAgents().map((a) => a.name).sort();

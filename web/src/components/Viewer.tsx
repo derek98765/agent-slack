@@ -56,14 +56,14 @@ function Lightbox({ images, start }: { images: { src: string; name: string }[]; 
         <span className="truncate min-w-0">{img.name}</span>
         {n > 1 && <span className="shrink-0 opacity-70">{i + 1} / {n}</span>}
         <span className="flex-1" />
-        <a className="lightbox-btn" href={img.src} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={18} /></a>
+        <a className="lightbox-btn" href={img.src} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={16} /></a>
         <CornerClose onClose={close} autoFocus lightbox />
       </div>
-      {n > 1 && <Button appearance="plain" className="lightbox-nav left" onClick={(e) => { e.stopPropagation(); go(-1); }} data-tip="Previous image" data-tip-side="right" aria-label="Previous image"><Icon name="chevron-left" size={28} /></Button>}
+      {n > 1 && <Button appearance="plain" className="lightbox-nav left" onClick={(e) => { e.stopPropagation(); go(-1); }} data-tip="Previous image" data-tip-side="right" aria-label="Previous image"><Icon name="chevron-left" size={25} /></Button>}
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.img key={img.src} src={img.src} alt={img.name} {...variants(pop)} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => { e.stopPropagation(); openMenuAt(e, imageMenu(img.src, img.name)); }} />
       </AnimatePresence>
-      {n > 1 && <Button appearance="plain" className="lightbox-nav right" onClick={(e) => { e.stopPropagation(); go(1); }} data-tip="Next image" data-tip-side="left" aria-label="Next image"><Icon name="chevron-right" size={28} /></Button>}
+      {n > 1 && <Button appearance="plain" className="lightbox-nav right" onClick={(e) => { e.stopPropagation(); go(1); }} data-tip="Next image" data-tip-side="left" aria-label="Next image"><Icon name="chevron-right" size={25} /></Button>}
     </motion.div>
   );
 }
@@ -99,7 +99,7 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
     <motion.div className="file-panel-wrap" onClick={close} {...variants(fade)}>
       <motion.aside variants={slideRight} className="file-panel" role="dialog" aria-modal="true" aria-label={baseName(path)} onClick={(e) => e.stopPropagation()}>
         <div className="file-panel-head corner-close-head">
-          <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
+          <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={16} /></span>
           <div className="min-w-0 flex-1">
             <div className="font-black truncate">{baseName(path)}</div>
             <div className="text-2xs truncate text-ink-muted" data-tip={path}>{path}{info?.size != null ? ` · ${formatBytes(info.size)}` : ''}</div>
@@ -110,9 +110,9 @@ function FilePanel({ conversationId, path }: { conversationId: string; path: str
               <Button appearance="plain" aria-pressed={source} onClick={() => setSource(true)}>Source</Button>
             </Tabs>
           )}
-          {(kind === 'html' || kind === 'pdf') && info && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={15} /></a>}
-          {info && <a className="icon-btn" href={localFileUrl(conversationId, path, true)} download data-tip="Download" aria-label="Download"><Icon name="download" size={15} /></a>}
-          <IconButton onClick={(e) => openMenuAt(e, fileMenu(conversationId, path, !!info))} data-tip="More" aria-label="More actions"><Icon name="more" size={15} /></IconButton>
+          {(kind === 'html' || kind === 'pdf') && info && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" data-tip="Open in new tab" aria-label="Open in new tab"><Icon name="external" size={14} /></a>}
+          {info && <a className="icon-btn" href={localFileUrl(conversationId, path, true)} download data-tip="Download" aria-label="Download"><Icon name="download" size={14} /></a>}
+          <IconButton onClick={(e) => openMenuAt(e, fileMenu(conversationId, path, !!info))} data-tip="More" aria-label="More actions"><Icon name="more" size={14} /></IconButton>
           <CornerClose onClose={close} autoFocus />
         </div>
         <div className="file-panel-body">
@@ -167,7 +167,7 @@ function CsvTable({ text, tsv }: { text: string; tsv: boolean }) {
 function FileSkeleton() {
   return (
     <SkelBox label="Loading file…" className="file-md flex flex-col gap-5">
-      <Skeleton h={22} w="45%" />
+      <Skeleton h={20} w="45%" />
       <SkelLines lines={4} seed={1} />
       <SkelLines lines={3} seed={4} />
       <SkelLines lines={5} seed={2} />

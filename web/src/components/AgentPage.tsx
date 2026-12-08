@@ -32,21 +32,21 @@ function ProfileSkeleton() {
   return (
     <SkelBox label="Loading…" className="flex flex-col gap-5">
       <Card as="section" large className="profile-stats" aria-hidden>
-        <div className="profile-card-title"><Skeleton h={16} w={80} /></div>
+        <div className="profile-card-title"><Skeleton h={14} w={72} /></div>
         <div className="profile-stat-row" style={{ '--cells': 4 } as React.CSSProperties}>
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="profile-stat"><Skeleton h={11} w="50%" /><Skeleton h={24} w="70%" className="mt-2" /><Skeleton h={10} w="40%" className="mt-2" /></div>
+            <div key={i} className="profile-stat"><Skeleton h={10} w="50%" /><Skeleton h={22} w="70%" className="mt-2" /><Skeleton h={9} w="40%" className="mt-2" /></div>
           ))}
         </div>
       </Card>
       {[0, 1].map((c) => (
         <Card as="section" large key={c} className="profile-card" aria-hidden>
-          <Skeleton h={16} w={180} className="mb-5" />
+          <Skeleton h={14} w={162} className="mb-5" />
           <div className="flex flex-col gap-5">
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex items-start gap-6">
-                <span className="flex flex-col gap-2 flex-1"><Skeleton h={13} w={`${30 + ((i * 17 + c * 9) % 30)}%`} /><SkelLines lines={2} seed={i + c} h={11} /></span>
-                <Skeleton h={18} w={56} />
+                <span className="flex flex-col gap-2 flex-1"><Skeleton h={12} w={`${30 + ((i * 17 + c * 9) % 30)}%`} /><SkelLines lines={2} seed={i + c} h={10} /></span>
+                <Skeleton h={16} w={50} />
               </div>
             ))}
           </div>
@@ -99,14 +99,14 @@ function Pager({ page, pages, total, onPage }: { page: number; pages: number; to
     <nav className="pager" aria-label="Pages">
       <span className="pager-range">{page * PAGE + 1}–{Math.min(total, page * PAGE + PAGE)} of {total}</span>
       <div className="pager-pages">
-        <IconButton disabled={page === 0} onClick={() => onPage(page - 1)} data-tip="Previous page" aria-label="Previous page"><Icon name="chevron-left" size={16} /></IconButton>
+        <IconButton disabled={page === 0} onClick={() => onPage(page - 1)} data-tip="Previous page" aria-label="Previous page"><Icon name="chevron-left" size={14} /></IconButton>
         {shown.map((i, k) => (
           <span key={i} className="contents">
             {k > 0 && i - shown[k - 1] > 1 && <span className="pager-gap" aria-hidden>…</span>}
             <Button appearance="plain" className="pager-num" aria-current={i === page ? 'page' : undefined} onClick={() => onPage(i)}>{i + 1}</Button>
           </span>
         ))}
-        <IconButton disabled={page === pages - 1} onClick={() => onPage(page + 1)} data-tip="Next page" aria-label="Next page"><Icon name="chevron-right" size={16} /></IconButton>
+        <IconButton disabled={page === pages - 1} onClick={() => onPage(page + 1)} data-tip="Next page" aria-label="Next page"><Icon name="chevron-right" size={14} /></IconButton>
       </div>
     </nav>
   );
@@ -166,9 +166,9 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
   return (
     <main className={`agent-profile${portrait || NONE_PORTRAIT_URL ? ' has-portrait' : ''}`}>
       <div className="profile-inner">
-        {(onBack || dm) && <Button appearance="link" className="agent-editor-back" onClick={() => (onBack ? onBack() : dm && void trySelect(dm.id))}><Icon name="arrow-left" size={16} />Back</Button>}
+        {(onBack || dm) && <Button appearance="link" className="agent-editor-back" onClick={() => (onBack ? onBack() : dm && void trySelect(dm.id))}><Icon name="arrow-left" size={14} />Back</Button>}
         <header className="profile-hero">
-          <span className="profile-avatar"><AgentAvatar agent={agent} size={72} /></span>
+          <span className="profile-avatar"><AgentAvatar agent={agent} size={65} /></span>
           <div className="min-w-0 flex-1">
             <h1 className="profile-name">{agent.name}{agent.admin && <span className="app-badge light" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}</h1>
             <p className="profile-desc">{agent.description || agent.persona.split('\n')[0]}</p>
@@ -185,8 +185,8 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
           </div>
           {dm && (
             <div className="profile-actions">
-              <Button onClick={() => void trySelect(dm.id)}><Icon name="chat" size={16} />Message</Button>
-              <Button appearance="primary" onClick={edit}><Icon name="wrench" size={16} />Edit Settings</Button>
+              <Button onClick={() => void trySelect(dm.id)}><Icon name="chat" size={14} />Message</Button>
+              <Button appearance="primary" onClick={edit}><Icon name="wrench" size={14} />Edit Settings</Button>
             </div>
           )}
         </header>
@@ -209,7 +209,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
                       <div className="profile-stat-label mb-1">{label}</div>
                       <ul className="space-y-1">
                         {APP_TOOLS.filter((t) => t.ask === ask).map((t) => (
-                          <li key={t.name} className="flex items-center gap-2"><Icon name={ask ? 'info' : 'check'} size={14} className="shrink-0" />{t.label}</li>
+                          <li key={t.name} className="flex items-center gap-2"><Icon name={ask ? 'info' : 'check'} size={13} className="shrink-0" />{t.label}</li>
                         ))}
                       </ul>
                     </div>
@@ -282,7 +282,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
                             <Button appearance="plain" className="activity-row" onClick={() => void jumpToMessage(r.conversationId, r.messageId)}>
                               <div className="min-w-0">
                                 <div className="activity-meta">
-                                  <span className="activity-where">{r.kind === 'group' && <Icon name="hash" size={14} />}{r.title}</span>
+                                  <span className="activity-where">{r.kind === 'group' && <Icon name="hash" size={13} />}{r.title}</span>
                                   <span className="activity-when">{formatWhen(r.createdAt)}</span>
                                 </div>
                                 <p className="activity-text">{r.text ? plainText(r.text) : <i>(tool calls only)</i>}</p>
@@ -328,7 +328,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
             <div className="portrait-panel">
               <div className="portrait-frame">
                 {portrait ? <img src={portrait} alt={`${agent.name}'s portrait`} />
-                  : NONE_PORTRAIT_URL ? <PortraitNone /> : <span className="portrait-none"><Icon name="user" size={56} stroke={1.5} /><span>No portrait</span></span>}
+                  : NONE_PORTRAIT_URL ? <PortraitNone /> : <span className="portrait-none"><Icon name="user" size={50} stroke={1.5} /><span>No portrait</span></span>}
               </div>
             </div>
           </aside>

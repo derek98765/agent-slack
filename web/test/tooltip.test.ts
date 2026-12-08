@@ -10,7 +10,7 @@ const at = (left: number, top: number, width = 32, height = 32) => ({ left, top,
 
 describe('placeTip', () => {
   it('sits above its button, centred', () => {
-    expect(placeTip(at(400, 300), size, win)).toEqual({ side: 'top', left: 366, top: 264 });
+    expect(placeTip(at(400, 300), size, win)).toEqual({ side: 'top', left: 366, top: 265 });
   });
   it('flips when there is no room on its side', () => {
     expect(placeTip(at(400, 10), size, win).side).toBe('bottom');
@@ -19,10 +19,10 @@ describe('placeTip', () => {
   it('takes a free side when neither its own nor the opposite fits', () => {
     expect(placeTip(at(0, 10, 1000), size, win, 'right').side).toBe('bottom');
   });
-  it('stays 8px inside the window', () => {
-    expect(placeTip(at(0, 300), size, win).left).toBe(8);
-    expect(placeTip(at(968, 300), size, win).left).toBe(892);
-    expect(placeTip(at(400, 590), { width: 100, height: 200 }, win, 'right').top).toBe(392);
+  it('stays 7px inside the window', () => {
+    expect(placeTip(at(0, 300), size, win).left).toBe(7);
+    expect(placeTip(at(968, 300), size, win).left).toBe(893);
+    expect(placeTip(at(400, 590), { width: 100, height: 200 }, win, 'right').top).toBe(393);
   });
   it('can be centred on the pointer, for a wide row', () => {
     expect(placeTip(at(0, 300, 1000), size, win, 'top', 700).left).toBe(650);

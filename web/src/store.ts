@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type Agent, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
-import { api, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
+import { api, type ArchiveResult, type ChannelKind, type Decision, type DirListing, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
 import { useOnboarding } from './onboarding.ts';
@@ -10,14 +10,14 @@ export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace'; /** A DM to move into the project. */ moveDm?: string; projectMode?: 'new' | 'existing' } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
+  | { kind: 'addWorkspace'; /** A DM to move into the project. */ moveDm?: string; projectMode?: 'new' | 'existing'; selectedFolder?: { path: string; info: DirListing | null } } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | null;
 
 /** Project settings' sections, in their order. */
 export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
 
 /** Account settings' sections, in their order. */
-export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'usage' | 'tips';
+export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'projects' | 'usage' | 'tips';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
@@ -40,6 +40,7 @@ interface State {
   conversations: ConversationWithMembers[];
   activeId: string | null;
   messages: Record<string, Message[]>;
+  typingReplies: Record<string, string>;
   /** Conversations whose history select() has fetched: until then the chat shows skeleton messages. */
   loadedMsgs: Record<string, true>;
   teamRounds: Record<string, TeamRound>;
@@ -146,7 +147,7 @@ interface State {
   /** Missing-folder banners hidden until the app reloads or the folder is found again, as `<workspace id>:<saved path>`. */
   dismissedMissing: string[];
   dismissMissing: (ws: { id: string; path: string | null }) => void;
-  addWorkspace: (b: { path: string; name?: string; newFolder?: boolean }) => Promise<WorkspaceInfo>;
+  addWorkspace: (b: { path?: string; name?: string; newFolder?: boolean }) => Promise<WorkspaceInfo>;
   /** Moves a DM to another project (null: No project); the server posts the note. */
   moveDm: (conversationId: string, workspaceId: string | null) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
@@ -198,6 +199,7 @@ export const useStore = create<State>((set, get) => ({
   conversations: [],
   activeId: null,
   messages: {},
+  typingReplies: {},
   loadedMsgs: {},
   liveTurns: {},
   teamRounds: {},
@@ -367,6 +369,16 @@ export const useStore = create<State>((set, get) => ({
   },
 
   handle: (e) => {
+    if (e.type === 'message.created' && e.typingMs) {
+      const { id, conversationId } = e.message;
+      setTimeout(() => {
+        set((s) => {
+          if (s.typingReplies[conversationId] !== id) return s;
+          const { [conversationId]: _shown, ...typingReplies } = s.typingReplies;
+          return { typingReplies };
+        });
+      }, e.typingMs);
+    }
     // A DM moved to another project (its chip, or a `#project` in a message): where its agent runs moved too.
     const was = e.type === 'conversation.changed' && e.conversation.kind === 'direct' ? get().conversations.find((c) => c.id === e.conversation.id) : undefined;
     if (was && e.type === 'conversation.changed' && was.workspaceId !== e.conversation.workspaceId) void get().loadTarget(e.conversation.id);
@@ -378,9 +390,15 @@ export const useStore = create<State>((set, get) => ({
         case 'team.round':
           return { teamRounds: { ...s.teamRounds, [e.round.conversationId]: e.round } };
         case 'message.created': {
-          const list = s.messages[e.message.conversationId] ?? [];
-          if (list.some((m) => m.id === e.message.id)) return s;
-          return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] }, unread: bump(s.unread, e.message), conversations: touch(s.conversations, e.message) };
+          const { id, conversationId } = e.message;
+          const list = s.messages[conversationId] ?? [];
+          if (list.some((m) => m.id === id)) return s;
+          return {
+            messages: { ...s.messages, [conversationId]: [...list, e.message] },
+            unread: bump(s.unread, e.message),
+            conversations: touch(s.conversations, e.message),
+            ...(e.typingMs && { typingReplies: { ...s.typingReplies, [conversationId]: id } }),
+          };
         }
         case 'message.updated': {
           const list = s.messages[e.message.conversationId];

@@ -13,7 +13,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, ENGINES, FIRST_CHAT_TASK_PROMPT, firstChatRoster, isDiscussionChannel, planOf, questionOf, type ConversationWithMembers, type TeamRoundJob } from 'shared';
+import { adminOf, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, planOf, questionOf, type ConversationWithMembers, type TeamRoundJob } from 'shared';
 import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -47,10 +47,13 @@ export default function MessagePane() {
   const openTask = useStore((s) => s.openTask);
   const task = useTasks((s) => s.tasks.find((t) => t.conversationId === activeId));
   const conv = conversations.find((c) => c.id === activeId);
-  const list = activeId ? messages[activeId] ?? [] : [];
+  const typingReplyId = useStore((s) => activeId ? s.typingReplies[activeId] : undefined);
+  const history = activeId ? messages[activeId] ?? [] : [];
+  const list = typingReplyId ? history.filter((message) => message.id !== typingReplyId) : history;
   const loaded = useStore((s) => s.loaded);
   const msgsLoaded = useStore((s) => (activeId ? !!s.loadedMsgs[activeId] : false));
   const guidedStep = useSetup((s) => s.state?.page === 'app' && s.state.conversationId === activeId ? s.state.guidedStep : null);
+  const starterWorkspaceId = useSetup((s) => s.state?.page === 'app' && s.state.conversationId === activeId ? s.state.starterWorkspaceId : undefined);
   // Messages already there when the conversation opened show at once; ones that arrive while it's open slide in.
   // `skeleton`: its messages were still loading when it opened, so they only fade in over the skeleton; a conversation
   // that was ready fades and lifts 6px instead.
@@ -135,17 +138,20 @@ export default function MessagePane() {
     // Scroll the list only: scrollIntoView would also scroll the app's own boxes and shift the page up.
     const el = scroller.current;
     if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
-  }, [list.length, liveKey, pending.length, activeId, switching, msgsLoaded, guidedStep]);
+  }, [list.length, typingReplyId, liveKey, pending.length, activeId, switching, msgsLoaded, guidedStep]);
 
   if (!conv) return loaded ? <NothingOpen /> : <ChatSkeleton />;
   // A former member (an old admin, say) keeps its name and face on what it wrote here.
   const agentById = new Map([...conversations.flatMap((c) => c.members), ...conv.members].map((a) => [a.id, a]));
   const archived = !!conv.archivedAt;
-  const teamOfferId = !archived && guidedStep === 'team'
+  const starterMain = !archived && starterWorkspaceId
+    ? conversations.find((conversation) => conversation.isMain && conversation.workspaceId === starterWorkspaceId)
+    : undefined;
+  const teamOfferId = !archived && (guidedStep === 'team' || starterMain)
     ? list.find((message) => message.sender === 'agent' && firstChatRoster(message.text)?.suggested)?.id
     : undefined;
   const taskPromptId = !archived && guidedStep === 'task'
-    ? list.find((message) => message.sender === 'agent' && message.text === FIRST_CHAT_TASK_PROMPT)?.id
+    ? list.find((message) => message.sender === 'agent' && isFirstChatTaskPrompt(message.text))?.id
     : undefined;
   const talk = isDiscussionChannel(conv);
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
@@ -192,7 +198,7 @@ export default function MessagePane() {
   const level = costLevel(spent, conv.maxCostUsd);
 
   return (
-    <div className="agent-work-shell">
+    <div className={guidedStep && !archived ? 'agent-work-shell guided-first-chat' : 'agent-work-shell'}>
     <main className="flex flex-col min-w-0 min-h-0 bg-surface">
       <header className="flex h-20 items-center justify-between px-5 shrink-0 border-b border-line">
         <div className="min-w-0">
@@ -201,23 +207,23 @@ export default function MessagePane() {
               <><span className="text-ink-muted">#</span><span className="truncate">{conv.title}</span>
                 {conv.taskId && conv.workspaceId && !archived && (
                   <Button appearance="plain" className="pill framed link min-w-0" onClick={() => void openTask(conv.taskId!, conv.workspaceId!)} data-tip="Open the task">
-                    <Icon name="task" size={12} className="mr-1" /><span className="truncate">Task{task ? `: ${task.title}` : ''}</span>
+                    <Icon name="task" size={11} className="mr-1" /><span className="truncate">Task{task ? `: ${task.title}` : ''}</span>
                   </Button>
                 )}
                 {conv.isMain && <Pill className="framed">Main channel</Pill>}
                 {talk && !archived && <Pill className="framed" data-tip="A discussion: no task card and no branch">Discussion</Pill>}
-                {archived && <Pill className="framed" data-tip="Archived: read-only"><Icon name="archive" size={12} className="mr-1" />Archived</Pill>}</>
+                {archived && <Pill className="framed" data-tip="Archived: read-only"><Icon name="archive" size={11} className="mr-1" />Archived</Pill>}</>
             ) : (
               <Button appearance="plain" className="flex items-center gap-3 min-w-0 agent-link" onClick={() => primary && openAgent(primary.id)} disabled={!primary} data-tip={primary ? `View ${primary.name}'s page` : undefined}>
-                <AgentAvatar agent={primary} size={32} /><span className="truncate agent-link-name">{conv.title}</span>
+                <AgentAvatar agent={primary} size={29} /><span className="truncate agent-link-name">{conv.title}</span>
               </Button>
             )}
           </div>
           <div className="text-ui truncate text-ink-muted mt-1">
-            {!target && !onMinds && <Skeleton h={12} w={120} className="inline-block align-middle mr-2" />}
+            {!target && !onMinds && <Skeleton h={11} w={108} className="inline-block align-middle mr-2" />}
             {where && (
               <Button appearance="link" className={`quiet mr-2 ${target?.warning ? ' text-danger' : ''}`} data-tip={`${target!.cwd}${target!.warning ? `\n${target!.warning}` : ''}`} onClick={() => openDetails('about')}>
-                <Icon name={whereIcon} size={13} className="inline -mt-0.5 mr-1" />{where}
+                <Icon name={whereIcon} size={12} className="inline -mt-0.5 mr-1" />{where}
               </Button>
             )}
             {onMinds && <span className="mr-2">Runs on HelloMinds</span>}
@@ -232,18 +238,18 @@ export default function MessagePane() {
             </Button>
           )}
           {(live || waves.length > 0 || pending.length > 0) && (
-            <Button appearance="danger" onClick={() => void stopAll()} data-tip={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, expand Agent status above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={12} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</Button>
+            <Button appearance="danger" onClick={() => void stopAll()} data-tip={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, expand Agent status above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={11} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</Button>
           )}
-          {conv.kind === 'group' && <Button className="inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} data-tip="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={13} />{conv.members.length}</Button>}
+          {conv.kind === 'group' && <Button className="inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} data-tip="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={12} />{conv.members.length}</Button>}
           {primary ? (
             <Button className="inline-flex items-center gap-1" aria-haspopup="menu"
               onClick={(e) => openMenuUnder(e.currentTarget, [
                 { icon: 'user', label: 'View Profile', onSelect: () => openAgent(primary.id) },
                 { icon: 'wrench', label: 'Edit Settings', onSelect: () => openDetails('about') },
                 { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(conv.id) },
-              ])}>More<Icon name="chevron-down" size={16} /></Button>
+              ])}>More<Icon name="chevron-down" size={14} /></Button>
           ) : (
-            <Button onClick={() => openDetails('about')} className="inline-flex items-center gap-1">Details<Icon name="chevron-right" size={16} /></Button>
+            <Button onClick={() => openDetails('about')} className="inline-flex items-center gap-1">Details<Icon name="chevron-right" size={14} /></Button>
           )}
         </div>
       </header>
@@ -253,7 +259,7 @@ export default function MessagePane() {
         <motion.div key={activeId} {...variants(initial.current.skeleton ? fade : slideUp)}>
         {groups.length === 0 && (
           <div className="px-5 py-6">
-            {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={64} /> : <div className="msg-avatar channel-intro-avatar">#</div>}
+            {conv.kind === 'direct' ? <AgentAvatar agent={primary} size={58} /> : <div className="msg-avatar channel-intro-avatar">#</div>}
             <h2 className="font-black text-title mt-3">{conv.kind === 'direct' ? conv.title : `# ${conv.title}`}</h2>
             <p className="text-ink-muted">
               {primary?.admin ? (
@@ -293,8 +299,10 @@ export default function MessagePane() {
             g.items.map((item, idx) => {
               const finished = item.more ? undefined : tracedMessages.get(item.messageId ?? item.id);
               const row = <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)}
+                continues={idx < g.items.length - 1}
                 project={projectOf?.has(item.messageId ?? item.id) ? { id: projectOf.get(item.messageId ?? item.id) ?? null } : undefined}
-                teamActions={item.id === teamOfferId ? <GuidedSetup conversationId={conv.id} step="team" /> : undefined}
+                teamSetupId={item.id === teamOfferId && guidedStep === 'team' ? conv.id : undefined}
+                starterMembers={item.id === teamOfferId ? starterMain?.members : undefined}
                 onActivity={finished ? (button) => openActivity(traceForReply(finished, undefined), button) : undefined} />;
               if (item.id === taskPromptId) return <Fragment key={item.id}>
                 {fresh(item.id) ? <motion.div {...variants(slideUp)}>{row}</motion.div> : row}
@@ -307,7 +315,7 @@ export default function MessagePane() {
         {!archived && guidedStep === 'name' && <div className="guided-row">
           <GuidedSetup key={conv.id} conversationId={conv.id} step="name" />
         </div>}
-        {conv.kind === 'direct' && <DirectTyping turns={lives.filter((turn) => !waitingFor.has(turn.agentId) && !pending.some((approval) => approval.agentId === turn.agentId))} agent={primary} />}
+        {conv.kind === 'direct' && <DirectTyping turns={lives.filter((turn) => !waitingFor.has(turn.agentId) && !pending.some((approval) => approval.agentId === turn.agentId))} agent={primary} scripted={!!typingReplyId} />}
         <AnimatePresence initial={false}>
           {pending.map((a) => <motion.div key={a.id} {...variants(slideUp)}><ApprovalCard approval={a} agent={agentById.get(a.agentId)} /></motion.div>)}
         </AnimatePresence>
@@ -318,7 +326,7 @@ export default function MessagePane() {
 
       {archived ? (
         <div className="archived-bar" role="status">
-          <Icon name="archive" size={16} />
+          <Icon name="archive" size={14} />
           <span className="min-w-0 flex-1">This channel is archived, so it's read-only.{conv.taskId ? ' Its task card is archived too.' : ''}</span>
         </div>
       ) : <>
@@ -359,12 +367,12 @@ function ChatSkeleton() {
   return (
     <main className="flex flex-col min-w-0 min-h-0 bg-surface" aria-busy="true">
       <header className="flex items-center gap-3 px-5 shrink-0 border-b border-line h-20" aria-hidden>
-        <Skeleton w={32} h={32} shape="md" />
-        <span className="flex flex-col gap-2 flex-1"><Skeleton h={16} w={180} /><Skeleton h={11} w={280} /></span>
-        <Skeleton h={32} w={84} shape="md" />
+        <Skeleton w={29} h={29} shape="md" />
+        <span className="flex flex-col gap-2 flex-1"><Skeleton h={14} w={162} /><Skeleton h={10} w={252} /></span>
+        <Skeleton h={29} w={76} shape="md" />
       </header>
       <div className="flex-1 overflow-hidden pt-5 pb-7 flex flex-col"><SkelMessages count={6} /></div>
-      <div className="composer" aria-hidden><div className="p-3 flex flex-col gap-3"><Skeleton h={14} w="30%" /><Skeleton h={20} w="100%" /></div></div>
+      <div className="composer" aria-hidden><div className="p-3 flex flex-col gap-3"><Skeleton h={13} w="30%" /><Skeleton h={18} w="100%" /></div></div>
     </main>
   );
 }
@@ -391,7 +399,7 @@ function ChannelArchiveOffer({ channel, taskStatus }: { channel: ConversationWit
     return () => { abort.abort(); clearInterval(timer); };
   }, [channel.id, taskStatus]);
   return ready ? <div className="archived-bar" role="status">
-    <Icon name="archive" size={16} />
+    <Icon name="archive" size={14} />
     <span className="flex-1">Work is complete. This channel is ready to archive.</span>
     <Button appearance="primary" onClick={() => void archiveItem({ conversationId: channel.id }, `#${channel.title}`)}>Archive</Button>
   </div> : null;

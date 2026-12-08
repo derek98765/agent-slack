@@ -29,10 +29,10 @@ export default function ProjectChip({ conv }: { conv: ConversationWithMembers })
       <Button appearance="plain" className={`pill framed link project-chip ${needs ? 'warn' : ''}`} aria-haspopup="menu"
         aria-label={`Project: ${ws?.name ?? 'No project'}. Change it`} data-tip={whereTip(target, ws?.name ?? null)}
         onClick={(e) => { const el = e.currentTarget; void refreshProjects().then(() => openMenuAbove(el, projectMenu(conv))); }}>
-        {ws ? <WorkspaceAvatar ws={ws} size={16} /> : <Icon name="folder" size={14} />}
+        {ws ? <WorkspaceAvatar ws={ws} size={14} /> : <Icon name="folder" size={13} />}
         <span className="truncate">{label}</span>
-        {needs && <Icon name="warning" size={14} />}
-        <Icon name="chevron-down" size={14} />
+        {needs && <Icon name="warning" size={13} />}
+        <Icon name="chevron-down" size={13} />
       </Button>
     </div>
   );

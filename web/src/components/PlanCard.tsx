@@ -44,9 +44,9 @@ export default function PlanCard({ messageId, block, preview = false, top, askab
     return (
       <div className={`qc qc-compact plan-card ${state.done ? 'done' : ''}`} role="group" aria-label="Plan">
         <div className="qc-meta">
-          <Icon name="clipboard" size={14} />
+          <Icon name="clipboard" size={13} />
           <span>Plan for you</span>
-          <Pill>{status === 'answered' && block.reply?.approve && <Icon name="check" size={12} />}{status === 'answered' && block.reply ? planReplyText(block.reply) : state.label}</Pill>
+          <Pill>{status === 'answered' && block.reply?.approve && <Icon name="check" size={11} />}{status === 'answered' && block.reply ? planReplyText(block.reply) : state.label}</Pill>
           {!preview && <Button appearance="link" className="quiet ml-auto" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide plan' : 'Show plan'}</Button>}
         </div>
         {(shown || preview) && <PlanText text={block.plan} clip={preview} />}
@@ -80,10 +80,10 @@ export default function PlanCard({ messageId, block, preview = false, top, askab
       ) : (
         <div className="plan-actions">
           <Button appearance="primary" disabled={busy} data-tip="Carry it out; file edits don't ask first (⌘Enter)"
-            onClick={() => void send({ approve: true, edits: 'auto' })}><Icon name="check" size={14} />Approve</Button>
+            onClick={() => void send({ approve: true, edits: 'auto' })}><Icon name="check" size={13} />Approve</Button>
           {askable && <Button disabled={busy} data-tip="Carry it out, asking before each file edit"
             onClick={() => void send({ approve: true, edits: 'ask' })}>Approve, ask before edits</Button>}
-          <Button className="ml-auto" disabled={busy} onClick={() => setChanging(true)}><Icon name="edit" size={14} />Keep planning</Button>
+          <Button className="ml-auto" disabled={busy} onClick={() => setChanging(true)}><Icon name="edit" size={13} />Keep planning</Button>
         </div>
       )}
     </div>

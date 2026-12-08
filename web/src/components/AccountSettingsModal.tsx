@@ -11,6 +11,8 @@ import SettingsModal, { SettingsGroup } from './SettingsModal.tsx';
 import UsageStats from './UsageStats.tsx';
 import { useOnboarding } from '../onboarding.ts';
 import { errText } from '../dialog.tsx';
+import { api } from '../api.ts';
+import FolderPicker from './FolderPicker.tsx';
 
 const MAX_NAME = 40;
 
@@ -26,6 +28,7 @@ export default function AccountSettingsModal({ initial }: { initial: AccountSect
       { id: 'profile', label: 'Profile', icon: 'user', unsaved, content: <ProfileSection onUnsaved={setUnsaved} onSaving={setSaving} /> },
       { id: 'appearance', label: 'Appearance', icon: 'palette', content: <AppearanceSection /> },
       { id: 'notifications', label: 'Notifications', icon: 'bell', content: <NotificationsSection /> },
+      { id: 'projects', label: 'Projects', icon: 'folder', content: <ProjectLocationSection /> },
       { id: 'usage', label: 'Usage', icon: 'chart', content: <UsageStats /> },
       { id: 'tips', label: 'Tips', icon: 'info', content: <TipsSection /> },
     ]} />
@@ -91,7 +94,7 @@ function ProfileSection({ onUnsaved, onSaving }: { onUnsaved: (v: boolean) => vo
         <div className="flex items-start gap-6">
           {upload
             ? <img src={upload} alt="" className="object-cover rounded-md shrink-0 size-40" />
-            : <AvatarFace avatar={photo} name={faceName} size={160} />}
+            : <AvatarFace avatar={photo} name={faceName} size={144} />}
           <div className="min-w-0">
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ''; }} />
             <div className="flex gap-2">
@@ -104,7 +107,7 @@ function ProfileSection({ onUnsaved, onSaving }: { onUnsaved: (v: boolean) => vo
                 return (
                   <Button appearance="plain" key={t.id} type="button" role="radio" aria-checked={photo === value} data-tip={label} aria-label={label}
                     className={`avatar-choice ${photo === value ? 'picked' : ''}`} onClick={() => pick(value)}>
-                    <AvatarFace avatar={value} name={faceName} size={40} />
+                    <AvatarFace avatar={value} name={faceName} size={36} />
                   </Button>
                 );
               })}
@@ -146,7 +149,7 @@ function NotificationsSection() {
   const [notify, setNotify] = useState(notificationState);
   return (
     <SettingsGroup label="Notifications" help="Shown only while the tab is in the background. Clicking one opens the item. Saved in this browser.">
-      <label className="flex items-start gap-2 text-sm max-w-[640px]">
+      <label className="flex items-start gap-2 text-sm max-w-[576px]">
         <Checkbox className="mt-1" checked={notify === 'on'} disabled={notify === 'unsupported' || notify === 'blocked'}
           onChange={(e) => { void setNotifications(e.target.checked).then(setNotify); }} />
         <span>Notify me when an agent needs me: approval requests, Manager questions, @mentions and tasks ready for review.
@@ -158,6 +161,35 @@ function NotificationsSection() {
           )}
         </span>
       </label>
+    </SettingsGroup>
+  );
+}
+
+function ProjectLocationSection() {
+  const [location, setLocation] = useState<{ path: string; defaultPath: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.projectLocation().then((value) => { if (active) setLocation(value); }, (e: unknown) => { if (active) setError(errText(e)); });
+    return () => { active = false; };
+  }, []);
+
+  const save = async (path: string | null) => {
+    setSaving(true);
+    setError(null);
+    try { setLocation(await api.setProjectLocation(path)); }
+    catch (e) { setError(errText(e)); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <SettingsGroup label="Default project location" help="New projects are saved here on this device unless you choose a different folder for a project." error={error}>
+      {location ? <fieldset disabled={saving} className="grid gap-3">
+        <FolderPicker value={location.path} info={null} onChange={(path) => void save(path)} prompt="Choose the default folder for new projects" />
+        {location.path !== location.defaultPath && <Button type="button" className="justify-self-start" onClick={() => void save(null)}>Reset to ~/Projects</Button>}
+      </fieldset> : !error && <p role="status" className="text-ui text-ink-muted">Loading project location…</p>}
     </SettingsGroup>
   );
 }

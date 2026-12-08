@@ -35,7 +35,7 @@ export default function TaskPage() {
       <main className="grid place-items-center">
         <div className="empty-pane max-w-md">
           <div className="empty-pane-icon">
-            <Icon name="task" size={24} />
+            <Icon name="task" size={22} />
           </div>
           <h2 className="font-black text-title text-ink">Tasks</h2>
           <p className="text-ink-muted">Tasks belong to a project: create one first. The Manager adds tasks when you ask it for work, and you can add your own.</p>
@@ -55,7 +55,7 @@ export default function TaskPage() {
             <div className="min-w-0">
               <h1 className="agents-title">Tasks</h1>
               <p className="task-sub">
-                {ws && <WorkspaceAvatar ws={ws} size={16} />}
+                {ws && <WorkspaceAvatar ws={ws} size={14} />}
                 <span className="truncate">{ws ? ws.name : `${workspaces.length} ${workspaces.length === 1 ? 'project' : 'projects'}`}</span>
                 <span className="shrink-0">· {loaded ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` : '… tasks'}</span>
               </p>
@@ -63,9 +63,6 @@ export default function TaskPage() {
             <div className="task-controls">
               <Select aria-label="Project" className="task-project-select" value={ws?.id ?? ''} onChange={(v) => setFilter(v || null)}
                 options={[{ value: '', label: 'All projects' }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]} />
-              <Button appearance="primary" className="task-new" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>
-                <Icon name="plus" size={16} />New task
-              </Button>
             </div>
           </div>
         </header>
@@ -81,7 +78,7 @@ export default function TaskPage() {
       }}>
         {open && (
           <motion.div key="detail" ref={detailSlot} className="task-detail-slot flex justify-end min-h-0 overflow-hidden shrink-0"
-            initial={{ width: 0, opacity: 0 }} animate={{ width: 400, opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT } }}
+            initial={{ width: 0, opacity: 0 }} animate={{ width: 360, opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT } }}
             exit={{ width: 0, opacity: 0, transition: { duration: DUR.base, ease: EASE_IN } }}>
             <TaskDetail />
           </motion.div>

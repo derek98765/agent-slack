@@ -123,10 +123,10 @@ export default function MemoryEditor({ base, indexName, folder, intro, onTidy, a
   if ((text === null || !status) && !error) {
     return (
       <SkelBox label="Loading memory…" className={`mem-editor${fill ? ' fill' : ''}`}>
-        {intro && <Skeleton h={11} w="70%" />}
-        <Skeleton h={11} w="45%" />
+        {intro && <Skeleton h={10} w="70%" />}
+        <Skeleton h={10} w="45%" />
         <div className="mem-grid" aria-hidden>
-          <div className="mem-files">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="mem-file"><Skeleton h={11} w={`${50 + ((i * 13) % 35)}%`} /></span>)}</div>
+          <div className="mem-files">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="mem-file"><Skeleton h={10} w={`${50 + ((i * 13) % 35)}%`} /></span>)}</div>
           <Skeleton h={fill ? '100%' : '20rem'} shape="md" />
         </div>
       </SkelBox>

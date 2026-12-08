@@ -156,7 +156,7 @@ export const api = {
   target: (id: string) => fetch(`/api/conversations/${id}/target`).then((r) => json<RunTarget>(r)),
   workspaces: () => fetch('/api/workspaces').then((r) => json<WorkspaceList>(r)),
   removeLegacyWorktree: (path: string) => post(`/api/legacy-worktrees?path=${encodeURIComponent(path)}`, 'DELETE').then(noBody),
-  createWorkspace: (b: { path: string; name?: string; color?: string; newFolder?: boolean }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
+  createWorkspace: (b: { path?: string; name?: string; color?: string; newFolder?: boolean }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
   updateWorkspace: (id: string, b: { name?: string; color?: string }) => post(`/api/workspaces/${id}`, 'PUT', b).then((r) => json<WorkspaceInfo>(r)),
   setWorkspaceLogo: (id: string, dataUrl: string) => post(`/api/workspaces/${id}/logo`, 'PUT', { dataUrl }).then((r) => json<WorkspaceInfo>(r)),
   /** Where the workspace's folder is on this laptop. */
@@ -170,6 +170,8 @@ export const api = {
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
   settings: () => fetch('/api/settings').then((r) => json<{ tipsSeen: TipKind[] }>(r)),
+  projectLocation: () => fetch('/api/settings/project-location').then((r) => json<{ path: string; defaultPath: string }>(r)),
+  setProjectLocation: (path: string | null) => post('/api/settings/project-location', 'PUT', { path }).then((r) => json<{ path: string; defaultPath: string }>(r)),
   /** Marks one tip as shown, or with `null` brings every tip back ("Show tips again"). */
   tipSeen: (kind: TipKind | null) => post('/api/settings', 'PUT', kind ? { tipSeen: kind } : { tipsSeen: [] }).then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   pickFolder: (prompt?: string, showHidden?: boolean) => post('/api/fs/pick', 'POST', { prompt, showHidden }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
@@ -191,7 +193,9 @@ export const api = {
   setupProviders: (fresh = false) => fetch(`/api/setup/providers?fresh=${fresh}`).then((r) => json<SetupProviders>(r)),
   startSetup: () => post('/api/setup/start', 'POST', {}).then((r) => json<SetupState>(r)),
   completeSetup: (draft: SetupDraft) => post('/api/setup/complete', 'POST', draft).then((r) => json<SetupState>(r)),
-  advanceSetup: (step: 'name' | 'team' | 'dismiss-team' | 'finish-task') => post('/api/setup/advance', 'POST', { step }).then((r) => json<SetupState>(r)),
+  advanceSetup: (step: 'name' | 'team' | 'dismiss-team' | 'finish-task', starterNames?: string[]) =>
+    post('/api/setup/advance', 'POST', { step, starterNames }).then((r) => json<SetupState>(r)),
+  addSetupStarter: (name: string) => post('/api/setup/starter-agent', 'POST', { name }).then((r) => json<ConversationWithMembers>(r)),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
   portraits: () => fetch('/api/portraits').then((r) => json<{ id: string; url: string }[]>(r)),
   /** Starts a Codex portrait; a CodexSetupError when Codex isn't installed or signed in yet. */

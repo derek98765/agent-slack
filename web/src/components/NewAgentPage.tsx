@@ -80,7 +80,7 @@ export default function NewAgentPage() {
     <main className="agent-editor">
       <div className="agent-editor-inner">
         {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
-        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</Button>
+        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={14} />Back</Button>
         <header className="agent-editor-head">
           <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
@@ -88,7 +88,7 @@ export default function NewAgentPage() {
           <nav className="new-agent-tabs" aria-label="How to start">
             {TABS.map((x) => (
               <Button appearance="plain" key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
-                <Icon name={x.icon} size={16} /><span>{x.label}</span>
+                <Icon name={x.icon} size={14} /><span>{x.label}</span>
               </Button>
             ))}
           </nav>
@@ -141,7 +141,7 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, cate
           ))}
         </div>
         <label className="search-field tpl-search">
-          <Icon name="search" size={15} />
+          <Icon name="search" size={14} />
           <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" autoFocus />
         </label>
       </div>
@@ -151,8 +151,8 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, cate
           <SkelBox label="Loading templates…" className="tpl-grid-sm">
             {Array.from({ length: 6 }, (_, i) => (
               <Card key={i} className="tpl-small" aria-hidden>
-                <Skeleton w={88} h={88} shape="lg" />
-                <span className="tpl-small-body"><Skeleton h={14} w="55%" /><SkelLines lines={2} seed={i} h={10} /><Skeleton h={16} w={64} className="mt-auto" /></span>
+                <Skeleton w={79} h={79} shape="lg" />
+                <span className="tpl-small-body"><Skeleton h={13} w="55%" /><SkelLines lines={2} seed={i} h={9} /><Skeleton h={14} w={58} className="mt-auto" /></span>
               </Card>
             ))}
           </SkelBox>
@@ -264,7 +264,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         <div className="import-sources" role="radiogroup" aria-label="Import from">
           {SOURCES.map((x) => (
             <Card as="button" pickable key={x.id} role="radio" aria-checked={source === x.id} className="import-source" onClick={() => setSource(x.id)}>
-              <span className="import-source-name"><ProviderLogo engine={x.id} size={18} />{x.name}</span>
+              <span className="import-source-name"><ProviderLogo engine={x.id} size={16} />{x.name}</span>
               <span className="import-source-hint">{x.hint}</span>
             </Card>
           ))}
@@ -277,8 +277,8 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
           <SkelBox label="Looking…" className="imp-grid">
             {Array.from({ length: 4 }, (_, i) => (
               <Card key={i} className="imp-card" aria-hidden>
-                <Skeleton w={20} h={20} />
-                <span className="imp-body"><Skeleton h={14} w="50%" /><SkelLines lines={2} seed={i} h={10} /></span>
+                <Skeleton w={18} h={18} />
+                <span className="imp-body"><Skeleton h={13} w="50%" /><SkelLines lines={2} seed={i} h={9} /></span>
               </Card>
             ))}
           </SkelBox>
@@ -288,7 +288,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
           <div className="imp-toolbar">
             {items.length > 8 && (
               <label className="search-field imp-search">
-                <Icon name="search" size={15} />
+                <Icon name="search" size={14} />
                 <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={source === 'minds' ? 'Search by name or mind id' : 'Search by name'} aria-label="Search the import list" />
               </label>
             )}
@@ -346,7 +346,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           {c.source && <Pill className="square" data-tip={`Linked to ${c.source}`}>linked</Pill>}
           {c.mind && (
             <Button appearance="plain" type="button" className="imp-id" onClick={copyId} data-tip={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
-              {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} className={copied ? 'copy-done' : undefined} />
+              {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={10} className={copied ? 'copy-done' : undefined} />
             </Button>
           )}
         </span>
