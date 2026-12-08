@@ -72,7 +72,7 @@ export default function AddWorkspaceModal() {
           {newFolder ? (
             <p className="wrap-anywhere text-ui text-ink-muted">
               {location ? <>Your project folder will be created in <b>{location}</b>.</> : 'Your project folder will be created in your default project location.'}
-              <Button type="button" appearance="link" className="ml-2 inline text-ui" disabled={saving || choosing} onClick={() => void changeLocation()}>Change</Button>
+              <Button type="button" appearance="underlined" className="ml-2 inline text-ui" disabled={saving || choosing} onClick={() => void changeLocation()}>Change</Button>
             </p>
           ) : <p className="text-ui text-ink-muted">A project uses a folder on this Mac. It can be a Git repository. Its channels and their agents work inside it.</p>}
           {!newFolder && <FolderPicker value={path} info={info} onChange={onFolder} prompt="Choose the project folder" />}

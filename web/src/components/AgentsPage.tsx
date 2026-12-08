@@ -123,8 +123,8 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
                 <motion.div key="first" className="agent-first empty col" variants={listItem} custom={visible.length} initial="initial" animate="animate" exit="exit">
                   <span className="empty-title">Create your first teammate</span>
                   <span className="empty-text">Your Manager runs the team. Pick an expert template, start from scratch or import an agent you already have.</span>
-                  <Button className="mt-2 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>
-                    <Icon name="grid" size={14} />Browse templates
+                  <Button className="agent-first-btn mt-2 inline-flex items-center gap-1.5" onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>
+                    <Icon name="plus" size={14} />Create agent
                   </Button>
                 </motion.div>
               )}

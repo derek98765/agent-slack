@@ -244,7 +244,8 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
       emit({ type: 'conversation.created', conversation: main });
       return ok(ws);
     }
-    if (is('POST', 'fs/pick')) return ok({ path: FOLDER, info: folder });
+    // The demo has no real file picker. A pick for where new projects go answers with a parent folder, not a project.
+    if (is('POST', 'fs/pick')) return ok(body.prompt?.includes('new projects') ? { path: '/Users/you/Documents', info: null } : { path: FOLDER, info: folder });
     if (is('GET', 'fs/dirs')) return ok(folder);
     if (root === 'workspaces' && sub === 'tasks') {
       if (method === 'GET') return ok(tasks.filter((t) => t.workspaceId === key));

@@ -60,7 +60,9 @@ function SectionHint({ hint }: { hint: Hint }) {
   return (
     <div className="sb-hint">
       <p>{hint.text}</p>
-      <Button appearance="plain" className="sb-hint-btn" onClick={() => runAction(hint.action)}>{hint.action.label}</Button>
+      <Button appearance="plain" className="sb-hint-btn" onClick={() => runAction(hint.action)}>
+        {hint.action.label === 'Create channel' && <Icon name="plus" size={13} />}{hint.action.label}
+      </Button>
     </div>
   );
 }
