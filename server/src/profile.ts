@@ -1,11 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { AVATAR_TEMPLATES, type UserProfile } from 'shared';
+import { AVATAR_TEMPLATES, MAX_DISPLAY_NAME, type UserProfile } from 'shared';
 import type { Db } from './db.ts';
 import { avatarFiles, decodeAvatar, readAvatarFile, removeAvatarFiles, writeAvatarFile } from './images.ts';
-
-export const MAX_DISPLAY_NAME = 40;
 
 /** The name the user goes by when they have not set one: USER_NAME, else the OS username. */
 export function defaultDisplayName(): string {

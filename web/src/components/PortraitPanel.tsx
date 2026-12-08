@@ -27,7 +27,7 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
           : n && NONE_PORTRAIT_URL ? <PortraitNone />
           : (
             <span className="portrait-none">
-              <Icon name="user" size={56} stroke={1.5} />
+              <Icon name="user" size={50} stroke={1.5} />
               <span>{n ? 'No portrait' : 'No portraits yet'}</span>
               {!n && <span className="hint text-center">Add full-body images to <code>web/src/images/portraits</code>, or generate one.</span>}
             </span>
@@ -37,7 +37,7 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
             <span>
               <span>Generating a new portrait…</span>
               <span className="hint">Usually 1–2 minutes · {gen.seconds}s</span>
-              <Button appearance="accent" compact type="button" onClick={gen.cancel}><Icon name="stop" size={14} />Stop</Button>
+              <Button appearance="accent" compact type="button" onClick={gen.cancel}><Icon name="stop" size={13} />Stop</Button>
             </span>
           </span>
         )}
@@ -48,9 +48,9 @@ export default function PortraitPanel({ value, onChange }: { value: string | nul
       </div>
       {n > 0 && (
         <div className="portrait-nav">
-          <IconButton type="button" onClick={() => step(-1)} aria-label="Previous portrait" data-tip="Previous"><Icon name="chevron-left" size={16} /></IconButton>
+          <IconButton type="button" onClick={() => step(-1)} aria-label="Previous portrait" data-tip="Previous"><Icon name="chevron-left" size={14} /></IconButton>
           <span aria-live="polite">{i < 0 ? `${n} to pick from` : `${i + 1} of ${n}`}</span>
-          <IconButton type="button" onClick={() => step(1)} aria-label="Next portrait" data-tip="Next"><Icon name="chevron-right" size={16} /></IconButton>
+          <IconButton type="button" onClick={() => step(1)} aria-label="Next portrait" data-tip="Next"><Icon name="chevron-right" size={14} /></IconButton>
           <Button appearance="link" type="button" onClick={() => setPicking(true)}>Select</Button>
         </div>
       )}
@@ -78,7 +78,7 @@ export function PortraitNone({ generating = false }: { generating?: boolean }) {
 function Tool({ icon, label, title, onClick, disabled }: { icon: string; label: string; title?: string; onClick: () => void; disabled?: boolean }) {
   return (
     <Button appearance="plain" type="button" className="portrait-tool" onClick={onClick} disabled={disabled} data-tip={title}>
-      <span className="portrait-tool-circle"><Icon name={icon} size={18} /></span>
+      <span className="portrait-tool-circle"><Icon name={icon} size={16} /></span>
       <span>{label}</span>
     </Button>
   );
@@ -88,19 +88,19 @@ function Tool({ icon, label, title, onClick, disabled }: { icon: string; label: 
 function PortraitPicker({ list, value, onPick, onClose }: { list: Portrait[]; value: string | null; onPick: (id: string | null) => void; onClose: () => void }) {
   const picked = (id: string | null) => (value === id || (id === null && !portraitUrl(value)) ? 'true' : 'false');
   return (
-    <Modal label="Choose an appearance" onClose={onClose} className="w-[640px]">
+    <Modal label="Choose an appearance" onClose={onClose} className="w-[576px]">
       <ModalHead title="Choose an appearance" onClose={onClose} />
       <div className="modal-body">
         <div className="portrait-grid" role="radiogroup" aria-label="Portraits">
           <Card as="button" pickable type="button" role="radio" aria-checked={picked(null)} className="portrait-option none" onClick={() => onPick(null)}>
-            {NONE_PORTRAIT_URL ? <img src={NONE_PORTRAIT_URL} alt="" /> : <Icon name="user" size={32} stroke={1.5} />}
+            {NONE_PORTRAIT_URL ? <img src={NONE_PORTRAIT_URL} alt="" /> : <Icon name="user" size={29} stroke={1.5} />}
             <span className="portrait-option-label">None</span>
-            {picked(null) === 'true' && <span className="portrait-option-check"><Icon name="check" size={12} /></span>}
+            {picked(null) === 'true' && <span className="portrait-option-check"><Icon name="check" size={11} /></span>}
           </Card>
           {list.map((p, k) => (
             <Card as="button" pickable key={p.id} type="button" role="radio" aria-checked={picked(p.id)} aria-label={`Portrait ${k + 1}`} className="portrait-option" onClick={() => onPick(p.id)}>
               <img src={p.url} alt="" loading="lazy" />
-              {picked(p.id) === 'true' && <span className="portrait-option-check"><Icon name="check" size={12} /></span>}
+              {picked(p.id) === 'true' && <span className="portrait-option-check"><Icon name="check" size={11} /></span>}
             </Card>
           ))}
         </div>
@@ -128,17 +128,17 @@ function PromptModal({ onGenerate, onClose }: { onGenerate: (prompt: string) => 
   useEffect(() => { load('man'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const text = prompt ?? '';
   return (
-    <Modal labelledBy={id} onClose={onClose} className="w-[640px]">
+    <Modal labelledBy={id} onClose={onClose} className="w-[576px]">
       <ModalHead id={id} title="Customize appearance" onClose={onClose} />
       <div className="px-5">
         <p className="text-sm text-ink-muted mb-3">This is the prompt Codex will draw from. Edit it to change the character, then generate.</p>
         <div className="flex items-center gap-2 mb-3">
           <Tabs appearance="segmented" className="wide gender" role="group" aria-label="Gender">
-            <Button appearance="plain" type="button" className="male" aria-pressed={gender === 'man'} onClick={() => load('man')}><Icon name="male" size={16} />Male</Button>
-            <Button appearance="plain" type="button" className="female" aria-pressed={gender === 'woman'} onClick={() => load('woman')}><Icon name="female" size={16} />Female</Button>
+            <Button appearance="plain" type="button" className="male" aria-pressed={gender === 'man'} onClick={() => load('man')}><Icon name="male" size={14} />Male</Button>
+            <Button appearance="plain" type="button" className="female" aria-pressed={gender === 'woman'} onClick={() => load('woman')}><Icon name="female" size={14} />Female</Button>
           </Tabs>
           <IconButton type="button" onClick={() => load(gender === 'person' ? undefined : gender)} disabled={loading} aria-label="Use another prompt" data-tip="Use another prompt">
-            <Icon name="refresh" size={16} />
+            <Icon name="refresh" size={14} />
           </IconButton>
         </div>
         {error ? <p className="portrait-error" role="alert">{error}</p>

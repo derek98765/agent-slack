@@ -7,7 +7,6 @@ import { permanent } from '../src/menus.ts';
 import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
 import Sidebar from '../src/components/Sidebar.tsx';
-import { createRows } from '../src/components/CreateMenu.tsx';
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, name: id, slug: id, avatar: '', description: '', persona: '', language: null, replyLength: 'medium', tone: null, engine: 'claude', model: null,
@@ -31,13 +30,13 @@ describe('stage 31: empty states', () => {
   it('the sidebar explains each empty section, with its button', () => {
     expect(sidebarHints({ ownAgentCount: 3 })).toEqual({ agents: null });
     expect(sidebarHints({ ownAgentCount: 0 }).agents)
-      .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Browse templates', view: 'agents' } });
+      .toEqual({ text: 'Create agents from templates, or ask the Manager.', action: { label: 'Create agent', panel: { kind: 'new', tab: 'templates' } } });
     expect(ownAgents([agent('assistant'), agent(PM_ID, { admin: true }), agent('x')]).map((a) => a.id)).toEqual(['assistant', 'x']);
   });
 
   it('each button opens the right modal or page', () => {
     runAction(sidebarHints({ ownAgentCount: 0 }).agents!.action);
-    expect(useStore.getState().view).toBe('agents');
+    expect(useStore.getState().panel).toEqual({ kind: 'new', tab: 'templates' });
     runAction({ label: 'New task', newTask: true });
     expect(useStore.getState().view).toBe('task');
     expect(useTasks.getState().open).toEqual({ mode: 'new', status: 'backlog' });
@@ -54,21 +53,6 @@ describe('stage 31: empty states', () => {
     expect(html).not.toContain('Create a project first');
     expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
     expect(html).toContain('app-badge');
-  });
-
-  it('the + at the top of the sidebar creates an agent, a channel or a project; none is off (stage 48: a channel may have no project)', () => {
-    const rows = createRows();
-    expect(rows.map((r) => r.label)).toEqual(['Create agent', 'Create channel', 'Create project']);
-    expect(rows.some((r) => r.off)).toBe(false);
-    const opened = rows.map((r) => { r.action(); return useStore.getState().panel?.kind; });
-    expect(opened).toEqual(['new', 'newChannel', 'addWorkspace']);
-    // An open agent page is asked first, so its unsaved edits aren't dropped.
-    const guard = vi.fn();
-    useStore.setState({ panel: null, editorGuard: guard });
-    rows.forEach((r) => r.action());
-    useStore.setState({ editorGuard: null });
-    expect(guard).toHaveBeenCalledTimes(3);
-    expect(useStore.getState().panel).toBeNull();
   });
 
   it('nothing opens by itself while things change around it (another tab, the admin)', async () => {

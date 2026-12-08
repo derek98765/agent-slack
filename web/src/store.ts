@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type Agent, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
-import { api, type ArchiveResult, type ChannelKind, type Decision, type LimitsBody } from './api.ts';
+import { api, type ArchiveResult, type ChannelKind, type Decision, type DirListing, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
 import { useOnboarding } from './onboarding.ts';
@@ -10,14 +10,14 @@ export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace'; /** A DM to move into the new project (its chip's Add project…). */ moveDm?: string } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
+  | { kind: 'addWorkspace'; /** A DM to move into the project. */ moveDm?: string; projectMode?: 'new' | 'existing'; selectedFolder?: { path: string; info: DirListing | null } } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | null;
 
 /** Project settings' sections, in their order. */
 export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
 
 /** Account settings' sections, in their order. */
-export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'usage' | 'tips';
+export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'projects' | 'usage' | 'tips';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
@@ -40,6 +40,7 @@ interface State {
   conversations: ConversationWithMembers[];
   activeId: string | null;
   messages: Record<string, Message[]>;
+  typingReplies: Record<string, string>;
   /** Conversations whose history select() has fetched: until then the chat shows skeleton messages. */
   loadedMsgs: Record<string, true>;
   teamRounds: Record<string, TeamRound>;
@@ -54,10 +55,6 @@ interface State {
   /** Which list Chat's sidebar shows, remembered in this browser (stage 50). */
   chatMode: ChatMode;
   setChatMode: (mode: ChatMode) => void;
-  /** Home (the old Projects page) fills Chat's main pane instead of a conversation (stage 50). */
-  home: boolean;
-  /** Shows Home in Chat, with the sidebar on Projects. */
-  openHome: () => void;
   /** Opens the closed project group holding a conversation, if any. */
   openGroupOf: (conversationId: string) => void;
   /** Every agent, with or without a DM (`GET /api/agents`), loaded with the conversations. */
@@ -146,7 +143,7 @@ interface State {
   /** Missing-folder banners hidden until the app reloads or the folder is found again, as `<workspace id>:<saved path>`. */
   dismissedMissing: string[];
   dismissMissing: (ws: { id: string; path: string | null }) => void;
-  addWorkspace: (b: { path: string; name?: string }) => Promise<WorkspaceInfo>;
+  addWorkspace: (b: { path?: string; name?: string; newFolder?: boolean }) => Promise<WorkspaceInfo>;
   /** Moves a DM to another project (null: No project); the server posts the note. */
   moveDm: (conversationId: string, workspaceId: string | null) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
@@ -198,6 +195,7 @@ export const useStore = create<State>((set, get) => ({
   conversations: [],
   activeId: null,
   messages: {},
+  typingReplies: {},
   loadedMsgs: {},
   liveTurns: {},
   teamRounds: {},
@@ -226,9 +224,9 @@ export const useStore = create<State>((set, get) => ({
   // From the Agents page the profile opens in place: the rail stays on Agents, and Back returns to the grid.
   openAgent: (agentId) => set((s) => (s.view === 'agents' && !s.panel
     ? { agentsProfile: agentId, ...withoutEditor(s) }
-    : { agentPage: agentId, agentsProfile: null, view: 'chat', home: false, ...withoutEditor(s) })),
+    : { agentPage: agentId, agentsProfile: null, view: 'chat', ...withoutEditor(s) })),
   select: async (id, reveal = false) => {
-    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(reveal ? { home: false, ...revealIn(s, id) } : {}) }));
+    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(reveal ? revealIn(s, id) : {}) }));
     if (reveal) saveSidebar(get());
     try { localStorage.setItem(LAST_KEY, id); } catch { /* Chat starts on the first channel instead */ }
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
@@ -283,11 +281,6 @@ export const useStore = create<State>((set, get) => ({
     set({ chatMode });
     saveSidebar(get());
   },
-  home: false,
-  openHome: () => {
-    set((s) => ({ view: 'chat', home: true, agentPage: null, agentsProfile: null, chatMode: 'projects', ...withoutEditor(s) }));
-    saveSidebar(get());
-  },
   moveWorkspace: async (id, index) => {
     set((s) => ({ workspaces: applyWorkspaceMove(s.workspaces, id, index) }));
     try {
@@ -304,16 +297,12 @@ export const useStore = create<State>((set, get) => ({
   loadWorkspaces: async () => {
     const { workspaces, legacyWorktrees } = await api.workspaces();
     // A folder that is found again forgets its dismissal, so it shows the banner if it goes missing again at the same path.
-    const stillMissing = new Set(workspaces.filter((w) => w.missing).map((w) => w.id));
+    const stillMissing = new Set(workspaces.filter((w) => w.missing || w.path === null).map((w) => w.id));
     set((st) => ({ workspaces, legacyWorktrees, dismissedMissing: st.dismissedMissing.filter((k) => stillMissing.has(k.slice(0, k.indexOf(':')))) }));
   },
   addWorkspace: async (b) => {
     const ws = await api.createWorkspace(b);
     await get().loadWorkspaces();
-    const setup = useSetup.getState();
-    if (setup.state?.page === 'app' && setup.state.guidedStep === 'project' && setup.state.conversationId === get().activeId) {
-      setup.setState(await api.advanceSetup('project'));
-    }
     return ws;
   },
   moveDm: async (id, workspaceId) => {
@@ -336,7 +325,7 @@ export const useStore = create<State>((set, get) => ({
     const { conversations, activeId } = get();
     if (!activeId || !visibleConversations(conversations).some((c) => c.id === activeId)) {
       const first = conversationToOpen(get());
-      if (first) await get().select(first.id, !get().home); else set({ activeId: null });
+      if (first) await get().select(first.id, true); else set({ activeId: null });
     }
   },
   targets: {},
@@ -354,7 +343,7 @@ export const useStore = create<State>((set, get) => ({
     // Chat with nothing open opens something.
     const s = get();
     const open = view === 'chat' && s.loaded && !s.activeId && !s.agentPage ? conversationToOpen(s) : undefined;
-    if (open) void s.select(open.id, !s.home);
+    if (open) void s.select(open.id, true);
   },
 
   send: async (text, images = []) => {
@@ -371,6 +360,16 @@ export const useStore = create<State>((set, get) => ({
   },
 
   handle: (e) => {
+    if (e.type === 'message.created' && e.typingMs) {
+      const { id, conversationId } = e.message;
+      setTimeout(() => {
+        set((s) => {
+          if (s.typingReplies[conversationId] !== id) return s;
+          const { [conversationId]: _shown, ...typingReplies } = s.typingReplies;
+          return { typingReplies };
+        });
+      }, e.typingMs);
+    }
     // A DM moved to another project (its chip, or a `#project` in a message): where its agent runs moved too.
     const was = e.type === 'conversation.changed' && e.conversation.kind === 'direct' ? get().conversations.find((c) => c.id === e.conversation.id) : undefined;
     if (was && e.type === 'conversation.changed' && was.workspaceId !== e.conversation.workspaceId) void get().loadTarget(e.conversation.id);
@@ -382,9 +381,15 @@ export const useStore = create<State>((set, get) => ({
         case 'team.round':
           return { teamRounds: { ...s.teamRounds, [e.round.conversationId]: e.round } };
         case 'message.created': {
-          const list = s.messages[e.message.conversationId] ?? [];
-          if (list.some((m) => m.id === e.message.id)) return s;
-          return { messages: { ...s.messages, [e.message.conversationId]: [...list, e.message] }, unread: bump(s.unread, e.message), conversations: touch(s.conversations, e.message) };
+          const { id, conversationId } = e.message;
+          const list = s.messages[conversationId] ?? [];
+          if (list.some((m) => m.id === id)) return s;
+          return {
+            messages: { ...s.messages, [conversationId]: [...list, e.message] },
+            unread: bump(s.unread, e.message),
+            conversations: touch(s.conversations, e.message),
+            ...(e.typingMs && { typingReplies: { ...s.typingReplies, [conversationId]: id } }),
+          };
         }
         case 'message.updated': {
           const list = s.messages[e.message.conversationId];
@@ -447,12 +452,12 @@ export const useStore = create<State>((set, get) => ({
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
     if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
-    if (e.type === 'profile.changed') void useSetup.getState().load();
+    if (e.type === 'setup.changed') void useSetup.getState().load();
     // The other laptop's data replaced this one's: start over from it.
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
       const first = conversationToOpen(get());
-      if (first) void get().select(first.id, !get().home); else set({ activeId: null });
+      if (first) void get().select(first.id, true); else set({ activeId: null });
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
@@ -468,7 +473,7 @@ export const useStore = create<State>((set, get) => ({
     set(withoutEditor);
     get().setView('task');
     const t = useTasks.getState();
-    if (t.filter && t.filter !== workspaceId) t.setFilter(null);
+    if (t.filter && !t.filter.includes(workspaceId)) t.setFilter(null);
     await t.load();
     useTasks.getState().setOpen({ mode: 'edit', id: taskId });
   },
@@ -505,9 +510,9 @@ export const useStore = create<State>((set, get) => ({
 
   trySelect: async (id) => {
     if (id === get().activeId) {
-      set((s) => ({ agentPage: null, home: false, ...revealIn(s, id) }));
+      set((s) => ({ agentPage: null, ...revealIn(s, id) }));
       saveSidebar(get());
-      get().onVisible(); // back from Home: what arrived meanwhile is read
+      get().onVisible(); // what arrived while it was covered is read
       return true;
     }
     await get().select(id, true);
@@ -631,7 +636,7 @@ export const useStore = create<State>((set, get) => ({
     set({ conversations, agents });
     if (!activeId || conversations.some((c) => c.id === activeId)) return;
     const first = conversationToOpen(get());
-    if (first) await get().select(first.id, !get().home);
+    if (first) await get().select(first.id, true);
     else set({ activeId: null });
   },
 }));
@@ -659,8 +664,8 @@ function withoutEditor(s: Pick<State, 'panel' | 'details'>): Pick<State, 'panel'
 
 /** The active conversation only counts as read while the chat view is on screen. */
 /** The open conversation is on screen: in Chat, or on the right of the Activity page for the selected item. */
-function canMarkRead(s: Pick<State, 'view' | 'activeId' | 'home'>): boolean {
-  const shown = (s.view === 'chat' && !s.home) || (s.view === 'activity' && !!s.activeId && activityShows(s.activeId));
+function canMarkRead(s: Pick<State, 'view' | 'activeId'>): boolean {
+  const shown = s.view === 'chat' || (s.view === 'activity' && !!s.activeId && activityShows(s.activeId));
   return shown && (typeof document === 'undefined' || document.visibilityState === 'visible');
 }
 

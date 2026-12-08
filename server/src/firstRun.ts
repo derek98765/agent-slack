@@ -1,16 +1,19 @@
 import { mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
-import { BUILT_IN_TEMPLATES, PM_ID, sameAgentName, type Agent, type SetupDraft, type SetupState } from 'shared';
+import {
+  FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAIN_CHANNEL_TITLE, MAX_DISPLAY_NAME, PM_ID, STARTER_AGENTS, TASK_AGENT_TURNS,
+  firstChatStarterSelection, firstChatTaskPrompt, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, sameAgentName, setupNameAnswer, setupTeamAnswer,
+  type Agent, type SetupDraft, type SetupState, type Workspace,
+} from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
-import { ensureMainChannel } from './channels.ts';
+import { ensureMainChannel, projectStarterIds } from './channels.ts';
 import { isPortraitName, slugify } from './agents.ts';
-import { createPm, ensureDm, STARTER_TEMPLATES } from './seed.ts';
+import { createPm, createStarterAgents, ensureDm } from './seed.ts';
 import { isSetupEngine, setupProviders, verifySetupProvider } from './setupProviders.ts';
+import { projectLocation } from './workspaces.ts';
 
-export const initialWorkspacePath = () => join(homedir(), 'Agent Chat', 'My Workspace');
 const title = 'My Workspace';
 
 export async function needsFirstRun(db: Db): Promise<boolean> {
@@ -22,11 +25,12 @@ export async function needsFirstRun(db: Db): Promise<boolean> {
 export async function firstRunState(db: Db): Promise<SetupState> {
   if (await needsFirstRun(db)) return { page: await db.getSetting('first_run_started') ? 'provider' : 'welcome' };
   const saved = await db.getSetting('guided_setup_step');
-  const step = saved === 'name' || saved === 'agents' || saved === 'project' ? saved : null;
+  const step = saved === 'name' || saved === 'team' || saved === 'task' ? saved : null;
   const chief = db.admin();
-  const conversations = chief && step ? await db.conversationsForAgent(chief.id) : [];
+  const starterWorkspaceId = saved === 'task' || saved === 'done' ? await db.getSetting('first_run_workspace_id') : null;
+  const conversations = chief && (step || starterWorkspaceId) ? await db.conversationsForAgent(chief.id) : [];
   const conversationId = conversations.find((c) => c.kind === 'direct')?.id ?? null;
-  return { page: 'app', guidedStep: step, conversationId, chiefEngine: chief?.engine ?? null };
+  return { page: 'app', guidedStep: step, conversationId, chiefEngine: chief?.engine ?? null, ...(starterWorkspaceId && { starterWorkspaceId }) };
 }
 
 function parseDraft(value: Partial<SetupDraft>): SetupDraft | null {
@@ -42,23 +46,6 @@ async function startFirstProject(db: Db, path: string) {
   mkdirSync(path, { recursive: true });
   const existing = (await db.listWorkspaces()).find((project) => project.path === path);
   return existing ?? await db.createWorkspace({ name: title, path });
-}
-
-async function createStarterAgents(db: Db, draft: SetupDraft): Promise<Agent[]> {
-  const agents: Agent[] = [];
-  for (const id of STARTER_TEMPLATES) {
-    const template = BUILT_IN_TEMPLATES.find((candidate) => candidate.id === id)!;
-    const existing = db.listAgents().find((agent) => sameAgentName(agent.name, template.name));
-    const agent = existing ?? db.createAgent({
-      name: template.name, description: template.description, persona: template.persona, avatar: template.avatar,
-      language: template.language, replyLength: template.replyLength, tone: template.tone,
-      engine: draft.engine, model: draft.model, sandbox: 'workspace-write',
-      askPatterns: template.askPatterns, disallowedTools: template.disallowedTools, maxBudgetUsd: template.maxBudgetUsd,
-    });
-    await ensureDm(db, agent);
-    agents.push(agent);
-  }
-  return agents;
 }
 
 export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
@@ -90,8 +77,9 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
       const initial = await needsFirstRun(db);
       const chief = db.admin();
       if (!initial && !draft.repair) return c.json(await firstRunState(db));
-      if (initial && STARTER_TEMPLATES.some((id) => sameAgentName(BUILT_IN_TEMPLATES.find((t) => t.id === id)!.name, draft.name))) {
-        return c.json({ error: 'Choose a name different from Developer, UX UI Designer and QA Reviewer.' }, 400);
+      if (initial && STARTER_AGENTS.some(({ agent }) => sameAgentName(agent.name, draft.name))) {
+        const names = new Intl.ListFormat('en').format(STARTER_AGENTS.map(({ agent }) => agent.name));
+        return c.json({ error: `Choose a name different from ${names}.` }, 400);
       }
       if (!initial && (!chief || opts.isBusy?.(chief.id))) return c.json({ error: 'Wait for the Manager to finish its current work.' }, 409);
       const checked = await (opts.verify ?? verifySetupProvider)(draft.engine, draft.model, c.req.raw.signal);
@@ -113,23 +101,31 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
         await ensureDm(db, configured);
         await db.setSetting('admin_id', configured.id);
         await db.loadAdmin();
-        const starters = await createStarterAgents(db, draft);
-        const starterIds = starters.map((agent) => agent.id);
-        const main = await db.sql.tx(async () => {
-          const project = await startFirstProject(db, (opts.projectPath ?? initialWorkspacePath)());
-          await db.setSetting('starter_agent_ids', JSON.stringify(starterIds));
-          return ensureMainChannel(db, project, starterIds);
+        const { main, hqGeneral } = await db.sql.tx(async () => {
+          const path = opts.projectPath?.() ?? join((await projectLocation(db)).path, title);
+          const project = await startFirstProject(db, path);
+          await db.setSetting('first_run_workspace_id', project.id);
+          await db.setSetting('starter_agent_ids', '[]');
+          const main = await ensureMainChannel(db, project, []);
+          // A setup retry reuses this channel. After setup, it can be deleted like any other HQ channel.
+          const existing = (await db.channelsWithoutProject()).find((channel) => channel.title === MAIN_CHANNEL_TITLE);
+          const general = existing ?? await db.createConversation({
+            kind: 'group', title: MAIN_CHANNEL_TITLE, mode: 'discuss', maxAgentTurns: TASK_AGENT_TURNS,
+          });
+          await db.addMember(general.id, configured.id);
+          return { main, hqGeneral: (await db.getConversation(general.id))! };
         });
         const dm = (await db.conversationsForAgent(configured.id)).find((item) => item.kind === 'direct');
         if (dm && !(await db.listMessages(dm.id)).length) {
-          const text = `Hi, I’m ${configured.name}, your Manager. What should I call you?`;
-          const message = await db.insertMessage({ conversationId: dm.id, agentId: configured.id, sender: 'agent', text, blocks: [{ type: 'text', text }] });
+          const text = firstChatWelcome(configured.name);
+          const message = await db.insertMessage({ conversationId: dm.id, agentId: configured.id, sender: 'agent', text });
           bus.emit({ type: 'message.created', message });
         }
         await db.setSetting('guided_setup_step', 'name');
         await db.setSetting('seeded', '1');
         await db.setSetting('first_run_started', null);
         bus.emit({ type: 'conversation.created', conversation: main });
+        bus.emit({ type: 'conversation.created', conversation: hqGeneral });
         bus.emit({ type: 'workspaces.changed' });
       }
       bus.emit({ type: 'agents.changed' });
@@ -139,21 +135,118 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
     }
   });
   app.post('/api/setup/advance', async (c) => {
-    const { step } = await c.req.json<{ step?: string }>().catch(() => ({ step: undefined }));
-    if (step !== 'name' && step !== 'agents' && step !== 'project') return c.json({ error: 'Unknown setup step.' }, 400);
-    if ((await db.getSetting('guided_setup_step')) === step) {
-      await db.setSetting('guided_setup_step', step === 'name' ? 'agents' : step === 'agents' ? 'project' : 'done');
+    const body = await c.req.json<{ step?: string; starterNames?: unknown }>().catch(() => null);
+    const step = body?.step;
+    if (step === 'finish-task') {
+      await finishFirstChatTask(db, bus);
+      return c.json(await firstRunState(db));
+    }
+    if (step !== 'name' && step !== 'team' && step !== 'dismiss-team') return c.json({ error: 'Unknown setup step.' }, 400);
+    const chief = db.admin();
+    if (!chief) return c.json(await firstRunState(db));
+    const dm = (await db.conversationsForAgent(chief.id)).find((item) => item.kind === 'direct');
+    if (!dm) return c.json(await firstRunState(db));
+    if (step !== 'name') {
+      const names = step === 'team' ? firstChatStarterSelection(body?.starterNames) : [];
+      if (!names) return c.json({ error: 'Select at least one suggested agent.' }, 400);
+      await resolveTeamOffer(db, bus, chief, dm.id, names, firstChatTeamReply(names.length));
+    } else {
+      const introduction = await db.sql.tx(async () => {
+        if (await db.getSetting('guided_setup_step', true) !== 'name') return;
+        const reply = await db.insertMessage({ conversationId: dm.id, sender: 'user', text: FIRST_CHAT_NAME_SKIP_REPLY });
+        const prompt = await db.insertMessage({ conversationId: dm.id, agentId: chief.id, sender: 'agent', text: firstChatTeamOffer() });
+        await db.setSetting('guided_setup_step', 'team');
+        return { reply, prompt };
+      });
+      if (introduction) {
+        bus.emit({ type: 'message.created', message: introduction.reply });
+        bus.emit({ type: 'message.created', message: introduction.prompt, typingMs: FIRST_CHAT_REPLY_TYPING_MS });
+        bus.emit({ type: 'setup.changed' });
+      }
     }
     return c.json(await firstRunState(db));
   });
+  app.post('/api/setup/starter-agent', async (c) => {
+    const body = await c.req.json<{ name?: unknown }>().catch(() => null);
+    const names = firstChatStarterSelection([body?.name]);
+    if (!names) return c.json({ error: 'Choose a suggested agent.' }, 400);
+    const main = await db.sql.tx(async () => {
+      const step = await db.getSetting('guided_setup_step', true);
+      if (step !== 'task' && step !== 'done') return null;
+      const chief = db.admin();
+      const project = await starterWorkspace(db);
+      if (!chief || !project) return null;
+      return addTeamToWorkspace(db, chief, names, project);
+    });
+    if (!main) return c.json({ error: 'The starter team is unavailable.' }, 409);
+    bus.emit({ type: 'conversation.changed', conversation: main });
+    bus.emit({ type: 'agents.changed' });
+    return c.json(main);
+  });
 }
 
-/** Recognize a short name in the name step while leaving ordinary questions to the Chief. */
-export function setupNameAnswer(text: string): string | undefined {
-  const value = text.trim();
-  const explicit = /^(?:please\s+)?(?:call me|my name is)\s+([^\n.!?]{1,48})[.!]?$/i.exec(value)?.[1]?.trim();
-  if (explicit) return explicit;
-  if (/^(?:hi|hello|hey|thanks|thank you|help|skip|yes|no|good morning|good afternoon|good evening)$/i.test(value)) return undefined;
-  return value.length <= 48 && /^[\p{Lu}][\p{L}\p{M}'’.-]+(?: [\p{Lu}][\p{L}\p{M}'’.-]*){0,2}$/u.test(value)
-    ? value : undefined;
+async function starterWorkspace(db: Db) {
+  const workspaceId = await db.getSetting('first_run_workspace_id');
+  return workspaceId ? db.getWorkspace(workspaceId) : null;
+}
+
+async function addTeamToWorkspace(db: Db, chief: Agent, names: string[], project: Workspace | null) {
+  const previous = await projectStarterIds(db);
+  const starters = await createStarterAgents(db, { engine: chief.engine, model: chief.model }, names);
+  const ids = starters.map((agent) => agent.id);
+  await db.setSetting('starter_agent_ids', JSON.stringify([...new Set([...previous, ...ids])]));
+  return project ? ensureMainChannel(db, project, ids) : null;
+}
+
+/** Answers the team offer: adds `names` (none: skipped), posts the user's `said` and the next question. Returns the
+ *  user's message, or undefined when the offer is no longer waiting. */
+async function resolveTeamOffer(db: Db, bus: EventBus, chief: Agent, dmId: string, names: string[], said: string) {
+  const resolved = await db.sql.tx(async () => {
+    if (await db.getSetting('guided_setup_step', true) !== 'team') return;
+    const main = names.length ? await addTeamToWorkspace(db, chief, names, await starterWorkspace(db)) : null;
+    const reply = await db.insertMessage({ conversationId: dmId, sender: 'user', text: said });
+    const prompt = await db.insertMessage({ conversationId: dmId, agentId: chief.id, sender: 'agent', text: firstChatTaskPrompt(names.length > 0) });
+    await db.setSetting('guided_setup_step', 'task');
+    return { main, reply, prompt };
+  });
+  if (!resolved) return;
+  if (resolved.main) bus.emit({ type: 'conversation.changed', conversation: resolved.main });
+  if (names.length) bus.emit({ type: 'agents.changed' });
+  bus.emit({ type: 'message.created', message: resolved.reply });
+  bus.emit({ type: 'message.created', message: resolved.prompt, typingMs: FIRST_CHAT_REPLY_TYPING_MS });
+  bus.emit({ type: 'setup.changed' });
+  return resolved.reply;
+}
+
+/** A typed "add all" or "skip" in the Manager chat while the team offer waits. */
+export async function postFirstChatTeam(db: Db, bus: EventBus, conversationId: string, chief: Agent, text: string) {
+  const names = setupTeamAnswer(text);
+  if (!names || await db.getSetting('guided_setup_step') !== 'team') return;
+  return resolveTeamOffer(db, bus, chief, conversationId, names, text);
+}
+
+export async function finishFirstChatTask(db: Db, bus: EventBus): Promise<void> {
+  if (await db.getSetting('guided_setup_step') !== 'task') return;
+  const finished = await db.sql.tx(async () => {
+    if (await db.getSetting('guided_setup_step', true) !== 'task') return false;
+    await db.setSetting('guided_setup_step', 'done');
+    return true;
+  });
+  if (finished) bus.emit({ type: 'setup.changed' });
+}
+
+export async function postFirstChatName(db: Db, conversationId: string, agentId: string, text: string) {
+  const displayName = setupNameAnswer(text)?.replace(/\s+/g, ' ').trim();
+  if (!displayName || await db.getSetting('guided_setup_step') !== 'name') return;
+  return db.sql.tx(async () => {
+    if (await db.getSetting('guided_setup_step', true) !== 'name') return;
+    if (displayName.length > MAX_DISPLAY_NAME || displayName.startsWith('@')) {
+      return { error: `Enter a name of up to ${MAX_DISPLAY_NAME} characters that doesn’t start with @.` };
+    }
+    await db.setSetting('display_name', displayName);
+    const message = await db.insertMessage({ conversationId, sender: 'user', text });
+    const reply = await db.insertMessage({ conversationId, agentId, sender: 'agent', text: firstChatTeamOffer(displayName) });
+    await db.setSetting('guided_setup_step', 'team');
+    return { message, reply };
+  });
 }

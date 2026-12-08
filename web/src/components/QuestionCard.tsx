@@ -1,5 +1,5 @@
 import { Button, Pill, TextField } from './ui/Controls.tsx';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { answerParts, optionLabel, type Agent, type PlanBlock, type QuestionBlock } from 'shared';
 import { emptyDraft, isAnswered, pick, replyFrom, skip, typeOther, type DraftAnswer } from '../questions.ts';
 import { useStore } from '../store.ts';
@@ -14,6 +14,18 @@ const STATE: Record<QuestionBlock['status'], { label: string; done: boolean }> =
   cancelled: { label: 'Stopped before you answered', done: true },
   answered: { label: 'Answered', done: true },
 };
+
+/** A numbered answer row (`.qc-row`), shared with onboarding's last question. `on`: picked, ticked in place of the
+ *  number when several can be picked (`multi`) and at the end of the row otherwise. */
+export function OptionRow({ index, on = false, multi = false, children, ...props }: Omit<ComponentProps<typeof Button>, 'appearance' | 'className'> & { index: number; on?: boolean; multi?: boolean }) {
+  return (
+    <Button appearance="plain" type="button" data-row className={`qc-row ${on ? 'on' : ''}`} {...props}>
+      <span className="qc-key" aria-hidden>{on && multi ? <Icon name="check" size={13} /> : index + 1}</span>
+      <span className="qc-text">{children}</span>
+      {on && !multi && <Icon name="check" size={14} className="qc-check" />}
+    </Button>
+  );
+}
 
 /** An agent's question with options, like Claude's: one question at a time with "2 of 3" arrows, numbered options,
  *  and a "Something else" box with Skip. Picking an option (single choice) moves to the next question; the last one
@@ -72,7 +84,7 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
       <div className={`qc qc-compact ${state.done ? 'done' : ''}`} role="group" aria-label="Question">
         <div className="qc-meta">
           <span>{questions.length === 1 ? 'Question for you' : `${questions.length} questions for you`}</span>
-          <Pill>{state.done && status === 'answered' && <Icon name="check" size={12} />}{state.label}</Pill>
+          <Pill>{state.done && status === 'answered' && <Icon name="check" size={11} />}{state.label}</Pill>
         </div>
         <ul className="q-summary">{summary}</ul>
         {answerable && <div className="qc-note">Answer it above the message box.</div>}
@@ -117,9 +129,9 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
           </div>
           {questions.length > 1 && (
             <div className="qc-pager">
-              <Button appearance="plain" className="qc-icon-btn" data-tip="Previous question" aria-label="Previous question" onClick={() => show((step + questions.length - 1) % questions.length)}><Icon name="chevron-left" size={16} /></Button>
+              <Button appearance="plain" className="qc-icon-btn" data-tip="Previous question" aria-label="Previous question" onClick={() => show((step + questions.length - 1) % questions.length)}><Icon name="chevron-left" size={14} /></Button>
               <span aria-live="polite">{step + 1} of {questions.length}</span>
-              <Button appearance="plain" className="qc-icon-btn" data-tip="Next question" aria-label="Next question" onClick={() => show((step + 1) % questions.length)}><Icon name="chevron-right" size={16} /></Button>
+              <Button appearance="plain" className="qc-icon-btn" data-tip="Next question" aria-label="Next question" onClick={() => show((step + 1) % questions.length)}><Icon name="chevron-right" size={14} /></Button>
             </div>
           )}
         </div>
@@ -129,21 +141,17 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
             const { text, recommended } = optionLabel(o.label);
             const on = d.selected.includes(o.label);
             return (
-              <Button appearance="plain" key={oi} type="button" data-row role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={on}
-                className={`qc-row ${on ? 'on' : ''}`} disabled={busy} onClick={() => choose(oi)}>
-                <span className="qc-key" aria-hidden>{on && q.multiSelect ? <Icon name="check" size={14} /> : oi + 1}</span>
-                <span className="qc-text">
-                  <span className="qc-label">{text}{recommended && <Pill className="ml-2 align-[1px]">Recommended</Pill>}</span>
-                  {o.description && <span className="qc-desc">{o.description}</span>}
-                </span>
-                {on && !q.multiSelect && <Icon name="check" size={16} className="qc-check" />}
-              </Button>
+              <OptionRow key={oi} index={oi} on={on} multi={q.multiSelect} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={on}
+                disabled={busy} onClick={() => choose(oi)}>
+                <span className="qc-label">{text}{recommended && <Pill className="ml-2 align-[1px]">Recommended</Pill>}</span>
+                {o.description && <span className="qc-desc">{o.description}</span>}
+              </OptionRow>
             );
           })}
         </div>
 
         <div className={`qc-other ${d.otherOn ? 'on' : ''}`}>
-          <span className="qc-key dark" aria-hidden><Icon name="edit" size={14} /></span>
+          <span className="qc-key dark" aria-hidden><Icon name="edit" size={13} /></span>
           <TextField appearance="inline" data-row type="text" value={d.otherText} placeholder="Something else" disabled={busy}
             aria-label={`Something else: ${q.question}`}
             onChange={(e) => setDraft((cur) => typeOther(cur, step, e.target.value, q))}
@@ -170,7 +178,7 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
 export function PinnedQuestions({ items, askable = true }: { items: { id: string; block: QuestionBlock | PlanBlock; agent?: Agent }[]; askable?: boolean }) {
   if (!items.length) return null;
   const top = (i: (typeof items)[number], what: string) => <>
-    <AgentAvatar agent={i.agent} size={18} />
+    <AgentAvatar agent={i.agent} size={16} />
     <b>{i.agent?.name ?? 'An agent'}</b><span>{what}</span>
     <Button appearance="link" className="quiet ml-auto" onClick={() => document.getElementById(`msg-${i.id}`)?.scrollIntoView({ block: 'center' })}>Show in chat</Button>
   </>;

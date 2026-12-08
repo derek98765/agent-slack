@@ -1,4 +1,5 @@
 import { Button, Pill, TextField, Card } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ENGINES, engineStatus, nextFreeName, TEMPLATE_CATEGORIES, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo, type TemplateCategory } from 'shared';
 import { api, type ImportSource } from '../api.ts';
@@ -79,15 +80,15 @@ export default function NewAgentPage() {
     <main className="agent-editor">
       <div className="agent-editor-inner">
         {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
-        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={16} />Back</Button>
+        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={14} />Back</Button>
         <header className="agent-editor-head">
           <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
-        <div className="agent-editor-body">
+        <div className="agent-editor-body new-agent-body">
           <nav className="new-agent-tabs" aria-label="How to start">
             {TABS.map((x) => (
               <Button appearance="plain" key={x.id} className="new-agent-tab" aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
-                <Icon name={x.icon} size={16} /><span>{x.label}</span>
+                <Icon name={x.icon} size={14} /><span>{x.label}</span>
               </Button>
             ))}
           </nav>
@@ -140,7 +141,7 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, cate
           ))}
         </div>
         <label className="search-field tpl-search">
-          <Icon name="search" size={15} />
+          <Icon name="search" size={14} />
           <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search templates" aria-label="Search templates" autoFocus />
         </label>
       </div>
@@ -150,8 +151,8 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, cate
           <SkelBox label="Loading templates…" className="tpl-grid-sm">
             {Array.from({ length: 6 }, (_, i) => (
               <Card key={i} className="tpl-small" aria-hidden>
-                <Skeleton w={88} h={88} shape="lg" />
-                <span className="tpl-small-body"><Skeleton h={14} w="55%" /><SkelLines lines={2} seed={i} h={10} /><Skeleton h={16} w={64} className="mt-auto" /></span>
+                <Skeleton w={79} h={79} shape="lg" />
+                <span className="tpl-small-body"><Skeleton h={13} w="55%" /><SkelLines lines={2} seed={i} h={9} /><Skeleton h={14} w={58} className="mt-auto" /></span>
               </Card>
             ))}
           </SkelBox>
@@ -263,7 +264,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         <div className="import-sources" role="radiogroup" aria-label="Import from">
           {SOURCES.map((x) => (
             <Card as="button" pickable key={x.id} role="radio" aria-checked={source === x.id} className="import-source" onClick={() => setSource(x.id)}>
-              <span className="import-source-name"><ProviderLogo engine={x.id} size={18} />{x.name}</span>
+              <span className="import-source-name"><ProviderLogo engine={x.id} size={16} />{x.name}</span>
               <span className="import-source-hint">{x.hint}</span>
             </Card>
           ))}
@@ -276,8 +277,8 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
           <SkelBox label="Looking…" className="imp-grid">
             {Array.from({ length: 4 }, (_, i) => (
               <Card key={i} className="imp-card" aria-hidden>
-                <Skeleton w={20} h={20} />
-                <span className="imp-body"><Skeleton h={14} w="50%" /><SkelLines lines={2} seed={i} h={10} /></span>
+                <Skeleton w={18} h={18} />
+                <span className="imp-body"><Skeleton h={13} w="50%" /><SkelLines lines={2} seed={i} h={9} /></span>
               </Card>
             ))}
           </SkelBox>
@@ -287,7 +288,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
           <div className="imp-toolbar">
             {items.length > 8 && (
               <label className="search-field imp-search">
-                <Icon name="search" size={15} />
+                <Icon name="search" size={14} />
                 <TextField appearance="inline" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={source === 'minds' ? 'Search by name or mind id' : 'Search by name'} aria-label="Search the import list" />
               </label>
             )}
@@ -321,7 +322,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
 /** How a cognition balance reads: two decimals, a real minus sign. */
 const cognitionText = (n: number) => `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
 
-/** A selectable card. The real checkbox is visually hidden but kept, so Tab, Space and screen readers work as before.
+/** A selectable card. Its mark is the shared Checkbox, so Tab, Space and screen readers work as before.
  *  A Mind card shows only what tells Minds apart: name, model, short id, and its cognition balance (large, on the right).
  *  `cognition`: undefined while loading, null when it couldn't be read. */
 function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: Item; picked: boolean; disabled: boolean; onToggle: () => void; cognition: number | null | undefined }) {
@@ -336,7 +337,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
   const avatarUrl = mindsFace || NONE_PORTRAIT_URL;
   return (
     <Card as="label" pickable className="imp-card" data-kind={c.mind ? 'mind' : 'file'} data-picked={picked && !c.imported} data-added={c.imported} data-off={off}>
-      <input type="checkbox" className="sr-only" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
+      <Checkbox className="imp-check" checked={c.imported || picked} disabled={off} onChange={onToggle} aria-label={`Import ${c.name}`} />
       {avatarUrl && <span className={`imp-avatar portrait-face${mindsFace ? ' minds-face' : ''}`} style={{ backgroundImage: `url("${avatarUrl}")` }} aria-hidden />}
       <span className="imp-body">
         <span className="imp-name" data-tip={c.name}>{c.name}</span>
@@ -345,7 +346,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           {c.source && <Pill className="square" data-tip={`Linked to ${c.source}`}>linked</Pill>}
           {c.mind && (
             <Button appearance="plain" type="button" className="imp-id" onClick={copyId} data-tip={`${c.key} (click to copy)`} aria-label={`Copy mind id ${c.key}`}>
-              {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={11} />
+              {c.key.slice(0, 8)}<Icon name={copied ? 'check' : 'copy'} size={10} className={copied ? 'copy-done' : undefined} />
             </Button>
           )}
         </span>
@@ -358,8 +359,7 @@ function ImportCard({ item: c, picked, disabled, onToggle, cognition }: { item: 
           <span className="imp-cog-label">{level === 'out' ? 'cognition · out' : 'cognition'}</span>
         </span>
       )}
-      {c.imported ? <Pill className="success flex-none">Added</Pill>
-        : <span className="imp-check" aria-hidden>{picked && <Icon name="check" size={12} />}</span>}
+      {c.imported && <Pill className="success flex-none">Added</Pill>}
     </Card>
   );
 }

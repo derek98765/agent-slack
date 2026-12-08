@@ -1,70 +1,182 @@
-import { useState } from 'react';
-import { AVATAR_TEMPLATES } from 'shared';
+import { useId, useState, type KeyboardEvent } from 'react';
+import { FIRST_CHAT_TEAM_TITLE, MAX_DISPLAY_NAME, PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, type Agent, type firstChatRoster } from 'shared';
 import { api } from '../api.ts';
+import { composer } from '../composer.ts';
 import { useSetup } from '../setup.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
+import Icon from './Icon.tsx';
+import { OptionRow } from './QuestionCard.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { Button, Card, TextField } from './ui/Controls.tsx';
 
-export default function GuidedSetup({ conversationId }: { conversationId: string }) {
-  const { state, setState } = useSetup();
-  const profile = useStore((s) => s.profile);
-  const saveProfile = useStore((s) => s.saveProfile);
-  const conversations = useStore((s) => s.conversations);
-  const openConversation = useStore((s) => s.openConversation);
+const TASK_OPTIONS = [
+  { id: 'new', label: 'Start a new project' },
+  { id: 'existing', label: 'Continue on existing project' },
+  { id: 'chat', label: 'Just chatting' },
+] as const;
+
+export function StarterTeamCard({ agents, conversationId, starterMembers }: {
+  agents: NonNullable<ReturnType<typeof firstChatRoster>>['agents'];
+  conversationId?: string;
+  starterMembers?: Agent[];
+}) {
+  const setState = useSetup((s) => s.setState);
   const openPanel = useStore((s) => s.openPanel);
-  const setView = useStore((s) => s.setView);
-  const [name, setName] = useState<string | null>(null);
-  const [avatar, setAvatar] = useState(profile.avatar);
-  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState(() => agents.map(({ name }) => name));
   const [busy, setBusy] = useState(false);
-  if (state?.page !== 'app' || !state.guidedStep || state.conversationId !== conversationId) return null;
-  const step = state.guidedStep;
-  const advance = async (action?: () => Promise<void> | void) => {
-    setBusy(true); setError(null);
-    try { await action?.(); setState(await api.advanceSetup(step)); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not save this step.'); }
-    finally { setBusy(false); }
+  const [adding, setAdding] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const advance = async (action: 'team' | 'dismiss-team') => {
+    if (busy || (action === 'team' && !selected.length)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setState(await api.advanceSetup(action, action === 'team' ? selected : undefined));
+      if (useStore.getState().activeId === conversationId) composer.focus?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not continue. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
-  const starter = conversations.filter((c) => c.kind === 'direct' && c.members[0] && ['Developer', 'UX UI Designer', 'QA Reviewer'].includes(c.members[0].name));
-  return <Card className="guided-setup" large>
-    {step === 'name' ? <>
-      <h2>What should I call you?</h2>
-      <form onSubmit={(e) => {
-        e.preventDefault();
-        const displayName = (name ?? profile.displayName).trim();
-        if (!displayName) return;
-        void advance(() => saveProfile({ displayName, ...(avatar !== profile.avatar ? { avatar } : {}) }));
-      }}>
-        <TextField aria-label="Your name" maxLength={48} required value={name ?? profile.displayName} onChange={(e) => setName(e.target.value)} />
-        <fieldset><legend>Avatar</legend>
-          <div className="guided-avatars">{AVATAR_TEMPLATES.slice(0, 6).map((item) => <Button compact key={item.id}
-            type="button" aria-label={item.id === 'initials' ? 'Initials' : item.id} aria-pressed={avatar === `tpl:${item.id}`}
-            onClick={() => setAvatar(`tpl:${item.id}`)}>{item.emoji || 'Aa'}</Button>)}</div>
-        </fieldset>
-        <div className="guided-actions">
-          <Button type="button" onClick={() => void advance()} disabled={busy}>Skip</Button>
-          <Button type="submit" appearance="primary" disabled={busy}>Save name</Button>
+  const addAgent = async (name: string) => {
+    if (adding) return;
+    setAdding(name);
+    setError(null);
+    try {
+      const conversation = await api.addSetupStarter(name);
+      useStore.getState().handle({ type: 'conversation.changed', conversation });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add the agent. Try again.');
+    } finally {
+      setAdding(null);
+    }
+  };
+
+  return <Card className="guided-team" large>
+    {conversationId && <h2 className="text-lead font-black">{FIRST_CHAT_TEAM_TITLE}</h2>}
+    <ul className="first-chat-team" role="list">
+      {agents.map(({ name, role }) => {
+        const starter = STARTER_AGENTS.find(({ agent }) => sameAgentName(agent.name, name))?.agent;
+        const face = starter && { id: name, name, portrait: starter.portrait, avatar: PORTRAIT_AVATAR, updatedAt: '' };
+        const added = starterMembers?.some((member) => sameAgentName(member.name, name));
+        const details = <>
+          <AgentAvatar agent={face} size={43} badge={false} />
+          <span><strong>{name}</strong><span className="block text-ui text-ink-muted">{role}</span></span>
+        </>;
+        return <li key={name}>{conversationId ? (
+          <label className="guided-team-option">
+            <Checkbox checked={selected.includes(name)} disabled={busy} aria-label={name}
+              onChange={() => setSelected((names) => names.includes(name) ? names.filter((item) => item !== name) : [...names, name])} />
+            {details}
+          </label>
+        ) : <>
+          {details}
+          {starter && starterMembers && (added
+            ? <Button type="button" compact className="starter-added ml-auto inline-flex min-w-20 shrink-0 items-center justify-center gap-1" disabled>
+              <Icon name="check" size={13} />Added
+            </Button>
+            : <Button type="button" compact appearance="primary" className="ml-auto inline-flex min-w-20 shrink-0 items-center justify-center gap-1" aria-label={`Add ${name}`}
+              disabled={!!adding} onClick={() => void addAgent(starter.name)}>
+              <Icon name="plus" size={13} />{adding === name ? 'Adding…' : 'Add'}
+            </Button>)}
+        </>}</li>;
+      })}
+    </ul>
+    {conversationId && <>
+      <hr aria-hidden />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button type="button" appearance="underlined" className="quiet text-ui font-bold" disabled={busy} onClick={() => void advance('dismiss-team')}>
+          Skip for now
+        </Button>
+        <div className="guided-actions ml-auto justify-end">
+          <Button type="button" disabled={busy} onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>View other agents</Button>
+          <Button type="button" appearance="primary" disabled={busy || !selected.length} onClick={() => void advance('team')}>
+            Add {selected.length} {selected.length === 1 ? 'agent' : 'agents'}
+          </Button>
         </div>
-      </form>
-    </> : step === 'agents' ? <>
-      <h2>Meet your starter agents</h2>
-      <p>They’re ready to chat or take on a task whenever you need them.</p>
-      <ul>{starter.map((dm) => <li key={dm.id}>
-        <Button type="button" appearance="plain" onClick={() => void openConversation(dm.id)}><AgentAvatar agent={dm.members[0]} size={24} />{dm.title}</Button>
-      </li>)}</ul>
-      <div className="guided-actions">
-        <Button type="button" onClick={() => void advance(() => setView('agents'))} disabled={busy}>View more agents</Button>
-        <Button type="button" appearance="primary" onClick={() => void advance()} disabled={busy}>Great, thanks</Button>
-      </div>
-    </> : <>
-      <h2>Do you have a project on this Mac?</h2>
-      <p>Choose its folder, or stay in My Workspace for now.</p>
-      <div className="guided-actions">
-        <Button type="button" disabled={busy} onClick={() => void advance()}>Not now</Button>
-        <Button type="button" appearance="primary" disabled={busy} onClick={() => openPanel({ kind: 'addWorkspace' })}>Choose a folder</Button>
       </div>
     </>}
-    {error && <p role="alert" className="text-danger">{error}</p>}
+    {error && <p role="alert" className="text-ui text-danger">{error}</p>}
+  </Card>;
+}
+
+export default function GuidedSetup({ conversationId, step }: { conversationId: string; step: 'name' | 'task' }) {
+  const setState = useSetup((s) => s.setState);
+  const openPanel = useStore((s) => s.openPanel);
+  const [name, setName] = useState('');
+  const titleId = useId();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { await action(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not finish that action. Try again.'); }
+    finally { setBusy(false); }
+  };
+  const send = async (text: string) => {
+    await api.send(conversationId, text);
+    if (useStore.getState().activeId === conversationId) composer.focus?.();
+  };
+  const advance = (action: 'name' | 'finish-task') => void run(async () => {
+    setState(await api.advanceSetup(action));
+    if (step !== 'name' && useStore.getState().activeId === conversationId) composer.focus?.();
+  });
+
+  const errorMessage = error && <p role="alert" className="text-ui text-danger">{error}</p>;
+  const choose = (id: (typeof TASK_OPTIONS)[number]['id']) => {
+    if (busy) return;
+    if (id === 'chat') advance('finish-task');
+    else if (id === 'new') openPanel({ kind: 'addWorkspace', moveDm: conversationId, projectMode: 'new' });
+    else void run(async () => {
+      const { path, info } = await api.pickFolder('Choose the project folder');
+      if (path && useStore.getState().activeId === conversationId) {
+        openPanel({ kind: 'addWorkspace', moveDm: conversationId, projectMode: 'existing', selectedFolder: { path, info } });
+      }
+    });
+  };
+  /** The question card's keys: ↑↓ move, 1–3 pick. */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-row]')];
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = rows.indexOf(document.activeElement as HTMLElement) + (event.key === 'ArrowDown' ? 1 : -1);
+      rows[(next + rows.length) % rows.length]?.focus();
+    } else {
+      const picked = TASK_OPTIONS[Number(event.key) - 1];
+      if (picked) { event.preventDefault(); choose(picked.id); }
+    }
+  };
+  if (step === 'task') return <Card className="guided-setup" large>
+    <h2 className="text-lead font-black" id={titleId}>Select an option</h2>
+    <div className="qc-list" role="group" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+      {TASK_OPTIONS.map(({ id, label }, index) => (
+        <OptionRow key={id} index={index} disabled={busy} onClick={() => choose(id)}>
+          <span className="qc-label">{label}</span>
+        </OptionRow>
+      ))}
+    </div>
+    {errorMessage}
+  </Card>;
+
+  return <Card className="guided-setup" large>
+    <form onSubmit={(e) => {
+      e.preventDefault();
+      if (name.trim()) void run(() => send(`My name is ${name.trim()}`));
+    }}>
+      <label className="grid gap-2">
+        <span className="text-lead font-black">How should I call you?</span>
+        <TextField maxLength={MAX_DISPLAY_NAME} required value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Enter your nickname here" />
+      </label>
+      <div className="guided-actions justify-end">
+        <Button type="button" onClick={() => advance('name')} disabled={busy}>Skip</Button>
+        <Button type="submit" appearance="primary" disabled={busy || !name.trim()}>Save name</Button>
+      </div>
+    </form>
+    {errorMessage}
   </Card>;
 }

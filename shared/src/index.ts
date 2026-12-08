@@ -615,7 +615,7 @@ export interface TeamRound {
 
 // Events sent from server to UI over WebSocket.
 export type ServerEvent =
-  | { type: 'message.created'; message: Message }
+  | { type: 'message.created'; message: Message; typingMs?: number } // Show typing briefly before displaying a scripted reply.
   /** A message changed in place: a question was answered, cancelled, or orphaned. */
   | { type: 'message.updated'; message: Message }
   /** First frame on each connection, followed by live events on the same socket. */
@@ -632,6 +632,7 @@ export type ServerEvent =
   | { type: 'approval.requested'; approval: Approval }
   | { type: 'approval.resolved'; approval: Approval }
   | { type: 'profile.changed'; profile: UserProfile }
+  | { type: 'setup.changed' }
   | { type: 'task.changed'; task: Task }
   | { type: 'task.deleted'; taskId: string; workspaceId: string }
   | { type: 'activity.created'; item: ActivityItem }
@@ -769,6 +770,7 @@ export interface EnginesInfo {
   /** Absent = not probed (treated as unavailable). */
   gemini?: CliEngineInfo;
   grok?: CliEngineInfo;
+  muse?: CliEngineInfo;
   /** Absent = not probed (treated as unavailable). */
   minds?: { available: boolean; version: string | null; minds: MindSummary[]; reason: string | null };
 }
@@ -811,6 +813,7 @@ export interface AgentFileInfo {
 }
 
 export * from './templates.ts';
+export * from './firstChat.ts';
 export * from './questions.ts';
 export * from './plans.ts';
 
@@ -825,7 +828,10 @@ export interface ProviderSetup {
   state: 'ready' | 'sign-in-needed' | 'not-installed';
   models: { id: string; label: string }[];
   recommended: string | null;
-  fix: string | null;
+  /** The commands the user runs themselves, for the server's machine; `shell` is where they paste them. */
+  install: string;
+  signIn: string;
+  shell: 'Terminal' | 'PowerShell';
 }
 
 export type SetupProviders = Record<AgentEngine, ProviderSetup>;
@@ -842,4 +848,4 @@ export interface SetupDraft {
 
 export type SetupState =
   | { page: 'welcome' | 'provider' }
-  | { page: 'app'; guidedStep: 'name' | 'agents' | 'project' | null; conversationId: string | null; chiefEngine: AgentEngine | null };
+  | { page: 'app'; guidedStep: 'name' | 'team' | 'task' | null; conversationId: string | null; chiefEngine: AgentEngine | null; starterWorkspaceId?: string };

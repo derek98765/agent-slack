@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import FirstRun from './components/FirstRun.tsx';
 import { useSetup } from './setup.ts';
@@ -13,7 +13,6 @@ import MembersModal from './components/MembersModal.tsx';
 import MessagePane from './components/MessagePane.tsx';
 import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
-import ProjectsPage from './components/ProjectsPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
 import Rail from './components/Rail.tsx';
 import AccountSettingsModal from './components/AccountSettingsModal.tsx';
@@ -30,12 +29,13 @@ import { ContextMenu } from './menu.tsx';
 import Viewer from './components/Viewer.tsx';
 import { startNotifications } from './notify.ts';
 import { stage, type StageMove } from './motion.ts';
+import LaterEnters from './components/LaterEnters.tsx';
 import { DialogHost } from './dialog.tsx';
 import { TooltipHost } from './tooltip.tsx';
 
 const SB_KEY = 'sidebarWidth';
-const SB_MIN = 200;
-const SB_MAX = 480;
+const SB_MIN = 180;
+const SB_MAX = 432;
 const clampSb = (n: number) => Math.min(SB_MAX, Math.max(SB_MIN, n));
 
 export default function App() {
@@ -44,7 +44,7 @@ export default function App() {
 
 function AgentChat() {
   const [sbWidth, setSbWidth] = useState(() => {
-    try { return clampSb(Number(localStorage.getItem(SB_KEY)) || 260); } catch { return 260; }
+    try { return clampSb(Number(localStorage.getItem(SB_KEY)) || 234); } catch { return 234; }
   });
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -67,7 +67,6 @@ function AgentChat() {
   const membersConv = useStore((s) => s.conversations.find((c) => c.id === s.membersFor));
   const closeMembers = useStore((s) => s.closeMembers);
   const agentPage = useStore((s) => s.agentPage);
-  const home = useStore((s) => s.home);
   const panel = useStore((s) => s.panel);
   const account = useStore((s) => s.account);
   const view = useStore((s) => s.view);
@@ -103,22 +102,24 @@ function AgentChat() {
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
   return (
     <MotionConfig reducedMotion="user">
-    <div className="h-screen grid grid-rows-[46px_1fr] grid-cols-[72px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
+    <div className="h-screen grid grid-rows-[41px_1fr] grid-cols-[65px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
       <TopBar />
       <Rail />
       <div className="app-stage">
         <AnimatePresence initial={false} custom={move}>
           <motion.div key={pageKey} className={`app-page${chat ? ' chat' : ''}${editor ? ' full' : ''}`} custom={move}
             variants={stage} initial="initial" animate="animate" exit="exit"
-            style={chat ? { gridTemplateColumns: `${sbWidth}px minmax(0,1fr)` } : undefined}>
+            style={chat ? { '--chat-sidebar-width': `${sbWidth}px` } as CSSProperties : undefined}>
+            <LaterEnters>
             {chat && <Sidebar />}
             {chat && <div className="sb-resizer" style={{ left: sbWidth - 3 }} onPointerDown={startResize} onDoubleClick={resetSb} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" />}
-            {chat && <ChatMain agentPage={agentPage} home={home} />}
+            {chat && <ChatMain agentPage={agentPage} />}
             {editor === 'new' && <NewAgentPage />}
             {editor === 'edit' && <EditAgentPage />}
             {!editor && view === 'task' && <TaskPage />}
             {!editor && view === 'activity' && <ActivityPage />}
             {!editor && view === 'agents' && <AgentsPage />}
+            </LaterEnters>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -143,13 +144,13 @@ function AgentChat() {
   );
 }
 
-/** The chat view's main pane: a conversation, an agent's profile or Home (stage 50), fading into each other. */
-function ChatMain({ agentPage, home }: { agentPage: string | null; home: boolean }) {
+/** The chat view's main pane: a conversation, or an agent's profile, fading into each other. */
+function ChatMain({ agentPage }: { agentPage: string | null }) {
   return (
     <AnimatePresence initial={false} mode="popLayout">
-      <motion.div key={home ? 'home' : agentPage ? `agent:${agentPage}` : 'chat'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
+      <motion.div key={agentPage ? `agent:${agentPage}` : 'chat'} className="grid min-w-0 min-h-0 grid-rows-[minmax(0,1fr)]"
         variants={stage} custom={{ kind: 'fade', dir: 0 } satisfies StageMove} initial="initial" animate="animate" exit="exit">
-        {home ? <ProjectsPage /> : agentPage ? <AgentPage agentId={agentPage} /> : <MessagePane />}
+        <LaterEnters>{agentPage ? <AgentPage agentId={agentPage} /> : <MessagePane />}</LaterEnters>
       </motion.div>
     </AnimatePresence>
   );

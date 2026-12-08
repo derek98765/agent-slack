@@ -3,11 +3,12 @@ import anthropic from '../images/logo/anthropic.webp';
 import gemini from '../images/logo/gemini.webp';
 import grok from '../images/logo/grok.webp';
 import minds from '../images/logo/minds.webp';
+import muse from '../images/logo/muse.png';
 import openai from '../images/logo/openai.webp';
 
-const LOGOS: Record<AgentEngine, string> = { claude: anthropic, codex: openai, gemini, grok, minds };
+const LOGOS: Record<AgentEngine, string> = { claude: anthropic, codex: openai, gemini, grok, muse, minds };
 
-/** The model provider's logo for an engine: Anthropic, OpenAI, Google, xAI or Minds. */
+/** The model provider's mark for an engine. */
 export default function ProviderLogo({ engine, size, className = '' }: { engine: string; size: number; className?: string }) {
   return <img src={LOGOS[engine as AgentEngine] ?? anthropic} width={size} height={size} alt="" aria-hidden className={`provider-logo ${className}`} />;
 }

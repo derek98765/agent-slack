@@ -1,16 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { BUILT_IN_TEMPLATES, MAIN_CHANNEL_TITLE, TASK_AGENT_TURNS, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
+import { MAIN_CHANNEL_TITLE, STARTER_AGENTS, TASK_AGENT_TURNS, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
 import type { Db } from './db.ts';
 import { chooseWorkChannelName } from './workChannelNames.ts';
 import type { EventBus } from './events.ts';
 import type { TaskStore } from './tasks.ts';
 import type { WorkspaceService } from './workspaces.ts';
 import { checkedOutAt, defaultBranch, isBranchMerged, isGitRepo, isProtectedBranch, isValidBranchName } from './worktrees.ts';
-import { STARTER_TEMPLATES } from './seed.ts';
 
-async function projectStarterIds(db: Db): Promise<string[]> {
+export async function projectStarterIds(db: Db): Promise<string[]> {
   const saved = await db.getSetting('starter_agent_ids');
   const agents = db.listAgents();
   if (saved) {
@@ -19,7 +18,7 @@ async function projectStarterIds(db: Db): Promise<string[]> {
       if (Array.isArray(ids)) return ids.filter((id): id is string => typeof id === 'string' && !!db.getAgent(id));
     } catch { /* Old installs have no starter ids. Fall back to the original starter names. */ }
   }
-  const names = BUILT_IN_TEMPLATES.filter((template) => STARTER_TEMPLATES.includes(template.id)).map((template) => template.name);
+  const names = [...STARTER_AGENTS.map(({ agent }) => agent.name), 'UX UI Designer'];
   return agents.filter((agent) => names.some((name) => sameAgentName(name, agent.name))).map((agent) => agent.id);
 }
 

@@ -19,7 +19,7 @@ export default function TipCard({ conv, hasApproval, folder }: { conv: Conversat
     <div className="hint-box tip-card" role="note" aria-label="Tip">
       <span className="tip-badge">Tip</span>
       <p className="min-w-0 flex-1">{kind === 'dm' ? <>This agent works in <code>{folder}</code>. It asks before running risky commands.</> : text}</p>
-      <IconButton className="shrink-0" onClick={() => useOnboarding.getState().closeTip(kind)} aria-label="Close tip" data-tip="Close"><Icon name="x" size={14} /></IconButton>
+      <IconButton className="shrink-0" onClick={() => useOnboarding.getState().closeTip(kind)} aria-label="Close tip" data-tip="Close"><Icon name="x" size={13} /></IconButton>
     </div>
   );
 }
@@ -33,6 +33,6 @@ export function ContextTip({ kind, ready, scope }: { kind: 'tasks' | 'skills' | 
   return show ? <div className="hint-box tip-card" role="note" aria-label="Tip">
     <span className="tip-badge">Tip</span>
     <p className="min-w-0 flex-1">{TIP_TEXT[kind]}</p>
-    <IconButton className="shrink-0" onClick={() => useOnboarding.getState().closeTip(kind)} aria-label="Close tip" data-tip="Close"><Icon name="x" size={14} /></IconButton>
+    <IconButton className="shrink-0" onClick={() => useOnboarding.getState().closeTip(kind)} aria-label="Close tip" data-tip="Close"><Icon name="x" size={13} /></IconButton>
   </div> : null;
 }

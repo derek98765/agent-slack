@@ -60,7 +60,7 @@ export default function UsageStats({ workspaceId = null }: { workspaceId?: strin
         </div>
         {stats ? <Figures stats={stats} />
           : failed ? <p className="usage-empty" role="alert">Couldn't load the usage.<Button appearance="link" onClick={() => void useUsage.getState().loadStats()}>Try again</Button></p>
-          : <SkelBox label="Loading usage…"><div className="usage-figures" aria-hidden>{[0, 1, 2].map((i) => <div key={i} className="usage-figure"><Skeleton h={13} w={60} /><Skeleton h={22} w={72} className="mt-2" /><Skeleton h={12} w={90} className="mt-2" /></div>)}</div></SkelBox>}
+          : <SkelBox label="Loading usage…"><div className="usage-figures" aria-hidden>{[0, 1, 2].map((i) => <div key={i} className="usage-figure"><Skeleton h={12} w={54} /><Skeleton h={20} w={65} className="mt-2" /><Skeleton h={11} w={81} className="mt-2" /></div>)}</div></SkelBox>}
       </SettingsGroup>
       {stats && (
         <SettingsGroup label="Cost by channel" help={workspaceId ? 'The costliest first. DM replies that ran here are one row.' : 'The costliest first. Every DM together is one row.'}>

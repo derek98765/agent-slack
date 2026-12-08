@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { AGENT_ENGINES, CLAUDE_MODELS, ENGINES, type AgentEngine } from 'shared';
+import { AGENT_ENGINES, CLAUDE_MODELS, ENGINES, MUSE_INSTALL, type AgentEngine } from 'shared';
 import { cliBinary, runCli } from './cliProcess.ts';
+import { installCommand } from './portraitGen.ts';
 import { codexBinary } from './codexRunner.ts';
 import type { ProviderSetup, SetupProviders } from 'shared';
 
@@ -26,9 +27,11 @@ export function claudeSetupBinary(): string | undefined {
   return cliBinary('claude', 'CLAUDE_BIN');
 }
 
-export function claudeSetupStatus(bin = claudeSetupBinary()): ProviderSetup {
-  const models = [...CLAUDE_MODELS];
-  if (!bin) return { state: 'not-installed', models, recommended: SETUP_MODELS.claude, fix: 'brew install --cask claude-code' };
+/** Signed in counts as ready even on the copy bundled with the app; otherwise the user's own CLI says whether Claude
+ *  is installed, so their terminal knows the `claude` command. */
+export function claudeSetupStatus(bin = claudeSetupBinary(), onPath = !!cliBinary('claude', 'CLAUDE_BIN')): ProviderSetup {
+  const base = { models: [...CLAUDE_MODELS], recommended: SETUP_MODELS.claude, ...providerCommands('claude') };
+  if (!bin) return { state: 'not-installed', ...base };
   const check = spawnSync(bin, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 6000, maxBuffer: 200_000 });
   let authenticated = false;
   try {
@@ -36,12 +39,7 @@ export function claudeSetupStatus(bin = claudeSetupBinary()): ProviderSetup {
   } catch {
     // The CLI may not be able to read its credentials or may be unable to run.
   }
-  return {
-    state: authenticated ? 'ready' : 'sign-in-needed',
-    models,
-    recommended: SETUP_MODELS.claude,
-    fix: authenticated ? null : 'claude auth login',
-  };
+  return { state: authenticated ? 'ready' : onPath ? 'sign-in-needed' : 'not-installed', ...base };
 }
 
 let cachedProviders: { at: number; value: SetupProviders } | undefined;
@@ -71,13 +69,15 @@ export function isSetupEngine(value: unknown): value is SetupEngine {
   return value === 'claude' || value === 'codex';
 }
 
-export function providerFix(engine: AgentEngine, state: ProviderSetup['state']): string | null {
-  if (state === 'ready') return null;
+/** What the user runs to install and sign in to a provider, on the machine the server (and so the CLI) runs on. */
+export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform = process.platform, hasBrew = !!cliBinary('brew', 'BREW_BIN')): Pick<ProviderSetup, 'install' | 'signIn' | 'shell'> {
+  const windows = platform === 'win32';
   const install: Record<AgentEngine, string> = {
-    claude: 'brew install --cask claude-code',
-    codex: 'brew install codex',
+    claude: windows ? 'irm https://claude.ai/install.ps1 | iex' : hasBrew ? 'brew install --cask claude-code' : 'curl -fsSL https://claude.ai/install.sh | bash',
+    codex: windows ? 'npm install -g @openai/codex' : installCommand().text,
     gemini: 'npm install -g @google/gemini-cli',
     grok: 'npm install -g @xai-official/grok',
+    muse: windows ? MUSE_INSTALL.windows : MUSE_INSTALL.unix,
     minds: 'npm install -g @animocabrands/minds-cli',
   };
   const signIn: Record<AgentEngine, string> = {
@@ -85,9 +85,11 @@ export function providerFix(engine: AgentEngine, state: ProviderSetup['state']):
     codex: 'codex login',
     gemini: 'gemini',
     grok: 'grok login',
-    minds: 'Set MINDS_BUILDER_API_KEY for the app server.',
+    muse: 'muse',
+    // Minds takes an API key, which the app reads from here.
+    minds: windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv",
   };
-  return state === 'not-installed' ? install[engine] : signIn[engine];
+  return { install: install[engine], signIn: signIn[engine], shell: windows ? 'PowerShell' : 'Terminal' };
 }
 
 /** An isolated, one-line real prompt. It discards sessions and loads no user-configured tools or skills. */

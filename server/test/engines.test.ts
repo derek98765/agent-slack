@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENT_ENGINES, CLI_ENGINES, ENGINES, engineStatus, sessionEngine, templateEngine } from 'shared';
-import { codexModels, enginesInfo } from '../src/engines.ts';
+import { codexModels, enginesInfo, museAuth, probeMuse } from '../src/engines.ts';
 
 describe('engines', () => {
   it('lists the models Codex shows in its picker', async () => {
@@ -23,17 +23,33 @@ describe('engines', () => {
   });
 
   it('has distinct session prefixes and lets Claude and Codex orchestrate', () => {
-    expect(AGENT_ENGINES).toEqual(['claude', 'codex', 'gemini', 'grok', 'minds']);
+    expect(AGENT_ENGINES).toEqual(['claude', 'codex', 'gemini', 'grok', 'muse', 'minds']);
     for (const e of AGENT_ENGINES) {
       expect(ENGINES[e].id).toBe(e);
       expect(ENGINES[e].label).toBeTruthy();
       if (ENGINES[e].sessionPrefix) expect(sessionEngine(`${ENGINES[e].sessionPrefix}abc`)).toBe(e);
     }
     expect(sessionEngine('0b1c-uuid')).toBe('claude');
-    expect(CLI_ENGINES).toEqual(['codex', 'gemini', 'grok']);
+    expect(CLI_ENGINES).toEqual(['codex', 'gemini', 'grok', 'muse']);
     expect(AGENT_ENGINES.filter((e) => ENGINES[e].orchestrate && ENGINES[e].assistant)).toEqual(['claude', 'codex']);
     expect(AGENT_ENGINES.filter((e) => ENGINES[e].approvals)).toEqual(['claude']);
     for (const e of CLI_ENGINES) expect(ENGINES[e]).toMatchObject({ sandbox: true, costUsd: false, askTool: false, install: expect.any(String), billing: expect.any(String) });
+  });
+
+  it('checks for Muse Code and recognizes browser and API key sign-in', () => {
+    expect(probeMuse(undefined)).toMatchObject({ available: false, reason: expect.stringMatching(/not installed/) });
+    const root = mkdtempSync(join(tmpdir(), 'muse-auth-'));
+    const env = { XDG_CONFIG_HOME: root };
+    try {
+      mkdirSync(join(root, 'muse'));
+      expect(museAuth(env)).toBeNull();
+      const file = join(root, 'muse', 'auth.json');
+      writeFileSync(file, JSON.stringify({ providers: { meta: { mechanism: 'oauth', storage: 'keychain' } } }));
+      expect(museAuth(env)).toBe('browser');
+      expect(museAuth({ ...env, META_API_KEY: 'test-key' })).toBe('api-key');
+      writeFileSync(file, JSON.stringify({ providers: { meta: { mechanism: 'api_key', storage: 'keychain' } } }));
+      expect(museAuth(env)).toBe('api-key');
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
   it('says which engines this Mac has, and templates fall back to Claude without theirs', () => {

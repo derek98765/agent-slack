@@ -1,1 +1,2 @@
 - [Worktree test commands](worktree-test-commands.md) — vitest --root / tsc -p against a sibling worktree, since cwd resets to main
+- [Lane live check](lane-live-check.md) — stage lanes over REST on a scratch server; $0 with a maxCostUsd:0 cap on the original

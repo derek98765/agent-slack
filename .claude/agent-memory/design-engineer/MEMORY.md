@@ -1,0 +1,1 @@
+- [Live check scratch server](live-check-scratch-server.md) — run a worktree's server on 3049 with scratch data; first-run Manager trick; haiku

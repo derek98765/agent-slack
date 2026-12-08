@@ -2,10 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ENGINES, type CliEngineInfo, type EnginesInfo } from 'shared';
+import { ENGINES, MUSE_MODELS, type CliEngineInfo, type EnginesInfo } from 'shared';
 import { codexBinary } from './codexRunner.ts';
 import { GEMINI_MODELS, geminiBinary } from './geminiRunner.ts';
 import { grokBinary } from './grokRunner.ts';
+import { museBinary } from './museRunner.ts';
 import { mindsBinary, probeMinds } from './minds.ts';
 import { forgetMindsCache } from './mindsRunner.ts';
 
@@ -98,9 +99,35 @@ export function probeGemini(bin: string | undefined, home = process.env.GEMINI_C
   }
 }
 
+/** Muse Code's saved sign-in may point to the OS keychain. Use the CLI's metadata without loading that credential. */
+export function museAuth(env: NodeJS.ProcessEnv = process.env): string | null {
+  if (env.META_API_KEY?.trim()) return 'api-key';
+  try {
+    const path = join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'muse', 'auth.json');
+    const { providers } = JSON.parse(readFileSync(path, 'utf8')) as { providers?: { meta?: { mechanism?: string } } };
+    const mechanism = providers?.meta?.mechanism;
+    if (mechanism === 'oauth') return 'browser';
+    if (mechanism === 'api_key' || mechanism === 'api-key') return 'api-key';
+  } catch { /* The CLI has not saved a sign-in. */ }
+  return null;
+}
+
+export function probeMuse(bin: string | undefined): CliEngineInfo {
+  const models = MUSE_MODELS;
+  const unavailable = (reason: string): CliEngineInfo => ({ available: false, version: null, authMode: null, models, reason });
+  if (!bin) return unavailable('Muse Code is not installed. Install it from https://dev.meta.ai/docs/muse-code or set MUSE_BIN.');
+  const check = spawnSync(bin, ['--version'], {
+    encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MUSE_NO_AUTO_UPDATE: '1' },
+  });
+  if (check.status !== 0) return unavailable('Muse Code could not start. Run `muse --version` in a terminal.');
+  const version = /\b\d+\.\d+\.\d+\S*/.exec(check.stdout + '\n' + check.stderr)?.[0] ?? null;
+  const authMode = museAuth();
+  return { available: !!authMode, version, authMode, models, reason: authMode ? null : 'Muse Code is installed but signed out. Run `muse` in a terminal and sign in.' };
+}
+
 /** Probes the coding CLIs and the minds CLI: installed, which version, signed in; and the user's Minds. Cached for a
  *  minute (it spawns processes). Tests pass the binaries (undefined = not installed). */
-export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string; mindsBin?: string | undefined; grokBin?: string | undefined; geminiBin?: string | undefined } = {}): EnginesInfo {
+export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; home?: string; mindsBin?: string | undefined; grokBin?: string | undefined; geminiBin?: string | undefined; museBin?: string | undefined } = {}): EnginesInfo {
   if (!opts.fresh && cached && Date.now() - cached.at < TTL_MS) return cached.info;
   const bin = 'bin' in opts ? opts.bin : codexBinary();
   let codex: EnginesInfo['codex'];
@@ -125,7 +152,8 @@ export function enginesInfo(opts: { fresh?: boolean; bin?: string | undefined; h
   if (opts.fresh) forgetMindsCache();
   const grok = probeGrok('grokBin' in opts ? opts.grokBin : grokBinary());
   const gemini = probeGemini('geminiBin' in opts ? opts.geminiBin : geminiBinary());
-  const info: EnginesInfo = { codex, gemini, grok, minds };
+  const muse = probeMuse('museBin' in opts ? opts.museBin : museBinary());
+  const info: EnginesInfo = { codex, gemini, grok, muse, minds };
   cached = { at: Date.now(), info };
   return info;
 }

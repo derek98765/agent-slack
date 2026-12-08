@@ -17,7 +17,6 @@ const OUTLINE: Record<string, ReactNode> = {
   download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />,
   // Home (stage 50): the first row of the sidebar's Projects list. A house with a door.
-  home: <><path d="M3.5 10.2 12 3.2l8.5 7" /><path d="M5.5 8.6V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.6" /><path d="M10 21v-5.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21" /></>,
   // HQ (stage 50): the sidebar switch's first half. An office tower with a lower wing and windows, on the ground: not a house.
   building: <><path d="M3 21h18" /><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16" /><path d="M15 9h2a2 2 0 0 1 2 2v10" /><path d="M9 7h2M9 11h2M9 15h2" /></>,
   'folder-open': <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />,
@@ -62,9 +61,10 @@ const OUTLINE: Record<string, ReactNode> = {
   unread: <path d="m2 12.5 4.5 4.5L15 8.5M11 16l1 1 9.5-9.5" />,
   'check-circle': <><circle cx="12" cy="12" r="10" /><path d="m8 12 3 3 5-6" /></>,
   bookmark: <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
-  reply: <path d="M9 17 4 12l5-5M20 18v-2a4 4 0 0 0-4-4H4" />,
+  reply: <><path d="M12 3a9 9 0 1 0 4.2 17H21v-4.8A9 9 0 0 0 12 3z" /><path d="M8 10h8M8 14h5" /></>,
   flag: <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 8 2a6 6 0 0 0 3.6-1.2.6.6 0 0 1 .4.6V14a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.5" />,
   hash: <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />,
+  'hash-square': <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M7.5 10h9m-9 4h9M10.5 7.5l-1 9m5-9-1 9" strokeWidth="1.75" /></>,
   eraser: <path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21M22 21H7M5 11l9 9" />,
   maximize: <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />,
   type: <path d="M4 7V4h16v3M9 20h6M12 4v16" />,
@@ -99,6 +99,8 @@ const OUTLINE: Record<string, ReactNode> = {
   merge: <><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M6 21V9a9 9 0 0 0 9 9" /></>,
   // Usage: three bars of a chart on a baseline.
   chart: <><path d="M3 21h18" /><rect x="5" y="11" width="3.5" height="7" rx="1" /><rect x="10.25" y="5" width="3.5" height="13" rx="1" /><rect x="15.5" y="8" width="3.5" height="10" rx="1" /></>,
+  // Reload: one arrow most of the way round, lighter than `refresh`.
+  reload: <><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></>,
   // Refresh: two arrows chasing each other in a circle.
   refresh: <><path d="M23 4v6h-6M1 20v-6h6" /><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M3.51 15a9 9 0 0 0 14.85 3.36L23 14" /></>,
 };
@@ -109,6 +111,8 @@ const FILLED: Record<string, ReactNode> = {
   task: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M8.3 3h7.4A5.3 5.3 0 0 1 21 8.3v7.4a5.3 5.3 0 0 1-5.3 5.3H8.3A5.3 5.3 0 0 1 3 15.7V8.3A5.3 5.3 0 0 1 8.3 3zM8.91 11.69 10.84 13.62 15.04 8.65a1 1 0 0 1 1.52 1.3l-4.9 5.8a1 1 0 0 1-1.47.06l-2.7-2.7a1 1 0 0 1 1.42-1.42z" />,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" fill="currentColor" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="currentColor" />,
+  building: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M4 20V5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4h2a3 3 0 0 1 3 3v8h.25a1 1 0 0 1 0 2H2.75a1 1 0 0 1 0-2H4ZM7.5 6v2.5h5V6zm0 4.5V13h5v-2.5zm0 4.5v2.5h5V15z" />,
+  'folder-open': <path fill="currentColor" stroke="none" d="M2 6a3 3 0 0 1 3-3h3.5a3 3 0 0 1 2.4 1.2L12.3 6H17a3 3 0 0 1 3 3v1h1a1.5 1.5 0 0 1 1.4 2.1l-2.5 7A3 3 0 0 1 17.1 21H5a3 3 0 0 1-3-3z" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
   users: <g fill="currentColor"><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.9 4.2a3.4 3.4 0 0 1 0 6.2zM18.1 14.4c1.9.6 3.1 2 3.1 3.7 0 1.2-.9 2.1-2.2 2.2.1-2-.1-4.2-.9-5.9z" /></g>,
@@ -123,7 +127,7 @@ const SPECIAL: Record<string, (p: { size: number; filled: boolean }) => ReactNod
 };
 
 /** `stroke` is the line width on the 24px grid (2 by default; the rail's big icons use a lighter line). */
-export default function Icon({ name, size = 16, filled = false, stroke = 2, className }: { name: string; size?: number; filled?: boolean; stroke?: number; className?: string }) {
+export default function Icon({ name, size = 14, filled = false, stroke = 2, className }: { name: string; size?: number; filled?: boolean; stroke?: number; className?: string }) {
   const special = SPECIAL[name];
   if (special) return <>{special({ size, filled })}</>;
   const body = (filled ? FILLED[name] : undefined) ?? OUTLINE[name];

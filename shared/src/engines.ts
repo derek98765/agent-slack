@@ -1,8 +1,18 @@
 import { CODEX_SANDBOXES, type CliEngineInfo, type CodexSandbox, type EnginesInfo } from './index.ts';
 
 /** What runs an agent's turns: a Claude Code session, a coding CLI on this Mac (OpenAI Codex, Google's Gemini CLI,
- *  xAI's Grok CLI), or a HelloMinds Mind (through the minds CLI). */
-export type AgentEngine = 'claude' | 'codex' | 'gemini' | 'grok' | 'minds';
+ *  xAI's Grok CLI, Meta's Muse Code), or a HelloMinds Mind (through the minds CLI). */
+export type AgentEngine = 'claude' | 'codex' | 'gemini' | 'grok' | 'muse' | 'minds';
+
+export const MUSE_INSTALL = {
+  unix: 'curl -fsSL https://dev.meta.ai/install.sh | bash',
+  windows: 'irm https://dev.meta.ai/install.ps1 | iex',
+};
+export const MUSE_MODELS = [
+  { id: 'muse-spark-1.3', label: 'Muse Spark 1.3' },
+  { id: 'muse-spark-1.2', label: 'Muse Spark 1.2' },
+  { id: 'muse-wonder-1.0', label: 'Muse Wonder' },
+];
 
 /** The facts about each engine that the server and the UI branch on. Add an engine here, not as `engine === '…'` checks. */
 export interface EngineFacts {
@@ -68,6 +78,11 @@ export const ENGINES: Record<AgentEngine, EngineFacts> = {
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your xAI plan or API key', localFiles: true, install: 'npm install -g @xai-official/grok', defaultModel: 'Default (from ~/.grok/config.toml)',
   },
+  muse: {
+    id: 'muse', label: 'Muse', short: 'Muse', provider: 'Meta', sessionPrefix: 'muse:', pickable: true,
+    approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
+    networkToggle: false, billing: 'your Muse Code plan or Meta API key', localFiles: true, install: MUSE_INSTALL.unix, defaultModel: 'Default (from Muse Code)',
+  },
   minds: {
     id: 'minds', label: 'Minds', short: 'Minds', provider: 'HelloMinds', sessionPrefix: 'minds:', pickable: false,
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: false,
@@ -85,7 +100,7 @@ export const CLAUDE_MODELS: ReadonlyArray<{ id: string; label: string }> = [
 
 export const AGENT_ENGINES: readonly AgentEngine[] = Object.keys(ENGINES) as AgentEngine[];
 
-/** The coding CLIs that run on this Mac with a sandbox: Codex, Gemini, Grok. */
+/** The coding CLIs that run on this Mac with a sandbox. */
 export const CLI_ENGINES: readonly AgentEngine[] = AGENT_ENGINES.filter((e) => ENGINES[e].sandbox);
 
 /** The facts for an engine name; an unknown name (a hand-edited file) is treated as Claude. */
@@ -128,6 +143,11 @@ export function sandboxOptions(engine: AgentEngine): ReadonlyArray<{ id: CodexSa
       'read-only': 'Reads everything, writes nothing but temp files (Grok\'s read-only sandbox).',
       'workspace-write': 'Runs any tool, inside the macOS sandbox: it can only write to its working folder, its notes and the repo.',
       'danger-full-access': 'No sandbox and no approvals: can change anything on this Mac.',
+    },
+    muse: {
+      'read-only': 'Reads project files without editing them or running shell commands.',
+      'workspace-write': 'Writes inside the project using the Muse Code sandbox.',
+      'danger-full-access': 'No sandbox or approvals. Muse Code can read and write outside the project.',
     },
   };
   const own = hints[engine];

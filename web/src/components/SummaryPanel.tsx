@@ -27,7 +27,7 @@ export default function SummaryPanel({ conv, active }: { conv: ConversationWithM
   if (summary === undefined) {
     return (
       <SkelBox label="Loading summary…" className="details-stack">
-        <div className="flex flex-col gap-5" aria-hidden><Skeleton h={15} w={160} /><SkelLines lines={4} /><SkelLines lines={3} seed={3} /></div>
+        <div className="flex flex-col gap-5" aria-hidden><Skeleton h={14} w={144} /><SkelLines lines={4} /><SkelLines lines={3} seed={3} /></div>
       </SkelBox>
     );
   }

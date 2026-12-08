@@ -1,4 +1,4 @@
-import { movedTo, onVacation, runsReadOnly, sessionEngine, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -78,6 +78,17 @@ export function saidElsewhere(messages: Message[], at: number, lastSeenId: strin
   const left = between.findIndex((m) => movedTo(m) !== undefined);
   if (left < 0) return '';
   return between.slice(left).filter((m) => m.sender !== 'system' || movedTo(m) !== undefined).map((m) => `[${nameOf(m)}]: ${m.text}`).join('\n');
+}
+
+/** What the Manager is told while an onboarding card waits in its chat. */
+function setupCardContext(step: string | null): string {
+  if (step === 'name') return 'The app is showing an optional name form. Answer the user’s message without asking for their name again.';
+  if (step === 'team') {
+    const team = STARTER_AGENTS.map(({ agent }) => agent.name).join(', ');
+    return `The app is showing a card that suggests adding these agents to the user’s team: ${team}. It is still waiting. Answer the user’s message. To add them the user picks on the card or replies “add all” or “skip”, so don’t create these agents yourself.`;
+  }
+  if (step === 'task') return 'You asked “Next, what would you like to begin with?” and the app is showing a card with: Start a new project, Continue on existing project, Just chatting. It is still waiting. Answer the user’s message; to start or open a project, point them to the card.';
+  return '';
 }
 
 /** A Discuss-mode round in progress. `speakers` speak in this order, once per round; `said` is true once someone in the
@@ -209,7 +220,8 @@ export class Orchestrator {
 
   /** A message in Discuss mode. While a discussion runs, a new message joins it: the speakers still to come read it on
    *  their turn. Otherwise the @mentioned agents speak, in the order mentioned, or else every member but the PM. In a
-   *  task channel where only the PM is a member, the PM first picks who takes part. */
+   *  task channel where only the PM is a member, the PM first picks who takes part. In an HQ channel with only the PM,
+   *  the PM replies directly. */
   private discuss(conv: ConversationWithMembers, message: Message): void {
     const st = this.state(conv.id);
     if (st.discussion) return;
@@ -218,7 +230,13 @@ export class Orchestrator {
     const speakers = mentioned.length ? mentioned : conv.members.filter((a) => a.id !== conv.orchestratorId && !onVacation(a));
     if (speakers.length) { this.startRounds(conv, speakers.map((a) => a.id)); return; }
     const pm = conv.members.find((a) => a.id === conv.orchestratorId);
-    if (!pm || !conv.taskId) return;
+    if (!pm) return;
+    if (!conv.taskId) {
+      if (!conv.workspaceId && conv.members.length === 1 && !onVacation(pm)) {
+        this.enqueueWave(conv.id, [{ agentId: pm.id, run: () => this.runDirect(conv.id, pm.id, message) }]);
+      }
+      return;
+    }
     // A placeholder until the PM has picked, so a second message meanwhile doesn't start another discussion.
     st.discussion = { id: ++this.discussionIds, speakers: [], round: 0, rounds: conv.discussRounds, said: false, anySaid: false };
     this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false, 'pick')]);
@@ -559,10 +577,11 @@ export class Orchestrator {
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
     if (!conv || !agent || await this.costCapped(conv, this.state(conversationId))) return [];
-    const guided = agent.admin ? await db.getSetting('guided_setup_step') : null;
+    // The app's own onboarding messages never reach a resumed session, so say which card is waiting.
+    const setupStep = conv.kind === 'direct' && agent.admin ? await db.getSetting('guided_setup_step') : null;
     const alternatives = agent.admin ? readyAlternativeProviders(agent.engine) : [];
     const setupContext = [
-      guided && guided !== 'done' ? `Guided setup step still open: ${guided}. The card stays available, so do not repeat its question.` : '',
+      setupCardContext(setupStep),
       alternatives.length ? `Other ready providers: ${alternatives.join(', ')}. If the user asks about providers or choosing a new agent, you can mention these options.` : '',
     ].filter(Boolean).join(' ');
     const text = setupContext ? `(${setupContext})\n\n${asked.text}` : asked.text;

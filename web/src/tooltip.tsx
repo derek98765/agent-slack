@@ -7,9 +7,9 @@ export type TipSide = 'top' | 'bottom' | 'left' | 'right';
 type Box = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
 
 const ID = 'app-tooltip';
-const GAP = 6; // between the button and the tooltip
-const EDGE = 8; // kept free along the window's edges
-const WIDE = 240; // a row or card wider than this has its tooltip where the pointer came in, not at its middle
+const GAP = 5; // between the button and the tooltip
+const EDGE = 7; // kept free along the window's edges
+const WIDE = 216; // a row or card wider than this has its tooltip where the pointer came in, not at its middle
 const LABEL = 40; // characters: up to here it's a bold label, beyond it a sentence, set like one
 const OPPOSITE: Record<TipSide, TipSide> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
 /** Keys that move the focus. Focus that moves any other way (a modal or menu giving it back) shows no tooltip. */

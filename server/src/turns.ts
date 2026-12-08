@@ -11,6 +11,7 @@ import { defaultDisplayName } from './profile.ts';
 import { runCodexTurn } from './codexRunner.ts';
 import { runGeminiTurn } from './geminiRunner.ts';
 import { runGrokTurn } from './grokRunner.ts';
+import { runMuseTurn } from './museRunner.ts';
 import { lateMindReplies, runMindsTurn } from './mindsRunner.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
@@ -24,7 +25,7 @@ import { beginTurnFileChanges } from './fileChanges.ts';
 
 /** Each engine's runner. Session ids carry the engine's prefix (ENGINES[e].sessionPrefix), so a session is never
  *  resumed by the wrong engine. */
-const RUNNERS: Record<AgentEngine, RunFn> = { claude: runTurn, codex: runCodexTurn, gemini: runGeminiTurn, grok: runGrokTurn, minds: runMindsTurn };
+const RUNNERS: Record<AgentEngine, RunFn> = { claude: runTurn, codex: runCodexTurn, gemini: runGeminiTurn, grok: runGrokTurn, muse: runMuseTurn, minds: runMindsTurn };
 
 export class TurnBusyError extends Error {
   constructor(conversationId: string) {

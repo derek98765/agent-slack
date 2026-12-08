@@ -89,6 +89,6 @@ export function CornerClose({ onClose, autoFocus, lightbox = false }: {
 }) {
   return (
     <IconButton type="button" appearance={lightbox ? 'plain' : 'standard'} className={lightbox ? 'corner-close lightbox-btn' : 'corner-close'} onClick={onClose}
-      aria-label="Close" data-tip="Close" autoFocus={autoFocus}><Icon name="x" size={lightbox ? 20 : 16} /></IconButton>
+      aria-label="Close" data-tip="Close" autoFocus={autoFocus}><Icon name="x" size={lightbox ? 18 : 14} /></IconButton>
   );
 }

@@ -41,7 +41,7 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
       <SkelBox label="Loading files…" className="file-cards">
         {Array.from({ length: n }, (_, i) => (
           <div key={i} className="file-card" aria-hidden>
-            <span className="file-card-main"><Skeleton w={36} h={36} shape="md" /><span className="flex flex-col gap-1.5 flex-1"><Skeleton h={12} w="70%" /><Skeleton h={10} w="40%" /></span></span>
+            <span className="file-card-main"><Skeleton w={32} h={32} shape="md" /><span className="flex flex-col gap-1.5 flex-1"><Skeleton h={11} w="70%" /><Skeleton h={9} w="40%" /></span></span>
           </div>
         ))}
       </SkelBox>
@@ -60,14 +60,14 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
         return (
           <div key={f.path} className={`file-card ${f.exists ? '' : 'gone'}`} data-tip={f.path} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenuAt(e, fileMenu(conversationId, f.path, f.exists)); }}>
             <Button appearance="plain" className="file-card-main" onClick={open} disabled={!f.exists} aria-label={`Open ${baseName(f.path)}`}>
-              <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={18} /></span>
+              <span className="file-card-icon"><Icon name={KIND_ICON[kind]} size={16} /></span>
               <span className="min-w-0 text-left">
                 <span className="file-card-name">{baseName(f.path)}</span>
                 <span className="file-card-meta">{f.exists ? `${KIND_LABEL[kind]} · ${formatBytes(f.size ?? 0)}` : 'Moved or deleted'}</span>
               </span>
             </Button>
             {f.exists && (
-              <a className="icon-btn" href={localFileUrl(conversationId, f.path, true)} download data-tip="Download" aria-label={`Download ${baseName(f.path)}`}><Icon name="download" size={15} /></a>
+              <a className="icon-btn" href={localFileUrl(conversationId, f.path, true)} download data-tip="Download" aria-label={`Download ${baseName(f.path)}`}><Icon name="download" size={14} /></a>
             )}
           </div>
         );

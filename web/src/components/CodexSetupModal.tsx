@@ -31,13 +31,13 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
   const installed = setup.needs !== 'install';
   const ready = !setup.needs;
   return (
-    <Modal label="Set up Codex to generate portraits" onClose={onClose} busy={installing} top className="w-[560px]">
+    <Modal label="Set up Codex to generate portraits" onClose={onClose} busy={installing} top className="w-[504px]">
       <ModalHead title="Set up Codex to generate portraits" onClose={onClose} className="px-7 pt-7 pb-2" />
       <div className="px-7 text-sm text-ink-muted">
         <p>New portraits are drawn by the Codex CLI from OpenAI, using your ChatGPT sign-in. It's a one-time setup on this laptop.</p>
         <ol className="codex-steps">
           <li className={installed ? 'done' : 'current'}>
-            <span className="codex-step-mark">{installed ? <Icon name="check" size={14} /> : '1'}</span>
+            <span className="codex-step-mark">{installed ? <Icon name="check" size={13} /> : '1'}</span>
             <div>
               <strong>Install Codex</strong>
               {installed ? <p>Installed.</p> : (
@@ -52,7 +52,7 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
             </div>
           </li>
           <li className={ready ? 'done' : installed ? 'current' : ''}>
-            <span className="codex-step-mark">{ready ? <Icon name="check" size={14} /> : '2'}</span>
+            <span className="codex-step-mark">{ready ? <Icon name="check" size={13} /> : '2'}</span>
             <div>
               <strong>Sign in</strong>
               {ready ? <p>Signed in.</p> : (
@@ -72,20 +72,20 @@ export default function CodexSetupModal({ setup: first, onClose, onReady }: { se
       </div>
       <div className="flex gap-3 justify-end px-7 pt-6 pb-7">
         <Button type="button" onClick={onClose} disabled={installing}>{ready ? 'Close' : 'Not now'}</Button>
-        <Button appearance="primary" type="button" className="inline-flex items-center gap-1.5" onClick={onReady} disabled={!ready}><Icon name="sparkle" size={14} />Generate Image</Button>
+        <Button appearance="primary" type="button" className="inline-flex items-center gap-1.5" onClick={onReady} disabled={!ready}><Icon name="sparkle" size={13} />Generate Image</Button>
       </div>
     </Modal>
   );
 }
 
-function CopyCode({ text }: { text: string }) {
+export function CopyCode({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <span className="copy-code">
       <code>{text}</code>
       <IconButton type="button" aria-label={`Copy ${text}`} data-tip={copied ? 'Copied' : 'Copy'}
         onClick={() => { void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
-        <Icon name={copied ? 'check' : 'copy'} size={14} />
+        <Icon name={copied ? 'check' : 'copy'} size={13} className={copied ? 'copy-done' : undefined} />
       </IconButton>
     </span>
   );

@@ -1,4 +1,5 @@
 import { Button, Card } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BranchChanges, ConversationWithMembers } from 'shared';
@@ -29,7 +30,7 @@ function Confirm({ title, children, confirmLabel, busy, error, onConfirm, onClos
   onConfirm: () => void; onClose: () => void;
 }) {
   return (
-    <Modal label={title} onClose={onClose} busy={busy} top className="w-[480px]">
+    <Modal label={title} onClose={onClose} busy={busy} top className="w-[432px]">
       <ModalHead title={title} onClose={onClose} small />
       <div className="px-5 pb-5 space-y-4">
         <div className="text-sm space-y-3">{children}</div>
@@ -105,11 +106,11 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
     return (
       <SkelBox label="Loading changes…" className="details-stack">
         <Card appearance="details" aria-hidden>
-          <Skeleton h={15} w={200} /><Skeleton h={11} w="60%" className="mt-3" />
-          <span className="flex gap-2 mt-4"><Skeleton h={32} w={96} shape="md" /><Skeleton h={32} w={140} shape="md" /></span>
+          <Skeleton h={14} w={180} /><Skeleton h={10} w="60%" className="mt-3" />
+          <span className="flex gap-2 mt-4"><Skeleton h={29} w={86} shape="md" /><Skeleton h={29} w={126} shape="md" /></span>
         </Card>
         <div className="flex flex-col gap-2" aria-hidden>
-          {[0, 1, 2, 3].map((i) => <div key={i} className="chg-file"><span className="flex items-center gap-3 px-3 py-2"><Skeleton h={11} w={`${35 + ((i * 19) % 40)}%`} /><Skeleton h={11} w={48} className="ml-auto" /></span></div>)}
+          {[0, 1, 2, 3].map((i) => <div key={i} className="chg-file"><span className="flex items-center gap-3 px-3 py-2"><Skeleton h={10} w={`${35 + ((i * 19) % 40)}%`} /><Skeleton h={10} w={43} className="ml-auto" /></span></div>)}
         </div>
       </SkelBox>
     );
@@ -141,7 +142,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="font-black text-sm flex items-center gap-1.5 flex-wrap">
-            <span className="branch-chip">{data.branch}</span><Icon name="arrow-right" size={13} /><span className="branch-chip">{data.base}</span>
+            <span className="branch-chip">{data.branch}</span><Icon name="arrow-right" size={12} /><span className="branch-chip">{data.base}</span>
           </div>
           <div className="text-ui mt-1 text-ink-muted">
             {data.commits.length} {data.commits.length === 1 ? 'commit' : 'commits'} · {data.files.length} {data.files.length === 1 ? 'file' : 'files'}{' '}
@@ -192,7 +193,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
               return (
                 <div key={f.path} className="chg-file">
                   <Button appearance="plain" onClick={() => toggle(f.path)} aria-expanded={isOpen}>
-                    <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={12} />
+                    <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={11} />
                     <span className="font-mono truncate flex-1 min-w-0">{f.path}</span>
                     {f.added < 0 ? <span className="text-ink-muted">binary</span> : <><span className="chg-add">+{f.added}</span><span className="chg-del">−{f.removed}</span></>}
                   </Button>
@@ -212,8 +213,8 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
         <Confirm key="merge" title={`Merge into ${data.base}`} confirmLabel="Merge" busy={busy} error={dialogError} onConfirm={() => void merge()} onClose={closeDialog}>
           <p>Merges <b>{data.branch}</b> into <b>{data.base}</b> in <span className="font-mono text-xs">{data.repoPath}</span>, with a merge commit.</p>
           <p className="text-ui text-ink-muted">Your checkout must be on {data.base} with no uncommitted changes. On a conflict nothing is changed.</p>
-          {conv.taskId && <label className="flex items-center gap-2"><input type="checkbox" checked={moveToDone} onChange={(e) => setMoveToDone(e.target.checked)} />Move the task to Done</label>}
-          {data.worktreePath && <label className="flex items-center gap-2"><input type="checkbox" checked={removeWorktree} onChange={(e) => setRemoveWorktree(e.target.checked)} />Remove the worktree (the branch is kept)</label>}
+          {conv.taskId && <label className="flex items-center gap-2"><Checkbox checked={moveToDone} onChange={(e) => setMoveToDone(e.target.checked)} />Move the task to Done</label>}
+          {data.worktreePath && <label className="flex items-center gap-2"><Checkbox checked={removeWorktree} onChange={(e) => setRemoveWorktree(e.target.checked)} />Remove the worktree (the branch is kept)</label>}
         </Confirm>
       )}
       {dialog === 'pr' && (

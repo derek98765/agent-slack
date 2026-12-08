@@ -7,7 +7,7 @@ import Modal, { ModalHead } from './Modal.tsx';
 /** Asked before leaving the create or edit agent page with unsaved edits. Esc, × and the backdrop keep editing. */
 export default function DiscardChangesModal({ onCancel, onDiscard }: { onCancel: () => void; onDiscard: () => void }) {
   return (
-    <Modal label="Discard your unsaved changes?" onClose={onCancel} top className="w-[520px]">
+    <Modal label="Discard your unsaved changes?" onClose={onCancel} top className="w-[468px]">
       <ModalHead title="Discard your unsaved changes?" onClose={onCancel} className="px-7 pt-7 pb-2" />
       <p className="px-7 text-sm text-ink-muted">Your edits haven't been saved. If you leave now, they'll be lost.</p>
       <div className="flex gap-3 justify-end px-7 pt-8 pb-7">

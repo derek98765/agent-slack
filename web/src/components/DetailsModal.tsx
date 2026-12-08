@@ -66,7 +66,7 @@ export default function DetailsModal() {
 
   return (
     <Modal label={pending ? 'Discard your unsaved changes?' : `${title} settings`} onClose={pending ? () => setPending(null) : close}
-      className="w-[760px] h-[min(90vh,860px)]">
+      className="w-[684px] h-[min(90vh,774px)]">
       {/* Kept mounted (not swapped out) so a stray edit never gets lost: `hidden` only covers it while the discard question is up. */}
       <div className="flex-1 min-w-0 flex flex-col min-h-0" hidden={!!pending}>
         <ModalHead onClose={close} className="px-6 pt-6 pb-2 gap-3" title={`${title} settings`} />
@@ -79,16 +79,17 @@ export default function DetailsModal() {
             </Tabs>
             <Button appearance="plain" className="details-members" onClick={() => guarded(() => openMembers(conv.id))}>
               <span className="avatar-stack" aria-hidden>
-                {conv.members.slice(0, 3).map((m, i) => <div key={m.id} style={{ zIndex: 10 - i }}><AgentAvatar agent={m} size={28} /></div>)}
+                {conv.members.slice(0, 3).map((m, i) => <div key={m.id} style={{ zIndex: 10 - i }}><AgentAvatar agent={m} size={25} /></div>)}
                 {conv.members.length > 3 && <div className="avatar-more">+{conv.members.length - 3}</div>}
               </span>
-              <span className="link-btn">Members ({conv.members.length})<Icon name="chevron-right" size={16} /></span>
+              <span className="link-btn">Members ({conv.members.length})<Icon name="chevron-right" size={14} /></span>
             </Button>
           </div>
         )}
         <Provider>
           <div className={`flex-1 overflow-y-auto min-h-0 details-body${conv.kind === 'group' ? '' : ' border-t border-line'}`}>
-            <div className="details-stack" hidden={tab !== 'about'}>
+            {/* Each pane fades in when its tab is picked (.tab-pane: the animation replays when `hidden` comes off). */}
+            <div className="details-stack tab-pane" hidden={tab !== 'about'}>
               {conv.kind === 'direct' && (
                 <Card appearance="details" className="text-ui text-ink-muted">
                   This agent's AGENT.md no longer exists in the data folder, so it can't reply. Delete the conversation, or restore the file.
@@ -99,17 +100,17 @@ export default function DetailsModal() {
               <UsagePanel conv={conv} />
               <Card appearance="details" className="rows">
                 <Button appearance="plain" className="details-row" onClick={() => void clear()} disabled={working} data-tip={working ? 'Agents are working here: wait, or press Stop first' : undefined} aria-description={working ? 'Agents are working here: wait, or press Stop first' : undefined}>
-                  <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={16} />
+                  <span>Clear history{working ? ' (agents are working)' : ''}</span><Icon name="chevron-right" size={14} />
                 </Button>
                 {(!conv.isMain && (conv.kind === 'group' || conv.members.length === 0)) && (
                   <Button appearance="plain" className="details-row text-danger" onClick={() => void removeChannel()}>
-                    <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={16} />
+                    <span>{conv.kind === 'group' ? 'Delete channel' : 'Delete conversation'}</span><Icon name="chevron-right" size={14} />
                   </Button>
                 )}
               </Card>
             </div>
-            <div hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
-            {tab === 'changes' && <ChangesPanel key={conv.id} conv={conv} />}
+            <div className="tab-pane" hidden={tab !== 'summary'}><SummaryPanel key={`summary-${conv.id}`} conv={conv} active={tab === 'summary'} /></div>
+            {tab === 'changes' && <div className="tab-pane"><ChangesPanel key={conv.id} conv={conv} /></div>}
           </div>
         </Provider>
         <div className="flex items-center gap-2 px-6 py-4 shrink-0 border-t border-line" hidden={tab !== 'about'}>

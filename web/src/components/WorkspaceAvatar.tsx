@@ -1,7 +1,7 @@
 import type { Workspace } from 'shared';
 
 /** The workspace's logo image, or a colored square with its initial. */
-export default function WorkspaceAvatar({ ws, size = 22 }: { ws: Pick<Workspace, 'name' | 'color'> & Partial<Pick<Workspace, 'id' | 'logo'>>; size?: number }) {
+export default function WorkspaceAvatar({ ws, size = 20 }: { ws: Pick<Workspace, 'name' | 'color'> & Partial<Pick<Workspace, 'id' | 'logo'>>; size?: number }) {
   if (ws.logo && ws.id) {
     return <img src={`/api/workspaces/${ws.id}/logo?v=${encodeURIComponent(ws.logo)}`} alt="" className="rounded-sm object-cover shrink-0" style={{ width: size, height: size }} aria-hidden />;
   }

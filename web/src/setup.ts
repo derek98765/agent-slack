@@ -5,6 +5,8 @@ import { api } from './api.ts';
 interface SetupStore {
   state: SetupState | null;
   error: string | null;
+  /** Past setup's step 1 (Connect) and on step 2 (the Manager). Not saved: a reload starts at step 1. */
+  connected: boolean;
   setState: (state: SetupState) => void;
   load: () => Promise<void>;
 }
@@ -12,6 +14,7 @@ interface SetupStore {
 export const useSetup = create<SetupStore>((set) => ({
   state: null,
   error: null,
+  connected: false,
   setState: (state) => set({ state, error: null }),
   load: async () => {
     try {

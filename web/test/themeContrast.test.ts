@@ -27,11 +27,13 @@ const TEXT: [string, string[]][] = [
   ...each('--danger', PAGE), ...each('--danger-ink', ['--danger-soft', ...PAGE]),
   ...each('--success', ['--surface', '--surface-muted', '--surface-raised']), ...each('--success-ink', ['--success-soft', '--success-faint', ...PAGE]),
   ...each('--warn-ink', ['--warn-soft', '--warn-faint', ...PAGE]), ...each('--green', ['--surface']),
+  ...each('--item-deep', ['--white']),
   ...each('--surface', ['--accent', '--accent-ink', '--success', '--ink']),
   // On a fill
   ...each('--primary-ink', ['--grad-primary', '--grad-primary-hover']),
-  ...each('--white', ['--grad-item', '--grad-item-hover', '--grad-tag', '--grad-green', '--grad-green-hover', '--grad-brand', '--danger-fill', '--male', '--female']),
+  ...each('--white', ['--grad-item', '--grad-item-hover', '--grad-tag', '--danger-fill', '--male', '--female']),
   // The frame: the sidebar, then the rail and the top bar
+  ['--sb-text', ['--sb-bg']], // Activity's date labels
   ...['--sb-text', '--sb-text-strong'].flatMap((t): [string, string[]][] => [[t, ['--sb-grad']], [t, ['--sb-grad', '--sb-bg-hover']]]),
   ['--item-ink', ['--sb-grad', '--item-bg']], ['--item-ink', ['--sb-grad', '--item-bg', '--item-badge']], // the picked row and its ADMIN badge
   ['--sb-text-strong', ['--sb-grad', 'rgb(var(--frame) / .18)']], ['--sb-text-strong', ['--sb-grad', '--sb-bg-hover', 'rgb(var(--frame) / .18)']], // the badge on the other rows
@@ -58,7 +60,13 @@ const MARKS: [string, string[]][] = [
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
   ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
   // The HQ | Projects switch: Projects' working dot and the focus ring on the track, hovered or not, and on the picked half
-  ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--accent', on]]), ['--item-live', SWITCH_PICKED],
+  ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--sb-text-strong', on]]), ['--switch-pick-ink', SWITCH_PICKED],
+  // Activity's status icons and unread filter use these paired colors on the frame.
+  ['--danger-ink', ['--danger-soft']], ['--warn-ink', ['--warn-soft']],
+  ['--sb-text', ['--sb-grad']], ['--sb-bg', ['--sb-text-strong']],
+  // The checkbox (ui/Checkbox.tsx): an unticked box's border on the page, the tick on the ticked box (its --accent fill
+  // on the page is the first line of this list)
+  ...each('--line-check', PAGE), ['--surface', ['--accent']],
 ];
 const css = (t: string) => (t.startsWith('--') ? `var(${t})` : t);
 const fails = (id: string, pairs: [string, string[]][], min: number) => {
@@ -72,6 +80,7 @@ const BAR = ['--app-grad'], ROW = ['--sb-grad'], HOVERED = ['--sb-grad', '--sb-b
  *  components, so a new one fails until it is here, with what it sits on or why it doesn't count. The strength is read
  *  from the source. Each is [its full colour, the layers under it, 3 for an icon]; `:disabled` rules are left out. */
 const PARTS: Record<string, string | [string, string[], 3?][]> = {
+  '.act-empty-list li > svg': [['--sb-text', HOVERED, 3]],
   '.ctx-item.active .ctx-hint': [['--accent-ink', ['--accent-soft']], ['--white', ['--danger-fill']]], // a marked menu row, and the red one (Delete)
   '.mention-pop .quiet': [['', ['--accent']]],
   '.pill.num > .cap': [['--ink-muted', ['--surface-muted']], ['--warn-ink', ['--warn-soft']], ['--danger-ink', ['--danger-soft']]],
@@ -82,15 +91,14 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '.search-input::placeholder': [['', [...BAR, '--top-search']]],
   '::placeholder': [['', ['--surface']]],
   '.top-nav button': [['', BAR, 3]],
-  // a channel's # or branch: in the sidebar (a row, a hovered one and the open one), and on Home's cards (a row, a hovered one)
+  // a channel's # or branch: in the sidebar (a row, a hovered one and the open one), and on a surface (a row, a hovered one)
   'components/GroupBits.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3],
     ['--ink', ['--surface'], 3], ['--ink', ['--surface-muted'], 3]],
-  // Home's house in the sidebar's Projects list (stage 50): a row, a hovered one and the open one
-  'components/Sidebar.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3]],
   'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened",
+  '.agent-first-faces > :is(:nth-child(2), :nth-child(4))': 'decorative portraits', '.agent-first-faces > :is(:first-child, :last-child)': 'decorative portraits',
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',
   '.task-card.dragging': 'while it is dragged', '.sb-row.dragging': 'while it is dragged',
   '.sb-proj.dragging': 'while it is dragged',
@@ -150,7 +158,10 @@ const APART = [['--accent', '--danger'], ['--accent', '--warn'], ['--danger', '-
 describe.each(THEMES)('$name theme', ({ id }) => {
   it('text passes AA (4.5:1) on every surface it sits on', () => expect(known(id, fails(id, TEXT, 4.5))).toEqual([]));
   it('text and icons drawn at part strength pass too', () => expect(known(id, failingParts(id))).toEqual([]));
-  it('icons, dots and focus rings pass 3:1', () => expect(known(id, fails(id, MARKS, 3))).toEqual([]));
+  it('icons, dots and focus rings pass 3:1', () => {
+    const switchDot = id === 'slack' ? '--success-ink' : '--item-live';
+    expect(known(id, fails(id, [...MARKS, [switchDot, SWITCH_PICKED]], 3))).toEqual([]);
+  });
   it('accent, danger, warn and done are told apart', () => {
     const tokens = tokensOf(id);
     expect(APART.filter(([a, b]) => difference(tokens, css(a), css(b)) < 10).map((p) => p.join(' / '))).toEqual([]);

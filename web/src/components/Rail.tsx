@@ -69,7 +69,7 @@ export default function Rail() {
           <Button appearance="plain" key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => { if (it.view === 'agents') useStore.setState({ agentsProfile: null }); setView(it.view); })}
             aria-label={label} aria-current={view === it.view ? 'page' : undefined}>
             <span className="rail-icon">
-              <Icon name={it.icon} size={24} filled={view === it.view} stroke={1.6} />
+              <Icon name={it.icon} size={22} filled={view === it.view} stroke={1.6} />
               {n > 0 && <span key={n} className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}
               {dot && <span className="rail-dot" aria-hidden />}
             </span>
@@ -128,19 +128,19 @@ function MeMenu() {
   const row = (icon: string, label: string, section: AccountSection) => (
     <Button appearance="plain" role="menuitem" tabIndex={-1} className="ws-menu-item text-sm" onClick={() => go(section)}
       onMouseEnter={(e) => e.currentTarget.focus()} onMouseLeave={() => menu.current?.focus()}>
-      <Icon name={icon} size={18} />{label}
+      <Icon name={icon} size={16} />{label}
     </Button>
   );
 
   return (
     <div ref={root} className="mt-auto" onKeyDown={onKeyDown}>
       <Button appearance="plain" ref={avatar} className="rail-me" onClick={(e) => (open ? close() : show(e.detail === 0))} data-tip={profile.displayName} data-tip-side="right" aria-label="Profile and account settings" aria-haspopup="menu" aria-expanded={open}>
-        <UserAvatar profile={profile} size={42} />
+        <UserAvatar profile={profile} size={38} />
       </Button>
       {open && (
         <div ref={menu} className="me-menu" role="menu" aria-label="Profile and account settings" tabIndex={-1}>
           <div className="flex items-center gap-2.5 px-2 py-1.5">
-            <UserAvatar profile={profile} size={36} />
+            <UserAvatar profile={profile} size={32} />
             <span className="font-black text-base truncate">{profile.displayName}</span>
           </div>
           <div className="my-1 border-t border-line" />

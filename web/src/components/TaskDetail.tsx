@@ -1,4 +1,5 @@
 import { Button, TextArea, TextField } from './ui/Controls.tsx';
+import { Checkbox } from './ui/Checkbox.tsx';
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -34,7 +35,11 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   const { profile, workspaces, openConversation, openDetails, conversations } = useStore();
   const isNew = !task;
   // A task's own project (stage 47). A new one starts in the filter's project, else the last one used, else the first.
-  const [newWsId, setNewWsId] = useState(() => projectToStart(useStore.getState().workspaces, useTasks.getState().filter, 'task'));
+  const [newWsId, setNewWsId] = useState(() => {
+    const all = useStore.getState().workspaces;
+    const shown = all.filter((w) => useTasks.getState().filter?.includes(w.id));
+    return projectToStart(shown.length ? shown : all, null, 'task');
+  });
   const ws = workspaces.find((w) => w.id === (task ? task.workspaceId : newWsId));
 
   const [title, setTitle] = useState(task?.title ?? '');
@@ -101,7 +106,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
   return (
     <aside className="task-detail" aria-label={isNew ? 'New task' : 'Task details'}>
-      <div className="corner-close-head flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-line">
+      <div className="corner-close-head flex items-center gap-2 px-4 h-[44px] shrink-0 border-b border-line">
         <span className="font-black text-lead">{isNew ? 'New task' : 'Task'}</span>
         <CornerClose onClose={() => setOpen(null)} />
       </div>
@@ -120,7 +125,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
             options={TASK_STATUSES.map((s) => ({ value: s.id, label: s.label }))} />
           <label>Waiting on you</label>
           <label className="task-check">
-            <input type="checkbox" checked={assignee === 'user'} aria-label="Waiting on you"
+            <Checkbox checked={assignee === 'user'} aria-label="Waiting on you"
               onChange={(e) => pick(setAssignee, 'assignee')(e.target.checked ? 'user' : null)} />
             <span className="text-ui text-ink-muted">Flag it when {profile.displayName} has to do something next</span>
           </label>
@@ -198,7 +203,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
         ) : (
           <div className="flex items-center gap-2 pt-2 text-xs text-ink-muted border-t border-line">
             <span>Created {formatWhen(task!.createdAt)} · updated {formatWhen(task!.updatedAt)}</span>
-            <Button className="ml-auto shrink-0" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={13} className="inline -mt-0.5 mr-1" />Archive</Button>
+            <Button className="ml-auto shrink-0" onClick={archive} data-tip={task!.conversationId ? 'Archives its channel too' : undefined}><Icon name="archive" size={12} className="inline -mt-0.5 mr-1" />Archive</Button>
             <Button appearance="danger" className="shrink-0" onClick={del} data-tip={task!.conversationId ? 'Deletes its channel too' : undefined}>Delete</Button>
           </div>
         )}

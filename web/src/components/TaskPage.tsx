@@ -5,25 +5,24 @@ import { AnimatePresence, motion } from 'motion/react';
 import { DUR, EASE_IN, EASE_OUT } from '../motion.ts';
 import Icon from './Icon.tsx';
 import { useStore } from '../store.ts';
-import { useTasks, visibleTasks } from '../tasks.ts';
+import { liveFilter, useTasks, visibleTasks } from '../tasks.ts';
 import TaskBoard from './TaskBoard.tsx';
 import TaskDetail from './TaskDetail.tsx';
-import WorkspaceAvatar from './WorkspaceAvatar.tsx';
-import Select from './Select.tsx';
+import ProjectFilter from './ProjectFilter.tsx';
 
 /** The Task rail item: one board  with every project's tasks (stage 47), narrowed by the Project filter,
  *  and a detail panel on the right. */
 export default function TaskPage() {
   const { workspaces, openPanel } = useStore();
-  const { load, open, setOpen, error, loaded, filter, setFilter, tasks: all } = useTasks();
-  // A filter for a project that was removed shows every project.
-  const ws = workspaces.find((w) => w.id === filter);
-  const tasks = visibleTasks(all, ws ? ws.id : null);
+  const { load, open, error, loaded, filter, tasks: all } = useTasks();
+  // Removed projects drop out of the filter; with none of its projects left, every project shows.
+  const live = liveFilter(workspaces.map((w) => w.id), filter);
+  const shown = live ? workspaces.filter((w) => live.includes(w.id)) : workspaces;
+  const tasks = visibleTasks(all, live);
   const lastTaskControl = useRef<HTMLElement>(null);
   const detailSlot = useRef<HTMLDivElement>(null);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (filter && workspaces.length && !ws) setFilter(null); }, [filter, workspaces.length, ws, setFilter]);
 
   useEffect(() => {
     if (open?.mode !== 'edit' || detailSlot.current?.contains(document.activeElement)) return;
@@ -32,11 +31,14 @@ export default function TaskPage() {
 
   if (!workspaces.length) {
     return (
-      <main className="grid place-items-center text-ink-muted">
-        <div className="text-center max-w-md">
+      <main className="grid place-items-center">
+        <div className="empty-pane max-w-md">
+          <div className="empty-pane-icon">
+            <Icon name="task" size={22} />
+          </div>
           <h2 className="font-black text-title text-ink">Tasks</h2>
-          <p className="mt-2">Tasks belong to a project: create one first. The Manager adds tasks when you ask it for work, and you can add your own.</p>
-          <Button appearance="primary" className="mt-4" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create project</Button>
+          <p className="text-ink-muted">Tasks belong to a project: create one first. The Manager adds tasks when you ask it for work, and you can add your own.</p>
+          <Button appearance="primary" className="h-9! px-4!" onClick={() => openPanel({ kind: 'addWorkspace' })}>Create project</Button>
         </div>
       </main>
     );
@@ -51,18 +53,9 @@ export default function TaskPage() {
           <div className="task-head">
             <div className="min-w-0">
               <h1 className="agents-title">Tasks</h1>
-              <p className="task-sub">
-                {ws && <WorkspaceAvatar ws={ws} size={16} />}
-                <span className="truncate">{ws ? ws.name : `${workspaces.length} ${workspaces.length === 1 ? 'project' : 'projects'}`}</span>
-                <span className="shrink-0">· {loaded ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` : '… tasks'}</span>
-              </p>
             </div>
             <div className="task-controls">
-              <Select aria-label="Project" className="task-project-select" value={ws?.id ?? ''} onChange={(v) => setFilter(v || null)}
-                options={[{ value: '', label: 'All projects' }, ...workspaces.map((w) => ({ value: w.id, label: w.name }))]} />
-              <Button appearance="primary" className="task-new" onClick={() => setOpen({ mode: 'new', status: 'backlog' })}>
-                <Icon name="plus" size={16} />New task
-              </Button>
+              <ProjectFilter projects={workspaces} shown={shown} />
             </div>
           </div>
         </header>
@@ -78,7 +71,7 @@ export default function TaskPage() {
       }}>
         {open && (
           <motion.div key="detail" ref={detailSlot} className="task-detail-slot flex justify-end min-h-0 overflow-hidden shrink-0"
-            initial={{ width: 0, opacity: 0 }} animate={{ width: 400, opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT } }}
+            initial={{ width: 0, opacity: 0 }} animate={{ width: 360, opacity: 1, transition: { duration: DUR.slow, ease: EASE_OUT } }}
             exit={{ width: 0, opacity: 0, transition: { duration: DUR.base, ease: EASE_IN } }}>
             <TaskDetail />
           </motion.div>
