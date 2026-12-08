@@ -559,10 +559,10 @@ export class Orchestrator {
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
     if (!conv || !agent || await this.costCapped(conv, this.state(conversationId))) return [];
-    const guided = agent.admin ? await db.getSetting('guided_setup_step') : null;
+    const askingName = agent.admin && await db.getSetting('guided_setup_step') === 'name';
     const alternatives = agent.admin ? readyAlternativeProviders(agent.engine) : [];
     const setupContext = [
-      guided && guided !== 'done' ? `Guided setup step still open: ${guided}. The card stays available, so do not repeat its question.` : '',
+      askingName ? 'The app is showing an optional name form. Answer the user’s message without asking for their name again.' : '',
       alternatives.length ? `Other ready providers: ${alternatives.join(', ')}. If the user asks about providers or choosing a new agent, you can mention these options.` : '',
     ].filter(Boolean).join(' ');
     const text = setupContext ? `(${setupContext})\n\n${asked.text}` : asked.text;

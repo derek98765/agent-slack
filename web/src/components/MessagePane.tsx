@@ -1,7 +1,8 @@
 import { api } from '../api.ts';
 import GuidedSetup from './GuidedSetup.tsx';
+import { useSetup } from '../setup.ts';
 import { Button, Pill } from './ui/Controls.tsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { fade, slideUp, variants } from '../motion.ts';
 import { Skeleton, SkelMessages } from './Skeleton.tsx';
@@ -12,7 +13,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, ENGINES, isDiscussionChannel, planOf, questionOf, type ConversationWithMembers, type TeamRoundJob } from 'shared';
+import { adminOf, ENGINES, FIRST_CHAT_TASK_PROMPT, firstChatRoster, isDiscussionChannel, planOf, questionOf, type ConversationWithMembers, type TeamRoundJob } from 'shared';
 import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -49,6 +50,7 @@ export default function MessagePane() {
   const list = activeId ? messages[activeId] ?? [] : [];
   const loaded = useStore((s) => s.loaded);
   const msgsLoaded = useStore((s) => (activeId ? !!s.loadedMsgs[activeId] : false));
+  const guidedStep = useSetup((s) => s.state?.page === 'app' && s.state.conversationId === activeId ? s.state.guidedStep : null);
   // Messages already there when the conversation opened show at once; ones that arrive while it's open slide in.
   // `skeleton`: its messages were still loading when it opened, so they only fade in over the skeleton; a conversation
   // that was ready fades and lifts 6px instead.
@@ -133,12 +135,18 @@ export default function MessagePane() {
     // Scroll the list only: scrollIntoView would also scroll the app's own boxes and shift the page up.
     const el = scroller.current;
     if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
-  }, [list.length, liveKey, pending.length, activeId, switching]);
+  }, [list.length, liveKey, pending.length, activeId, switching, msgsLoaded, guidedStep]);
 
   if (!conv) return loaded ? <NothingOpen /> : <ChatSkeleton />;
   // A former member (an old admin, say) keeps its name and face on what it wrote here.
   const agentById = new Map([...conversations.flatMap((c) => c.members), ...conv.members].map((a) => [a.id, a]));
   const archived = !!conv.archivedAt;
+  const teamOfferId = !archived && guidedStep === 'team'
+    ? list.find((message) => message.sender === 'agent' && firstChatRoster(message.text)?.suggested)?.id
+    : undefined;
+  const taskPromptId = !archived && guidedStep === 'task'
+    ? list.find((message) => message.sender === 'agent' && message.text === FIRST_CHAT_TASK_PROMPT)?.id
+    : undefined;
   const talk = isDiscussionChannel(conv);
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
   const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
@@ -286,11 +294,19 @@ export default function MessagePane() {
               const finished = item.more ? undefined : tracedMessages.get(item.messageId ?? item.id);
               const row = <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)}
                 project={projectOf?.has(item.messageId ?? item.id) ? { id: projectOf.get(item.messageId ?? item.id) ?? null } : undefined}
+                teamActions={item.id === teamOfferId ? <GuidedSetup conversationId={conv.id} step="team" /> : undefined}
                 onActivity={finished ? (button) => openActivity(traceForReply(finished, undefined), button) : undefined} />;
+              if (item.id === taskPromptId) return <Fragment key={item.id}>
+                {fresh(item.id) ? <motion.div {...variants(slideUp)}>{row}</motion.div> : row}
+                <div className="guided-row"><GuidedSetup conversationId={conv.id} step="task" /></div>
+              </Fragment>;
               return fresh(item.id) ? <motion.div key={item.id} {...variants(slideUp)}>{row}</motion.div> : row;
             })
           ),
         )}
+        {!archived && guidedStep === 'name' && <div className="guided-row">
+          <GuidedSetup key={conv.id} conversationId={conv.id} step="name" />
+        </div>}
         {conv.kind === 'direct' && <DirectTyping turns={lives.filter((turn) => !waitingFor.has(turn.agentId) && !pending.some((approval) => approval.agentId === turn.agentId))} agent={primary} />}
         <AnimatePresence initial={false}>
           {pending.map((a) => <motion.div key={a.id} {...variants(slideUp)}><ApprovalCard approval={a} agent={agentById.get(a.agentId)} /></motion.div>)}
@@ -307,7 +323,6 @@ export default function MessagePane() {
         </div>
       ) : <>
         {conv.kind === 'group' && !conv.isMain && conv.taskId && <ChannelArchiveOffer channel={conv} taskStatus={task?.status} />}
-        <GuidedSetup conversationId={conv.id} />
         <PinnedQuestions items={pinned} askable={!primary || ENGINES[primary.engine].approvals} />
         {conv.members.map((m) => <SwitchNotice key={m.id} agent={m} here={conv.id} focusNext={() => composer.focus?.()} />)}
         <ContextTip kind="memory" scope={conv.id} ready={list.some((message) =>

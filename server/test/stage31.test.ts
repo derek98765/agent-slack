@@ -48,17 +48,17 @@ const dmOf = async (db: Db, agentId: string) => (await db.conversationsForAgent(
 const idle = async (orchestrator: Orchestrator, id: string) => { for (let i = 0; i < 200 && (orchestrator.isActive(id)); i++) await new Promise((r) => setTimeout(r, 10)); };
 
 describe('stage 31/39: the admin', () => {
-  it('a new install starts with the PM as admin and three starter agents, each with a DM, once', async () => {
+  it('a new install starts with the PM as admin and four starter agents, each with a DM, once', async () => {
     const { db } = await setup();
     const names = db.listAgents().map((a) => a.name).sort();
-    expect(names).toEqual(['Developer', 'PM', 'QA Reviewer', 'UX UI Designer']);
+    expect(names).toEqual(['Developer', 'PM', 'QA Reviewer', 'UXUI Designer', 'Visual Designer']);
     expect(db.admin()?.id).toBe(PM_ID);
     for (const a of db.listAgents()) expect(await dmOf(db, a.id)).toBeTruthy();
     // Starting again (or after the user removed a starter) brings nothing back.
     await db.deleteAgent(db.listAgents().find((a) => a.name === 'QA Reviewer')!.id);
     await ensureSeed(db); await ensureAdmin(db);
-    expect(db.listAgents()).toHaveLength(3);
-    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(3);
+    expect(db.listAgents()).toHaveLength(4);
+    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(4);
   });
 
   it('an existing install gets no new agents; the Assistant stays an ordinary agent, and the PM gets the badge on Sonnet', async () => {
@@ -187,8 +187,8 @@ describe('stage 31: app tools', () => {
     web = (await db.listConversations()).find((c) => c.id === web.id)!;
     expect(web.title).toBe('site');
     expect((await new TaskStore(db.sql).get(web.taskId!))?.title).toBe('web');
-    expect(out(await tool('remove_agent', { agent: 'UX UI Designer' }))).toMatch(/Removed/);
-    expect(db.listAgents().some((a) => a.name === 'UX UI Designer')).toBe(false);
+    expect(out(await tool('remove_agent', { agent: 'UXUI Designer' }))).toMatch(/Removed/);
+    expect(db.listAgents().some((a) => a.name === 'UXUI Designer')).toBe(false);
     expect((await tool('remove_agent', { agent: 'PM' })).isError).toBe(true);
     expect(out(await tool('remove_channel', { channel: 'site' }))).toMatch(/Deleted #site/);
     expect((await db.listConversations()).some((c) => c.title === 'site')).toBe(false);

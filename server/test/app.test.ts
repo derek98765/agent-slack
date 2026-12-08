@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,12 +15,12 @@ import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import { ensureAdmin } from '../src/admin.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { tempRepo } from './helpers.ts';
-import type { ServerEvent } from 'shared';
+import { MUSE_MODELS, type EnginesInfo, type ServerEvent } from 'shared';
 
 /** A real 1×1 PNG: uploads are decoded and re-encoded as WebP, so fake bytes are refused. */
 const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-async function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
+async function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>, muse?: EnginesInfo['muse']) {
   const db = (await openTestDb());
   const bus = new EventBus();
   const events: ServerEvent[] = [];
@@ -48,13 +48,64 @@ async function setup(runImpl?: (i: RunTurnInput) => Promise<RunTurnResult>) {
   const importDir = join(dataDir, 'claude-agents');
   mkdirSync(importDir);
   const codexOk = { codex: { available: true, version: '0.144.1', authMode: 'chatgpt', models: [{ id: 'gpt-5.5', label: 'GPT-5.5' }], reason: null } };
-  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines: () => codexOk });
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir, profile, engines: () => ({ ...codexOk, muse }) });
   const call = (method: string, url: string, body?: unknown) =>
     app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { db, bus, events, agent, conv, ws, app, turns, orchestrator, approvals, dataDir, importDir, call };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 10));
+
+describe('first chat', () => {
+  it('saves the name sent in chat and lets the user keep chatting without accepting the suggested team', async () => {
+    const prompts: string[] = [];
+    const { call, db, agent, conv } = await setup(async (input) => {
+      prompts.push(input.prompt);
+      return { text: 'I can help.', blocks: [], sessionId: 's', costUsd: 0, error: null };
+    });
+    await db.setSetting('admin_id', agent.id);
+    await db.loadAdmin();
+    await db.setSetting('seeded', '1');
+    await db.setSetting('guided_setup_step', 'name');
+    const url = `/api/conversations/${conv.id}/messages`;
+
+    expect((await call('POST', url, { text: 'My name is @Avery' })).status).toBe(400);
+    expect(await db.listMessages(conv.id)).toEqual([]);
+    expect((await call('POST', url, { text: 'My name is Avery J. Lee' })).status).toBe(201);
+    expect(await (await call('GET', '/api/profile')).json()).toEqual({ displayName: 'Avery J. Lee', avatar: 'tpl:initials' });
+    expect((await db.listMessages(conv.id)).map(({ sender, text }) => [sender, text])).toEqual([
+      ['user', 'My name is Avery J. Lee'],
+      ['agent', expect.stringContaining('Nice to meet you, Avery J. Lee! Here are four agents')],
+    ]);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
+    expect(prompts).toEqual([]);
+
+    expect((await call('POST', url, { text: 'Help me outline a talk' })).status).toBe(201);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
+    expect(db.listAgents()).toHaveLength(1);
+    await vi.waitFor(() => expect(prompts[0]).toContain('Help me outline a talk'));
+  });
+
+  it('keeps the suggested team optional when the Manager chat moves into a project', async () => {
+    const { call, db, agent, conv, ws } = await setup();
+    await db.setSetting('admin_id', agent.id);
+    await db.loadAdmin();
+    await db.setSetting('seeded', '1');
+    await db.setSetting('guided_setup_step', 'team');
+    await db.updateConversation(conv.id, { workspaceId: null });
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
+
+    expect((await call('PUT', `/api/conversations/${conv.id}`, { workspaceId: ws.id })).status).toBe(200);
+    expect((await db.getConversation(conv.id))?.workspaceId).toBe(ws.id);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
+    expect(db.listAgents()).toHaveLength(1);
+
+    await db.setSetting('guided_setup_step', 'task');
+    await db.updateConversation(conv.id, { workspaceId: null });
+    expect((await call('PUT', `/api/conversations/${conv.id}`, { workspaceId: ws.id })).status).toBe(200);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: null });
+  });
+});
 
 describe('REST', () => {
   it('lists conversations with members and agents', async () => {
@@ -483,6 +534,25 @@ describe('REST', () => {
     expect((await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'again' })).status).toBe(201);
   });
 
+  it('uses distinct folder behavior for new and existing projects', async () => {
+    const { call, dataDir } = await setup();
+    const existing = join(dataDir, 'existing-project');
+    mkdirSync(existing);
+    const file = join(existing, 'keep.txt');
+    writeFileSync(file, 'Existing content');
+    expect((await call('POST', '/api/workspaces', { path: existing, newFolder: true })).status).toBe(409);
+    expect((await call('POST', '/api/workspaces', { path: existing, newFolder: false })).status).toBe(201);
+    expect(existsSync(file)).toBe(true);
+
+    const fresh = join(dataDir, 'fresh-project');
+    expect((await call('POST', '/api/workspaces', { path: fresh, newFolder: false })).status).toBe(400);
+    expect(existsSync(fresh)).toBe(false);
+    const response = await call('POST', '/api/workspaces', { name: 'Fresh project', path: fresh, newFolder: true });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ name: 'Fresh project', path: fresh });
+    expect(existsSync(fresh)).toBe(true);
+  });
+
   it('workspaces: add (folder created, name from basename), list with git info, rename, select, delete with channels', async () => {
     const { call, db, dataDir, agent: a } = (await setup());
     const repo = tempRepo();
@@ -810,6 +880,22 @@ describe('agent style and avatar', () => {
     const blocked = await call('PUT', `/api/agents/${agent.id}`, { engine: 'gemini' });
     expect(blocked.status).toBe(400);
     expect((await blocked.json()).error).toContain('Manager');
+  });
+
+  it('creates a Muse agent and saves its updated model', async () => {
+    const muse = { available: true, version: '1.4.25', authMode: 'browser', models: MUSE_MODELS, reason: null };
+    const { call, db } = await setup(undefined, muse);
+    try {
+      const engines = await call('GET', '/api/engines');
+      expect((await engines.json()).muse).toEqual(muse);
+      const create = await call('POST', '/api/agents', { name: 'Muse reviewer', engine: 'muse', model: 'muse-spark-1.3' });
+      expect(create.status).toBe(201);
+      const { agent } = await create.json();
+      expect(agent).toMatchObject({ engine: 'muse', model: 'muse-spark-1.3' });
+      const update = await call('PUT', `/api/agents/${agent.id}`, { model: 'muse-wonder-1.0' });
+      expect(update.status).toBe(200);
+      expect(await update.json()).toMatchObject({ engine: 'muse', model: 'muse-wonder-1.0' });
+    } finally { await db.close(); }
   });
 
   it('refuses Codex when this machine has none, and reports the engines', async () => {

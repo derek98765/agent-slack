@@ -23,7 +23,7 @@ import { choose, errText, tell } from '../dialog.tsx';
 import { switchQuestion } from '../engineSwitch.ts';
 
 /** The coding CLIs whose probe sits in EnginesInfo under their own name. */
-type CliEngine = 'codex' | 'gemini' | 'grok';
+type CliEngine = Exclude<AgentEngine, 'claude' | 'minds'>;
 /** What else each coding CLI picks up from this Mac, under the engine switch. */
 const CLI_READS: Partial<Record<AgentEngine, React.ReactNode>> = {
   codex: <>It also reads your <code>~/.codex/config.toml</code> and the repo's AGENTS.md.</>,
@@ -307,7 +307,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
                   <ProviderLogo engine={e} size={20} />
                   <span className="min-w-0">
                     <span className="engine-card-name">{ENGINES[e].label}</span>
-                    <span className="engine-card-sub">{missing ? 'Not installed' : ENGINES[e].provider}</span>
+                    <span className="engine-card-sub">{missing ? (status.version ? 'Sign in needed' : 'Not installed') : ENGINES[e].provider}</span>
                   </span>
                 </Card>
               );

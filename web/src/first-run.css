@@ -91,19 +91,30 @@
 .btn.first-run-create { height: 50px; min-width: 240px; padding-inline: var(--space-32); font-size: var(--text-lead); border-radius: var(--r-lg); }
 @media (max-width: 900px) { .first-run-side { display: none; } }
 
-.guided-setup {
+.msg-body .first-chat-team {
   display: grid;
   gap: var(--space-8);
-  padding: var(--space-12);
-  margin: 0 var(--space-20) var(--space-8);
-  max-width: 520px;
-  overflow-y: auto;
-  min-height: min-content;
+  padding: 0;
+  list-style: none;
 }
-.guided-setup h2 { font-size: var(--text-lead); font-weight: 900; }
-.guided-setup p, .guided-setup fieldset { font-size: var(--text-ui); }
+.first-chat-team li { display: flex; align-items: center; gap: var(--space-8); }
+.guided-team {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  max-width: 520px;
+}
+.guided-team > hr { border: 0; border-top: 1px solid var(--line); }
+.first-chat-task-message { margin-block-start: var(--space-16); }
+
+.guided-row { padding: var(--space-4) var(--space-20) var(--space-12); }
+.guided-setup {
+  grid-column: 2;
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  max-width: 360px;
+  min-width: 0;
+}
 .guided-setup form { display: grid; gap: var(--space-8); }
-.guided-avatars, .guided-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.guided-actions { justify-content: flex-end; }
-.guided-setup ul { display: grid; gap: var(--space-4); }
-.guided-setup li > button { display: inline-flex; align-items: center; gap: var(--space-8); }
+.guided-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }

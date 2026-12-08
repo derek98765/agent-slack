@@ -1,9 +1,9 @@
-import { Button, Pill, TextArea } from './ui/Controls.tsx';
-import { useRef, useState } from 'react';
+import { Button, Card, Pill, TextArea } from './ui/Controls.tsx';
+import { useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, planOf, questionOf, sessionReviewOf, splitAttachments, type Agent } from 'shared';
+import { cleanupOf, FIRST_CHAT_TASK_PROMPT, firstChatRoster, planOf, PORTRAIT_AVATAR, questionOf, sameAgentName, sessionReviewOf, splitAttachments, STARTER_AGENTS, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import SessionReviewCard from './SessionReviewCard.tsx';
 import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
@@ -140,6 +140,7 @@ interface Props {
   waiting?: boolean;
   /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
+  teamActions?: ReactNode;
   onActivity?: (button: HTMLButtonElement) => void;
   /** In a DM, the project this reply ran in (id null: No project), shown next to the agent's name (stage 47). */
   project?: { id: string | null };
@@ -155,7 +156,7 @@ function ReplyProject({ id }: { id: string | null }) {
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
  *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamActions }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -174,14 +175,32 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const review = sessionReviewOf(item);
   const qParts = question || plan || review ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
-  const parts: Part[] = attached
+  const isLive = item.liveText !== undefined;
+  const taskPrompt = group.sender === 'agent' && !isLive && item.text === FIRST_CHAT_TASK_PROMPT;
+  const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
+  const messageRows: Part[] = attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
     : question || plan || review ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
       : messageParts(item.blocks, item.liveText, !item.cont);
+  const parts = roster?.suggested
+    ? messageRows.filter((part) => part.kind !== 'text' || part.text !== roster.question)
+    : messageRows;
   if (!parts.length) return null;
-  const isLive = item.liveText !== undefined;
+  const teamList = roster && <ul className="first-chat-team" role="list">
+    {roster.agents.map(({ name, role }) => {
+      const teammate = conversations.find((dm) => dm.kind === 'direct' && dm.members[0] && sameAgentName(dm.members[0].name, name))?.members[0];
+      const starter = STARTER_AGENTS.find(({ agent }) => sameAgentName(agent.name, name))?.agent;
+      const face = roster.suggested && starter
+        ? { id: name, name, portrait: starter.portrait, avatar: PORTRAIT_AVATAR, updatedAt: '' }
+        : teammate;
+      return <li key={name}>
+        <AgentAvatar agent={face} size={roster.suggested ? 44 : 32} badge={false} />
+        <div><strong>{name}</strong><div className="text-ui text-ink-muted">{role}</div></div>
+      </li>;
+    })}
+  </ul>;
   const shownText = attached ? attached.text : item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n\n');
   const msgItems = (selection: string): MenuSpec => (isLive ? [] : messageMenu(shownText, selection));
   const conv = conversations.find((c) => c.id === activeId);
@@ -206,7 +225,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   };
 
   return (
-    <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap ${highlighted ? 'highlight' : ''}`} onContextMenu={onContextMenu}>
+    <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap${highlighted ? ' highlight' : ''}${taskPrompt ? ' first-chat-task-message' : ''}`} onContextMenu={onContextMenu}>
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
@@ -232,7 +251,12 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   ? <AskCard text={item.text} waiting={waiting} memberNames={memberNames} />
                   : item.kind === 'task'
                     ? <TaskBrief text={item.text} memberNames={memberNames} />
-                    : <PartView part={part} memberNames={memberNames} />}
+                    : roster && part.kind === 'text' && part.text === roster.markdown
+                      ? (roster.suggested ? <Card className="guided-team" large>
+                        {teamList}
+                        {teamActions && <><hr aria-hidden />{teamActions}</>}
+                      </Card> : teamList)
+                      : <PartView part={part} memberNames={memberNames} />}
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
               {last && cleanup && <CleanupCard messageId={messageId} block={cleanup} />}

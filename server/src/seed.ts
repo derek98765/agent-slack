@@ -1,11 +1,8 @@
-import { ASSISTANT_ID, BUILT_IN_TEMPLATES, PM_ID, type Agent } from 'shared';
+import { ASSISTANT_ID, PM_ID, PORTRAIT_AVATAR, STARTER_AGENTS, sameAgentName, type Agent } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
 
 export { ASSISTANT_ID, PM_ID };
-
-/** The agents a new install starts with, besides the PM (stage 30 templates). */
-export const STARTER_TEMPLATES = ['developer', 'ux-ui-designer', 'qa-reviewer'];
 
 /** First boot: a few starter agents from the templates, each with its direct chat, so the app isn't empty. Only ever
  *  once: a folder that looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring them back.
@@ -15,16 +12,19 @@ export async function ensureSeed(db: Db): Promise<void> {
   if (await db.getSetting('seeded')) return;
   await db.setSetting('seeded', '1');
   if (db.listAgents().some((a) => a.id !== PM_ID && a.id !== ASSISTANT_ID) || (await db.listConversations()).length) return;
-  for (const id of STARTER_TEMPLATES) {
-    const t = BUILT_IN_TEMPLATES.find((x) => x.id === id)!;
-    const agent = db.createAgent({
-      name: t.name, avatar: t.avatar, description: t.description, persona: t.persona, language: t.language, replyLength: t.replyLength,
-      tone: t.tone, engine: t.engine, model: t.model, sandbox: t.sandbox, networkAccess: t.networkAccess,
-      askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
-    });
-    const conv = await db.createConversation({ kind: 'direct', title: agent.name });
-    await db.addMember(conv.id, agent.id);
+  await createStarterAgents(db);
+}
+
+/** A first-run retry reuses the agents it already created. */
+export async function createStarterAgents(db: Db, provider?: Pick<Agent, 'engine' | 'model'>): Promise<Agent[]> {
+  const agents: Agent[] = [];
+  for (const { agent: starter } of STARTER_AGENTS) {
+    const existing = db.listAgents().find((agent) => sameAgentName(agent.name, starter.name));
+    const agent = existing ?? db.createAgent({ ...starter, ...provider, avatar: PORTRAIT_AVATAR });
+    await ensureDm(db, agent);
+    agents.push(agent);
   }
+  return agents;
 }
 
 /** Makes sure the agent has a direct chat. */

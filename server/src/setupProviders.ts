@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { AGENT_ENGINES, CLAUDE_MODELS, ENGINES, type AgentEngine } from 'shared';
+import { AGENT_ENGINES, CLAUDE_MODELS, ENGINES, MUSE_INSTALL, type AgentEngine } from 'shared';
 import { cliBinary, runCli } from './cliProcess.ts';
 import { installCommand } from './portraitGen.ts';
 import { codexBinary } from './codexRunner.ts';
@@ -77,6 +77,7 @@ export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform 
     codex: windows ? 'npm install -g @openai/codex' : installCommand().text,
     gemini: 'npm install -g @google/gemini-cli',
     grok: 'npm install -g @xai-official/grok',
+    muse: windows ? MUSE_INSTALL.windows : MUSE_INSTALL.unix,
     minds: 'npm install -g @animocabrands/minds-cli',
   };
   const signIn: Record<AgentEngine, string> = {
@@ -84,6 +85,7 @@ export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform 
     codex: 'codex login',
     gemini: 'gemini',
     grok: 'grok login',
+    muse: 'muse',
     // Minds takes an API key, which the app reads from here.
     minds: windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv",
   };

@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type SetupDraft } from 'shared';
+import { FIRST_CHAT_TASK_PROMPT, firstChatRoster, setupNameAnswer, type SetupDraft } from 'shared';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
-import { addFirstRunRoutes, setupNameAnswer } from '../src/firstRun.ts';
+import { addFirstRunRoutes } from '../src/firstRun.ts';
 
 const clean: (() => Promise<void>)[] = [];
 afterEach(async () => { while (clean.length) await clean.pop()!(); });
@@ -48,20 +48,48 @@ describe('first-run provisioning', () => {
     expect(state).toMatchObject({ page: 'app', guidedStep: 'name', chiefEngine: engine });
     expect(verify).toHaveBeenCalledWith(engine, model, expect.any(AbortSignal));
     expect(db.admin()).toMatchObject({ name: 'Alex', engine, model });
-    expect(db.listAgents().map((agent) => agent.engine)).toEqual(Array(4).fill(engine));
+    expect(db.listAgents().map((agent) => agent.name)).toEqual(['Alex']);
     const [workspace] = await db.listWorkspaces();
     expect(workspace).toMatchObject({ name: 'My Workspace', path: project });
     const [main] = await db.conversationsInWorkspace(workspace.id);
     expect(main).toMatchObject({ isMain: true, title: 'general', branch: null, taskId: null, orchestratorId: db.admin()!.id });
-    expect(main.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer', 'UX UI Designer']);
+    expect(main.members.map((agent) => agent.name)).toEqual(['Alex']);
     expect(readFileSync(join(project, 'keep.txt'), 'utf8')).toBe('existing file');
-    expect((await db.listMessages(state.conversationId)).map((m) => m.text)).toEqual(['Hi, I’m Alex, your Manager. What should I call you?']);
-    expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'agents' });
-    expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'agents' });
-    expect(await (await request('/api/setup/advance', { step: 'agents' })).json()).toMatchObject({ guidedStep: 'project' });
-    expect(await (await request('/api/setup/advance', { step: 'project' })).json()).toMatchObject({ guidedStep: null });
+    const [welcome] = await db.listMessages(state.conversationId);
+    expect(welcome.text).toBe('Hi, I’m Alex, the project manager! Very nice to meet you.');
+    expect(await (await request('/api/setup/advance', { step: 'team' })).json()).toMatchObject({ guidedStep: 'name' });
+    expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'team' });
+    expect(await (await request('/api/setup/advance', { step: 'name' })).json()).toMatchObject({ guidedStep: 'team' });
+    const messages = await db.listMessages(state.conversationId);
+    expect(messages).toHaveLength(2);
+    expect(firstChatRoster(messages[1].text)?.suggested).toBe(true);
+    expect(db.listAgents()).toHaveLength(1);
+
+    const portraits = {
+      'UXUI Designer': 'derek-fung.webp',
+      'Visual Designer': 'keung-mak.webp',
+      Developer: 'chris-wong.webp',
+      'QA Reviewer': 'tung-gor.webp',
+    };
+    expect(firstChatRoster(messages[1].text)?.agents.map((agent) => agent.name)).toEqual(Object.keys(portraits));
+    const confirmations = await Promise.all([
+      request('/api/setup/advance', { step: 'team' }),
+      request('/api/setup/advance', { step: 'team' }),
+    ]);
+    for (const confirmation of confirmations) expect(await confirmation.json()).toMatchObject({ guidedStep: 'task' });
+    expect((await db.listMessages(state.conversationId)).map((message) => message.text)).toEqual([
+      ...messages.map((message) => message.text), FIRST_CHAT_TASK_PROMPT,
+    ]);
+    const updated = (await db.getConversation(main.id))!;
+    expect(updated.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer', 'UXUI Designer', 'Visual Designer']);
+    expect(db.listAgents().map((agent) => agent.engine)).toEqual(Array(5).fill(engine));
+    for (const [name, portrait] of Object.entries(portraits)) {
+      const agent = updated.members.find((member) => member.name === name)!;
+      expect(agent).toMatchObject({ avatar: 'portrait', portrait });
+      expect(await db.conversationsForAgent(agent.id)).toContainEqual(expect.objectContaining({ kind: 'direct', title: name }));
+    }
     expect((await request('/api/setup/complete', { ...draft, engine, model })).status).toBe(200);
-    expect(db.listAgents()).toHaveLength(4);
+    expect(db.listAgents()).toHaveLength(5);
   });
 
   it('keeps setup open without creating anything when the provider fails the real reply', async () => {
@@ -72,6 +100,24 @@ describe('first-run provisioning', () => {
     expect(db.listAgents()).toHaveLength(0);
     expect(await db.listWorkspaces()).toHaveLength(0);
     expect(await (await request('/api/setup')).json()).toEqual({ page: 'provider' });
+  });
+
+  it('dismisses the suggested team without creating agents, even if a stale confirmation arrives later', async () => {
+    const { db, request } = await setup();
+    const state = await (await request('/api/setup/complete', draft)).json();
+    await request('/api/setup/advance', { step: 'name' });
+    expect(await (await request('/api/setup/advance', { step: 'dismiss-team' })).json()).toMatchObject({ guidedStep: 'task' });
+    expect(await (await request('/api/setup/advance', { step: 'team' })).json()).toMatchObject({ guidedStep: 'task' });
+    expect(await (await request('/api/setup')).json()).toMatchObject({ guidedStep: 'task' });
+    expect(db.listAgents().map(({ name }) => name)).toEqual(['Alex']);
+    const messages = await db.listMessages(state.conversationId);
+    expect(messages).toHaveLength(3);
+    expect(firstChatRoster(messages[1].text)).toMatchObject({ suggested: true, question: 'Want to add them to your team now?' });
+    expect(messages[2].text).toBe(FIRST_CHAT_TASK_PROMPT);
+    expect(await (await request('/api/setup/advance', { step: 'finish-task' })).json()).toMatchObject({ guidedStep: null });
+    expect(await (await request('/api/setup')).json()).toMatchObject({ guidedStep: null });
+    expect(await db.listMessages(state.conversationId)).toEqual(messages);
+    expect(await db.listWorkspaces()).toHaveLength(1);
   });
 
   it('opens an existing installation without provisioning starter agents', async () => {

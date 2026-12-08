@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
@@ -7,7 +7,7 @@ import {
   isDiscussionChannel, checkPlanReply, planAnswerMessageText, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen,
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen,
 } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
@@ -18,7 +18,7 @@ import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts
 import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
-import { addFirstRunRoutes, setupNameAnswer } from './firstRun.ts';
+import { addFirstRunRoutes, finishFirstChatTask, postFirstChatName } from './firstRun.ts';
 import { EngineSwitcher } from './engineSwitch.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
 import { pickTraits, portraitPrompt } from './portraitTraits.ts';
@@ -337,8 +337,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   /** Why a coding CLI engine can't be picked on this Mac, or null (Claude, Minds and installed CLIs). */
   const engineMissing = (engine: AgentEngine | undefined): string | null => {
     if (!engine || !CLI_ENGINES.includes(engine)) return null;
-    const e = engines()[engine as 'codex'];
-    return e?.available ? null : `${ENGINES[engine].label} is not available on this Mac`;
+    return engineStatus(engines(), engine).available ? null : `${ENGINES[engine].label} is not available on this Mac`;
   };
   app.get('/api/agents', async (c) => c.json(db.listAgents()));
   /** When each agent last replied, in any conversation: `{ [agentId]: ISO time }`. Agents that never replied are left out. */
@@ -857,7 +856,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
     if (patch.branch !== undefined && patch.branch !== conv.branch) (await db.resetSessions(conv.id));
     (await db.updateConversation(conv.id, patch));
-    if (body.workspaceId !== undefined) await moveDmProject(db, bus, conv, body.workspaceId as string | null);
+    if (body.workspaceId !== undefined) {
+      await moveDmProject(db, bus, conv, body.workspaceId as string | null);
+      if (body.workspaceId && conv.members[0]?.admin) await finishFirstChatTask(db, bus);
+    }
     if (patch.mode && patch.mode !== conv.mode) {
       const note = (await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${MODE_NAMES[patch.mode]} mode.` }));
       bus.emit({ type: 'message.created', message: note });
@@ -1032,6 +1034,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const images = Array.isArray(body.images) ? body.images : [];
     if (!words && !images.length) return c.json({ error: 'text is required' }, 400);
     if (images.length > 10) return c.json({ error: 'at most 10 images per message' }, 400);
+    const manager = conv.kind === 'direct' && conv.members[0]?.admin ? conv.members[0] : null;
+    if (manager && !images.length) {
+      const introduction = await postFirstChatName(db, conv.id, manager.id, words);
+      if (introduction) {
+        if ('error' in introduction) return c.json({ error: introduction.error }, 400);
+        await profile.load();
+        for (const message of [introduction.message, introduction.reply]) bus.emit({ type: 'message.created', message });
+        bus.emit({ type: 'profile.changed', profile: profile.get() });
+        bus.emit({ type: 'setup.changed' });
+        return c.json({ message: introduction.message }, 201);
+      }
+    }
     const paths: string[] = [];
     for (const img of images) {
       const saved = await saveUpload(uploadsDir, img);
@@ -1045,17 +1059,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (named) conv = await moveDmProject(db, bus, conv, named.id);
     const message = (await db.insertMessage(admin ? { conversationId: conv.id, sender: 'agent', agentId: admin.id, kind: 'relay', text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
-    const guidedName = conv.kind === 'direct' && conv.members[0]?.admin && !images.length && await db.getSetting('guided_setup_step') === 'name'
-      ? setupNameAnswer(words)
-      : undefined;
-    if (guidedName) {
-      const next = await profile.update({ displayName: guidedName });
-      if (!('error' in next)) {
-        await db.setSetting('guided_setup_step', 'agents');
-        bus.emit({ type: 'profile.changed', profile: next.profile });
-        return c.json({ message }, 201);
-      }
-    }
+    if (manager) await finishFirstChatTask(db, bus);
     orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
   });
@@ -1253,19 +1257,36 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.get('/api/workspaces', async (c) => c.json(await workspaceList()));
 
   app.post('/api/workspaces', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; path?: unknown; color?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { name?: unknown; path?: unknown; color?: unknown; newFolder?: unknown };
     if (typeof body.path !== 'string' || !isAbsolute(body.path)) return c.json({ error: 'path must be an absolute folder path' }, 400);
+    if (body.newFolder !== undefined && typeof body.newFolder !== 'boolean') return c.json({ error: 'newFolder must be a boolean' }, 400);
     const path = resolve(body.path);
     if (existsSync(path) && !isDir(path)) return c.json({ error: `not a folder: ${path}` }, 400);
-    const dirError = ensureDir(path);
-    if (dirError) return c.json({ error: dirError }, 400);
     if ((await db.listWorkspaces()).some((w) => w.path === path)) return c.json({ error: 'that folder is already a project' }, 400);
     const name = (typeof body.name === 'string' && body.name.trim()) || basename(path) || path;
     if (body.color !== undefined && !isHexColor(body.color)) return c.json({ error: 'color must be a hex color like #1264A3' }, 400);
+    if (body.newFolder === true) {
+      try {
+        mkdirSync(path);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'EEXIST') return c.json({ error: 'A folder with that name already exists. Choose another name.' }, 409);
+        return c.json({ error: 'Could not create the project folder. Choose another location.' }, 400);
+      }
+    } else if (body.newFolder === false) {
+      if (!isDir(path)) return c.json({ error: 'That folder no longer exists. Choose an existing project folder.' }, 400);
+    } else {
+      const dirError = ensureDir(path);
+      if (dirError) return c.json({ error: dirError }, 400);
+    }
     const { ws, main } = await db.sql.tx(async () => {
       const ws = await db.createWorkspace({ name, path, color: body.color as string | undefined });
       const main = await ensureMainChannel(db, ws);
       return { ws, main };
+    }).catch((error: unknown) => {
+      if (body.newFolder === true) {
+        try { rmdirSync(path); } catch { /* The folder was removed or is no longer empty. */ }
+      }
+      throw error;
     });
     bus.emit({ type: 'conversation.created', conversation: main });
     bus.emit({ type: 'workspaces.changed' });

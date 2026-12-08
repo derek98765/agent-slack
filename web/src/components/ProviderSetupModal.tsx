@@ -7,6 +7,7 @@ import { Button } from './ui/Controls.tsx';
 /** What to do after the sign-in command, where it isn't just approving in the browser. */
 const AFTER: Partial<Record<AgentEngine, string>> = {
   gemini: 'Gemini starts in the same window. Choose to sign in with Google, then type /quit.',
+  muse: 'Choose browser sign-in or enter a Meta API key in Muse Code.',
   minds: 'Replace YOUR_KEY with your Builder API key before you press Return.',
 };
 

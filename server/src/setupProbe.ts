@@ -4,6 +4,7 @@ import { enginesInfo } from './engines.ts';
 import { geminiBinary } from './geminiRunner.ts';
 import { grokBinary } from './grokRunner.ts';
 import { mindsBinary } from './minds.ts';
+import { museBinary } from './museRunner.ts';
 import { claudeSetupStatus, providerCommands, SETUP_MODELS } from './setupProviders.ts';
 
 const engines = enginesInfo({ fresh: true });
@@ -19,6 +20,7 @@ const result: SetupProviders = {
   codex: status('codex', !!codexBinary()),
   gemini: status('gemini', !!geminiBinary()),
   grok: status('grok', !!grokBinary()),
+  muse: status('muse', !!museBinary()),
   minds: status('minds', !!mindsBinary()),
 };
 

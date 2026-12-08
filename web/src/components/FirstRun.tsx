@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { ENGINES, PORTRAIT_AVATAR, type AgentEngine, type SetupDraft, type SetupProviders } from 'shared';
+import { DEFAULT_MANAGER_NAME, ENGINES, PORTRAIT_AVATAR, type AgentEngine, type SetupDraft, type SetupProviders } from 'shared';
 import { api } from '../api.ts';
 import { portraitUrl } from '../portraits.ts';
 import { useSetup } from '../setup.ts';
@@ -18,14 +18,14 @@ import '../first-run.css';
 const MANAGER_ENGINES = ['claude', 'codex'] as const;
 const PROVIDER_GROUPS: { title: string; engines: AgentEngine[] }[] = [
   { title: 'Requires at least one', engines: [...MANAGER_ENGINES] },
-  { title: 'Optional', engines: ['gemini', 'grok', 'minds'] },
+  { title: 'Optional', engines: ['gemini', 'grok', 'muse', 'minds'] },
 ];
 const choices = { ready: 'Connected', 'sign-in-needed': 'Sign in needed', 'not-installed': 'Not installed' };
 /** A card's button: what's left to do. */
 const remaining = (engine: AgentEngine, state: 'sign-in-needed' | 'not-installed' | 'ready') =>
   state === 'not-installed' ? 'Install' : engine === 'minds' ? 'Add API key' : 'Sign in';
 const initial = (): SetupDraft => ({
-  name: 'Alex',
+  name: DEFAULT_MANAGER_NAME,
   description: 'Coordinates your agents and keeps you up to date on their work.',
   avatar: PORTRAIT_AVATAR,
   portrait: MANAGER_PORTRAITS[0].id,

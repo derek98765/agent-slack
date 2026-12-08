@@ -598,7 +598,8 @@ button { cursor: pointer; }
   .sb-proj-head:is(:hover, :has(:focus-visible)) .sb-section-toggle { padding-right:var(--space-12); }
   .sb-proj-head:is(:hover, :has(:focus-visible)) .sb-project-end { display:flex; }
 }
-.msg-row { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:var(--space-8); padding:var(--space-12) var(--space-20); }
+.msg-row, .guided-row { display:grid; grid-template-columns:44px minmax(0,1fr); column-gap:var(--space-8); }
+.msg-row { padding:var(--space-12) var(--space-20); }
 .msg-row:hover, :where(.msg-wrap:is(:hover, :has(.msg-actions :focus-visible))) > .msg-row { background: var(--surface-muted); }
 .msg-row.cont { padding-top:var(--space-4); padding-bottom:var(--space-4); }
 .msg-row.cont .hover-time { visibility:hidden; font-size:var(--text-2xs); color:var(--ink-muted); text-align:right; padding-top:var(--space-4); }

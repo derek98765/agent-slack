@@ -156,7 +156,7 @@ export const api = {
   target: (id: string) => fetch(`/api/conversations/${id}/target`).then((r) => json<RunTarget>(r)),
   workspaces: () => fetch('/api/workspaces').then((r) => json<WorkspaceList>(r)),
   removeLegacyWorktree: (path: string) => post(`/api/legacy-worktrees?path=${encodeURIComponent(path)}`, 'DELETE').then(noBody),
-  createWorkspace: (b: { path: string; name?: string; color?: string }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
+  createWorkspace: (b: { path: string; name?: string; color?: string; newFolder?: boolean }) => post('/api/workspaces', 'POST', b).then((r) => json<WorkspaceInfo>(r)),
   updateWorkspace: (id: string, b: { name?: string; color?: string }) => post(`/api/workspaces/${id}`, 'PUT', b).then((r) => json<WorkspaceInfo>(r)),
   setWorkspaceLogo: (id: string, dataUrl: string) => post(`/api/workspaces/${id}/logo`, 'PUT', { dataUrl }).then((r) => json<WorkspaceInfo>(r)),
   /** Where the workspace's folder is on this laptop. */
@@ -191,7 +191,7 @@ export const api = {
   setupProviders: (fresh = false) => fetch(`/api/setup/providers?fresh=${fresh}`).then((r) => json<SetupProviders>(r)),
   startSetup: () => post('/api/setup/start', 'POST', {}).then((r) => json<SetupState>(r)),
   completeSetup: (draft: SetupDraft) => post('/api/setup/complete', 'POST', draft).then((r) => json<SetupState>(r)),
-  advanceSetup: (step: 'name' | 'agents' | 'project') => post('/api/setup/advance', 'POST', { step }).then((r) => json<SetupState>(r)),
+  advanceSetup: (step: 'name' | 'team' | 'dismiss-team' | 'finish-task') => post('/api/setup/advance', 'POST', { step }).then((r) => json<SetupState>(r)),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
   portraits: () => fetch('/api/portraits').then((r) => json<{ id: string; url: string }[]>(r)),
   /** Starts a Codex portrait; a CodexSetupError when Codex isn't installed or signed in yet. */

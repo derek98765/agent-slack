@@ -1,7 +1,8 @@
 /** The demo's pretend server: just enough of the API, kept in memory, to walk through first run. It copies what
  *  server/src/firstRun.ts creates. Anything it doesn't know answers 501. */
 import {
-  BUILT_IN_TEMPLATES, CLAUDE_MODELS, PM_ID, TEAM_PACKS,
+  BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_TASK_PROMPT, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
+  STARTER_AGENTS, TEAM_PACKS, firstChatTeamOffer, firstChatWelcome, sameAgentName, setupNameAnswer,
   type Agent, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
   type Task, type TipKind, type UserProfile, type WorkspaceInfo,
 } from 'shared';
@@ -15,10 +16,9 @@ export const STEPS = [
 ] as const;
 export type Step = (typeof STEPS)[number]['id'];
 
-const STARTERS = ['developer', 'ux-ui-designer', 'qa-reviewer'];
 const DEFAULT_DRAFT: SetupDraft = {
-  name: 'Alex', description: 'Coordinates your agents and keeps you up to date on their work.',
-  avatar: 'portrait', portrait: 'oscar-yip.webp', engine: 'claude', model: 'sonnet',
+  name: DEFAULT_MANAGER_NAME, description: 'Coordinates your agents and keeps you up to date on their work.',
+  avatar: PORTRAIT_AVATAR, portrait: 'oscar-yip.webp', engine: 'claude', model: 'sonnet',
 };
 const FOLDER = '/Users/you/Projects/my-app';
 
@@ -29,7 +29,8 @@ const no = (status: number, error: string): Reply => ({ status, data: { error } 
 
 export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   let page: 'welcome' | 'provider' | 'app' = step === 'welcome' ? 'welcome' : 'provider';
-  let guided: 'name' | 'agents' | 'project' | null = null;
+  let guided: 'name' | 'team' | 'task' | null = null;
+  let firstMain: ConversationWithMembers | undefined;
   let profile: UserProfile = { displayName: 'You', avatar: 'tpl:initials' };
   let tipsSeen: TipKind[] = [];
   let agents: Agent[] = [];
@@ -91,15 +92,9 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     const manager = addAgent({ ...draft, id: PM_ID, role: 'Manager', admin: true });
     addConversation({ kind: 'direct', title: manager.name, members: [manager] });
     if (!bare) {
-      const starters = STARTERS.map((templateId) => {
-        const { id: _id, category: _category, portrait: _portrait, ...t } = BUILT_IN_TEMPLATES.find((x) => x.id === templateId)!;
-        const agent = addAgent({ ...t, engine: draft.engine, model: draft.model });
-        addConversation({ kind: 'direct', title: agent.name, members: [agent] });
-        return agent.id;
-      });
-      addProject('My Workspace', '/Users/you/Agent Chat/My Workspace', starters);
+      firstMain = addProject('My Workspace', '/Users/you/Agent Chat/My Workspace', []).main;
       guided = 'name';
-      post(dmOf(PM_ID)!.id, 'agent', `Hi, I’m ${manager.name}, your Manager. What should I call you?`, PM_ID);
+      post(dmOf(PM_ID)!.id, 'agent', firstChatWelcome(manager.name), PM_ID);
     }
     page = 'app';
   };
@@ -129,6 +124,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
       codex: provider(windows ? 'npm install -g @openai/codex' : 'brew install codex', 'codex login', [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }], 'gpt-6.2-sol'),
       gemini: provider('npm install -g @google/gemini-cli', 'gemini'),
       grok: provider('npm install -g @xai-official/grok', 'grok login'),
+      muse: provider(windows ? MUSE_INSTALL.windows : MUSE_INSTALL.unix, 'muse', MUSE_MODELS),
       minds: provider('npm install -g @animocabrands/minds-cli', windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv"),
     };
   };
@@ -149,7 +145,29 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     if (is('POST', 'setup/start')) { page = 'provider'; return ok(setupState()); }
     if (is('POST', 'setup/complete')) { provision(body as SetupDraft); return ok(setupState()); }
     if (is('POST', 'setup/advance')) {
-      if (body.step === guided) guided = guided === 'name' ? 'agents' : guided === 'agents' ? 'project' : null;
+      if (body.step === 'name' && guided === 'name') {
+        guided = 'team';
+        post(dmOf(PM_ID)!.id, 'agent', firstChatTeamOffer(), PM_ID);
+        emit({ type: 'setup.changed' });
+      } else if ((body.step === 'team' || body.step === 'dismiss-team') && guided === 'team') {
+        if (body.step === 'team') {
+          const manager = admin()!;
+          const starters = STARTER_AGENTS.map(({ agent: starter }) => {
+            const agent = agents.find((candidate) => sameAgentName(candidate.name, starter.name))
+              ?? addAgent({ ...starter, avatar: PORTRAIT_AVATAR, engine: manager.engine, model: manager.model });
+            if (!dmOf(agent.id)) addConversation({ kind: 'direct', title: agent.name, members: [agent] });
+            return agent;
+          });
+          if (firstMain) firstMain.members = [manager, ...starters];
+          emit({ type: 'agents.changed' });
+        }
+        guided = 'task';
+        post(dmOf(PM_ID)!.id, 'agent', FIRST_CHAT_TASK_PROMPT, PM_ID);
+        emit({ type: 'setup.changed' });
+      } else if (body.step === 'finish-task' && guided === 'task') {
+        guided = null;
+        emit({ type: 'setup.changed' });
+      }
       return ok(setupState());
     }
 
@@ -162,7 +180,11 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     if (is('GET', 'sync')) return ok({ state: 'off', message: null, lastSyncAt: null, otherMachine: null });
     if (is('GET', 'search')) return ok([]);
     if (is('GET', 'templates')) return ok({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS });
-    if (is('GET', 'engines')) return ok({ codex: noEngine, gemini: noEngine, grok: noEngine, minds: { available: false, version: null, minds: [], reason: noEngine.reason } });
+    if (is('GET', 'engines')) return ok({
+      codex: noEngine, gemini: noEngine, grok: noEngine,
+      muse: ran.has('muse') ? { available: true, version: null, authMode: 'browser', models: MUSE_MODELS, reason: null } : noEngine,
+      minds: { available: false, version: null, minds: [], reason: noEngine.reason },
+    });
     if (is('GET', 'overview')) return ok({ period: url.searchParams.get('period'), usd: 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 } });
 
     if (is('GET', 'settings')) return ok({ tipsSeen });
@@ -225,14 +247,25 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
       if (sub === 'messages' && method === 'DELETE') { messages[key] = []; emit({ type: 'conversation.cleared', conversationId: key }); return ok(); }
       if (sub === 'messages' && method === 'POST') {
         const text = String(body.text ?? '').trim();
+        const manager = conv.kind === 'direct' && conv.members[0]?.admin ? conv.members[0] : null;
+        const name = manager && guided === 'name' && !body.images?.length
+          ? setupNameAnswer(text)?.replace(/\s+/g, ' ').trim()
+          : undefined;
+        if (name && (name.length > MAX_DISPLAY_NAME || name.startsWith('@'))) {
+          return no(400, `Enter a name of up to ${MAX_DISPLAY_NAME} characters that doesn’t start with @.`);
+        }
         const message = post(key, 'user', text);
-        // In the name step a short answer is taken as the name, as the server does.
-        const isName = guided === 'name' && conv.members[0]?.admin && text.length <= 48 && /^\p{Lu}[\p{L}'’.-]+( \p{Lu}[\p{L}'’.-]*){0,2}$/u.test(text);
-        if (isName) {
-          profile = { ...profile, displayName: text };
-          guided = 'agents';
+        if (manager && name) {
+          profile = { ...profile, displayName: name };
+          guided = 'team';
+          post(key, 'agent', firstChatTeamOffer(name), manager.id);
           emit({ type: 'profile.changed', profile });
+          emit({ type: 'setup.changed' });
         } else {
+          if (manager && guided === 'task') {
+            guided = null;
+            emit({ type: 'setup.changed' });
+          }
           const replier = conv.members[0];
           if (replier) setTimeout(() => post(key, 'agent', 'This is a demo, so no agent is running. In the real app I’d reply here.', replier.id), 900);
         }
@@ -255,7 +288,14 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
           : conv.members.filter((a) => a.id !== extra);
         return ok(conv);
       }
-      if (!sub && method === 'PUT') return ok(Object.assign(conv, body));
+      if (!sub && method === 'PUT') {
+        Object.assign(conv, body);
+        if (guided === 'task' && conv.kind === 'direct' && conv.members[0]?.admin && body.workspaceId) {
+          guided = null;
+          emit({ type: 'setup.changed' });
+        }
+        return ok(conv);
+      }
       if (!sub && method === 'DELETE') {
         conversations = conversations.filter((c) => c.id !== key);
         emit({ type: 'conversation.deleted', conversationId: key });

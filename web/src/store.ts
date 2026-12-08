@@ -10,7 +10,7 @@ export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
-  | { kind: 'addWorkspace'; /** A DM to move into the new project (its chip's Add project…). */ moveDm?: string } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
+  | { kind: 'addWorkspace'; /** A DM to move into the project. */ moveDm?: string; projectMode?: 'new' | 'existing' } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | null;
 
 /** Project settings' sections, in their order. */
@@ -146,7 +146,7 @@ interface State {
   /** Missing-folder banners hidden until the app reloads or the folder is found again, as `<workspace id>:<saved path>`. */
   dismissedMissing: string[];
   dismissMissing: (ws: { id: string; path: string | null }) => void;
-  addWorkspace: (b: { path: string; name?: string }) => Promise<WorkspaceInfo>;
+  addWorkspace: (b: { path: string; name?: string; newFolder?: boolean }) => Promise<WorkspaceInfo>;
   /** Moves a DM to another project (null: No project); the server posts the note. */
   moveDm: (conversationId: string, workspaceId: string | null) => Promise<void>;
   renameWorkspace: (id: string, name: string) => Promise<void>;
@@ -310,10 +310,6 @@ export const useStore = create<State>((set, get) => ({
   addWorkspace: async (b) => {
     const ws = await api.createWorkspace(b);
     await get().loadWorkspaces();
-    const setup = useSetup.getState();
-    if (setup.state?.page === 'app' && setup.state.guidedStep === 'project' && setup.state.conversationId === get().activeId) {
-      setup.setState(await api.advanceSetup('project'));
-    }
     return ws;
   },
   moveDm: async (id, workspaceId) => {
@@ -447,7 +443,7 @@ export const useStore = create<State>((set, get) => ({
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
     if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
-    if (e.type === 'profile.changed') void useSetup.getState().load();
+    if (e.type === 'setup.changed') void useSetup.getState().load();
     // The other laptop's data replaced this one's: start over from it.
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
