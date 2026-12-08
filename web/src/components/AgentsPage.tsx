@@ -169,7 +169,7 @@ function AgentCard({ agent, status, index }: { agent: Agent; status: AgentStatus
         {/* The card's keyboard stop and name; a click on it reaches the card's own handler. Then the ⋯ (top right), then
             Message (bottom right): the Tab order follows what you see. */}
         <Button appearance="plain" type="button" className="agent-card-open" aria-label={`View ${agent.name}'s profile`} />
-        <MoreButton items={() => agentMenu(agent)} label={`${agent.name}: more actions`} />
+        <MoreButton items={() => agentMenu(agent, { card: true })} label={`${agent.name}: more actions`} />
         <div className="agent-card-head">
           <span className="agent-face-wrap">
             <AgentAvatar agent={agent} size={58} badge={false} className="msg-avatar agent-face" />

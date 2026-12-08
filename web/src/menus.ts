@@ -171,8 +171,9 @@ async function setStatus(agent: Agent, status: AgentStatus): Promise<void> {
   useMenu.getState().showToast(status === 'vacation' ? `${agent.name} is on vacation 🌴` : `${agent.name} is back at work`);
 }
 
-/** An agent: a sidebar DM row, an avatar or name on a message, or an @mention. */
-export function agentMenu(agent: Agent): MenuSpec {
+/** An agent: a sidebar DM row, an avatar or name on a message, an @mention, or a card on the Agents page
+ *  (`card`: no chat there, so nothing that acts on the DM's messages). */
+export function agentMenu(agent: Agent, { card = false } = {}): MenuSpec {
   const dm = dmOf(agent.id);
   const active = st().conversations.find((c) => c.id === st().activeId);
   const canMention = active?.kind === 'group' && active.members.some((m) => m.id === agent.id) && !!composer.mention && st().view === 'chat' && !st().agentPage;
@@ -188,19 +189,20 @@ export function agentMenu(agent: Agent): MenuSpec {
     dm && { icon: 'chat', label: 'Open DM', onSelect: () => st().openConversation(dm.id) },
     { icon: 'user', label: 'View profile', onSelect: () => st().openAgent(agent.id) },
     dm && { icon: 'wrench', label: 'Edit settings', onSelect: () => st().openDetails('about', dm.id) },
-    dm && { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(dm.id) },
+    !card && dm && { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(dm.id) },
     canMention && { icon: 'at', label: `Mention in #${active!.title}`, onSelect: () => composer.mention?.(agent.name) },
-    {
+    // The Manager can't go on vacation, so there is no status to pick.
+    !agent.admin && {
       icon: 'smile', label: 'Status', submenu: AGENT_STATUSES.map((s) => ({
-        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: agent.admin && s.id === 'vacation' ? "The Manager can't go on vacation: make another agent Manager first." : s.hint,
-        checked: (agent.status ?? 'working') === s.id, disabled: !!agent.admin && s.id === 'vacation',
+        label: s.emoji ? `${s.label} ${s.emoji}` : s.label, hint: s.hint,
+        checked: (agent.status ?? 'working') === s.id,
         onSelect: () => setStatus(agent, s.id),
       })),
     },
     // The admin gets neither row: the badge moves from another agent's menu, and it can't be deleted.
     !agent.admin && { icon: 'crown', label: 'Set as Manager', disabled: !!adminBlocker(agent), hint: adminBlocker(agent) ?? undefined, onSelect: () => st().openPanel({ kind: 'admin', agentId: agent.id }) },
     'sep',
-    ...(dm ? readItems(dm.id) : []),
+    ...(!card && dm ? readItems(dm.id) : []),
     { icon: 'copy', label: 'Copy name', onSelect: () => copyText(agent.name, 'Name copied') },
     !permanent(agent) && 'sep',
     !permanent(agent) && { icon: 'trash', label: 'Delete agent', danger: true, onSelect: () => deleteAgent(agent) },
