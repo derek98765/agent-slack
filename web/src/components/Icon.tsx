@@ -17,7 +17,6 @@ const OUTLINE: Record<string, ReactNode> = {
   download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />,
   // Home (stage 50): the first row of the sidebar's Projects list. A house with a door.
-  home: <><path d="M3.5 10.2 12 3.2l8.5 7" /><path d="M5.5 8.6V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8.6" /><path d="M10 21v-5.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21" /></>,
   // HQ (stage 50): the sidebar switch's first half. An office tower with a lower wing and windows, on the ground: not a house.
   building: <><path d="M3 21h18" /><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16" /><path d="M15 9h2a2 2 0 0 1 2 2v10" /><path d="M9 7h2M9 11h2M9 15h2" /></>,
   'folder-open': <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />,
@@ -62,7 +61,7 @@ const OUTLINE: Record<string, ReactNode> = {
   unread: <path d="m2 12.5 4.5 4.5L15 8.5M11 16l1 1 9.5-9.5" />,
   'check-circle': <><circle cx="12" cy="12" r="10" /><path d="m8 12 3 3 5-6" /></>,
   bookmark: <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
-  reply: <path d="M9 17 4 12l5-5M20 18v-2a4 4 0 0 0-4-4H4" />,
+  reply: <><path d="M12 3a9 9 0 1 0 4.2 17H21v-4.8A9 9 0 0 0 12 3z" /><path d="M8 10h8M8 14h5" /></>,
   flag: <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 8 2a6 6 0 0 0 3.6-1.2.6.6 0 0 1 .4.6V14a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.5" />,
   hash: <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />,
   'hash-square': <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M7.5 10h9m-9 4h9M10.5 7.5l-1 9m5-9-1 9" strokeWidth="1.75" /></>,

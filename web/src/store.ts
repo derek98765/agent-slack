@@ -55,10 +55,6 @@ interface State {
   /** Which list Chat's sidebar shows, remembered in this browser (stage 50). */
   chatMode: ChatMode;
   setChatMode: (mode: ChatMode) => void;
-  /** Home (the old Projects page) fills Chat's main pane instead of a conversation (stage 50). */
-  home: boolean;
-  /** Shows Home in Chat, with the sidebar on Projects. */
-  openHome: () => void;
   /** Opens the closed project group holding a conversation, if any. */
   openGroupOf: (conversationId: string) => void;
   /** Every agent, with or without a DM (`GET /api/agents`), loaded with the conversations. */
@@ -228,9 +224,9 @@ export const useStore = create<State>((set, get) => ({
   // From the Agents page the profile opens in place: the rail stays on Agents, and Back returns to the grid.
   openAgent: (agentId) => set((s) => (s.view === 'agents' && !s.panel
     ? { agentsProfile: agentId, ...withoutEditor(s) }
-    : { agentPage: agentId, agentsProfile: null, view: 'chat', home: false, ...withoutEditor(s) })),
+    : { agentPage: agentId, agentsProfile: null, view: 'chat', ...withoutEditor(s) })),
   select: async (id, reveal = false) => {
-    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(reveal ? { home: false, ...revealIn(s, id) } : {}) }));
+    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(reveal ? revealIn(s, id) : {}) }));
     if (reveal) saveSidebar(get());
     try { localStorage.setItem(LAST_KEY, id); } catch { /* Chat starts on the first channel instead */ }
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
@@ -285,11 +281,6 @@ export const useStore = create<State>((set, get) => ({
     set({ chatMode });
     saveSidebar(get());
   },
-  home: false,
-  openHome: () => {
-    set((s) => ({ view: 'chat', home: true, agentPage: null, agentsProfile: null, chatMode: 'projects', ...withoutEditor(s) }));
-    saveSidebar(get());
-  },
   moveWorkspace: async (id, index) => {
     set((s) => ({ workspaces: applyWorkspaceMove(s.workspaces, id, index) }));
     try {
@@ -306,7 +297,7 @@ export const useStore = create<State>((set, get) => ({
   loadWorkspaces: async () => {
     const { workspaces, legacyWorktrees } = await api.workspaces();
     // A folder that is found again forgets its dismissal, so it shows the banner if it goes missing again at the same path.
-    const stillMissing = new Set(workspaces.filter((w) => w.missing).map((w) => w.id));
+    const stillMissing = new Set(workspaces.filter((w) => w.missing || w.path === null).map((w) => w.id));
     set((st) => ({ workspaces, legacyWorktrees, dismissedMissing: st.dismissedMissing.filter((k) => stillMissing.has(k.slice(0, k.indexOf(':')))) }));
   },
   addWorkspace: async (b) => {
@@ -334,7 +325,7 @@ export const useStore = create<State>((set, get) => ({
     const { conversations, activeId } = get();
     if (!activeId || !visibleConversations(conversations).some((c) => c.id === activeId)) {
       const first = conversationToOpen(get());
-      if (first) await get().select(first.id, !get().home); else set({ activeId: null });
+      if (first) await get().select(first.id, true); else set({ activeId: null });
     }
   },
   targets: {},
@@ -352,7 +343,7 @@ export const useStore = create<State>((set, get) => ({
     // Chat with nothing open opens something.
     const s = get();
     const open = view === 'chat' && s.loaded && !s.activeId && !s.agentPage ? conversationToOpen(s) : undefined;
-    if (open) void s.select(open.id, !s.home);
+    if (open) void s.select(open.id, true);
   },
 
   send: async (text, images = []) => {
@@ -466,7 +457,7 @@ export const useStore = create<State>((set, get) => ({
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
       const first = conversationToOpen(get());
-      if (first) void get().select(first.id, !get().home); else set({ activeId: null });
+      if (first) void get().select(first.id, true); else set({ activeId: null });
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
@@ -519,9 +510,9 @@ export const useStore = create<State>((set, get) => ({
 
   trySelect: async (id) => {
     if (id === get().activeId) {
-      set((s) => ({ agentPage: null, home: false, ...revealIn(s, id) }));
+      set((s) => ({ agentPage: null, ...revealIn(s, id) }));
       saveSidebar(get());
-      get().onVisible(); // back from Home: what arrived meanwhile is read
+      get().onVisible(); // what arrived while it was covered is read
       return true;
     }
     await get().select(id, true);
@@ -645,7 +636,7 @@ export const useStore = create<State>((set, get) => ({
     set({ conversations, agents });
     if (!activeId || conversations.some((c) => c.id === activeId)) return;
     const first = conversationToOpen(get());
-    if (first) await get().select(first.id, !get().home);
+    if (first) await get().select(first.id, true);
     else set({ activeId: null });
   },
 }));
@@ -673,8 +664,8 @@ function withoutEditor(s: Pick<State, 'panel' | 'details'>): Pick<State, 'panel'
 
 /** The active conversation only counts as read while the chat view is on screen. */
 /** The open conversation is on screen: in Chat, or on the right of the Activity page for the selected item. */
-function canMarkRead(s: Pick<State, 'view' | 'activeId' | 'home'>): boolean {
-  const shown = (s.view === 'chat' && !s.home) || (s.view === 'activity' && !!s.activeId && activityShows(s.activeId));
+function canMarkRead(s: Pick<State, 'view' | 'activeId'>): boolean {
+  const shown = s.view === 'chat' || (s.view === 'activity' && !!s.activeId && activityShows(s.activeId));
   return shown && (typeof document === 'undefined' || document.visibilityState === 'visible');
 }
 

@@ -348,41 +348,6 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 @media (max-width: 660px) { .agent-first { grid-column:1 / -1; } }
 @media (max-width: 576px) { .agent-first { padding:var(--space-20); } .agent-first-faces { order:-1; margin-inline:auto; } }
 
-/* Home (stage 50; the Projects page of stage 48), in Chat's main pane: the Agents page's head over the project cards,
-   two to a row, one when the column is too narrow for two (it is a size container for that). */
-.proj-inner { max-width:1062px; container:home / inline-size; }
-.proj-grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:var(--space-16); }
-@container home (min-width: 756px) { .proj-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-.proj-card { display:flex; flex-direction:column; min-width:0; overflow:hidden; }
-/* The head: logo, name and folder on the left; who works in it now and Go to project on the right. */
-.proj-card-head { display:flex; align-items:center; gap:var(--space-12); padding:var(--space-16); border-bottom:1px solid var(--line-soft); }
-.proj-card-logo { flex:none; line-height:0; }
-.proj-card-logo > * { border-radius:var(--r-md); }
-.proj-card-id { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-tight); }
-.proj-card-title { display:flex; align-items:center; gap:var(--space-8); min-width:0; }
-.proj-name { min-width:0; font-size:var(--text-lead); font-weight:900; line-height:1.3; }
-.proj-card-meta { display:flex; align-items:baseline; gap:var(--space-6); min-width:0; font-size:var(--text-xs); color:var(--ink-muted); }
-.proj-card-when { flex:none; white-space:nowrap; }
-.proj-card-when::before { content:'·'; margin-right:var(--space-6); }
-.proj-warn { flex-shrink:0; cursor:pointer; }
-.proj-warn:hover { border-color:var(--warn); }
-.proj-card-end { flex:none; display:flex; align-items:center; gap:var(--space-12); }
-.proj-go { display:inline-flex; align-items:center; gap:var(--space-tight); font-size:var(--text-ui); white-space:nowrap; }
-/* Like the Details modal's members: a hairline round each face so white portraits don't melt into the white card. */
-.proj-working > * { border:1px solid var(--line); box-shadow:var(--shadow-framed-avatar-halo); }
-.proj-working > * + * { margin-left:calc(-1 * var(--space-6)); }
-/* The most recent channels: icon, name, lane tag and one mark; no time. */
-.proj-rows { flex:1; padding:var(--space-4) 0; }
-.proj-row { width:100%; height:36px; display:flex; align-items:center; gap:var(--space-10); padding:0 var(--space-16); text-align:left; font-size:var(--text-sm); color:var(--ink); }
-.proj-row:hover { background:var(--surface-muted); }
-.proj-row.unread { font-weight:700; }
-.proj-row-end { margin-left:auto; display:flex; align-items:center; gap:var(--space-10); flex-shrink:0; }
-.proj-card .sb-live { background:var(--green); }
-.proj-card .sb-count { opacity:1; color:var(--ink-muted); }
-.proj-row:focus-visible { outline-offset:-2px; }
-.proj-none { display:flex; align-items:center; gap:var(--space-8); padding:var(--space-10) var(--space-16); font-size:var(--text-ui); color:var(--ink-muted); }
-@media (pointer: coarse) { .proj-row { height:40px; } }
-
 .pack-list { border:1px solid var(--line); border-radius:var(--r-md); }
 .pack-list li { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-tight) var(--space-8); padding:var(--space-8) var(--space-10); font-size:var(--text-ui); }
 .pack-list li + li { border-top:1px solid var(--line); }

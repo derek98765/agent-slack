@@ -2,10 +2,10 @@ import { create } from 'zustand';
 import { modeOf, useStore, type ChatMode, type View } from './store.ts';
 import { useMenu } from './menu.tsx';
 
-/** `agentPage`: the profile on screen, in Chat (`agentPage`) or over the Agents grid (`agentsProfile`). `home`: Home fills
- *  Chat's main pane. `mode`: the sidebar's list then (stage 50). Switching lists is no new place; going back, a
+/** `agentPage`: the profile on screen, in Chat (`agentPage`) or over the Agents grid (`agentsProfile`). 
+ *  `mode`: the sidebar's list then (stage 50). Switching lists is no new place; going back, a
  *  conversation shows beside its own list, so Back never lands on the wrong one. */
-interface Place { view: View; activeId: string | null; agentPage: string | null; home: boolean; mode: ChatMode }
+interface Place { view: View; activeId: string | null; agentPage: string | null; mode: ChatMode }
 
 interface Nav {
   places: Place[];
@@ -17,7 +17,7 @@ interface Nav {
 /** Back and Forward moves not finished yet: what shows on the way is no new place. */
 let applying = 0;
 
-const same = (a: Place, b: Place) => a.view === b.view && a.activeId === b.activeId && a.agentPage === b.agentPage && a.home === b.home;
+const same = (a: Place, b: Place) => a.view === b.view && a.activeId === b.activeId && a.agentPage === b.agentPage;
 
 /** Moves the app to a remembered place, one at a time: two quick presses must not mix their places. */
 let moving: Promise<void> = Promise.resolve();
@@ -31,11 +31,11 @@ async function move(p: Place) {
   const s = useStore.getState();
   if (p.activeId && p.activeId !== s.activeId) await s.select(p.activeId);
   if (p.view === 'chat') {
-    useStore.setState({ agentPage: p.agentPage, home: p.home });
-    // The conversation's own list, with its group opened so its row is marked (stage 50); Home is in Projects; an agent's
+    useStore.setState({ agentPage: p.agentPage });
+    // The conversation's own list, with its group opened so its row is marked (stage 50); an agent's
     // page keeps the list it was seen with.
-    const conversation = p.activeId && !p.home && !p.agentPage ? p.activeId : null;
-    s.setChatMode(p.home ? 'projects' : (conversation && modeOf(useStore.getState().conversations, conversation)) || p.mode);
+    const conversation = p.activeId && !p.agentPage ? p.activeId : null;
+    s.setChatMode((conversation && modeOf(useStore.getState().conversations, conversation)) || p.mode);
     if (conversation) s.openGroupOf(conversation);
   }
   useStore.getState().setView(p.view);
@@ -79,12 +79,12 @@ export function trackNav(): () => void {
   const record = () => {
     if (applying) return;
     const s = useStore.getState();
-    if (s.view === 'chat' && !s.activeId && !s.agentPage && !s.home) return; // still loading
+    if (s.view === 'chat' && !s.activeId && !s.agentPage) return; // still loading
     // Only Chat and Activity show a conversation: one that changes under another view is no new place.
     const shows = s.view === 'chat' || s.view === 'activity';
     const here: Place = {
       view: s.view, activeId: shows ? s.activeId : null, agentPage: s.view === 'chat' ? s.agentPage : s.view === 'agents' ? s.agentsProfile : null,
-      home: s.view === 'chat' && s.home, mode: s.chatMode,
+      mode: s.chatMode,
     };
     const { places, index } = useNav.getState();
     if (index >= 0 && same(places[index], here)) return;

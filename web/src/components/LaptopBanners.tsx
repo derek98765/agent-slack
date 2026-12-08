@@ -1,4 +1,4 @@
-import { Button } from './ui/Controls.tsx';
+import { Button, IconButton } from './ui/Controls.tsx';
 import { useState } from 'react';
 import type { WorkspaceInfo } from 'shared';
 import { api } from '../api.ts';
@@ -24,12 +24,14 @@ function useOpenProject(): WorkspaceInfo | undefined {
   });
 }
 
-/** "Where is <name> on this laptop?" for the open conversation's project, when its folder was set on the other laptop only. */
+/** "Where is <name> on this laptop?" for the open conversation's project, when its folder was set on the other laptop only.
+ *  The × hides it until the app reloads. */
 function NeedsPathBanner() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ws = useOpenProject();
-  if (!ws || ws.path !== null) return null;
+  const { dismissedMissing, dismissMissing } = useStore();
+  if (!ws || ws.path !== null || dismissedMissing.includes(`${ws.id}:${ws.path}`)) return null;
   const choose = async () => {
     setBusy(true); setError(null);
     try { await chooseWorkspaceFolder(ws); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
@@ -42,6 +44,7 @@ function NeedsPathBanner() {
         {error && <span className="block text-danger">{error}</span>}
       </span>
       <Button appearance="primary" compact disabled={busy} onClick={() => void choose()}>{busy ? 'Choosing…' : 'Choose folder…'}</Button>
+      <IconButton type="button" className="shrink-0" onClick={() => dismissMissing(ws)} aria-label="Dismiss" data-tip="Dismiss"><Icon name="x" size={14} /></IconButton>
     </div>
   );
 }

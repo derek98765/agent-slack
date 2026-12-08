@@ -14,7 +14,6 @@ import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
 import { agentMenu, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
 import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
-import { useProjectThreads } from './ProjectsPage.tsx';
 import { railMarks } from './Rail.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
@@ -38,14 +37,16 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
 /** A collapsible sidebar section. Its actions (e.g. "+") show on the right while the header is hovered or focused.
  *  It glides (`layout`) when a row comes or goes in a section above it (stage 36). One that comes and goes itself
  *  (Starred) sits in a `RowPresence` with `appears`: it grows in like a row arriving in a removed row's place. */
-function Section({ ref, title, icon, open, onToggle, actions = [], appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; appears?: boolean; children: React.ReactNode }) {
+function Section({ ref, title, icon, open, onToggle, actions = [], appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon?: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; appears?: boolean; children: React.ReactNode }) {
   const layoutDependency = useLayoutKey();
   const grow = useGrow(true);
   return (
     <motion.div ref={ref} layout="position" layoutDependency={layoutDependency} transition={spring} {...(appears ? grow : {})}>
       <div className="sb-section">
         <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
-          <FoldMark icon={<Icon name={icon} size={14} />} open={open} />
+          {icon
+            ? <FoldMark icon={<Icon name={icon} size={14} />} open={open} />
+            : <span className="sb-mark grid place-items-center" aria-hidden><Icon name={open ? 'chevron-down' : 'chevron-right'} size={13} /></span>}
           <span>{title}</span>
         </Button>
         <SectionActions actions={actions} />
@@ -81,6 +82,8 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
 type SectionId = 'channels' | 'starred' | 'dms' | 'projects';
 const SECTIONS_KEY = 'agent-chat.closedSections';
 const SIDEBAR_AVATAR_SIZE = 22;
+/** The folder of a project with no logo: smaller than a logo, in the same box so names stay in line. */
+const SIDEBAR_FOLDER_SIZE = 14;
 function readClosedSections(): SectionId[] {
   try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => typeof x === 'string') : []; }
   catch { return []; }
@@ -150,10 +153,31 @@ function ChatModeSwitch() {
   );
 }
 
+/** A project's threads in their order (`orderProjectChannels`) and what marks them: used by the sidebar's Projects
+ *  list (stage 50). */
+function useProjectThreads(ws: WorkspaceInfo) {
+  const conversations = useStore((s) => s.conversations);
+  const liveTurns = useStore((s) => s.liveTurns);
+  const unread = useStore((s) => s.unread);
+  const closedProjects = useStore((s) => s.closedProjects);
+  const items = useActivity((s) => s.items);
+  const waiting = waitingByConversation(items);
+  const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
+  const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
+  const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
+  const own = orderProjectChannels(visibleConversations(conversations).filter((c) => c.kind === 'group' && c.workspaceId === ws.id), busy);
+  return {
+    own, live, needs, unread,
+    open: !closedProjects.includes(ws.id),
+    needed: own.reduce((n, c) => n + needs(c), 0),
+    unreadIn: own.reduce((n, c) => n + (unread[c.id] ?? 0), 0),
+  };
+}
+
 /** The sidebar (stages 48 and 50): the HQ | Projects switch, then one list. HQ: Channels (no project), Starred
- *  (some of those) and Direct messages. Projects: Home, then every project's group with its threads. */
+ *  (some of those) and Direct messages. Projects: every project's group with its threads. */
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, chatMode, home } = useStore();
+  const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, chatMode } = useStore();
   const convDrag = useDrag<ConversationWithMembers>('convId', sidebarColumn, moveConversation);
   const items = useActivity((s) => s.items);
   const sections = useClosedSections();
@@ -180,12 +204,12 @@ export default function Sidebar() {
   const layoutKey = useStore((s) => `${visibleConversations(s.conversations).map((c) => `${c.id}:${c.workspaceId ?? ''}:${sidebarColumn(c) ?? ''}`).sort().join(' ')}|${s.workspaces.map((w) => w.id).sort().join(' ')}`);
   // Slack-style: any unread reply makes the row bold.
   const rowClass = (c: ConversationWithMembers) =>
-    `sb-item ${!home && activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || needs(c) > 0 ? 'unread' : ''}`;
+    `sb-item ${activeId === c.id ? 'active' : ''} ${(unread[c.id] ?? 0) > 0 || needs(c) > 0 ? 'unread' : ''}`;
 
   // The open conversation's row comes into view, also after switching lists. A row already in view stays put, so a
   // click in the sidebar never scrolls it. Waits for a group opened for it to finish folding.
   useEffect(() => {
-    if (!activeId || !loaded || home) return;
+    if (!activeId || !loaded) return;
     const t = setTimeout(() => {
       const box = nav.current;
       const rows = [...(box?.querySelectorAll<HTMLElement>(`[data-row-id="${CSS.escape(activeId)}"]`) ?? [])];
@@ -195,7 +219,7 @@ export default function Sidebar() {
       rows[0].scrollIntoView({ block: 'nearest' });
     }, DUR.slow * 1000 + 40);
     return () => clearTimeout(t);
-  }, [activeId, loaded, chatMode, home]);
+  }, [activeId, loaded, chatMode]);
 
   const channelRow = (c: ConversationWithMembers, inStarred = false) => (
     <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
@@ -262,27 +286,16 @@ export default function Sidebar() {
   );
 }
 
-/** The Projects list (stage 50): Home, then the Projects group (+ Create project) with each project's group in the
+/** The Projects list (stage 50): the Projects group (+ Create project) with each project's group in the
  *  order you dragged them into. */
 function ProjectsList({ sections }: { sections: ReturnType<typeof useClosedSections> }) {
   const workspaces = useStore((s) => s.workspaces);
-  const home = useStore((s) => s.home);
-  const view = useStore((s) => s.view);
-  const openHome = useStore((s) => s.openHome);
-  const leaveEditor = useStore((s) => s.leaveEditor);
   const openPanel = useStore((s) => s.openPanel);
   const moveWorkspace = useStore((s) => s.moveWorkspace);
   const drag = useDrag<WorkspaceInfo>('wsId', () => 'projects', moveWorkspace);
-  const atHome = home && view === 'chat';
   return (
     <>
-      <div className="sb-row sb-home">
-        <Button appearance="plain" className={`sb-item ${atHome ? 'active' : ''}`} onClick={() => leaveEditor(openHome)} aria-current={atHome ? 'page' : undefined}>
-          <span className="sb-icon opacity-70" aria-hidden><Icon name="home" size={14} /></span>
-          <span className="truncate">Home</span>
-        </Button>
-      </div>
-      <Section title="Projects" icon="folder" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
+      <Section title="Projects" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
         actions={[{ icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
         {workspaces.length === 0 ? <SectionHint hint={NO_PROJECTS} /> : (
           <div className="relative" {...drag.zone('projects')}>
@@ -298,7 +311,6 @@ function ProjectsList({ sections }: { sections: ReturnType<typeof useClosedSecti
  *  and its threads. A thread row keeps its name, lane tag and one mark; its time shows on hover. */
 function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; dragging: boolean; dragProps: object }) {
   const activeId = useStore((s) => s.activeId);
-  const home = useStore((s) => s.home);
   const trySelect = useStore((s) => s.trySelect);
   const toggleProject = useStore((s) => s.toggleProject);
   const openPanel = useStore((s) => s.openPanel);
@@ -315,7 +327,7 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
           aria-expanded={open} data-tip={`${ws.name}\n${ws.path ?? 'Folder not set on this laptop'}`} data-tip-side="right">
           <FoldMark size={SIDEBAR_AVATAR_SIZE} open={open} icon={ws.logo
             ? <WorkspaceAvatar ws={ws} size={SIDEBAR_AVATAR_SIZE} />
-            : <Icon name={open ? 'folder-open' : 'folder'} size={SIDEBAR_AVATAR_SIZE} />} />
+            : <Icon name={open ? 'folder-open' : 'folder'} size={SIDEBAR_FOLDER_SIZE} />} />
           <span className="sb-proj-name truncate">{ws.name}</span>
           {!open && <ProjectEnd live={own.some(live)} needs={needed} unread={unreadIn} />}
         </Button>
@@ -335,7 +347,7 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
           <RowPresence>
           {own.length === 0 && <ListItem key="hint" late><SectionHint hint={nothing} /></ListItem>}
           {own.map((c) => {
-            const active = !home && c.id === activeId;
+            const active = c.id === activeId;
             const isUnread = (unread[c.id] ?? 0) > 0 || needs(c) > 0;
             return (
               <ListItem key={c.id} order={order} className="sb-row" data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}>

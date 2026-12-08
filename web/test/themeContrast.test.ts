@@ -91,11 +91,9 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '.search-input::placeholder': [['', [...BAR, '--top-search']]],
   '::placeholder': [['', ['--surface']]],
   '.top-nav button': [['', BAR, 3]],
-  // a channel's # or branch: in the sidebar (a row, a hovered one and the open one), and on Home's cards (a row, a hovered one)
+  // a channel's # or branch: in the sidebar (a row, a hovered one and the open one), and on a surface (a row, a hovered one)
   'components/GroupBits.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3],
     ['--ink', ['--surface'], 3], ['--ink', ['--surface-muted'], 3]],
-  // Home's house in the sidebar's Projects list (stage 50): a row, a hovered one and the open one
-  'components/Sidebar.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3]],
   'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',

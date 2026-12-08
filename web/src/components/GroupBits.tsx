@@ -4,7 +4,7 @@ import type { ConversationWithMembers } from 'shared';
 import { DUR, EASE_IN, EASE_OUT, spring, variants } from '../motion.ts';
 import Icon from './Icon.tsx';
 
-/** Pieces shared by the sidebar's groups (HQ's and Projects') and Home's groups (stages 48 and 50). */
+/** Pieces shared by the sidebar's groups (HQ's and Projects') (stages 48 and 50). */
 
 /** A sidebar row coming or going (stage 36). Its box grows from its top edge (`scaleY`, `originY: 0`) on the same
  *  spring the rows below glide on, so its bottom edge and their top edge move together and no row is ever drawn over

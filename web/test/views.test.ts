@@ -49,7 +49,7 @@ beforeEach(() => {
     const a = answers[url] ?? answers[url.split('?')[0]];
     return Response.json((typeof a === 'function' ? await (a as () => unknown)() : a) ?? []);
   }));
-  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null, chatMode: 'general', home: false, closedProjects: [] });
+  useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null, chatMode: 'general', closedProjects: [] });
   useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useActivity.setState({ items: [], loaded: false, filter: 'all' });
   useUsage.setState({ period: 'week', scope: null, stats: null, statsFailed: false });
@@ -153,57 +153,25 @@ describe('stage 50: the sidebar follows what opens', () => {
     expect(s()).toMatchObject({ chatMode: 'projects', activeId: 'dm-bea' });
   });
 
-  it("Activity's own first pick keeps Chat's list and Home; an item you pick switches them", async () => {
+  it("Activity's own first pick keeps Chat's list; an item you pick switches it", async () => {
     const { showActivityItem } = await import('../src/notify.ts');
     await s().load();
-    s().openHome();
+    s().setChatMode('projects');
     s().setView('activity');
     const item = (conversationId: string) => ({ id: `i-${conversationId}`, kind: 'mention', conversationId, messageId: 'm', read: true }) as ActivityItem;
     await showActivityItem(item('dm-bea'), false);
-    expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'projects', home: true });
+    expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'projects' });
     expect(localStorage.getItem('agent-chat.chatMode')).toBe('projects');
-    s().setView('chat');
-    expect(s()).toMatchObject({ chatMode: 'projects', home: true });
-    s().setView('activity');
     await showActivityItem(item('dm-bea'));
-    expect(s()).toMatchObject({ chatMode: 'general', home: false });
+    expect(s()).toMatchObject({ chatMode: 'general' });
   });
 
-  it('a conversation the app picks for you follows its list, unless Home is on screen', async () => {
+  it('a conversation the app picks for you follows its list', async () => {
     await s().load();
     await s().openConversation('a1');
     s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
     await settle();
-    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general', home: false });
-    await s().openConversation('a2');
-    s().openHome();
-    s().handle({ type: 'conversation.deleted', conversationId: 'a2' });
-    await settle();
-    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'projects', home: true });
-    // A new agent's DM (the create page) opens like a click: Home closes, beside HQ.
-    await s().select('dm-bea', true);
-    expect(s()).toMatchObject({ activeId: 'dm-bea', chatMode: 'general', home: false });
-  });
-
-  it('Home opens in Chat on Projects; a thread opened from it closes it; Back returns to Home', async () => {
-    await s().load();
-    const stop = trackNav();
-    s().openHome();
-    expect(s()).toMatchObject({ view: 'chat', home: true, chatMode: 'projects', activeId: 'dm-admin' });
-    await s().openConversation('a2');
-    expect(s()).toMatchObject({ home: false, activeId: 'a2' });
-    expect(useNav.getState().places.map((p) => [p.activeId, p.home])).toEqual([['dm-admin', false], ['dm-admin', true], ['a2', false]]);
-    useNav.getState().back();
-    await settle();
-    expect(s()).toMatchObject({ view: 'chat', home: true, chatMode: 'projects' });
-    useNav.getState().back();
-    await settle();
-    expect(s()).toMatchObject({ home: false, activeId: 'dm-admin', chatMode: 'general' });
-    // The thread open behind Home is the one you were in, again with a click on it.
-    s().openHome();
-    await s().trySelect('dm-admin');
-    expect(s()).toMatchObject({ home: false, chatMode: 'general' });
-    stop();
+    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general' });
   });
 
   it('Back lands on the list of the conversation it shows, with its group opened (stage 50)', async () => {

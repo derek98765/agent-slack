@@ -35,9 +35,9 @@ export default function MessageActions({ conversationId, messageId, reaction, te
   });
   const actions = [
     ...(readOnly ? [] : [react('like'), react('dislike')]),
-    ...(text ? [{ key: 'copy', label: 'Copy text', tip: 'Copy text', pressed: undefined, face: <Icon name="copy" size={20} />, run: () => void copyText(text, 'Text copied') }] : []),
-    ...(text && !readOnly ? [{ key: 'reply', label: 'Reply with quote', tip: 'Reply with quote', pressed: undefined, face: <Icon name="reply" size={20} />, run: () => composer.quote?.(selection() || text) }] : []),
-    ...(onActivity ? [{ key: 'activity', label: 'View activity', tip: 'View activity', pressed: undefined, face: <Icon name="terminal" size={20} />, run: onActivity }] : []),
+    ...(text ? [{ key: 'copy', label: 'Copy text', tip: 'Copy text', pressed: undefined, face: <Icon name="copy" size={16} />, run: () => void copyText(text, 'Text copied') }] : []),
+    ...(text && !readOnly ? [{ key: 'reply', label: 'Reply with quote', tip: 'Reply with quote', pressed: undefined, face: <Icon name="reply" size={16} />, run: () => composer.quote?.(selection() || text) }] : []),
+    ...(onActivity ? [{ key: 'activity', label: 'View activity', tip: 'View activity', pressed: undefined, face: <Icon name="terminal" size={16} />, run: onActivity }] : []),
   ];
   if (!actions.length) return null;
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
