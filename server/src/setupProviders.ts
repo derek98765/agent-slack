@@ -7,12 +7,11 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { AGENT_ENGINES, CLAUDE_MODELS, ENGINES, MUSE_INSTALL, type AgentEngine } from 'shared';
 import { cliBinary, runCli } from './cliProcess.ts';
-import { installCommand } from './portraitGen.ts';
 import { codexBinary } from './codexRunner.ts';
 import type { ProviderSetup, SetupProviders } from 'shared';
 
 const execute = promisify(execFile);
-export const SETUP_MODELS = { claude: 'sonnet', codex: 'gpt-6.2-sol' } as const;
+export const SETUP_MODELS = { claude: 'opus', codex: 'gpt-6.2-sol' } as const;
 export type SetupEngine = keyof typeof SETUP_MODELS;
 
 export function claudeSetupBinary(): string | undefined {
@@ -69,13 +68,18 @@ export function isSetupEngine(value: unknown): value is SetupEngine {
   return value === 'claude' || value === 'codex';
 }
 
+/** Whether `npm` is there. An app opened from Finder has a short PATH, so the usual install folders count too. */
+export function hasNpm(): boolean {
+  return !!cliBinary('npm', 'NPM_BIN') || ['/opt/homebrew/bin', '/usr/local/bin'].some((dir) => existsSync(join(dir, 'npm')));
+}
+
 /** What the user runs to install and sign in to a provider, on the machine the server (and so the CLI) runs on. */
-export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform = process.platform, hasBrew = !!cliBinary('brew', 'BREW_BIN')): Pick<ProviderSetup, 'install' | 'signIn' | 'shell'> {
+export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform = process.platform, hasBrew = !!cliBinary('brew', 'BREW_BIN'), npmReady = hasNpm()): Pick<ProviderSetup, 'install' | 'signIn' | 'shell' | 'prerequisite'> {
   const windows = platform === 'win32';
   const install: Record<AgentEngine, string> = {
     claude: windows ? 'irm https://claude.ai/install.ps1 | iex' : hasBrew ? 'brew install --cask claude-code' : 'curl -fsSL https://claude.ai/install.sh | bash',
-    codex: windows ? 'npm install -g @openai/codex' : installCommand().text,
-    gemini: 'npm install -g @google/gemini-cli',
+    codex: !windows && hasBrew ? 'brew install codex' : 'npm install -g @openai/codex',
+    gemini: windows ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
     grok: 'npm install -g @xai-official/grok',
     muse: windows ? MUSE_INSTALL.windows : MUSE_INSTALL.unix,
     minds: 'npm install -g @animocabrands/minds-cli',
@@ -83,13 +87,14 @@ export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform 
   const signIn: Record<AgentEngine, string> = {
     claude: 'claude auth login',
     codex: 'codex login',
-    gemini: 'gemini',
+    gemini: 'agy',
     grok: 'grok login',
     muse: 'muse',
     // Minds takes an API key, which the app reads from here.
     minds: windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv",
   };
-  return { install: install[engine], signIn: signIn[engine], shell: windows ? 'PowerShell' : 'Terminal' };
+  const prerequisite = install[engine].startsWith('npm ') && !npmReady ? { name: 'Node.js', url: 'https://nodejs.org/en/download' } : null;
+  return { install: install[engine], signIn: signIn[engine], shell: windows ? 'PowerShell' : 'Terminal', prerequisite };
 }
 
 /** An isolated, one-line real prompt. It discards sessions and loads no user-configured tools or skills. */

@@ -67,6 +67,8 @@ const MARKS: [string, string[]][] = [
   // The checkbox (ui/Checkbox.tsx): an unticked box's border on the page, the tick on the ticked box (its --accent fill
   // on the page is the first line of this list)
   ...each('--line-check', PAGE), ['--surface', ['--accent']],
+  // A stressed word in setup's speech bubble: the text on its marker swipe
+  ['--ink', ['--surface-raised', '--marker']],
 ];
 const css = (t: string) => (t.startsWith('--') ? `var(${t})` : t);
 const fails = (id: string, pairs: [string, string[]][], min: number) => {

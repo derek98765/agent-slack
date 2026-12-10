@@ -27,6 +27,8 @@ export interface EngineFacts {
   sessionPrefix: string;
   /** Offered in the agent form's engine switch. A Mind is added from the import tab instead. */
   pickable: boolean;
+  /** Not ready for use yet: setup shows "Coming soon" with no install button, and the agent form doesn't offer it. */
+  comingSoon?: boolean;
   /** Sends regular tool approval callbacks to the app. Codex app-tool approvals are handled in their own server. */
   approvals: boolean;
   /** Asks the user with a tool and waits in the same turn. The others end the reply with QUESTION blocks. */
@@ -69,9 +71,9 @@ export const ENGINES: Record<AgentEngine, EngineFacts> = {
     networkToggle: true, billing: 'your ChatGPT plan', localFiles: true, install: 'brew install codex', defaultModel: 'Default (from ~/.codex/config.toml)',
   },
   gemini: {
-    id: 'gemini', label: 'Gemini', short: 'Gemini', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
+    id: 'gemini', label: 'Antigravity', short: 'Antigravity', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
-    networkToggle: false, billing: 'your Google plan or API key', localFiles: true, install: 'npm install -g @google/gemini-cli', defaultModel: 'Default (auto)',
+    networkToggle: false, billing: 'your Google plan or API key', localFiles: true, install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', defaultModel: 'Default (auto)',
   },
   grok: {
     id: 'grok', label: 'Grok', short: 'Grok', provider: 'xAI', sessionPrefix: 'grok:', pickable: true,
@@ -79,7 +81,7 @@ export const ENGINES: Record<AgentEngine, EngineFacts> = {
     networkToggle: false, billing: 'your xAI plan or API key', localFiles: true, install: 'npm install -g @xai-official/grok', defaultModel: 'Default (from ~/.grok/config.toml)',
   },
   muse: {
-    id: 'muse', label: 'Muse', short: 'Muse', provider: 'Meta', sessionPrefix: 'muse:', pickable: true,
+    id: 'muse', label: 'Muse Code', short: 'Muse Code', provider: 'Meta', sessionPrefix: 'muse:', pickable: false, comingSoon: true,
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
     networkToggle: false, billing: 'your Muse Code plan or Meta API key', localFiles: true, install: MUSE_INSTALL.unix, defaultModel: 'Default (from Muse Code)',
   },

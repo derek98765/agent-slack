@@ -28,8 +28,12 @@
 @theme {
   --font-sans: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, Menlo, monospace;
+  --text-display: 32px;
+  --text-display--line-height: 1.25;
   --text-title: 23px;
   --text-title--line-height: 1.5;
+  --text-subtitle: 18px;
+  --text-subtitle--line-height: 1.4;
   --text-heading: 16px;
   --text-heading--line-height: 1.5;
   --text-lead: 15px;

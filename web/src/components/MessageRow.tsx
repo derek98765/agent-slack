@@ -179,6 +179,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const qParts = question || plan || review ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const isLive = item.liveText !== undefined;
+  const inChannel = conversations.find((c) => c.id === activeId)?.kind === 'group';
   const taskPrompt = group.sender === 'agent' && !isLive && isFirstChatTaskPrompt(item.text);
   const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
   const messageRows: Part[] = attached
@@ -186,7 +187,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
     : question || plan || review ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
-      : messageParts(item.blocks, item.liveText, !item.cont);
+      // In a channel the chat is for what agents say: progress, results, questions. Their plans, steps and tool calls
+      // stay in their activity and Team view.
+      : messageParts(item.blocks, item.liveText, !item.cont).filter((part) => !inChannel || part.kind === 'text');
   const parts = roster?.suggested
     ? messageRows.filter((part) => part.kind !== 'text' || part.text !== roster.question)
     : messageRows;

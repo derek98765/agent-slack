@@ -832,6 +832,8 @@ export interface ProviderSetup {
   install: string;
   signIn: string;
   shell: 'Terminal' | 'PowerShell';
+  /** Something to install first, when the install command needs a tool this machine doesn't have (npm without Node.js). */
+  prerequisite?: { name: string; url: string } | null;
 }
 
 export type SetupProviders = Record<AgentEngine, ProviderSetup>;

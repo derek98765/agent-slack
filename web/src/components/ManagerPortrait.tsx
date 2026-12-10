@@ -1,26 +1,75 @@
+import { Fragment, useState, type CSSProperties } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { portraitUrl } from '../portraits.ts';
+import { bubble, bubbleWord, CAMERA, figureArrive, figureEnter, figureExit, figureFade, figureSwap, type SetupView } from '../motion.ts';
 import Icon from './Icon.tsx';
-import { Button } from './ui/Controls.tsx';
+import { IconButton } from './ui/Controls.tsx';
 
-/** The portraits a new Manager picks from, in order. */
-export const MANAGER_PORTRAITS = ['oscar-yip', 'special-agent', 'jensen-huang', 'mark-zuckerberg'].map((name) => ({ id: `${name}.webp` }));
+/** The looks a new Manager picks from, in order, each with the name it suggests. The first is the default. `scale`
+ *  and `drop` (a share of the image's height to move it down) even out how each figure is drawn in its image, so
+ *  they stand the same size and height on the setup screen. */
+export const MANAGER_PORTRAITS = [
+  { id: 'oscar-yip.webp', name: 'Oscar', scale: 1, drop: 0 },
+  { id: 'gloria-tsui.webp', name: 'Gloria', scale: 0.84, drop: 0.03 },
+];
 
-/** Setup's portrait card: the picked portrait whole, an arrow on each side and a dot for each. */
-export default function ManagerPortrait({ value, onChange }: { value: string | null; onChange: (id: string) => void }) {
+/** Setup's Manager, standing on the left like a game's character screen: its whole portrait, cut off by the bottom
+ *  of the window, and a speech bubble whose tail points at its head. The camera moves to each step's spot (`CAMERA`).
+ *  On every step, arrows on each side try another look. */
+/** What the Manager says: plain text, and words it stresses (`mark`), which get a marker swipe. */
+export type Line = (string | { mark: string })[];
+
+/** A line as the words that fade in one by one, in reading order: each plain word on its own, a stressed phrase as one
+ *  piece. */
+function Words({ line }: { line: Line }) {
+  const tokens = line.flatMap((part) => (typeof part === 'string'
+    ? part.split(/(\s+)/).filter(Boolean).map((text) => ({ text, mark: false }))
+    : [{ text: part.mark, mark: true }]));
+  return tokens.map((token, k) => (/^\s+$/.test(token.text)
+    ? <Fragment key={k}>{token.text}</Fragment>
+    : <motion.span key={k} variants={bubbleWord}>
+      {token.mark ? <mark className="setup-mark">{token.text}</mark> : token.text}
+    </motion.span>));
+}
+
+export default function ManagerStage({ step, portrait, line, onPortrait }: {
+  step: Exclude<SetupView, 'welcome'>;
+  portrait: string | null;
+  line: Line;
+  onPortrait: (id: string) => void;
+}) {
+  const [dir, setDir] = useState(1);
   const n = MANAGER_PORTRAITS.length;
-  const i = Math.max(0, MANAGER_PORTRAITS.findIndex((p) => p.id === value));
+  const i = Math.max(0, MANAGER_PORTRAITS.findIndex((p) => p.id === portrait));
   const url = portraitUrl(MANAGER_PORTRAITS[i].id);
-  const step = (d: number) => onChange(MANAGER_PORTRAITS[(i + d + n) % n].id);
+  const go = (d: number) => { setDir(d); onPortrait(MANAGER_PORTRAITS[(i + d + n) % n].id); };
+  /** Until the Manager has grown in, it moves on its arrival spring; after that, on the camera. */
+  const [arrived, setArrived] = useState(false);
+  const camera = { initial: figureEnter, animate: { opacity: 1, ...CAMERA[step] }, exit: figureExit, transition: arrived ? figureFade : figureArrive };
   return (
-    <aside className="portrait-panel" aria-label="Portrait">
-      <div className="portrait-frame">
-        {url && <img key={url} className="portrait-swap" src={url} alt={`Portrait ${i + 1} of ${n}`} />}
-        <Button appearance="plain" type="button" className="first-run-arrow previous" aria-label="Previous portrait" onClick={() => step(-1)}><Icon name="chevron-left" size={18} /></Button>
-        <Button appearance="plain" type="button" className="first-run-arrow next" aria-label="Next portrait" onClick={() => step(1)}><Icon name="chevron-right" size={18} /></Button>
-      </div>
-      <div className="first-run-dots" role="group" aria-label="Portraits">
-        {MANAGER_PORTRAITS.map((p, k) => <Button appearance="plain" type="button" key={p.id} aria-label={`Portrait ${k + 1}`} aria-pressed={k === i} onClick={() => onChange(p.id)} />)}
-      </div>
-    </aside>
+    <div className="setup-stage">
+      {/* Two layers moved by the same camera: the portrait, multiplied into the backdrop so its white ground drops
+          away, and over it what must stay solid (the bubble, the arrows). */}
+      <motion.div className="setup-figure setup-art" {...camera} onAnimationComplete={() => setArrived(true)}>
+        <AnimatePresence initial={false} custom={dir}>
+          {url && <motion.img key={url} src={url} alt={`Your Manager, look ${i + 1} of ${n}`} custom={dir} variants={figureSwap} initial="initial" animate="animate" exit="exit"
+            style={{ '--look-scale': MANAGER_PORTRAITS[i].scale, '--look-drop': `${MANAGER_PORTRAITS[i].drop * 100}%` } as CSSProperties} />}
+        </AnimatePresence>
+      </motion.div>
+      <motion.div className="setup-figure setup-over" {...camera}>
+        <AnimatePresence mode="wait">
+          <motion.p key={step} className="setup-bubble" custom={!arrived} variants={bubble} initial="initial" animate="animate" exit="exit">
+            <Words line={line} />
+            <svg className="setup-bubble-tail" width="26" height="22" viewBox="0 0 26 22" aria-hidden>
+              <path d="M3 0 C 5 9 3 15 0 21 C 9 17 17 10 21 0" />
+            </svg>
+          </motion.p>
+        </AnimatePresence>
+        <div className="setup-looks">
+          <IconButton appearance="plain" type="button" className="setup-look previous" aria-label="Previous look" data-tip="Previous look" onClick={() => go(-1)}><Icon name="chevron-left" size={18} /></IconButton>
+          <IconButton appearance="plain" type="button" className="setup-look next" aria-label="Next look" data-tip="Next look" onClick={() => go(1)}><Icon name="chevron-right" size={18} /></IconButton>
+        </div>
+      </motion.div>
+    </div>
   );
 }

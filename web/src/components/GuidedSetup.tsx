@@ -85,7 +85,6 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
       })}
     </ul>
     {conversationId && <>
-      <hr aria-hidden />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" appearance="underlined" className="quiet text-ui font-bold" disabled={busy} onClick={() => void advance('dismiss-team')}>
           Skip for now

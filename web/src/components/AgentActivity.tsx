@@ -42,7 +42,10 @@ export function AgentStatusBar({ conversationId, direct, orchestratorId, turns, 
   if (!hasStatus && !onOpenTeam) return null;
   const headline = working ? `${working} agent${working === 1 ? '' : 's'} working` : waitingCount ? `${waitingCount} waiting for you` : `${queued} queued`;
   const subline = working && waitingCount ? `${waitingCount} waiting for you` : null;
-  const participants = [...new Set([...active.map(({ trace }) => trace.agentId), ...waves.flat()])];
+  // Queued agents have no face in the stack, so the line says how many are up next.
+  const upNext = (working || waitingCount) && queued ? `${queued} up next` : null;
+  // The faces are who the headline counts: the agents at work (or waiting for you); queued ones only when nobody is.
+  const participants = [...new Set(active.length ? active.map(({ trace }) => trace.agentId) : waves.flat())];
 
   return (
     <section className="agent-work" aria-label="Agent status">
@@ -55,6 +58,7 @@ export function AgentStatusBar({ conversationId, direct, orchestratorId, turns, 
         <span className="agent-work-summary" aria-live="polite">
           <strong>{headline}</strong>
           {subline && <span className="agent-work-waiting">{subline}</span>}
+          {upNext && <span className="agent-work-next">{upNext}</span>}
         </span>
         {working > 0 && <span className="agent-work-spinner spinner small" aria-hidden="true" />}
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={14} className="agent-work-chevron" />

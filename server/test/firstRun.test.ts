@@ -105,7 +105,7 @@ describe('first-run provisioning', () => {
     ]);
     for (const confirmation of confirmations) expect(await confirmation.json()).toMatchObject({ guidedStep: 'task' });
     expect((await db.listMessages(state.conversationId)).map((message) => message.text)).toEqual([
-      ...messages.map((message) => message.text), 'Add 4 agents to my team.', 'Looks good.\n\nNext, what would you like to begin with?',
+      ...messages.map((message) => message.text), 'Add 4 agents to my team.', 'Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.',
     ]);
     const updated = (await db.getConversation(main.id))!;
     expect(updated.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer', 'UXUI Designer', 'Visual Designer']);
@@ -178,7 +178,7 @@ describe('first-run provisioning', () => {
     expect(firstChatRoster(legacyOffer)?.suggested).toBe(true);
     expect(messages.slice(3)).toMatchObject([
       { sender: 'user', text: 'I’ll skip for now.' },
-      { sender: 'agent', text: 'Sure, you can decide later.\n\nNext, what would you like to begin with?' },
+      { sender: 'agent', text: 'Sure, you can decide later.\n\nReady to start working anytime.\n\nJust let me know what task you would like to begin with.' },
     ]);
     expect(await (await request('/api/setup/advance', { step: 'finish-task' })).json()).toMatchObject({ guidedStep: null });
     expect(await (await request('/api/setup')).json()).toMatchObject({ guidedStep: null });

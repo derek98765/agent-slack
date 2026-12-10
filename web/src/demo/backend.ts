@@ -9,8 +9,9 @@ import {
 
 export const STEPS = [
   { id: 'welcome', label: 'Welcome' },
-  { id: 'connect', label: 'Step 1' },
-  { id: 'manager', label: 'Step 2' },
+  { id: 'name', label: 'Step 1' },
+  { id: 'connect', label: 'Step 2' },
+  { id: 'model', label: 'Step 3' },
   { id: 'guided', label: 'First chat' },
   { id: 'empty', label: 'Empty app' },
 ] as const;
@@ -148,15 +149,21 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   /** Commands the user has copied: the demo takes them as run, so the next check moves that provider on. */
   // Claude Code starts connected, so setup can go on. Codex starts installed but signed out, to show a half-done one.
   const ran = new Set<string>(['claude auth login', 'brew install codex', 'npm install -g @openai/codex']);
+  // The models a real Codex lists from its own cache (~/.codex/models_cache.json), as it named them.
+  const CODEX_MODELS = [
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }, { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }, { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+    { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }, { id: 'gpt-6-astra', label: 'GPT-6-Astra' }, { id: 'gpt-6-sol', label: 'GPT-6-Sol' },
+    { id: 'gpt-6-luna', label: 'GPT-6-Luna' }, { id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' },
+  ];
   const providers = (): SetupProviders => {
     const provider = (install: string, signIn: string, models: { id: string; label: string }[] = [], recommended: string | null = null) => ({
       state: ran.has(signIn) ? 'ready' as const : ran.has(install) ? 'sign-in-needed' as const : 'not-installed' as const,
       models, recommended, install, signIn, shell: windows ? 'PowerShell' as const : 'Terminal' as const,
     });
     return {
-      claude: provider(windows ? 'irm https://claude.ai/install.ps1 | iex' : 'brew install --cask claude-code', 'claude auth login', [...CLAUDE_MODELS], 'sonnet'),
-      codex: provider(windows ? 'npm install -g @openai/codex' : 'brew install codex', 'codex login', [{ id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }], 'gpt-6.2-sol'),
-      gemini: provider('npm install -g @google/gemini-cli', 'gemini'),
+      claude: provider(windows ? 'irm https://claude.ai/install.ps1 | iex' : 'brew install --cask claude-code', 'claude auth login', [...CLAUDE_MODELS], 'opus'),
+      codex: provider(windows ? 'npm install -g @openai/codex' : 'brew install codex', 'codex login', CODEX_MODELS, 'gpt-6.2-sol'),
+      gemini: provider('curl -fsSL https://antigravity.google/cli/install.sh | bash', 'agy'),
       grok: provider('npm install -g @xai-official/grok', 'grok login'),
       muse: provider(windows ? MUSE_INSTALL.windows : MUSE_INSTALL.unix, 'muse', MUSE_MODELS),
       minds: provider('npm install -g @animocabrands/minds-cli', windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv"),

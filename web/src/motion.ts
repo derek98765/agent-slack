@@ -84,3 +84,121 @@ export const listItem: Variants = {
 
 /** Spread onto a motion element to use one of the variant sets above. */
 export const variants = (v: Variants) => ({ variants: v, initial: 'initial', animate: 'animate', exit: 'exit' }) as const;
+
+/** First-run setup (FirstRun.tsx) is the one place that moves like a game's character screen: the camera zooms into
+ *  the welcome grid and glides between steps. Slower than the rest of the app on purpose (up to 750ms), and only here.
+ *  Under reduced motion only the fades play. */
+const CINEMA = [0.65, 0, 0.35, 1] as const;
+export const SCENE = { zoom: 0.75, camera: 0.7, swap: 0.38, ripple: 0.04 } as const;
+export const SCENE_ZOOM = 3;
+export type SetupView = 'welcome' | 'name' | 'connect' | 'model';
+
+/** Welcome's grid. Get started lets the tiles drift first, then zooms the camera into its centre (from `ZOOM_LAG`)
+ *  while the step screen fades in over it; Back from
+ *  step 1 zooms back out of it. `custom` is whether we came back. */
+/** How long the tiles drift on their own before the camera starts to zoom in. */
+const ZOOM_LAG = 0.3;
+export const welcomeGrid: Variants = {
+  initial: (back: boolean) => (back ? { scale: SCENE_ZOOM, opacity: 0 } : { scale: 1, opacity: 1 }),
+  animate: { scale: 1, opacity: 1, transition: { default: t(SCENE.zoom, CINEMA), opacity: t(SCENE.swap) } },
+  exit: { scale: SCENE_ZOOM, opacity: 0, transition: {
+    default: { ...t(SCENE.zoom, CINEMA), delay: ZOOM_LAG },
+    opacity: { ...t(SCENE.swap, EASE_IN), delay: ZOOM_LAG + SCENE.zoom - SCENE.swap },
+  } },
+};
+
+/** A tile of the grid, `dx` and `dy` tiles from its centre (`d` away). They ripple in from the centre. As the camera
+ *  zooms in they fly away from the centre, each in its own time: `lag` and `pace` (0 to 1, fixed per tile) set when it
+ *  leaves and how fast it goes, and `reach` how far, around `SCENE_SPREAD` of a tile per tile from the centre. Back from
+ *  step 1 brings them in from there the same way. `o` is the tile's resting opacity. */
+export const SCENE_SPREAD = 0.7;
+export type GridTile = { d: number; dx: number; dy: number; o: number; back: boolean; lag: number; pace: number; reach: number };
+const spread = ({ dx, dy, reach }: GridTile) => {
+  const k = SCENE_SPREAD * (0.6 + 0.8 * reach) * 100;
+  return { x: `${dx * k}%`, y: `${dy * k}%` };
+};
+/** A tile's own flight: it leaves up to 220ms late and takes 55% to 115% of the zoom. */
+const flight = ({ lag, pace }: GridTile): Transition => ({ ...t(SCENE.zoom * (0.55 + 0.6 * pace), CINEMA), delay: 0.22 * lag });
+export const welcomeTile: Variants = {
+  initial: (tile: GridTile) => (tile.back ? { ...spread(tile), opacity: tile.o, scale: 1 } : { x: '0%', y: '0%', opacity: 0, scale: 0.7 }),
+  animate: (tile: GridTile) => ({
+    x: '0%', y: '0%', opacity: tile.o, scale: 1,
+    transition: tile.back ? flight(tile) : { ...t(SCENE.swap), delay: DUR.fast + tile.d * SCENE.ripple },
+  }),
+  exit: (tile: GridTile) => ({ ...spread(tile), transition: flight(tile) }),
+};
+
+/** The step screen crossfading with Welcome: it fades in while the grid is still zooming, and out as the grid zooms
+ *  back out. */
+/** When step 1 starts fading in over Welcome. */
+const SCENE_IN = ZOOM_LAG + SCENE.zoom - SCENE.camera / 2 - DUR.fast;
+export const sceneFade: Variants = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { ...t(SCENE.camera, CINEMA), delay: SCENE_IN } },
+  exit: { opacity: 0, transition: t(SCENE.swap, EASE_IN) },
+};
+
+/** Welcome's title, line and button. */
+export const welcomeCopy: Variants = {
+  initial: { opacity: 0, y: 12 },
+  animate: (back: boolean) => ({ opacity: 1, y: 0, transition: { ...t(SCENE.swap), delay: back ? SCENE.zoom * 0.6 : DUR.slow } }),
+  exit: { opacity: 0, y: 16, transition: t(DUR.base, EASE_IN) },
+};
+
+/** Where the camera stands on each step: a slight, steady zoom in on the Manager, from far to close, one step at a
+ *  time. Applied to the figure (and its speech bubble), and a little to the backdrop. */
+export const CAMERA = {
+  name: { scale: 1, y: '0%' },
+  connect: { scale: 1.04, y: '0%' },
+  model: { scale: 1.08, y: '0%' },
+} as const;
+export const BACKDROP: Record<SetupView, { scale: number }> = {
+  welcome: { scale: 1 }, name: { scale: 1.02 }, connect: { scale: 1.04 }, model: { scale: 1.06 },
+};
+export const camera: Transition = t(SCENE.camera, CINEMA);
+/** Step 1 arriving: as the screen starts fading in over Welcome (`sceneFade`), the Manager grows from a fifth of its
+ *  size on a spring that reaches full size in `FIGURE_GROW` and then settles with a small bounce; right as it reaches
+ *  full size, its speech bubble pops and the words fade in one by one. Only on arrival: between steps the camera just glides (`figureFade`). */
+const FIGURE_GROW = 0.6;
+const BUBBLE_LAG = SCENE_IN + FIGURE_GROW;
+export const figureEnter = { opacity: 0, scale: 0.2, y: '0%' } as const;
+export const figureArrive: Transition = { type: 'spring', visualDuration: FIGURE_GROW, bounce: 0.3, delay: SCENE_IN, opacity: { ...t(DUR.slow), delay: SCENE_IN } };
+export const figureExit = { opacity: 0, transition: t(SCENE.swap, EASE_IN) } as const;
+export const figureFade: Transition = { ...camera, opacity: t(SCENE.swap) };
+
+/** Another look picked: the new portrait slides in from the side of the arrow pressed (`dir`). */
+export const figureSwap: Variants = {
+  initial: (dir: number) => ({ opacity: 0, x: `${dir * 14}%`, scale: 0.96 }),
+  animate: { opacity: 1, x: '0%', scale: 1, transition: t(SCENE.swap) },
+  exit: (dir: number) => ({ opacity: 0, x: `${dir * -14}%`, scale: 0.96, transition: t(DUR.base, EASE_IN) }),
+};
+
+/** The speech bubble pops from its tail, then its words fade in one after another in reading order: left to right,
+ *  then the next line (`bubbleWord`). `custom` is whether the Manager is only now arriving (wait for it) or the camera is moving to a
+ *  new step (wait for that). */
+export const bubble: Variants = {
+  initial: { opacity: 0, scale: 0.5, rotate: -6 },
+  animate: (arriving: boolean) => {
+    const delay = arriving ? BUBBLE_LAG : SCENE.camera * 0.55;
+    return {
+      opacity: 1, scale: 1, rotate: 0,
+      transition: { type: 'spring', stiffness: 420, damping: 19, delay, opacity: { ...t(DUR.base), delay }, delayChildren: delay + DUR.fast, staggerChildren: 0.08 },
+    };
+  },
+  exit: { opacity: 0, scale: 0.85, transition: t(DUR.fast, EASE_IN) },
+};
+export const bubbleWord: Variants = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: t(0.6, CINEMA) },
+};
+
+/** A step's panel: the old one fades out, the new one fades in and rises a little, its rows one after another. */
+export const setupPanel: Variants = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0, transition: { ...t(SCENE.swap), staggerChildren: SCENE.ripple, delayChildren: DUR.fast } },
+  exit: { opacity: 0, transition: t(DUR.base, EASE_IN) },
+};
+export const setupRow: Variants = {
+  initial: { opacity: 0, y: 10 },
+  animate: { opacity: 1, y: 0, transition: t(SCENE.swap) },
+};

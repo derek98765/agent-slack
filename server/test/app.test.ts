@@ -104,7 +104,7 @@ describe('first chat', () => {
 
     expect((await call('POST', url, { text: 'add the developer' })).status).toBe(201);
     expect(db.listAgents().map(({ name }) => name)).toContain('Developer');
-    expect((await db.listMessages(conv.id)).map(({ text }) => text)).toEqual(['add the developer', 'Looks good.\n\nNext, what would you like to begin with?']);
+    expect((await db.listMessages(conv.id)).map(({ text }) => text)).toEqual(['add the developer', 'Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.']);
     expect(prompts).toEqual([]);
 
     expect((await call('POST', url, { text: 'what is a project?' })).status).toBe(201);

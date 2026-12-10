@@ -52,6 +52,7 @@
 }
 
 .agent-work-avatars { min-width: 0; }
+.agent-work-next { color: var(--ink-muted); }
 .agent-work-waiting,
 .agent-work-row[data-waiting] .agent-work-action {
   color: var(--warn-ink);

@@ -87,7 +87,7 @@ function setupCardContext(step: string | null): string {
     const team = STARTER_AGENTS.map(({ agent }) => agent.name).join(', ');
     return `The app is showing a card that suggests adding these agents to the user’s team: ${team}. It is still waiting. Answer the user’s message. To add them the user picks on the card or replies “add all” or “skip”, so don’t create these agents yourself.`;
   }
-  if (step === 'task') return 'You asked “Next, what would you like to begin with?” and the app is showing a card with: Start a new project, Continue on existing project, Just chatting. It is still waiting. Answer the user’s message; to start or open a project, point them to the card.';
+  if (step === 'task') return 'You told the user you are ready to start and asked what task they would like to begin with, and the app is showing a card with: Start a new project, Continue on existing project, Just chatting. It is still waiting. Answer the user’s message; to start or open a project, point them to the card.';
   return '';
 }
 

@@ -29,9 +29,10 @@ export const FIRST_CHAT_NAME_SKIP_REPLY = 'I’ll share my name later. Can you i
 export const FIRST_CHAT_TEAM_TITLE = 'Select to add agent(s) to team.';
 const LEGACY_TASK_PROMPT = 'I can help you build a website, make slides, brainstorm ideas, or tackle another task. If you already have a project, I can help with that too.';
 const PREVIOUS_TASK_QUESTION = 'Next, need help on any task?';
-const TASK_QUESTION = 'Next, what would you like to begin with?';
-const TASK_PROMPT_AFTER_ADD = `Looks good.\n\n${TASK_QUESTION}`;
-const TASK_PROMPT_AFTER_SKIP = `Sure, you can decide later.\n\n${TASK_QUESTION}`;
+const PREVIOUS_TASK_QUESTION_2 = 'Next, what would you like to begin with?';
+const TASK_READY = 'Ready to start working anytime.\n\nJust let me know what task you would like to begin with.';
+const TASK_PROMPT_AFTER_ADD = `Great! ${TASK_READY}`;
+const TASK_PROMPT_AFTER_SKIP = `Sure, you can decide later.\n\n${TASK_READY}`;
 
 export function firstChatTaskPrompt(addedAgents: boolean): string {
   return addedAgents ? TASK_PROMPT_AFTER_ADD : TASK_PROMPT_AFTER_SKIP;
@@ -39,7 +40,7 @@ export function firstChatTaskPrompt(addedAgents: boolean): string {
 
 export function isFirstChatTaskPrompt(text: string): boolean {
   return text === TASK_PROMPT_AFTER_ADD || text === TASK_PROMPT_AFTER_SKIP || text === LEGACY_TASK_PROMPT
-    || text === `Looks good.\n\n${PREVIOUS_TASK_QUESTION}` || text === `Sure, you can decide later.\n\n${PREVIOUS_TASK_QUESTION}`;
+    || [PREVIOUS_TASK_QUESTION, PREVIOUS_TASK_QUESTION_2].some((q) => text === `Looks good.\n\n${q}` || text === `Sure, you can decide later.\n\n${q}`);
 }
 
 const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}\[\]()<>~@#|]/g, '\\$&');

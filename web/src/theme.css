@@ -125,7 +125,19 @@
   --grad-link-decoration: linear-gradient(currentColor, currentColor);
   --grad-portrait-fade: linear-gradient(to bottom, transparent, var(--portrait-fade));
   --mask-portrait-shine: linear-gradient(105deg, transparent 32%, var(--ink) 50%, transparent 68%);
-  --mask-welcome-grid: radial-gradient(closest-side, var(--ink) 55%, transparent 135%);
+  /* First-run setup's scene: a soft wash of the accent behind the Manager. The portraits have a white ground, which
+     `multiply` drops on a light page. A dark theme lights the figure instead: it multiplies into a light ground
+     (`--setup-figure-ground`) that fades into the page, like a spotlight. The mask softens the sides either way. */
+  /* First-run setup's backdrop, Welcome included: a purple wash behind the Manager, a light beige glow at the bottom
+     centre and a subtle green one at the bottom right. */
+  --setup-sand: #F6EDDA; --setup-meadow: #E3F3E7;
+  --grad-setup: radial-gradient(55% 75% at 22% 62%, var(--accent-bright-soft), transparent 72%), radial-gradient(50% 45% at 50% 105%, var(--setup-sand), transparent 75%), radial-gradient(45% 55% at 100% 100%, var(--setup-meadow), transparent 75%), linear-gradient(160deg, var(--surface) 35%, var(--surface-muted));
+  --mask-setup-figure: linear-gradient(to right, transparent, var(--ink) 20%, var(--ink) 80%, transparent);
+  /* A marker swipe behind a word the Manager stresses in its speech bubble: a subtle lime, dark in a dark theme. */
+  --marker: #E4F5B5;
+  --grad-highlight: linear-gradient(transparent 45%, var(--marker) 45%, var(--marker) 92%, transparent 92%);
+  --setup-figure-blend: multiply;
+  --setup-figure-ground: none;
   --mask-activity-edge: linear-gradient(to bottom, var(--ink) 55%, transparent);
   /* The agent status spinner: a grey arc fading round its tail, cut to a 2px ring. */
   --grad-spinner: conic-gradient(from 0deg, transparent, var(--ink-muted));
@@ -137,6 +149,7 @@
      Mirrored in motion.ts for the motion library. */
   --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 240ms;
   --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1);
+  --dur-scene: .7s; --ease-scene: cubic-bezier(.65,0,.35,1);
   --dur-message-flash: 1.2s; --dur-typing-dot: 1.2s; --dur-thinking: 1.6s;
   --dur-skeleton: 1.4s; --dur-import-shimmer: 1.2s;
   --dur-portrait-breathe: 2.4s; --dur-portrait-shine: 1.8s;
@@ -174,6 +187,8 @@
 
 /* Dark: a dark grey frame with a fine grain, a charcoal-black chat. What floats is a step lighter than the page. */
 [data-theme="dark"] {
+  --setup-sand: #2B2519; --setup-meadow: #1A2620;
+  --marker: #3A4618;
   color-scheme: dark;
   --surface-lane: var(--surface-hover);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .22 0 0 0 -.075'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -200,6 +215,8 @@
   --highlight: #38321D; --highlight-flash: #5E511F;
   --grad-item-hover: #6A2F75; --grad-tag: linear-gradient(90deg, #8F4A9C 0%, #7A3E85 100%);
   --grad-picked: linear-gradient(#262427, #262427); --grad-surface: linear-gradient(#1F1F1F, #1F1F1F);
+  --setup-figure-blend: normal; --setup-figure-ground: radial-gradient(46% 36% at 50% 28%, var(--portrait-ground) 50%, var(--surface));
+  --mask-setup-figure: linear-gradient(to right, transparent, var(--ink) 20%, var(--ink) 80%, transparent), linear-gradient(to bottom, transparent, var(--ink) 5%);
   --portrait-fade: transparent; --portrait-ground: #F4F4F4; --portrait-ink: #1F1F1F; --portrait-hover: #7A3E85; --portrait-glow: #FFFFFF; --portrait-gap: 14px;
 
   --code-bg: var(--surface-muted); --code-ink: #E6E6E6; --code-keyword: #FF7B72; --code-title: #D2A8FF; --code-constant: #79C0FF;
@@ -215,6 +232,8 @@
 /* Midnight: a navy frame, a charcoal chat with a blue cast, ivory text and one soft gold. Gold is the primary button,
    links and the picked row's hairline; other fills are navy. Warn is orange so it never reads as the gold. */
 [data-theme="midnight"] {
+  --setup-sand: #2B2519; --setup-meadow: #1A2620;
+  --marker: #3A4618;
   color-scheme: dark;
   --surface-lane: var(--surface-hover);
   --frame: 236 232 222; --sb-bg: #111C34; --sb-bg-hover: rgba(236,232,222,.07); --sb-text: #B4BDD0; --sb-text-strong: #F6F0E1;
@@ -242,6 +261,8 @@
   --grad-primary: linear-gradient(135deg, #E6CD98 0%, #C7A566 100%); --grad-primary-hover: linear-gradient(135deg, #F0DBAD 0%, #D5B578 100%);
   --grad-item: linear-gradient(90deg, #3E5A92 0%, #2E4676 100%); --item-deep: #2E4676; --grad-item-hover: #4866A3; --grad-tag: var(--grad-item);
   --grad-accent: linear-gradient(90deg, #EAD4A6 0%, #BF9D60 100%); --grad-warn: linear-gradient(90deg, #F79A55 0%, #E0602E 100%);  --grad-picked: linear-gradient(#222B3B, #222B3B); --grad-surface: linear-gradient(180deg, #1B212C 0%, #181D26 100%);
+  --setup-figure-blend: normal; --setup-figure-ground: radial-gradient(46% 36% at 50% 28%, var(--portrait-ground) 50%, var(--surface));
+  --mask-setup-figure: linear-gradient(to right, transparent, var(--ink) 20%, var(--ink) 80%, transparent), linear-gradient(to bottom, transparent, var(--ink) 5%);
   --portrait-fade: transparent; --portrait-ground: #F3F2EE; --portrait-ink: #1A1F28; --portrait-hover: #7A5C22; --portrait-glow: #FFFFFF; --portrait-gap: 14px;
 
   --code-bg: var(--surface-muted); --code-ink: #E4E4E0; --code-keyword: #F0A07C; --code-title: #E8CB92; --code-constant: #8EB8F2;
@@ -768,6 +789,9 @@ button { cursor: pointer; }
 /* `Select.tsx`: a `.field` button that opens our own `ctx-menu` instead of the browser's native dropdown. */
 .select-field { display:flex; align-items:center; justify-content:space-between; gap:var(--space-8); text-align:left; cursor:pointer; }
 .select-field .select-chevron { color:var(--ink-muted); }
+.select-field > .truncate { margin-inline-end:auto; }
+/* The large one: as tall as setup's name field, with the picked option's logo. */
+.select-field.large { height:52px; padding-inline:var(--space-16); gap:var(--space-10); font-size:var(--text-heading); border-radius:var(--r-lg); }
 .btn { height:29px; padding:0 var(--space-12); border-radius:var(--r-md); font-weight:700; font-size:var(--text-ui); border:1px solid var(--line-strong); background:var(--surface); color: var(--ink); box-shadow:var(--shadow-rest); }
 .btn:hover:not(:disabled) { background:var(--surface-muted); }
 .btn.primary { background:var(--grad-primary); color:var(--primary-ink); border-color:transparent; box-shadow:var(--shadow-primary); } .btn.danger { color:var(--danger); }
@@ -828,7 +852,7 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .approval-card > * + * { margin-top:var(--space-8); }
 .approval-card pre { font-size:var(--text-xs); white-space:pre-wrap; word-break:break-all; background:var(--surface-muted); border:1px solid var(--line); border-radius:var(--r-md); padding:var(--space-8); margin:0; max-height:156px; overflow:auto; }
 .approval-card code { font-family: var(--font-mono); font-size:var(--text-ui); }
-.route-chip { display:inline-block; font-size:var(--text-ui); padding:var(--space-tight) var(--space-10); border-radius:var(--r-pill); background:var(--accent-soft); border:1px solid var(--accent-line); color:var(--ink); }
+.route-chip { display:inline-block; font-size:var(--text-ui); padding:var(--space-tight) var(--space-10); border-radius:var(--r-md); background:var(--accent-soft); border:1px solid var(--accent-line); color:var(--ink); }
 .avatar-choice { border-radius:var(--r-md); padding:var(--space-tight); border:2px solid transparent; display:grid; place-items:center; }
 .avatar-choice:hover { border-color: var(--line); }
 .avatar-choice.picked { border-color: var(--accent); }
@@ -926,13 +950,27 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-tab:hover { background:var(--surface-hover); color:var(--ink); }
 .task-tab[aria-selected="true"] { background:var(--accent-soft); color:var(--accent-ink); }
 .task-tab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; z-index:1; }
-.task-filter { display:inline-flex; align-items:center; gap:var(--space-8); height:36px; padding-inline:var(--space-8) var(--space-12); border:1px solid var(--line-strong); border-radius:var(--r-lg); background:var(--surface); font-size:var(--text-sm); font-weight:700; --stack-gap:var(--surface); }
-.task-filter:hover { background:var(--surface-muted); --stack-gap:var(--surface-muted); }
+.task-filter { display:inline-flex; align-items:center; gap:var(--space-6); height:36px; padding-inline:var(--space-8) var(--space-10); border:1px solid var(--line-strong); border-radius:var(--r-lg); background:var(--surface); font-size:var(--text-sm); font-weight:700; --stack-gap:var(--surface); }
+.task-filter:hover, .task-filter[aria-expanded="true"] { background:var(--surface-muted); --stack-gap:var(--surface-muted); }
 /* Logos overlap, the leftmost on top: it shows whole, each later one most of itself, with a gap between. Two or more fade out to the right. */
 .logo-stack { display:inline-flex; isolation:isolate; }
 .logo-stack > * { position:relative; display:flex; border-radius:var(--r-sm); outline:2px solid var(--stack-gap); }
 .logo-stack > * + * { margin-left:calc(-1 * var(--space-6)); }
 .logo-stack:has(> * + *) { -webkit-mask:var(--mask-fade-right); mask:var(--mask-fade-right); }
+.pf { position:relative; }
+.pf-chevron { color:var(--ink-muted); }
+.pf-pop { position:absolute; top:calc(100% + var(--space-4)); left:0; z-index:40; width:280px; background:var(--surface-raised); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); padding:var(--space-8); font-size:var(--text-sm); animation:pop-in-down var(--dur-base) var(--ease-out); transform-origin:top left; }
+.pf-count { padding:var(--space-4) var(--space-8) var(--space-8); font-weight:700; }
+.pf-search { position:relative; margin-bottom:var(--space-6); }
+.pf-search-icon { position:absolute; left:var(--space-10); top:50%; transform:translateY(-50%); color:var(--ink-muted); pointer-events:none; }
+.pf-search input { width:100%; height:32px; padding:0 var(--space-10) 0 var(--space-32); border:1px solid var(--line-strong); border-radius:var(--r-md); background:var(--surface); color:var(--ink); font-size:var(--text-sm); }
+.pf-row { display:flex; align-items:center; gap:var(--space-10); min-height:36px; padding-inline:var(--space-8); border-radius:var(--r-md); cursor:pointer; }
+.pf-row:hover { background:var(--surface-muted); }
+.pf-all { font-weight:700; border-bottom:1px solid var(--line); border-radius:var(--r-md) var(--r-md) 0 0; margin-bottom:var(--space-4); }
+.pf-row .checkbox { --check-size:var(--space-16); }
+.pf-list { max-height:260px; overflow-y:auto; }
+.pf-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pf-empty { padding:var(--space-12) var(--space-8); color:var(--ink-muted); }
 
 .task-board { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, minmax(180px, 1fr)); grid-template-rows:minmax(0, 1fr); align-items:start; gap:var(--space-12); padding:var(--space-12) var(--task-gutter) var(--space-24); overflow:auto; background:var(--surface); }
 .task-col { display:flex; flex-direction:column; gap:var(--space-8); min-height:0; max-height:100%; padding:var(--space-8); border-radius:var(--r-lg); border:1px solid transparent; background:color-mix(in srgb, var(--lane) 9%, var(--surface)); --lane:var(--ink-muted); }
@@ -1320,6 +1358,10 @@ button.pill.reaction:hover { border-color:var(--accent); }
 .ctx-menu.roomy .checkbox { --check-size:var(--space-16); }
 .ctx-item:disabled .ctx-icon { opacity:.6; }
 .ctx-text { display:flex; flex-direction:column; min-width:0; padding:var(--space-4) 0; }
+/* A short pill at a row's end (`tag`): "Recommended". Greyed with its row when the row is off. */
+.ctx-tag { margin-inline-start:auto; padding:0 var(--space-6); border-radius:var(--r-pill); background:var(--success-soft); color:var(--success-ink); font-size:var(--text-2xs); font-weight:700; line-height:1.6; flex-shrink:0; }
+.ctx-item:disabled .ctx-tag { background:var(--surface-hover); color:var(--ink-faint); }
+.ctx-item:disabled > img { opacity:.5; }
 .ctx-hint { font-size:var(--text-xs); line-height:1.35; color:var(--ink-muted); max-width:216px; white-space:normal; }
 .ctx-item.active .ctx-hint { color:inherit; opacity:var(--quiet); }
 .mention-pop .quiet { color:color-mix(in oklab, var(--surface) var(--quiet), transparent); } /* the marked row, on --accent */

@@ -1,6 +1,6 @@
 import type { AgentEngine } from 'shared';
 import anthropic from '../images/logo/anthropic.webp';
-import gemini from '../images/logo/gemini.webp';
+import gemini from '../images/logo/antigravity.png';
 import grok from '../images/logo/grok.webp';
 import minds from '../images/logo/minds.webp';
 import muse from '../images/logo/muse.png';
