@@ -42,11 +42,18 @@
 .setup-figure { position: absolute; left: 50%; top: 10dvh; height: min(150dvh, calc(var(--stage-w) * 2.25)); aspect-ratio: 2 / 3; translate: -50% 0; transform-origin: 50% 22%; }
 .setup-art { mix-blend-mode: var(--setup-figure-blend); background: var(--setup-figure-ground); mask-image: var(--mask-setup-figure); mask-composite: intersect; pointer-events: none; }
 /* Each look's own size and height (`MANAGER_PORTRAITS`), sized around the top of the head. */
-.setup-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; scale: var(--look-scale, 1); translate: 0 var(--look-drop, 0%); transform-origin: 50% 4%; }
+.setup-art > div { position: absolute; inset: 0; mix-blend-mode: multiply; scale: var(--look-scale, 1); translate: 0 var(--look-drop, 0%); transform-origin: 50% 4%; }
+.setup-art :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.setup-art video { scale: var(--look-video-scale, 1); transform-origin: inherit; mask-image: var(--mask-setup-video-top); }
+.setup-art video:not([data-playing]), .setup-art > div:has(> video[data-playing]) > img { opacity: 0; }
+/* Video Speed Controller can inject a badge beside the decorative videos. */
+.setup-stage :is(vsc-controller, .vsc-controller) { display: none !important; }
 .setup-over { pointer-events: none; }
 /* What the Manager says: up and to the right of its head, the tail pointing back down at it. */
 /* High above the panel's content (which starts at least 96px down), so it may reach over the panel's column. */
-.setup-bubble { --bubble-left: 64%; position: absolute; left: var(--bubble-left); bottom: 96%; width: max-content; max-width: 260px; text-wrap: balance; pointer-events: auto; padding: var(--space-12) var(--space-16); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-raised); box-shadow: var(--shadow-pop); color: var(--ink); font-size: var(--text-subtitle); font-weight: 400; line-height: 1.4; text-align: left; transform-origin: 0 100%; }
+.setup-bubble-anchor { --bubble-left: 64%; position: absolute; left: var(--bubble-left); bottom: 96%; width: max-content; max-width: 260px; transform-origin: 0 100%; }
+.setup-bubble { position: relative; text-wrap: balance; pointer-events: auto; padding: var(--space-12) var(--space-16); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-raised); box-shadow: var(--shadow-pop); color: var(--ink); font-size: var(--text-subtitle); font-weight: 400; line-height: 1.4; text-align: left; transform-origin: 0 100%; }
+.setup-bubble[data-step="connect"] { left: calc(-1 * var(--space-24)); }
 /* A word the Manager stresses: bold, with a lime marker swipe behind it. */
 .setup-mark { padding-inline: var(--space-hairline); border-radius: var(--r-sm); background: var(--grad-highlight); color: inherit; font-weight: 700; box-decoration-break: clone; }
 .setup-bubble-tail { position: absolute; top: calc(100% - 1px); left: var(--space-16); overflow: visible; }
@@ -80,12 +87,14 @@
 /* Room for two provider cards side by side with a name and a button each: the panel reaches 64px into the stage,
    which has room to spare beside the Manager on a wide window. */
 @media (min-width: 1101px) {
+  .setup-bubble[data-step="connect"] { left: calc(-1 * (var(--space-32) + var(--space-24))); }
   .setup-panel { width: calc(100% + var(--space-32) * 2); max-width: 720px; margin-inline-start: calc(var(--space-32) * -2); }
 }
 /* A narrower stage: the bubble moves above the head so it stays in the stage's column. */
 @media (max-width: 1100px) {
   .setup-figure { top: 11dvh; }
-  .setup-bubble { --bubble-left: 46%; bottom: 98%; max-width: min(260px, calc(var(--stage-w) / 2 + 50% - var(--bubble-left) - var(--space-16))); font-size: var(--text-heading); }
+  .setup-bubble-anchor { --bubble-left: 46%; bottom: 98%; max-width: min(260px, calc(var(--stage-w) / 2 + 50% - var(--bubble-left) - var(--space-16))); }
+  .setup-bubble { font-size: var(--text-heading); }
 }
 /* No room for the Manager beside the form: the panel has the page to itself. */
 @media (max-width: 760px) {

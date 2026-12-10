@@ -98,13 +98,22 @@ function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolea
   );
 }
 
-/** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
+/** An orchestrator's assignments, one compact row per agent (a 📢: it announces the task, then the agent's
+ *  face and name); any other lines as plain text. */
 export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
+  const agents = useStore((s) => s.agents);
   return (
     <div className="space-y-1">
       {splitRoutingLines(text, memberNames).map((l, i) =>
         'to' in l ? (
-          <div key={i} className="route-chip"><span className="text-ink-muted">→</span> <b>{l.to}</b>: <InlineMarkdown text={l.task} /></div>
+          <div key={i} className="route-chip">
+            <div className="route-chip-head">
+              <span className="route-chip-icon" aria-hidden>📢</span>
+              <AgentAvatar agent={agents.find((a) => sameAgentName(a.name, l.to))} size={32} badge={false} className="msg-avatar route-chip-face" />
+              <b>{l.to}</b>
+            </div>
+            <div className="route-chip-task"><InlineMarkdown text={l.task} /></div>
+          </div>
         ) : 'then' in l ? (
           <div key={i} className="text-2xs uppercase tracking-wide pl-1 text-ink-muted">then</div>
         ) : (

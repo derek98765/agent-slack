@@ -184,7 +184,9 @@ export default function MessagePane() {
   const savedTrace = trace?.phase === 'unavailable' ? list.find((m) => m.agentId === trace.agentId && m.createdAt === trace.startedAt && m.sender === 'agent') : undefined;
   const shownTrace = savedTrace && trace ? traceForReply(savedTrace, undefined, trace) : trace;
   const mapRound = conv.kind === 'group' && teamRound?.jobs.length ? teamRound : undefined;
-  const teamOpen = !!mapRound && teamOpenFor === conv.id;
+  // Status opens in any channel, even before the Manager has handed out work.
+  const teamOpen = conv.kind === 'group' && teamOpenFor === conv.id;
+  const replyBlocks = list.filter((m) => m.sender === 'agent').reverse().flatMap((m) => m.blocks);
   const liveStatuses = new Map(lives.map((turn) => [turn.turnId, liveAgentStatus(turn, pending, waitingFor.get(turn.agentId), conv.kind === 'group' && conv.orchestratorId === turn.agentId)]));
   const selectedStatus = shownTrace?.phase === 'live' ? liveStatuses.get(shownTrace.id)?.label : undefined;
   const openTeamJob = (job: TeamRoundJob) => {
@@ -241,8 +243,6 @@ export default function MessagePane() {
           {(live || waves.length > 0 || pending.length > 0) && (
             <Button appearance="danger" onClick={() => void stopAll()} data-tip={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, expand Agent status above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={11} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</Button>
           )}
-          {mapRound && <Button className="inline-flex items-center gap-1" aria-pressed={teamOpen}
-            onClick={(e) => teamOpen ? closeActivity() : openTeam(e.currentTarget)}><Icon name="users" size={12} />Status</Button>}
           {conv.kind === 'group' && <Button className="inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} data-tip="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={12} />{conv.members.length}</Button>}
           {primary ? (
             <Button className="inline-flex items-center gap-1" aria-haspopup="menu"
@@ -254,6 +254,8 @@ export default function MessagePane() {
           ) : (
             <Button onClick={() => openDetails('about')} className="inline-flex items-center" aria-label="Settings" data-tip="Settings"><Icon name="gear" size={14} /></Button>
           )}
+          {conv.kind === 'group' && <Button className="inline-flex items-center" aria-label="Status" data-tip={teamOpen ? 'Close status' : 'Status'} aria-pressed={teamOpen}
+            onClick={(e) => teamOpen ? closeActivity() : openTeam(e.currentTarget)}><Icon name="panel-right" size={14} filled={teamOpen} /></Button>}
         </div>
       </header>
 
@@ -342,7 +344,7 @@ export default function MessagePane() {
         )} />
         <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
         <AgentStatusBar key={conv.id} conversationId={conv.id} direct={conv.kind === 'direct'} orchestratorId={conv.orchestratorId}
-          turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={mapRound ? openTeam : undefined} />
+          turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={conv.kind === 'group' ? openTeam : undefined} />
         {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}
         {/* Legacy discussion channels stay in Discuss mode. Main and work channels have the full mode picker. */}
         <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
@@ -351,13 +353,13 @@ export default function MessagePane() {
           onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
       </>}
     </main>
-    <SidePane>{teamOpen && mapRound ? (
-      <TeamMap round={mapRound} profile={profile} agents={agentById} liveStatuses={liveStatuses}
+    <SidePane>{teamOpen ? (
+      <TeamMap round={mapRound} conversationId={conv.id} cwd={target?.cwd ?? null} replyBlocks={replyBlocks} members={conv.members} managerId={conv.orchestratorId ?? null} profile={profile} agents={agentById} liveStatuses={liveStatuses}
         returnTo={returnTo} onActivity={openTeamJob} onClose={closeActivity} />
     ) : shownTrace && (
       <AgentActivityPanel key={teamJobId ?? shownTrace.id} trace={shownTrace} agent={agentById.get(shownTrace.agentId)} liveStatus={selectedStatus}
         canStop={conv.kind === 'direct' || shownTrace.agentId !== conv.orchestratorId}
-        onClose={closeActivity} onBackToTeam={mapRound ? () => openTeam(undefined, shownTrace.agentId) : undefined}
+        onClose={closeActivity} onBackToTeam={conv.kind === 'group' ? () => openTeam(undefined, shownTrace.agentId) : undefined}
         onOpenChannelChanges={conv.kind === 'group' && !conv.isMain && workspaces.some((workspace) => workspace.id === conv.workspaceId && workspace.isGit)
           ? () => openDetails('changes', conv.id) : undefined} />
     )}</SidePane>

@@ -145,11 +145,10 @@ export const welcomeCopy: Variants = {
   exit: { opacity: 0, y: 16, transition: t(DUR.base, EASE_IN) },
 };
 
-/** Where the camera stands on each step: a slight, steady zoom in on the Manager, from far to close, one step at a
- *  time. Applied to the figure (and its speech bubble), and a little to the backdrop. */
+/** Where the camera stands on each step: a steady zoom in on the Manager. */
 export const CAMERA = {
-  name: { scale: 1, y: '0%' },
-  connect: { scale: 1.04, y: '0%' },
+  name: { scale: 0.72, y: '0%' },
+  connect: { scale: 0.90, y: '0%' },
   model: { scale: 1.08, y: '0%' },
 } as const;
 export const BACKDROP: Record<SetupView, { scale: number }> = {

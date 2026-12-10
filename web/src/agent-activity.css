@@ -109,7 +109,9 @@
    the right and bottom as the stage, so a small gap shows the frame between them. */
 .side-pane-slot { display: grid; min-height: 0; }
 .side-pane-slot:empty { display: none; }
-.side-pane-slot > .agent-trace {
+.side-pane { display: flex; justify-content: flex-end; min-height: 0; overflow: hidden; overflow: clip; }
+.side-pane > .agent-trace {
+  flex: none;
   margin: 0 var(--space-6) var(--space-6) 0;
   border: 1px solid var(--stage-line);
   border-radius: var(--r-lg);
@@ -119,7 +121,7 @@
 /* Too little room for the chat beside it: the card floats over the right of the stage instead. */
 @media (max-width: 1100px) {
   .side-pane-slot { grid-column: 2 / -1; grid-row: 2; justify-self: end; z-index: 15; }
-  .side-pane-slot > .agent-trace { inline-size: min(324px, calc(100vw - 65px)); box-shadow: var(--shadow-modal); }
+  .side-pane > .agent-trace { inline-size: min(324px, calc(100vw - 65px)); box-shadow: var(--shadow-modal); }
 }
 .agent-trace-header { padding: var(--space-16); }
 .agent-trace-agent { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
@@ -234,8 +236,26 @@
 }
 
 .team-map-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.team-map-head h2 { font-size: var(--text-heading); font-weight: 900; }
-.team-map-head h2:focus { outline: none; }
+.team-map-head { padding-block: var(--space-12); gap: var(--space-8); }
+/* Status | Files: the sidebar's HQ | Projects switch (`.seg.frame`), in the panel's colours: a soft accent track, the
+   picked half a solid accent box with white text that fades in, the other half muted text. */
+.seg.team-map-tabs { display: flex; flex: 1; min-width: 0; padding: calc(var(--space-tight) + var(--space-hairline)); gap: var(--space-tight); border-color: var(--accent-line); border-radius: var(--r-md); background: var(--accent-soft); }
+.seg.team-map-tabs button { flex: 1 1 0; min-width: max-content; height: 25px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); padding: 0 var(--space-8); border-radius: var(--r-sm); background: transparent; color: var(--ink-muted); font-weight: 900; }
+.seg.team-map-tabs button + button { border-left: 0; }
+.seg.team-map-tabs button:not([aria-selected='true']):hover { color: var(--ink); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.seg.team-map-tabs button::before { background: var(--accent); }
+.seg.team-map-tabs button[aria-selected='true'] { color: var(--white); }
+.seg.team-map-tabs button[aria-selected='true']::before { opacity: 1; }
+.seg.team-map-tabs button:focus-visible { outline-color: var(--accent); outline-offset: -2px; }
+.seg.team-map-tabs button[aria-selected='true']:focus-visible { outline-color: var(--white); outline-offset: -4px; }
+/* Files: plain full-width rows split by a hairline, not cards. */
+.team-map-files .file-cards { display: block; margin: 0; }
+.team-map-files .file-card { width: 100%; border: 0; border-radius: 0; background: none; padding: var(--space-8) 0; }
+.team-map-files .file-card:hover { box-shadow: none; }
+.team-map-files .file-card + .file-card { border-top: 1px solid var(--line-soft); }
+.team-map-files .file-card-main:hover { background: var(--surface-hover); }
+.team-map-empty { display: grid; gap: var(--space-4); margin-bottom: var(--space-16); font-size: var(--text-ui); color: var(--ink-muted); }
+.team-map-empty strong { color: var(--ink); }
 .team-map-scroll { padding-inline: var(--space-12); }
 .team-map-graph {
   position: relative;
@@ -250,6 +270,7 @@
 .team-map-lines path[data-phase='working'] { stroke: var(--accent); }
 .team-map-lines path[data-phase='waiting-user'] { stroke: var(--warn); }
 .team-map-lines path[data-phase='queued'] { stroke-dasharray: 4 4; }
+.team-map-lines path[data-phase='idle'] { stroke: var(--line); }
 .team-map-pulse {
   position: absolute;
   inset: 0 auto auto 0;
@@ -300,17 +321,14 @@
 .team-map-status[data-phase='waiting-user'] { color: var(--warn-ink); }
 .team-map-status[data-phase='done'] { color: var(--success-ink); }
 .team-map-status[data-phase='failed'] { color: var(--danger-ink); }
-.team-map-task { color: var(--ink-muted); font-size: var(--text-xs); }
-/* A working agent's live steps: newest at the bottom; past six lines the oldest leave through a faded top edge. */
+/* A working agent's live steps: newest at the bottom; past five lines the oldest glide out through a faded top edge. */
 .team-map-feed {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  max-height: calc(6 * 1.5 * var(--text-xs));
+  max-height: calc(5 * 1.5 * var(--text-xs));
   overflow: hidden;
-  margin-top: var(--space-6);
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--line-soft);
+  margin-top: var(--space-4);
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--ink-muted);
