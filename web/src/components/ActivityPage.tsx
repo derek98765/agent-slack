@@ -138,20 +138,11 @@ function ActivitySkeleton() {
   );
 }
 
-/** What the feed is for, before anything has landed in it: one example per tab's kind of item. */
-const EXAMPLES = [
-  { icon: 'chat', text: 'An agent replied in your DM or mentioned you' },
-  { icon: 'code', text: 'An agent asks before running a command' },
-  { icon: 'warning', text: 'A reply or a task ran into a problem' },
-  { icon: 'check-circle', text: 'Agents finished work, opened a PR or created files' },
-];
+/** What the feed is for, before anything has landed in it: one quiet line. */
 function ActivityExamples() {
   return (
     <div className="act-empty">
-      <p className="text-ui">When an agent needs you or finishes work, it shows up here. For example:</p>
-      <ul className="act-empty-list">
-        {EXAMPLES.map((x) => <li key={x.text}><Icon name={x.icon} size={18} />{x.text}</li>)}
-      </ul>
+      <p className="text-ui">When an agent needs you or finishes work, it shows up here.</p>
     </div>
   );
 }
