@@ -18,6 +18,7 @@ import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
 import TeamMap from './TeamMap.tsx';
+import { SidePane } from './SidePane.tsx';
 import SwitchNotice from './SwitchNotice.tsx';
 import { composer } from '../composer.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -233,13 +234,15 @@ export default function MessagePane() {
         <div className="flex items-center gap-2 shrink-0">
           {(spent > 0 || conv.maxCostUsd != null) && (
             <Button appearance="plain" className={`pill framed num ${level === 'near' ? 'warn' : level === 'over' ? 'danger' : ''}`} onClick={() => openDetails('about')}
-              data-tip={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
+              data-tip={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Settings.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Settings.`}>
               ${spent.toFixed(2)}{conv.maxCostUsd != null && <span className="cap">&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
             </Button>
           )}
           {(live || waves.length > 0 || pending.length > 0) && (
             <Button appearance="danger" onClick={() => void stopAll()} data-tip={conv.kind === 'group' ? 'Stop every agent here: abort the running turns, drop queued work, and deny pending approvals. To stop one agent, expand Agent status above the message box.' : 'Abort the running turn, drop queued work, and deny pending approvals'}><Icon name="stop" size={11} filled className="inline -mt-0.5 mr-1" />{conv.kind === 'group' ? 'Stop all' : 'Stop'}</Button>
           )}
+          {mapRound && <Button className="inline-flex items-center gap-1" aria-pressed={teamOpen}
+            onClick={(e) => teamOpen ? closeActivity() : openTeam(e.currentTarget)}><Icon name="users" size={12} />Status</Button>}
           {conv.kind === 'group' && <Button className="inline-flex items-center gap-1" onClick={() => openMembers(conv.id)} data-tip="Members" aria-label={`Members: ${conv.members.length}`}><Icon name="user" size={12} />{conv.members.length}</Button>}
           {primary ? (
             <Button className="inline-flex items-center gap-1" aria-haspopup="menu"
@@ -249,7 +252,7 @@ export default function MessagePane() {
                 { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(conv.id) },
               ])}>More<Icon name="chevron-down" size={14} /></Button>
           ) : (
-            <Button onClick={() => openDetails('about')} className="inline-flex items-center gap-1">Details<Icon name="chevron-right" size={14} /></Button>
+            <Button onClick={() => openDetails('about')} className="inline-flex items-center" aria-label="Settings" data-tip="Settings"><Icon name="gear" size={14} /></Button>
           )}
         </div>
       </header>
@@ -348,7 +351,7 @@ export default function MessagePane() {
           onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
       </>}
     </main>
-    {teamOpen && mapRound ? (
+    <SidePane>{teamOpen && mapRound ? (
       <TeamMap round={mapRound} profile={profile} agents={agentById} liveStatuses={liveStatuses}
         returnTo={returnTo} onActivity={openTeamJob} onClose={closeActivity} />
     ) : shownTrace && (
@@ -357,7 +360,7 @@ export default function MessagePane() {
         onClose={closeActivity} onBackToTeam={mapRound ? () => openTeam(undefined, shownTrace.agentId) : undefined}
         onOpenChannelChanges={conv.kind === 'group' && !conv.isMain && workspaces.some((workspace) => workspace.id === conv.workspaceId && workspace.isGit)
           ? () => openDetails('changes', conv.id) : undefined} />
-    )}
+    )}</SidePane>
     </div>
   );
 }

@@ -1,7 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import type { Agent, TeamRound, TeamRoundJob, UserProfile } from 'shared';
-import { serverEventListeners } from '../store.ts';
+import { serverEventListeners, useStore } from '../store.ts';
+import { activityFeed } from '../agentActivity.ts';
+import { listItem } from '../motion.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { Button, IconButton } from './ui/Controls.tsx';
@@ -10,6 +12,26 @@ type PersonId = string | null;
 type LiveStatus = { waiting: boolean; label: string };
 type Point = { x: number; y: number };
 type Pulse = { key: string; job: TeamRoundJob; inverse: boolean };
+
+const FACE = 25;
+/** Lines kept in view before the oldest ones are pushed out of the top. */
+const FEED_LINES = 6;
+
+/** What a working agent is doing, newest at the bottom like a chat: the older lines leave through the top. */
+function LiveFeed({ turnId }: { turnId: string }) {
+  const blocks = useStore((s) => s.liveTurns[turnId]?.blocks);
+  const opened = useRef(true);
+  useEffect(() => { opened.current = false; }, []);
+  const lines = useMemo(() => activityFeed(blocks ?? []), [blocks]);
+  if (!lines.length) return null;
+  return <span className="team-map-feed" data-overflow={lines.length > FEED_LINES || undefined}>
+    {lines.map((line) => <motion.span key={line.key} className="team-map-feed-line" data-kind={line.kind} data-state={line.state}
+      variants={listItem} initial={opened.current ? false : 'initial'} animate="animate">
+      {line.kind === 'done' || line.state === 'ok' ? <Icon name="check" size={11} /> : line.state === 'error' ? <Icon name="x-circle" size={11} /> : line.state === 'running' ? <span className="team-map-feed-dot" /> : null}
+      <span className="truncate">{line.text}</span>
+    </motion.span>)}
+  </span>;
+}
 
 function currentJobs(jobs: TeamRoundJob[]): Map<string, TeamRoundJob> {
   const current = new Map<string, TeamRoundJob>();
@@ -112,8 +134,10 @@ export default function TeamMap({ round, profile, agents, liveStatuses, returnTo
     const measure = () => {
       const outer = el.getBoundingClientRect();
       const next = new Map([...nodes.current].map(([key, node]) => {
+        // Lines meet a card at its avatar, which sits at the card's top.
         const box = node.getBoundingClientRect();
-        return [key, { x: box.left - outer.left, y: box.top - outer.top + box.height / 2 }] as const;
+        const face = node.querySelector('.team-map-avatar')?.getBoundingClientRect() ?? box;
+        return [key, { x: box.left - outer.left, y: face.top - outer.top + face.height / 2 }] as const;
       }));
       setLocations(next);
     };
@@ -135,8 +159,8 @@ export default function TeamMap({ round, profile, agents, liveStatuses, returnTo
       if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); onClose(); }
     }}>
       <header className="agent-trace-header team-map-head">
-        <h2 id={id} ref={heading} tabIndex={-1}>Team view</h2>
-        <IconButton className="agent-trace-close" type="button" aria-label="Close team view" data-tip="Close team view" onClick={onClose}>
+        <h2 id={id} ref={heading} tabIndex={-1}>Status</h2>
+        <IconButton className="agent-trace-close" type="button" aria-label="Close status" data-tip="Close status" onClick={onClose}>
           <Icon name="x" size={14} />
         </IconButton>
       </header>
@@ -157,8 +181,8 @@ export default function TeamMap({ round, profile, agents, liveStatuses, returnTo
           {actors.map((actorId) => {
             const job = actorId ? jobs.get(actorId) : undefined;
             const status = job ? statusFor(job, job.turnId ? liveStatuses.get(job.turnId) : undefined, name) : undefined;
-            const face = <span className="team-map-avatar" data-phase={status?.key}>
-              {actorId === null ? <UserAvatar profile={profile} size={25} /> : <AgentAvatar agent={agents.get(actorId)} size={25} />}
+            const face = <span className="team-map-avatar" data-phase={status?.key} style={{ width: FACE, height: FACE }}>
+              {actorId === null ? <UserAvatar profile={profile} size={FACE} /> : <AgentAvatar agent={agents.get(actorId)} size={FACE} />}
             </span>;
             const copy = <span className="team-map-node-copy">
               <strong>{name(actorId)}</strong>
@@ -166,6 +190,7 @@ export default function TeamMap({ round, profile, agents, liveStatuses, returnTo
                 {status.key === 'done' && <Icon name="check" size={12} />}{status.label}
               </span>}
               {job?.task && <span className="team-map-task">{job.task}</span>}
+              {job?.phase === 'working' && job.turnId && <LiveFeed turnId={job.turnId} />}
             </span>;
             return job ? <Button key={actorId} ref={refFor(actorId)} type="button" appearance="plain" className="team-map-node team-map-pick"
               onClick={() => onActivity(job)} aria-description={`Assigned by ${name(job.fromAgentId)}`}>

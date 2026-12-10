@@ -139,6 +139,7 @@
   --setup-figure-blend: multiply;
   --setup-figure-ground: none;
   --mask-activity-edge: linear-gradient(to bottom, var(--ink) 55%, transparent);
+  --mask-feed-top: linear-gradient(to bottom, transparent, var(--ink) 2lh);
   /* The agent status spinner: a grey arc fading round its tail, cut to a 2px ring. */
   --grad-spinner: conic-gradient(from 0deg, transparent, var(--ink-muted));
   --mask-fade-right: linear-gradient(to right, var(--ink) 30%, color-mix(in srgb, var(--ink) 25%, transparent));

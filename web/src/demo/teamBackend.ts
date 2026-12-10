@@ -153,25 +153,25 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     };
     /** Fake typing: the text streams in a few letters at a time, at a pace you can read along with. */
     const type = async (text: string) => {
-      for (let i = 0; i < text.length; i += 3) {
-        emit({ type: 'turn.delta', turnId, text: text.slice(i, i + 3) });
-        await wait(text[i + 2] === '\n' || text[i + 2] === '.' ? 140 : 35);
+      for (let i = 0; i < text.length; i += 4) {
+        emit({ type: 'turn.delta', turnId, text: text.slice(i, i + 4) });
+        await wait(text[i + 3] === '\n' || text[i + 3] === '.' ? 90 : 30);
       }
     };
-    await wait(1400);
+    await wait(700);
     for (const step of t.steps) {
-      if ('plan' in step) { block({ type: 'update', kind: 'plan', text: step.plan }); await wait(1800); }
-      else if ('done' in step) { block({ type: 'update', kind: 'done', text: step.done }); await wait(1100); }
-      else if ('think' in step) { block({ type: 'text', text: step.think }); await wait(700); }
+      if ('plan' in step) { block({ type: 'update', kind: 'plan', text: step.plan }); await wait(900); }
+      else if ('done' in step) { block({ type: 'update', kind: 'done', text: step.done }); await wait(500); }
+      else if ('think' in step) { block({ type: 'text', text: step.think }); await wait(300); }
       else {
         const callId = id('tool');
         block({ type: 'tool_use', id: callId, name: step.tool, input: step.input });
-        await wait((step.ms ?? 900) * 1.5);
+        await wait((step.ms ?? 900) * 0.7);
         block({ type: 'tool_result', toolUseId: callId, content: step.result, isError: !!step.error });
-        await wait(450);
+        await wait(200);
       }
     }
-    await wait(600);
+    await wait(300);
     await type(t.reply);
     block({ type: 'text', text: t.reply });
     if (t.files?.length) {
@@ -224,7 +224,7 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     });
     waveEnds();
     join([ux, visual, dev, qa]);
-    await wait(1200);
+    await wait(600);
 
     // Wave 1: both designers at the same time. Then the developer, then QA, then Oscar again.
     const [uxJob, visualJob] = schedule([ux.id, visual.id], PM_ID);
@@ -265,7 +265,7 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
       })(),
     ]);
     waveEnds();
-    await wait(1200);
+    await wait(600);
 
     await turn(dev, devJob, {
       task: taskFor(dev.name),
@@ -288,7 +288,7 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
       files: [S.P.validate, S.P.signup, S.P.css, S.P.landing], commit: 'Add the newsletter signup to the landing page', costUsd: 0.118,
     });
     waveEnds();
-    await wait(1200);
+    await wait(600);
 
     await turn(qa, qaJob, {
       task: taskFor(qa.name),
@@ -305,11 +305,11 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
       files: [S.P.test], commit: 'Test the newsletter signup states', costUsd: 0.072,
     });
     waveEnds();
-    await wait(1200);
+    await wait(600);
 
     await turn(oscar, pm2, { steps: [], reply: S.OSCAR_FIX, kind: 'routing', costUsd: 0.014 });
     waveEnds();
-    await wait(1200);
+    await wait(600);
 
     const [devFix] = schedule([dev.id], PM_ID);
     const [qaFix] = schedule([qa.id], PM_ID);
@@ -330,7 +330,7 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
       files: [S.P.fix], commit: 'Lock Sign up while sending and announce errors', costUsd: 0.041,
     });
     waveEnds();
-    await wait(1200);
+    await wait(600);
 
     await turn(qa, qaFix, {
       task: fixFor(qa.name),
@@ -343,7 +343,7 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
       costUsd: 0.029,
     });
     waveEnds();
-    await wait(1200);
+    await wait(600);
 
     await turn(oscar, pm3, { steps: [], reply: S.OSCAR_DONE, costUsd: 0.012 });
     waveEnds();

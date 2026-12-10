@@ -23,6 +23,7 @@ import TaskPage from './components/TaskPage.tsx';
 import TeamModal from './components/TeamModal.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
+import { SidePaneSlot } from './components/SidePane.tsx';
 import { agentEditor, connectWebSocket, useStore } from './store.ts';
 import { followHash, trackNav } from './nav.ts';
 import { ContextMenu } from './menu.tsx';
@@ -99,10 +100,12 @@ function AgentChat() {
   // view it came from and swipes back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
   const pageKey = editor ?? view;
   const move = useStageMove(pageKey, editor !== null);
+  const [paneSlot, setPaneSlot] = useState<HTMLDivElement | null>(null);
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
   return (
     <MotionConfig reducedMotion="user">
-    <div className="h-screen grid grid-rows-[41px_1fr] grid-cols-[65px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
+    <SidePaneSlot.Provider value={paneSlot}>
+    <div className="h-screen grid grid-rows-[41px_1fr] grid-cols-[65px_minmax(0,1fr)_auto] overflow-hidden bg-(image:--app-grad)">
       <TopBar />
       <Rail />
       <div className="app-stage">
@@ -123,6 +126,8 @@ function AgentChat() {
           </motion.div>
         </AnimatePresence>
       </div>
+      {/* A chat's Status or Activity panel: its own card beside the stage (SidePane.tsx). */}
+      <div ref={setPaneSlot} className="side-pane-slot" />
       <AnimatePresence>
         {panel?.kind === 'newChannel' && <NewChannelModal key="newChannel" />}
         {panel?.kind === 'team' && <TeamModal key="team" />}
@@ -140,6 +145,7 @@ function AgentChat() {
       <DialogHost />
       <TooltipHost />
     </div>
+    </SidePaneSlot.Provider>
     </MotionConfig>
   );
 }

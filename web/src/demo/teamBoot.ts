@@ -109,15 +109,15 @@ const typeRequest = async () => {
   }
   box.focus();
   const text = backend.request;
-  for (let i = 0; i < text.length; i += 2) {
-    document.execCommand('insertText', false, text.slice(i, i + 2));
-    await new Promise((done) => setTimeout(done, (/[.,:]/.test(text[i + 1] ?? '') ? 220 : 45) / speed));
+  for (let i = 0; i < text.length; i += 3) {
+    document.execCommand('insertText', false, text.slice(i, i + 3));
+    await new Promise((done) => setTimeout(done, (/[.,:]/.test(text[i + 2] ?? '') ? 150 : 35) / speed));
   }
-  await new Promise((done) => setTimeout(done, 600 / speed));
+  await new Promise((done) => setTimeout(done, 400 / speed));
   sendBtn()?.click();
 };
 go.onclick = start;
-backend.onFinished(() => { go.textContent = 'Done: open Details › Code changes'; });
+backend.onFinished(() => { go.textContent = 'Done: open Settings (gear) › Code changes'; });
 // Typing your own request in the channel plays the same round.
 const sendMessage = window.fetch;
 window.fetch = (input, init) => {
