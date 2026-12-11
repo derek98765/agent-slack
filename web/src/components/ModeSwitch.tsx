@@ -36,10 +36,14 @@ const MODE_LINES: Record<ConversationMode, { label: string; line: string; dm?: s
 /** The modes a conversation can pick from: a DM has no Discuss. */
 export const modesFor = (kind: 'direct' | 'group'): ConversationMode[] => (kind === 'direct' ? ['work', 'plan'] : ['work', 'discuss', 'plan']);
 
+/** Modes a conversation shows but can't pick, each with the tip saying why. A planning channel is read-only, so Work is greyed. */
+export const lockedModesFor = (planning: boolean): Partial<Record<ConversationMode, string>> => (planning ? { work: 'Agents build in a work channel.' } : {});
+
 /** The channel's mode as a menu in the composer's bottom bar, just left of Send, like a mode picker: the button shows the current
  *  mode, the menu opens above it with a line on each. Esc or a click outside closes it. */
-export function ModeMenu({ value, onChange, modes = ['work', 'discuss', 'plan'], dm = false }: {
+export function ModeMenu({ value, onChange, modes = ['work', 'discuss', 'plan'], dm = false, locked = {} }: {
   value: ConversationMode; onChange: (mode: ConversationMode) => void; modes?: ConversationMode[]; dm?: boolean;
+  locked?: Partial<Record<ConversationMode, string>>;
 }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -74,8 +78,9 @@ export function ModeMenu({ value, onChange, modes = ['work', 'discuss', 'plan'],
       {open && (
         <div ref={box} role="menu" aria-label="Mode" className="mode-pop" onKeyDown={move}>
           {modes.map((m) => (
-            <Button appearance="plain" key={m} type="button" role="menuitemradio" aria-checked={value === m} data-tip={MODE_HINTS[m]} data-tip-side="left"
-              onClick={() => { setOpen(false); if (value !== m) onChange(m); }}>
+            <Button appearance="plain" key={m} type="button" role="menuitemradio" aria-checked={value === m} data-tip={locked[m] ?? MODE_HINTS[m]} data-tip-side="left"
+              aria-disabled={locked[m] ? true : undefined} aria-description={locked[m]}
+              onClick={() => { if (locked[m]) return; setOpen(false); if (value !== m) onChange(m); }}>
               <Icon name={MODE_LINES[m].icon} size={14} />
               <span className="mode-text"><b>{MODE_LINES[m].label}</b><span>{(dm && MODE_LINES[m].dm) || MODE_LINES[m].line}</span></span>
               <span className="mode-check">{value === m && <Icon name="check" size={13} />}</span>

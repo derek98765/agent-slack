@@ -80,7 +80,8 @@ describe('permanent main channel', () => {
     expect((await call('POST', `${base}/members`, { agentId: editor.id })).status).toBe(201);
     expect((await call('DELETE', `${base}/members/${editor.id}`)).status).toBe(200);
     expect((await call('PUT', base, { mode: 'discuss' })).status).toBe(200);
-    expect((await call('PUT', base, { mode: 'work' })).status).toBe(200);
+    expect((await call('PUT', base, { mode: 'plan' })).status).toBe(200);
+    expect((await call('PUT', base, { mode: 'work' })).status).toBe(400); // read-only: agents build in a work channel
     expect((await call('PUT', base, { title: 'Renamed' })).status).toBe(400);
     expect((await call('PUT', base, { branch: 'topic' })).status).toBe(400);
     expect((await call('PUT', base, { starred: true })).status).toBe(400);

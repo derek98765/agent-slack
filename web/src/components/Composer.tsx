@@ -15,7 +15,7 @@ import { composerExtensions, normalizeHref, shortcutLabel, toMarkdown } from '..
 import { toMessageDataUrl } from '../image.ts';
 import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
-import { ModeMenu, modesFor } from './ModeSwitch.tsx';
+import { lockedModesFor, ModeMenu, modesFor } from './ModeSwitch.tsx';
 
 /** `mode`/`onMode`: the conversation's mode, picked in the bottom bar, immediately left of Send: Work / Discuss / Plan in a work
  *  channel, Work / Plan in a DM, none in a discussion. `projects`: in a DM, the projects a `#` mention can move it to. */
@@ -27,6 +27,8 @@ interface Props {
   branch?: { name: string; worktreePath: string | null };
   mode?: ConversationMode;
   onMode?: (mode: ConversationMode) => void;
+  /** A project planning channel: read-only, so the mode menu greys out Work. */
+  planning?: boolean;
   projects?: WorkspaceInfo[];
 }
 
@@ -66,7 +68,7 @@ function inLink(e: Editor): boolean {
 }
 const ACTIVE = [...FORMATS.flatMap((f) => (typeof f === 'object' ? [f.active] : [])), 'link'];
 
-export default function Composer({ conversationId, name, members, isGroup, branch, mode, onMode, projects }: Props) {
+export default function Composer({ conversationId, name, members, isGroup, branch, mode, onMode, planning, projects }: Props) {
   const [mention, setMention] = useState<MentionState | null>(null);
   const [selected, setSelected] = useState(0);
   const [initialDraft] = useState(() => getComposerDraft(conversationId));
@@ -304,7 +306,7 @@ export default function Composer({ conversationId, name, members, isGroup, branc
               <span className="min-w-0 truncate font-mono">{branch.name}</span>
             </Pill>
           )}
-          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
+          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} locked={lockedModesFor(!!planning)} />}
           <Button appearance="plain" className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={sending || (empty && !images.length)}><Icon name="send" size={14} filled /></Button>
         </div>
       </div>

@@ -13,7 +13,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, currentTeamProposal, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
+import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
 import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -385,11 +385,12 @@ export default function MessagePane() {
         <AgentStatusBar key={conv.id} conversationId={conv.id} direct={conv.kind === 'direct'} orchestratorId={conv.orchestratorId}
           turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={openTeam} />
         {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}
-        {/* Legacy discussion channels stay in Discuss mode. Main and work channels have the full mode picker. */}
+        {/* A channel with no project stays in Discuss mode, with no picker. A planning channel (#general or a created one) shows
+            Discuss and Plan, with Work greyed out (it is read-only). Work channels and DMs have their own set. */}
         <Composer key={`composer-${conv.id}`} conversationId={conv.id} name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
           branch={branch ? { name: branch, worktreePath } : undefined}
           projects={primary && ENGINES[primary.engine].localFiles ? workspaces : undefined}
-          mode={!talk ? conv.mode : undefined}
+          mode={!talk || planning ? effectiveMode(conv) : undefined} planning={planning}
           onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
       </>}
     </main>

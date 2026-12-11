@@ -915,7 +915,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.mode !== undefined) {
       if (!isMode(body.mode)) return c.json({ error: "mode must be 'work', 'discuss' or 'plan'" }, 400);
       if (conv.kind !== 'group' && body.mode === 'discuss') return c.json({ error: "a DM's mode is 'work' or 'plan'" }, 400);
-      if (body.mode !== 'discuss' && isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel stays in Discuss mode: make it a task to put agents to work' }, 400);
+      if (body.mode === 'work' && isProjectPlanningChannel(conv)) return c.json({ error: 'Agents build in a work channel. A planning channel is read-only: use Discuss or Plan.' }, 400);
+      if (body.mode !== 'discuss' && !isProjectPlanningChannel(conv) && isDiscussionChannel(conv)) return c.json({ error: 'a discussion channel stays in Discuss mode: make it a task to put agents to work' }, 400);
       patch.mode = body.mode;
     }
     if (body.discussRounds !== undefined) {
@@ -1375,9 +1376,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!live && conv.kind === 'direct' && busy(conv.id)) return c.json({ error: 'a turn is already running: answer when it finishes' }, 409);
     try {
       const { message } = await questions.answerPlan(asked.id, reply!);
+      // A planning channel is read-only and never goes to Work: the Manager gets the approval and opens the work channel.
+      const planning = isProjectPlanningChannel(conv);
       if (reply!.approve && conv.mode === 'plan') {
-        await db.updateConversation(conv.id, { mode: 'work' });
-        const note = await db.insertMessage({ conversationId: conv.id, sender: 'system', text: 'Plan approved. Switched to Work mode.' });
+        const next = planning ? 'discuss' : 'work';
+        await db.updateConversation(conv.id, { mode: next });
+        const note = await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Plan approved. Switched to ${MODE_NAMES[next]} mode.` });
         bus.emit({ type: 'message.created', message: note });
         bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(conv.id))! });
       }
@@ -1388,7 +1392,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
         const to = conv.kind === 'group' && agent && agent.id !== conv.orchestratorId ? `@${agent.name} ` : '';
         const posted = await db.insertMessage({ conversationId: conv.id, sender: 'user', text: `${to}${planAnswerMessageText(reply!)}` });
         bus.emit({ type: 'message.created', message: posted });
-        orchestrator.handleUserMessage((await db.getConversation(conv.id))!, posted);
+        const fresh = (await db.getConversation(conv.id))!;
+        if (planning && reply!.approve) orchestrator.handleTaskBrief(fresh);
+        else orchestrator.handleUserMessage(fresh, posted);
         if (reply!.approve) orchestrator.setRoundEdits(conv.id, reply!.edits);
       }
       return c.json({ message });

@@ -262,9 +262,17 @@ export const MAIN_CHANNEL_TITLE = 'general';
 /** The old discussion channels keep their behavior and may still be made into tasks. */
 export const isDiscussionChannel = (c: Pick<ConversationWithMembers, 'kind' | 'taskId' | 'isMain'>): boolean => c.kind === 'group' && !c.taskId && !c.isMain;
 
-/** Project conversations where the Manager scopes work before opening a branch channel. */
-export function isProjectPlanningChannel(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'mode' | 'branch'> & { taskId?: string | null }): boolean {
-  return c.kind === 'group' && !!c.workspaceId && (!!c.isMain || (c.mode === 'discuss' && !c.branch && !c.taskId));
+/** Project conversations where the Manager scopes work before opening a branch channel: #general, and any channel made
+ *  with "Create a channel" (a project channel with no branch and no task card). It never depends on the mode, so
+ *  switching one to Plan can't turn it into a place where agents edit. */
+export function isProjectPlanningChannel(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch'> & { taskId?: string | null }): boolean {
+  return c.kind === 'group' && !!c.workspaceId && (!!c.isMain || (!c.branch && !c.taskId));
+}
+
+/** The mode a conversation runs and shows. A planning channel stored as Work (#general, before this rule) counts as
+ *  Discuss, with no data change; everything else is as stored. */
+export function effectiveMode(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch' | 'mode'> & { taskId?: string | null }): ConversationMode {
+  return c.mode === 'work' && isProjectPlanningChannel(c) ? 'discuss' : c.mode;
 }
 
 /** The conversations in the same sidebar section as `c`, in order (`c` itself left out when `without` is its id). */

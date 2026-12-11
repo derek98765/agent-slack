@@ -1,4 +1,4 @@
-import { currentTeamProposal, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { currentTeamProposal, effectiveMode, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -208,7 +208,8 @@ export class Orchestrator {
       }
     }
     const managerLedPlanning = planning && (!conv.isMain || conv.members.length === 1);
-    if (conv.mode === 'discuss' && !managerLedPlanning) {
+    const mode = effectiveMode(conv);
+    if (mode === 'discuss' && !managerLedPlanning) {
       if (!this.state(conv.id).discussion) this.deps.bus.teams.begin(conv.id, conv.orchestratorId ?? null);
       this.discuss(conv, message);
       return;
@@ -216,7 +217,7 @@ export class Orchestrator {
     this.deps.bus.teams.begin(conv.id, conv.orchestratorId ?? null);
     const pm = conv.members.find((a) => a.id === conv.orchestratorId) ?? null;
     // Plan mode: the admin plans, even when the message mentions agents (they carry the plan out once it's approved).
-    if (conv.mode === 'plan') {
+    if (mode === 'plan') {
       if (pm) this.enqueueWave(conv.id, [this.planJob(conv.id, pm.id)]);
       else void this.note(conv.id, 'This channel has no admin to plan with. Switch to Work mode.').catch(() => {});
       return;
