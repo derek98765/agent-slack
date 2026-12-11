@@ -45,15 +45,19 @@ async function setup() {
 
 describe('planning channels share one mode rule', () => {
   it('a planning channel is a project channel with no branch and no task, whatever its mode', () => {
-    const base = { kind: 'group', workspaceId: 'w', isMain: false, branch: null, taskId: null } as const;
+    const base = { kind: 'group', workspaceId: 'w', isMain: false, branch: null, taskId: null, mode: 'discuss' } as const;
     expect(isProjectPlanningChannel({ ...base })).toBe(true);
     expect(isProjectPlanningChannel({ ...base, isMain: true })).toBe(true);
+    expect(isProjectPlanningChannel({ ...base, mode: 'plan' })).toBe(true);
+    expect(isProjectPlanningChannel({ ...base, mode: 'work' })).toBe(false); // an older work channel with no stored branch
+    expect(isProjectPlanningChannel({ ...base, isMain: true, mode: 'work' })).toBe(true);
     expect(isProjectPlanningChannel({ ...base, branch: 'feat' })).toBe(false);
     expect(isProjectPlanningChannel({ ...base, taskId: 't' })).toBe(false);
     expect(isProjectPlanningChannel({ ...base, workspaceId: null })).toBe(false);
     expect(isProjectPlanningChannel({ ...base, kind: 'direct' })).toBe(false);
     // Work is shown as Discuss in a planning channel, and as stored anywhere else.
-    expect(effectiveMode({ ...base, mode: 'work' })).toBe('discuss');
+    expect(effectiveMode({ ...base, isMain: true, mode: 'work' })).toBe('discuss');
+    expect(effectiveMode({ ...base, mode: 'work' })).toBe('work');
     expect(effectiveMode({ ...base, mode: 'plan' })).toBe('plan');
     expect(effectiveMode({ ...base, taskId: 't', mode: 'work' })).toBe('work');
   });

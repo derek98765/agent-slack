@@ -263,10 +263,12 @@ export const MAIN_CHANNEL_TITLE = 'general';
 export const isDiscussionChannel = (c: Pick<ConversationWithMembers, 'kind' | 'taskId' | 'isMain'>): boolean => c.kind === 'group' && !c.taskId && !c.isMain;
 
 /** Project conversations where the Manager scopes work before opening a branch channel: #general, and any channel made
- *  with "Create a channel" (a project channel with no branch and no task card). It never depends on the mode, so
- *  switching one to Plan can't turn it into a place where agents edit. */
-export function isProjectPlanningChannel(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch'> & { taskId?: string | null }): boolean {
-  return c.kind === 'group' && !!c.workspaceId && (!!c.isMain || (!c.branch && !c.taskId));
+ *  with "Create a channel" (a project channel with no branch and no task card, in Discuss or Plan). Plan counts as
+ *  planning too, so switching to it can't turn the channel into one where agents edit. A Work channel with no stored
+ *  branch is an older work channel (its branch falls back to chat/<slug>), never a planning one; a created planning
+ *  channel can't be set to Work. */
+export function isProjectPlanningChannel(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch' | 'mode'> & { taskId?: string | null }): boolean {
+  return c.kind === 'group' && !!c.workspaceId && (!!c.isMain || (!c.branch && !c.taskId && c.mode !== 'work'));
 }
 
 /** The mode a conversation runs and shows. A planning channel stored as Work (#general, before this rule) counts as
