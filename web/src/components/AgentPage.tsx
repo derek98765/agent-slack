@@ -13,6 +13,8 @@ import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { motion } from 'motion/react';
 import { fade, variants } from '../motion.ts';
 import { PortraitNone } from './PortraitPanel.tsx';
+import { confirmDeleteAgent, permanent } from '../menus.ts';
+import { tell } from '../dialog.tsx';
 
 const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
 const statusLabel = (s: Task['status']) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
@@ -115,7 +117,7 @@ function Pager({ page, pages, total, onPage }: { page: number; pages: number; to
 /** One agent's page: who it is, what it has cost, what it said recently, and its tasks. Edit opens the settings modal.
  *  `onBack` is where Back goes (the Agents grid when opened there); without it Back opens the agent's DM. */
 export default function AgentPage({ agentId: agentPage, onBack }: { agentId: string; onBack?: () => void }) {
-  const { conversations, openDetails, trySelect, jumpToMessage, openTask: openTaskOnBoard } = useStore();
+  const { conversations, openDetails, trySelect, jumpToMessage, openTask: openTaskOnBoard, refresh } = useStore();
   const agents = useStore((s) => s.agents);
   // Every agent, also one with no DM or channel (opened from the Agents page).
   const agent = agents.find((a) => a.id === agentPage) ?? conversations.flatMap((c) => c.members).find((a) => a.id === agentPage);
@@ -162,6 +164,15 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
   // A Mind that hasn't picked its own portrait shows the Minds one, like a real portrait (not the "no portrait" ghost).
   const portrait = portraitUrl(agent.portrait) ?? (agent.engine === 'minds' ? MINDS_PORTRAIT_URL : null);
   const edit = dm ? () => openDetails('about', dm.id) : undefined;
+  // Deleting leaves the page: Back's place (the Agents grid), else Chat with no agent page over it.
+  const remove = async () => {
+    if (!(await confirmDeleteAgent(agent))) return;
+    try {
+      await api.deleteAgent(agent.id);
+      if (onBack) onBack(); else useStore.setState({ agentPage: null });
+      await refresh();
+    } catch (e) { void tell(String(e)); }
+  };
 
   return (
     <main className={`agent-profile${portrait || NONE_PORTRAIT_URL ? ' has-portrait' : ''}`}>
@@ -185,6 +196,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
           </div>
           {dm && (
             <div className="profile-actions">
+              {!permanent(agent) && <IconButton className="profile-delete" onClick={() => void remove()} data-tip="Delete agent" aria-label={`Delete ${agent.name}`}><Icon name="trash" size={16} /></IconButton>}
               <Button onClick={() => void trySelect(dm.id)}><Icon name="chat" size={14} />Message</Button>
               <Button appearance="primary" onClick={edit}><Icon name="wrench" size={14} />Edit Settings</Button>
             </div>

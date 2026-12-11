@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { MindDetails, MindSummary } from 'shared';
 
 /** The minds CLI (HelloMinds Builder CLI): $MINDS_BIN, else the first `minds` on PATH outside node_modules. */
@@ -161,32 +162,79 @@ async function readEquipped(cli: MindsCli, mindId: string, what: 'skills' | 'app
 export async function mindCognition(cli: MindsCli, mindId: string): Promise<number | null> {
   const j = await mindsJson(cli, ['cognition', 'balance', '--mind', mindId], { timeoutMs: 20_000 });
   const b = j.balance as Record<string, unknown> | undefined;
-  const v = b?.cognition ?? j.cognition;
-  return typeof v === 'number' ? v : typeof v === 'string' && v.trim() && !Number.isNaN(Number(v)) ? Number(v) : null;
+  return toNumber(b?.cognition ?? j.cognition);
 }
 
-const cognitionCache = new Map<string, { at: number; value: number }>();
-export const forgetCognitionCache = () => cognitionCache.clear();
+/** The client library the minds CLI is built on (`@animocabrands/minds-client-lib`), loaded from the CLI's own install
+ *  so it is always the version the CLI uses. Calling it in this process skips starting one CLI process per call, which
+ *  made 116 balances ~6s (20 CLI processes at once) against ~2s (40 calls here). Null when it can't be found. */
+type BalanceClient = { getCognitionBalance: (mindId: string) => Promise<{ cognition?: unknown }> };
+let balanceClient: Promise<BalanceClient | null> | undefined;
+function mindsClient(): Promise<BalanceClient | null> {
+  balanceClient ??= (async () => {
+    const bin = mindsBinary();
+    const key = mindsKey();
+    if (!bin || !key) return null;
+    const lib = join(dirname(realpathSync(bin)), '..', 'node_modules', '@animocabrands', 'minds-client-lib', 'dist', 'index.js');
+    if (!existsSync(lib)) return null;
+    const m = (await import(pathToFileURL(lib).href)) as { createMindsClient?: (o: { builderApiKey: string }) => BalanceClient };
+    return m.createMindsClient?.({ builderApiKey: key }) ?? null;
+  })().catch(() => null);
+  return balanceClient;
+}
 
-/** Each Mind's cognition balance, for the import list. `minds list` has no balance, so it's one call per Mind: at most
- *  6 at a time, and each answer is kept for a minute. A Mind whose balance couldn't be read gets null (not cached). */
-export async function mindCognitions(ids: string[], cli: MindsCli = defaultMindsCli, now = Date.now): Promise<Record<string, number | null>> {
+/** A balance through the client library, else the CLI. */
+async function fastCognition(mindId: string): Promise<number | null> {
+  const client = await mindsClient();
+  if (!client) return mindCognition(defaultMindsCli, mindId);
+  return toNumber((await client.getCognitionBalance(mindId)).cognition);
+}
+
+const toNumber = (v: unknown): number | null =>
+  typeof v === 'number' ? v : typeof v === 'string' && v.trim() && !Number.isNaN(Number(v)) ? Number(v) : null;
+
+const cognitionCache = new Map<string, { at: number; value: number }>();
+/** Reads under way, so a second request (the warm-up, then the Minds tab) waits for the same call instead of another. */
+const cognitionReads = new Map<string, Promise<number | null>>();
+export const forgetCognitionCache = () => { cognitionCache.clear(); cognitionReads.clear(); };
+
+/** How long a balance read for the import list is kept, and how many reads run at once: 40 through the client library
+ *  (plain requests), 20 when each is a CLI process. Each read takes ~1.4s at HelloMinds; 116 Minds, no rate limit hit. */
+export const COGNITION_TTL_MS = 5 * 60_000;
+
+/** Each Mind's cognition balance, for the import list. `minds list` has no balance, so it's one call per Mind, in the
+ *  order given. `onEach` hears each one as it lands (kept ones first), so the list fills in as it goes. A Mind whose
+ *  balance couldn't be read gets null (not kept). */
+export async function mindCognitions(ids: string[], cli: MindsCli = defaultMindsCli, now = Date.now,
+  onEach?: (id: string, value: number | null) => void): Promise<Record<string, number | null>> {
   const out: Record<string, number | null> = {};
   const todo = ids.filter((id) => {
     const hit = cognitionCache.get(id);
-    if (hit && now() - hit.at < 60_000) { out[id] = hit.value; return false; }
+    if (hit && now() - hit.at < COGNITION_TTL_MS) { out[id] = hit.value; onEach?.(id, hit.value); return false; }
     return true;
   });
+  // The real CLI goes through the client library when it loads; a test's fake CLI is called as given.
+  const client = cli === defaultMindsCli ? await mindsClient() : null;
+  const read1 = cli === defaultMindsCli ? fastCognition : (id: string) => mindCognition(cli, id);
   let next = 0;
   const worker = async () => {
     while (next < todo.length) {
       const id = todo[next++];
-      const value = await mindCognition(cli, id).catch(() => null);
-      if (value !== null) cognitionCache.set(id, { at: now(), value });
+      let read = cognitionReads.get(id);
+      if (!read) {
+        read = read1(id).catch(() => null).then((value) => {
+          if (value !== null) cognitionCache.set(id, { at: now(), value });
+          cognitionReads.delete(id);
+          return value;
+        });
+        cognitionReads.set(id, read);
+      }
+      const value = await read;
       out[id] = value;
+      onEach?.(id, value);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(6, todo.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(client ? 40 : 20, todo.length) }, worker));
   return out;
 }
 

@@ -145,7 +145,22 @@ export const api = {
   importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),
   importAgents: (files: string[], source: ImportSource = 'claude') => post('/api/import/agents', 'POST', { files, source }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   importableMinds: () => fetch('/api/import/minds').then((r) => json<{ available: boolean; reason: string | null; minds: (MindSummary & { imported: boolean })[] }>(r)),
-  mindCognitions: () => fetch('/api/import/minds/cognition').then((r) => json<Record<string, number | null>>(r)),
+  /** Streams each Mind's cognition balance as it lands: `onSome` gets a batch at a time (all that arrived together). */
+  mindCognitions: async (onSome: (batch: Record<string, number | null>) => void, signal?: AbortSignal) => {
+    const res = await fetch('/api/import/minds/cognition', { signal });
+    if (!res.ok || !res.body) throw new Error(`Cognition balances failed (${res.status})`);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (rest + value).split('\n');
+      rest = lines.pop() ?? '';
+      const batch: Record<string, number | null> = {};
+      for (const line of lines) if (line.trim()) { const { id, value: v } = JSON.parse(line) as { id: string; value: number | null }; batch[id] = v; }
+      if (Object.keys(batch).length) onSome(batch);
+    }
+  },
   importMinds: (mindIds: string[]) => post('/api/import/minds', 'POST', { mindIds }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
   /** When each agent last replied, in any conversation (agents that never replied are missing). */

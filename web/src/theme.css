@@ -803,7 +803,8 @@ button { cursor: pointer; }
 .select-field.large { height:52px; padding-inline:var(--space-16); gap:var(--space-10); font-size:var(--text-heading); border-radius:var(--r-lg); }
 .btn { height:29px; padding:0 var(--space-12); border-radius:var(--r-md); font-weight:700; font-size:var(--text-ui); border:1px solid var(--line-strong); background:var(--surface); color: var(--ink); box-shadow:var(--shadow-rest); }
 .btn:hover:not(:disabled) { background:var(--surface-muted); }
-.btn.primary { background:var(--grad-primary); color:var(--primary-ink); border-color:transparent; box-shadow:var(--shadow-primary); } .btn.danger { color:var(--danger); }
+.btn.primary { background:var(--grad-primary); color:var(--primary-ink); border-color:transparent; box-shadow:var(--shadow-primary); } .btn.danger { background:var(--danger-fill); color:var(--white); border-color:transparent; }
+.btn.danger:hover:not(:disabled) { background:color-mix(in srgb, var(--danger-fill) 88%, black); }
 .btn.primary:hover:not(:disabled) { background:var(--grad-primary-hover); }
 .btn.accent { display:inline-flex; align-items:center; gap:var(--space-6); background:var(--grad-item); color:var(--white); border-color:transparent; box-shadow:var(--shadow-item); }
 .btn.accent:hover:not(:disabled) { background:var(--grad-item-hover); }

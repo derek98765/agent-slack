@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { stream } from 'hono/streaming';
 import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -73,8 +74,9 @@ export interface AppDeps {
   ghSignedIn?: () => boolean;
   /** A Mind's name, cognition, skills and apps for the agent page (tests pass a fake). Default: the minds CLI. */
   mindDetails?: (mindId: string) => Promise<MindDetails>;
-  /** Cognition balances for the import list (tests pass a fake). Default: one minds CLI call per Mind, cached. */
-  cognitions?: (mindIds: string[]) => Promise<Record<string, number | null>>;
+  /** Cognition balances for the import list, each told to `onEach` as it lands (tests pass a fake). Default: one minds
+   *  CLI call per Mind, cached. */
+  cognitions?: (mindIds: string[], onEach: (id: string, value: number | null) => void) => Promise<unknown>;
   /** The data sync between laptops, when set up (sync.ts). */
   sync?: DataSync | null;
   /** Portrait generation with Codex (tests pass one with a fake draw). Default: runs the codex CLI. */
@@ -262,7 +264,7 @@ function refused(c: Context, e: unknown) {
   throw e;
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir() }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir() }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -504,12 +506,22 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     });
   });
 
-  /** Each of your Minds' cognition balance (null when it couldn't be read). Separate from the list above because it
-   *  takes one CLI call per Mind; the import tab shows the list first and fills these in. */
-  app.get('/api/import/minds/cognition', async (c) => {
+  /** Each of your Minds' cognition balance (null when it couldn't be read), one JSON line `{ id, value }` per Mind as
+   *  it lands, so the import tab fills in card by card. Separate from the list above because it takes one CLI call
+   *  per Mind. Read in the tab's order (not yet added first, then by name), so the cards on top fill first. */
+  app.get('/api/import/minds/cognition', (c) => {
     const m = engines().minds;
-    if (!m?.available) return c.json({});
-    return c.json(await cognitions(m.minds.map((x) => x.mindId)));
+    c.header('content-type', 'application/x-ndjson');
+    if (!m?.available) return c.body('');
+    const added = new Set(db.listAgents().filter((a) => a.engine === 'minds').map((a) => a.mindId));
+    const ids = [...m.minds]
+      .sort((a, b) => Number(added.has(a.mindId)) - Number(added.has(b.mindId)) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.mindId.localeCompare(b.mindId))
+      .map((x) => x.mindId);
+    return stream(c, async (s) => {
+      const writes: Promise<unknown>[] = [];
+      await cognitions(ids, (id, value) => { if (!s.aborted) writes.push(s.write(`${JSON.stringify({ id, value })}\n`)); });
+      await Promise.all(writes);
+    });
   });
 
   /** Adds each picked Mind as an agent with its DM. A Mind that already has an agent is skipped; a name in use gets a number. */

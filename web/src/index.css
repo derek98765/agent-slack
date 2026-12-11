@@ -385,6 +385,8 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .sb-hint { margin:var(--space-tight) var(--space-8) var(--space-8); padding:var(--space-10) var(--space-12) var(--space-10) var(--space-20); font-size:var(--text-xs); line-height:1.45; color:var(--sb-text); }
 .sb-hint-btn { display:inline-flex; align-items:center; gap:var(--space-4); margin-top:var(--space-8); height:27px; padding:0 var(--space-12); border-radius:var(--r-md); font-size:var(--text-xs); font-weight:700; color:var(--sb-text-strong); background:rgb(var(--frame) / .14); border:1px solid rgb(var(--frame) / .22); }
 .sb-hint-btn:hover { background:rgb(var(--frame) / .24); }
+.sb-hint-btn.sb-create { height:24px; } /* + Create project and + Create agent: a little shorter than a hint's button */
+.sb-dm-create { padding:0 var(--space-16) var(--space-8); }
 .sb-hint-btn:focus-visible { outline:2px solid var(--sb-text-strong); outline-offset:1px; }
 .app-badge { display:inline-flex; align-items:center; gap:var(--space-4); flex-shrink:0; font-size:var(--text-2xs); font-weight:900; letter-spacing:.04em; text-transform:uppercase; line-height:1; padding:var(--space-4) var(--space-4); border-radius:var(--r-sm); background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 .sb-item.active > .app-badge { background:var(--item-badge); color:var(--item-ink); }
@@ -427,6 +429,8 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .profile-tags { display:flex; flex-wrap:wrap; gap:var(--space-6); margin-top:var(--space-12); }
 .profile-actions { display:flex; gap:var(--space-8); flex-shrink:0; }
 .profile-actions .btn { display:inline-flex; align-items:center; gap:var(--space-8); height:36px; padding:0 var(--space-16); font-size:var(--text-sm); border-radius:var(--r-lg); }
+.profile-actions .profile-delete { width:36px; height:36px; border-radius:var(--r-lg); border:1px solid var(--line-strong); background:var(--surface); box-shadow:var(--shadow-rest); }
+.profile-actions .profile-delete:hover { background:var(--danger-soft); border-color:var(--danger-line); color:var(--danger-ink); }
 .profile-body { display:flex; align-items:flex-start; gap:var(--space-24); }
 .profile-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-20); }
 .profile-side { position:sticky; top:var(--space-20); flex:0 0 clamp(216px, 30%, 306px); }

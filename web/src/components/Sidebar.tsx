@@ -248,7 +248,7 @@ export default function Sidebar() {
         <ChatModeSwitch />
       </div>
       {chatMode === 'projects' && (
-        <Button type="button" appearance="plain" className="sb-hint-btn mx-4 shrink-0 self-stretch justify-center" onClick={() => openPanel({ kind: 'addWorkspace' })}>
+        <Button type="button" appearance="plain" className="sb-hint-btn sb-create mx-4 shrink-0 self-stretch justify-center" onClick={() => openPanel({ kind: 'addWorkspace' })}>
           <Icon name="plus" size={13} />Create project
         </Button>
       )}
@@ -274,6 +274,14 @@ export default function Sidebar() {
         </RowPresence>
         <Section title="Direct messages" icon="chat" open={sections.isOpen('dms')} onToggle={() => sections.toggle('dms')}
           actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
+          {/* Like + Create project, at the top of the list; with no agents yet, the hint under it has its own Create agent button instead. */}
+          {!hints.agents && (
+            <div className="sb-dm-create">
+              <Button type="button" appearance="plain" className="sb-hint-btn sb-create w-full justify-center" onClick={() => openPanel({ kind: 'new' })}>
+                <Icon name="plus" size={13} />Create agent
+              </Button>
+            </div>
+          )}
           <div className="relative" {...convDrag.zone('dm')}>
             {assistantDm && dmRow(assistantDm)}
             {convDrag.rows(movableDms, 'dm', dmRow)}

@@ -229,12 +229,15 @@ function ImportTab({ engines, onCreated }: { engines: EnginesInfo | null; onCrea
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
-  // Minds' cognition balances arrive after the list (one CLI call per Mind); null = not in yet.
-  const [cognition, setCognition] = useState<Record<string, number | null> | null>(null);
+  // Minds' cognition balances arrive after the list, one card at a time (one CLI call per Mind). A Mind not in here is
+  // still loading until `cognitionDone`; after that it couldn't be read.
+  const [cognition, setCognition] = useState<Record<string, number | null>>({});
+  const [cognitionDone, setCognitionDone] = useState(false);
 
   useEffect(() => {
     let live = true;
-    setItems(null); setPicked(new Set()); setError(null); setUnavailable(null); setQuery(''); setCognition(null);
+    setItems(null); setPicked(new Set()); setError(null); setUnavailable(null); setQuery(''); setCognition({}); setCognitionDone(false);
+    const stop = new AbortController();
     const fail = (e: unknown) => { if (!live) return; setItems([]); setError(e instanceof Error ? e.message : String(e)); };
     if (source === 'minds') {
       api.importableMinds().then((r) => {
@@ -244,13 +247,23 @@ function ImportTab({ engines, onCreated }: { engines: EnginesInfo | null; onCrea
         const list = r.minds.map((m) => ({ key: m.mindId, name: m.name, description: '', meta: m.model, imported: m.imported, mind: true }))
           .sort((a, b) => Number(a.imported) - Number(b.imported) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key));
         setItems(list);
-        if (r.available && list.length) api.mindCognitions().then((c) => live && setCognition(c)).catch(() => live && setCognition({}));
+        if (r.available && list.length) {
+          api.mindCognitions((batch) => live && setCognition((c) => ({ ...c, ...batch })), stop.signal)
+            .catch(() => { /* the ones not in show — */ }).finally(() => live && setCognitionDone(true));
+        }
       }).catch(fail);
     } else {
       api.importCandidates(source).then((list) => live && setItems(list.map((c) => ({ key: c.file, name: c.name, description: c.description || c.file, meta: c.model, imported: c.imported, source: c.source })))).catch(fail);
     }
-    return () => { live = false; };
+    return () => { live = false; stop.abort(); };
   }, [source]);
+  // Minds' balances take seconds to read (one call per Mind), so start as soon as the Import tab opens: the server keeps
+  // them for five minutes, so the Minds source is usually filled in before it's picked.
+  const mindsReady = !!engines?.minds?.available && !!engines.minds.minds.length;
+  useEffect(() => {
+    if (!mindsReady) return;
+    void api.mindCognitions(() => {}).catch(() => { /* the Minds source reads them again */ });
+  }, [mindsReady]);
   const cliMissing = source !== 'claude' && source !== 'minds' && !!engines && !engineStatus(engines, source).available;
   const blocked = unavailable ?? (cliMissing ? `${ENGINES[source as AgentEngine].short} is not available here: ${engineStatus(engines, source as AgentEngine).reason ?? 'not installed'}.` : null);
 
@@ -328,7 +341,7 @@ function ImportTab({ engines, onCreated }: { engines: EnginesInfo | null; onCrea
         <div className="imp-grid">
           {shown.map((c) => (
             <ImportCard key={c.key} item={c} picked={picked.has(c.key)} disabled={busy || !!blocked} onToggle={() => toggle(c.key)}
-              cognition={cognition === null ? undefined : cognition[c.key] ?? null} />
+              cognition={c.key in cognition ? cognition[c.key] : cognitionDone ? null : undefined} />
           ))}
         </div>
       </div>
