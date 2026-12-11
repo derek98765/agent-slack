@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { projectOfferOutcome, type ProjectOfferBlock } from 'shared';
-import { fixFolderBeforeMove } from '../dmProject.ts';
+import { tell } from '../dialog.tsx';
+import { fixFolderBeforeMove, refreshProjects } from '../dmProject.ts';
+import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
 import { useStore } from '../store.ts';
 import Icon from './Icon.tsx';
 import { Button, Pill } from './ui/Controls.tsx';
@@ -16,8 +18,17 @@ export default function ProjectOfferCard({ messageId, block, question }: { messa
     if (busy) return;
     setBusy(true);
     try {
-      const ws = accept && block.workspaceId ? useStore.getState().workspaces.find((w) => w.id === block.workspaceId) : undefined;
-      if (ws && !(await fixFolderBeforeMove(ws))) return;
+      // Reload the projects first, so a folder moved since the page loaded gets the missing-folder prompt; one never set
+      // on this laptop asks where it is. Cancelling leaves the card open and the message waiting.
+      if (accept && block.workspaceId) {
+        await refreshProjects();
+        const ws = useStore.getState().workspaces.find((w) => w.id === block.workspaceId);
+        if (ws?.missing && !(await fixFolderBeforeMove(ws))) return;
+        if (ws && !ws.missing && ws.path === null) {
+          try { if (!(await chooseWorkspaceFolder(ws))) return; }
+          catch (e) { await tell(e instanceof Error ? e.message : String(e), "Couldn't use that folder"); return; }
+        }
+      }
       await answer(messageId, accept);
     } finally { setBusy(false); }
   };
@@ -39,7 +50,9 @@ export default function ProjectOfferCard({ messageId, block, question }: { messa
       <div className="qc-kicker">Project</div>
       <div className="qc-title wrap-any">{question}</div>
       <div className="qc-note">
-        {block.path ? 'The agent then works on its own branch there, with the project’s instructions and team notes.' : `The agent then works on its own branch in ${block.name}.`}
+        {block.noFolder ? `${block.name}’s folder isn’t found on this laptop, so moving asks where it is first.`
+          : block.path ? 'The agent then works on its own branch there, with the project’s instructions and team notes.'
+          : `The agent then works on its own branch in ${block.name}.`}
         {' '}Your message waits for your answer.
       </div>
       <div className="plan-actions">

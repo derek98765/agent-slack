@@ -95,7 +95,8 @@ export async function inferDmProject(db: Db, conv: ConversationWithMembers, word
   }
   const ws = projects.find((w) => w.id === hint.workspace.id)!;
   if (hint.kind === 'move' && ws.path && isDir(ws.path)) return { move: ws };
-  return { ask: { workspaceId: ws.id, path: null, name: ws.name } };
+  const noFolder = !ws.path || !isDir(ws.path);
+  return { ask: { workspaceId: ws.id, path: null, name: ws.name, ...(noFolder ? { noFolder } : {}) } };
 }
 
 /** Posts the "Add … as a project?" or "Move this chat to …?" card under the message it is about. */

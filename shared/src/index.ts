@@ -327,6 +327,9 @@ export interface ProjectOfferBlock {
   path: string | null;
   name: string;
   status: ProjectOfferStatus;
+  /** Asked because the project's folder is missing or not set on this laptop (not because its name is a common word):
+   *  the card says so, and yes asks for the folder first. */
+  noFolder?: boolean;
 }
 
 export const projectOfferOf = (m: Pick<Message, 'blocks'>): ProjectOfferBlock | null =>

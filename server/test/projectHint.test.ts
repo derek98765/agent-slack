@@ -61,6 +61,29 @@ describe('a DM naming a project in plain words or giving a folder path', () => {
     expect(hint('the repo called api')).toBe('move api (name)'); // its folder isn't set here: the server asks instead
   });
 
+  it('a negation anywhere earlier in the clause cancels the name; a new clause or "don\'t forget" does not', () => {
+    const qa = [...ws, { id: 'qa', name: 'qademo', path: '/Users/me/Projects/qademo' }];
+    const h = (t: string) => projectHint(t, qa, HOME);
+    expect(h("I don't want to work on qademo today, just help me write a short poem.")).toBeNull();
+    expect(h("we're not going to work in qademo")).toBeNull();
+    expect(h('never planning to touch anything in opstack')).toBeNull();
+    expect(h('I no longer want the agent-slack repo')).toBeNull();
+    expect(h("don't forget: work on opstack")).toMatchObject({ kind: 'move', workspace: { id: 'ops' } });
+    expect(h("don't forget to work on opstack")).toMatchObject({ kind: 'move', workspace: { id: 'ops' } });
+    expect(h("I don't know much about it, but work on opstack")).toMatchObject({ kind: 'move', workspace: { id: 'ops' } });
+    expect(h("not today. Tomorrow, work on opstack")).toMatchObject({ kind: 'move', workspace: { id: 'ops' } });
+  });
+
+  it('a comparison or a past mention does not move the chat', () => {
+    expect(hint('do it like in opstack')).toBeNull();
+    expect(hint('as we did in opstack, do it here')).toBeNull();
+    expect(hint('the bug I saw in opstack last week')).toBeNull();
+    expect(hint('unlike in opstack, here we keep it simple')).toBeNull();
+    expect(hint('same as in opstack')).toBeNull();
+    expect(hint("I'd like to work on opstack")).toBe('move ops (name)');
+    expect(hint("I'd like you to work on opstack today")).toBe('move ops (name)');
+  });
+
   it('names in code, paths, mentions or negations do not count; different projects cancel out', () => {
     expect(hint('run `in opstack` literally')).toBeNull();
     expect(hint('not in opstack, in agent-slack')).toBe('move as (name)');

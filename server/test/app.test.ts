@@ -693,6 +693,11 @@ describe('REST', () => {
     (await db.updateConversation(conv.id, { workspaceId: null })); // a new DM
     const hm = await (await call('POST', '/api/workspaces', { path: tempRepo(), name: 'Hello Minds' })).json();
     const other = await (await call('POST', '/api/workspaces', { path: tempRepo(), name: 'opstack' })).json();
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: "I don't want to work on hello minds today, just write a poem." });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBeNull(); // negated: stays in No project
+    cwds.length = 0;
+    await db.sql.exec(`DELETE FROM messages WHERE conversation_id = '${conv.id}'`);
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'please work on hello minds' });
     await orchestrator.whenIdle(conv.id);
     expect((await db.getConversation(conv.id))!.workspaceId).toBe(hm.id);
@@ -769,6 +774,7 @@ describe('REST', () => {
     const card = (await db.listMessages(conv.id)).at(-1)!;
     expect(card.text).toBe('Move this chat to web?');
     expect(card.blocks[1]).toMatchObject({ workspaceId: web.id, path: null });
+    expect(card.blocks[1]).not.toHaveProperty('noFolder'); // asked for the common name, not the folder
     await call('POST', `/api/messages/${card.id}/project-offer`, { accept: true });
     await orchestrator.whenIdle(conv.id);
     expect((await db.getConversation(conv.id))!.workspaceId).toBe(web.id);
@@ -777,7 +783,7 @@ describe('REST', () => {
     const gone = await db.createWorkspace({ name: 'faraway', path: join(tempRepo(), 'missing') });
     await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'work on faraway' });
     const ask = (await db.listMessages(conv.id)).at(-1)!;
-    expect(ask.blocks[1]).toMatchObject({ workspaceId: gone.id });
+    expect(ask.blocks[1]).toMatchObject({ workspaceId: gone.id, noFolder: true }); // the card says why it asks
     expect((await call('POST', `/api/messages/${ask.id}/project-offer`, { accept: true })).status).toBe(409);
     expect((await db.getMessage(ask.id))!.blocks[1]).toMatchObject({ status: 'open' });
   });

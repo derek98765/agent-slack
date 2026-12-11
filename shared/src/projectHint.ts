@@ -84,8 +84,29 @@ const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').r
 const keyPattern = (k: string) => `(?<![\\w@#/.\\\\-])${escape(k).replace(/[-\s_]+/g, '[-\\s_]+')}(?![\\w/\\\\-]|\\.\\w)`;
 const ARTICLE = '(?:(?:the|this|our|my|your)\\s+)?';
 const KIND = '(?:project|repo|repository|codebase|workspace)';
-/** "not in opstack", "don't work on opstack", "instead of": the name is ruled out, not chosen. */
-const NEGATED = /(?:\bnot|n't|\bnever|\boutside(?:\s+of)?|\binstead\s+of|\bwithout|\bexcept)\s+(?:[\w'-]+\s+){0,2}$/i;
+/** A clause ends at a sentence mark, a colon, a semicolon, a comma, a dash, a line break or "but": "not in opstack, in
+ *  agent-slack" names agent-slack, and "don't forget: work on opstack" names opstack. */
+const CLAUSE_BREAK = /[.!?;:,\n\u2013\u2014]|\s-\s|\bbut\b/gi;
+/** Earlier in the clause: "not in opstack", "I don't want to work on opstack", "never planning to touch opstack". The
+ *  name is ruled out, not chosen. "Don't forget" and "don't hesitate" don't negate what follows. */
+const NEGATED = /\b(?:not|never|no\s+longer|outside(?:\s+of)?|instead\s+of|rather\s+than|without|except)\b|n't\b(?!\s+(?:forget|hesitate)\b)/i;
+/** A comparison right before the cue ("like in opstack", "unlike in opstack", "as we did in opstack") or a past mention
+ *  anywhere in the clause ("the bug I saw in opstack last week"): the project is talked about, not where to work now.
+ *  "I'd like to work on opstack" is not a comparison: "like" counts only right before the cue. */
+const COMPARED_BEFORE = /\b(?:like|unlike|similar\s+to|same\s+as|compared\s+(?:to|with)|than|as\s+(?:we|you|i|they|he|she|it)\s+(?:did|do|does|had|have)(?:\s+(?:it|this|that))?)\s*$/i;
+const PAST = /\b(?:saw|seen|noticed|found|used\s+to|was|were|had|did|last\s+(?:week|month|year|time)|yesterday|ago|earlier|previously)\b/i;
+
+/** The clause around [start, end): from the last break before it to the next one after it. */
+function clauseAround(text: string, start: number, end: number): { before: string; after: string } {
+  let from = 0;
+  let to = text.length;
+  for (const m of text.matchAll(CLAUSE_BREAK)) {
+    if (m.index + m[0].length <= start) from = m.index + m[0].length;
+    else if (m.index >= end) { to = m.index; break; }
+  }
+  return { before: text.slice(from, start), after: text.slice(end, to) };
+}
+
 /** After a common-word name, a weak cue only counts at the end of a clause: "fix it in web." but not "in web browsers". */
 const CLAUSE_END = /^\s*(?:$|[.,;:!?)\n])/;
 
@@ -110,9 +131,10 @@ function nameHits(plain: string, key: string, common: boolean): NameHit[] {
   const scan = (patterns: string[], isStrong: boolean) => {
     for (const p of patterns) {
       for (const m of plain.matchAll(new RegExp(p, 'gi'))) {
-        if (NEGATED.test(plain.slice(Math.max(0, m.index - 40), m.index))) continue;
         const start = m.index + m[0].indexOf(m[1]);
         const end = start + m[1].length;
+        const { before, after } = clauseAround(plain, m.index, m.index + m[0].length);
+        if (NEGATED.test(before) || COMPARED_BEFORE.test(before) || PAST.test(before) || PAST.test(after)) continue;
         if (!isStrong && common && !CLAUSE_END.test(plain.slice(m.index + m[0].length))) continue;
         hits.push({ start, end, strong: isStrong, weak: !isStrong });
       }
