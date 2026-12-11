@@ -30,6 +30,12 @@
 .first-run-grid { --tile: 75px; display: grid; grid-template-columns: repeat(7, minmax(0, var(--tile))); gap: var(--space-12); width: fit-content; max-width: 100%; margin-bottom: var(--space-32); }
 .first-run-grid > span { aspect-ratio: 1; border-radius: var(--r-lg); background-color: var(--surface-hover); }
 .first-run-grid > .portrait-face { background-color: var(--surface); background-repeat: no-repeat; background-size: 250% auto; background-position: 50% 0; border: 1px solid var(--line); box-shadow: var(--shadow-rest); }
+/* Hovering a tile lifts it and grows it a little; the tiles around it step back from it (`GridHover` in FirstRun.tsx
+   sets their `translate` and `scale`, which stack on the motion library's own `transform`). */
+.first-run-grid > span { position: relative; transition: translate var(--dur-grid-hover) var(--ease-grid-hover), scale var(--dur-grid-hover) var(--ease-grid-hover), box-shadow var(--dur-grid-hover) var(--ease-grid-hover); }
+.first-run-grid > [data-lifted] { z-index: 1; box-shadow: var(--shadow-card); }
+.first-run-grid > .portrait-face[data-lifted] { box-shadow: var(--shadow-pop); }
+.first-run-grid > [data-lifted]:not([data-still]) { translate: 0 -6px; scale: 1.12; }
 
 /* The three steps: the Manager stands on the left like a game's character screen, the step's panel on the right. */
 .setup-scene { position: absolute; inset: 0; --stage-w: calc(min(100vw, 1440px) / 2); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 1440px; height: 100dvh; margin-inline: auto; }

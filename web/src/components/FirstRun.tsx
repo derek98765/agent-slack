@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type PointerEvent } from 'react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { ENGINES, PORTRAIT_AVATAR, type AgentEngine, type SetupDraft, type SetupProviders } from 'shared';
 import { api } from '../api.ts';
-import { BACKDROP, camera, fade, sceneFade, setupPanel, setupRow, variants, welcomeCopy, welcomeGrid, welcomeTile, type GridTile, type SetupView } from '../motion.ts';
+import { BACKDROP, GRID_HOVER, camera, fade, sceneFade, setupPanel, setupRow, variants, welcomeCopy, welcomeGrid, welcomeTile, type GridTile, type SetupView } from '../motion.ts';
 import { portraitUrl } from '../portraits.ts';
 import { useSetup } from '../setup.ts';
 import { ContextMenu } from '../menu.tsx';
@@ -63,10 +63,38 @@ const at = (cell: number) => ({ col: cell % COLS, row: Math.floor(cell / COLS) }
 /** A fixed 0–1 number per tile and use, so each tile flies the same way every time. */
 const seeded = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
 
-/** The grid's tiles ripple in from its centre, which is also where Get started zooms in as they fly apart. */
+/** Where a tile goes while `lifted` (any tile) is hovered: the rest move away from it. The hovered tile itself rises and grows
+ *  in CSS (`[data-lifted]`), since the motion library takes a `scale` style as its own. */
+function hoverMove(cell: number, lifted: number | null): CSSProperties {
+  if (lifted === null || cell === lifted) return {};
+  const a = at(cell), b = at(lifted);
+  const dx = a.col - b.col, dy = a.row - b.row, d = Math.hypot(dx, dy);
+  const push = GRID_HOVER.push * Math.max(0, 1 - (d - 1) / (GRID_HOVER.reach - 1));
+  return push ? { translate: `${(dx / d) * push}px ${(dy / d) * push}px` } : {};
+}
+
+/** The grid's tiles ripple in from its centre, which is also where Get started zooms in as they fly apart. Hovering a
+ *  tile (with a mouse) lifts it and spreads the tiles around it; under reduced motion only its shadow changes. */
 function WelcomeGrid({ back }: { back: boolean }) {
   const mid = { col: (COLS - 1) / 2, row: (ROWS - 1) / 2 };
-  return <motion.div className="first-run-grid" aria-hidden custom={back} variants={welcomeGrid}>
+  const reduced = useReducedMotion();
+  const [lifted, setLifted] = useState<number | null>(null);
+  const enter = (cell: number) => (e: PointerEvent) => { if (e.pointerType === 'mouse') setLifted(cell); };
+  // How many times further the grid's centre is from the bottom edge than from the top (`drop` in motion.ts). The
+  // zoom scales around that centre, so it stays put while the grid zooms.
+  const ref = useRef<HTMLDivElement>(null);
+  const [drop, setDrop] = useState(1);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const r = ref.current?.getBoundingClientRect();
+      const cy = r ? r.top + r.height / 2 : 0;
+      if (cy > 0) setDrop(Math.min(3, Math.max(1, (window.innerHeight - cy) / cy)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  return <motion.div ref={ref} className="first-run-grid" aria-hidden custom={back} variants={welcomeGrid} onPointerLeave={() => setLifted(null)}>
     {Array.from({ length: COLS * ROWS }, (_, cell) => {
       const face = portraitUrl(WELCOME_FACES[cell] && `${WELCOME_FACES[cell]}.webp`);
       const { col, row } = at(cell);
@@ -75,9 +103,10 @@ function WelcomeGrid({ back }: { back: boolean }) {
       const r = Math.hypot(dx / (COLS / 2), dy / (ROWS / 2));
       const o = Math.min(1, Math.max(0, (1.35 - r) / 0.8)) * (HINTS.has(cell) ? 0.45 : 1);
       const tile: GridTile = { d: Math.hypot(dx, dy), dx, dy, o, back,
-        lag: seeded(cell + 1), pace: seeded(cell + 31), reach: seeded(cell + 61) };
+        lag: seeded(cell + 1), pace: seeded(cell + 31), reach: seeded(cell + 61), drop };
       return <motion.span key={cell} custom={tile} variants={welcomeTile} className={face ? 'portrait-face' : undefined}
-        style={face ? { backgroundImage: `url("${face}")` } : undefined} />;
+        data-lifted={lifted === cell || undefined} data-still={reduced || undefined} onPointerEnter={enter(cell)}
+        style={{ ...(face ? { backgroundImage: `url("${face}")` } : {}), ...(reduced ? {} : hoverMove(cell, lifted)) }} />;
     })}
   </motion.div>;
 }

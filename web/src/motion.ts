@@ -112,13 +112,18 @@ export const welcomeGrid: Variants = {
 
 /** A tile of the grid, `dx` and `dy` tiles from its centre (`d` away). They ripple in from the centre. As the camera
  *  zooms in they fly away from the centre, each in its own time: `lag` and `pace` (0 to 1, fixed per tile) set when it
- *  leaves and how fast it goes, and `reach` how far, around `SCENE_SPREAD` of a tile per tile from the centre. Back from
- *  step 1 brings them in from there the same way. `o` is the tile's resting opacity. */
-export const SCENE_SPREAD = 0.7;
-export type GridTile = { d: number; dx: number; dy: number; o: number; back: boolean; lag: number; pace: number; reach: number };
-const spread = ({ dx, dy, reach }: GridTile) => {
-  const k = SCENE_SPREAD * (0.6 + 0.8 * reach) * 100;
-  return { x: `${dx * k}%`, y: `${dy * k}%` };
+ *  leaves and how fast it goes, and `reach` how far: from 0.7 to about 3 tiles per tile from the centre (`SCENE_SPREAD`
+ *  times 0.6 to 2.6, squared so most go a fair way and a few fly to the edge of the screen). Back from step 1 brings
+ *  them in from there the same way. `o` is the tile's resting opacity. The grid sits above the middle of the screen
+ *  (the copy is under it), so `drop` is how many times further its centre is from the bottom edge than from the top:
+ *  tiles below the centre go that many times further out, so they leave the screen as the top ones do. */
+export const SCENE_SPREAD = 1.2;
+export type GridTile = { d: number; dx: number; dy: number; o: number; back: boolean; lag: number; pace: number; reach: number; drop: number };
+const spread = ({ dx, dy, reach, drop }: GridTile) => {
+  const k = SCENE_SPREAD * (0.6 + 2 * reach * reach);
+  // Below the centre: end `drop` times as far from it as a tile above would, counting the tile's own place.
+  const ky = dy > 0 ? (1 + k) * drop - 1 : k;
+  return { x: `${dx * k * 100}%`, y: `${dy * ky * 100}%` };
 };
 /** A tile's own flight: it leaves up to 220ms late and takes 55% to 115% of the zoom. */
 const flight = ({ lag, pace }: GridTile): Transition => ({ ...t(SCENE.zoom * (0.55 + 0.6 * pace), CINEMA), delay: 0.22 * lag });
@@ -130,6 +135,10 @@ export const welcomeTile: Variants = {
   }),
   exit: (tile: GridTile) => ({ ...spread(tile), transition: flight(tile) }),
 };
+
+/** Hovering a tile on the welcome grid: the tiles around it move `push` px away from it, less with distance, none from
+ *  `reach` tiles away. The tile's own lift and grow, and the timing (`--dur-grid-hover`), are in first-run.css. */
+export const GRID_HOVER = { push: 10, reach: 3 } as const;
 
 /** The step screen crossfading with Welcome: it fades in while the grid is still zooming, and out as the grid zooms
  *  back out. */

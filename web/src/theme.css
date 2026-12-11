@@ -155,6 +155,7 @@
   --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 240ms;
   --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1);
   --dur-scene: .7s; --ease-scene: cubic-bezier(.65,0,.35,1);
+  --dur-grid-hover: .36s; --ease-grid-hover: cubic-bezier(.23,1,.32,1);
   --dur-message-flash: 1.2s; --dur-typing-dot: 1.2s; --dur-thinking: 1.6s;
   --dur-skeleton: 1.4s; --dur-breathe: 1.8s; --dur-import-shimmer: 1.2s;
   --dur-portrait-breathe: 2.4s; --dur-portrait-shine: 1.8s;
@@ -705,10 +706,10 @@ button { cursor: pointer; }
 .mode-pop button:hover, .mode-pop button:focus-visible { background:var(--surface-hover); outline:none; }
 .mode-text { display:flex; flex-direction:column; gap:var(--space-tight); flex:1; font-size:var(--text-ui); }
 .mode-text span { font-size:var(--text-xs); color:var(--ink-muted); line-height:1.35; }
-.mode-check { width:13px; flex-shrink:0; margin-top:var(--space-4); color:var(--accent); }
 /* A mode this channel can't use (Work in a planning channel): faded and not pickable, but pointable so its tip says why. */
 .mode-pop button[aria-disabled="true"] { opacity:.5; cursor:default; }
 .mode-pop button[aria-disabled="true"]:hover { background:transparent; }
+.mode-check { width:13px; flex-shrink:0; margin-top:var(--space-4); color:var(--accent); }
 .composer-sep { width:1px; height:16px; margin:0 var(--space-6); background: var(--line); }
 .composer-bar { display:flex; align-items:center; gap:var(--space-tight); padding:var(--space-4) var(--space-8) var(--space-8); color: var(--ink-muted); font-size:var(--text-ui); }
 .composer-plus { border-radius:var(--r-pill); background:var(--surface-hover); width:25px; height:25px; margin-right:var(--space-4); }
