@@ -306,7 +306,7 @@ export default function Composer({ conversationId, name, members, isGroup, branc
               <span className="min-w-0 truncate font-mono">{branch.name}</span>
             </Pill>
           )}
-          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} locked={lockedModesFor(!!planning)} />}
+          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} locked={lockedModesFor(!!planning)} planning={!!planning} />}
           <Button appearance="plain" className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={sending || (empty && !images.length)}><Icon name="send" size={14} filled /></Button>
         </div>
       </div>

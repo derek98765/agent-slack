@@ -207,7 +207,8 @@ export class Orchestrator {
         return;
       }
     }
-    const managerLedPlanning = planning && (!conv.isMain || conv.members.length === 1);
+    // Every planning channel is Manager-led (an @mention still goes to the agent mentioned), however many members it has.
+    const managerLedPlanning = planning;
     const mode = effectiveMode(conv);
     if (mode === 'discuss' && !managerLedPlanning) {
       if (!this.state(conv.id).discussion) this.deps.bus.teams.begin(conv.id, conv.orchestratorId ?? null);

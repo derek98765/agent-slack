@@ -84,16 +84,20 @@ describe('planning channels share one mode rule', () => {
     expect(await s.db.listWorktrees(s.project.id)).toEqual([]);
   });
 
-  it('a planning channel stored as Work runs as Discuss: the other agents take turns, read-only', async () => {
+  it('#general stored as Work runs as Discuss with the Manager leading, however many members; an @mention goes to that agent', async () => {
     const s = await setup();
     const editor = s.db.createAgent({ name: 'Editor' });
     await s.call('POST', `/api/conversations/${s.general.id}/members`, { agentId: editor.id });
     await s.db.updateConversation(s.general.id, { mode: 'work' });
-    await s.call('POST', `/api/conversations/${s.general.id}/messages`, { text: 'What do you think of the idea?' });
+    await s.call('POST', `/api/conversations/${s.general.id}/messages`, { text: 'New idea: a habit tracker. Who should build it?' });
     await s.orchestrator.whenIdle(s.general.id);
-    const turn = s.inputs.at(-1)!;
-    expect(turn.agent.id).toBe(editor.id);
-    expect(turn.policy).toMatchObject({ projectReadOnly: true });
+    expect(s.inputs.length).toBeGreaterThan(0);
+    expect(s.inputs.every((i) => i.agent.id === s.chief.id)).toBe(true); // the Manager, not a round of Editor
+    expect(s.inputs.at(-1)!.policy).toMatchObject({ projectReadOnly: true });
+    const before = s.inputs.length;
+    await s.call('POST', `/api/conversations/${s.general.id}/messages`, { text: '@Editor what do you think?' });
+    await s.orchestrator.whenIdle(s.general.id);
+    expect(s.inputs.slice(before).some((i) => i.agent.id === editor.id)).toBe(true);
   });
 
   it('a channel with no project stays in Discuss and refuses other modes, as before', async () => {
