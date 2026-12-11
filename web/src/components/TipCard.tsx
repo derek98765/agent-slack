@@ -1,6 +1,6 @@
 import { IconButton } from './ui/Controls.tsx';
 import { useEffect } from 'react';
-import type { ConversationWithMembers } from 'shared';
+import { isProjectPlanningChannel, type ConversationWithMembers } from 'shared';
 import { TIP_TEXT, tipFor, useOnboarding } from '../onboarding.ts';
 import Icon from './Icon.tsx';
 
@@ -14,7 +14,9 @@ export default function TipCard({ conv, hasApproval, folder }: { conv: Conversat
   const ready = kind !== 'dm' || !!folder;
   useEffect(() => { if (kind && ready) useOnboarding.getState().showTip(kind, conv.id); }, [kind, ready, conv.id]);
   if (!kind || !ready) return null;
-  const text = TIP_TEXT[kind].replace('{folder}', folder ?? '');
+  const text = kind === 'channel' && isProjectPlanningChannel(conv)
+    ? 'Tell the Manager what you want to build. It can suggest a team and open a separate work channel when the scope is clear.'
+    : TIP_TEXT[kind].replace('{folder}', folder ?? '');
   return (
     <div className="hint-box tip-card" role="note" aria-label="Tip">
       <span className="tip-badge">Tip</span>

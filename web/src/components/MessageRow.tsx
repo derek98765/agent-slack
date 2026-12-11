@@ -20,7 +20,7 @@ import PlanCard from './PlanCard.tsx';
 import MessageActions, { ReactionPill } from './MessageActions.tsx';
 import { openMenuAt, type MenuSpec } from '../menu.tsx';
 import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
-import { StarterTeamCard } from './GuidedSetup.tsx';
+import { ProjectTeamCard, StarterTeamCard } from './GuidedSetup.tsx';
 
 /** Images an agent made or mentioned (screenshots included): a file that cannot be served (deleted, out of reach) simply
  *  does not show. Clicking one opens the lightbox, with arrows between them. */
@@ -153,6 +153,8 @@ interface Props {
   continues?: boolean;
   teamSetupId?: string;
   starterMembers?: Agent[];
+  activeTeamProposalId?: string;
+  chosenProjectTeam?: string[];
   onActivity?: (button: HTMLButtonElement) => void;
   /** In a DM, the project this reply ran in (id null: No project), shown next to the agent's name (stage 47). */
   project?: { id: string | null };
@@ -168,7 +170,7 @@ function ReplyProject({ id }: { id: string | null }) {
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
  *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, continues }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, activeTeamProposalId, chosenProjectTeam, continues }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -191,7 +193,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const inChannel = conversations.find((c) => c.id === activeId)?.kind === 'group';
   const taskPrompt = group.sender === 'agent' && !isLive && isFirstChatTaskPrompt(item.text);
   const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
-  const messageRows: Part[] = attached
+  const proposedTeam = group.sender === 'agent' && !isLive ? item.blocks.find((block) => block.type === 'team_proposal') : undefined;
+  const messageRows: Part[] = proposedTeam ? [{ kind: 'text', key: 'team', text: '' }] : attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
     : question || plan || review ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
@@ -203,7 +206,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
     ? messageRows.filter((part) => part.kind !== 'text' || part.text !== roster.question)
     : messageRows;
   if (!parts.length) return null;
-  const isTextRow = (part: Part | undefined) => part?.kind === 'text' && part.text !== roster?.markdown;
+  const isTextRow = (part: Part | undefined) => part?.kind === 'text' && part.key !== 'team' && part.text !== roster?.markdown;
   const teamList = roster && !roster.suggested && <ul className="first-chat-team" role="list">
     {roster.agents.map(({ name, role }) => {
       const teammate = conversations.find((dm) => dm.kind === 'direct' && dm.members[0] && sameAgentName(dm.members[0].name, name))?.members[0];
@@ -260,7 +263,10 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   {last && cost}
                 </div>
               )}
-              {item.kind === 'routing'
+              {proposedTeam
+                ? <ProjectTeamCard proposal={proposedTeam} messageId={messageId} picked={chosenProjectTeam}
+                    conversationId={messageId === activeTeamProposalId && !conv?.archivedAt ? conv?.id : undefined} />
+                : item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
                 : item.kind === 'ask' && !question && !plan && !review
                   ? <AskCard text={item.text} waiting={waiting} memberNames={memberNames} />

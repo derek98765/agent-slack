@@ -15,8 +15,7 @@ import { SkelAvatarRow } from './Skeleton.tsx';
 const NO_PROJECT = '';
 
 /** A new channel, laid out like the Details modal: a grey body with a white card per section (Channel, Agents) and a
- *  footer that stays put while the body scrolls. A channel in a project gets a task card, and a branch in git projects;
- *  one with No project gets neither (stage 48).
+ *  footer that stays put while the body scrolls. The Manager can open a separate branch channel for project work.
  *  Agents are picked like the Members modal's search results: each row has `+ Add`, which turns into a
  *  pressed `✓ Added` (click again to take it out). The admin is always in, as orchestrator, and isn't in the list. */
 export default function NewChannelModal() {
@@ -44,15 +43,14 @@ export default function NewChannelModal() {
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const q = query.trim().toLowerCase();
   const shown = q ? agents.filter((a) => a.name.toLowerCase().includes(q) || (a.description ?? '').toLowerCase().includes(q)) : agents;
-  const ok = (!!ws || wsId === NO_PROJECT) && title.trim().length > 0 && picked.size >= 1;
+  const need = !ws && wsId !== NO_PROJECT ? 'Choose a project' : !title.trim() ? 'Name the channel' : null;
   const submit = async () => {
-    if (!ok || saving) return;
+    if (need || saving) return;
     setSaving(true); setError(null);
-    try { await createChannel(ws?.id ?? null, title.trim(), [...picked], null, 'work'); if (ws) rememberProject(ws.id); closePanel(); }
+    try { await createChannel(ws?.id ?? null, title.trim(), [...picked], null, 'discuss'); if (ws) rememberProject(ws.id); closePanel(); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
-  const need = !ws && wsId !== NO_PROJECT ? 'Choose a project' : !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
 
   return (
     <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[576px] h-[min(90vh,738px)]">
@@ -77,7 +75,7 @@ export default function NewChannelModal() {
                   <TextField appearance="inline" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus spellCheck={false} />
                 </span>
               </label>
-              {ws?.isGit && <p className="hint">The branch uses the channel’s name and is created when an agent starts work.</p>}
+              {ws && <p className="hint">Plan with the Manager here. When the work is ready, the Manager opens a separate work channel.</p>}
             </Card>
 
             <Card appearance="details" as="section" aria-label="Agents">
@@ -97,7 +95,7 @@ export default function NewChannelModal() {
                     <AgentAvatar agent={admin} size={36} />
                     <div className="min-w-0 flex-1">
                       <div className="font-black text-sm leading-tight flex items-center gap-2">
-                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Manager · Orchestrator</Pill>
+                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Manager</Pill>
                       </div>
                       <div className="text-xs truncate text-ink-muted">Joins every channel and hands your messages to the agents.</div>
                     </div>
@@ -122,7 +120,6 @@ export default function NewChannelModal() {
                 })}
                 {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={36} lines={2} seed={i} /></li>)}
                 {ready && q && shown.length === 0 && <li className="text-ui text-ink-muted">No agents match “{query.trim()}”.</li>}
-                {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the Manager.</li>}
               </ul>
             </Card>
 
@@ -133,7 +130,7 @@ export default function NewChannelModal() {
             ? <span className="text-ui mr-auto min-w-0 text-danger" role="alert">{error}</span>
             : <span className="text-ui mr-auto min-w-0 text-ink-muted">{need}</span>}
           <Button type="button" onClick={closePanel} disabled={saving}>Cancel</Button>
-          <Button appearance="primary" type="submit" disabled={!ok || saving}>{saving ? 'Creating…' : 'Create channel'}</Button>
+          <Button appearance="primary" type="submit" disabled={!!need || saving}>{saving ? 'Creating…' : 'Create channel'}</Button>
         </div>
       </form>
     </Modal>

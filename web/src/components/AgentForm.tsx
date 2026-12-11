@@ -100,12 +100,13 @@ const engineOf = (a: Agent) => {
 
 /** Edits `agent`, or makes a new one, starting from `template` when one was picked. `portrait`: the page's pick,
  *  which it shows beside the form and this form saves. */
-export default function AgentForm({ agent, template, onTyped, portrait, actionsIn }: {
+export default function AgentForm({ agent, template, onTyped, onCreated, portrait, actionsIn }: {
   agent?: Agent; template?: AgentTemplate; portrait?: string | null;
   /** Where the Create button goes (under the page's portrait); rendered nowhere until it exists. Omitted: under the form. */
   actionsIn?: HTMLElement | null;
   /** New agent only: told whether the user has typed or picked anything since the form opened. */
   onTyped?: (typed: boolean) => void;
+  onCreated?: (agents: Agent[]) => Promise<void>;
 }) {
   const { closePanel, refresh, select } = useStore();
   // The Manager uses app tools and coordinates every channel.
@@ -241,6 +242,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         const { agent: created, conversation } = await api.createAgent(body());
         // The agent exists either way; a failed upload is reported but doesn't undo the create.
         if (upload) await api.uploadAgentAvatar(created.id, upload).catch((e) => tell(`The agent was created, but its image could not be saved: ${errText(e)}`, "Couldn't save the image"));
+        if (onCreated) { await onCreated([created]); return; }
         // Once created, a failed refresh must not leave the form open inviting a second, duplicate create.
         closePanel();
         await refresh().catch(() => { /* the agents.changed event refreshes other tabs; this one shows it on the next load */ });

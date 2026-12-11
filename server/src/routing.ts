@@ -85,7 +85,7 @@ const reviewLoop = (userName: string): string[] => [
 ];
 
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
-export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean }): string {
+export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean; staffedTask?: boolean }): string {
   const others = a.members.filter((m) => m.id !== a.self.id);
   return [
     a.anyAgent
@@ -97,7 +97,7 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     `Run agents together when their tasks are independent or when ${a.userName} asks for it; use THEN only for real dependencies.`,
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
     `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
-    ...(a.anyAgent ? reviewLoop(a.userName) : []),
+    ...(a.anyAgent || a.staffedTask ? reviewLoop(a.userName) : []),
     `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message everyone should read, or "DONE" if nothing needs doing. No other text.`,
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,

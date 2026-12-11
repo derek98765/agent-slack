@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINES, allDisallowed, allSkills, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type Conversation, type EditsMode, type MessageKind } from 'shared';
+import { ENGINES, allDisallowed, allSkills, isProjectPlanningChannel, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type Conversation, type EditsMode, type MessageKind } from 'shared';
 import { ensureMemoryDir } from './linked.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -236,7 +236,7 @@ export class TurnCoordinator {
       const cwd = !facts.localFiles ? agentDir : await this.workspaces.ensureCwd(conv, agent.slug);
       const projectFiles = facts.localFiles ? await this.workspaces.projectFilesFor(conv, cwd, agent.engine) : [];
       // The browser tool is for engines with browserTools; a summary turn has no tools at all.
-      const projectReadOnly = conv.isMain === true;
+      const projectReadOnly = isProjectPlanningChannel(conv);
       const tools = this.deps.tools && facts.browserTools && !noTools && !projectReadOnly ? this.deps.tools(cwd, !!agent.useChrome && facts.chrome) : undefined;
       // Only the admin can change the app. In a channel it reads and coordinates: no writing tools, only the channel's
       // app tools (its members and tasks). Everything else is for its DM. Planning, it may write its plan file (only
@@ -254,6 +254,7 @@ export class TurnCoordinator {
         ...(agent.linked ? { linked: { ...agent.linked, skills: [], disallowedTools: [] } } : {}),
         disallowedTools: plan && !projectReadOnly ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
         ...(inChannel ? { inChannel } : {}),
+        ...(inChannel && projectReadOnly ? { inPlanningChannel: true } : {}),
         ...(lane ? { lane } : {}),
         ...(plan && agent.admin ? { model: ADMIN_PLAN_MODELS[agent.engine] ?? agent.model } : {}),
         ...((plan || opts.handover || projectReadOnly || (inChannel && agent.engine === 'codex')) && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
@@ -262,7 +263,7 @@ export class TurnCoordinator {
       const canUseTool = noTools
         ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
         : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions, policy, handOff: inChannel }) : undefined;
-      const appTools = this.deps.appTools && agent.admin && facts.assistant && !noTools ? this.deps.appTools(inChannel ? conv.id : null, conv.isMain, opts.workSourceId) : undefined;
+      const appTools = this.deps.appTools && agent.admin && facts.assistant && !noTools ? this.deps.appTools(inChannel ? conv.id : null, projectReadOnly, opts.workSourceId) : undefined;
       const codexAppPolicy = agent.engine === 'codex' && appTools && this.deps.approvals
         ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db })
         : undefined;
@@ -283,7 +284,7 @@ export class TurnCoordinator {
           conversationId,
           cwd,
           prompt: [
-            ...(projectReadOnly ? ['This is #general, the project’s main channel. Read the current project files as needed. Do not change project files here.'] : []),
+            ...(projectReadOnly ? [`This is #${conv.title}, a project planning channel. Read the current project files as needed. Do not change project files here.`] : []),
             ...(plan ? [planModeNote(facts.askTool ? 'tool' : 'block', inChannel)] : []),
             text,
           ].join('\n\n'),

@@ -1,4 +1,4 @@
-import { movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { currentTeamProposal, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -198,7 +198,17 @@ export class Orchestrator {
       if (agent) this.enqueueWave(conv.id, [{ agentId: agent.id, run: () => this.runDirect(conv.id, agent.id, message, conv.mode === 'plan') }]);
       return;
     }
-    if (conv.mode === 'discuss') {
+    const planning = isProjectPlanningChannel(conv);
+    if (planning && message.blocks.some((block) => block.type === 'team_decision')) {
+      const pm = conv.members.find((agent) => agent.id === conv.orchestratorId);
+      if (pm) {
+        this.deps.bus.teams.begin(conv.id, pm.id);
+        this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
+        return;
+      }
+    }
+    const managerLedPlanning = planning && (!conv.isMain || conv.members.length === 1);
+    if (conv.mode === 'discuss' && !managerLedPlanning) {
       if (!this.state(conv.id).discussion) this.deps.bus.teams.begin(conv.id, conv.orchestratorId ?? null);
       this.discuss(conv, message);
       return;
@@ -635,10 +645,13 @@ export class Orchestrator {
     const messages = await db.listMessages(conversationId);
     const summary = await db.summaries.get(conversationId);
     const handover = await db.handovers.get(conversationId, pmId);
-    // In a task channel the PM staffs the task: it may assign any agent, and whoever it picks joins the channel.
+    const latestUser = [...messages].reverse().find(fromUser);
+    const staffedKickoff = latestUser?.blocks.some((block) => block.type === 'work_kickoff');
+    // A branch opened from #general already has the team chosen for this work. Other task channels can recruit.
     // A wrap-up assigns nobody, so no line can parse as an assignment.
     // Agents on vacation aren't offered.
-    const pool = (purpose === 'wrapup' ? [] : conv.taskId ? db.listAgents() : conv.members).filter((a) => !onVacation(a));
+    const canRecruit = !!conv.taskId && !staffedKickoff;
+    const pool = (purpose === 'wrapup' ? [] : canRecruit ? db.listAgents() : conv.members).filter((a) => !onVacation(a));
     const build = (resumed: boolean) => {
       const fresh = resumed ? null : this.freshStart(summary, handover, messages, this.namer(conv.members));
       const since = fresh ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
@@ -647,26 +660,38 @@ export class Orchestrator {
       const base = { title: conv.title, self: pm, userName: this.userName, bundle };
       const prompt = purpose === 'wrapup' ? buildWrapUpPrompt(base)
         : purpose === 'pick' ? buildPickSpeakersPrompt({ ...base, members: pool })
-        : buildOrchestratorPrompt({ ...base, members: pool, anyAgent: !!conv.taskId });
+        : buildOrchestratorPrompt({ ...base, members: pool, anyAgent: canRecruit, staffedTask: staffedKickoff });
       return { caught, prompt };
     };
     const { caught, prompt } = build(!!session);
     if (!caught.news || !buildCatchUp(messages, pm, conv.members, seen, this.userName, false, conv.title).news) { if (purpose === 'pick') st.discussion = null; return []; }
     const { upTo } = caught;
     if (chained) st.chained += 1;
-    const mainInstructions = conv.isMain ? [
-      'This is #general, the main project channel, and project files are read-only here.',
-      'Answer ordinary questions, discuss options and review or plan here. Do not open a channel for those.',
-      'When the latest user request explicitly asks for a new piece of work that changes files, use open_requested_work once.',
+    const planning = isProjectPlanningChannel(conv);
+    const team = planning ? currentTeamProposal(messages) : null;
+    const teamContext = team && !team.opened
+      ? team.decision?.agentIds.length
+        ? `The user selected this team on the card: ${JSON.stringify(team.proposal.agents.filter(({ id }) => team.decision?.agentIds.includes(id)).map(({ name }) => name))}. Keep this team when opening work. If an agent is unavailable or the user wants a different team, show a revised card.`
+        : team.decision ? 'The user skipped the team card. Continue the scope conversation. If they ask to start clear work, choose the smallest available team.'
+          : `A team card is waiting for the user to choose from ${JSON.stringify(team.proposal.agents.map(({ name }) => name))}. Do not repeat that roster in chat. Keep asking about unresolved scope, and wait for the team choice before opening work. If the user asks to change the roster, show a revised team card.`
+      : '';
+    const planningInstructions = planning ? [
+      `This is #${conv.title}, a project planning channel. Project files are read-only here. Start implementation in a separate branch channel.`,
+      'If the user explicitly asks you to add an existing agent to this channel, call add_member directly. That invitation is separate from staffing new work.',
+      'Answer ordinary questions and reviews here. A new project idea with real work to scope (such as “I want to build a website”) gets a selectable team card: use list_agents and then suggest_team with the smallest relevant group of available agents. Do not write out team suggestions in plain text or invite the suggested team into this channel.',
+      'Use ASK for a focused follow-up whenever a scope decision would materially change what gets built. Continue scoping as the user answers. Choosing a team authorizes starting when the scope is clear, but never replaces an unresolved scope answer.',
+      'Once the scope is clear and the user wants the work to proceed, use open_requested_work once. Use their selected team from the card. If the request is straightforward and no card is active, choose the smallest available team without proposing it in chat.',
       'Give open_requested_work and open_suggested_work a title too: a few readable words like a session name ("Launch page for Hello Minds"), not the channel name.',
       'For your own idea or a split into several channels, use open_suggested_work, which asks first.',
       'For a follow-up to work with an existing channel, point the user there. Do not open another channel.',
+      teamContext,
     ].join('\n') : '';
     const notes = (await Promise.all(this.pmNotes.map((fn) => fn(conversationId).catch(() => '')))).filter(Boolean);
-    const before = [mainInstructions, ...notes].filter(Boolean).join('\n\n');
+    const staffing = staffedKickoff ? 'This work has already been staffed. Use the current members only. Do not invite more agents while handling this kickoff.' : '';
+    const before = [planningInstructions, staffing, ...notes].filter(Boolean).join('\n\n');
     const withMain = (text: string) => before ? `${before}\n\n${text}` : text;
     const box: { parsed: ParsedReply | null } = { parsed: null };
-    const workSourceId = conv.isMain ? [...messages].reverse().find((message) => message.sender === 'user')?.id : undefined;
+    const workSourceId = planning ? [...messages].reverse().find((message) => message.sender === 'user')?.id : undefined;
     const pmResult = await turns.startTurn(conversationId, pmId, withMain(prompt), {
       scope, workSourceId, freshPrompt: () => withMain(build(false).prompt),
       finalize: (r) => { box.parsed = parseRoutingReply(r.text, pool, pm); return shapeReply(box.parsed, r.text); },

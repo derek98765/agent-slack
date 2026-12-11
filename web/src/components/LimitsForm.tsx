@@ -130,7 +130,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
           <div className="details-field">
             <span className="details-label">Orchestrator</span>
             {admin ? (
-              <span className="flex items-center gap-2 text-ui"><AgentAvatar agent={admin} size={20} /><b>{admin.name}</b><Pill className="orchestrator">Manager · Orchestrator</Pill></span>
+              <span className="flex items-center gap-2 text-ui"><AgentAvatar agent={admin} size={20} /><b>{admin.name}</b><Pill className="orchestrator">Manager</Pill></span>
             ) : <span className="text-ui text-danger">There is no Manager in this channel.</span>}
             <span className="hint">The Manager is in every channel and answers messages that don't @mention anyone. To change who, right-click an agent and pick Set as Manager.</span>
           </div>

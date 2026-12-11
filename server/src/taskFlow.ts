@@ -66,7 +66,8 @@ export class TaskFlow {
         const channel = await d.db.getConversation(conversationId);
         if (!channel?.workspaceId || channel.isMain) return;
         const main = (await d.db.conversationsInWorkspace(channel.workspaceId)).find((item) => item.isMain);
-        if (main) await this.post(main.id, 'system', `Update from [#${channel.title}](#/c/${channel.id}):\n\n${say}`);
+        // The Manager's own reply in the planning channel, not a system line: it reports what its work channel did.
+        if (main) await this.reply(main.id, `Update from [#${channel.title}](#/c/${channel.id}):\n\n${say}`);
       });
     });
     d.orchestrator.onIdle((conversationId, ran) => later(async () => {
@@ -149,6 +150,14 @@ export class TaskFlow {
 
   private async post(conversationId: string, sender: 'user' | 'system', text: string, kind: 'task' | 'chat' = 'chat'): Promise<void> {
     const message = await this.d.db.insertMessage({ conversationId, sender, kind, text });
+    this.d.bus.emit({ type: 'message.created', message });
+  }
+
+  /** A message from the Manager (a system note when there is none). */
+  private async reply(conversationId: string, text: string): Promise<void> {
+    const admin = this.d.db.admin();
+    if (!admin) return this.post(conversationId, 'system', text);
+    const message = await this.d.db.insertMessage({ conversationId, sender: 'agent', agentId: admin.id, kind: 'chat', text, blocks: [{ type: 'text', text }] });
     this.d.bus.emit({ type: 'message.created', message });
   }
 

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { MAIN_CHANNEL_TITLE, STARTER_AGENTS, TASK_AGENT_TURNS, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
+import { MAIN_CHANNEL_TITLE, STARTER_AGENTS, TASK_AGENT_TURNS, isProjectPlanningChannel, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
 import type { Db } from './db.ts';
 import { chooseWorkChannelName } from './workChannelNames.ts';
 import type { EventBus } from './events.ts';
@@ -103,7 +103,7 @@ export interface ChannelDeps {
 }
 
 /** A manually opened work channel gets a card. A task-driven work channel already has a card. */
-export type ChannelKind = 'work' | 'task';
+export type ChannelKind = 'work' | 'task' | 'discuss';
 
 export interface NewChannel {
   kind: ChannelKind;
@@ -155,21 +155,22 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
   const ids = [...new Set(input.memberIds)].filter((id) => id !== admin.id);
   if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
-  if (input.kind !== 'task' && !ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Manager`);
+  const discussion = input.kind === 'discuss';
   const parsed = parseBranch(input.branch, ws.path, join(d.dataDir, 'worktrees'));
   if ('error' in parsed) throw new ChannelError(parsed.error);
+  if (discussion && parsed.value) throw new ChannelError('a planning channel has no work branch');
   const channels = await db.conversationsInWorkspace(ws.id);
   const git = !!ws.path && isGitRepo(ws.path);
   const title = chooseWorkChannelName({
     desired: input.kind === 'task' ? parsed.value ?? requested : requested,
-    repoPath: ws.path,
+    repoPath: discussion ? null : ws.path,
     reservedTitles: channels.map((channel) => channel.title),
-    reservedBranches: channels.flatMap((channel) => channel.branch ? [channel.branch] : []),
+    reservedBranches: discussion ? [] : channels.flatMap((channel) => channel.branch ? [channel.branch] : []),
   });
   // Both labels share the allocated name. Previously linked channels never come through this path.
-  const branch = git ? title : null;
+  const branch = git && !discussion ? title : null;
   if (branch && git && isProtectedBranch(ws.path!, branch)) throw new ChannelError(`agents never work on ${branch}; pick another branch`);
-  const mode = input.mode ?? 'work';
+  const mode = discussion ? 'discuss' : input.mode ?? 'work';
 
   const created = await db.createConversation({
     kind: 'group', title, workspaceId: ws.id, branch, mode, maxAgentTurns: TASK_AGENT_TURNS,
@@ -196,7 +197,6 @@ async function createChannelWithoutProject(d: ChannelDeps, requested: string, me
   if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
   const ids = [...new Set(memberIds)].filter((id) => id !== admin.id);
   if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
-  if (!ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Manager`);
   const title = chooseWorkChannelName({
     desired: requested, repoPath: null,
     reservedTitles: (await db.channelsWithoutProject()).map((channel) => channel.title), reservedBranches: [],
@@ -241,7 +241,7 @@ export class ChannelOps {
 
   async branchState(conv: ConversationWithMembers | null): Promise<BranchState> {
     const none: BranchState = { git: false, branch: null, merged: null, worktree: null, dirty: false };
-    if (!conv || conv.kind !== 'group' || !conv.workspaceId || conv.isMain) return none;
+    if (!conv || conv.kind !== 'group' || !conv.workspaceId || isProjectPlanningChannel(conv)) return none;
     const ws = await this.d.db.getWorkspace(conv.workspaceId);
     if (!ws?.path || !isGitRepo(ws.path)) return none;
     const branch = this.d.workspaces.branchFor(conv);

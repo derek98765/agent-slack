@@ -37,16 +37,14 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
 /** A collapsible sidebar section. Its actions (e.g. "+") show on the right while the header is hovered or focused.
  *  It glides (`layout`) when a row comes or goes in a section above it (stage 36). One that comes and goes itself
  *  (Starred) sits in a `RowPresence` with `appears`: it grows in like a row arriving in a removed row's place. */
-function Section({ ref, title, icon, open, onToggle, actions = [], appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon?: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; appears?: boolean; children: React.ReactNode }) {
+function Section({ ref, title, icon, open, onToggle, actions = [], appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; appears?: boolean; children: React.ReactNode }) {
   const layoutDependency = useLayoutKey();
   const grow = useGrow(true);
   return (
     <motion.div ref={ref} layout="position" layoutDependency={layoutDependency} transition={spring} {...(appears ? grow : {})}>
       <div className="sb-section">
         <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
-          {icon
-            ? <FoldMark icon={<Icon name={icon} size={14} />} open={open} />
-            : <span className="sb-mark grid place-items-center" aria-hidden><Icon name={open ? 'chevron-down' : 'chevron-right'} size={13} /></span>}
+          <FoldMark icon={<Icon name={icon} size={14} />} open={open} />
           <span>{title}</span>
         </Button>
         <SectionActions actions={actions} />
@@ -79,17 +77,17 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
   );
 }
 
-type SectionId = 'channels' | 'starred' | 'dms' | 'projects';
+type SectionId = 'channels' | 'starred' | 'dms';
 const SECTIONS_KEY = 'agent-chat.closedSections';
 const SIDEBAR_AVATAR_SIZE = 22;
 /** The folder of a project with no logo: smaller than a logo, in the same box so names stay in line. */
 const SIDEBAR_FOLDER_SIZE = 14;
 function readClosedSections(): SectionId[] {
-  try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => typeof x === 'string') : []; }
+  try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => x === 'channels' || x === 'starred' || x === 'dms') : []; }
   catch { return []; }
 }
 
-/** Which of Channels, Starred, Direct messages and Projects are closed, remembered in this browser. */
+/** Which HQ sections are closed, remembered in this browser. */
 function useClosedSections() {
   const [closed, setClosed] = useState<SectionId[]>(readClosedSections);
   const toggle = (id: SectionId) => setClosed((list) => {
@@ -102,8 +100,6 @@ function useClosedSections() {
 
 /** In place of an empty Channels group. */
 const NO_CHANNELS: Hint = { text: 'Channels are chats with no project: ideas, planning, thinking a task through.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
-/** In place of an empty Projects list. */
-const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.', action: { label: 'Create project', panel: { kind: 'addWorkspace' } } };
 
 /** The two lists. HQ's id is still 'general', so the list saved in a browser (`agent-chat.chatMode`) keeps working. */
 const MODES: { id: ChatMode; label: string; icon: string }[] = [
@@ -251,9 +247,14 @@ export default function Sidebar() {
       <div className="sb-head">
         <ChatModeSwitch />
       </div>
+      {chatMode === 'projects' && (
+        <Button type="button" appearance="plain" className="sb-hint-btn mx-4 shrink-0 self-stretch justify-center" onClick={() => openPanel({ kind: 'addWorkspace' })}>
+          <Icon name="plus" size={13} />Create project
+        </Button>
+      )}
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'HQ'}>
         <LayoutKey.Provider value={layoutKey}>
-        {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList sections={sections} /> : <>
+        {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList /> : <>
         <Section title="Channels" icon="hash-square" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
           actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>
           <div className="relative">
@@ -286,24 +287,18 @@ export default function Sidebar() {
   );
 }
 
-/** The Projects list (stage 50): the Projects group (+ Create project) with each project's group in the
- *  order you dragged them into. */
-function ProjectsList({ sections }: { sections: ReturnType<typeof useClosedSections> }) {
+/** Projects appear in their saved drag order. Each project controls its own threads. */
+function ProjectsList() {
   const workspaces = useStore((s) => s.workspaces);
-  const openPanel = useStore((s) => s.openPanel);
   const moveWorkspace = useStore((s) => s.moveWorkspace);
   const drag = useDrag<WorkspaceInfo>('wsId', () => 'projects', moveWorkspace);
+  if (workspaces.length === 0) {
+    return <p className="sb-hint">No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.</p>;
+  }
   return (
-    <>
-      <Section title="Projects" open={sections.isOpen('projects')} onToggle={() => sections.toggle('projects')}
-        actions={[{ icon: 'plus', label: 'Create project', onClick: () => openPanel({ kind: 'addWorkspace' }) }]}>
-        {workspaces.length === 0 ? <SectionHint hint={NO_PROJECTS} /> : (
-          <div className="relative" {...drag.zone('projects')}>
-            {drag.rows(workspaces, 'projects', (ws) => <SidebarProject ws={ws} dragging={drag.dragId === ws.id} dragProps={drag.row(ws)} />)}
-          </div>
-        )}
-      </Section>
-    </>
+    <div className="relative" {...drag.zone('projects')}>
+      {drag.rows(workspaces, 'projects', (ws) => <SidebarProject ws={ws} dragging={drag.dragId === ws.id} dragProps={drag.row(ws)} />)}
+    </div>
   );
 }
 

@@ -131,8 +131,7 @@
 .agent-trace-meta { margin: 0; color: var(--ink-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .agent-trace-meta[data-phase='done'] [role='status'] { color: var(--success-ink); }
 .agent-trace-meta[data-phase='failed'] [role='status'] { color: var(--danger-ink); }
-.agent-trace-stop,
-.agent-trace-close { flex: none; }
+.agent-trace-stop { flex: none; }
 .agent-trace-task {
   margin: var(--space-8) 0 0;
   color: var(--ink-muted);
@@ -204,7 +203,6 @@
 }
 @media (pointer: coarse) {
   .agent-work-stop,
-  .agent-trace-close,
   .agent-trace-stop,
   .agent-trace-timeline .tool-row > button { min-height: 40px; min-width: 40px; }
 }
@@ -269,7 +267,8 @@
 .team-map-lines path { stroke: var(--line-strong); stroke-width: 2; fill: none; }
 .team-map-lines path[data-phase='working'] { stroke: var(--accent); }
 .team-map-lines path[data-phase='waiting-user'] { stroke: var(--warn); }
-.team-map-lines path[data-phase='queued'] { stroke-dasharray: 4 4; }
+/* Queued: a fine dotted line, thinner than the solid ones. */
+.team-map-lines path[data-phase='queued'] { stroke-width: 1.5; stroke-dasharray: 1.5 2.5; }
 .team-map-lines path[data-phase='idle'] { stroke: var(--line); }
 .team-map-pulse {
   position: absolute;
@@ -305,6 +304,8 @@
 .team-map-pick:hover { background: var(--surface-hover); }
 .team-map-avatar { position: relative; flex: none; align-self: flex-start; display: grid; place-items: center; }
 .team-map-avatar .msg-avatar { border-radius: var(--r-pill); }
+/* The provider badge sits in front of the working ring (the avatar's ::after), never under it. */
+.team-map-avatar .provider-badge { z-index: 1; }
 .team-map-avatar[data-phase='working']::after {
   content: '';
   position: absolute;
@@ -317,10 +318,22 @@
 .team-map-node-copy { min-width: 0; flex: 1; display: grid; align-content: center; overflow-wrap: anywhere; }
 .team-map-node > svg { flex: none; color: var(--ink-muted); }
 .team-map-status { display: flex; align-items: center; gap: var(--space-4); color: var(--ink-muted); font-size: var(--text-xs); }
-.team-map-status[data-phase='working'] { color: var(--accent-ink); }
-.team-map-status[data-phase='waiting-user'] { color: var(--warn-ink); }
-.team-map-status[data-phase='done'] { color: var(--success-ink); }
-.team-map-status[data-phase='failed'] { color: var(--danger-ink); }
+/* Idle: a small green dot. Working: a yellow dot that breathes. */
+.team-map-dot { flex: none; width: 7px; height: 7px; margin-inline: var(--space-hairline) var(--space-tight); border-radius: var(--r-pill); background: var(--success); }
+.team-map-status[data-state='away'] .team-map-dot { background: var(--ink-muted); }
+.team-map-status[data-state='working'] .team-map-dot { background: var(--yellow); animation: team-map-breathe var(--dur-breathe) var(--ease-loop) infinite; }
+@keyframes team-map-breathe {
+  0%, 100% { scale: .85; opacity: .7; box-shadow: var(--shadow-breathe-in); }
+  50% { scale: 1.1; opacity: 1; box-shadow: var(--shadow-breathe-out); }
+}
+/* The result under a card's status: on its own full-width row below a hairline, the file icon and "Edited N files" on the left, the lines changed on the right. */
+.team-map-node { flex-wrap: wrap; }
+.team-map-edited { flex: 0 0 100%; display: flex; align-items: center; gap: var(--space-6); margin-top: var(--space-4); padding-top: var(--space-8); border-top: 1px solid color-mix(in srgb, var(--line-soft) 55%, transparent); font-size: var(--text-xs); }
+.team-map-edited strong { flex: 1; min-width: 0; color: var(--ink); }
+.team-map-edited-icon { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--surface-hover); color: var(--ink-muted); }
+.team-map-edited-lines { flex: none; font-variant-numeric: tabular-nums; }
+.team-map-you { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.team-map-you strong { font-size: var(--text-heading); }
 /* A working agent's live steps: newest at the bottom; past five lines the oldest glide out through a faded top edge. */
 .team-map-feed {
   display: flex;
@@ -343,6 +356,7 @@
 .team-map-feed-dot::before { content: ''; width: var(--space-6); height: var(--space-6); border-radius: var(--r-pill); background: var(--accent); animation: pulse var(--dur-skeleton) var(--ease-linear) infinite; }
 @media (prefers-reduced-motion: reduce) {
   .team-map-pulse { display: none; }
+  .team-map-status[data-state='working'] .team-map-dot { animation: none; }
   .team-map-avatar[data-phase='working']::after { animation: none; border-color: var(--accent); }
   .team-map-feed-dot::before { animation: none; }
 }

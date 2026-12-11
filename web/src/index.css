@@ -282,7 +282,7 @@
 @media (max-width: 576px) { .agents-search { width:100%; margin-left:0; } }
 .tpl-chip:has(.tpl-chip-count) { display:inline-flex; align-items:center; gap:var(--space-6); }
 .tpl-chip-count { font-weight:400; font-variant-numeric:tabular-nums; }
-.agents-none { padding:var(--space-24) 0; font-size:var(--text-ui); color:var(--ink-muted); }
+.agents-none { margin-top:var(--space-16); padding:calc(2 * var(--space-32)) var(--space-16); border-top:1px solid var(--line-soft); font-size:var(--text-sm); }
 .agent-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(252px, 1fr)); gap:var(--space-12); }
 .agent-card-wrap { position:relative; display:grid; min-width:0; }
 .agent-card { position:relative; display:flex; flex-direction:column; gap:var(--space-12); min-height:180px; padding:var(--space-16); text-align:left; }

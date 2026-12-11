@@ -249,9 +249,6 @@ export function AgentActivityPanel({ trace, agent, liveStatus, canStop, onClose,
           {live && canStop && (
             <Button type="button" appearance="danger" compact className="agent-trace-stop" onClick={() => void stop(trace.agentId, trace.conversationId)}>Stop</Button>
           )}
-          <IconButton type="button" className="agent-trace-close" aria-label="Close activity" data-tip="Close activity" onClick={onClose}>
-            <Icon name="x" size={14} />
-          </IconButton>
         </div>
         {trace.task && <p className="agent-trace-task">{trace.task}</p>}
       </header>

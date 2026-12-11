@@ -165,6 +165,9 @@ describe('stage 50: the Projects list in the sidebar', () => {
     const html = renderToStaticMarkup(createElement(Sidebar));
     const at = (s: string) => html.indexOf(s);
     expect(html).not.toContain('>Home<');
+    expect(html).toMatch(/<button[^>]+class="sb-hint-btn [^>]+>.*?>Create project<\/button>/);
+    expect(at('>Create project<')).toBeLessThan(at('<nav'));
+    expect(html.match(/>Projects</g)).toHaveLength(1); // Only the tab switch uses this label.
     expect(at('>Project A<')).toBeLessThan(at('>general<'));
     expect(at('>general<')).toBeLessThan(at('>fix<'));
     expect(html).toContain('>Lane 2 of 3<');
@@ -177,7 +180,6 @@ describe('stage 50: the Projects list in the sidebar', () => {
     expect(html).toContain('aria-label="2 unread"'); // its unread add up on its head
     expect(html).not.toContain('>ideas<'); // a no-project channel is in HQ
     expect(html).toContain('aria-label="Create channel in Project A"');
-    expect(html).toContain('aria-label="Create project"');
     expect(html).toContain('aria-label="Project B&#x27;s folder is missing: fix it"');
     ssrSet({ chatMode: 'general' });
   });
@@ -186,7 +188,7 @@ describe('stage 50: the Projects list in the sidebar', () => {
     ssrSet({ loaded: true, chatMode: 'projects', workspaces: [], conversations: [] });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('No projects yet. A project is a folder on this laptop');
-    expect(html).toContain('>Create project<');
+    expect(html.match(/>Create project</g)).toHaveLength(1);
     ssrSet({ chatMode: 'general' });
   });
 });

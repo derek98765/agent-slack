@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isDiscussionChannel, sidebarColumn, type ServerEvent } from 'shared';
 import { createApp } from '../src/app.ts';
+import { createAppTools } from '../src/appTool.ts';
 import { ensureAdmin, ensureWorkCards } from '../src/admin.ts';
 import { ensureMainChannel, ensureMainChannels } from '../src/channels.ts';
 import { openTestDb } from '../src/db.ts';
@@ -89,7 +90,6 @@ describe('permanent main channel', () => {
     expect((await call('POST', `${base}/task`)).status).toBe(400);
     expect((await call('POST', `/api/workspaces/${project.id}/tasks`, { title: 'Link', conversationId: main.id })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: '#General', workspaceId: project.id, memberIds: [editor.id] })).status).toBe(400);
-    expect((await call('POST', '/api/conversations', { title: 'Ideas', workspaceId: project.id, memberIds: [editor.id], kind: 'discuss' })).status).toBe(400);
     expect((await call('DELETE', base)).status).toBe(400);
     expect((await call('DELETE', `/api/workspaces/${project.id}`)).status).toBe(204);
     expect(await db.getConversation(main.id)).toBeNull();
@@ -149,11 +149,16 @@ describe('permanent main channel', () => {
     expect(kickoff.text).toContain('Use the existing layout.');
     expect(kickoff.text).not.toContain('What is our support email?');
     expect(kickoff.text).toContain(`#/c/${main.id}`);
-    expect((await db.listMessages(main.id)).at(-1)?.text).toContain(`#/c/${channel.id}`);
+    const firstLink = (await db.listMessages(main.id)).at(-1);
+    expect(firstLink?.text).toContain(`#/c/${channel.id}`);
+    expect(firstLink?.blocks).toContainEqual({ type: 'work_link', sourceMessageId: source.id, conversationId: channel.id, title: 'login-page', firstForRequest: true });
     expect((await call('POST', route, sourceRequest)).status).toBe(409);
     // A readable title from the Manager names the card; the channel and branch keep the slug.
     const titled = await (await call('POST', route, { ...sourceRequest, name: 'launch', title: ' Launch page for Hello Minds ', proposed: true })).json();
     expect(titled).toMatchObject({ title: 'launch', branch: git ? 'launch' : null });
+    expect((await db.listMessages(main.id)).at(-1)?.blocks).toContainEqual({
+      type: 'work_link', sourceMessageId: source.id, conversationId: titled.id, title: 'launch', firstForRequest: false,
+    });
     expect((await cards()).find((t) => t.id === titled.taskId)?.title).toBe('Launch page for Hello Minds');
     const duplicates: { title: string }[] = await Promise.all([1, 2].map(async () => {
       const response = await call('POST', '/api/conversations', {
@@ -168,6 +173,74 @@ describe('permanent main channel', () => {
       expect((await call('PUT', `/api/tasks/${channel.taskId}`, { status: 'done' })).status).toBe(200);
       expect(await (await call('GET', offer)).json()).toEqual({ ready: true });
     }
+  });
+
+  it.each(['general', 'hk-artists'])('uses the approved team from #%s to start a separate branch channel', async (title) => {
+    const { call, db, chief, turns, orchestrator, inputs } = await setup();
+    const project = await db.createWorkspace({ name: 'Card collection', path: folder(tempRepo()) });
+    const general = await ensureMainChannel(db, project);
+    const created = title === 'general' ? null : await call('POST', '/api/conversations', {
+      title, workspaceId: project.id, memberIds: [], kind: 'discuss',
+    });
+    if (created) expect(created.status).toBe(201);
+    const main = created ? await created.json() : general;
+    expect(main).toMatchObject({ title, branch: null, taskId: null });
+    expect(await turns.workspaces.targetFor(main)).toMatchObject({ mode: 'dir', cwd: project.path, branch: null });
+    const designer = db.createAgent({ name: 'Designer' });
+    const developer = db.createAgent({ name: 'Builder' });
+    const reviewer = db.createAgent({ name: 'QA reviewer' });
+    const base = `/api/conversations/${main.id}`;
+    const { message: original } = await (await call('POST', `${base}/messages`, { text: 'I want to build a TCG website.' })).json();
+    await orchestrator.whenIdle(main.id);
+    expect(inputs.at(-1)).toMatchObject({ policy: { projectReadOnly: true } });
+    expect(inputs.at(-1)?.prompt).toContain(`This is #${title}, a project planning channel.`);
+    expect(inputs.at(-1)?.prompt).toContain('suggest_team');
+    expect(await db.listWorktrees(project.id)).toEqual([]);
+    const inPlanning = (await db.conversationsInWorkspace(project.id)).map(({ id }) => id);
+    const tools = (source: string) => createAppTools({
+      fetch: (path, options) => call(options.method!, path, options.body == null ? undefined : JSON.parse(String(options.body))),
+      channelId: main.id, main: true, workSourceId: source,
+    }).definitions;
+    const suggest = tools(original.id).find((tool) => tool.name === 'suggest_team')!;
+    const proposed = await suggest.handler({ agents: [
+      { agent: designer.id, reason: 'Design the collection experience.' },
+      { agent: developer.id, reason: 'Build the website.' },
+      { agent: reviewer.id, reason: 'Test the flows.' },
+    ] }, {} as never);
+    expect(proposed).toMatchObject({ content: [{ text: expect.stringContaining('Team card shown') }] });
+    const card = (await db.listMessages(main.id)).at(-1)!;
+    expect(card).toMatchObject({ sender: 'agent', text: 'Suggested team', blocks: [{ type: 'team_proposal', agents: [
+      { id: designer.id, name: designer.name }, { id: developer.id, name: developer.name }, { id: reviewer.id, name: reviewer.name },
+    ] }] });
+    const work = { name: 'Collection landing page', brief: 'Build one page with a waitlist.', members: [reviewer.id] };
+    await db.insertMessage({ conversationId: main.id, sender: 'agent', agentId: chief.id, kind: 'ask', text: 'Should the first version have a waitlist?' });
+    expect((await call('POST', `${base}/start-work`, { ...work, sourceMessageId: original.id })).status).toBe(409);
+    expect((await call('PUT', `${base}/team-proposal/${card.id}`, { agentIds: [chief.id] })).status).toBe(409);
+    const approval = await call('PUT', `${base}/team-proposal/${card.id}`, { agentIds: [designer.id, developer.id] });
+    expect(approval.status).toBe(201);
+    const { message: decision } = await approval.json();
+    expect((await call('POST', `${base}/start-work`, { ...work, sourceMessageId: decision.id })).status).toBe(409);
+    expect(inputs).toHaveLength(1);
+    const { message: scope } = await (await call('POST', `${base}/messages`, { text: 'Yes, make the first version a waitlist.' })).json();
+    await orchestrator.whenIdle(main.id);
+    expect(inputs.at(-1)?.prompt).toContain('The user selected this team on the card: ["Designer","Builder"]');
+    expect((await db.getConversation(main.id))?.members.map(({ id }) => id)).toEqual([chief.id]);
+    expect((await call('PUT', `${base}/team-proposal/${card.id}`, { agentIds: [reviewer.id] })).status).toBe(409);
+    expect((await db.conversationsInWorkspace(project.id)).map(({ id }) => id)).toEqual(inPlanning);
+    const opened = await call('POST', `${base}/start-work`, { ...work, sourceMessageId: scope.id });
+    expect(opened.status).toBe(201);
+    const result = await opened.json();
+    expect(result.branch).toBe('collection-landing-page');
+    expect(result.members.map(({ id }: { id: string }) => id)).toEqual(expect.arrayContaining([chief.id, designer.id, developer.id]));
+    expect(result.members).toHaveLength(3);
+    await orchestrator.whenIdle(result.id);
+    expect((await db.listMessages(result.id))[0].text).toContain(original.text);
+    expect(inputs.at(-1)?.prompt).toContain('Use the current members only.');
+    expect(inputs.at(-1)?.prompt).not.toContain(reviewer.name);
+    expect((await call('POST', `${base}/start-work`, { ...work, sourceMessageId: scope.id })).status).toBe(409);
+    const invite = tools(scope.id).find((tool) => tool.name === 'add_member')!;
+    expect(await invite.handler({ agent: reviewer.id }, {} as never)).toMatchObject({ content: [{ text: `Added QA reviewer to #${title}.` }] });
+    expect((await db.listMessages(main.id)).at(-1)?.text).toBe(`@QA reviewer joined the channel, invited by ${chief.name}.`);
   });
 
 });

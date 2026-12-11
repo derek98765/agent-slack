@@ -31,11 +31,11 @@ export interface LaneInfo { n: number; of: number; original: string }
 
 /** The agent a turn runs as. `inChannel`: the admin in a channel, where it only reads and coordinates. `lane`: the
  *  channel is one of a TODO's parallel lanes. */
-export type RunAgent = Agent & { inChannel?: boolean; lane?: LaneInfo };
+export type RunAgent = Agent & { inChannel?: boolean; inPlanningChannel?: boolean; lane?: LaneInfo };
 
 /** The admin's knowledge of the app, always in its prompt (its persona is only the editable personality). In a channel
  *  it gets the short version: what it may do there. */
-export function adminGuide(inChannel: boolean): string[] {
+export function adminGuide(inChannel: boolean, inPlanningChannel = false): string[] {
   const app = [
     `How the app works:`,
     `- A project uses a local folder on this Mac. Channels belong to a project; agents in a channel work on a git branch`,
@@ -54,8 +54,13 @@ export function adminGuide(inChannel: boolean): string[] {
       `# You are the Manager`,
       `In channels you only read and coordinate: you can't edit files or run commands here, and you never do the work`,
       `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents),`,
-      `create_task (a card on this project's board), and open_lanes and finish_lane (see Lanes). You may invite an agent into this channel at any time, without`,
-      `asking, as soon as you judge the task needs their skills (add_member): the channel shows "joined the channel".`,
+      `create_task (a card on this project's board), and open_lanes and finish_lane (see Lanes).`,
+      ...(inPlanningChannel ? [
+        `In a project planning channel, add an agent to this channel only when the user asks. For a project idea that needs scoping, use suggest_team to show a card with the smallest suitable roster of existing agents. Team suggestions belong only on the card. Never list the proposed roster in ordinary chat, even as a fallback.`,
+        `Ask about scope decisions that affect what gets built. Start the branch channel only when the scope is clear and the user wants to proceed. Use the team accepted on the card, or pick the smallest suitable team for straightforward requests that need no card.`,
+      ] : [
+        `When a task needs another agent's skills, you can invite them without asking (add_member). The channel shows "joined the channel".`,
+      ]),
       `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,
       ``,
@@ -147,7 +152,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ``,
     ...(team ? teamLines(team, readOnly) : []),
     ...projectLines(projectFiles),
-    ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel) : []),
+    ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel, (agent as RunAgent).inPlanningChannel) : []),
     ...(facts.browserTools ? browserLines(!!agent.useChrome && facts.chrome) : []),
     ...(agent.source ? linkedLines(agent) : []),
     ...((agent as RunAgent).lane ? laneLines((agent as RunAgent).lane!) : []),

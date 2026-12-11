@@ -1,7 +1,7 @@
 import type { Transition, Variants } from 'motion/react';
 
 // The motion tokens (DESIGN.md, and --dur-* / --ease-* in theme.css), for the motion library. Subtle and quick:
-// nothing over 240ms (a full page's slide is 300ms), small moves (4–8px), so it confirms or orients and never makes you wait.
+// nothing over 240ms (a full page coming forward is 280ms), small moves (4–8px), so it confirms or orients and never makes you wait.
 
 export const DUR = { fast: 0.12, base: 0.18, slow: 0.24 } as const;
 export const EASE_OUT = [0.2, 0.8, 0.2, 1] as const;
@@ -54,22 +54,25 @@ export const toast: Variants = {
   exit: { opacity: 0, y: 4, transition: t(DUR.base, EASE_IN) },
 };
 
-/** How the stage (App.tsx) moves between pages. `swipe` is for a full page (Create agent, Edit agent): `dir` 1 going
- *  in (the page slides in from the right while fading in; the view behind stays put and fades out), -1 coming back
- *  (the page slides back out to the right while fading out; the view fades back in). `fade` is for views side by side
- *  (Chat, Projects, Tasks, Activity, Agents). */
-export type StageMove = { kind: 'swipe' | 'fade'; dir: number };
+/** How the stage (App.tsx) moves between pages. `page` is for a full page (Create agent, Edit agent): `dir` 1 going
+ *  in (the page comes forward: it rises 12px and grows from 98.5% as it fades in, from its top edge; the view behind
+ *  shrinks back a little and fades out), -1 coming back (the page sinks back and fades; the view behind comes forward
+ *  again). Nothing slides sideways. `fade` is for views side by side (Chat, Projects, Tasks, Activity, Agents). */
+export type StageMove = { kind: 'page' | 'fade'; dir: number };
 
-const SWIPE = t(0.3, [0.22, 1, 0.36, 1]);
-const SWIPE_OUT = t(0.22, [0.4, 0, 0.6, 1]);
-const SWIPE_X = '28%';
+/** A strong ease-out: quick to answer the click, soft to land. */
+const EASE_PAGE = [0.23, 1, 0.32, 1] as const;
+const PAGE_IN = t(0.28, EASE_PAGE);
+const PAGE_OUT = t(0.18, EASE_PAGE);
+const FORWARD = { opacity: 0, scale: 0.985, y: 12, originY: 0 };
+const BEHIND = { opacity: 0, scale: 0.99, y: 0, originY: 0 };
 export const stage: Variants = {
-  initial: (m: StageMove) => (m.kind === 'swipe'
-    ? (m.dir > 0 ? { x: SWIPE_X, opacity: 0, zIndex: 2 } : { x: 0, opacity: 0, zIndex: 1 })
-    : { x: 0, opacity: 0, y: 6, zIndex: 2 }),
-  animate: (m: StageMove) => ({ x: 0, y: 0, opacity: 1, transition: m?.kind === 'swipe' ? SWIPE : t(DUR.slow) }),
-  exit: (m: StageMove) => (m.kind === 'swipe'
-    ? (m.dir > 0 ? { opacity: 0, zIndex: 1, transition: SWIPE_OUT } : { x: SWIPE_X, opacity: 0, zIndex: 2, transition: SWIPE_OUT })
+  initial: (m: StageMove) => (m.kind === 'page'
+    ? (m.dir > 0 ? { ...FORWARD, zIndex: 2 } : { ...BEHIND, zIndex: 1 })
+    : { opacity: 0, y: 6, zIndex: 2 }),
+  animate: (m: StageMove) => ({ y: 0, scale: 1, opacity: 1, transition: m?.kind === 'page' ? PAGE_IN : t(DUR.slow) }),
+  exit: (m: StageMove) => (m.kind === 'page'
+    ? (m.dir > 0 ? { ...BEHIND, zIndex: 1, transition: PAGE_OUT } : { ...FORWARD, y: 8, zIndex: 2, transition: PAGE_OUT })
     : { opacity: 0, zIndex: 1, transition: t(DUR.fast, EASE_IN) }),
 };
 

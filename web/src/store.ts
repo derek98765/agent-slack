@@ -9,7 +9,7 @@ import { useOnboarding } from './onboarding.ts';
 export type { LiveTurn } from 'shared';
 
 export type Panel =
-  | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
+  | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate; channelId?: string } | { kind: 'team'; packId: string; workspaceId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace'; /** A DM to move into the project. */ moveDm?: string; projectMode?: 'new' | 'existing'; selectedFolder?: { path: string; info: DirListing | null } } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
   | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | null;
 
@@ -21,6 +21,7 @@ export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'proje
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
+export type MembersScreen = 'members' | 'add';
 
 /** The left rail: Chat the messaging UI (where the app opens; its sidebar holds HQ and Projects, stage 50), Task
  *  the board, Activity what needs the user, Agents your agents and the templates. Only the user moves between them:
@@ -66,7 +67,7 @@ interface State {
   /** Opens an agent's profile: over the grid when the Agents page is on screen, else in Chat. */
   openAgent: (agentId: string) => void;
   /** Posts a message with any pasted images (data: URLs). Resolves false if it failed (the error is in `error`). */
-  send: (text: string, images?: string[]) => Promise<boolean>;
+  send: (text: string, images?: string[], conversationId?: string) => Promise<boolean>;
   handle: (e: ServerEvent) => void;
   panel: Panel;
   openPanel: (p: Panel) => void;
@@ -92,9 +93,9 @@ interface State {
    *  or edit agent page. */
   showInChat: (conversationId: string, messageId: string | null) => Promise<void>;
   closeDetails: () => void;
-  /** The channel whose Members modal is open (from the header's member count, or Details' Members button). */
-  membersFor: string | null;
-  openMembers: (conversationId: string) => void;
+  /** The channel and starting screen for the Members modal. */
+  membersDialog: { channelId: string; screen: MembersScreen } | null;
+  openMembers: (conversationId: string, screen?: MembersScreen) => void;
   closeMembers: () => void;
   searchQuery: string;
   searchHits: SearchHit[];
@@ -346,20 +347,25 @@ export const useStore = create<State>((set, get) => ({
     if (open) void s.select(open.id, true);
   },
 
-  send: async (text, images = []) => {
-    const id = get().activeId;
+  send: async (text, images = [], conversationId) => {
+    const id = conversationId ?? get().activeId;
     if (!id) return false;
     try {
       await api.send(id, text, images);
-      set({ error: null });
+      if (get().activeId === id) set({ error: null });
       return true;
     } catch (e) {
-      set({ error: e instanceof Error ? e.message : String(e) });
+      if (get().activeId === id) set({ error: e instanceof Error ? e.message : String(e) });
       return false;
     }
   },
 
   handle: (e) => {
+    const removed = e.type === 'conversation.deleted' ? get().conversations.find((c) => c.id === e.conversationId) : undefined;
+    const firstBranch = e.type === 'message.created' && e.message.sender === 'system'
+      && !get().messages[e.message.conversationId]?.some((message) => message.id === e.message.id)
+      ? e.message.blocks.find((block) => block.type === 'work_link' && block.firstForRequest)
+      : undefined;
     if (e.type === 'message.created' && e.typingMs) {
       const { id, conversationId } = e.message;
       setTimeout(() => {
@@ -449,6 +455,14 @@ export const useStore = create<State>((set, get) => ({
       const s = get();
       if (e.message.conversationId === s.activeId && canMarkRead(s) && s.holdUnread !== s.activeId) s.markRead(s.activeId);
     }
+    // The first branch is the handoff. Additional branch cards stay available in the originating conversation.
+    if (e.type === 'message.created' && firstBranch?.type === 'work_link') {
+      const s = get();
+      if (s.view === 'chat' && s.activeId === e.message.conversationId && !s.agentPage && !agentEditor(s)
+        && s.conversations.some((c) => c.id === firstBranch.conversationId && !c.archivedAt)) {
+        void s.showInChat(firstBranch.conversationId, null).catch(() => { /* The card can reopen it. */ });
+      }
+    }
     // Another tab changed agents or workspaces, or deleted the open conversation: catch up.
     if (e.type === 'agents.changed') void get().refresh().catch(() => { /* the next event or reload fixes it */ });
     if (e.type === 'workspaces.changed') void get().loadWorkspaces().catch(() => { /* same */ });
@@ -456,8 +470,8 @@ export const useStore = create<State>((set, get) => ({
     // The other laptop's data replaced this one's: start over from it.
     if (e.type === 'data.reloaded') window.location.reload();
     if (e.type === 'conversation.deleted' && e.conversationId === get().activeId) {
-      const first = conversationToOpen(get());
-      if (first) void get().select(first.id, true); else set({ activeId: null });
+      const next = conversationAfterRemoval(get(), removed?.workspaceId);
+      if (next) void get().select(next.id, true); else set({ activeId: null });
       if (get().details.conversationId === e.conversationId) get().closeDetails();
     }
   },
@@ -465,9 +479,9 @@ export const useStore = create<State>((set, get) => ({
   details: { open: false, tab: 'about', conversationId: null },
   openDetails: (tab = 'about', conversationId) => set({ details: { open: true, tab, conversationId: conversationId ?? get().activeId } }),
   closeDetails: () => set((s) => ({ details: { ...s.details, open: false } })),
-  membersFor: null,
-  openMembers: (conversationId) => set((s) => ({ membersFor: conversationId, details: { ...s.details, open: false } })),
-  closeMembers: () => set({ membersFor: null }),
+  membersDialog: null,
+  openMembers: (channelId, screen = 'members') => set((s) => ({ membersDialog: { channelId, screen }, details: { ...s.details, open: false } })),
+  closeMembers: () => set({ membersDialog: null }),
   // The board covers every project (stage 47): nothing switches. A Project filter that would hide the task is cleared.
   openTask: async (taskId, workspaceId) => {
     set(withoutEditor);
@@ -632,11 +646,11 @@ export const useStore = create<State>((set, get) => ({
   // With nothing open, nothing gets opened.
   refresh: async () => {
     const [conversations, agents] = await Promise.all([api.conversations(), api.agents().catch(() => get().agents)]);
-    const activeId = get().activeId;
+    const { activeId, conversations: before } = get();
     set({ conversations, agents });
     if (!activeId || conversations.some((c) => c.id === activeId)) return;
-    const first = conversationToOpen(get());
-    if (first) await get().select(first.id, true);
+    const next = conversationAfterRemoval(get(), before.find((c) => c.id === activeId)?.workspaceId);
+    if (next) await get().select(next.id, true);
     else set({ activeId: null });
   },
 }));
@@ -720,6 +734,12 @@ export function conversationToOpen({ conversations }: Pick<State, 'conversations
   return visible.find((c) => c.id === last) ?? sidebarColumnOf(visible, 'starred')[0] ?? adminDm(visible) ?? visible[0];
 }
 
+function conversationAfterRemoval({ conversations, chatMode }: Pick<State, 'conversations' | 'chatMode'>, workspaceId?: string | null) {
+  const inTab = visibleConversations(conversations).filter((c) => sidebarMode(c) === chatMode);
+  const sameProject = workspaceId ? inTab.filter((c) => c.workspaceId === workspaceId) : [];
+  return sameProject.find((c) => c.isMain) ?? conversationToOpen({ conversations: sameProject.length ? sameProject : inTab });
+}
+
 /** The list Chat's sidebar showed last in this browser, or null the first time. */
 function readChatMode(): ChatMode | null {
   try { const v = localStorage.getItem(MODE_KEY); return v === 'general' || v === 'projects' ? v : null; } catch { return null; }
@@ -736,8 +756,10 @@ function saveSidebar(s: Pick<State, 'chatMode' | 'closedProjects'>): void {
 export function modeOf(conversations: ConversationWithMembers[], id: string): ChatMode | null {
   const c = conversations.find((x) => x.id === id);
   if (!c || (c.kind === 'group' && c.archivedAt)) return null;
-  return c.kind === 'group' && c.workspaceId ? 'projects' : 'general';
+  return sidebarMode(c);
 }
+
+const sidebarMode = (c: ConversationWithMembers): ChatMode => c.kind === 'group' && c.workspaceId ? 'projects' : 'general';
 
 /** The closed group holding a project's thread, which must open so the thread is marked; null when it has none or the
  *  group is open (a DM or a channel with no project has no group). */

@@ -262,6 +262,11 @@ export const MAIN_CHANNEL_TITLE = 'general';
 /** The old discussion channels keep their behavior and may still be made into tasks. */
 export const isDiscussionChannel = (c: Pick<ConversationWithMembers, 'kind' | 'taskId' | 'isMain'>): boolean => c.kind === 'group' && !c.taskId && !c.isMain;
 
+/** Project conversations where the Manager scopes work before opening a branch channel. */
+export function isProjectPlanningChannel(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'mode' | 'branch'> & { taskId?: string | null }): boolean {
+  return c.kind === 'group' && !!c.workspaceId && (!!c.isMain || (c.mode === 'discuss' && !c.branch && !c.taskId));
+}
+
 /** The conversations in the same sidebar section as `c`, in order (`c` itself left out when `without` is its id). */
 export function sidebarColumnOf<T extends ConversationWithMembers>(all: T[], key: string, without?: string): T[] {
   return all.filter((x) => x.id !== without && sidebarColumn(x) === key).sort((a, b) => a.position - b.position);
@@ -289,7 +294,10 @@ export type MessageBlock = { at?: string } & (
   | { type: 'update'; kind: UpdateKind; text: string }
   /** The task picked by the channel's coordinator, kept with a finished trace. */
   | { type: 'assignment'; task: string }
-  | { type: 'work_link'; sourceMessageId: string; conversationId: string }
+  | { type: 'work_link'; sourceMessageId: string; conversationId: string; title?: string; firstForRequest?: boolean; teamProposalId?: string }
+  | { type: 'team_proposal'; sourceMessageId: string; agents: { id: string; name: string; reason: string }[] }
+  | { type: 'team_decision'; proposalId: string; agentIds: string[] }
+  | { type: 'work_kickoff' }
   /** A question for the user with options (stage 32); see questions.ts. */
   | QuestionBlock
   /** A plan for the user to approve (stage 40); see plans.ts. */
@@ -814,6 +822,7 @@ export interface AgentFileInfo {
 
 export * from './templates.ts';
 export * from './firstChat.ts';
+export * from './teamProposal.ts';
 export * from './questions.ts';
 export * from './plans.ts';
 

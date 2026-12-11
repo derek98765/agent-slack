@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
-  isDiscussionChannel, checkPlanReply, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, type PlanReply, REACTIONS, type Reaction,
+  isDiscussionChannel, isProjectPlanningChannel, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
   ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen, isSetupChatAnswer } from 'shared';
@@ -287,7 +287,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const branchOf = async (id: string): Promise<{ error: string; status: 400 | 404 | 409; needsPath?: boolean } | { conv: ConversationWithMembers; ws: Workspace; repo: string; branch: string; base: string; worktree: string | null }> => {
     const conv = (await db.getConversation(id));
     if (!conv) return { error: 'not found', status: 404 };
-    if (conv.isMain) return { error: '#general does not work on a git branch', status: 400 };
+    if (isProjectPlanningChannel(conv)) return { error: 'This channel does not work on a git branch', status: 400 };
     const ws = conv.kind === 'group' && conv.workspaceId ? (await db.getWorkspace(conv.workspaceId)) : null;
     if (ws && ws.path === null) return { error: needsPathMessage(ws), status: 409, needsPath: true };
     const repo = ws?.path;
@@ -538,8 +538,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS }));
 
-  const newChannelError = (b: { kind?: unknown; mode?: unknown }): { error: string } | null => {
-    if (b.kind !== undefined && b.kind !== 'work') return { error: 'New channels are work channels. Use #general for discussions.' };
+  const newChannelError = (b: { kind?: unknown; mode?: unknown }, allowDiscussion = false): { error: string } | null => {
+    if (b.kind !== undefined && b.kind !== 'work' && !(allowDiscussion && b.kind === 'discuss')) return { error: 'Invalid channel kind' };
     if (b.mode !== undefined && !isMode(b.mode)) return { error: "mode must be 'work', 'discuss' or 'plan'" };
     return null;
   };
@@ -668,12 +668,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
    *  channel with no project (stage 48): no branch and no card. */
   app.post('/api/conversations', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
-    const invalid = newChannelError(body);
+    const invalid = newChannelError(body, true);
     if (invalid) return c.json(invalid, 400);
     const ids = Array.isArray(body.memberIds) ? body.memberIds.filter((x): x is string => typeof x === 'string') : [];
     try {
       const { conversation } = await createChannel(channelDeps, {
-        kind: 'work', title: typeof body.title === 'string' ? body.title : '', workspaceId: body.workspaceId === null ? null : typeof body.workspaceId === 'string' ? body.workspaceId : '',
+        kind: body.kind === 'discuss' ? 'discuss' : 'work', title: typeof body.title === 'string' ? body.title : '', workspaceId: body.workspaceId === null ? null : typeof body.workspaceId === 'string' ? body.workspaceId : '',
         branch: body.branch, memberIds: ids, mode: isMode(body.mode) ? body.mode : undefined,
       });
       return c.json(conversation, 201);
@@ -681,9 +681,95 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   const promoting = new Set<string>();
+  const scopeQuestionPending = (history: Message[], managerId: string | null) => {
+    for (let i = history.length - 1; i >= 0; i--) {
+      const message = history[i];
+      if (message.sender === 'user' && !message.blocks.some((block) => block.type === 'team_decision')) break;
+      if (message.sender !== 'agent' || message.agentId !== managerId || message.kind !== 'ask') continue;
+      const question = questionOf(message);
+      if (!question || question.status === 'open' || question.status === 'waiting') return true;
+    }
+    return false;
+  };
+
+  app.post('/api/conversations/:id/team-proposal', async (c) => {
+    const main = await db.getConversation(c.req.param('id'));
+    const manager = db.admin();
+    if (!main || !isProjectPlanningChannel(main) || main.archivedAt || !manager) return c.json({ error: 'Suggest a team in a project planning channel.' }, 404);
+    const input = await c.req.json().catch(() => ({})) as { sourceMessageId?: string; agents?: { id: string; reason: string }[] };
+    if (!Array.isArray(input.agents) || !input.agents.length) return c.json({ error: 'Choose at least one available agent.' }, 400);
+    const agents = new Map<string, { id: string; name: string; reason: string }>();
+    for (const entry of input.agents) {
+      const agent = typeof entry?.id === 'string' ? db.getAgent(entry.id) : null;
+      const reason = typeof entry?.reason === 'string' ? entry.reason.trim() : '';
+      if (!agent || agent.admin || onVacation(agent) || !reason || reason.length > 180) {
+        return c.json({ error: 'Choose existing, available agents and give each a short reason.' }, 400);
+      }
+      agents.set(agent.id, { id: agent.id, name: agent.name, reason });
+    }
+    if (promoting.has(main.id)) return c.json({ error: 'A team or work channel is already being updated.' }, 409);
+    promoting.add(main.id);
+    try {
+      const history = await db.listMessages(main.id);
+      const source = history.find((message) => message.id === input.sourceMessageId && message.sender === 'user');
+      if (!source) return c.json({ error: 'Suggest a team in response to a user message.' }, 409);
+      const current = currentTeamProposal(history);
+      if (current && !current.opened && current.proposal.sourceMessageId === source.id && !current.decision) {
+        return c.json({ error: 'The team card for this message is already waiting for the user.' }, 409);
+      }
+      const revising = current && !current.opened && (!current.decision || current.decision.agentIds.length > 0);
+      const sourceMessageId = revising ? current.proposal.sourceMessageId : source.id;
+      const text = 'Suggested team';
+      const message = await db.insertMessage({
+        conversationId: main.id, sender: 'agent', agentId: manager.id, text,
+        blocks: [{ type: 'team_proposal', sourceMessageId, agents: [...agents.values()] }],
+      });
+      bus.emit({ type: 'message.created', message });
+      return c.json({ message }, 201);
+    } finally {
+      promoting.delete(main.id);
+    }
+  });
+
+  app.put('/api/conversations/:id/team-proposal/:proposalId', async (c) => {
+    const main = await db.getConversation(c.req.param('id'));
+    if (!main || !isProjectPlanningChannel(main) || main.archivedAt) return c.json({ error: 'This team card is no longer available.' }, 404);
+    const input = await c.req.json().catch(() => ({})) as { agentIds?: unknown };
+    if (!Array.isArray(input.agentIds) || !input.agentIds.every((id): id is string => typeof id === 'string')) {
+      return c.json({ error: 'Choose agents from the suggested team.' }, 400);
+    }
+    const ids = [...new Set(input.agentIds)];
+    if (promoting.has(main.id)) return c.json({ error: 'A team or work channel is already being updated.' }, 409);
+    promoting.add(main.id);
+    try {
+      const history = await db.listMessages(main.id);
+      const current = currentTeamProposal(history);
+      if (!current || current.id !== c.req.param('proposalId') || current.decision || current.opened) {
+        return c.json({ error: 'This team card is no longer waiting for a response.' }, 409);
+      }
+      const chosen = current.proposal.agents.filter((agent) => ids.includes(agent.id));
+      if (chosen.length !== ids.length || chosen.some(({ id }) => {
+        const agent = db.getAgent(id);
+        return !agent || agent.admin || onVacation(agent);
+      })) return c.json({ error: 'One of those agents is unavailable. Change the selection or ask for a revised team.' }, 409);
+      const text = chosen.length
+        ? 'Use the selected team for this work. Ask me about any scope that still needs a decision, then start when the work is clear.'
+        : 'Skip this team suggestion.';
+      const message = await db.insertMessage({
+        conversationId: main.id, sender: 'user', text,
+        blocks: [{ type: 'text', text }, { type: 'team_decision', proposalId: current.id, agentIds: chosen.map(({ id }) => id) }],
+      });
+      bus.emit({ type: 'message.created', message });
+      if (chosen.length && !scopeQuestionPending(history, main.orchestratorId)) orchestrator.handleUserMessage(main, message);
+      return c.json({ message }, 201);
+    } finally {
+      promoting.delete(main.id);
+    }
+  });
+
   app.post('/api/conversations/:id/start-work', async (c) => {
     const main = await db.getConversation(c.req.param('id'));
-    if (!main?.isMain || !main.workspaceId) return c.json({ error: 'Open new work from the project’s main channel.' }, 404);
+    if (!main?.workspaceId || !isProjectPlanningChannel(main) || main.archivedAt) return c.json({ error: 'Open new work from a project planning channel.' }, 404);
     const input: { name?: unknown; title?: unknown; brief?: unknown; members?: unknown; proposed?: unknown; sourceMessageId?: unknown } = await c.req.json().catch(() => ({}));
     if (typeof input.name !== 'string' || typeof input.brief !== 'string' || !input.brief.trim()
       || input.name.length > 80 || input.brief.length > 4000 || !Array.isArray(input.members)) {
@@ -692,27 +778,43 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (promoting.has(main.id)) return c.json({ error: 'A channel is already being opened from this project.' }, 409);
     promoting.add(main.id);
     try {
-      const history = await db.listMessages(main.id, { last: 200 });
+      const history = await db.listMessages(main.id);
       const request = typeof input.sourceMessageId === 'string' ? await db.getMessage(input.sourceMessageId) : null;
       if (!request || request.conversationId !== main.id || request.sender !== 'user') {
         return c.json({ error: 'There is no user request to open a channel from.' }, 409);
       }
       const alreadyOpened = history.some((message) => message.blocks.some((block) => block.type === 'work_link' && block.sourceMessageId === request.id));
       if (alreadyOpened && input.proposed !== true) return c.json({ error: 'This request already has a work channel. Ask before splitting it.' }, 409);
+      const current = currentTeamProposal(history);
+      const active = current && !current.opened ? current : null;
+      if (active && !active.decision) return c.json({ error: 'Wait for the user to choose or skip the suggested team.' }, 409);
+      const approved = active?.decision?.agentIds.length ? active : null;
+      if (approved && scopeQuestionPending(history, main.orchestratorId)) {
+        return c.json({ error: 'Wait for the user to answer the scope question before starting.' }, 409);
+      }
+      const memberIds = approved?.decision?.agentIds ?? input.members.filter((member): member is string => typeof member === 'string');
+      if (!memberIds.some((id) => id !== main.orchestratorId)) return c.json({ error: 'Choose a team to carry out the work.' }, 400);
+      if (approved && memberIds.some((id) => {
+        const agent = db.getAgent(id);
+        return !agent || agent.admin || onVacation(agent);
+      })) return c.json({ error: 'The agreed team is no longer available. Show a revised team card before starting.' }, 409);
       const { conversation, task } = await createChannel(channelDeps, {
         kind: 'work', title: input.name, taskTitle: typeof input.title === 'string' ? input.title.trim().slice(0, 80) : undefined, workspaceId: main.workspaceId,
-        memberIds: input.members.filter((member): member is string => typeof member === 'string'),
+        memberIds,
       });
       if (task) {
         const updated = await tasks.update(task.id, { description: input.brief });
         if (updated) bus.emit({ type: 'task.changed', task: updated });
       }
-      const brief = `Request from [#${main.title}](#/c/${main.id}):\n\n${request.text}\n\nWork brief:\n${input.brief}`;
-      const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text: brief });
+      const initialRequest = approved && history.find((message) => message.id === approved.proposal.sourceMessageId);
+      const brief = `Request from [#${main.title}](#/c/${main.id}):\n\n${initialRequest ? initialRequest.text : request.text}\n\nWork brief:\n${input.brief}`;
+      const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text: brief, blocks: [{ type: 'text', text: brief }, { type: 'work_kickoff' }] });
       bus.emit({ type: 'message.created', message: kickoff });
       const text = `Started [#${conversation.title}](#/c/${conversation.id}).`;
       const link = await db.insertMessage({ conversationId: main.id, sender: 'system', text, blocks: [
-        { type: 'text', text }, { type: 'work_link', sourceMessageId: request.id, conversationId: conversation.id },
+        { type: 'text', text },
+        { type: 'work_link', sourceMessageId: request.id, conversationId: conversation.id, title: conversation.title,
+          firstForRequest: !alreadyOpened, ...(approved ? { teamProposalId: approved.id } : {}) },
       ] });
       bus.emit({ type: 'message.created', message: link });
       orchestrator.handleTaskBrief(conversation);
@@ -768,8 +870,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     catch (e) { return refused(c, e); }
   });
 
-  /** Removes an agent from a channel. Not the admin (it is in every channel), and not while it has a turn running here.
-   *  A channel keeps at least one agent besides the Manager, except a task channel (the admin can staff it again). */
+  /** Removes an agent from a channel unless it is the Manager or has a turn running here. */
   app.delete('/api/conversations/:id/members/:agentId', async (c) => {
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
@@ -778,9 +879,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!agent) return c.json({ error: 'not a member of this channel' }, 404);
     if (agent.admin) return c.json({ error: `${agent.name} is the Manager: it is in every channel and orchestrates it` }, 400);
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it first` }, 409);
-    if (!conv.isMain && !conv.taskId && !conv.members.some((m) => !m.admin && m.id !== agent.id)) {
-      return c.json({ error: 'a channel needs at least one agent besides the Manager; delete the channel instead' }, 400);
-    }
     if (turns.isAgentBusyIn(conv.id, agent.id)) return c.json({ error: `${agent.name} is still working here; wait for it to finish or press Stop` }, 409);
     const { byAdmin } = (await c.req.json().catch(() => ({}))) as { byAdmin?: unknown };
     const by = byAdmin === true ? db.admin()?.name ?? userName() : userName();

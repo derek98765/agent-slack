@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ENGINES, engineStatus, nextFreeName, TEMPLATE_CATEGORIES, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo, type TemplateCategory } from 'shared';
 import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel } from '../agentsPage.ts';
-import { copyText } from '../menu.tsx';
+import { copyText, useMenu } from '../menu.tsx';
 import { TemplateFace } from './Avatar.tsx';
 import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
@@ -14,7 +14,7 @@ import PortraitPanel from './PortraitPanel.tsx';
 import { useLeaveGuard } from './DiscardChangesModal.tsx';
 import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, startingPortrait } from '../portraits.ts';
-import { ask } from '../dialog.tsx';
+import { ask, errText, tell } from '../dialog.tsx';
 
 /** The Templates tab's chips: All, then each category. */
 type TemplateChip = 'All' | TemplateCategory;
@@ -35,6 +35,7 @@ export default function NewAgentPage() {
   const panel = useStore((s) => s.panel);
   const closePanel = useStore((s) => s.closePanel);
   const start = panel?.kind === 'new' ? panel : null;
+  const channelId = start?.channelId;
   // Opened with a template: its form, inside the Templates tab (Back goes to the grid).
   const [tab, setTab] = useState<NewAgentTab>(start?.template ? 'templates' : start?.tab ?? 'custom');
   const [tpl, setTpl] = useState<TemplateForm | null>(start?.template ? { template: start.template, key: 0 } : null);
@@ -62,6 +63,29 @@ export default function NewAgentPage() {
   // Back, Cancel and leaving from the rail or top bar ask first when either form has something typed in it.
   const { leave, discard } = useLeaveGuard(() => scratchTyped.current || tplTyped.current, closePanel);
 
+  const returnToPicker = () => { if (channelId) useStore.getState().openMembers(channelId, 'add'); };
+  const onCreated = channelId ? async (created: Agent[]) => {
+    const { addMember, refresh } = useStore.getState();
+    const added: Agent[] = [];
+    const failures: string[] = [];
+    // Each add returns the full channel. Apply them in order so a later response includes the earlier adds.
+    for (const agent of created) {
+      try {
+        await addMember(channelId, agent.id);
+        added.push(agent);
+      } catch (e) { failures.push(`${agent.name}: ${errText(e)}`); }
+    }
+    await refresh().catch(() => {});
+    if (useStore.getState().panel === start) {
+      closePanel();
+      useStore.getState().openMembers(channelId);
+      if (added.length) useMenu.getState().showToast(added.length === 1
+        ? `${added[0].name} added to the channel.`
+        : `${added.length} agents added to the channel.`);
+      if (failures.length) void tell(failures.join('\n\n'), 'Couldn’t add new agents to the channel');
+    }
+  } : undefined;
+
   const pick = async (t: AgentTemplate) => {
     setBrowsing(false);
     // The template already open: back to it as it was left.
@@ -80,7 +104,7 @@ export default function NewAgentPage() {
     <main className="agent-editor">
       <div className="agent-editor-inner">
         {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
-        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={14} />Back</Button>
+        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave(returnToPicker))}><Icon name="arrow-left" size={14} />Back</Button>
         <header className="agent-editor-head">
           <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
@@ -95,18 +119,18 @@ export default function NewAgentPage() {
           <section className="agent-editor-card">
             {/* Both forms stay mounted while hidden, so switching tabs keeps what was typed. */}
             <div hidden={tab !== 'custom'}>
-              <AgentForm portrait={scratchPortrait} actionsIn={scratchActions} onTyped={(v) => { scratchTyped.current = v; }} />
+              <AgentForm portrait={scratchPortrait} actionsIn={scratchActions} onCreated={onCreated} onTyped={(v) => { scratchTyped.current = v; }} />
             </div>
             {tpl && (
               <div hidden={!onTemplateForm}>
-                <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} actionsIn={tplActions} onTyped={(v) => { tplTyped.current = v; }} />
+                <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} actionsIn={tplActions} onCreated={onCreated} onTyped={(v) => { tplTyped.current = v; }} />
               </div>
             )}
             {tab === 'templates' && !onTemplateForm && (
               <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} query={query} setQuery={setQuery}
                 category={category} setCategory={setCategory} current={tpl?.template.id} />
             )}
-            {tab === 'import' && <ImportTab engines={engines} />}
+            {tab === 'import' && <ImportTab engines={engines} onCreated={onCreated} />}
           </section>
           {onForm && (
             <aside className="agent-editor-side">
@@ -196,7 +220,7 @@ interface Item { key: string; name: string; description: string; meta: string | 
 
 /** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents), the Gemini and Grok CLIs
  *  (~/.gemini/agents, ~/.grok/agents) or HelloMinds. Minds can only be added this way. */
-function ImportTab({ engines }: { engines: EnginesInfo | null }) {
+function ImportTab({ engines, onCreated }: { engines: EnginesInfo | null; onCreated?: (agents: Agent[]) => Promise<void> }) {
   const { closePanel, refresh, openConversation } = useStore();
   const [source, setSource] = useState<Source>('claude');
   const [items, setItems] = useState<Item[] | null>(null);
@@ -241,6 +265,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
     setError(null); setBusy(true);
     try {
       const { created, skipped } = source === 'minds' ? await api.importMinds([...picked]) : await api.importAgents([...picked], source);
+      if (created.length && onCreated) { await onCreated(created); return; }
       await refresh();
       if (skipped.length && !created.length) { setError(`Nothing imported; skipped: ${skipped.join(', ')}`); return; }
       const conv = created[0] && useStore.getState().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === created[0].id);

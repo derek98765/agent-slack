@@ -1,14 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import type { Agent, MessageBlock, TeamRound, TeamRoundJob, UserProfile } from 'shared';
+import { onVacation, type Agent, type MessageBlock, type TeamRound, type TeamRoundJob, type UserProfile } from 'shared';
 import { serverEventListeners, useStore } from '../store.ts';
 import { activityFeed } from '../agentActivity.ts';
 import { DUR, EASE_OUT, listItem } from '../motion.ts';
 import { agentFiles } from '../files.ts';
+import type { EditedSummary } from '../agentChanges.ts';
 import FileCards from './FileCards.tsx';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
-import { Button, IconButton, Tabs } from './ui/Controls.tsx';
+import { Button, Tabs } from './ui/Controls.tsx';
 
 type PersonId = string | null;
 type LiveStatus = { waiting: boolean; label: string };
@@ -16,6 +17,8 @@ type Point = { x: number; y: number };
 type Pulse = { key: string; job: TeamRoundJob; inverse: boolean };
 
 const FACE = 25;
+/** You are the owner: a larger avatar than the agents', with no card around it. */
+const FACE_YOU = 40;
 /** Lines kept in view before the oldest ones are pushed out of the top. */
 const FEED_LINES = 5;
 const FEED_GLIDE = { layout: { duration: DUR.base, ease: EASE_OUT as unknown as [number, number, number, number] } };
@@ -100,11 +103,26 @@ function statusFor(job: TeamRoundJob, live: LiveStatus | undefined, name: (id: P
   }
 }
 
+/** "Edited 2 files +11 −11": what the agent's last turn changed. The numbers count every file with a text diff. */
+function EditedCard({ summary }: { summary: EditedSummary | undefined }) {
+  if (!summary) return null;
+  return <span className="team-map-edited">
+    <span className="team-map-edited-icon"><Icon name="file-text" size={12} /></span>
+    <strong>Edited {summary.files} {summary.files === 1 ? 'file' : 'files'}</strong>
+    {summary.lines && <span className="team-map-edited-lines"><span className="chg-add">+{summary.lines.added}</span> <span className="chg-del">−{summary.lines.removed}</span></span>}
+  </span>;
+}
+
+/** A card says only Working or Available: working includes waiting for the user's answer; everything else is available. */
+const busy = (key: string) => key === 'working' || key === 'waiting-user';
+
 interface GraphProps {
   round: TeamRound;
   profile: UserProfile;
   agents: Map<string, Agent>;
   liveStatuses: Map<string, LiveStatus>;
+  /** What each agent's latest reply edited, shown on its card once it is not working. */
+  edited: Map<string, EditedSummary>;
   returnTo?: string;
   onActivity: (job: TeamRoundJob) => void;
   /** Nobody has work: the round is the channel's team, and every agent says it has none. */
@@ -112,7 +130,7 @@ interface GraphProps {
 }
 
 /** You, the Manager and the round's agents, joined by who handed work to whom. */
-function TeamGraph({ round, profile, agents, liveStatuses, returnTo, onActivity, idle = false }: GraphProps) {
+function TeamGraph({ round, profile, agents, liveStatuses, edited, returnTo, onActivity, idle = false }: GraphProps) {
   const statusOf = (job: TeamRoundJob) => idle ? { key: 'idle', label: 'No task in progress' }
     : statusFor(job, job.turnId ? liveStatuses.get(job.turnId) : undefined, name);
   const graph = useRef<HTMLDivElement>(null);
@@ -124,7 +142,7 @@ function TeamGraph({ round, profile, agents, liveStatuses, returnTo, onActivity,
     ...(round.coordinatorId ? [round.coordinatorId] : []), ...jobs.keys(),
   ])];
   const actorKey = JSON.stringify(actors);
-  const name = (agentId: PersonId) => agentId === null ? 'You' : agents.get(agentId)?.name ?? 'Agent';
+  const name = (agentId: PersonId) => agentId === null ? profile.displayName.trim() || 'You' : agents.get(agentId)?.name ?? 'Agent';
   const refFor = (agentId: PersonId) => (el: HTMLElement | null) => {
     if (el) nodes.current.set(agentId, el);
     else nodes.current.delete(agentId);
@@ -175,21 +193,25 @@ function TeamGraph({ round, profile, agents, liveStatuses, returnTo, onActivity,
           {actors.map((actorId) => {
             const job = actorId ? jobs.get(actorId) : undefined;
             const status = job ? statusOf(job) : undefined;
-            const face = <span className="team-map-avatar" data-phase={status?.key} style={{ width: FACE, height: FACE }}>
-              {actorId === null ? <UserAvatar profile={profile} size={FACE} /> : <AgentAvatar agent={agents.get(actorId)} size={FACE} />}
+            const size = actorId === null ? FACE_YOU : FACE;
+            // An agent on vacation takes no work, so it reads "Not available" with a grey dot.
+            const state = status && busy(status.key) ? 'working' : onVacation(actorId ? agents.get(actorId) : undefined) ? 'away' : 'idle';
+            const face = <span className="team-map-avatar" data-phase={status?.key} style={{ width: size, height: size }}>
+              {actorId === null ? <UserAvatar profile={profile} size={size} /> : <AgentAvatar agent={agents.get(actorId)} size={size} />}
             </span>;
             const copy = <span className="team-map-node-copy">
               <strong>{name(actorId)}</strong>
-              {status && <span className="team-map-status" data-phase={status.key}>
-                {status.key === 'done' && <Icon name="check" size={12} />}{status.label}
+              {status && <span className="team-map-status" data-state={state}>
+                <span className="team-map-dot" aria-hidden="true" />{state === 'working' ? 'Working' : state === 'away' ? 'Not available' : 'Available'}
               </span>}
               {job?.phase === 'working' && job.turnId && <LiveFeed turnId={job.turnId} />}
             </span>;
+            const result = actorId && (status?.key === 'idle' || status?.key === 'done') ? <EditedCard summary={edited.get(actorId)} /> : null;
             return job && !idle ? <Button key={actorId} ref={refFor(actorId)} type="button" appearance="plain" className="team-map-node team-map-pick"
               onClick={() => onActivity(job)} aria-description={`Assigned by ${name(job.fromAgentId)}${job.task ? `: ${job.task}` : ''}`}>
-              {face}{copy}<Icon name="chevron-right" size={13} />
+              {face}{copy}<Icon name="chevron-right" size={13} />{result}
             </Button>
-              : <div key={actorId ?? 'you'} ref={refFor(actorId)} className="team-map-node">{face}{copy}</div>;
+              : <div key={actorId ?? 'you'} ref={refFor(actorId)} className={actorId === null ? 'team-map-node team-map-you' : 'team-map-node'}>{face}{copy}{result}</div>;
           })}
         </div>
   );
@@ -254,9 +276,6 @@ export default function TeamMap({ round, conversationId, cwd, replyBlocks, membe
             {name === 'status' ? 'Status' : 'Files'}
           </Button>)}
         </Tabs>
-        <IconButton className="agent-trace-close" type="button" aria-label="Close status" data-tip="Close" onClick={onClose}>
-          <Icon name="x" size={14} />
-        </IconButton>
       </header>
       <div id={`${id}-panel-status`} role="tabpanel" aria-labelledby={`${id}-tab-status`} tabIndex={0}
         className="agent-trace-scroll team-map-scroll tab-pane" hidden={tab !== 'status'}>

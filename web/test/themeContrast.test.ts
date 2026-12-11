@@ -98,7 +98,7 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
     ['--ink', ['--surface'], 3], ['--ink', ['--surface-muted'], 3]],
   'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
-  '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
+  '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened",
   '.agent-first-faces > :is(:nth-child(2), :nth-child(4))': 'decorative portraits', '.agent-first-faces > :is(:first-child, :last-child)': 'decorative portraits',
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',

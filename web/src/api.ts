@@ -244,5 +244,7 @@ export const api = {
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string, images: string[] = []) => post(`/api/conversations/${id}/messages`, 'POST', { text, images }).then((r) => json<{ message: Message }>(r)),
+  chooseProjectTeam: (id: string, proposalId: string, agentIds: string[]) =>
+    post(`/api/conversations/${id}/team-proposal/${proposalId}`, 'PUT', { agentIds }).then((r) => json<{ message: Message }>(r)),
   setReaction: (messageId: string, reaction: Reaction | null) => post(`/api/messages/${messageId}/reaction`, 'PUT', { reaction }).then((r) => json<Message>(r)),
 };

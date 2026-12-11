@@ -122,10 +122,11 @@ describe('channel members after creation', () => {
     expect((await db.getConversation(conv.id))!.orchestratorId).toBe(pm.id);
   });
 
-  it('keeps at least one agent besides the admin', async () => {
-    const { conv, planner, reviewer, codex, call } = (await setup());
+  it('lets a regular channel keep only its Manager', async () => {
+    const { db, conv, planner, reviewer, codex, pm, call } = (await setup());
     for (const a of [planner, reviewer]) expect((await call('DELETE', `/api/conversations/${conv.id}/members/${a.id}`)).status).toBe(200);
-    expect((await call('DELETE', `/api/conversations/${conv.id}/members/${codex.id}`)).status).toBe(400);
+    expect((await call('DELETE', `/api/conversations/${conv.id}/members/${codex.id}`)).status).toBe(200);
+    expect((await db.getConversation(conv.id))?.members.map((m) => m.id)).toEqual([pm.id]);
   });
 });
 

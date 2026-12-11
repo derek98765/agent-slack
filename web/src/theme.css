@@ -55,6 +55,9 @@
   --male: #2F6FDB; --female: #D63F8C;
   --warn: #E8912D; --warn-soft: #FFF1DB; --warn-faint: #FFF9F0; --warn-line: #F3D29A; --warn-ink: #8A4B00;
   --yellow: #ECB22E; --blue: #2F7BEA;
+  /* The Working dot's breathing ring. */
+  --shadow-breathe-in: 0 0 0 0 color-mix(in srgb, var(--yellow) 55%, transparent);
+  --shadow-breathe-out: 0 0 0 4px color-mix(in srgb, var(--yellow) 0%, transparent);
   --highlight: #FFF9E0; --highlight-flash: #FFE58A;
 
   /* Gradients (DESIGN.md says where each may go). White text only on --grad-primary and --grad-item. */
@@ -153,7 +156,7 @@
   --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in: cubic-bezier(.4,0,1,1);
   --dur-scene: .7s; --ease-scene: cubic-bezier(.65,0,.35,1);
   --dur-message-flash: 1.2s; --dur-typing-dot: 1.2s; --dur-thinking: 1.6s;
-  --dur-skeleton: 1.4s; --dur-import-shimmer: 1.2s;
+  --dur-skeleton: 1.4s; --dur-breathe: 1.8s; --dur-import-shimmer: 1.2s;
   --dur-portrait-breathe: 2.4s; --dur-portrait-shine: 1.8s;
   --text-channel-initial: 36px;
   --dur-spinner: .8s; --dur-spinner-reduced: 2.4s; --dur-spin: .9s;
@@ -387,7 +390,7 @@
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-hint-btn, .rail-item, .rail-icon,
   .ws-menu-item, .tab, .task-tab, .act-tab, .agent-trace-tabs > button, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
   .avatar-choice, .task-card, .act-card, .file-card, .search-hit, .agent-activity, .activity-row,
-  .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .lightbox-btn,
+  .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .top-status, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
   .card.pickable, .rail-me > *, .sb-section-actions, .sb-resizer, .tool-group-more, .task-title-input,
@@ -995,7 +998,9 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-col-new { display:flex; align-items:center; gap:var(--space-8); width:100%; min-height:40px; padding-inline:var(--space-12); border-radius:calc(var(--r-md) + var(--space-tight)); border:1px solid color-mix(in srgb, var(--lane) var(--lane-line, 22%), var(--surface)); background:color-mix(in srgb, var(--lane) 3%, var(--surface)); color:var(--lane-action-ink, var(--lane)); font-size:var(--text-sm); font-weight:700; text-align:start; flex-shrink:0; }
 .task-col-new:hover { background:var(--surface); border-color:color-mix(in srgb, var(--lane) 30%, var(--surface)); }
 .task-col-new:focus-visible { outline-offset:-3px; }
-.task-col-body { overflow-y:auto; display:flex; flex-direction:column; gap:var(--space-8); min-height:0; }
+/* The scrollbar sits out in the lane's padding, 2px from its edge, not against the cards: the body reaches 5px into the
+   padding and always keeps room for the bar (scrollbar-gutter), so cards line up with New task in every lane. */
+.task-col-body { overflow-y:auto; scrollbar-gutter:stable; margin-right:calc(-1 * var(--space-6)); padding-right:var(--space-hairline); display:flex; flex-direction:column; gap:var(--space-8); min-height:0; }
 .task-card { background:var(--surface); border:1px solid var(--line-soft); border-radius:var(--r-md); padding:var(--space-12) var(--space-16); cursor:grab; box-shadow:var(--shadow-rest); }
 .task-card:hover { border-color:var(--line-strong); box-shadow:var(--shadow-card); }
 .task-card.active { border-color:var(--accent); box-shadow:var(--ring); }
@@ -1052,7 +1057,7 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 /* Stacked lanes fit all their cards so the board owns the vertical scroll. */
 @container task-content (max-width: 810px) {
   .task-board { grid-template-columns:repeat(2, minmax(0, 1fr)); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; }
-  .task-col-body { flex:1 0 auto; overflow:visible; }
+  .task-col-body { flex:1 0 auto; overflow:visible; margin-right:0; padding-right:0; }
 }
 @container task-content (max-width: 576px) {
   .task-head { padding-block:var(--space-16) var(--space-12); }
@@ -1186,6 +1191,9 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .top-nav button { width:31px; height:31px; border-radius:var(--r-md); display:grid; place-items:center; color:rgb(var(--frame) / .85); }
 .top-nav button:hover:not(:disabled) { background:rgb(var(--frame) / .16); color:var(--sb-text-strong); }
 .top-nav button:disabled { opacity:.35; cursor:default; }
+/* The Status panel's toggle: a bare icon at the top bar's right end, brighter on hover and while open. */
+.top-status { position:absolute; right:var(--space-16); top:50%; transform:translateY(-50%); display:grid; place-items:center; color:rgb(var(--frame) / .85); }
+.top-status:hover, .top-status[aria-pressed="true"] { color:var(--sb-text-strong); }
 
 .avatar-wrap { position:relative; display:inline-block; flex-shrink:0; line-height:0; }
 .provider-badge { position:absolute; right:-3px; bottom:-3px; border-radius:var(--r-sm); display:grid; place-items:center; border:1.5px solid var(--surface); box-sizing:content-box; overflow:hidden; background:var(--surface); }
@@ -1297,8 +1305,6 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 /* A member in the Members modal: its ⋯ (View details, Remove from channel) is always shown. */
 .member-item { display:flex; align-items:center; gap:var(--space-16); }
 .member-item > .more-btn, .member-item > .btn { flex-shrink:0; }
-/* A search result already in the channel: dimmed, with a disabled "Added". */
-.member-item.added > :not(.btn) { opacity:.5; }
 /* Create a channel's Add / Added toggle: pressed reads as picked (accent border, text and wash). */
 .btn.member-pick { display:inline-flex; align-items:center; gap:var(--space-4); min-width:68px; justify-content:center; }
 .btn.member-pick[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent-ink); }
@@ -1492,6 +1498,11 @@ button.pill.reaction:hover { border-color:var(--accent); }
 ::-webkit-scrollbar-thumb { background:rgb(var(--scroll) / .25); border-radius:var(--r-md); }
 ::-webkit-scrollbar-thumb:hover { background:rgb(var(--scroll) / .45); }
 .dark-scroll::-webkit-scrollbar-thumb, nav[aria-label="Sections"]::-webkit-scrollbar-thumb { background:rgb(var(--frame) / .28); }
+/* A task lane's own scroll: thinner and fainter on its tinted lane, darker only when pointed at. */
+.task-col-body::-webkit-scrollbar { width:4px; }
+.task-col-body::-webkit-scrollbar-thumb { background:rgb(var(--scroll) / .12); border-radius:var(--r-pill); }
+.task-col-body:hover::-webkit-scrollbar-thumb { background:rgb(var(--scroll) / .2); }
+.task-col-body::-webkit-scrollbar-thumb:hover { background:rgb(var(--scroll) / .35); }
 .dark-scroll::-webkit-scrollbar-thumb:hover, nav[aria-label="Sections"]::-webkit-scrollbar-thumb:hover { background:rgb(var(--frame) / .5); }
 /* Stage 39: an archived channel's read-only bar (in place of the message box), the admin's cleanup reminder, and the
    rows of the Take a look and Archived lists. */
@@ -1508,4 +1519,5 @@ button.pill.reaction:hover { border-color:var(--accent); }
   * { scrollbar-width:thin; scrollbar-color:rgb(var(--scroll) / .25) transparent; }
   .dark-scroll, nav[aria-label="Sections"] { scrollbar-color:rgb(var(--frame) / .28) transparent; }
   .act-tabs { scrollbar-width:none; }
+  .task-col-body { scrollbar-color:rgb(var(--scroll) / .15) transparent; }
 }

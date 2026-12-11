@@ -139,7 +139,7 @@ export function createSkillShellUpdateHook(firstUpdatePosted: () => boolean, pro
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreSkillShellCommand') return {};
       if (projectReadOnly) {
-        return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: '#general reads project files and cannot run shell commands.' } };
+        return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: 'Project planning channels cannot run shell commands.' } };
       }
       if (input.invoked_by === 'user' || firstUpdatePosted()) return {};
       return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };

@@ -455,13 +455,18 @@ describe('REST', () => {
     expect((await call('DELETE', '/api/conversations/nope/messages')).status).toBe(404);
   });
 
-  it('creates a channel with the admin and 1+ agents in a workspace, with its card, and rejects bad input', async () => {
+  it('creates a channel with the Manager and optional agents in a workspace, with its card, and rejects bad input', async () => {
     const { call, db, ws, agent: a } = (await setup());
     const admin = await ensureAdmin(db);
     const b = db.createAgent({ name: 'B' });
     expect((await call('POST', '/api/conversations', { title: '', memberIds: [a.id, b.id], workspaceId: ws.id })).status).toBe(400);
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [], workspaceId: ws.id })).status).toBe(400);
-    expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [admin.id], workspaceId: ws.id })).status).toBe(400);
+    for (const memberIds of [[], [admin.id]]) {
+      const solo = await call('POST', '/api/conversations', { title: 'solo', memberIds, workspaceId: ws.id });
+      expect(solo.status).toBe(201);
+      const channel = await solo.json();
+      expect(channel).toMatchObject({ orchestratorId: admin.id, taskId: expect.any(String) });
+      expect(channel.members.map((member: { id: string }) => member.id)).toEqual([admin.id]);
+    }
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, 'nope'], workspaceId: ws.id })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [a.id, b.id] })).status).toBe(400);
     const res = await call('POST', '/api/conversations', { title: 'launch', memberIds: [a.id, b.id], workspaceId: ws.id });

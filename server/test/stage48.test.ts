@@ -129,9 +129,13 @@ describe('stage 48: a channel with no project', () => {
     expect(again.title).toBe('ideas-2');
   });
 
-  it('needs an agent besides the Manager; a missing or unknown project is still refused', async () => {
-    const { call, helper } = await withChannel();
-    expect((await call('POST', '/api/conversations', { title: 'alone', workspaceId: null, memberIds: [] })).status).toBe(400);
+  it('can start with only the Manager and still validates the project and name', async () => {
+    const { call, helper, chief } = await withChannel();
+    const solo = await call('POST', '/api/conversations', { title: 'alone', workspaceId: null, memberIds: [] });
+    expect(solo.status).toBe(201);
+    const channel = await solo.json() as ConversationWithMembers;
+    expect(channel).toMatchObject({ workspaceId: null, mode: 'discuss', branch: null, taskId: null, orchestratorId: chief.id });
+    expect(channel.members.map((m) => m.id)).toEqual([chief.id]);
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [helper.id] })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'x', workspaceId: 'gone', memberIds: [helper.id] })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'general', workspaceId: null, memberIds: [helper.id] })).status).toBe(400);

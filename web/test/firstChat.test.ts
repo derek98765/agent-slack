@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import type { ConversationWithMembers, SetupState } from 'shared';
+import type { ConversationWithMembers, Message, SetupState } from 'shared';
 import MessagePane from '../src/components/MessagePane.tsx';
 import { createBackend } from '../src/demo/backend.ts';
 import { useStore } from '../src/store.ts';
@@ -87,5 +87,38 @@ it.each([
     Object.assign(initial, original);
     useStore.setState(original, true);
     vi.useRealTimers();
+  }
+});
+
+it('shows project team suggestions only inside the selectable chat card', () => {
+  const initial = useStore.getInitialState();
+  const original = { ...initial };
+  const general = { id: 'hk-artists', title: 'hk-artists', kind: 'group', workspaceId: 'project', branch: null, taskId: null, mode: 'discuss', members: [] } as unknown as ConversationWithMembers;
+  const card = {
+    id: 'proposal', conversationId: general.id, sender: 'agent', kind: 'chat', agentId: 'manager', createdAt: '2026-12-11T09:01:00Z',
+    text: 'Suggested team', blocks: [{ type: 'team_proposal', sourceMessageId: 'request', agents: [
+      { id: 'design', name: 'UX/UI Designer', reason: 'Design the collection screen.' },
+      { id: 'build', name: 'Developer', reason: 'Build the collection screen.' },
+    ] }],
+  } as Message;
+  const render = (list: Message[]) => {
+    Object.assign(initial, { activeId: general.id, conversations: [general], loadedMsgs: { [general.id]: true }, messages: { [general.id]: list } });
+    return renderToStaticMarkup(createElement(MessagePane));
+  };
+  try {
+    const pending = render([card]);
+    expect(pending).toContain('guided-team');
+    expect(pending.match(/UX\/UI Designer/g)).toHaveLength(2); // one visible label and one checkbox name
+    expect(pending.match(/type="checkbox"/g)).toHaveLength(2);
+    expect(pending).toContain('Use selected team');
+    const decision = {
+      ...card, id: 'decision', sender: 'user', text: 'Use the selected team for this work.', agentId: null, createdAt: '2026-12-11T09:02:00Z',
+      blocks: [{ type: 'team_decision', proposalId: card.id, agentIds: ['build'] }],
+    } as Message;
+    const selected = render([card, decision]);
+    expect(selected).not.toContain('Use selected team');
+    expect(selected.match(/>Selected<\/span>/g)).toHaveLength(1);
+  } finally {
+    Object.assign(initial, original);
   }
 });

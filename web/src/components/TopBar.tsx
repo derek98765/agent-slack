@@ -6,6 +6,7 @@ import { useNav } from '../nav.ts';
 import headquartrLogo from '../images/logo/headquartr-logo.png';
 import Icon from './Icon.tsx';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
+import { useStatusPanel } from '../statusPanel.ts';
 
 /** Bold the query (or, for several words, the first one found) inside a short snippet around it. */
 function Snippet({ text, q: query }: { text: string; q: string }) {
@@ -38,6 +39,7 @@ export default function TopBar() {
   };
   const { index, places, back, forward } = useNav();
   const leaveEditor = useStore((s) => s.leaveEditor);
+  const status = useStatusPanel();
   // Click anywhere outside the search area dismisses the results.
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setSearchQuery(''); };
@@ -66,6 +68,8 @@ export default function TopBar() {
         aria-activedescendant={active >= 0 && searchHits[active] ? `hit-${searchHits[active].message.id}` : undefined}
       />
       </div>
+      {status.toggle && <Button appearance="plain" className="top-status" aria-label="Status" data-tip={status.open ? 'Close status' : 'Status'}
+        aria-pressed={status.open} onClick={(e) => status.toggle?.(e.currentTarget)}><Icon name="panel-right" size={18} filled={status.open} /></Button>}
       {searchQuery.trim() && (
         <div className="search-pop" id="search-results" role="listbox" aria-label="Search results">
           {searching && searchHits.length === 0 && (

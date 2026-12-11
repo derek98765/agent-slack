@@ -65,7 +65,8 @@ function AgentChat() {
   };
   const load = useStore((s) => s.load);
   const detailsOpen = useStore((s) => s.details.open);
-  const membersConv = useStore((s) => s.conversations.find((c) => c.id === s.membersFor));
+  const membersDialog = useStore((s) => s.membersDialog);
+  const membersConv = useStore((s) => s.conversations.find((c) => c.id === s.membersDialog?.channelId));
   const closeMembers = useStore((s) => s.closeMembers);
   const agentPage = useStore((s) => s.agentPage);
   const panel = useStore((s) => s.panel);
@@ -96,8 +97,8 @@ function AgentChat() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
   const chat = view === 'chat' && !editor;
-  // Which page fills the stage beside the rail. A full page (Create / Edit agent) swipes in from the right over the
-  // view it came from and swipes back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
+  // Which page fills the stage beside the rail. A full page (Create / Edit agent) comes forward over the view it came
+  // from and sinks back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
   const pageKey = editor ?? view;
   const move = useStageMove(pageKey, editor !== null);
   const [paneSlot, setPaneSlot] = useState<HTMLDivElement | null>(null);
@@ -137,7 +138,8 @@ function AgentChat() {
         {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}
         {detailsOpen && !editor && <DetailsModal key="details" />}
-        {membersConv && <MembersModal key="members" conv={membersConv} onClose={closeMembers} />}
+        {membersDialog && membersConv && <MembersModal key={`members:${membersConv.id}:${membersDialog.screen}`}
+          conv={membersConv} initialScreen={membersDialog.screen} onClose={closeMembers} />}
       </AnimatePresence>
       <div className="banner-stack"><LaptopBanners /><NotificationBanner /></div>
       <Viewer />
@@ -162,13 +164,13 @@ function ChatMain({ agentPage }: { agentPage: string | null }) {
   );
 }
 
-/** How the stage moves to a new page: a swipe into or out of a full page, else a fade. Worked out once per change of
+/** How the stage moves to a new page: a full page coming forward or going back, else a fade. Worked out once per change of
  *  page (during render, so the new page and the one leaving both get it). */
 function useStageMove(key: string, full: boolean): StageMove {
   const last = useRef({ key, full, move: { kind: 'fade', dir: 0 } as StageMove });
   if (last.current.key !== key) {
     const was = last.current.full;
-    const move: StageMove = full ? { kind: 'swipe', dir: 1 } : was ? { kind: 'swipe', dir: -1 } : { kind: 'fade', dir: 0 };
+    const move: StageMove = full ? { kind: 'page', dir: 1 } : was ? { kind: 'page', dir: -1 } : { kind: 'fade', dir: 0 };
     last.current = { key, full, move };
   }
   return last.current.move;
