@@ -91,10 +91,15 @@ const CLAUSE_BREAK = /[.!?;:,\n\u2013\u2014]|\s-\s|\bbut\b/gi;
  *  name is ruled out, not chosen. "Don't forget" and "don't hesitate" don't negate what follows. */
 const NEGATED = /\b(?:not|never|no\s+longer|outside(?:\s+of)?|instead\s+of|rather\s+than|without|except)\b|n't\b(?!\s+(?:forget|hesitate)\b)/i;
 /** A comparison right before the cue ("like in opstack", "unlike in opstack", "as we did in opstack") or a past mention
- *  anywhere in the clause ("the bug I saw in opstack last week"): the project is talked about, not where to work now.
- *  "I'd like to work on opstack" is not a comparison: "like" counts only right before the cue. */
+ *  before the name in its clause ("the bug I saw in opstack"): the project may only be talked about. A comparison
+ *  ignores the name; a past mention asks with the card instead of moving, unless the clause starts with an instruction
+ *  ("check what was wrong in opstack"). Past words after the name ("work in opstack and fix what was failing") don't
+ *  count. "I'd like to work on opstack" is not a comparison: "like" counts only right before the cue. */
 const COMPARED_BEFORE = /\b(?:like|unlike|similar\s+to|same\s+as|compared\s+(?:to|with)|than|as\s+(?:we|you|i|they|he|she|it)\s+(?:did|do|does|had|have)(?:\s+(?:it|this|that))?)\s*$/i;
 const PAST = /\b(?:saw|seen|noticed|found|used\s+to|was|were|had|did|last\s+(?:week|month|year|time)|yesterday|ago|earlier|previously)\b/i;
+
+/** A clause that starts with an instruction, maybe after "please" or "can you": past words in it describe the work. */
+const INSTRUCTION = /^\s*(?:(?:please|pls|now|ok(?:ay)?|so|and|then)\s+)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:fix|check|work|look|find|debug|see|make|add|update|review|investigate|run|test|help|build|write|change|refactor|open|edit|figure|sort|clean|remove|delete|rename|move|go|start|continue|finish|implement|create|set|try|explain|show|tell|read)\b/i;
 
 /** The clause around [start, end): from the last break before it to the next one after it. */
 function clauseAround(text: string, start: number, end: number): { before: string; after: string } {
@@ -110,7 +115,7 @@ function clauseAround(text: string, start: number, end: number): { before: strin
 /** After a common-word name, a weak cue only counts at the end of a clause: "fix it in web." but not "in web browsers". */
 const CLAUSE_END = /^\s*(?:$|[.,;:!?)\n])/;
 
-interface NameHit { start: number; end: number; strong: boolean; weak: boolean }
+interface NameHit { start: number; end: number; strong: boolean; weak: boolean; unsure: boolean }
 
 function nameHits(plain: string, key: string, common: boolean): NameHit[] {
   const k = keyPattern(key);
@@ -133,10 +138,11 @@ function nameHits(plain: string, key: string, common: boolean): NameHit[] {
       for (const m of plain.matchAll(new RegExp(p, 'gi'))) {
         const start = m.index + m[0].indexOf(m[1]);
         const end = start + m[1].length;
-        const { before, after } = clauseAround(plain, m.index, m.index + m[0].length);
-        if (NEGATED.test(before) || COMPARED_BEFORE.test(before) || PAST.test(before) || PAST.test(after)) continue;
+        const { before } = clauseAround(plain, m.index, m.index + m[0].length);
+        if (NEGATED.test(before) || COMPARED_BEFORE.test(before)) continue;
+        const unsure = PAST.test(before) && !INSTRUCTION.test(before);
         if (!isStrong && common && !CLAUSE_END.test(plain.slice(m.index + m[0].length))) continue;
-        hits.push({ start, end, strong: isStrong, weak: !isStrong });
+        hits.push({ start, end, strong: isStrong, weak: !isStrong, unsure });
       }
     }
   };
@@ -152,7 +158,7 @@ export function namedProject<W extends Pick<Workspace, 'id' | 'name'>>(text: str
   for (const w of workspaces) {
     const common = isCommonProjectName(w.name);
     for (const key of new Set([w.name.trim().toLowerCase(), slug(w.name)].filter(Boolean))) {
-      for (const hit of nameHits(plain, key, common)) found.push({ ws: w, hit, sure: hit.strong || !common, len: hit.end - hit.start });
+      for (const hit of nameHits(plain, key, common)) found.push({ ws: w, hit, sure: (hit.strong || !common) && !hit.unsure, len: hit.end - hit.start });
     }
   }
   // "Hello" inside a hit for "Hello Minds" is the longer name, not a second project.

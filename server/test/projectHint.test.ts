@@ -77,10 +77,17 @@ describe('a DM naming a project in plain words or giving a folder path', () => {
   it('a comparison or a past mention does not move the chat', () => {
     expect(hint('do it like in opstack')).toBeNull();
     expect(hint('as we did in opstack, do it here')).toBeNull();
-    expect(hint('the bug I saw in opstack last week')).toBeNull();
+    expect(hint('the bug I saw in opstack last week')).toBe('ask ops'); // a past mention asks instead of moving
+    expect(hint('opstack: I saw it in opstack yesterday')).toBe('ask ops');
     expect(hint('unlike in opstack, here we keep it simple')).toBeNull();
     expect(hint('same as in opstack')).toBeNull();
     expect(hint("I'd like to work on opstack")).toBe('move ops (name)');
+    // Past words after the name, or in a clause that starts with an instruction, describe the work: still a move.
+    const qa = [...ws, { id: 'qa', name: 'qademo', path: '/Users/me/Projects/qademo' }];
+    expect(projectHint('Work in qademo and fix the test that was failing.', qa, HOME)).toMatchObject({ kind: 'move', workspace: { id: 'qa' } });
+    expect(hint('fix the build in opstack that was broken')).toBe('move ops (name)');
+    expect(hint('check what was wrong in opstack')).toBe('move ops (name)');
+    expect(hint('can you check what was wrong in opstack?')).toBe('move ops (name)');
     expect(hint("I'd like you to work on opstack today")).toBe('move ops (name)');
   });
 
