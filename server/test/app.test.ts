@@ -684,6 +684,104 @@ describe('REST', () => {
     expect(cwds).toEqual([join(dataDir, 'scratch', conv.id), join(dataDir, 'worktrees', ws.id, 'chat-bot')]);
   });
 
+  it('a DM in No project moves on a plain project name or a path inside one, before the turn; one already in a project stays', async () => {
+    const cwds: string[] = [];
+    const { call, conv, db, dataDir, orchestrator } = (await setup(async (i) => {
+      cwds.push(i.cwd);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: `s-${cwds.length}`, costUsd: 0, error: null };
+    }));
+    (await db.updateConversation(conv.id, { workspaceId: null })); // a new DM
+    const hm = await (await call('POST', '/api/workspaces', { path: tempRepo(), name: 'Hello Minds' })).json();
+    const other = await (await call('POST', '/api/workspaces', { path: tempRepo(), name: 'opstack' })).json();
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'please work on hello minds' });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBe(hm.id);
+    expect((await db.listMessages(conv.id)).map((m) => `${m.sender}: ${m.text}`)).toEqual(['system: Moved to Hello Minds', 'user: please work on hello minds', 'agent: ok']);
+    expect(cwds).toEqual([join(dataDir, 'worktrees', hm.id, 'chat-bot')]);
+    // Already in a project: a passing mention of another one doesn't move it (only the chip or #project does).
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: `how is this done in opstack? see ${other.path}/README.md` });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBe(hm.id);
+    // Back in No project, a path inside a project moves there.
+    await db.updateConversation(conv.id, { workspaceId: null });
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: `fix ${other.path}/src/a.ts` });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBe(other.id);
+    expect(cwds.at(-1)).toBe(join(dataDir, 'worktrees', other.id, 'chat-bot'));
+  });
+
+  it('a path in no project asks with a card and the turn waits: yes adds it as a project and moves, no runs in No project', async () => {
+    const cwds: string[] = [];
+    const { call, conv, db, dataDir, orchestrator } = (await setup(async (i) => {
+      cwds.push(i.cwd);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: `s-${cwds.length}`, costUsd: 0, error: null };
+    }));
+    (await db.updateConversation(conv.id, { workspaceId: null }));
+    const folder = tempRepo();
+    mkdirSync(join(folder, 'src'));
+    const before = (await db.listWorkspaces()).length;
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: `work in ${folder}/src please` });
+    await orchestrator.whenIdle(conv.id);
+    expect(cwds).toEqual([]); // waiting for the answer
+    let card = (await db.listMessages(conv.id)).at(-1)!;
+    expect(card).toMatchObject({ sender: 'system', text: `Add ${folder} as a project and move this chat there?` });
+    expect(card.blocks[1]).toMatchObject({ type: 'project_offer', path: folder, workspaceId: null, status: 'open' });
+    expect((await call('POST', `/api/messages/${card.id}/project-offer`, {})).status).toBe(400);
+    expect((await call('POST', `/api/messages/${card.id}/project-offer`, { accept: true })).status).toBe(200);
+    await orchestrator.whenIdle(conv.id);
+    const made = (await db.listWorkspaces()).find((w) => w.path === folder)!;
+    expect((await db.listWorkspaces()).length).toBe(before + 1);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBe(made.id);
+    expect(cwds).toEqual([join(dataDir, 'worktrees', made.id, 'chat-bot')]);
+    expect((await db.getMessage(card.id))!.blocks[1]).toMatchObject({ status: 'accepted' });
+    expect((await call('POST', `/api/messages/${card.id}/project-offer`, { accept: false })).status).toBe(409);
+    expect((await db.listMessages(conv.id)).map((m) => m.sender).slice(-3)).toEqual(['system', 'system', 'agent']); // the card, Moved to, the reply
+
+    // No: the turn runs where the chat is, and nothing is added.
+    await db.updateConversation(conv.id, { workspaceId: null });
+    const loose = tempRepo();
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: `look at ${loose}` });
+    card = (await db.listMessages(conv.id)).at(-1)!;
+    await call('POST', `/api/messages/${card.id}/project-offer`, { accept: false });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBeNull();
+    expect(cwds.at(-1)).toBe(join(dataDir, 'scratch', conv.id));
+    expect((await db.listWorkspaces()).some((w) => w.path === loose)).toBe(false);
+
+    // Another message instead of an answer: the card is skipped and both messages run, in order.
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: `and ${loose}?` });
+    card = (await db.listMessages(conv.id)).at(-1)!;
+    const n = cwds.length;
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'never mind, just chat' });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getMessage(card.id))!.blocks[1]).toMatchObject({ status: 'skipped' });
+    expect(cwds.length).toBe(n + 2);
+  });
+
+  it('a common-word project name asks before moving; a project with no folder here is asked about too', async () => {
+    const { call, conv, db, orchestrator } = (await setup());
+    (await db.updateConversation(conv.id, { workspaceId: null }));
+    const web = await (await call('POST', '/api/workspaces', { path: tempRepo(), name: 'web' })).json();
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'the web is slow, any ideas?' });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.listMessages(conv.id)).some((m) => m.blocks.some((b) => b.type === 'project_offer'))).toBe(false);
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'fix the login bug in web' });
+    const card = (await db.listMessages(conv.id)).at(-1)!;
+    expect(card.text).toBe('Move this chat to web?');
+    expect(card.blocks[1]).toMatchObject({ workspaceId: web.id, path: null });
+    await call('POST', `/api/messages/${card.id}/project-offer`, { accept: true });
+    await orchestrator.whenIdle(conv.id);
+    expect((await db.getConversation(conv.id))!.workspaceId).toBe(web.id);
+    // A project whose folder isn't set on this laptop: asked, and yes is refused until the folder is fixed.
+    await db.updateConversation(conv.id, { workspaceId: null });
+    const gone = await db.createWorkspace({ name: 'faraway', path: join(tempRepo(), 'missing') });
+    await call('POST', `/api/conversations/${conv.id}/messages`, { text: 'work on faraway' });
+    const ask = (await db.listMessages(conv.id)).at(-1)!;
+    expect(ask.blocks[1]).toMatchObject({ workspaceId: gone.id });
+    expect((await call('POST', `/api/messages/${ask.id}/project-offer`, { accept: true })).status).toBe(409);
+    expect((await db.getMessage(ask.id))!.blocks[1]).toMatchObject({ status: 'open' });
+  });
+
   it('a channel turn runs in a worktree of the workspace; worktrees are listed and removable', async () => {
     const cwds: string[] = [];
     const { call, db, dataDir, agent: a } = (await setup(async (i) => {

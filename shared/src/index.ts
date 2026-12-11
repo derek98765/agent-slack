@@ -309,7 +309,43 @@ export type MessageBlock = { at?: string } & (
   | { type: 'moved'; workspaceId: string | null }
   /** On a DM reply: the project its turn ran in (null: No project), which a move during the turn doesn't change. */
   | { type: 'ran_in'; workspaceId: string | null }
+  /** A DM in No project that gave a folder outside every project, or a project name that is a common word: the system
+   *  asks before moving it. The message waits for the answer; see ProjectOfferBlock. */
+  | ProjectOfferBlock
 );
+
+/** open: waiting, the source message not handed to the agent yet. accepted: moved (a folder became a project first).
+ *  declined: stayed in No project. skipped: the user sent another message instead, so the first one ran where it was. */
+export type ProjectOfferStatus = 'open' | 'accepted' | 'declined' | 'skipped';
+
+/** Exactly one of `workspaceId` (move to this project) and `path` (add this folder as a project, then move). `name` is the
+ *  project's name, or the new one's (the folder's name). */
+export interface ProjectOfferBlock {
+  type: 'project_offer';
+  sourceMessageId: string;
+  workspaceId: string | null;
+  path: string | null;
+  name: string;
+  status: ProjectOfferStatus;
+}
+
+export const projectOfferOf = (m: Pick<Message, 'blocks'>): ProjectOfferBlock | null =>
+  (m.blocks.find((b) => b.type === 'project_offer') as ProjectOfferBlock | undefined) ?? null;
+
+/** `~/Projects/foo` for a path in the home folder. */
+export const tildePath = (path: string, home: string) => (home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path);
+
+/** The card's question, which is also the message's text. `shownPath`: the path with `~` for the home folder. */
+export const projectOfferQuestion = (b: Pick<ProjectOfferBlock, 'path' | 'name'>, shownPath: string | null) =>
+  b.path ? `Add ${shownPath ?? b.path} as a project and move this chat there?` : `Move this chat to ${b.name}?`;
+
+/** What became of the offer, for the answered card and the message's text. */
+export function projectOfferOutcome(b: Pick<ProjectOfferBlock, 'status' | 'path' | 'name'>): string {
+  if (b.status === 'accepted') return b.path ? `Added ${b.name} and moved` : `Moved to ${b.name}`;
+  if (b.status === 'declined') return 'Stayed in No project';
+  if (b.status === 'skipped') return 'Skipped: you sent another message';
+  return 'Waiting for you';
+}
 
 /** The project a DM reply's turn ran in: a workspace id, null for No project, undefined when it wasn't recorded. */
 export function ranIn(m: Pick<Message, 'blocks'>): string | null | undefined {
@@ -824,6 +860,7 @@ export * from './templates.ts';
 export * from './firstChat.ts';
 export * from './teamProposal.ts';
 export * from './questions.ts';
+export * from './projectHint.ts';
 export * from './plans.ts';
 
 /** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card. */

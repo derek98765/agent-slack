@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
-  isDiscussionChannel, isProjectPlanningChannel, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
+  isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
   ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen, isSetupChatAnswer } from 'shared';
@@ -47,7 +47,7 @@ import { postLaneReport } from './laneReport.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
-import { mentionedProject, moveDmProject } from './dmProject.ts';
+import { addProjectFolder, inferDmProject, mentionedProject, moveDmProject, openProjectOffers, postProjectOffer, settleProjectOffer } from './dmProject.ts';
 
 export interface AppDeps {
   db: Db;
@@ -83,6 +83,8 @@ export interface AppDeps {
   codex?: { setup: () => CodexSetup; install: () => Promise<{ ok: boolean; output: string }>; login: () => boolean };
   /** Moves agents between engines (the server passes the one it resumes on boot and closes on shutdown). */
   switcher?: EngineSwitcher;
+  /** The home folder, for `~` in a DM's folder paths. Default: the user's. */
+  home?: string;
   /** Start the admin's daily cleanup check (the server does; tests call POST /api/cleanup/check instead). */
   startCleanup?: boolean;
   /** The clock the cleanup check reads (tests move it forward). */
@@ -260,7 +262,7 @@ function refused(c: Context, e: unknown) {
   throw e;
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }) }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids) => mindCognitions(ids), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir() }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -1154,15 +1156,61 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     const text = [words, ...paths.map(attachmentLine)].filter(Boolean).join('\n\n');
 
+    // A new message passes over an unanswered "Move this chat to …?" card: the message it held runs where the chat is.
+    if (conv.kind === 'direct') {
+      for (const offer of await openProjectOffers(db, conv.id)) {
+        const settled = await settleProjectOffer(db, bus, offer, 'skipped');
+        const held = settled && await db.getMessage(projectOfferOf(settled)!.sourceMessageId);
+        if (held) orchestrator.handleUserMessage(conv, held);
+      }
+    }
     // A `#project` in a DM moves it there for this message and after: settled before the turn, its note above the message.
+    // Without one, a DM in No project that names a project in plain words or gives a path in one moves too; a folder in
+    // no project, or a name that is a common word, asks first with a card, and the turn waits for the answer.
     const named = conv.kind === 'direct' && words ? mentionedProject(words, await db.listWorkspaces()) : null;
+    const inferred = named ? null : await inferDmProject(db, conv, words, { home, dataDir });
     if (named) conv = await moveDmProject(db, bus, conv, named.id);
+    else if (inferred && 'move' in inferred) conv = await moveDmProject(db, bus, conv, inferred.move.id);
     const message = (await db.insertMessage(admin ? { conversationId: conv.id, sender: 'agent', agentId: admin.id, kind: 'relay', text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
     // Other messages leave the last card waiting: only picking "Just chatting" or opening a project ends it.
     if (manager && (named || isSetupChatAnswer(words))) await finishFirstChatTask(db, bus);
-    orchestrator.handleUserMessage(conv, message);
+    if (inferred && 'ask' in inferred) await postProjectOffer(db, bus, conv.id, message, inferred.ask, home);
+    else orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
+  });
+
+  /** Answers a DM's "Add … as a project?" or "Move this chat to …?" card: `{ accept }`. Yes adds the folder as a project
+   *  (or finds the one it already is) and moves the chat; either way the message it held then goes to the agent. */
+  app.post('/api/messages/:id/project-offer', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { accept?: unknown };
+    if (typeof body.accept !== 'boolean') return c.json({ error: 'accept must be true or false' }, 400);
+    const cur = await db.getMessage(c.req.param('id'));
+    const block = cur ? projectOfferOf(cur) : null;
+    const conv = cur ? await db.getConversation(cur.conversationId) : null;
+    if (!cur || !block || !conv) return c.json({ error: 'not found' }, 404);
+    if (block.status !== 'open') return c.json({ error: 'already answered' }, 409);
+    if (conv.archivedAt) return c.json({ error: `${conv.title} is archived: unarchive it to reply`, archived: true }, 409);
+    let target: string | null = null;
+    if (body.accept && block.workspaceId) {
+      const ws = await db.getWorkspace(block.workspaceId);
+      if (!ws) return c.json({ error: 'That project no longer exists.' }, 409);
+      if (!ws.path || !isDir(ws.path)) return c.json({ error: `${ws.name}'s folder isn't set on this laptop. Fix its folder, then try again.` }, 409);
+      target = ws.id;
+    } else if (body.accept && block.path) {
+      if (!isDir(block.path)) return c.json({ error: 'That folder no longer exists.' }, 409);
+    }
+    const settled = await settleProjectOffer(db, bus, cur, body.accept ? 'accepted' : 'declined');
+    if (!settled) return c.json({ error: 'already answered' }, 409);
+    if (body.accept && block.path) {
+      const path = resolve(block.path);
+      target = ((await db.listWorkspaces()).find((w) => w.path && resolve(w.path) === path) ?? await addProjectFolder(db, bus, path, block.name)).id;
+    }
+    let latest = (await db.getConversation(conv.id))!;
+    if (target) latest = await moveDmProject(db, bus, latest, target);
+    const held = await db.getMessage(block.sourceMessageId);
+    if (held) orchestrator.handleUserMessage(latest, held);
+    return c.json({ message: settled });
   });
 
   /** The user's 👍 or 💩 on a message: `{ reaction: 'like' | 'dislike' | null }`, null takes it off. */

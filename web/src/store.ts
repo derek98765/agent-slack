@@ -168,6 +168,7 @@ interface State {
   answerQuestion: (messageId: string, reply: QuestionReply) => Promise<boolean>;
   /** Approves an agent's plan or sends it back. False (and the error shown) when the server refused. */
   answerPlan: (messageId: string, reply: PlanReply) => Promise<boolean>;
+  answerProjectOffer: (messageId: string, accept: boolean) => Promise<boolean>;
   stopAll: () => Promise<void>;
   /** Stops one agent in a conversation (default: the open one); the others keep working. */
   stopAgent: (agentId: string, conversationId?: string) => Promise<void>;
@@ -579,6 +580,10 @@ export const useStore = create<State>((set, get) => ({
   },
   answerPlan: async (messageId, reply) => {
     try { await api.answerPlan(messageId, reply); set({ error: null }); return true; }
+    catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); return false; }
+  },
+  answerProjectOffer: async (messageId, accept) => {
+    try { await api.answerProjectOffer(messageId, accept); set({ error: null }); return true; }
     catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); return false; }
   },
   stopAll: async () => {

@@ -138,6 +138,8 @@ export const api = {
   answerQuestion: (messageId: string, reply: QuestionReply) => post(`/api/questions/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
   /** Approves an agent's plan or sends it back (Plan mode, by its message id). */
   answerPlan: (messageId: string, reply: PlanReply) => post(`/api/plans/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
+  /** Answers a DM's "Move this chat to …?" card (by its message id). */
+  answerProjectOffer: (messageId: string, accept: boolean) => post(`/api/messages/${messageId}/project-offer`, 'POST', { accept }).then((r) => json<{ message: Message }>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),
