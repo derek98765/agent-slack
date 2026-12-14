@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskPriority, type TaskStatus } from 'shared';
-import type { TaskBody } from '../api.ts';
+import { TodoChangedError, type TaskBody } from '../api.ts';
 import { useStore } from '../store.ts';
-import { formatWhen, useTasks } from '../tasks.ts';
+import { formatWhen, unsavedTask, useTasks } from '../tasks.ts';
 import { archiveItem, deleteChannelAndTask } from '../menus.ts';
 import Icon from './Icon.tsx';
 import { CornerClose } from './Modal.tsx';
@@ -25,13 +25,17 @@ export default function TaskDetail() {
   const last = useRef(current);
   if (current) last.current = current;
   const open = current ?? last.current;
-  const task = useTasks((s) => (open?.mode === 'edit' ? s.tasks.find((t) => t.id === open.id) : undefined));
+  const found = useTasks((s) => (open?.mode === 'edit' ? s.tasks.find((t) => t.id === open.id) : undefined));
+  // A card that left the board while text was being typed keeps its panel, so the text can still be copied.
+  const kept = useRef(found);
+  if (found) kept.current = found;
+  const task = found ?? (open?.mode === 'edit' && kept.current?.id === open.id ? kept.current : undefined);
   if (!open) return null;
   if (open.mode === 'edit' && !task) return null;
-  return <Panel key={open.mode === 'edit' ? open.id : `new-${open.status}`} task={task} initialStatus={open.mode === 'new' ? open.status : undefined} />;
+  return <Panel key={open.mode === 'edit' ? open.id : `new-${open.status}`} task={task} gone={open.mode === 'edit' && !found} initialStatus={open.mode === 'new' ? open.status : undefined} />;
 }
 
-function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatus }) {
+function Panel({ task, gone = false, initialStatus }: { task?: Task; gone?: boolean; initialStatus?: TaskStatus }) {
   const { agents, setOpen, create, update } = useTasks();
   const { profile, workspaces, openConversation, openDetails, conversations } = useStore();
   const isNew = !task;
@@ -53,13 +57,25 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Another tab (or a move on the board) changed the task: show the new values.
+  // What the title and description fields started from, sent with a save: newer text in TODO.md is never overwritten unseen.
+  const base = useRef({ title: task?.title ?? '', description: task?.description ?? '' });
+  /** The newer text a save of the description ran into. */
+  const [newer, setNewer] = useState<string | null>(null);
+
+  // Another tab (or a move on the board) changed the task: show the new values, but never over text being typed.
   useEffect(() => {
     if (!task) return;
-    setTitle(task.title); setBranch(task.branch ?? ''); setStatus(task.status); setPriority(task.priority);
+    if (title.trim() === base.current.title) { setTitle(task.title); base.current.title = task.title; }
+    setBranch(task.branch ?? ''); setStatus(task.status); setPriority(task.priority);
     setAssignee(task.assignee);
-    if (!editingDesc) setDescription(task.description);
+    if (!editingDesc) { setDescription(task.description); base.current.description = task.description; }
   }, [task?.updatedAt]);
+
+  const unsaved = !!task && (title.trim() !== base.current.title || (editingDesc && description !== base.current.description));
+  useEffect(() => {
+    unsavedTask.id = unsaved ? task!.id : null;
+    return () => { unsavedTask.id = null; };
+  }, [unsaved, task?.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('input,textarea,select')) setOpen(null); };
@@ -70,19 +86,41 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
   const save = async (b: TaskBody) => {
     if (!task) return;
     setError(null);
-    try { await update(task.id, b); } catch (e) { setError(errText(e)); }
+    try { await update(task.id, b); } catch (e) {
+      // Not saved: the choices go back to what the card has.
+      setStatus(task.status); setPriority(task.priority); setAssignee(task.assignee);
+      setError(errText(e));
+    }
   };
   const saveTitle = () => {
     if (!task) return;
-    if (!title.trim()) { setTitle(task.title); return; }
-    if (title.trim() !== task.title) void save({ title });
+    if (!title.trim()) { setTitle(task.title); base.current.title = task.title; return; }
+    if (title.trim() === base.current.title) return;
+    setError(null);
+    update(task.id, { title, base: { title: base.current.title } }).then(() => {
+      const now = useTasks.getState().tasks.find((t) => t.id === task.id);
+      if (now) { base.current.title = now.title; setTitle(now.title); }
+    }).catch((e: unknown) => {
+      if (!(e instanceof TodoChangedError)) { setError(errText(e)); return; }
+      base.current.title = e.current.title;
+      setError(`${e.message} The title there is now “${e.current.title}”. Yours is still in the field: press Enter in it to save it anyway.`);
+    });
   };
   const saveBranch = () => { if (task && branch.trim() !== (task.branch ?? '')) void save({ branch: branch.trim() || null }); };
   const saveDescription = async () => {
-    if (task && description !== task.description) {
+    if (task && description !== base.current.description) {
       setError(null);
-      try { await update(task.id, { description }); } catch (e) { setError(errText(e)); return; }
+      try { await update(task.id, { description, base: { description: base.current.description } }); } catch (e) {
+        if (e instanceof TodoChangedError) { setNewer(e.current.description); base.current.description = e.current.description; } else setError(errText(e));
+        return;
+      }
     }
+    closeDescription();
+  };
+  const closeDescription = () => {
+    const now = useTasks.getState().tasks.find((t) => t.id === task?.id) ?? task;
+    if (now) { setDescription(now.description); base.current.description = now.description; }
+    setNewer(null);
     setEditingDesc(false);
   };
   const submit = async () => {
@@ -180,10 +218,16 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
             <>
               <TextArea className="font-mono text-ui" rows={10} value={description} placeholder="Markdown: steps to reproduce, what done looks like…" aria-label="Description"
                 onChange={(e) => setDescription(e.target.value)} />
+              {newer !== null && (
+                <div className="task-update mt-2" role="alert">
+                  <span className="task-update-label">This text changed in TODO.md while you were typing, so yours isn&apos;t saved yet. It now says:</span>
+                  <div className="msg-body"><TodoMarkdown>{newer || '(nothing)'}</TodoMarkdown></div>
+                </div>
+              )}
               {!isNew && (
                 <div className="flex gap-2 justify-end mt-2">
-                  <Button onClick={() => { setDescription(task!.description); setEditingDesc(false); }}>Cancel</Button>
-                  <Button appearance="primary" onClick={() => void saveDescription()}>Save</Button>
+                  <Button onClick={closeDescription}>{newer === null ? 'Cancel' : 'Keep the new text'}</Button>
+                  <Button appearance="primary" onClick={() => void saveDescription()}>{newer === null ? 'Save' : 'Save mine'}</Button>
                 </div>
               )}
             </>
@@ -196,6 +240,7 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
 
         {task && <TodoNotes task={task} />}
 
+        {gone && <div className="text-ui text-danger" role="alert">This card is no longer on the board. Copy what you typed before you close it.</div>}
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
 
         {isNew ? (

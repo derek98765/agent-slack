@@ -4,8 +4,8 @@ import { dirname, join } from 'node:path';
 import type { Task, TaskStatus, TodoDetail, TodoInfo, Workspace } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
-import type { TaskFields, TaskRows, TaskStore } from './tasks.ts';
-import { addRow, assignIds, cleanUp, countOpen, editRow, keepNoteLinks, linkedNotes, newRowId, parseTodo, removeRow, stampIds, todoWord, TodoError, type KnownRow, type NewRow, type TodoCleanup, type TodoDoc } from './todo.ts';
+import type { TaskBase, TaskFields, TaskRows, TaskStore } from './tasks.ts';
+import { addRow, assignIds, checklists, cleanUp, countOpen, editRow, keepLinks, linkedNotes, newRowId, parseTodo, removeRow, stampIds, titleOf, todoWord, TodoError, type KnownRow, type NewRow, type TodoCleanup, type TodoDoc } from './todo.ts';
 import { accessFiles, allowTodoFolder, backupTodo, editTodoFile, linkTodo, locateTodo, moveTodo, TODO_FILE, todoAccess, todoDir, type AccessFiles, type TodoLocation } from './todoFiles.ts';
 
 /** Above this many open items the Manager offers to clean the TODO up. The app counts, not the model. */
@@ -14,7 +14,15 @@ export const CLEANUP_OVER = 10;
 /** The user's answers to the offers, per project, in the synced settings. */
 interface Prefs { moveHidden?: boolean; cleanupHidden?: boolean }
 
+const missingFile = (ws: Pick<Workspace, 'name'>) => `${ws.name}'s TODO.md can't be found on this laptop, so nothing was saved.`;
+const emptyFile = (ws: Pick<Workspace, 'name'>) => `${ws.name}'s TODO.md is empty, while the board still has its items, so nothing was saved.`;
+/** A row's whole line without its id, to tell whether anything in it changed. */
+const rowText = (doc: TodoDoc, i: number) => doc.text.slice(doc.rows[i].line.start, doc.rows[i].line.end).replace(/\s*<!--\s*id:[\w-]+\s*-->/g, '').trim();
+
 interface Card { id: string; title: string; description: string; status: TaskStatus; position: number; todo_id: string; todo_order: number | null; archived_at: string | null; conversation_id: string | null; pr_url: string | null }
+
+/** `here`: whether the file had text in it at the last read. */
+interface Seen { lines: Map<string, string>; told: Map<string, string>; here?: boolean }
 
 export interface TodoBoardDeps {
   db: Db;
@@ -55,8 +63,36 @@ export class TodoBoard implements TaskRows {
       FROM tasks WHERE workspace_id = $1 AND todo_id IS NOT NULL ORDER BY position`, [workspaceId]);
   }
 
+  /** The rows the cards stand for, in the order they had in the file (not the board's order). */
   private async known(workspaceId: string): Promise<KnownRow[]> {
-    return (await this.cards(workspaceId)).map((c) => ({ id: c.todo_id, title: c.title, details: c.description }));
+    const at = (c: Card) => c.todo_order ?? Infinity;
+    return (await this.cards(workspaceId)).sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)))
+      .map((c) => ({ id: c.todo_id, title: c.title, details: c.description, status: c.status }));
+  }
+
+  /** Each row as the board (`lines`) and the Manager (`told`) last saw it, so neither changes or deletes text it hasn't
+   *  seen. Only in memory: after a restart the board reads the file before anyone can press anything. */
+  private seen = new Map<string, Seen>();
+  private seenOf(workspaceId: string): Seen {
+    const s: Seen = this.seen.get(workspaceId) ?? { lines: new Map(), told: new Map() };
+    this.seen.set(workspaceId, s);
+    return s;
+  }
+  private remember(workspaceId: string, doc: TodoDoc, ids: string[]): void {
+    this.seenOf(workspaceId).lines = new Map(doc.rows.map((r, i) => [ids[i], rowText(doc, i)]));
+  }
+
+  /** The project's file to change, or why it can't be. The cards of a file that has gone stay as they are: an edit would
+   *  be lost, and a new file would take the place of the old one's items. Null: the project never had a TODO.md. */
+  private async fileOf(ws: Workspace): Promise<{ loc: TodoLocation; file: string; known: KnownRow[] } | null> {
+    const loc = locateTodo(this.d.dataDir, ws);
+    const known = await this.known(ws.id);
+    if (loc.file && existsSync(loc.file)) {
+      if (known.length && !readFileSync(loc.file, 'utf8').trim()) throw new TodoError(emptyFile(ws));
+      return { loc, file: loc.file, known };
+    }
+    if (known.length) throw new TodoError(missingFile(ws));
+    return null;
   }
 
   // ---- reading
@@ -78,9 +114,13 @@ export class TodoBoard implements TaskRows {
     let loc = locateTodo(this.d.dataDir, ws);
     if (linkTodo(loc)) loc = locateTodo(this.d.dataDir, ws);
     this.watch(ws, loc);
-    if (!loc.file) return null;
-    let text = readFileSync(loc.file, 'utf8');
-    if (!text.trim()) return null; // emptied, or caught half-saved: the cards stay until there are rows again
+    let text = loc.file ? readFileSync(loc.file, 'utf8') : '';
+    const seen = this.seenOf(workspaceId);
+    const here = !!text.trim();
+    // Open boards say so when the file goes, and when it is back.
+    if (seen.here !== undefined && seen.here !== here) this.d.bus.emit({ type: 'todo.changed', workspaceId });
+    seen.here = here;
+    if (!loc.file || !here) return null; // gone, emptied, or caught half-saved: the cards stay until there are rows again
     const known = await this.known(workspaceId);
     let doc = parseTodo(text);
     let ids = assignIds(doc.rows, known);
@@ -92,6 +132,7 @@ export class TodoBoard implements TaskRows {
       doc = parseTodo(text);
       ids = assignIds(doc.rows, known);
     }
+    this.remember(workspaceId, doc, ids);
     if (await this.apply(workspaceId, doc, ids)) this.d.bus.emit({ type: 'todo.changed', workspaceId });
     return { doc, ids, loc };
   }
@@ -207,27 +248,31 @@ export class TodoBoard implements TaskRows {
 
   // ---- a card's row (TaskStore calls these before it saves)
 
-  /** Rewrites the card's row. Refused when the same part of the row was changed in the file since the board read it. */
-  async write(task: Task, patch: Partial<TaskFields>): Promise<Partial<TaskFields>> {
+  /** Rewrites the card's row. `base` is the text the user started from; without it, what the card has. Refused, with the
+   *  text as it is now, when the same part of the row was changed in the file since. */
+  async write(task: Task, patch: Partial<TaskFields>, base: TaskBase = {}): Promise<Partial<TaskFields>> {
     return this.locked(task.workspaceId, async () => {
-      const loc = locateTodo(this.d.dataDir, await this.workspace(task.workspaceId));
-      if (!loc.file || !existsSync(loc.file)) return patch;
-      const known = await this.known(task.workspaceId);
+      const ws = await this.workspace(task.workspaceId);
+      const at = await this.fileOf(ws);
+      if (!at) throw new TodoError(missingFile(ws));
       let index = -1;
       try {
-        const text = editTodoFile(loc.file, (now) => {
+        const text = editTodoFile(at.file, (now) => {
           const doc = parseTodo(now);
-          const ids = assignIds(doc.rows, known);
+          const ids = assignIds(doc.rows, at.known);
           index = ids.indexOf(task.todoId!);
           const row = doc.rows[index];
-          if (!row) throw new TodoError(`"${task.title}" is no longer in TODO.md, so nothing was saved. The board now shows the file as it is.`);
-          const clash = (patch.title !== undefined && row.title !== task.title && row.title !== patch.title)
-            || (patch.description !== undefined && row.details !== task.description && row.details !== patch.description)
+          if (!row) throw new TodoError(`"${task.title}" is no longer in TODO.md, so nothing was saved.`);
+          const from = { title: base.title ?? task.title, description: base.description ?? task.description };
+          const clash = (patch.title !== undefined && row.title !== from.title && row.title !== patch.title)
+            || (patch.description !== undefined && row.details !== from.description && row.details !== patch.description)
             || (patch.status !== undefined && row.status !== task.status && row.status !== patch.status);
-          if (clash) throw new TodoError(`"${task.title}" was changed in TODO.md a moment ago, so nothing was saved. The board now shows the new text: make your change again.`);
+          if (clash) throw new TodoError(`"${task.title}" was changed in TODO.md since you opened it, so nothing was saved.`, { title: row.title, description: row.details });
           return editRow(doc, index, { status: patch.status, title: patch.title, details: patch.description, id: ids[index] });
         });
-        const row = parseTodo(text).rows[index];
+        const doc = parseTodo(text);
+        const row = doc.rows[index];
+        this.seenOf(ws.id).lines.set(task.todoId!, rowText(doc, index));
         // What the row says once it is read back, so the card and the file are the same right away.
         return { ...patch, ...(patch.title !== undefined ? { title: row.title } : {}), ...(patch.description !== undefined ? { description: row.details } : {}) };
       } catch (e) {
@@ -237,18 +282,37 @@ export class TodoBoard implements TaskRows {
     });
   }
 
-  /** Takes the card's row out of the file. The notes it links to stay. */
+  /** Takes the card's row out of the file. The notes it links to stay. Refused when the row holds text the board hasn't
+   *  shown yet. */
   async remove(task: Task): Promise<void> {
     await this.locked(task.workspaceId, async () => {
-      const loc = locateTodo(this.d.dataDir, await this.workspace(task.workspaceId));
-      if (!loc.file || !existsSync(loc.file)) return;
-      const known = await this.known(task.workspaceId);
-      editTodoFile(loc.file, (now) => {
+      const ws = await this.workspace(task.workspaceId);
+      const at = await this.fileOf(ws);
+      if (!at) return;
+      const { lines } = this.seenOf(ws.id);
+      editTodoFile(at.file, (now) => {
         const doc = parseTodo(now);
-        const i = assignIds(doc.rows, known).indexOf(task.todoId!);
-        return i < 0 ? now : removeRow(doc, i);
+        const i = assignIds(doc.rows, at.known).indexOf(task.todoId!);
+        if (i < 0) return now;
+        const last = lines.get(task.todoId!);
+        const same = last === undefined ? doc.rows[i].title === task.title && doc.rows[i].details === task.description : last === rowText(doc, i);
+        if (!same) {
+          this.soon(ws.id);
+          throw new TodoError(`"${task.title}" was changed in TODO.md a moment ago, so it was not deleted. Look at the new text first.`);
+        }
+        return removeRow(doc, i);
       });
     });
+  }
+
+  /** The user's way out when the file is really gone: its cards stay on the board as cards of their own. */
+  async detach(workspaceId: string): Promise<void> {
+    await this.locked(workspaceId, async () => {
+      const loc = locateTodo(this.d.dataDir, await this.workspace(workspaceId));
+      if (loc.file) throw new TodoError('TODO.md is there again, so its cards stay with it.');
+      await this.d.db.sql.run('UPDATE tasks SET todo_id = NULL, todo_order = NULL WHERE workspace_id = $1', [workspaceId]);
+    });
+    this.d.bus.emit({ type: 'todo.changed', workspaceId });
   }
 
   // ---- the list
@@ -259,15 +323,13 @@ export class TodoBoard implements TaskRows {
     if (!item.title.trim()) throw new TodoError('An item needs a title.');
     return this.locked(workspaceId, async () => {
       const ws = await this.workspace(workspaceId);
-      const loc = locateTodo(this.d.dataDir, ws);
-      const file = loc.file ?? join(todoDir(this.d.dataDir, ws), TODO_FILE);
-      const known = await this.known(workspaceId);
+      const at = await this.fileOf(ws);
       let id = '';
-      editTodoFile(file, (now) => {
+      editTodoFile(at?.file ?? join(todoDir(this.d.dataDir, ws), TODO_FILE), (now) => {
         const doc = parseTodo(now);
-        id = newRowId(new Set([...known.map((k) => k.id), ...doc.rows.flatMap((r) => (r.id ? [r.id] : []))]));
+        id = newRowId(new Set([...(at?.known ?? []).map((k) => k.id), ...doc.rows.flatMap((r) => (r.id ? [r.id] : []))]));
         return addRow(doc, item, id);
-      });
+      }, { create: !at });
       await this.read(workspaceId);
       const found = await this.d.db.sql.one<{ id: string }>('SELECT id FROM tasks WHERE workspace_id = $1 AND todo_id = $2', [workspaceId, id]);
       const task = found && await this.d.tasks.get(found.id);
@@ -281,12 +343,23 @@ export class TodoBoard implements TaskRows {
     return this.locked(workspaceId, async () => {
       const { loc } = await this.required(workspaceId);
       const known = await this.known(workspaceId);
-      editTodoFile(loc.file!, (now) => {
+      const { told } = this.seenOf(workspaceId);
+      const rewrites = patch.title !== undefined || patch.details !== undefined || patch.solution !== undefined;
+      const text = editTodoFile(loc.file!, (now) => {
         const doc = parseTodo(now);
         const i = assignIds(doc.rows, known).indexOf(id);
         if (i < 0) throw new TodoError(`There is no item ${id} in TODO.md.`);
-        return editRow(doc, i, { ...patch, ...(patch.details !== undefined ? { details: keepNoteLinks([doc.rows[i]], patch.details) } : {}), id });
+        const row = doc.rows[i];
+        const last = told.get(id);
+        if (rewrites && last !== undefined && last !== rowText(doc, i)) {
+          told.set(id, rowText(doc, i));
+          throw new TodoError(`"${row.title}" was changed in TODO.md since you read it, so nothing was saved. It is now: ${rowText(doc, i)}\nMake your change on that text.`);
+        }
+        return editRow(doc, i, { ...patch, ...(patch.details !== undefined ? { details: keepLinks(row.details, patch.details, titleOf(row.raw)) } : {}), id });
       });
+      const after = parseTodo(text);
+      const at = after.rows.findIndex((r) => r.id === id);
+      if (at >= 0) told.set(id, rowText(after, at));
       await this.read(workspaceId);
       const found = await this.d.db.sql.one<{ id: string }>('SELECT id FROM tasks WHERE workspace_id = $1 AND todo_id = $2', [workspaceId, id]);
       return (await this.d.tasks.get(found!.id))!;
@@ -294,7 +367,7 @@ export class TodoBoard implements TaskRows {
   }
 
   private async required(workspaceId: string) {
-    await this.workspace(workspaceId);
+    await this.fileOf(await this.workspace(workspaceId));
     const got = await this.read(workspaceId);
     if (!got) throw new TodoError('This project has no TODO.md yet.');
     return got;
@@ -304,9 +377,11 @@ export class TodoBoard implements TaskRows {
   async describe(workspaceId: string, opts: { all?: boolean; section?: string } = {}): Promise<string> {
     return this.locked(workspaceId, async () => {
       const ws = await this.workspace(workspaceId);
+      await this.fileOf(ws);
       const got = await this.read(workspaceId);
       if (!got) return `${ws.name} has no TODO.md yet. add_to_todo starts one.`;
       const { doc, ids } = got;
+      this.seenOf(workspaceId).told = new Map(doc.rows.map((r, i) => [ids[i], rowText(doc, i)]));
       if (opts.section) {
         const at = doc.headings.findIndex((h) => h.text.toLowerCase().includes(opts.section!.toLowerCase()) || h.slug === opts.section!.replace(/^#/, ''));
         if (at < 0) throw new TodoError(`There is no section "${opts.section}" in TODO.md.`);
@@ -322,7 +397,7 @@ export class TodoBoard implements TaskRows {
         out.push(`- [${ids[i]}] ${r.rawStatus || todoWord(r.status)}: ${r.raw}${r.solution ? ` · Solution: ${r.solution.replace(/\n/g, ' ')}` : ''}`);
       });
       const done = doc.rows.filter((r) => r.status === 'done').length;
-      const boxes = doc.headings.filter((h, i) => /^[-*+] \[[ xX]\] /m.test(doc.text.slice(h.bodyStart, doc.headings[i + 1]?.start ?? doc.text.length))).map((h) => h.text);
+      const boxes = checklists(doc).map((h) => h.text);
       return [`TODO.md of ${ws.name}: ${countOpen(doc)} open, ${doc.rows.length} items.`, ...out, ...(done && !opts.all ? [`(${done} done, not listed)`] : []),
         ...(boxes.length ? [`Sections with checkboxes, not in the table yet: ${boxes.join('; ')}`] : [])].join('\n').slice(0, 80_000);
     });
@@ -351,8 +426,12 @@ export class TodoBoard implements TaskRows {
         const d = parseTodo(now);
         return cleanUp(stampIds(d, assignIds(d.rows, known)), change);
       });
+      // The Manager wrote the merged items itself, so it knows them as they are now.
+      const after = parseTodo(text);
+      const { told } = this.seenOf(workspaceId);
+      for (const m of change.merge ?? []) { const i = after.rows.findIndex((r) => r.id === m.items[0]); if (i >= 0) told.set(m.items[0], rowText(after, i)); }
       await this.read(workspaceId);
-      return { before: countOpen(doc), after: countOpen(parseTodo(text)) };
+      return { before: countOpen(doc), after: countOpen(after) };
     });
   }
 
@@ -373,11 +452,20 @@ export class TodoBoard implements TaskRows {
 
   async info(ws: Workspace, prefs?: Prefs): Promise<TodoInfo | null> {
     const loc = locateTodo(this.d.dataDir, ws);
-    if (!loc.file) return null;
+    const cards = Number((await this.d.db.sql.one<{ n: number | string }>('SELECT count(*) AS n FROM tasks WHERE workspace_id = $1 AND todo_id IS NOT NULL', [ws.id]))!.n);
+    if (!loc.file) {
+      if (!cards) return null;
+      // It was here: say where it should be, so the user can put it back.
+      const dir = todoDir(this.d.dataDir, ws);
+      const file = existsSync(dir) || !loc.inProject ? join(dir, TODO_FILE) : loc.inProject;
+      return { workspaceId: ws.id, place: 'missing', file, tracked: false, foreign: false, open: 0, total: cards, suggestMove: false, suggestCleanup: false, error: `${ws.name}'s TODO.md can't be found on this laptop.` };
+    }
     const p = prefs ?? (await this.prefs())[ws.id] ?? {};
     const base = { workspaceId: ws.id, place: loc.place === 'project' || loc.place === 'both' ? loc.place : 'app' as const, file: loc.file, tracked: loc.tracked, foreign: loc.foreign };
     try {
-      const doc = parseTodo(readFileSync(loc.file, 'utf8'));
+      const text = readFileSync(loc.file, 'utf8');
+      const doc = parseTodo(text);
+      if (cards && !text.trim()) return { ...base, open: 0, total: cards, suggestMove: false, suggestCleanup: false, error: `${ws.name}'s TODO.md is empty.` };
       const open = countOpen(doc);
       return {
         ...base, open, total: doc.rows.length, error: null,

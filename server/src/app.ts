@@ -217,6 +217,8 @@ type TaskBody = {
   branch?: unknown; conversationId?: unknown; index?: unknown;
   /** With `index`: it counts every project's cards in the column, as the Tasks board shows them (stage 47). */
   acrossProjects?: unknown;
+  /** The title and description the form started from (a card from TODO.md): a save over newer text is refused. */
+  base?: unknown;
 };
 
 /** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
@@ -280,7 +282,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const todos = new TodoBoard({ db, bus, tasks, dataDir, access: todoAccessFiles, paused: () => !!sync?.loading });
   tasks.rows = todos;
   app.onError((e, c) => {
-    if (e instanceof TodoError) return c.json({ error: e.message }, 409);
+    if (e instanceof TodoError) return c.json({ error: e.message, ...(e.current ? { current: e.current } : {}) }, 409);
     console.error(e);
     return c.text('Internal Server Error', 500);
   });
@@ -1594,7 +1596,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
     if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
     // A new title renames only the card: its channel keeps its name. A patch that includes `branch` can still move the branch (and the channel with it).
-    let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true))!;
+    const from = (body.base && typeof body.base === 'object' ? body.base : {}) as Record<string, unknown>;
+    const base = Object.fromEntries((['title', 'description'] as const).filter((k) => typeof from[k] === 'string').map((k) => [k, from[k] as string]));
+    let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true, base))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
       (await db.updateConversation(moveChannel.id, { branch: task.branch }));

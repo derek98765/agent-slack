@@ -23,13 +23,16 @@ export interface TaskFields {
   branch: string | null; conversationId: string | null;
 }
 
+/** The text a form started from, so a save can tell when someone else changed it meanwhile. */
+export interface TaskBase { title?: string; description?: string }
+
 /** Set by the app, never by the task form. */
 export interface TaskMeta { prUrl: string | null; lastReport: string | null; startError: string | null }
 
 /** The rows of TODO.md behind the cards that have one (todoBoard.ts). Called before a card is saved: when the file
  *  can't be changed, it throws and the card stays as it was. */
 export interface TaskRows {
-  write(task: Task, patch: Partial<TaskFields>): Promise<Partial<TaskFields>>;
+  write(task: Task, patch: Partial<TaskFields>, base?: TaskBase): Promise<Partial<TaskFields>>;
   remove(task: Task): Promise<void>;
 }
 
@@ -135,12 +138,12 @@ export class TaskStore {
   }
 
   /** Applies a patch. Moving to Done notes when (`finished_at`), moving out of it forgets that. A status change without an index lands at the bottom of the new column; an index places it there. */
-  async update(id: string, patch: Partial<TaskFields>, index?: number, acrossProjects = false): Promise<Task | null> {
+  async update(id: string, patch: Partial<TaskFields>, index?: number, acrossProjects = false, base?: TaskBase): Promise<Task | null> {
     const cur = await this.get(id);
     if (!cur) return null;
     // A card from TODO.md: the row is the real item, so it is rewritten first.
     const rowPatch = Object.fromEntries((['title', 'description', 'status'] as const).filter((k) => patch[k] !== undefined && patch[k] !== cur[k]).map((k) => [k, patch[k]]));
-    if (cur.todoId && this.rows && Object.keys(rowPatch).length) patch = { ...patch, ...await this.rows.write(cur, rowPatch) };
+    if (cur.todoId && this.rows && Object.keys(rowPatch).length) patch = { ...patch, ...await this.rows.write(cur, rowPatch, base) };
     const next = { ...cur, ...patch };
     let position = cur.position;
     if (index !== undefined) position = await this.placeAt(acrossProjects ? null : cur.workspaceId, next.status, index, id);

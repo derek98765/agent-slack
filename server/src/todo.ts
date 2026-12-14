@@ -8,13 +8,17 @@ import type { TaskStatus } from 'shared';
 
 export interface TodoHeading { level: number; text: string; slug: string; start: number; bodyStart: number }
 
-interface Span { start: number; end: number }
+export interface Span { start: number; end: number }
 
 export interface TodoTable {
   /** The heading it sits under, or null above the first one. */
   section: TodoHeading | null;
   statusCol: number; taskCol: number; solutionCol: number; columns: number;
-  /** Where its last line starts, and where that line's text ends (before the line end). */
+  /** The column names as written. */
+  names: string[];
+  /** Its lines, without line ends: the names, the dashes, then the rows. */
+  lines: Span[];
+  /** Where its last line's text ends (before the line end). */
   lastEnd: number;
 }
 
@@ -40,19 +44,22 @@ export interface TodoRow {
 
 export interface TodoDoc { text: string; eol: string; headings: TodoHeading[]; tables: TodoTable[]; rows: TodoRow[] }
 
-/** A change that can't be made, with a reason to show the user. */
-export class TodoError extends Error {}
+/** A change that can't be made, with a reason to show the user. `current`: the text in the file now, when that is why. */
+export class TodoError extends Error {
+  constructor(message: string, readonly current?: { title: string; description: string }) { super(message); }
+}
 
 const STATUS_WORDS: Record<TaskStatus, string> = { backlog: 'Open', in_progress: 'Partial', review: 'Blocked', done: 'Done' };
 const WORD_STATUS: Record<string, TaskStatus> = { open: 'backlog', partial: 'in_progress', blocked: 'review', done: 'done' };
 export const todoWord = (s: TaskStatus) => STATUS_WORDS[s];
 /** A word we don't know shows in To-do; the cell is only rewritten when the card is moved. */
-export const todoStatus = (word: string): TaskStatus => WORD_STATUS[word.replace(/[*_`]/g, '').trim().toLowerCase()] ?? 'backlog';
+export const todoStatus = (word: string): TaskStatus => WORD_STATUS[columnKey(word)] ?? 'backlog';
+export const knownWord = (word: string) => !word.trim() || columnKey(word) in WORD_STATUS;
 
 // ---- cells
 
 /** The id comment, not one shown as code (`<!-- id:… -->` between backticks). */
-const ID = /(?<!`)<!--\s*id:([\w-]+)\s*-->(?!`)/g;
+export const ID = /(?<!`)<!--\s*id:([\w-]+)\s*-->(?!`)/g;
 
 const unescapePipes = (s: string) => s.replace(/\\([\\|])/g, (m, c: string) => (c === '|' ? '|' : m));
 /** Escapes the pipes that aren't escaped yet. */
@@ -64,13 +71,83 @@ function escapePipes(s: string): string {
 export const toCell = (s: string) => escapePipes(s.replace(ID, '').trim().replace(/[ \t]*\r?\n/g, '<br>'));
 const fromCell = (s: string) => unescapePipes(s).replace(/<br\s*\/?>/gi, '\n').trim();
 
-/** Inline markdown as plain words, for a card's title. */
-export function plainText(s: string): string {
-  return unescapePipes(s).replace(/<br\s*\/?>/gi, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/\s+/g, ' ').trim();
+/** A piece of inline markdown: where it is in the text, and which of the plain characters it shows. */
+interface Mark { kind: 'link' | 'code' | 'bold'; raw: Span; from: number; to: number }
+/** Inline markdown as the words it shows, with each character's place in the markdown. */
+interface Plain { text: string; at: Span[]; marks: Mark[] }
+
+const CODE = /(`+)([^`]|[^`][^]*?[^`])\1(?!`)/y;
+const LINK = /!?\[((?:\\.|`[^`]*`|!\[[^\]]*\]\([^)]*\)|[^\]\\`])*)\]\(((?:[^()]|\([^()]*\))*)\)/y;
+const BREAK = /<br\s*\/?>/iy;
+
+function readPlain(raw: string): Plain {
+  const chars: { c: string; start: number; end: number }[] = [];
+  const marks: Mark[] = [];
+  const put = (start: number, end = start + 1, c = raw[start]) => { chars.push({ c, start, end }); };
+  const match = (re: RegExp, i: number, end: number) => { re.lastIndex = i; const m = re.exec(raw); return m && i + m[0].length <= end ? m : null; };
+  const walk = (from: number, end: number) => {
+    const open = new Map<string, { start: number; from: number }>();
+    for (let i = from; i < end;) {
+      if (raw[i] === '\\' && i + 1 < end) {
+        if (raw[i + 1] === '|') put(i, i + 2, '|');
+        else { put(i); if (/[\\*~`[\]!]/.test(raw[i + 1])) put(i + 1); else { i += 1; continue; } }
+        i += 2;
+        continue;
+      }
+      const code = raw[i] === '`' ? match(CODE, i, end) : null;
+      if (code) {
+        const mark: Mark = { kind: 'code', raw: { start: i, end: i + code[0].length }, from: chars.length, to: 0 };
+        const stop = i + code[0].length - code[1].length;
+        for (let k = i + code[1].length; k < stop;) { if (raw[k] === '\\' && raw[k + 1] === '|' && k + 1 < stop) { put(k, k + 2, '|'); k += 2; } else put(k++); }
+        marks.push({ ...mark, to: chars.length });
+        i += code[0].length;
+        continue;
+      }
+      const br = raw[i] === '<' ? match(BREAK, i, end) : null;
+      if (br) { put(i, i + br[0].length, ' '); i += br[0].length; continue; }
+      const link = raw[i] === '[' || raw[i] === '!' ? match(LINK, i, end) : null;
+      if (link) {
+        const inner = i + (raw[i] === '!' ? 2 : 1);
+        const first = chars.length;
+        walk(inner, inner + link[1].length);
+        marks.push({ kind: 'link', raw: { start: i, end: i + link[0].length }, from: first, to: chars.length });
+        i += link[0].length;
+        continue;
+      }
+      const two = raw.slice(i, i + 2);
+      if ((two === '**' || two === '~~') && i + 2 <= end) {
+        const was = open.get(two);
+        const closes = raw.indexOf(two, i + 2);
+        if (was) { marks.push({ kind: 'bold', raw: { start: was.start, end: i + 2 }, from: was.from, to: chars.length }); open.delete(two); }
+        else if (closes > i + 2 && closes < end && !/\s/.test(raw[i + 2])) open.set(two, { start: i, from: chars.length });
+        else { put(i); put(i + 1); }
+        i += 2;
+        continue;
+      }
+      put(i);
+      i += 1;
+    }
+  };
+  walk(0, raw.length);
+  // One space where the markdown has several, none at the ends.
+  const kept: typeof chars = [];
+  const moved: number[] = [];
+  for (const ch of chars) {
+    moved.push(kept.length);
+    if (!/\s/.test(ch.c)) kept.push(ch);
+    else if (kept.length && kept.at(-1)!.c !== ' ') kept.push({ ...ch, c: ' ' });
+  }
+  moved.push(kept.length);
+  if (kept.at(-1)?.c === ' ') kept.pop();
+  const within = (n: number) => Math.min(moved[n], kept.length);
+  return { text: kept.map((k) => k.c).join(''), at: kept, marks: marks.map((m) => ({ ...m, from: within(m.from), to: within(m.to) })) };
 }
 
+/** Inline markdown as plain words, for a card's title. Names such as `__init__.py` keep their underscores. */
+export const plainText = (s: string) => readPlain(s).text;
+
 /** The cells of a table line, as spans between its pipes (an escaped pipe is text). */
-function splitCells(text: string, line: Span): Span[] {
+export function splitCells(text: string, line: Span): Span[] {
   let i = line.start;
   while (i < line.end && /[ \t]/.test(text[i])) i++;
   if (text[i] === '|') i++;
@@ -95,6 +172,9 @@ const TITLE_MAX = 100;
 function splitTask(raw: string): Lead {
   const bold = /^(\*\*(?:\\.|`[^`]*`|[^*\\`]|\*(?!\*))+\*\*)([\s.:,;]*)([^]*)$/.exec(raw);
   if (bold) return { lead: bold[1], sep: bold[2], rest: bold[3], title: trimTitle(bold[1]) };
+  // A line break after a plain title: the first line is the title.
+  const br = /^(.*?\S)(\s*<br\s*\/?>\s*)([^]+)$/i.exec(raw);
+  if (br) return { lead: br[1], sep: br[2], rest: br[3], title: trimTitle(br[1]) };
   if (raw.length > TITLE_MAX) {
     let code = false;
     for (let i = 0; i < Math.min(raw.length - 2, 240); i++) {
@@ -111,20 +191,78 @@ function splitTask(raw: string): Lead {
 
 const sameText = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
-/** The Task cell with a new title or details; the part that isn't changed keeps its bytes. */
+/** The title part of a Task cell, as written. */
+export const titleOf = (raw: string) => splitTask(raw).lead;
+
+/** Links and images, as written. */
+export const linksIn = (raw: string) => [...raw.matchAll(new RegExp(LINK.source, 'g'))].map((m) => ({ raw: m[0], target: m[2] }));
+/** The links of `from` whose target `text` doesn't have any more. */
+const missingLinks = (from: string, text: string) => [...new Map(linksIn(from).filter((l) => !text.includes(l.target)).map((l) => [l.target, l.raw])).values()];
+
+const oneCell = (raw: string) => splitCells(raw, { start: 0, end: raw.length }).length === 1 && !/^\s*\|/.test(raw);
+const oneLine = (s: string) => s.replace(ID, '').replace(/\s+/g, ' ').trim();
+
+/** A title's markdown with the words the user changed. Links, code and bold around the rest stay as they are; a link
+ *  whose own words went comes back in `lost`, for the details. */
+function renameLead(lead: string, title: string): { lead: string; lost: string[] } {
+  const p = readPlain(lead);
+  const stop = /[.:,;]$/.exec(p.text)?.[0] ?? '';
+  const next = title + (stop && !/[.!?:,;]$/.test(title) ? stop : '');
+  let a = 0;
+  while (a < p.text.length && a < next.length && p.text[a] === next[a]) a++;
+  let b = p.text.length, nb = next.length;
+  while (b > a && nb > a && p.text[b - 1] === next[nb - 1]) { b--; nb--; }
+  // A change that runs over the edge of a piece of markdown takes all of that piece.
+  for (let again = true; again;) {
+    again = false;
+    for (const m of p.marks) {
+      if (a >= m.to || b <= m.from || (a >= m.from && b <= m.to) || (a <= m.from && b >= m.to)) continue;
+      nb += Math.max(m.to - b, 0);
+      a = Math.min(a, m.from);
+      b = Math.max(b, m.to);
+      again = true;
+    }
+  }
+  const gone = a === b ? [] : p.marks.filter((m) => a <= m.from && b >= m.to && m.to > m.from && !(a === m.from && b === m.to && nb > a));
+  const opening = p.marks.filter((m) => m.from === a && !(a < b && b <= m.to)).map((m) => m.raw.start);
+  const start = a === p.text.length ? lead.trimEnd().length : Math.min(p.at[a].start, ...(a === b ? opening : gone.filter((m) => m.from === a).map((m) => m.raw.start)));
+  const end = a === b ? start : Math.max(p.at[b - 1].end, ...gone.filter((m) => m.to === b).map((m) => m.raw.end));
+  const out = lead.slice(0, start) + escapePipes(next.slice(a, nb)) + lead.slice(end);
+  const plain = escapePipes(next);
+  if (plainText(out) === plainText(plain) && oneCell(out)) return { lead: out, lost: missingLinks(lead, out) };
+  return { lead: plain, lost: missingLinks(lead, plain) };
+}
+
+/** True when the cell reads back as this title and these details. */
+function readsAs(raw: string, title: string, rest: string): boolean {
+  const back = splitTask(raw);
+  return sameText(back.title, title) && sameText(fromCell(back.rest), fromCell(rest)) && oneCell(raw);
+}
+
+/** The Task cell with a new title or details. The part that isn't changed keeps its bytes, links and code included. */
 function composeTask(raw: string, patch: { title?: string; details?: string }): string {
   const cur = splitTask(raw);
-  const title = patch.title === undefined ? cur.title : patch.title.replace(/\s+/g, ' ').trim();
-  const rest = patch.details === undefined ? cur.rest : toCell(patch.details);
-  const isBold = cur.lead.startsWith('**') && cur.lead.endsWith('**');
-  const dot = /[.:,;]\**$/.exec(cur.lead)?.[0][0] ?? '';
-  const lead = patch.title === undefined ? cur.lead : isBold ? `**${toCell(title)}${dot}**` : `${toCell(title)}${cur.rest ? dot : ''}`;
-  const kept = rest ? `${lead}${cur.sep.trim() || cur.sep ? cur.sep : ' '}${rest}` : lead;
-  const back = splitTask(kept);
-  if (sameText(back.title, trimTitle(toCell(title))) && sameText(fromCell(back.rest), fromCell(rest))) return kept;
-  // The plain form wouldn't read back as this title and these details: a bold title always does.
-  const name = toCell(title).replace(/\*\*/g, '');
-  return `**${name}${/[.!?:]$/.test(name) ? '' : '.'}**${rest ? ` ${rest}` : ''}`;
+  let { lead } = cur;
+  let rest = patch.details === undefined ? cur.rest : toCell(patch.details);
+  if (patch.title !== undefined) {
+    const bold = /^\*\*([^]+)\*\*$/.exec(lead);
+    const renamed = renameLead(bold ? bold[1] : lead, oneLine(patch.title));
+    lead = bold ? `**${renamed.lead}**` : renamed.lead;
+    rest = [...renamed.lost.filter((l) => !rest.includes(linksIn(l)[0].target)), ...(rest ? [rest] : [])].join(' ');
+  }
+  if (!rest) return lead;
+  const kept = `${lead}${cur.sep || ' '}${rest}`;
+  // Without a mark between them a plain title and its details would read as one: a line break keeps them apart.
+  return readsAs(kept, trimTitle(lead), rest) ? kept : `${lead}<br>${rest}`;
+}
+
+/** The Task cell of a new item: the title in bold when details follow it. */
+function newTask(title: string, details = ''): string {
+  const lead = escapePipes(oneLine(title));
+  const rest = toCell(details);
+  if (!rest) return lead;
+  const bold = `**${lead}${/[.!?:]$/.test(lead) ? '' : '.'}** ${rest}`;
+  return !lead.includes('**') && readsAs(bold, trimTitle(lead), rest) ? bold : `${lead}<br>${rest}`;
 }
 
 // ---- parsing
@@ -135,9 +273,12 @@ const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 /** GitHub's anchor for a heading. */
 const slugOf = (s: string) => plainText(s).toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '').trim().replace(/\s/g, '-');
 
+/** A column's name for comparing. */
+export const columnKey = (name: string) => name.replace(/[*_`]/g, '').trim().toLowerCase();
+
 interface Line extends Span { next: number; text: string; /** Inside a code fence or a comment block. */ off: boolean }
 
-function linesOf(text: string): Line[] {
+export function linesOf(text: string): Line[] {
   const out: Line[] = [];
   let fence: string | null = null;
   let comment = false;
@@ -183,10 +324,12 @@ export function parseTodo(text: string): TodoDoc {
     }
     const under = lines[i + 1];
     if (!line.text.includes('|') || /^( {4}|\t)/.test(line.text) || !under || under.off || !DELIMITER.test(under.text)) continue;
-    const names = splitCells(text, line).map((c) => text.slice(c.start, c.end).replace(/[*_`]/g, '').trim().toLowerCase());
+    const heads = splitCells(text, line).map((c) => text.slice(c.start, c.end).trim());
+    const names = heads.map(columnKey);
     if (splitCells(text, under).length !== names.length) continue;
     const table: TodoTable = {
-      section, statusCol: names.indexOf('status'), taskCol: names.indexOf('task'), solutionCol: names.indexOf('solution'), columns: names.length, lastEnd: under.end,
+      section, statusCol: names.indexOf('status'), taskCol: names.indexOf('task'), solutionCol: names.indexOf('solution'), columns: names.length,
+      names: heads, lines: [line, under].map(({ start, end }) => ({ start, end })), lastEnd: under.end,
     };
     const ours = table.statusCol >= 0 && table.taskCol >= 0;
     let j = i + 2;
@@ -194,6 +337,7 @@ export function parseTodo(text: string): TodoDoc {
       const l = lines[j];
       if (l.off || !l.text.trim() || HEADING.test(l.text) || /^ {0,3}>/.test(l.text) || !l.text.includes('|')) break;
       table.lastEnd = l.end;
+      table.lines.push({ start: l.start, end: l.end });
       if (!ours) continue;
       const cells = splitCells(text, l);
       const at = (n: number) => (n >= 0 && cells[n] ? text.slice(cells[n].start, cells[n].end).trim() : '');
@@ -216,7 +360,7 @@ export function parseTodo(text: string): TodoDoc {
 export const countOpen = (doc: TodoDoc) => doc.rows.filter((r) => r.status === 'backlog').length;
 
 /** Where a heading's own text ends: at the next heading of any level. */
-const bodyEnd = (doc: TodoDoc, h: TodoHeading) => doc.headings[doc.headings.indexOf(h) + 1]?.start ?? doc.text.length;
+export const bodyEnd = (doc: TodoDoc, h: TodoHeading) => doc.headings[doc.headings.indexOf(h) + 1]?.start ?? doc.text.length;
 
 /** The notes a row links to: the text under the headings its Task and Solution cells point at (`[Details](#some-heading)`),
  *  with their sub-headings. */
@@ -235,12 +379,20 @@ export function sectionEnd(doc: TodoDoc, h: TodoHeading): number {
   return doc.headings.slice(doc.headings.indexOf(h) + 1).find((x) => x.level <= h.level)?.start ?? doc.text.length;
 }
 
-/** New details with the links to notes the old rows had, so a rewrite by the Manager never cuts an item off from its notes. */
-export function keepNoteLinks(rows: readonly TodoRow[], details: string): string {
-  const links = rows.flatMap((r) => r.raw.match(/\[[^\]]*\]\(#[^)\s]+\)/g) ?? []);
-  const lost = [...new Set(links)].filter((l) => !details.includes(l.slice(l.indexOf('](#') + 1)));
-  return [details.trim(), ...lost].filter(Boolean).join(' ');
+/** The Manager's new details with the links and images the old text had, so a rewrite never cuts an item off from its
+ *  notes or its sources. `from` is markdown as the row has it; `elsewhere` is text of the item that stays. */
+export function keepLinks(from: string, details: string, elsewhere = ''): string {
+  return [details.trim(), ...missingLinks(from, `${details} ${elsewhere}`)].filter(Boolean).join(' ');
 }
+
+/** Headings that hold the notes of an item, and so never a list of items themselves. */
+const noteSlugs = (doc: TodoDoc) => new Set(doc.rows.flatMap((r) => [...`${r.raw} ${r.solution}`.matchAll(/\]\(#([^)\s]+)\)/g)].map((m) => m[1])));
+
+/** Sections with checkboxes that could be items. */
+export const checklists = (doc: TodoDoc) => {
+  const notes = noteSlugs(doc);
+  return doc.headings.filter((h) => !notes.has(h.slug) && /^[-*+] \[[ xX]\] /m.test(doc.text.slice(h.bodyStart, bodyEnd(doc, h))));
+};
 
 const norm = (s: string) => plainText(s).replace(/^#+\s*/, '').toLowerCase();
 export const findHeading = (doc: TodoDoc, name: string) => doc.headings.find((h) => norm(h.text) === norm(name) || h.slug === name.replace(/^#/, ''));
@@ -248,7 +400,7 @@ export const findHeading = (doc: TodoDoc, name: string) => doc.headings.find((h)
 // ---- ids
 
 /** What the app remembers of a row it has seen (its card). */
-export interface KnownRow { id: string; title: string; details: string }
+export interface KnownRow { id: string; title: string; details: string; status?: TaskStatus }
 
 export function newRowId(used: ReadonlySet<string>): string {
   for (;;) {
@@ -264,25 +416,54 @@ function alike(a: string, b: string): number {
   return shared / Math.max(1, x.size + y.size - shared);
 }
 
-/** One id per row, in file order. An id in the file counts; a copied row (the same id twice) keeps it only where the text
- *  still fits the card. A row without one takes the id of the card it was: the same text first, then nearly the same
- *  (a tool that rewrote the row and dropped the comment). What is left is new. */
+/** How well a row fits a card by its text: 0 is not at all. */
+function fits(r: TodoRow, k: KnownRow): number {
+  if (r.title !== k.title) return 0;
+  return r.details !== k.details ? 2 : r.status === k.status ? 3.5 : 3;
+}
+
+/** Pairs rows and cards that kept their order, as a diff does: the pairing that fits best overall. Rows with the same
+ *  text are told apart by what stands around them, and an unchanged file always pairs each row with its own card. */
+function inOrder(rows: { r: TodoRow; i: number }[], cards: KnownRow[]): [number, KnownRow][] {
+  const n = rows.length, m = cards.length;
+  if (!n || !m || n * m > 4_000_000) return [];
+  // Two matches are worth more than one perfect one, so a small extra for each.
+  const worth = (a: number, b: number) => { const s = (rows[a].r.id === cards[b].id ? 5 : 0) + fits(rows[a].r, cards[b]); return s ? s + 0.25 : 0; };
+  const best = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  for (let a = n - 1; a >= 0; a--) {
+    for (let b = m - 1; b >= 0; b--) {
+      const w = worth(a, b);
+      best[a][b] = Math.max(best[a + 1][b], best[a][b + 1], w ? w + best[a + 1][b + 1] : 0);
+    }
+  }
+  const out: [number, KnownRow][] = [];
+  for (let a = 0, b = 0; a < n && b < m;) {
+    const w = worth(a, b);
+    if (w && best[a][b] === w + best[a + 1][b + 1]) { out.push([rows[a].i, cards[b]]); a++; b++; }
+    else if (best[a][b] === best[a + 1][b]) a++;
+    else b++;
+  }
+  return out;
+}
+
+/** One id per row, in file order. `known` are the cards, in the order their rows had in the file. An id in the file
+ *  counts. A copied row (the same id twice) and a row without one take the card they were: by order and text, then by
+ *  text anywhere, then by nearly the same text (a tool that rewrote the row and dropped the comment). What is left is
+ *  new. Reading an unchanged file gives the same ids every time. */
 export function assignIds(rows: readonly TodoRow[], known: readonly KnownRow[]): string[] {
   const ids: (string | null)[] = rows.map(() => null);
-  const byId = new Map(known.map((k) => [k.id, k]));
   const groups = new Map<string, number[]>();
   rows.forEach((r, i) => { if (r.id) groups.set(r.id, [...(groups.get(r.id) ?? []), i]); });
-  for (const [id, at] of groups) {
-    const card = byId.get(id);
-    const keeper = (card && (at.find((i) => rows[i].title === card.title && rows[i].details === card.details) ?? at.find((i) => rows[i].title === card.title))) ?? at[0];
-    ids[keeper] = id;
-  }
+  for (const [id, at] of groups) if (at.length === 1) ids[at[0]] = id;
   const used = new Set([...known.map((k) => k.id), ...groups.keys()]);
-  const free = known.filter((k) => !groups.has(k.id));
+  const free = known.filter((k) => !ids.includes(k.id));
   const claim = (i: number, k: KnownRow | undefined) => { if (k) { ids[i] = k.id; free.splice(free.indexOf(k), 1); } };
   const rest = () => rows.flatMap((r, i) => (ids[i] === null ? [{ r, i }] : []));
-  for (const { r, i } of rest()) claim(i, free.find((k) => k.title === r.title && k.details === r.details));
-  for (const { r, i } of rest()) claim(i, free.find((k) => k.title === r.title));
+  for (const [i, k] of inOrder(rest(), free)) claim(i, k);
+  for (const [id, at] of groups) {
+    if (at.length > 1 && !ids.includes(id)) { const i = at.find((x) => ids[x] === null); if (i !== undefined) { claim(i, free.find((k) => k.id === id)); ids[i] = id; } }
+  }
+  for (const worth of [3.5, 3, 2]) for (const { r, i } of rest()) claim(i, free.find((k) => fits(r, k) >= worth));
   for (const { r, i } of rest()) {
     const best = free.map((k) => ({ k, score: alike(`${k.title} ${k.details}`, `${r.title} ${r.details}`) })).sort((a, b) => b.score - a.score)[0];
     if (best && best.score >= 0.5) claim(i, best.k);
@@ -292,9 +473,13 @@ export function assignIds(rows: readonly TodoRow[], known: readonly KnownRow[]):
 
 // ---- edits: each takes text and gives the new text
 
-export interface RowPatch { status?: TaskStatus; title?: string; details?: string; solution?: string; id?: string }
+export interface RowPatch {
+  status?: TaskStatus; title?: string; details?: string; solution?: string; id?: string;
+  /** The whole Task cell as written, in place of `title` and `details`. */
+  raw?: string;
+}
 
-const splice = (text: string, at: Span, put: string) => text.slice(0, at.start) + put + text.slice(at.end);
+export const splice = (text: string, at: Span, put: string) => text.slice(0, at.start) + put + text.slice(at.end);
 
 /** The same row with some cells changed. */
 export function editRow(doc: TodoDoc, index: number, patch: RowPatch): string {
@@ -304,8 +489,8 @@ export function editRow(doc: TodoDoc, index: number, patch: RowPatch): string {
   if (patch.status !== undefined && (patch.status !== row.status || !row.rawStatus)) changes.push({ col: table.statusCol, value: todoWord(patch.status) });
   const textChanged = (patch.title !== undefined && patch.title !== row.title) || (patch.details !== undefined && patch.details !== row.details);
   const id = patch.id ?? row.id;
-  if (textChanged || id !== row.id) {
-    const raw = textChanged ? composeTask(row.raw, { title: patch.title === row.title ? undefined : patch.title, details: patch.details === row.details ? undefined : patch.details }) : row.raw;
+  if (textChanged || id !== row.id || patch.raw !== undefined) {
+    const raw = patch.raw !== undefined ? patch.raw : textChanged ? composeTask(row.raw, { title: patch.title === row.title ? undefined : patch.title, details: patch.details === row.details ? undefined : patch.details }) : row.raw;
     changes.push({ col: table.taskCol, value: id ? `${raw} <!-- id:${id} -->` : raw });
   }
   if (patch.solution !== undefined && patch.solution !== row.solution) {
@@ -317,15 +502,18 @@ export function editRow(doc: TodoDoc, index: number, patch: RowPatch): string {
   return text;
 }
 
-function setCell(text: string, row: TodoRow, col: number, value: string): string {
+/** Whether a table line ends with a pipe (an escaped one is text). */
+const closed = (line: string) => { const m = /(\\*)\|\s*$/.exec(line); return !!m && m[1].length % 2 === 0; };
+
+/** Adds a cell at column `col` of a line that stops before it. */
+export function fillLine(text: string, line: Span, cells: number, col: number, value: string): string {
+  const end = line.start + text.slice(line.start, line.end).trimEnd().length;
+  return splice(text, { start: end, end }, `${closed(text.slice(line.start, end)) ? '' : ' |'}${' |'.repeat(col - cells)} ${value ? `${value} ` : ''}|`);
+}
+
+export function setCell(text: string, row: Pick<TodoRow, 'cells' | 'line'>, col: number, value: string): string {
   const cell = row.cells[col];
-  if (!cell) {
-    // A short row: fill up to the column.
-    const line = text.slice(row.line.start, row.line.end);
-    const closed = /\|\s*$/.test(line) && !/\\\|\s*$/.test(line);
-    const missing = col - row.cells.length;
-    return splice(text, { start: row.line.end, end: row.line.end }, `${closed ? '' : ' |'}${' |'.repeat(missing)} ${value} |`);
-  }
+  if (!cell) return fillLine(text, row.line, row.cells.length, col, value);
   const old = text.slice(cell.start, cell.end);
   if (!old.trim()) return splice(text, cell, value ? ` ${value} ` : old);
   const start = cell.start + (old.length - old.trimStart().length);
@@ -351,10 +539,9 @@ export function stampIds(doc: TodoDoc, ids: readonly string[]): string {
 export interface NewRow { title: string; details?: string; solution?: string; status?: TaskStatus; section?: string }
 
 const TABLE_HEAD = ['| Status | Task | Solution |', '| --- | --- | --- |'];
-const rowLine = (r: NewRow, id: string) => {
-  const raw = composeTask(toCell(r.title.replace(/\s+/g, ' ')), r.details?.trim() ? { details: r.details } : {});
-  return { status: todoWord(r.status ?? 'backlog'), task: `${raw} <!-- id:${id} -->`, solution: toCell(r.solution ?? '') };
-};
+const rowLine = (r: NewRow, id: string) => ({
+  status: todoWord(r.status ?? 'backlog'), task: `${newTask(r.title, r.details)} <!-- id:${id} -->`, solution: toCell(r.solution ?? ''),
+});
 const standardLine = (c: ReturnType<typeof rowLine>) => `| ${c.status} | ${c.task} | ${c.solution ? `${c.solution} ` : ''}|`;
 
 const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -379,12 +566,11 @@ export function addRow(doc: TodoDoc, r: NewRow, id: string, now = new Date()): s
 }
 
 /** Puts lines in as a block of their own, with a blank line around it. */
-function insertBlock(doc: TodoDoc, at: number, lines: string[]): string {
-  const { eol, text } = doc;
+export function insertBlock({ eol, text }: Pick<TodoDoc, 'eol' | 'text'>, at: number, lines: string[]): string {
   const before = text.slice(0, at);
   const after = text.slice(at);
   const gap = !before.trim() ? '' : /\n\r?\n$/.test(before) ? '' : before.endsWith('\n') ? eol : `${eol}${eol}`;
-  return `${before}${gap}${lines.join(eol)}${eol}${after.trim() ? eol : ''}${after}`;
+  return `${before}${gap}${lines.join(eol)}${eol}${after.trim() && !/^[ \t]*\r?\n/.test(after) ? eol : ''}${after}`;
 }
 
 // ---- clean-up (the Manager asks for it, the app makes the changes, and no text is dropped)
@@ -399,7 +585,7 @@ export interface TodoCleanup {
 }
 
 const uniqueHeading = (doc: TodoDoc, title: string) => {
-  const base = title.replace(/[#|]/g, '').trim();
+  const base = title.replace(/[#|]/g, ' ').replace(/\s+/g, ' ').trim();
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base} (${n})`;
     if (!doc.headings.some((h) => h.slug === slugOf(name))) return name;
@@ -418,19 +604,27 @@ function mergeItems(doc: TodoDoc, m: { items: string[]; title: string; details?:
   if (done) throw new TodoError(`"${done.title}" is Done: finished items stay as they are.`);
   const solutions = [...new Set(rows.map((r) => r.solution).filter(Boolean))];
   const status = rows.some((r) => r.status === 'in_progress') ? 'in_progress' : rows.some((r) => r.status === 'backlog') ? 'backlog' : 'review';
-  const text = `${plainText(m.title)} ${m.details ?? ''}`;
-  // The originals, word for word, unless the new text already says all of it.
-  const lost = rows.some((r) => !norm(text).includes(norm(r.raw)));
+  // The originals stay, word for word, unless the new text has every character of them: links, images and code too.
+  const fold = (s: string) => s.replace(/\*\*/g, '').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').toLowerCase();
+  const merged = fold(newTask(m.title, m.details));
+  const others = (r: TodoRow) => r.cells.flatMap((cell, c) => {
+    const t = doc.tables[r.table];
+    const value = c === t.statusCol || c === t.taskCol || c === t.solutionCol ? '' : doc.text.slice(cell.start, cell.end).trim();
+    return value ? [`${plainText(t.names[c] ?? 'Also')}: ${unescapePipes(value)}`] : [];
+  });
+  const lost = rows.some((r, i) => !merged.includes(fold(r.raw)) || (i > 0 && others(r).length > 0));
   const name = lost ? uniqueHeading(doc, `Merged: ${plainText(m.title)}`) : null;
-  const details = [keepNoteLinks(rows, m.details ?? ''), name ? `[Original items](#${slugOf(name)})` : ''].filter(Boolean).join(' ');
-  let d = parseTodo(editRow(doc, at[0], { title: plainText(m.title), details, status, ...(solutions.length ? { solution: solutions.join('\n') } : {}) }));
+  // Links to notes also go on the item itself: that is where its builder looks for them.
+  const notes = rows.flatMap((r) => linksIn(r.raw).filter((l) => l.target.startsWith('#') && l.raw.startsWith('[')).map((l) => l.raw)).join(' ');
+  const details = [keepLinks(notes, m.details ?? ''), name ? `[Original items](#${slugOf(name)})` : ''].filter(Boolean).join(' ');
+  let d = parseTodo(editRow(doc, at[0], { raw: newTask(m.title, details), status, ...(solutions.length ? { solution: solutions.join('\n') } : {}) }));
   const keep = rows[0].id!;
   for (const r of rows.slice(1)) d = parseTodo(removeRow(d, d.rows.findIndex((x) => x.id === r.id)));
   if (!name) return d.text;
   const home = d.rows.find((r) => r.id === keep)!;
   const under = d.tables[home.table].section;
   return insertBlock(d, under ? bodyEnd(d, under) : d.headings[0]?.start ?? d.text.length,
-    [`#### ${name}`, '', ...rows.map((r) => `- ${r.rawStatus || 'Open'}: ${unescapePipes(r.raw)}`)]);
+    [`#### ${name}`, '', ...rows.map((r) => `- ${[`${r.rawStatus || 'Open'}: ${unescapePipes(r.raw)}`, ...others(r)].join(' · ')}`)]);
 }
 
 function orderRows(doc: TodoDoc, order: string[]): string {
@@ -450,45 +644,57 @@ const CHECKBOX = /^[-*+][ \t]+\[([ xX])\][ \t]+(.*)$/;
 function convertChecklist(doc: TodoDoc, name: string): string {
   const heading = findHeading(doc, name);
   if (!heading) throw new TodoError(`There is no section "${name}" in TODO.md.`);
+  if (noteSlugs(doc).has(heading.slug)) throw new TodoError(`"${plainText(heading.text)}" holds the steps of an item, so its checkboxes stay there.`);
   const end = bodyEnd(doc, heading);
   const lines = linesOf(doc.text).filter((l) => l.start >= heading.bodyStart && l.start < end);
-  const first = lines.findIndex((l) => !l.off && CHECKBOX.test(l.text));
-  if (first < 0) throw new TodoError(`"${plainText(heading.text)}" has no checkboxes to convert.`);
-  const items: { done: boolean; text: string; nested: string[] }[] = [];
-  let i = first;
-  for (; i < lines.length; i++) {
-    const m = lines[i].off ? null : CHECKBOX.exec(lines[i].text);
-    if (m) { items.push({ done: m[1] !== ' ', text: m[2], nested: [] }); continue; }
-    const item = items.at(-1)!;
-    if (lines[i].off || /^\s/.test(lines[i].text) || !lines[i].text.trim()) { item.nested.push(lines[i].text); continue; }
+  const runs: { from: number; to: number; items: { done: boolean; text: string; nested: string[] }[] }[] = [];
+  let run: (typeof runs)[number] | null = null;
+  let fenced: boolean | null = null;
+  for (const l of lines) {
+    const m = l.off ? null : CHECKBOX.exec(l.text);
+    if (m) {
+      if (!run) runs.push(run = { from: l.start, to: l.next, items: [] });
+      run.items.push({ done: m[1] !== ' ', text: m[2], nested: [] });
+      run.to = l.next;
+      continue;
+    }
+    const item = run?.items.at(-1);
+    if (!run || !item) continue;
+    // A code block belongs to the item when its first line is indented under it.
+    if (!l.off) fenced = null;
+    else fenced ??= /^\s/.test(l.text);
+    if (fenced ?? (/^\s/.test(l.text) || !l.text.trim())) item.nested.push(l.text);
     // A plain line straight after an item is the rest of its paragraph; after a blank line it is something else.
-    if (item.nested.length) break;
-    item.text += ` ${lines[i].text.trim()}`;
+    else if (!item.nested.length && !l.off) item.text += ` ${l.text.trim()}`;
+    else { run = null; continue; }
+    run.to = l.next;
   }
+  if (!runs.length) throw new TodoError(`"${plainText(heading.text)}" has no checkboxes to convert.`);
+  // In a cell a pipe needs a backslash; one that has it already reads the same there.
+  const cell = (s: string) => s.trim().replace(/(\\*)\|/g, (all, slashes: string) => (slashes.length % 2 ? all : `${slashes}\\|`));
   let scan = doc;
   const used = new Set(doc.rows.flatMap((r) => (r.id ? [r.id] : [])));
-  const table = [...TABLE_HEAD];
   const notes: string[] = [];
-  for (const item of items) {
+  const tables = runs.map(({ items }) => [...TABLE_HEAD, ...items.map((item) => {
     while (item.nested.length && !item.nested.at(-1)!.trim()) item.nested.pop();
     const id = newRowId(used);
     used.add(id);
     let link = '';
     if (item.nested.length) {
-      const title = uniqueHeading(scan, splitTask(escapePipes(item.text)).title.slice(0, 80));
+      const title = uniqueHeading(scan, splitTask(cell(item.text)).title.slice(0, 80));
       const indent = Math.min(...item.nested.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)![0].length));
-      notes.push('', `#### ${title}`, '', ...item.nested.map((l) => l.slice(Math.min(indent, /^\s*/.exec(l)![0].length))));
+      notes.push(...(notes.length ? [''] : []), `#### ${title}`, '', ...item.nested.map((l) => l.slice(Math.min(indent, /^\s*/.exec(l)![0].length))));
       scan = parseTodo(`${scan.text}\n\n#### ${title}\n`);
       link = ` [Details](#${slugOf(title)})`;
     }
-    table.push(`| ${item.done ? 'Done' : 'Open'} | ${escapePipes(item.text.trim())}${link} <!-- id:${id} --> | |`);
-  }
-  const from = lines[first].start;
-  const to = i < lines.length ? lines[i].start : end;
-  const before = doc.text.slice(0, from);
-  const after = doc.text.slice(to);
-  const gap = /\n\r?\n$/.test(before) || !before ? '' : doc.eol;
-  return `${before}${gap}${[...table, ...notes].join(doc.eol)}${doc.eol}${after ? doc.eol : ''}${after}`;
+    return `| ${item.done ? 'Done' : 'Open'} | ${cell(item.text)}${link} <!-- id:${id} --> | |`;
+  })]);
+  // The details go to the end of the section, so the text between the lists stays in it. From the bottom up, so the
+  // places above stay right.
+  let { text } = doc;
+  if (notes.length) text = insertBlock({ eol: doc.eol, text }, end, notes);
+  for (let i = runs.length - 1; i >= 0; i--) text = insertBlock({ eol: doc.eol, text: splice(text, { start: runs[i].from, end: runs[i].to }, '') }, runs[i].from, tables[i]);
+  return text;
 }
 
 /** Every row must have its id in the file first (stampIds). */
@@ -497,62 +703,4 @@ export function cleanUp(text: string, c: TodoCleanup): string {
   for (const name of c.convert ?? []) doc = parseTodo(convertChecklist(doc, name));
   for (const m of c.merge ?? []) doc = parseTodo(mergeItems(doc, m));
   return c.order?.length ? orderRows(doc, c.order) : doc.text;
-}
-
-// ---- the first merge of two laptops' files
-
-const FURTHER: TaskStatus[] = ['backlog', 'review', 'in_progress', 'done'];
-
-/** `base` with everything `other` has that it lacks: rows, sections and prose. The same item in both keeps the status
- *  that is further along; one whose text or solution differs is kept twice rather than losing either. */
-export function mergeTodos(base: string, other: string): string {
-  if (!base.trim() || !other.trim() || base === other) return base.trim() ? base : other;
-  let doc = parseTodo(base);
-  const theirs = parseTodo(other);
-  const same = (a: TodoRow, b: TodoRow) => a.raw === b.raw;
-  const missing = new Set<TodoRow>();
-  for (const r of theirs.rows) {
-    const i = doc.rows.findIndex((x) => same(x, r) && (!x.solution || !r.solution || x.solution === r.solution));
-    if (i < 0) { missing.add(r); continue; }
-    const mine = doc.rows[i];
-    const patch: RowPatch = {};
-    if (FURTHER.indexOf(r.status) > FURTHER.indexOf(mine.status)) patch.status = r.status;
-    if (!mine.solution && r.solution && doc.tables[mine.table].solutionCol >= 0) patch.solution = r.solution;
-    if (Object.keys(patch).length) doc = parseTodo(editRow(doc, i, patch));
-  }
-  const blocks = (s: string) => s.split(/\r?\n[ \t]*(?:\r?\n)+/).map((b) => b.replace(/^\s*\n|\s+$/g, '')).filter((b) => b.trim());
-  const have = new Set(blocks(base));
-  const parts = [null, ...theirs.headings].map((h, i) => ({ h, start: h ? h.start : 0, body: h ? h.bodyStart : 0, end: theirs.headings[i]?.start ?? theirs.text.length }));
-  for (const p of parts) {
-    const rows = theirs.rows.filter((r) => missing.has(r) && r.line.start >= p.start && r.line.start < p.end);
-    const isTable = (b: string) => /^\s*\|?.*\|.*\n\s*\|?[ \t]*:?-+/.test(b) && parseTodo(b).tables.length > 0;
-    const prose = blocks(theirs.text.slice(p.body, p.end)).filter((b) => !have.has(b) && !isTable(b));
-    const mine = p.h && findHeading(doc, p.h.text);
-    if (!rows.length && !prose.length && (!p.h || mine)) continue;
-    const add = [...(p.h && !mine ? [`${'#'.repeat(p.h.level)} ${p.h.text}`] : []), ...prose].join(`${doc.eol}${doc.eol}`);
-    const table = mine && rows.length ? doc.tables.find((t) => t.section === mine) : undefined;
-    if (table) {
-      // Their rows go into the same section's table, cell by cell.
-      for (const r of rows) {
-        const used = new Set(doc.rows.flatMap((x) => (x.id ? [x.id] : [])));
-        doc = parseTodo(addRawRow(doc, p.h!.text, r, r.id && !used.has(r.id) ? r.id : null));
-      }
-    }
-    const lines = [...(add ? [add] : []), ...(!table && rows.length ? [...(add ? [''] : []), ...TABLE_HEAD, ...rows.map((r) => {
-      const used = new Set(doc.rows.flatMap((x) => (x.id ? [x.id] : [])));
-      return rawLine(r, r.id && !used.has(r.id) ? r.id : null);
-    })] : [])];
-    if (!lines.length) continue;
-    const here = p.h && findHeading(doc, p.h.text);
-    doc = parseTodo(insertBlock(doc, here ? bodyEnd(doc, here) : doc.text.length, lines));
-  }
-  return doc.text;
-}
-
-const rawLine = (r: TodoRow, id: string | null) => `| ${r.rawStatus || 'Open'} | ${r.raw}${id ? ` <!-- id:${id} -->` : ''} | ${r.solution ? `${toCell(r.solution)} ` : ''}|`;
-function addRawRow(doc: TodoDoc, section: string, r: TodoRow, id: string | null): string {
-  const heading = findHeading(doc, section)!;
-  const table = doc.tables.find((t) => t.section === heading)!;
-  const own = Array.from({ length: table.columns }, (_, i) => (i === table.statusCol ? r.rawStatus || 'Open' : i === table.taskCol ? `${r.raw}${id ? ` <!-- id:${id} -->` : ''}` : i === table.solutionCol ? toCell(r.solution) : ''));
-  return splice(doc.text, { start: table.lastEnd, end: table.lastEnd }, `${doc.eol}| ${own.map((c) => (c ? `${c} ` : '')).join('| ')}|`);
 }

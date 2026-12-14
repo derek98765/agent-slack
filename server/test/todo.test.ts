@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addRow, assignIds, cleanUp, countOpen, editRow, linkedNotes, mergeTodos, parseTodo, removeRow, stampIds, toCell } from '../src/todo.ts';
+import { addRow, assignIds, checklists, cleanUp, countOpen, editRow, linkedNotes, parseTodo, removeRow, stampIds, toCell } from '../src/todo.ts';
+import { mergeTodos } from '../src/todoMerge.ts';
 
 /** Everything that could go wrong in one file. */
 const TRICKY = [
@@ -71,7 +72,7 @@ describe('writing one row', () => {
       '| Open | **Fix login.** One<br><br>- two \\| three <!-- id:aaaaaa --> | |']);
     const b = at(TRICKY, 'Renaming a card');
     const out = editRow(b.doc, b.i, { details: 'From the panel.', id: 'bbbbbb' });
-    expect(diff(TRICKY, out)).toEqual(['| Partial | **Renaming a card.** From the panel. <!-- id:bbbbbb --> |Use the panel \\| menu. |']);
+    expect(diff(TRICKY, out)).toEqual(['| Partial | Renaming a card<br>From the panel. <!-- id:bbbbbb --> |Use the panel \\| menu. |']);
     expect(parseTodo(out).rows[1]).toMatchObject({ title: 'Renaming a card', details: 'From the panel.', id: 'bbbbbb' });
   });
 
@@ -177,7 +178,128 @@ describe('clean-up', () => {
   });
 });
 
+describe('rows with the same text', () => {
+  const rows = (...r: [string, string][]) => `| Status | Task | Solution |\n| --- | --- | --- |\n${r.map(([s, t]) => `| ${s} | ${t} | |`).join('\n')}\n`;
+  const cards = (text: string, ids: string[]) => parseTodo(text).rows.map((r, i) => ({ id: ids[i], title: r.title, details: r.details, status: r.status }));
+  const text = rows(['Open', 'First'], ['Open', 'Add tests'], ['Done', 'Add tests'], ['Open', 'Add tests'], ['Open', 'Other']);
+  const known = cards(text, ['a', 'b', 'c', 'd', 'e']);
+
+  it('keep their cards when nothing changed', () => {
+    expect(assignIds(parseTodo(text).rows, known)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('keep their cards when one of them changed, moved, or went', () => {
+    const after = (...r: [string, string][]) => assignIds(parseTodo(rows(...r)).rows, known);
+    expect(after(['Open', 'First'], ['Partial', 'Add tests'], ['Done', 'Add tests'], ['Open', 'Add tests'], ['Open', 'Other'])).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(after(['Open', 'First'], ['Done', 'Add tests'], ['Open', 'Add tests'], ['Open', 'Other'])).toEqual(['a', 'c', 'd', 'e']);
+    expect(after(['Open', 'Other'], ['Open', 'First'], ['Open', 'Add tests'], ['Done', 'Add tests'], ['Open', 'Add tests'])).toEqual(['e', 'a', 'b', 'c', 'd']);
+  });
+
+  it('keep their cards when a row was copied with its id', () => {
+    const copied = rows(['Open', 'Same <!-- id:aaaaaa -->'], ['Open', 'Same <!-- id:aaaaaa -->']);
+    const first = assignIds(parseTodo(copied).rows, cards(rows(['Open', 'Same']), ['aaaaaa']));
+    const both = cards(copied, first);
+    expect(assignIds(parseTodo(copied).rows, both)).toEqual(first);
+    expect(assignIds(parseTodo(copied.replace('Same', 'Reworded')).rows, both)).toEqual(first);
+  });
+});
+
+describe('titles with links and code', () => {
+  const row = (raw: string) => parseTodo(`| Status | Task | Solution |\n| --- | --- | --- |\n| Open | ${raw} | |\n`);
+  const edit = (raw: string, patch: { title?: string; details?: string }) => parseTodo(editRow(row(raw), 0, patch)).rows[0];
+  const LINKED = 'Fix [login page](https://example.com/a_(b)) and `__init__.py`';
+
+  it('show plain words, underscores included', () => {
+    expect(row(LINKED).rows[0].title).toBe('Fix login page and __init__.py');
+    expect(row('**Use ~~old~~ `a\\|b` and ![shot](x.png).** More').rows[0]).toMatchObject({ title: 'Use old a|b and shot', details: 'More' });
+  });
+
+  it('keep every byte of the title when only the details change', () => {
+    for (const raw of [LINKED, `**${LINKED}.** Old`, 'Fix **bold** words', 'See [the notes](#notes) for this']) {
+      const was = row(raw).rows[0];
+      const now = edit(raw, { details: 'New\ndetails' });
+      expect([now.title, now.details]).toEqual([was.title, 'New\ndetails']);
+      expect(now.raw.startsWith(raw.replace(' Old', ''))).toBe(true);
+      expect(edit(now.raw, { details: '' }).title).toBe(was.title);
+    }
+  });
+
+  it('keep links and code through a rename, or move the link to the details', () => {
+    expect(edit(LINKED, { title: 'Fix login page and __init__.py!' }).raw).toBe(`${LINKED}!`);
+    expect(edit(LINKED, { title: 'Repair the login page and __init__.py' }).raw).toBe(LINKED.replace('Fix ', 'Repair the '));
+    expect(edit(LINKED, { title: 'Fix login screen and __init__.py' }).raw).toBe(LINKED.replace('login page', 'login screen'));
+    expect(edit(LINKED, { title: 'Fix checkout and __init__.py' }).raw).toBe(LINKED.replace('login page', 'checkout'));
+    const gone = edit(`**${LINKED}.** Why`, { title: 'Something else' });
+    expect([gone.title, gone.details]).toEqual(['Something else', '[login page](https://example.com/a_(b)) Why']);
+    expect(edit(LINKED, { title: 'Fix it' }).details).toContain('https://example.com/a_(b)');
+    expect(edit('**Fix it now.** Why', { title: 'Fix it now!' }).raw).toBe('**Fix it now!** Why');
+    for (const title of ['a | b', 'ends \\', '`x|y` z', 'two  spaces', '**bold** word']) {
+      const doc = row(LINKED);
+      const out = parseTodo(editRow(doc, 0, { title, id: 'abcdef' }));
+      expect(out.rows).toHaveLength(1);
+      expect(out.rows[0].id).toBe('abcdef');
+      expect(out.text).toContain('https://example.com/a_(b)');
+    }
+  });
+});
+
+describe('a clean-up keeps what words alone would lose', () => {
+  const T = '| Status | Task | Solution | Owner |\n| --- | --- | --- | --- |\n';
+  const ids = ' <!-- id:aaaaaa -->', two = ' <!-- id:bbbbbb -->';
+
+  it('keeps the originals when a link, an image, code or another column would go', () => {
+    const words = { items: ['aaaaaa', 'bbbbbb'], title: 'Login is broken', details: 'See the report and src/login.ts. Shot: screen' };
+    const text = `${T}| Open | **Login is broken.** See [the report](https://example.com/42) and \`src/login.ts\`${ids} | | |\n| Open | Shot: ![screen](https://example.com/s.png)${two} | | Dana |\n`;
+    const out = cleanUp(text, { merge: [words] });
+    for (const s of ['[the report](https://example.com/42)', '`src/login.ts`', '![screen](https://example.com/s.png)', 'Owner: Dana']) expect(out).toContain(s);
+    // True repeats need no second copy.
+    expect(cleanUp(`${T}| Open | Login${ids} | | |\n| Open | login.${two} | | |\n`, { merge: [{ items: ['aaaaaa', 'bbbbbb'], title: 'Login' }] })).not.toContain('Merged:');
+  });
+
+  it('converts every list in the section and leaves an item its steps', () => {
+    const text = '# TODO\n\n## Boxes\n\nIntro.\n\n- [ ] One a \\| b and `c|d`\n  - [ ] nested step\n\n    ```\n    code | here\n    ```\n- [x] Two\n\nBetween.\n\n- [ ] Three\n\n## Next\n\nEnd.\n';
+    const doc = parseTodo(cleanUp(text, { convert: ['Boxes'] }));
+    expect(doc.rows.map((r) => [r.title, r.status, r.section])).toEqual([['One a | b and c|d', 'backlog', 'Boxes'], ['Two', 'done', 'Boxes'], ['Three', 'backlog', 'Boxes']]);
+    expect(linkedNotes(doc, doc.rows[0])[0].text).toBe('- [ ] nested step\n\n  ```\n  code | here\n  ```');
+    expect(doc.text.indexOf('Between.')).toBeLessThan(doc.text.indexOf('#### One'));
+    expect(checklists(doc)).toEqual([]);
+    expect(() => cleanUp(doc.text, { convert: [doc.headings.find((h) => h.text.startsWith('One'))!.text] })).toThrow('steps of an item');
+  });
+});
+
 describe('two laptops', () => {
+  it('keeps extra columns and whole code blocks', () => {
+    const a = '# TODO\n\nIntro A.\n\n## Work\n\n| Status | Task | Solution |\n| --- | --- | --- |\n| Open | Shared item | |\n| Open | Only A | |\n\n```sh\nnpm run a\n\nnpm run b\n```\n';
+    const b = '# TODO\n\nIntro B.\n\n## Work\n\n| Status | Task | Solution | Effort | Branch |\n| --- | --- | --- | --- | --- |\n| Done | Shared item | fixed it | 2h | feat/shared |\n| Open | Only B | | 5 days | feat/only-b |\n\n```sh\nnpm run c\n\nnpm run b\n```\n\n- [ ] Checkbox B\n\n  nested B\n\n## Other\n\n| Name | Value |\n| --- | --- |\n| k | v |\n';
+    const out = mergeTodos(a, b);
+    expect(out).toContain('| Status | Task | Solution | Effort | Branch |\n| --- | --- | --- | --- | --- |\n| Done | Shared item | fixed it | 2h | feat/shared |\n| Open | Only A | | | |\n| Open | Only B | | 5 days | feat/only-b |');
+    for (const s of ['```sh\nnpm run a\n\nnpm run b\n```', '```sh\nnpm run c\n\nnpm run b\n```', '- [ ] Checkbox B\n\n  nested B', 'Intro A.', 'Intro B.', '| k | v |']) expect(out).toContain(s);
+    expect(mergeTodos(out, b)).toBe(out);
+    expect(mergeTodos(out, a)).toBe(out);
+    expect(mergeTodos(a.replaceAll('\n', '\r\n'), b)).not.toMatch(/[^\r]\n/);
+  });
+
+  it('keeps odd rows, repeated rows, same-named sections and what follows an open code block', () => {
+    const a = '## A\n\n### Notes\n\nA notes.\n\n## B\n\n### Notes\n\nB notes.\n\n| Status | Task |\n| --- | --- |\n| Open | Twice |\n';
+    const b = '## A\n\n### Notes\n\nA more.\n\n### New under A\n\nText.\n\n## B\n\n### Notes\n\nB more.\n\n| Status | Task |\n| --- | --- |\n| Open | Twice |\n| Open | Twice |\n| Review | Twice |\n| Open | Too | many | cells |\n| Open | | a note without a task |\n';
+    const out = mergeTodos(a, b);
+    const doc = parseTodo(out);
+    expect(doc.rows.filter((r) => r.raw === 'Twice').map((r) => r.rawStatus)).toEqual(['Open', 'Open', 'Review']);
+    for (const s of ['many | cells', 'a note without a task']) expect(out).toContain(s);
+    const order = ['A notes.', 'A more.', '### New under A', '## B', 'B notes.', 'B more.'].map((s) => out.indexOf(s));
+    expect(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]))).toBe(true);
+    const unclosed = mergeTodos('# TODO\n\n```\nnever closed\n', '# TODO\n\n| Status | Task |\n| --- | --- |\n| Open | Still a row |\n');
+    expect(unclosed).toContain('never closed');
+    expect(parseTodo(unclosed).rows.map((r) => r.title)).toEqual(['Still a row']);
+  });
+
+
+  it('never gives one of several same-named items the status or solution of another', () => {
+    const t = (...r: string[]) => `| Status | Task | Solution |\n| --- | --- | --- |\n${r.join('\n')}\n`;
+    const out = parseTodo(mergeTodos(t('| Done | Add tests | |', '| Open | Add tests | for the cart |'), t('| Open | Add tests | for search |', '| Open | Add tests | for the cart |')));
+    expect(out.rows.map((r) => [r.rawStatus, r.solution])).toEqual([['Done', ''], ['Open', 'for the cart'], ['Open', 'for search']]);
+  });
+
   it('keeps everything from both, and the status further along', () => {
     const other = '# TODO\n\nIntro for laptop two.\n\n## Feedback — 2026-12-06\n\n| Status | Task | Solution |\n| --- | --- | --- |\n| Done | No spaces here | waits |\n| Open | Only here | |\n\n## New section\n\nSome prose.\n\n| Status | Task | Solution |\n| --- | --- | --- |\n| Blocked | There too | because |\n';
     const out = mergeTodos(TRICKY, other);

@@ -316,12 +316,13 @@ export class ChannelOps {
     if (p.conv?.kind === 'direct' && p.conv.members.length) throw new ChannelError('delete the agent to remove a direct chat');
     if (p.conv?.isMain) throw new ChannelError('#general is removed only when the project is removed');
     if (p.conv && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
+    // The card first: when its row in TODO.md can't be removed, this throws and nothing is deleted.
+    if (p.task) await tasks.delete(p.task.id);
     if (p.conv) {
       await db.deleteConversation(p.conv.id);
       bus.emit({ type: 'conversation.deleted', conversationId: p.conv.id });
     }
     if (p.task) {
-      await tasks.delete(p.task.id);
       bus.emit({ type: 'task.deleted', taskId: p.task.id, workspaceId: p.task.workspaceId });
     }
     await this.d.prune();

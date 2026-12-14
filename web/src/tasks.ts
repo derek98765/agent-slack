@@ -77,6 +77,18 @@ export function todoOffer(todos: TodoInfo[], shown: string[]): { kind: 'move' | 
   return cleanup ? { kind: 'cleanup', todo: cleanup } : null;
 }
 
+/** The shown projects whose TODO.md can't be found or read: their cards can't be changed. */
+export const todoProblems = (todos: TodoInfo[], shown: string[]) => todos.filter((t) => t.error && shown.includes(t.workspaceId));
+
+/** Text typed in the task panel and not saved: the panel then stays open when its card leaves the board. */
+export const unsavedTask = { id: null as string | null };
+
+/** The open panel after the cards changed. */
+export function stillOpen(open: OpenTask, before: Task[], after: Task[]): OpenTask {
+  if (open?.mode !== 'edit' || open.id === unsavedTask.id) return open;
+  return before.some((t) => t.id === open.id) && !after.some((t) => t.id === open.id) ? null : open;
+}
+
 /** A card the project's TODO.md has no row for. Nothing to say in a project without the file. */
 export const notInTodo = (task: Task, todos: TodoInfo[]) => !task.todoId && todos.some((t) => t.workspaceId === task.workspaceId && !t.error);
 
@@ -136,7 +148,7 @@ export const useTasks = create<TaskState>((set, get) => ({
       set((s) => ({
         tasks, agents, loaded: true, ...(opts?.quiet ? {} : { error: null }), ...(todo ? { todos: todo.todos, todoAccess: todo.access } : {}),
         // A card whose row left TODO.md takes its panel with it.
-        open: s.open?.mode === 'edit' && s.loaded && s.tasks.some((t) => t.id === (s.open as { id: string }).id) && !tasks.some((t) => t.id === (s.open as { id: string }).id) ? null : s.open,
+        open: stillOpen(s.open, s.tasks, tasks),
       }));
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e), loaded: true });

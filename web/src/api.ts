@@ -3,10 +3,16 @@ import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentF
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
 
+/** A card's text wasn't saved, because its row in TODO.md changed since the form opened; `current` is what is there now. */
+export class TodoChangedError extends Error {
+  constructor(message: string, readonly current: { title: string; description: string }) { super(message); }
+}
+
 /** Throws what a failed response says: a FolderMissingError for a moved folder, else an Error with the server's message. */
 async function fail(res: Response): Promise<never> {
   const b = await res.json().catch(() => ({}));
   if (b.folderMissing) throw new FolderMissingError(b.error);
+  if (b.current) throw new TodoChangedError(b.error, b.current);
   throw new Error(b.error ?? res.statusText);
 }
 
@@ -54,6 +60,8 @@ export interface TaskBody {
   branch?: string | null; conversationId?: string | null; index?: number;
   /** With `index`: it counts every project's cards in the column, as the board shows them (stage 47). */
   acrossProjects?: boolean;
+  /** The text the form started from: the server refuses to save over newer text in TODO.md (TodoChangedError). */
+  base?: { title?: string; description?: string };
 }
 /** What Codex still needs before it can draw a portrait (server/src/portraitGen.ts). */
 export interface CodexSetup { needs: 'install' | 'login' | null; reason: string | null; installCommand: string }
@@ -245,6 +253,8 @@ export const api = {
   todoDetail: (taskId: string) => fetch(`/api/tasks/${taskId}/todo`).then((r) => json<TodoDetail | null>(r)),
   moveTodo: (workspaceId: string, allowAccess: boolean) => post(`/api/workspaces/${workspaceId}/todo/move`, 'POST', { allowAccess }).then((r) => json<{ backups: string[]; merged: boolean; problems: string[] }>(r)),
   dismissTodoOffer: (workspaceId: string, offer: 'move' | 'cleanup') => post(`/api/workspaces/${workspaceId}/todo/dismiss`, 'POST', { offer }).then(noBody),
+  /** TODO.md is gone: its cards stay as cards of their own. */
+  detachTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/detach`, 'POST', {}).then(noBody),
   askTodoCleanup: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/ask-clean-up`, 'POST').then((r) => json<{ conversationId: string }>(r)),
   tasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/tasks`).then((r) => json<Task[]>(r)),
   createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),

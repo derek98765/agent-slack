@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task, TodoInfo } from 'shared';
-import { notInTodo, todoOffer } from '../src/tasks.ts';
+import { notInTodo, stillOpen, todoOffer, todoProblems, unsavedTask } from '../src/tasks.ts';
 
 const todo = (workspaceId: string, more: Partial<TodoInfo> = {}): TodoInfo => ({
   workspaceId, place: 'app', file: `/data/${workspaceId}/TODO.md`, tracked: false, foreign: false, open: 3, total: 5, suggestMove: false, suggestCleanup: false, error: null, ...more,
@@ -14,6 +14,31 @@ describe('the TODO.md offer on the Tasks page', () => {
     expect(todoOffer(todos, ['a'])).toMatchObject({ kind: 'cleanup', todo: { workspaceId: 'a' } });
     expect(todoOffer(todos, ['c'])).toBeNull();
     expect(todoOffer([], ['a'])).toBeNull();
+  });
+});
+
+describe('a TODO.md that has gone', () => {
+  it('is reported for the shown projects, and its cards are not called outsiders', () => {
+    const gone = todo('a', { place: 'missing', error: "a's TODO.md can't be found on this laptop." });
+    expect(todoProblems([gone, todo('b')], ['a', 'b'])).toEqual([gone]);
+    expect(todoProblems([gone], ['b'])).toEqual([]);
+    expect(todoOffer([gone], ['a'])).toBeNull();
+    expect(notInTodo({ workspaceId: 'a', todoId: null } as Task, [gone])).toBe(false);
+  });
+});
+
+describe('the open panel when its card leaves the board', () => {
+  const tasks = [{ id: 'x' }] as Task[];
+
+  it('closes, unless it holds text that is not saved', () => {
+    const open = { mode: 'edit' as const, id: 'x' };
+    expect(stillOpen(open, tasks, [])).toBeNull();
+    expect(stillOpen(open, tasks, tasks)).toBe(open);
+    unsavedTask.id = 'x';
+    expect(stillOpen(open, tasks, [])).toBe(open);
+    unsavedTask.id = null;
+    const fresh = { mode: 'new' as const, status: 'backlog' as const };
+    expect(stillOpen(fresh, tasks, [])).toBe(fresh);
   });
 });
 

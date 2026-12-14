@@ -88,10 +88,18 @@ export async function deleteChannelAndTask(conv: ConversationWithMembers | undef
   const what = conv && task ? `#${conv.title} and its task card` : conv ? `#${conv.title}` : `the task "${task!.title}"`;
   const extra = conv ? ', with its history,' : '';
   const kept = conv && !conv.branch ? 'The agents themselves are kept.' : 'The agents themselves are kept, and so is the git branch.';
-  const row = task && useTasks.getState().tasks.find((t) => t.id === task.id)?.todoId ? ' Its row in TODO.md is removed too.' : '';
+  const card = () => useTasks.getState().tasks.find((t) => t.id === task?.id);
+  const asked = card();
+  const row = asked?.todoId ? ' Its row in TODO.md is removed too.' : '';
   const ok = await ask({ title: `Delete ${conv ? `#${conv.title}` : 'this task'}?`, danger: true, confirmLabel: 'Delete',
     body: `This deletes ${what}${extra} for good.${row} ${kept}${await unmergedNote(conv?.id)}` });
   if (!ok) return;
+  // TODO.md can get new text while the question is open: that text was never on screen.
+  const now = card();
+  if (asked?.todoId && now && (now.title !== asked.title || now.description !== asked.description)) {
+    void tell(`"${asked.title}" changed in TODO.md while you were deciding, so it was not deleted. Look at the new text first.`, 'Not deleted');
+    return;
+  }
   try {
     if (conv) await st().deleteChannel(conv.id);
     else await useTasks.getState().remove(task!.id);

@@ -3,10 +3,10 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Task, TodoDetail, TodoInfo, WorkspaceInfo } from 'shared';
 import { api } from '../api.ts';
-import { askWithCheckbox, errText, tell } from '../dialog.tsx';
+import { ask, askWithCheckbox, errText, tell } from '../dialog.tsx';
 import { cleanItems, openSelectMenu, useMenu, type MenuSpec } from '../menu.tsx';
 import { useStore } from '../store.ts';
-import { todoOffer, useTasks } from '../tasks.ts';
+import { todoOffer, todoProblems, useTasks } from '../tasks.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { Button } from './ui/Controls.tsx';
@@ -86,7 +86,36 @@ export function TodoOffer({ shown }: { shown: WorkspaceInfo[] }) {
   );
 }
 
-const placeHint = (t: TodoInfo) => (t.error ? "Can't be read" : `${t.open} open · ${t.place === 'project' ? t.tracked ? 'in the project, committed to git' : 'in the project folder' : "in the app's data"}`);
+/** The file is gone for good: its cards become plain cards. */
+async function keepCards(todo: TodoInfo, name: string): Promise<void> {
+  const ok = await ask({
+    title: `Keep ${name}'s cards without TODO.md?`, confirmLabel: 'Keep cards',
+    body: `The ${todo.total} ${todo.total === 1 ? 'card stays' : 'cards stay'} on the board and can be changed again, but no longer ${todo.total === 1 ? 'stands' : 'stand'} for rows in a file. If the file comes back, its rows show as new cards.`,
+  });
+  if (!ok) return;
+  try { await api.detachTodo(todo.workspaceId); await useTasks.getState().load(); } catch (e) { void tell(errText(e)); }
+}
+
+/** Above the board: a shown project's TODO.md can't be found or read, so its cards can't be changed. */
+export function TodoProblems({ shown }: { shown: WorkspaceInfo[] }) {
+  const todos = useTasks((s) => s.todos);
+  return todoProblems(todos, shown.map((w) => w.id)).map((t) => {
+    const name = shown.find((w) => w.id === t.workspaceId)!.name;
+    return (
+      <div key={t.workspaceId} className="hint-box todo-offer" role="alert">
+        <Icon name="warning" size={18} className="shrink-0" />
+        <p className="min-w-0 flex-1 wrap-any">
+          <b>{t.error}</b> {t.place === 'missing'
+            ? <>Its cards stay on the board, but changes to them can&apos;t be saved. Put the file back at {short(t.file)}.</>
+            : <>Changes to its cards can&apos;t be saved until the file is right again: {short(t.file)}.</>}
+        </p>
+        {t.place === 'missing' && <Button onClick={() => void keepCards(t, name)}>Keep cards without it…</Button>}
+      </div>
+    );
+  });
+}
+
+const placeHint = (t: TodoInfo) => (t.error ? t.place === 'missing' ? "Can't be found" : "Can't be read" : `${t.open} open · ${t.place === 'project' ? t.tracked ? 'in the project, committed to git' : 'in the project folder' : "in the app's data"}`);
 
 function todoItems(t: TodoInfo, name: string): MenuSpec {
   return [

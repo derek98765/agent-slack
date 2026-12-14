@@ -609,8 +609,9 @@ export interface TodoAccess {
 export interface TodoInfo {
   workspaceId: string;
   /** `project`: in the project's folder. `app`: in the app's data (with a link in the project's folder). `both`: in the
-   *  app's data, while this laptop's project folder has a different one. */
-  place: 'project' | 'app' | 'both';
+   *  app's data, while this laptop's project folder has a different one. `missing`: the board has its cards, but the
+   *  file isn't here (`file` is where it should be). */
+  place: 'project' | 'app' | 'both' | 'missing';
   file: string;
   /** Committed to the project's git. */
   tracked: boolean;
@@ -622,7 +623,7 @@ export interface TodoInfo {
   suggestMove: boolean;
   /** More than 10 open items, and the clean-up wasn't run or turned down since the TODO was last started. */
   suggestCleanup: boolean;
-  /** Why it can't be read. */
+  /** Why it can't be read; its cards can't be changed until it can. */
   error: string | null;
 }
 

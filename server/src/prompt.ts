@@ -89,6 +89,16 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
   ];
 }
 
+/** For every agent but the Manager, on every engine: only Claude's file tools can be stopped from writing to it. */
+export function todoRuleLines(): string[] {
+  return [
+    `# TODO.md`,
+    `Only the Manager changes a project's TODO.md. You may read it, but never edit it, create one or make up ids in it, even`,
+    `when you are asked to: say in your reply what should change, and that the Manager records it.`,
+    ``,
+  ];
+}
+
 /** How the Manager keeps a project's TODO.md (stage 53), the same list the user opens in Claude Code and Codex. */
 export function todoLines(): string[] {
   return [
@@ -104,7 +114,9 @@ export function todoLines(): string[] {
     `- When asked to clean it up: read list_todo, and the notes of the items you want to merge. Merge only items that ask`,
     `  for the same thing and keep each distinct requirement; separate pieces of work stay separate. Order related items`,
     `  together, with what others need first. Leave Done items alone. When two items conflict, keep both and ask. Make all`,
-    `  changes in one clean_up_todo call, then say what you merged and the new order in a few lines.`,
+    `  changes in one clean_up_todo call, then say what you merged and the new order in a few lines. Steps nested under an`,
+    `  item (checkboxes included) are part of it: they stay in its details and never become items of their own.`,
+    `- The ids are for your tools only. Name items by their title in your replies and in the file, never by id.`,
     ``,
   ];
 }
@@ -175,7 +187,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ``,
     ...(team ? teamLines(team, readOnly) : []),
     ...projectLines(projectFiles),
-    ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel, (agent as RunAgent).inPlanningChannel) : []),
+    ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel, (agent as RunAgent).inPlanningChannel) : facts.localFiles ? todoRuleLines() : []),
     ...(facts.browserTools ? browserLines(!!agent.useChrome && facts.chrome) : []),
     ...(agent.source ? linkedLines(agent) : []),
     ...((agent as RunAgent).lane ? laneLines((agent as RunAgent).lane!) : []),
@@ -329,7 +341,7 @@ function linkedLines(agent: Agent): string[] {
     `- Git: the app already put you on the right branch, in its own folder. Stay on it: don't fetch, switch, reset or create`,
     `  branches, and don't make worktrees. Treat every task as local-only: commit your work by explicit path and never push.`,
     `  The user pushes after review. To review, read \`git diff <base>...HEAD\` (and uncommitted changes) right here.`,
-    `- Task: what the channel asks for is the approved task. Don't look for it in, or update, TODO.md or Notion unless asked.`,
+    `- Task: what the channel asks for is the approved task. Don't look for it in TODO.md or Notion, or update Notion, unless asked.`,
     `- Browser: ${browser}`,
     `- Handing over: finish with your report and stop. The Manager gives the next step to the right agent, so don't @mention`,
     `  another agent to continue, and don't start subagents for a teammate's job. A reviewer's report starts with PASS or FAIL.`,

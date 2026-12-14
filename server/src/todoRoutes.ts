@@ -83,6 +83,13 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask }: TodoRo
     return c.json(await todos.move(c.req.param('id'), { allowAccess: (await body(c)).allowAccess === true }));
   });
 
+  /** The file is gone for good: keep its cards without it. */
+  app.post('/api/workspaces/:id/todo/detach', async (c) => {
+    if (!await project(c)) return c.json({ error: 'not found' }, 404);
+    await todos.detach(c.req.param('id'));
+    return c.body(null, 204);
+  });
+
   /** "Not now" on an offer: `{ offer: 'move' | 'cleanup' }`. */
   app.post('/api/workspaces/:id/todo/dismiss', async (c) => {
     if (!await project(c)) return c.json({ error: 'not found' }, 404);

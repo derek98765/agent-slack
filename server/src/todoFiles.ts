@@ -4,7 +4,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { TodoAccess, Workspace } from 'shared';
 import { slugify } from './agents.ts';
-import { mergeTodos, TodoError } from './todo.ts';
+import { TodoError } from './todo.ts';
+import { mergeTodos } from './todoMerge.ts';
 
 /** Where a project's TODO.md is (stage 53): in the app's data, `<data>/todos/<project>-<short id>/TODO.md`, with a link
  *  named TODO.md in the project's folder, or still in the project's folder. Nothing here moves a file by itself: only
@@ -83,11 +84,13 @@ function replaceFile(file: string, text: string): void {
 }
 
 /** Changes a TODO.md through any link to it. `edit` gets the text on disk. If another program saves the file meanwhile,
- *  its version is read again and the edit made on that, so neither change is lost. */
-export function editTodoFile(file: string, edit: (text: string) => string): string {
+ *  its version is read again and the edit made on that, so neither change is lost. A file that has gone is an error
+ *  unless `create`: writing it again would replace everything that was in it. */
+export function editTodoFile(file: string, edit: (text: string) => string, opts: { create?: boolean } = {}): string {
   for (let tries = 0; tries < 5; tries++) {
     const target = real(file) ?? file;
     const before = existsSync(target) ? readWhole(target) : null;
+    if (before === null && !opts.create) throw new TodoError("TODO.md can't be found, so nothing was saved.");
     const after = edit(before ?? '');
     if (after === before) return after;
     if ((existsSync(target) ? readFileSync(target, 'utf8') : null) !== before) continue;

@@ -11,7 +11,7 @@ import { EventBus } from '../src/events.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker, decide } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
-import { adminGuide } from '../src/prompt.ts';
+import { adminGuide, buildPersonaAppend } from '../src/prompt.ts';
 import { copyFiles, SYNCED_DIRS } from '../src/sync.ts';
 import { TodoBoard } from '../src/todoBoard.ts';
 import { TaskStore } from '../src/tasks.ts';
@@ -290,6 +290,122 @@ describe('the board writes back', () => {
     await board();
     expect((await call('DELETE', `/api/workspaces/${ws.id}`)).status).toBe(204);
     expect(readFileSync(inProject, 'utf8')).toBe(FILE);
+  });
+});
+
+describe('nothing the user wrote gets lost', () => {
+  const T = '| Status | Task | Solution |\n| --- | --- | --- |\n';
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('reads rows with the same text the same way every time, and says nothing when nothing changed', async () => {
+    const file = `# TODO\n\n## One\n\n${T}| Open | First | |\n| Open | Add tests | for the cart |\n\n## Two\n\n${T}| Done | Add tests | for search |\n| Open | Add tests | for the menu |\n| Open | Other | |\n`;
+    const { board, call, inProject, events } = await setup({ file });
+    const first = await board();
+    events.length = 0;
+    // Moving a card on the board changes the board's order, not the file's.
+    await call('PUT', `/api/tasks/${first.filter((t) => t.title === 'Add tests' && t.status === 'backlog')[1].id}`, { index: 0 });
+    events.length = 0;
+    for (let i = 0; i < 3; i++) expect((await board()).map((t) => [t.id, t.todoId, t.status]).sort()).toEqual(first.map((t) => [t.id, t.todoId, t.status]).sort());
+    expect(events.filter((e) => e.type === 'todo.changed')).toEqual([]);
+    const menu = (await Promise.all((await board()).map(async (t) => ({ t, d: (await call('GET', `/api/tasks/${t.id}/todo`)).body as { solution: string } })))).find((x) => x.d.solution === 'for the menu')!.t;
+    expect((await call('PUT', `/api/tasks/${menu.id}`, { status: 'in_progress' })).status).toBe(200);
+    expect(readFileSync(inProject, 'utf8')).toBe(file.replace('| Open | Add tests | for the menu |', `| Partial | Add tests <!-- id:${menu.todoId} --> | for the menu |`));
+  });
+
+  it('refuses a save over text that changed since the form opened, and gives that text back', async () => {
+    const { board, card, call, inProject } = await setup();
+    const t = await card('Fix login');
+    const base = { title: t.title, description: t.description };
+    writeFileSync(inProject, FILE.replace('It fails.', 'It fails. Added by Claude Code.'));
+    await board(); // the card has the new text already: only the form is behind
+    const r = await call('PUT', `/api/tasks/${t.id}`, { description: 'Mine', base });
+    expect([r.status, r.body]).toEqual([409, { error: expect.stringContaining('since you opened it'), current: { title: 'Fix login', description: 'It fails. Added by Claude Code. [Notes](#login-notes)' } }]);
+    expect(readFileSync(inProject, 'utf8')).toContain('Added by Claude Code.');
+    // Seen now, so the next save is the user's choice. A change to another part was never a clash.
+    expect((await call('PUT', `/api/tasks/${t.id}`, { description: 'Mine', base: { description: (r.body as { current: { description: string } }).current.description } })).status).toBe(200);
+    expect((await call('PUT', `/api/tasks/${t.id}`, { title: 'Fix sign-in', base })).status).toBe(200);
+    expect(readFileSync(inProject, 'utf8')).toContain('**Fix sign-in.** Mine');
+  });
+
+  it('refuses every change while the file is gone, says so, and has it all back with the file', async () => {
+    for (const moved of [false, true]) {
+      const { board, call, inProject, info, move, data, ws, events } = await setup();
+      const before = await board();
+      if (moved) await move();
+      const file = moved ? data() : inProject;
+      events.length = 0;
+      renameSync(file, `${file}.away`);
+      await vi.waitFor(() => expect(events.some((e) => e.type === 'todo.changed')).toBe(true), { timeout: 4000 });
+      expect(await info()).toMatchObject({ place: 'missing', file, total: 4, error: "Demo Shop's TODO.md can't be found on this laptop.", suggestMove: false });
+      const refused = [
+        await call('PUT', `/api/tasks/${before[0].id}`, { description: 'typed while away' }), await call('PUT', `/api/tasks/${before[0].id}`, { status: 'done' }),
+        await call('DELETE', `/api/tasks/${before[0].id}`), await call('POST', `/api/workspaces/${ws.id}/tasks`, { title: 'New' }),
+        await call('POST', `/api/workspaces/${ws.id}/todo/items`, { title: 'New' }), await call('GET', `/api/workspaces/${ws.id}/todo`),
+      ];
+      for (const r of refused) expect([r.status, (r.body as { error: string }).error]).toEqual([409, "Demo Shop's TODO.md can't be found on this laptop, so nothing was saved."]);
+      expect(existsSync(file)).toBe(false);
+      expect((await board()).map((t) => [t.id, t.title, t.description, t.status])).toEqual(before.map((t) => [t.id, t.title, t.description, t.status]));
+      // What the file doesn't hold can still change.
+      expect((await call('PUT', `/api/tasks/${before[0].id}`, { priority: 'high' })).status).toBe(200);
+      renameSync(`${file}.away`, file);
+      expect((await board()).map((t) => t.id)).toEqual(before.map((t) => t.id));
+      expect(await info()).toMatchObject({ error: null, total: 4 });
+      // An emptied file is the same.
+      writeFileSync(file, '');
+      expect((await call('POST', `/api/workspaces/${ws.id}/todo/items`, { title: 'New' })).status).toBe(409);
+      expect((await board())).toHaveLength(4);
+      expect((await info())!.error).toContain('is empty');
+    }
+  });
+
+  it('lets the user keep the cards when the file is gone for good', async () => {
+    const { board, call, inProject, info, ws } = await setup();
+    const before = await board();
+    expect((await call('POST', `/api/workspaces/${ws.id}/todo/detach`)).status).toBe(409);
+    rmSync(inProject);
+    expect((await call('POST', `/api/workspaces/${ws.id}/todo/detach`)).status).toBe(204);
+    expect(await info()).toBeUndefined();
+    expect((await call('PUT', `/api/tasks/${before[0].id}`, { title: 'Changed again' })).status).toBe(200);
+    expect((await board()).every((t) => t.todoId === null)).toBe(true);
+  });
+
+  it('does not delete text that was added to the row a moment earlier, its channel included', async () => {
+    const { card, call, inProject, db, ws } = await setup();
+    const t = await card('Waits');
+    const conv = await db.createConversation({ kind: 'group', title: 'waits', workspaceId: ws.id });
+    await db.sql.run('UPDATE tasks SET conversation_id = $1 WHERE id = $2', [conv.id, t.id]);
+    writeFileSync(inProject, FILE.replace('| Waits | |', '| Waits | A solution just added |'));
+    const r = await call('DELETE', `/api/tasks/${t.id}`);
+    expect([r.status, (r.body as { error: string }).error]).toEqual([409, expect.stringContaining('was not deleted')]);
+    expect(await db.getConversation(conv.id)).not.toBeNull();
+    expect(readFileSync(inProject, 'utf8')).toContain('A solution just added');
+    await wait(300);
+    expect((await call('DELETE', `/api/tasks/${t.id}`)).status).toBe(204);
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE.replace('| Blocked | Waits | |\n', ''));
+  });
+
+  it('tells the Manager when an item changed since it read the list, and keeps links it leaves out', async () => {
+    const { tools, inProject } = await setup({ file: `# TODO\n\n${T}| Open | Fix [checkout](https://example.com/c/1) in \`__init__.py\` | |\n| Open | **Two.** See [spec](https://example.com/spec/9) and more | |\n` });
+    const call = tools();
+    const ids = [...(await call('list_todo', {})).content[0].text.matchAll(/\[(\w+)\] Open/g)].map((m) => m[1]);
+    await call('update_todo', { id: ids[0], details: 'New details' });
+    await call('update_todo', { id: ids[1], details: 'Shorter' });
+    const text = readFileSync(inProject, 'utf8');
+    expect(text).toContain('| Open | Fix [checkout](https://example.com/c/1) in `__init__.py`<br>New details <!--');
+    expect(text).toContain('**Two.** Shorter [spec](https://example.com/spec/9) <!--');
+    writeFileSync(inProject, text.replace('Shorter', 'Longer, from disk'));
+    const refused = await call('update_todo', { id: ids[1], details: 'Mine' });
+    expect([refused.isError, refused.content[0].text]).toEqual([true, expect.stringContaining('Longer, from disk')]);
+    expect((await call('update_todo', { id: ids[1], details: 'Both' })).isError).toBeFalsy();
+  });
+
+  it('tells agents on every engine to leave the file alone', async () => {
+    const { db } = await setup();
+    for (const engine of ['claude', 'codex', 'gemini', 'grok'] as const) {
+      const agent = db.createAgent({ name: `A ${engine}`, engine });
+      expect(buildPersonaAppend(agent, '/m/MEMORY.md', 'Derek')).toContain("Only the Manager changes a project's TODO.md.");
+    }
+    expect(buildPersonaAppend(db.admin()!, '/m/MEMORY.md', 'Derek')).not.toContain('Only the Manager changes');
   });
 });
 
