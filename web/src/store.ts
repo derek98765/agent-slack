@@ -5,13 +5,14 @@ import { api, type ArchiveResult, type ChannelKind, type Decision, type DirListi
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
 import { useOnboarding } from './onboarding.ts';
+import { useMenu } from './menu.tsx';
 
 export type { LiveTurn } from 'shared';
 
 export type Panel =
   | { kind: 'new'; tab?: NewAgentTab; template?: AgentTemplate; channelId?: string } | { kind: 'newChannel'; workspaceId?: string } | { kind: 'edit'; agentId: string }
   | { kind: 'addWorkspace'; /** A DM to move into the project. */ moveDm?: string; projectMode?: 'new' | 'existing'; selectedFolder?: { path: string; info: DirListing | null } } | { kind: 'workspaceSettings'; workspaceId: string; section?: ProjectSection }
-  | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | null;
+  | { kind: 'cleanup'; messageId: string } | { kind: 'admin'; agentId: string } | { kind: 'hqChannels' } | null;
 
 /** Project settings' sections, in their order. */
 export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
@@ -496,6 +497,12 @@ export const useStore = create<State>((set, get) => ({
     await get().showInChat(conversationId, null);
   },
   showInChat: async (conversationId, messageId) => {
+    const known = () => get().conversations.some((c) => c.id === conversationId);
+    // A search result, a card or a task can outlive its conversation. One made just now may not have arrived yet.
+    if (get().loaded && !known()) {
+      await get().refresh();
+      if (!known()) { useMenu.getState().showToast('That conversation no longer exists'); return; }
+    }
     const from = get().view;
     // The conversation first, then the view, so Back goes straight to where the user was.
     const shown = get().jumpToMessage(conversationId, messageId);

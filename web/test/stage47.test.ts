@@ -78,7 +78,7 @@ describe('stage 47: project groups', () => {
     useStore.setState({ panel: null });
   });
 
-  it('draws Channels, Starred and Direct messages, and no project (stage 48: projects have their own page)', () => {
+  it('draws the notice for channels with no project, Starred and Direct messages, and no project (stage 48: projects have their own page)', () => {
     // Server rendering reads the store's initial state, so this sets both (last in the file).
     const patch: Partial<ReturnType<typeof useStore.getState>> = {
       loaded: true, workspaces: [ws('A', 1), ws('B', 2, { missing: true })], closedProjects: ['B'],
@@ -93,9 +93,9 @@ describe('stage 47: project groups', () => {
     Object.assign(useStore.getInitialState(), patch);
     const html = renderToStaticMarkup(createElement(Sidebar));
     // The HQ | Projects switch heads it (stage 50), on HQ.
-    const order = ['>HQ<', '>Projects<', '>Channels<', '>ideas<', '>Starred<', '>council<', '>Direct messages<', '>PM<'].map((s) => html.indexOf(s));
+    const order = ['>HQ<', '>Projects<', '2 channels have no project.', '>ideas<', 'Also #council (starred).', '>Delete…<', '>Starred<', '>council<', '>Direct messages<', '>PM<'].map((s) => html.indexOf(s));
     expect(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]))).toBe(true);
-    expect(html.match(/>council</g)).toHaveLength(1); // a starred channel leaves Channels
+    expect(html.match(/>council</g)).toHaveLength(1); // a starred channel has its row in Starred only
     expect(html).toContain('aria-label="2 unread"');
     for (const gone of ['>Home<', '>Project A<', '>Project B<', '>general<', '>fix<', '>b-work<', 'sb-project']) expect(html).not.toContain(gone);
   });

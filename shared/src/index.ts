@@ -273,6 +273,12 @@ export function sidebarColumn(c: ConversationWithMembers): string | null {
   return c.starred && !c.workspaceId ? 'starred' : null;
 }
 
+/** A channel with no project, from before stage 56: no new ones are made, and the user can delete the old ones. */
+export interface HqChannel { id: string; title: string; messages: number; starred: boolean; archived: boolean }
+/** Every one there is, and the folder their backup goes to when they are deleted. */
+export interface HqChannels { channels: HqChannel[]; backupDir: string }
+export const isHqChannel = (c: Pick<Conversation, 'kind' | 'workspaceId'>): boolean => c.kind === 'group' && !c.workspaceId;
+
 export const MAIN_CHANNEL_TITLE = 'general';
 
 /** The old discussion channels keep their behavior and may still be made into tasks. */

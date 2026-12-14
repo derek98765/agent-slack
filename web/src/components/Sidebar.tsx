@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { DUR, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
-import { onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
+import { isHqChannel, onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
 import { ago, useNow } from '../agentStatus.ts';
 import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
@@ -170,6 +170,15 @@ function useProjectThreads(ws: WorkspaceInfo) {
   };
 }
 
+/** The channels with no project that have no row in their notice: "Also #council (starred) and 2 archived." */
+export function oldElsewhere(old: ConversationWithMembers[]): string | null {
+  const name = (c: ConversationWithMembers) => `#${c.title}`;
+  const archived = old.filter((c) => c.archivedAt), starred = old.filter((c) => !c.archivedAt && c.starred);
+  const bits = [...starred.map((c) => `${name(c)} (starred)`), ...(archived.length > 2 ? [`${archived.length} archived`] : archived.map((c) => `${name(c)} (archived)`))];
+  if (!bits.length) return null;
+  return `${archived.length + starred.length < old.length ? 'Also ' : ''}${new Intl.ListFormat('en').format(bits)}.`;
+}
+
 /** The sidebar (stages 48 and 50): the HQ | Projects switch, then one list. HQ: Channels (no project), Starred
  *  (some of those) and Direct messages. Projects: every project's group with its threads. */
 export default function Sidebar() {
@@ -179,8 +188,11 @@ export default function Sidebar() {
   const sections = useClosedSections();
   const nav = useRef<HTMLElement>(null);
   const visible = visibleConversations(conversations);
-  // Only channels with no project; a starred one moves to Starred, like Slack.
-  const loose = visible.filter((c) => c.kind === 'group' && !c.workspaceId);
+  // Channels with no project, from before stage 56: no new ones are made, and they stay in a notice until the user deletes
+  // them. A starred one is in Starred, and an archived one has no row: the notice names those (`elsewhere`).
+  const old = conversations.filter(isHqChannel);
+  const loose = old.filter((c) => !c.archivedAt);
+  const elsewhere = oldElsewhere(old);
   const starred = sidebarColumnOf(loose, 'starred');
   // The Manager's DM is always the first row and doesn't move.
   const assistantDm = findAdminDm(visible);
@@ -255,18 +267,22 @@ export default function Sidebar() {
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'HQ'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList /> : <>
-        {/* Channels with no project, from before stage 56: no new ones are made. */}
-        {loose.length > 0 && (
-          <Section title="Channels" icon="hash-square" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}>
-            <div className="relative">
-              <RowPresence>
-                {channels.map((c) => <ListItem key={c.id} order={channelOrder}>{channelRow(c)}</ListItem>)}
-              </RowPresence>
-            </div>
-          </Section>
-        )}
-        {/* Starred comes and goes with its first and last channel: it grows in under the others (`nav` is `relative`). */}
+        {/* Both come and go with their channels: they grow in over the others (`nav` is `relative`). */}
         <RowPresence>
+          {old.length > 0 && (
+            <ListItem key="old" late className="sb-old" role="group" aria-label="Channels with no project">
+              <p className="sb-hint">{old.length === 1 ? '1 channel has' : `${old.length} channels have`} no project. Channels now belong to a project, under Work.</p>
+              <div className="relative">
+                <RowPresence>
+                  {channels.map((c) => <ListItem key={c.id} order={channelOrder}>{channelRow(c)}</ListItem>)}
+                </RowPresence>
+              </div>
+              <div className="sb-hint">
+                {elsewhere && <p>{elsewhere}</p>}
+                <Button appearance="plain" className="sb-hint-btn" onClick={() => openPanel({ kind: 'hqChannels' })}>Delete…</Button>
+              </div>
+            </ListItem>
+          )}
           {starred.length > 0 && (
             <Section key="starred" appears title="Starred" icon="star" open={sections.isOpen('starred')} onToggle={() => sections.toggle('starred')}>
               <div className="relative" {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>

@@ -16,6 +16,7 @@ import { ensureSeed } from './seed.ts';
 import { needsFirstRun } from './firstRun.ts';
 import { ensureAdmin, ensureWorkCards } from './admin.ts';
 import { ensureMainChannels } from './channels.ts';
+import { keepDeleted } from './hqChannels.ts';
 import { convertFolderOverrides } from './dmProject.ts';
 import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
@@ -50,7 +51,13 @@ if (sync) {
   sync.configure({
     bus,
     isIdle: () => !turns.anyBusy() && !orchestrator.anyActive() && !db.switching.size,
-    onLoaded: async () => { await profile.load(); await ensureAdmin(db); await ensureMainChannels(db); await convertFolderOverrides(db, bus); bus.emit({ type: 'data.reloaded' }); },
+    onLoaded: async () => {
+      await profile.load(); await ensureAdmin(db); await ensureMainChannels(db); await convertFolderOverrides(db, bus);
+      // Only channels the user already confirmed deleting on this laptop: the other one's data must not bring them back.
+      const gone = await keepDeleted({ db, dataDir: DATA_DIR });
+      if (gone.length) console.log(`kept ${gone.length} deleted channel(s) deleted: ${gone.join(', ')}`);
+      bus.emit({ type: 'data.reloaded' });
+    },
   });
   await sync.start();
   console.log(`data sync: ${sync.get().state}${sync.get().message ? ` (${sync.get().message})` : ''}`);

@@ -18,6 +18,7 @@ import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts
 import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
+import { listHqChannels, removeHqChannels } from './hqChannels.ts';
 import { addFirstRunRoutes, finishFirstChatTask, postFirstChatName, postFirstChatTeam } from './firstRun.ts';
 import { EngineSwitcher } from './engineSwitch.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
@@ -680,6 +681,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       });
       return c.json(conversation, 201);
     } catch (e) { return refused(c, e); }
+  });
+
+  /** Channels with no project, from before stage 56, and the user's confirmed deletion of them (a backup comes first). */
+  const hqDeps = { db, bus, dataDir, now: now && (() => new Date(now())), busy };
+  app.get('/api/hq-channels', async (c) => c.json(await listHqChannels(hqDeps)));
+  app.post('/api/hq-channels/delete', async (c) => {
+    const { channels } = (await c.req.json().catch(() => ({}))) as { channels?: unknown };
+    const ok = Array.isArray(channels) && channels.every((x): x is { id: string; messages: number } => typeof x?.id === 'string' && Number.isInteger(x?.messages));
+    if (!ok) return c.json({ error: 'channels must be a list of { id, messages }' }, 400);
+    try { return c.json(await removeHqChannels(hqDeps, channels)); } catch (e) { return refused(c, e); }
   });
 
   const promoting = new Set<string>();

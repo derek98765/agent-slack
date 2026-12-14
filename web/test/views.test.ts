@@ -154,6 +154,18 @@ describe('stage 50: the sidebar follows what opens', () => {
     expect(s()).toMatchObject({ chatMode: 'projects', activeId: 'dm-bea' });
   });
 
+  it('a link to a deleted conversation says so and leaves everything as it was; one made just now still opens (stage 56)', async () => {
+    const { useMenu } = await import('../src/menu.tsx');
+    await s().load();
+    await s().openConversation('a1');
+    await s().jumpTo({ conversationTitle: 'gone', message: { id: 'm', conversationId: 'gone' } } as never);
+    expect(s()).toMatchObject({ activeId: 'a1', view: 'chat' });
+    expect(useMenu.getState().toast).toBe('That conversation no longer exists');
+    answers['/api/conversations'] = [...CONVERSATIONS, conv('fresh', 'A')];
+    await s().openConversation('fresh');
+    expect(s().activeId).toBe('fresh');
+  });
+
   it("Activity's own first pick keeps Chat's list; an item you pick switches it", async () => {
     const { showActivityItem } = await import('../src/notify.ts');
     await s().load();

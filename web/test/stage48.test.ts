@@ -10,7 +10,9 @@ import { useStore } from '../src/store.ts';
 import { channelMenu } from '../src/menus.ts';
 import { cleanItems } from '../src/menu.tsx';
 import NewChannelModal from '../src/components/NewChannelModal.tsx';
-import Sidebar from '../src/components/Sidebar.tsx';
+import Sidebar, { oldElsewhere } from '../src/components/Sidebar.tsx';
+import HqChannelsModal from '../src/components/HqChannelsModal.tsx';
+import { useDialogs } from '../src/dialog.tsx';
 
 MotionGlobalConfig.skipAnimations = true; // happy-dom rejects a cancelled one
 const agent = (id: string, admin = false) => ({ id, name: id, avatar: '', engine: 'claude', persona: '', ...(admin ? { admin } : {}) }) as Agent;
@@ -91,7 +93,7 @@ describe('stage 56: a channel is created in a project', () => {
 });
 
 describe('stage 48: the sidebar is for chats', () => {
-  it('Channels lists no-project channels, a starred one moves to Starred, and no project shows', () => {
+  it('a notice lists the channels with no project, a starred one is in Starred, and no project shows', () => {
     const admin = agent('pm', true);
     ssrSet({
       loaded: true, workspaces: [ws('A', 1)],
@@ -104,7 +106,7 @@ describe('stage 48: the sidebar is for chats', () => {
     });
     const html = renderToStaticMarkup(createElement(Sidebar));
     const at = (s: string) => html.indexOf(s);
-    expect(at('>Channels<')).toBeLessThan(at('>ideas<'));
+    expect(at('2 channels have no project.')).toBeLessThan(at('>ideas<'));
     expect(at('>ideas<')).toBeLessThan(at('>Starred<'));
     expect(at('>Starred<')).toBeLessThan(at('>Council<'));
     expect(at('>Council<')).toBeLessThan(at('>Direct messages<'));
@@ -112,9 +114,46 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(html).not.toContain('>Home<'); // the Projects list shows only on Projects (stage 50)
   });
 
-  it('shows no Channels, no way to create one and no Starred while there is none', () => {
+  it('names the starred and archived ones, which have no row in the notice', () => {
+    const none = { workspaceId: null, taskId: null };
+    const ideas = conv('ideas', none), council = conv('council', { ...none, starred: true }), old = (id: string) => conv(id, { ...none, archivedAt: 'x' });
+    expect(oldElsewhere([ideas])).toBeNull();
+    expect(oldElsewhere([ideas, council, old('names')])).toBe('Also #council (starred) and #names (archived).');
+    expect(oldElsewhere([ideas, old('a'), old('b'), old('c')])).toBe('Also 3 archived.');
+    expect(oldElsewhere([old('a')])).toBe('#a (archived).');
+  });
+
+  it('asks with the names, message counts and backup folder, and deletes only on the red button', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const channels = [{ id: 'i', title: 'ideas', messages: 3, starred: false, archived: false }, { id: 'o', title: 'names', messages: 1, starred: false, archived: true }];
+    vi.spyOn(api, 'hqChannels').mockResolvedValue({ channels, backupDir: '/data/backups/hq-channels-2026-12-15' });
+    const remove = vi.spyOn(api, 'deleteHqChannels').mockResolvedValue({ deleted: ['i', 'o'], backup: '/data/backups/hq-channels-2026-12-15' });
+    const refresh = vi.fn(async () => {});
+    useStore.setState({ panel: { kind: 'hqChannels' }, refresh });
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    await act(async () => { root.render(createElement(HqChannelsModal)); });
+    const text = document.body.textContent!;
+    for (const part of ['Delete 2 channels with no project?', '#ideas', '3 messages', '#names', 'Archived', '1 message', 'This can’t be undone.', '/data/backups/hq-channels-2026-12-15']) expect(text).toContain(part);
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Back up and delete')!.click(); });
+    expect(remove).toHaveBeenCalledWith([{ id: 'i', messages: 3 }, { id: 'o', messages: 1 }]);
+    expect(refresh).toHaveBeenCalled();
+    expect(useStore.getState().panel).toBeNull();
+    expect(useDialogs.getState().list[0].opts).toMatchObject({ title: '2 channels deleted', body: 'The backup is in /data/backups/hq-channels-2026-12-15.' });
+    await act(async () => root.unmount());
+    box.remove();
+    useDialogs.setState({ list: [] });
+    useStore.setState({ refresh: useStore.getInitialState().refresh });
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows no notice, no way to create one and no Starred while there is none', () => {
     ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch')] });
     const html = renderToStaticMarkup(createElement(Sidebar));
+    expect(html).not.toContain('no project');
     expect(html).not.toContain('>Channels<');
     expect(html).not.toContain('Create channel');
     expect(html).not.toContain('>Starred<');
