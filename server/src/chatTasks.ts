@@ -23,9 +23,12 @@ const PAUSED_NOTE = /^(?:Agent-to-agent replies paused|Cost cap of )/;
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 
+/** What was said beside the work: the Manager's answer while agents worked, or another task suggested there. */
+const isBeside = (m: Message) => m.blocks.some((b) => b.type === 'beside' || b.type === 'task_offer');
+
 /** The agents wait for the user's answer, so the run isn't over. */
 function asksUser(messages: Message[]): boolean {
-  const last = messages.filter((m) => m.sender !== 'system').at(-1);
+  const last = messages.filter((m) => m.sender !== 'system' && !isBeside(m)).at(-1);
   if (last?.sender !== 'agent' || last.kind !== 'ask') return false;
   const block = questionOf(last) ?? planOf(last);
   return !block || block.status === 'open' || block.status === 'waiting' || block.status === 'orphaned';
@@ -152,14 +155,18 @@ export class ChatTasks {
     });
   }
 
-  /** "Do it here": the agent does the work in its DM, as if the user had typed it. Not for the Manager, which can't. */
+  /** "Do it here": the agent does the work in its DM, as if the user had typed it. Not for the Manager, which can't.
+   *  "Queue it here" in a work channel: it is done there after the current work, by the agent that suggested it, or by
+   *  whoever the Manager assigns. */
   doHere(messageId: string): Promise<Message> {
     return this.answer(messageId, async (offer, dm, agent) => {
       const { db, bus, orchestrator } = this.d;
       if (isProjectPlanningChannel(dm)) throw new ChannelError('Nothing is built in a planning channel. Start it as a task instead.');
-      if (agent.admin) throw new ChannelError('The Manager hands work to agents. Start it as a task instead.');
+      const inChannel = dm.kind === 'group';
+      if (agent.admin && !inChannel) throw new ChannelError('The Manager hands work to agents. Start it as a task instead.');
       if (!await settleTaskOffer(db, bus, messageId, { status: 'here' })) throw new ChannelError('This suggestion was already answered.', 409);
-      const text = `Do it here, in this chat: ${offer.title}. Don't suggest a task for it again.`;
+      const text = !inChannel ? `Do it here, in this chat: ${offer.title}. Don't suggest a task for it again.`
+        : agent.admin ? `Queue it here: ${offer.title}` : `@${agent.name} queue it here: ${offer.title}`;
       const message = await db.insertMessage({ conversationId: dm.id, sender: 'user', text, blocks: [{ type: 'text', text }, { type: 'task_here', sourceMessageId: messageId }] });
       bus.emit({ type: 'message.created', message });
       orchestrator.handleUserMessage(dm, message);
@@ -193,7 +200,7 @@ export class ChatTasks {
     if (!end && asksUser(messages)) return;
 
     const lastNote = messages.at(-1);
-    const last = messages.filter((m) => m.sender === 'agent' && m.kind !== 'routing' && m.text.trim()).at(-1);
+    const last = messages.filter((m) => m.sender === 'agent' && m.kind !== 'routing' && m.text.trim() && !isBeside(m)).at(-1);
     // The Manager's wrap-up says what isn't done in plain words; without one, the reason itself.
     const told = last && last.agentId === channel.orchestratorId ? finalText(last) : null;
     const ended: { outcome: TaskOutcome; why: string } = end

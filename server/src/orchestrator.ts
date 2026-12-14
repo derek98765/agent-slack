@@ -1,4 +1,5 @@
-import { currentTeamProposal, effectiveMode, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, taskReportOf, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { currentTeamProposal, effectiveMode, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, taskOfferOf, taskReportOf, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { buildBesidePrompt, channelTaskRule, droppedNote, isDroppedNote, parseBeside, queuedNote } from './beside.ts';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -42,20 +43,31 @@ export const fromUser = (m: Message) => m.sender === 'user' || m.kind === 'relay
 /** The note the app posts when a turn is stopped (turns.ts). */
 const STOP_NOTE = /^.+ was stopped\.$/;
 
+/** A request the user sent while agents worked, until it is done (stage 52). `told`: the user knows it is queued, so the
+ *  follow-up must do it; else the next Manager turn reads it like any message. `handed`: a Manager turn read it and
+ *  assigned work since; the next one checks that it is done. `asked`: how many turns were told to assign it and didn't. */
+interface QueuedAsk { text: string; told: boolean; handed: boolean; asked: number }
+
+/** The user's messages that became a task of their own: not the Manager's to act on in this channel. */
+const setAside = (messages: Message[]): string[] => messages.flatMap((m) => {
+  const offer = taskOfferOf(m);
+  return offer?.sourceMessageId && offer.status !== 'here' ? [offer.sourceMessageId, m.id] : [];
+});
+
 /** The messages an agent hasn't seen yet, as "[Name]: text" lines. Its own replies and system notes are skipped, except in
  *  a fresh session (`own`): that one never heard what the agent said, so its replies are there, marked as its own.
- *  `news` is false when there is nothing from anyone else to react to. */
+ *  `news` is false when there is nothing from anyone else to react to. `skip`: messages from others left out. */
 export function buildCatchUp(
   messages: Message[], agent: Agent, members: Agent[], lastSeenId: string | null,
-  userName: string, includeHeader: boolean, title: string, own = false,
+  userName: string, includeHeader: boolean, title: string, own = false, skip: ReadonlySet<string> = new Set(),
 ): { bundle: string; upTo: string | null; news: boolean } {
   const start = lastSeenId ? messages.findIndex((m) => m.id === lastSeenId) + 1 : 0;
   const fresh = messages.slice(start);
   const names = new Map(members.map((a) => [a.id, a.name]));
-  // System notes are skipped, except "X was stopped.": the PM's wrap-up should know an agent didn't finish.
+  // System notes are skipped, except what was stopped: the PM's wrap-up should know an agent didn't finish.
   // Its own relayed posts are the user's request, so the admin reads those too.
   const mine = (m: Message) => m.sender === 'agent' && m.agentId === agent.id && !fromUser(m);
-  const shown = fresh.filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text)) && (own || !mine(m)));
+  const shown = fresh.filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text) || isDroppedNote(m.text)) && (mine(m) ? own : !skip.has(m.id)));
   const news = shown.some((m) => !mine(m));
   const lines = shown
     .map((m) => `[${fromUser(m) ? userName : m.sender === 'system' ? 'System' : mine(m) ? `${agent.name} (you)` : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
@@ -116,6 +128,8 @@ interface ConvState {
   /** Mentions between agents that started nobody because the Manager's follow-up was queued ("writer>mentioned" -> note),
    *  until the Manager's next turn is told about them. */
   skipped: Map<string, string>;
+  /** What the user asked while agents worked, by message id, and the messages the Manager answered on the spot. */
+  queue: Map<string, QueuedAsk>; answered: Set<string>;
 }
 
 const freshWrapUp = () => ({ led: false, untold: false, wrapAsked: false, unfinished: new Map<string, Unfinished>(), turned: new Set<string>(), skipped: new Map<string, string>() });
@@ -264,9 +278,105 @@ export class Orchestrator {
     }
     const mentioned = parseMentions(message.text, conv.members, true);
     // Mentions win; the admin stays out of it unless it was mentioned itself, in which case it orchestrates.
-    if (mentioned.length) this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false, conv.orchestratorId)));
-    else if (pm) this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]);
+    if (pm && mentioned.every((a) => a.id === pm.id)) this.askPm(conv, pm, message);
+    else if (mentioned.length) {
+      // In a work channel an agent suggests unrelated work as a task of its own (stage 52), unless the app or the user
+      // gave it this work in so many words.
+      const given = !conv.taskId || message.kind === 'task' || message.blocks.some((b) => b.type === 'task_here');
+      this.enqueueWave(conv.id, mentioned.map((a) => this.jobFor(conv.id, a.id, false, conv.orchestratorId, undefined, null, given ? undefined : message.id)));
+    }
     else void this.note(conv.id, 'This channel has no admin to hand the message to. Mention an agent with @.').catch(() => {});
+  }
+
+  /** A message for the orchestrator in Work mode. While agents work in a work channel it answers right away, beside them
+   *  (stage 52), and what it queued is done in its follow-up, or in the turn queued here for when there is none. */
+  private askPm(conv: ConversationWithMembers, pm: Agent, message: Message): void {
+    const queuedHere = message.blocks.some((b) => b.type === 'task_here');
+    // A Manager turn under way is short, and the message is next in line behind it.
+    const pmBusy = !!this.jobs.get(pm.id)?.has(conv.id) && !this.besides.has(conv.id);
+    const beside = !queuedHere && !!conv.taskId && this.isActive(conv.id) && !pmBusy;
+    if (!queuedHere && !beside) { this.enqueueWave(conv.id, [this.pmJob(conv.id, pm.id, false)]); return; }
+    const st = this.state(conv.id);
+    st.queue.set(message.id, { text: message.text, told: queuedHere, handed: false, asked: 0 });
+    if (beside) this.answerBeside(conv.id, pm.id, message);
+    this.enqueueWave(conv.id, [{
+      agentId: pm.id,
+      // Nothing left to do when the follow-up before it took the request on, or it was answered or got a card.
+      run: async () => {
+        await this.besidesDone(conv.id);
+        return [...st.queue.values()].some((q) => !q.handed) || st.skipped.size ? this.runPm(conv.id, pm.id, false) : [];
+      },
+    }]);
+  }
+
+  /** The Manager's answers beside working agents, one after the other per conversation; its own turns wait for them. */
+  private besides = new Map<string, Promise<void>>();
+  private async besidesDone(conversationId: string): Promise<void> {
+    for (let p = this.besides.get(conversationId); p; p = this.besides.get(conversationId)) await p;
+  }
+
+  private answerBeside(conversationId: string, pmId: string, message: Message): void {
+    const st = this.state(conversationId);
+    const gen = st.gen;
+    const next: Promise<void> = (this.besides.get(conversationId) ?? Promise.resolve())
+      .then(async () => {
+        // On an engine switch it doesn't wait: the turn queued for the message does.
+        if (st.gen !== gen || this.holds.has(pmId)) return;
+        await this.runJob(conversationId, { agentId: pmId, run: () => this.runBeside(conversationId, pmId, message) }, () => st.gen !== gen);
+      })
+      .catch((err: unknown) => console.error(`answer in ${conversationId} failed:`, err))
+      .finally(() => { if (this.besides.get(conversationId) === next) this.besides.delete(conversationId); });
+    this.besides.set(conversationId, next);
+  }
+
+  /** One short turn without tools that only talks (beside.ts): the request is queued, gets a card, or is answered. When it
+   *  fails, or nobody works any more, the message stays for the Manager's next turn. */
+  private async runBeside(conversationId: string, pmId: string, message: Message): Promise<Agent[]> {
+    const { db, turns } = this.deps;
+    const st = this.state(conversationId);
+    const gen = st.gen;
+    const conv = await db.getConversation(conversationId);
+    const pm = conv?.members.find((a) => a.id === pmId);
+    const queued = st.queue.get(message.id);
+    if (!conv || !pm || !queued || await this.inLaneRun(conversationId) || await this.costCapped(conv, st)) return [];
+    const scope = await this.ranIn(conv, pmId);
+    const { session } = await this.sessionFor(conversationId, pm, scope);
+    const messages = await db.listMessages(conversationId);
+    const summary = await db.summaries.get(conversationId);
+    const handover = await db.handovers.get(conversationId, pmId);
+    const task = messages.find((m) => m.kind === 'task');
+    // Read last, so nobody has finished in between.
+    const others = new Set([...this.jobs].flatMap(([id, at]) => (at.has(conversationId) ? [id] : [])).concat((this.waiting.get(conversationId) ?? []).flatMap((w) => w.agentIds)));
+    const working = conv.members.filter((a) => a.id !== pmId && others.has(a.id)).map((a) => a.name);
+    if (!working.length || st.gen !== gen) return [];
+    const build = (resumed: boolean) => {
+      const fresh = resumed ? null : this.freshStart(summary, handover, messages, this.namer(conv.members));
+      const since = fresh ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
+      // What it answered before isn't answered again.
+      const told = [...st.queue].flatMap(([id, q]) => (q.told ? [id] : []));
+      const skip = new Set([...setAside(messages), ...st.answered, ...told, message.id]);
+      const { bundle } = buildCatchUp(messages, pm, conv.members, since, this.userName, false, conv.title, !resumed, skip);
+      return buildBesidePrompt({
+        title: conv.title, userName: this.userName, working, task: (task?.text ?? '').slice(0, 600),
+        earlier: [fresh?.context, bundle].filter(Boolean).join('\n\n'), message: message.text,
+      });
+    };
+    let read: ReturnType<typeof parseBeside> = null;
+    const result = await turns.startTurn(conversationId, pmId, build(!!session), {
+      scope, noTools: true, beside: true, freshPrompt: () => build(false), taskOffers: { sourceMessageId: message.id },
+      finalize: (r) => {
+        read = parseBeside(r.text, conv.members, pm);
+        return !read ? 'drop' : read.outcome === 'offered' ? null : { kind: 'chat', text: read.text };
+      },
+    }).done;
+    // How far the Manager has read stays as it was: a working agent's reply is dated when it started, before this message,
+    // so moving on would hide it from the follow-up.
+    const outcome = (read as ReturnType<typeof parseBeside>)?.outcome;
+    if (!outcome || !result || result.error || result.apiError || result.stopped || st.gen !== gen) return [];
+    if (outcome === 'queued') { queued.told = true; return []; }
+    st.queue.delete(message.id);
+    if (outcome === 'answered') st.answered.add(message.id);
+    return [];
   }
 
   /** A message in Discuss mode. While a discussion runs, a new message joins it: the speakers still to come read it on
@@ -449,6 +559,10 @@ export class Orchestrator {
     const st = this.state(conversationId);
     st.gen += 1;
     st.discussion = null;
+    // What was still queued goes too, and the user is told.
+    const dropped = [...st.queue.values()].filter((q) => !q.handed).map((q) => q.text);
+    st.queue.clear();
+    if (dropped.length) void this.note(conversationId, droppedNote(dropped)).catch(() => {});
     if (this.waiting.get(conversationId)?.length) this.setWaiting(conversationId, []);
     this.deps.bus.teams.stop(conversationId);
     this.deps.turns.stop(conversationId);
@@ -510,16 +624,16 @@ export class Orchestrator {
   private state(conversationId: string): ConvState {
     let st = this.states.get(conversationId);
     if (!st) {
-      st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set(), stopped: new Set(), awayNoted: new Set(), discussion: null, edits: null, ...freshWrapUp() };
+      st = { chained: 0, capNoted: false, costNoted: false, gen: 0, ran: new Set(), stopped: new Set(), awayNoted: new Set(), discussion: null, edits: null, ...freshWrapUp(), queue: new Map(), answered: new Set() };
       this.states.set(conversationId, st);
     }
     return st;
   }
 
   /** The orchestrator is asked to route; anyone else just catches up. */
-  private jobFor(conversationId: string, agentId: string, chained: boolean, orchestratorId: string | null | undefined, task?: string, fromAgentId: string | null = null): Job {
+  private jobFor(conversationId: string, agentId: string, chained: boolean, orchestratorId: string | null | undefined, task?: string, fromAgentId: string | null = null, askedId?: string): Job {
     if (orchestratorId === agentId) return { ...this.pmJob(conversationId, agentId, chained), fromAgentId, task };
-    return { agentId, fromAgentId, task, run: () => this.runCatchUp(conversationId, agentId, chained, undefined, false, task) };
+    return { agentId, fromAgentId, task, run: () => this.runCatchUp(conversationId, agentId, chained, undefined, false, task, askedId) };
   }
 
   private pmJob(conversationId: string, pmId: string, chained: boolean, purpose: PmPurpose = 'route', followingAssignment = false): Job {
@@ -707,11 +821,12 @@ export class Orchestrator {
    *  For a discussion it instead picks the speakers ('pick': its "@Name:" lines, in order) or sums up ('wrapup'). */
   private async runPm(conversationId: string, pmId: string, chained: boolean, purpose: PmPurpose = 'route', followingAssignment = false): Promise<Agent[]> {
     const { db, turns } = this.deps;
-    const conv = await db.getConversation(conversationId);
-    const pm = conv?.members.find((a) => a.id === pmId);
-    if (!conv || !pm) return [];
     const st = this.state(conversationId);
     const gen = st.gen;
+    await this.besidesDone(conversationId);
+    const conv = await db.getConversation(conversationId);
+    const pm = conv?.members.find((a) => a.id === pmId);
+    if (!conv || !pm || st.gen !== gen) return [];
     // Work an agent handed on runs first, so this follow-up reads it too and wraps up once.
     if (followingAssignment && purpose === 'route' && (this.waiting.get(conversationId) ?? []).some((w) => w.tag === HANDOVER)) {
       this.enqueueWave(conversationId, [this.pmJob(conversationId, pmId, chained, purpose, followingAssignment)]);
@@ -736,11 +851,23 @@ export class Orchestrator {
     const failed = unfinishedNote([...st.unfinished].filter(([, part]) => part.outcome === 'failed' && !part.earlier).map(([id, part]) => ({ name: db.getAgent(id)?.name ?? 'Agent', part })));
     // Mentions the app left unanswered while this follow-up was queued: told once, then dropped.
     const skipped = purpose === 'route' ? [...st.skipped.values()] : [];
-    const withSkipped = [failed, ...skipped.map((line) => `(From the app: ${line})`)].filter(Boolean).join('\n');
+    // What the user asked while agents worked (stage 52): done now. A card's request is told with its brief.
+    const asks = purpose === 'route' ? [...st.queue] : [];
+    const askText = (id: string, q: QueuedAsk) => {
+      const card = messages.find((m) => m.id === id)?.blocks.find((b) => b.type === 'task_here')?.sourceMessageId;
+      const offer = card && taskOfferOf(messages.find((m) => m.id === card) ?? { blocks: [] });
+      return offer ? `${offer.title}\n${offer.brief}` : q.text;
+    };
+    const toAssign = asks.some(([, q]) => q.told && !q.handed);
+    const withSkipped = [
+      failed, ...skipped.map((line) => `(From the app: ${line})`),
+      ...asks.filter(([, q]) => q.told).map(([id, q]) => queuedNote(this.userName, askText(id, q), q.handed)),
+    ].filter(Boolean).join('\n');
+    const skip = new Set([...setAside(messages), ...st.answered]);
     const build = (resumed: boolean) => {
       const fresh = resumed ? null : this.freshStart(summary, handover, messages, this.namer(conv.members));
       const since = fresh ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
-      const caught = buildCatchUp(messages, pm, conv.members, since, this.userName, false, conv.title, !resumed);
+      const caught = buildCatchUp(messages, pm, conv.members, since, this.userName, false, conv.title, !resumed, skip);
       const bundle = fresh?.context ? `${fresh.context}\n\n(New since then:)\n${caught.bundle}` : caught.bundle;
       const base = { title: conv.title, self: pm, userName: this.userName, bundle };
       // Tasks started from this channel ran in channels this session never read.
@@ -753,7 +880,7 @@ export class Orchestrator {
       return { caught, prompt };
     };
     const { caught, prompt } = build(!!session);
-    const news = caught.news && buildCatchUp(messages, pm, conv.members, seen, this.userName, false, conv.title).news;
+    const news = toAssign || (caught.news && buildCatchUp(messages, pm, conv.members, seen, this.userName, false, conv.title, false, skip).news);
     if (!news && purpose !== 'report' && !(followingAssignment && failed)) { if (purpose === 'pick') st.discussion = null; return []; }
     const { upTo } = caught;
     if (purpose === 'route') st.skipped.clear();
@@ -800,6 +927,11 @@ export class Orchestrator {
       st.led = true;
       for (const [id, part] of st.unfinished) if (part.outcome === 'failed' || part.earlier) st.unfinished.delete(id);
     } else if (shapeReply(box.parsed, pmResult?.text ?? '') !== 'drop') st.untold = false; // it told the user
+    if (box.parsed && !pmResult?.apiError && st.gen === gen) for (const [id, q] of asks) {
+      if (!q.told || q.handed) st.queue.delete(id);
+      else if (box.parsed.assignments.length || box.parsed.ask) q.handed = true;
+      else if (++q.asked > 1) st.queue.delete(id); // told twice, and it chose not to
+    }
     await this.maybeSummarize(conversationId, pmId, scope, pmResult, !session);
     if (box.parsed) for (const fn of this.pmReplyListeners) {
       try { fn(conversationId, box.parsed, followingAssignment); } catch (err) { console.error(`PM reply listener for ${conversationId} failed:`, err); }
@@ -888,8 +1020,9 @@ export class Orchestrator {
   }
 
   /** An agent reads what's new and replies. In a discussion (`turn` set) its reply ends with the discussion note, a PASS
-   *  is dropped, the turn counts toward neither the turn cap nor "who worked this round", and its mentions start no one. */
-  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn, plan = false, task?: string): Promise<Agent[]> {
+   *  is dropped, the turn counts toward neither the turn cap nor "who worked this round", and its mentions start no one.
+   *  `askedId`: the user's message that @mentioned it in a work channel, which it may answer with a suggested task. */
+  private async runCatchUp(conversationId: string, agentId: string, chained: boolean, turn?: SpeakerTurn, plan = false, task?: string, askedId?: string): Promise<Agent[]> {
     const { db, turns } = this.deps;
     const conv = await db.getConversation(conversationId);
     const agent = conv?.members.find((a) => a.id === agentId);
@@ -920,8 +1053,10 @@ export class Orchestrator {
     if (chained) st.chained += 1;
     st.turned.add(agentId);
     // If the stored session is gone, the fresh one gets the header and everything from the start (or the summary).
+    const taskOffers = askedId && agent.engine !== 'minds' && !st.edits && !await this.inLaneRun(conversationId)
+      ? { reminder: channelTaskRule(this.userName), sourceMessageId: askedId } : undefined;
     const result = await turns.startTurn(conversationId, agentId, bundle, {
-      scope, freshPrompt: () => build(false).bundle,
+      scope, freshPrompt: () => build(false).bundle, taskOffers,
       plan, edits: st.edits, task,
       ...(turn ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
     }).done;
@@ -944,6 +1079,7 @@ export class Orchestrator {
     if (result && !result.error && !result.stopped) st.ran.add(agentId);
     // A stopped reply is kept but starts no one: its @mentions don't chain.
     if (st.gen !== gen || !result?.text || result.stopped) return [];
+    if (taskOffers && parseTaskBlock(result.text)) return []; // a suggested task starts nobody its brief names
     return parseMentions(result.text, conv.members).filter((other) => other.id !== agentId);
   }
 }

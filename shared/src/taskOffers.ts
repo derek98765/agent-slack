@@ -12,6 +12,8 @@ export interface TaskOfferBlock {
   /** What the task's channel is told, in markdown. It stands alone: that channel hasn't read this chat. */
   brief: string;
   status: TaskOfferStatus;
+  /** In a work channel: the user's message it answers, which isn't part of that channel's work unless it is queued here. */
+  sourceMessageId?: string;
   /** ISO, once it is no longer open. */
   decidedAt?: string;
   /** Once started: the work channel and its name then. */
@@ -54,7 +56,7 @@ function offerOutcome(b: TaskOfferBlock): string {
   if (b.status === 'started') return `The user started it as its own task${b.channel ? ` in #${b.channel}` : ''}.`;
   if (b.status === 'here') return 'The user asked for it to be done in this chat.';
   if (b.status === 'replaced') return 'Replaced by a newer suggestion.';
-  return '';
+  return b.sourceMessageId ? 'Not started, and not part of the work here unless the user says so.' : '';
 }
 
 /** A suggestion's message text: what the agent wrote around it, the task, then what the user did with it. */

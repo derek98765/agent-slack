@@ -329,6 +329,8 @@ export type MessageBlock = { at?: string } & (
   | TaskReportBlock
   /** On the user's message when they picked "Do it here" on a suggested task: that reply doesn't suggest one again. */
   | { type: 'task_here'; sourceMessageId: string }
+  /** On what the Manager answered while the agents were still working: never the result of their work (stage 52). */
+  | { type: 'beside' }
   /** The channel's work, to open in the browser (stage 58); see previews.ts. */
   | PreviewBlock
 );

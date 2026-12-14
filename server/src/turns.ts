@@ -62,8 +62,10 @@ export interface StartTurnOptions {
   task?: string;
   workSourceId?: string;
   /** A turn that may suggest a task (stage 52): a TASK block in the reply becomes a card, unless `finalize` reshaped it.
-   *  `reminder`: the rule, put before the prompt. */
-  taskOffers?: { reminder?: string };
+   *  `reminder`: the rule, put before the prompt. `sourceMessageId`: the message a work channel's card answers. */
+  taskOffers?: { reminder?: string; sourceMessageId?: string };
+  /** The Manager answers a message beside the agents still working (beside.ts): the reply is marked as such. */
+  beside?: boolean;
 }
 
 /** The model the admin plans with, whatever its own model is. */
@@ -390,11 +392,12 @@ export class TurnCoordinator {
           const q = planned ? planMessage(planned, 'open', others) : asked ? questionMessage(asked, 'open', others) : null;
           // A reply that suggests a task: the block becomes a card, on every engine. Not from a reply that was cut short.
           const offer = opts.taskOffers && !shaped && !q && !result.error && !result.stopped && !this.wasStopped(conversationId, turnId)
-            ? taskOfferMessage(result.blocks, text) : null;
+            ? taskOfferMessage(result.blocks, text, opts.taskOffers.sourceMessageId) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : offer?.blocks ?? result.blocks;
           // A DM reply keeps the project its turn ran in (stage 47): the DM may have moved on while it ran.
           const ranHere = conv.kind === 'direct' && facts.localFiles ? [{ type: 'ran_in' as const, workspaceId: scope || null }] : [];
-          const trace = [...(q?.blocks ?? blocks), ...ranHere, ...(agent.admin ? this.deps.cards?.(conversationId) ?? [] : [])];
+          const beside = opts.beside ? [{ type: 'beside' as const, at: new Date().toISOString() }] : [];
+          const trace = [...(q?.blocks ?? blocks), ...ranHere, ...beside,...(agent.admin ? this.deps.cards?.(conversationId) ?? [] : [])];
           const message = await db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? offer?.text ?? text,
             blocks: opts.task ? [{ type: 'assignment', task: opts.task }, ...trace] : trace,

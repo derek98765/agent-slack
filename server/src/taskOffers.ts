@@ -15,7 +15,7 @@ export interface ParsedTask { prose: string; title: string; brief: string }
 const blank = (lines: string[]) => lines.every((l) => !l.trim());
 
 /** The Manager writes "SAY: …" lines in a channel: each is a short message of its own, without the keyword. */
-const spoken = (text: string) => text.replace(/^[ \t]*\**(?:SAY|ASK|QUEUE)\**:\**[ \t]*/gm, '\n').replace(/\n{3,}/g, '\n\n').trim();
+export const spoken = (text: string): string => text.replace(/^[ \t]*\**(?:SAY|ASK|QUEUE)\**:\**[ \t]*/gm, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 /** A reply's suggested task: the title on its "TASK:" line and everything under it as the brief. What comes before is
  *  the prose. Null without a TASK line, a title or a brief. A TASK line inside a code block is an example, unless the
@@ -42,15 +42,15 @@ export function parseTaskBlock(text: string): ParsedTask | null {
 }
 
 /** The message a reply that suggests a task is stored as: its own blocks, with the TASK block taken out of the text and
- *  the card's block at the end. Null when the reply suggests none. */
-export function taskOfferMessage(blocks: MessageBlock[], text: string): { text: string; blocks: MessageBlock[] } | null {
+ *  the card's block at the end. Null when the reply suggests none. `sourceMessageId`: see TaskOfferBlock. */
+export function taskOfferMessage(blocks: MessageBlock[], text: string, sourceMessageId?: string): { text: string; blocks: MessageBlock[] } | null {
   const whole = parseTaskBlock(text);
   let at = -1;
   blocks.forEach((b, i) => { if (b.type === 'text' && parseTaskBlock(b.text)) at = i; });
   const own = blocks[at];
   const parsed = own?.type === 'text' ? parseTaskBlock(own.text) : whole;
   if (!parsed) return null;
-  const offer: TaskOfferBlock = { type: 'task_offer', title: parsed.title, brief: parsed.brief, status: 'open' };
+  const offer: TaskOfferBlock = { type: 'task_offer', title: parsed.title, brief: parsed.brief, status: 'open', ...(sourceMessageId ? { sourceMessageId } : {}) };
   const prose = (b: MessageBlock | null): MessageBlock[] => (parsed.prose ? [{ ...b, type: 'text', text: parsed.prose }] : []);
   const rest = own
     ? blocks.flatMap((b, i) => (i === at ? prose(b) : [b]))
@@ -85,8 +85,9 @@ export async function replaceOlderOffers(db: Db, bus: EventBus, newest: Message)
  *  it only gets the user's new message otherwise. `lastSeenId`: the last message that session saw. Empty when nothing. */
 export function taskNews(messages: Message[], lastSeenId: string | null): string {
   const seen = messages.find((m) => m.id === lastSeenId);
-  if (!seen) return '';
-  const since = Date.parse(seen.createdAt);
+  if (!seen && lastSeenId) return '';
+  // A session that only answered beside the agents (beside.ts) has read nothing yet.
+  const since = seen ? Date.parse(seen.createdAt) : 0;
   const reports = messages.filter((m) => Date.parse(m.createdAt) > since).flatMap((m) => taskReportOf(m) ?? []);
   const started = messages.flatMap((m) => taskOfferOf(m) ?? []).filter((o) =>
     o.status === 'started' && o.decidedAt && Date.parse(o.decidedAt) >= since && !reports.some((r) => r.conversationId === o.conversationId));
