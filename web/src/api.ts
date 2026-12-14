@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -19,7 +19,7 @@ export interface AgentBody {
   name?: string; avatar?: string; portrait?: string | null; description?: string; role?: string; persona?: string; model?: string | null;
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
-  engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
+  engine?: AgentEngine; reasoningEffort?: CodexEffort | null; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
   status?: AgentStatus; useChrome?: boolean;
   /** What to do about the replies an engine switch would interrupt (after a ReplyingError). */
   handover?: { when: SwitchWhen; conversationIds: string[] };

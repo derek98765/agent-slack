@@ -120,6 +120,8 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
     additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(git ? [git] : [])],
     ...(writable ? { networkAccessEnabled: agent.networkAccess } : {}),
     ...(agent.model ? { model: agent.model } : {}),
+    // Unset: nothing is passed, so the user's Codex config decides.
+    ...(agent.reasoningEffort ? { modelReasoningEffort: agent.reasoningEffort } : {}),
   };
   const restoreAgentFile = guardAgentFile(input.agentDir ?? input.memoryDir, `${agent.name} (Codex)`);
 

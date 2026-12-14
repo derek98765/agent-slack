@@ -293,7 +293,7 @@ function ImportTab({ engines, onCreated }: { engines: EnginesInfo | null; onCrea
   const links = items?.some((c) => c.source);
   const note = links ? 'Linked agents keep their instructions, skills and memory in their own folder, shared with Claude Code and Codex: change the file and the agent here follows. Any other agent is copied.'
     : source === 'claude' ? 'Each subagent keeps its name, model and system prompt. Tool allowlists and skills are not carried over.'
-    : source === 'codex' ? 'Each agent keeps its name, model, sandbox and instructions, and runs on Codex. MCP servers and skills come from your Codex setup.'
+    : source === 'codex' ? 'Each agent keeps its name, model, reasoning effort, sandbox and instructions, and runs on Codex. MCP servers and skills come from your Codex setup.'
     : source === 'gemini' || source === 'grok' ? `Each agent keeps its name, model and instructions, and runs on ${ENGINES[source].short} in its project sandbox. Tool lists and MCP servers in the file are not carried over.`
     : 'Each Mind joins as an agent that keeps its own personality and model. It can chat, but can\'t see or change this project\'s files.';
 

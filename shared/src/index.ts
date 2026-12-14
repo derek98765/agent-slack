@@ -77,6 +77,19 @@ export const CODEX_SANDBOXES: ReadonlyArray<{ id: CodexSandbox; label: string; h
   { id: 'danger-full-access', label: 'Full access', hint: 'No sandbox: can change anything on this Mac.' },
 ];
 
+/** Codex's reasoning effort, in the levels its CLI lists for today's models (the SDK's type also has `minimal` and
+ *  `persistent`, which no model takes). A model may take fewer: see effortOptions. */
+export type CodexEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+export const CODEX_EFFORTS: ReadonlyArray<{ id: CodexEffort; label: string; hint: string }> = [
+  { id: 'low', label: 'Low', hint: 'Fast replies with lighter reasoning.' },
+  { id: 'medium', label: 'Medium', hint: 'Balances speed and depth for everyday work.' },
+  { id: 'high', label: 'High', hint: 'Deeper reasoning for complex problems.' },
+  { id: 'xhigh', label: 'Extra high', hint: 'Extra deep reasoning for complex problems; slower.' },
+  { id: 'max', label: 'Max', hint: 'The deepest reasoning, for the hardest problems; slowest.' },
+  { id: 'ultra', label: 'Ultra', hint: 'The deepest reasoning, and Codex may split the work between helpers.' },
+];
+export const isCodexEffort = (v: unknown): v is CodexEffort => CODEX_EFFORTS.some((x) => x.id === v);
+
 /** Agent.avatar value: show a head crop of the agent's portrait. */
 export const PORTRAIT_AVATAR = 'portrait';
 
@@ -99,6 +112,8 @@ export interface Agent {
   tone: string | null; // a TONE_PRESETS id, custom text, or null = no instruction
   engine: AgentEngine;
   model: string | null; // null = the engine's default (a Claude model, or the CLI's own default)
+  /** Codex only (ENGINES[engine].effort): how hard the model thinks. Missing or null = whatever the Codex config says. */
+  reasoningEffort?: CodexEffort | null;
   sandbox: CodexSandbox; // the coding CLIs only (ENGINES[engine].sandbox)
   networkAccess: boolean; // Codex only: network inside the workspace-write sandbox
   mindId: string | null; // Minds only: which of the user's Minds this agent is
@@ -128,7 +143,7 @@ export interface Agent {
 }
 
 /** The settings that change with the engine: they wait together when a switch waits. */
-export const ENGINE_FIELDS = ['engine', 'model', 'sandbox', 'networkAccess', 'mindId'] as const;
+export const ENGINE_FIELDS = ['engine', 'model', 'reasoningEffort', 'sandbox', 'networkAccess', 'mindId'] as const;
 export type EngineSettings = Pick<Agent, (typeof ENGINE_FIELDS)[number]>;
 
 /** An agent's switch to another engine while it waits: first for the replies it is writing ('replying'), then for the old
@@ -825,7 +840,9 @@ export interface SkillFolder {
   bundled?: boolean;
 }
 
-export interface CliEngineInfo { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null }
+/** A model a CLI offers. `efforts`: the reasoning effort levels it takes, when the CLI says (Codex). */
+export interface CliModel { id: string; label: string; efforts?: CodexEffort[] }
+export interface CliEngineInfo { available: boolean; version: string | null; authMode: string | null; models: CliModel[]; reason: string | null }
 export interface EnginesInfo {
   codex: CliEngineInfo;
   /** Absent = not probed (treated as unavailable). */

@@ -87,6 +87,7 @@ Each agent is `data/agents/<id>/AGENT.md`: YAML frontmatter for the settings, th
     replyLength: medium    # concise | medium | long
     tone: blunt            # friendly | professional | blunt | playful | mentor, or your own words; null = none
     model: null            # null = SDK default
+    reasoningEffort: null  # Codex agents only: low | medium | high | xhigh | max | ultra; null = your Codex config
     askPatterns: [Bash(rm *), Bash(git push *)]
     disallowedTools: []
     alwaysAllow: []

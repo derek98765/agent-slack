@@ -83,7 +83,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     return hits[0];
   };
 
-  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Manager: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
+  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Manager: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}${a.reasoningEffort ? ` (${a.reasoningEffort} effort)` : ''}`;
   const describeChannel = (c: ConversationWithMembers, ws: WorkspaceInfo[]) =>
     `- #${c.title} (id ${c.id}) in ${(c.workspaceId ? ws.find((w) => w.id === c.workspaceId)?.name ?? '?' : 'no project')} · ${c.isMain ? 'main channel (read-only project files)' : c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
   /** The channel a member tool acts on: this one in a channel, else the one named. */

@@ -100,6 +100,20 @@ describe('runCodexTurn', () => {
     expect(calls.input).toEqual([{ type: 'text', text: `Look\n\n[Attached image: ${img}]` }, { type: 'local_image', path: img }]);
   });
 
+  it('passes the reasoning effort to new and resumed threads, and nothing when it is unset', async () => {
+    const { input } = setup();
+    const high = { ...input, agent: { ...agent, reasoningEffort: 'high' as const } };
+    const fresh = fakeCodex([started('t-1')]);
+    await runCodexTurn(high, fresh);
+    expect(fresh.calls.start).toMatchObject({ model: 'gpt-5.5', modelReasoningEffort: 'high' });
+    const resumed = fakeCodex([]);
+    await runCodexTurn({ ...high, sessionId: 'codex:t-1' }, resumed);
+    expect(resumed.calls.resume?.options).toMatchObject({ modelReasoningEffort: 'high' });
+    const unset = fakeCodex([started('t-2')]);
+    await runCodexTurn(input, unset);
+    expect(unset.calls.start).not.toHaveProperty('modelReasoningEffort');
+  });
+
   it('prices only the current turn and charges cached input at its own rate', async () => {
     const engine = fakeCodex([
       { type: 'turn.completed', usage: { input_tokens: 7000, cached_input_tokens: 5000, cache_write_input_tokens: 0, output_tokens: 200, reasoning_output_tokens: 100 } },

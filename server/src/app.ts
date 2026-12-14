@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from 'node:f
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
-  AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
+  AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_EFFORTS, CODEX_SANDBOXES, isCodexEffort, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
   isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
@@ -97,7 +97,7 @@ type AgentBody = {
   name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; role?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
+  engine?: unknown; reasoningEffort?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 
@@ -157,6 +157,10 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
   if (b.model !== undefined) {
     if (b.model !== null && typeof b.model !== 'string') return { error: 'model must be a string or null' };
     patch.model = b.model || null;
+  }
+  if (b.reasoningEffort !== undefined) {
+    if (b.reasoningEffort !== null && !isCodexEffort(b.reasoningEffort)) return { error: `reasoningEffort must be null or one of ${CODEX_EFFORTS.map((x) => x.id).join(', ')}` };
+    patch.reasoningEffort = b.reasoningEffort;
   }
   if (b.askPatterns !== undefined) { const l = strList(b.askPatterns); if (!l) return { error: 'askPatterns must be a string array' }; patch.askPatterns = l; }
   if (b.disallowedTools !== undefined) { const l = strList(b.disallowedTools); if (!l) return { error: 'disallowedTools must be a string array' }; patch.disallowedTools = l; }
@@ -1761,7 +1765,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     projectPath: setupProjectPath,
     isBusy: (id) => turns.isAgentBusy(id) || orchestrator.workingIn(id).length > 0 || switcher.has(id),
     repairProvider: async (agent, setup) => {
-      const settings = { engine: setup.engine, model: setup.model, mindId: null, sandbox: agent.sandbox, networkAccess: agent.networkAccess };
+      // Another model may not take the old one's effort level, so it goes back to the Codex config's.
+      const reasoningEffort = agent.model === setup.model ? agent.reasoningEffort : null;
+      const settings = { engine: setup.engine, model: setup.model, reasoningEffort, mindId: null, sandbox: agent.sandbox, networkAccess: agent.networkAccess };
       if (agent.engine === setup.engine) db.updateAgent(agent.id, settings);
       else await switcher.switchIdle(agent, settings);
     },

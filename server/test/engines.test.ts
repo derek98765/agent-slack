@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AGENT_ENGINES, CLI_ENGINES, ENGINES, engineStatus, sessionEngine, templateEngine } from 'shared';
+import { AGENT_ENGINES, CLI_ENGINES, effortOptions, ENGINES, engineStatus, sessionEngine, templateEngine } from 'shared';
 import { codexModels, enginesInfo, museAuth, probeMuse } from '../src/engines.ts';
 
 describe('engines', () => {
@@ -15,6 +15,26 @@ describe('engines', () => {
     ] }));
     expect(codexModels(home)).toEqual([{ id: 'gpt-5.5', label: 'GPT-5.5' }, { id: 'gpt-mini', label: 'gpt-mini' }]);
     expect(codexModels(join(home, 'missing'))).toEqual([]);
+  });
+
+  it('offers the reasoning effort levels each Codex model takes', () => {
+    const home = mkdtempSync(join(tmpdir(), 'codexhome-'));
+    const levels = (...l: string[]) => l.map((effort) => ({ effort, description: '' }));
+    writeFileSync(join(home, 'models_cache.json'), JSON.stringify({ models: [
+      { slug: 'sol', supported_reasoning_levels: levels('low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'brand-new') },
+      { slug: 'luna', supported_reasoning_levels: levels('low', 'medium', 'high', 'xhigh') },
+      { slug: 'plain', supported_reasoning_levels: [] },
+    ] }));
+    const models = codexModels(home);
+    expect(models.map((m) => m.efforts)).toEqual([['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], ['low', 'medium', 'high', 'xhigh'], undefined]);
+    const ids = (model: string | null, list = models) => effortOptions(list, model).map((x) => x.id);
+    expect(ids('sol')).toContain('ultra');
+    expect(ids('luna')).toEqual(['low', 'medium', 'high', 'xhigh']);
+    // Auto, or a model that isn't listed: what every listed model takes. No list at all: the safe three.
+    expect(ids('')).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(ids('my-model')).toEqual(['low', 'medium', 'high', 'xhigh']);
+    expect(ids(null, [])).toEqual(['low', 'medium', 'high']);
+    expect(AGENT_ENGINES.filter((e) => ENGINES[e].effort)).toEqual(['codex']);
   });
 
   it('says why Codex is unavailable when the CLI is missing or broken', async () => {

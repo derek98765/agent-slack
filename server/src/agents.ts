@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { splitFrontmatter } from './frontmatter.ts';
 import { isSourcePath, sourceStamp, withSource } from './linked.ts';
-import { AGENT_ENGINES, CODEX_SANDBOXES, ENGINES, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, CODEX_EFFORTS, CODEX_SANDBOXES, ENGINES, isCodexEffort, REPLY_LENGTHS, type Agent, type AgentEngine, type CodexSandbox, type ReplyLength } from 'shared';
 
 /** An agent is a file: data/agents/<id>/AGENT.md with YAML frontmatter for the settings and the persona as the body. */
 export const AGENT_FILE = 'AGENT.md';
@@ -65,6 +65,9 @@ export function parseAgentFile(id: string, text: string): Agent {
   if (!AGENT_ENGINES.includes(engine as AgentEngine)) throw new Error(`engine must be one of ${AGENT_ENGINES.join(', ')}`);
   const sandbox = f.sandbox ?? DEFAULT_SANDBOX;
   if (!CODEX_SANDBOXES.some((x) => x.id === sandbox)) throw new Error(`sandbox must be one of ${CODEX_SANDBOXES.map((x) => x.id).join(', ')}`);
+  // Codex only: a value left in another engine's file is ignored, and dropped on the next save.
+  const effort = ENGINES[engine as AgentEngine].effort ? f.reasoningEffort ?? null : null;
+  if (effort !== null && !isCodexEffort(effort)) throw new Error(`reasoningEffort must be one of ${CODEX_EFFORTS.map((x) => x.id).join(', ')}`);
   const created = optStr(f.createdAt) ?? now();
   return {
     id,
@@ -80,6 +83,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     tone: clip(optStr(f.tone), MAX_TONE),
     engine: engine as AgentEngine,
     model: optStr(f.model),
+    ...(effort ? { reasoningEffort: effort } : {}),
     sandbox: sandbox as CodexSandbox,
     networkAccess: f.networkAccess === true,
     mindId: optStr(f.mindId),
@@ -105,6 +109,8 @@ export function serializeAgent(a: Agent): string {
     // Written only when set, so older files stay as they were.
     ...(a.portrait ? { portrait: a.portrait } : {}),
     language: a.language, replyLength: a.replyLength, tone: a.tone, engine: a.engine, model: a.model,
+    // Written only when set, and only for an engine that has it (Codex).
+    ...(a.reasoningEffort && ENGINES[a.engine].effort ? { reasoningEffort: a.reasoningEffort } : {}),
     // Sandbox settings are written only for the coding CLIs, so Claude agents' files stay as they were.
     ...(ENGINES[a.engine].sandbox ? { sandbox: a.sandbox, networkAccess: a.networkAccess } : {}),
     ...(a.engine === 'minds' ? { mindId: a.mindId } : {}),
@@ -165,6 +171,7 @@ export class AgentStore {
       portrait: input.portrait ?? null,
       description: input.description ?? '', ...(input.role ? { role: input.role } : {}), persona: input.persona ?? '', language: input.language ?? null,
       replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
+      ...(input.reasoningEffort && ENGINES[input.engine ?? 'claude'].effort ? { reasoningEffort: input.reasoningEffort } : {}),
       sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false, mindId: input.mindId ?? null,
       ...(input.skills?.length ? { skills: input.skills } : {}), ...(input.source ? { source: input.source } : {}), ...(input.useChrome ? { useChrome: true } : {}),
       disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
@@ -215,6 +222,8 @@ export class AgentStore {
     if (!cur) return null;
     const next: Agent = { ...cur, updatedAt: now() };
     for (const [k, v] of Object.entries(patch)) if (v !== undefined) (next as unknown as Record<string, unknown>)[k] = v;
+    // As the file will read: no effort for an engine without one, so switching away leaves nothing behind.
+    if (!next.reasoningEffort || !ENGINES[next.engine].effort) delete next.reasoningEffort;
     next.slug = slugify(next.name);
     this.put(next);
     return next;
