@@ -1,4 +1,4 @@
-import type { HqChannels, AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { HqChannels, AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoBarInfo, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -260,6 +260,11 @@ export const api = {
   /** TODO.md is gone: its cards stay as cards of their own. */
   detachTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/detach`, 'POST', {}).then(noBody),
   askTodoCleanup: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/ask-clean-up`, 'POST').then((r) => json<{ conversationId: string }>(r)),
+  /** The TODO bar (stage 54), and its Start, Stop and Continue. `items`: how many the confirm showed. */
+  todoBar: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/todo-run`).then((r) => json<TodoBarInfo>(r)),
+  startTodo: (workspaceId: string, limitUsd: number, items: number) => post(`/api/workspaces/${workspaceId}/todo-run/start`, 'POST', { limitUsd, items }).then((r) => json<{ channelId: string }>(r)),
+  stopTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo-run/stop`, 'POST', {}).then(noBody),
+  continueTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo-run/continue`, 'POST', {}).then(noBody),
   tasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/tasks`).then((r) => json<Task[]>(r)),
   createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),
   updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => json<Task>(r)),

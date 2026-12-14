@@ -27,6 +27,7 @@ import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
 import TipCard, { ContextTip } from './TipCard.tsx';
 import ProjectChip from './ProjectChip.tsx';
+import TodoBars from './TodoBar.tsx';
 import { replyProjects } from '../dmProject.ts';
 import { agentIntro } from '../agentsPage.ts';
 import { editedByAgent } from '../agentChanges.ts';
@@ -386,6 +387,7 @@ export default function MessagePane() {
         <AgentStatusBar key={conv.id} conversationId={conv.id} direct={conv.kind === 'direct'} orchestratorId={conv.orchestratorId}
           turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={openTeam} />
         {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}
+        {planning && conv.workspaceId && <TodoBars projects={[{ id: conv.workspaceId, name: workspaces.find((w) => w.id === conv.workspaceId)?.name ?? 'this project' }]} />}
         {/* A channel with no project stays in Discuss mode, with no picker. A planning channel (#general or a created one) shows
             Discuss and Plan, with Build greyed out (it is read-only). Work channels and DMs have their own set. */}
         <Composer key={`composer-${conv.id}`} conversationId={conv.id} name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}

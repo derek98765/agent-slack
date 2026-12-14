@@ -198,7 +198,7 @@ export function laneLook(lane: NonNullable<ConversationWithMembers['lane']>): { 
 
 /** "Lane 2 of 3" on a lane channel's thread row and task card (stage 49), or nothing outside a lane run. */
 export function LaneTag({ c }: { c: Pick<ConversationWithMembers, 'lane'> | undefined }) {
-  if (!c?.lane) return null;
+  if (!c?.lane || c.lane.of < 2) return null; // a TODO run in one lane has nothing to tell apart
   const look = laneLook(c.lane);
   return (
     <span className={`pill square shrink-0 ${look.tone}`} data-tip={look.tip} data-lane-tag>
