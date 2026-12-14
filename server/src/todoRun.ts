@@ -181,7 +181,7 @@ export class TodoRuns {
       const base = git && before?.machineId === db.machineId && old?.branch && !isBranchMerged(ws.path!, 'HEAD', old.branch) ? old.branch : null;
       for (const item of items) {
         const left = before?.left?.find((l) => l.id === item.id);
-        if (left) item.text = `${item.text}\n\nTried in an earlier run: ${left.why}.${left.branch && left.branch !== base ? ` That work is on the branch \`${left.branch}\`: look at it first and reuse what is right.` : ''}`.trim();
+        if (left) item.text = `${item.text}\n\nTried in an earlier run: ${left.why}.${left.branch && git && left.branch !== base ? ` That work is on the branch \`${left.branch}\`: look at it first and reuse what is right.` : ''}`.trim();
       }
       let conversation: ConversationWithMembers;
       try { ({ conversation } = await createChannel(this.d, { kind: 'work', title: 'todo-run', taskTitle: `Build the TODO (${plural(items.length, 'item')})`, workspaceId, memberIds: [], ...(base ? { baseBranch: base } : {}) })); }
@@ -409,6 +409,14 @@ export class TodoRuns {
       try { await todos.updateItem(run.workspaceId, r.item.id, { status: 'done' }); } catch (e) { unticked.push(`- ${r.item.title}: ${e instanceof Error ? e.message : e}`); }
     }
     const open = results.filter((r) => !r.done);
+    // Half-finished work may not be committed: say in which folder it is, here and to the next run.
+    const loose = new Map<string, string>();
+    for (const branch of uniq(open.flatMap((r) => r.branch ?? []))) {
+      const at = (await db.getWorktree(run.workspaceId, branch))?.path;
+      if (at && uncommitted(at).length) loose.set(branch, at);
+    }
+    for (const r of open) if (r.branch && loose.has(r.branch)) r.why += `; some of the work isn't committed, in ${loose.get(r.branch)}`;
+    const half = git && plan ? open.filter((r) => r.branch === conv.branch) : [];
     await this.save({ ...run, status: 'ended', left: open.map((r) => ({ id: r.item.id, why: r.why, branch: r.branch })) });
     this.alive.delete(channelId);
 
@@ -420,14 +428,15 @@ export class TodoRuns {
       : run.end === 'limit' ? `I stopped because the run reached its ${money(run.limitUsd)} limit. ${count} of ${plural(results.length, 'item')} got done.`
       : run.end === 'stuck' ? "I couldn't get this run going, so nothing was built. Please try Start again."
       : open.length ? `We're done with this round. ${count} of ${plural(results.length, 'item')} are finished, and ${open.length} still ${open.length === 1 ? 'needs' : 'need'} work.`
-      : `It's all done: ${results.length === 1 ? 'the item is' : `all ${results.length} items are`} built and checked.`;
+      : `It's all done: ${results.length === 1 ? 'the item is' : results.length === 2 ? 'both items are' : `all ${results.length} items are`} built and checked.`;
     const text = [
       `@${this.d.userName()} ${opener}`,
       ...(count ? ['', '**Done**', ...results.filter((r) => r.done).map((r) => `- ${r.item.title}`)] : []),
       ...(open.length ? ['', '**Still open** (the next Start takes these again)', ...open.map((r) => `- ${r.item.title}: ${r.why}`)] : []),
       ...(unticked.length ? ['', "**Done, but I couldn't tick these off in the TODO**", ...unticked] : []),
       '', `**Cost**: ${money(total)} of the ${money(run.limitUsd)} limit.${estimateNote(s.estimatedUsd)}${unpriced.length ? ` ${unpriced.join(' and ')} agents don't say what they cost, so they aren't in it.` : ''}`,
-      ...(git && plan ? ['', `**Where it is**: the finished work is on the branch \`${conv.branch}\`. Nothing was pushed: have a look, then merge it from this channel.`, ...branches]
+      ...(git && plan ? ['', `**Where it is**: ${count ? `the finished work is on the branch \`${conv.branch}\`. Nothing was pushed: have a look, then merge it from this channel.` : 'nothing is ready to merge yet, and nothing was pushed.'}${
+        count && half.length ? ` That branch may also hold unfinished work on ${half.map((r) => `"${r.item.title}"`).join(', ')}.` : ''}`, ...branches]
         : plan ? ['', '**Where it is**: in the project folder itself, since this project has no Git.'] : []),
       ...(shots.length ? ['', '**Screenshots** the team took:'] : []),
     ].join('\n');

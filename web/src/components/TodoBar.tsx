@@ -42,7 +42,7 @@ async function startTodo(bar: TodoBarInfo, name: string): Promise<void> {
 
 async function stopTodo(id: string): Promise<void> {
   if (!await ask({ title: 'Stop building the TODO?', confirmLabel: 'Stop', danger: true,
-    body: 'Everyone stops right away. Parts that are finished and checked are kept and ticked off. The other items stay open, and the work on them stays on its own branch. The next Start takes them again.' })) return;
+    body: 'Everyone stops right away. Parts that are finished and checked are kept and ticked off. The other items stay open, and half-finished work stays in its own channel. The next Start takes them again.' })) return;
   try { await api.stopTodo(id); } catch (e) { void tell(errText(e)); }
 }
 

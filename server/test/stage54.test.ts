@@ -53,7 +53,7 @@ async function setup() {
   const { orchestrator, app } = make();
   const caller = (a: typeof app) => async (method: string, path: string, body?: unknown) => {
     const res = await a.request(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-    return { status: res.status, body: res.status === 204 ? null : await res.json() as never };
+    return { status: res.status, body: res.status === 204 ? null : await res.json() as any };
   };
   const call = caller(app);
   const ws = await db.createWorkspace({ name: 'Shop', path: repo });
@@ -126,7 +126,7 @@ it('builds what was open at Start, with its own agents per lane, and marks a row
   expect(s.todo()).toMatch(/\| Done \| \*\*Header/);
   expect(s.todo()).toMatch(/\| Done \| \*\*Footer/);
   expect(s.todo()).toMatch(/\| Open \| .*Later item/);
-  const said = (await s.db.listMessages(channelId)).filter((m) => m.sender === 'agent' && m.text.includes('all 2 items are built'));
+  const said = (await s.db.listMessages(channelId)).filter((m) => m.sender === 'agent' && m.text.includes('both items are built'));
   expect(said).toHaveLength(1);
 });
 
