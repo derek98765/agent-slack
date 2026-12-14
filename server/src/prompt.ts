@@ -291,9 +291,9 @@ const SMALL_OPENINGS = [
   'Good catch, that button should say Save.', 'Save it is, that fits the rest of the page.',
 ];
 const BIG_OPENINGS = [
-  'Got it, parents should be able to book a class without calling you.', 'So parents book a class themselves, and your phone stays quiet.',
-  'Booking a class without a phone call makes sense.', 'Nice idea, parents can then book a class any time of day.',
-  'A booking page will save you a lot of calls.',
+  'Got it, this should work without you doing it by hand.', 'So it all happens on its own, and your phone stays quiet.',
+  'Making that automatic makes sense.', 'Nice idea, it can then run at any time of day.',
+  'That will save you a lot of effort.',
 ];
 
 /** How to talk about work (stages 38 and 57): a first reply that shows the request was understood, one line per step done,
@@ -321,7 +321,7 @@ export function progressLines(how: 'tool' | 'text', userName: string, language?:
     ``,
     `  First I'll work out the steps, then build them one by one.`,
     ``,
-    `  The calendar goes first, since the rest depends on it." Not: "Taking the booking task. Plan: 1. Check the folder".`,
+    `  The base goes first, since the rest depends on it." Not: "Taking the task. Plan: 1. Check the folder".`,
     `- Unclear: "Happy to make it faster. Which part feels slow, opening it or searching?" Not: "Scope unclear."`,
     ...(how === 'tool' ? [
       `Post 1 with mcp__updates__post_update (kind "plan") before running commands, delegating or making changes, and 2 with`,

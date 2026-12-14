@@ -127,6 +127,36 @@ describe('the Manager always wraps up (stage 57)', () => {
     await s.say('do both');
     expect(s.who()).toMatch(/^PM (Dana Cody|Cody Dana) Cody PM$/);
   });
+  it('tells the Manager when a mention started nobody, so the second look is assigned and wrapped up once', async () => {
+    const s = await setup({
+      PM: ['@Cody: review it\nTHEN\n@Dana: fix it', '@Cody: take a second look', 'SAY: Cody checked the fix, all good.'],
+      Cody: [{ text: 'Found a typo.' }, edited('Second look done, all good.')], Dana: [edited('Fixed it. @Cody: it is ready for your second look.')],
+    });
+    await s.say('review and fix the page');
+    // Cody already had a turn, so the app did not start him from Dana's mention: the Manager is told and sends him.
+    expect(s.who()).toBe('PM Cody Dana PM Cody PM');
+    const note = 'Dana mentioned Cody, and the app did not start Cody. If Dana asked Cody for something that is still needed, assign Cody; don\'t say it is under way.';
+    expect(s.calls[3].prompt).toContain(note);
+    expect(s.calls[5].prompt).not.toContain('did not start');
+    expect(s.calls.filter((c) => c.prompt.includes(ASKED))).toHaveLength(0);
+    expect((await s.db.listMessages(s.conv.id)).filter((m) => m.text === 'Cody checked the fix, all good.')).toHaveLength(1);
+  });
+  it('tells it once per mention, and in a fix round that goes back and forth too', async () => {
+    const s = await setup({
+      PM: ['@Cody: review it\nTHEN\n@Dana: fix it', '@Cody: take a second look\nTHEN\n@Dana: fix what he finds', '@Cody: check again', 'SAY: Done.'],
+      Cody: [{ text: 'Found a typo.' }, edited('Still one typo.'), edited('All good.')],
+      Dana: [edited('Fixed it. @Cody: ready for a second look.'), edited('Fixed again. @Cody: ready for a second look.')],
+    });
+    await s.say('review and fix the page');
+    expect(s.who()).toBe('PM Cody Dana PM Cody Dana PM Cody PM');
+    const withNote = s.calls.map((c, i) => [i, c.prompt.split('Dana mentioned Cody').length - 1] as const).filter(([, n]) => n).map(([i, n]) => `${i}:${n}`);
+    expect(withNote).toEqual(['3:1', '6:1']);
+  });
+  it('adds no note when nobody was skipped', async () => {
+    const s = await setup({ PM: ['@Dana: do it', 'SAY: Done.'], Dana: [edited('Did it.')] });
+    await s.say('do it');
+    expect(s.calls.every((c) => !c.prompt.includes('did not start'))).toBe(true);
+  });
   it('is asked again only for new work after its wrap-up, never for talk', async () => {
     for (const [reply, asked] of [['Nothing new from me.', 0], [edited('Changed one more thing.'), 1]] as [Reply, number][]) {
       // The user writes to Dana while the PM is wrapping up, so she has another turn in the same round after it.

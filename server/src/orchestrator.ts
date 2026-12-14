@@ -113,9 +113,12 @@ interface ConvState {
    *  trouble, and the user hasn't been told; `wrapAsked`: it was asked for the wrap-up; `unfinished`: the agents whose
    *  part isn't done; `turned`: the agents that had a turn. */
   led: boolean; untold: boolean; wrapAsked: boolean; unfinished: Map<string, Unfinished>; turned: Set<string>;
+  /** Mentions between agents that started nobody because the Manager's follow-up was queued ("writer>mentioned" -> note),
+   *  until the Manager's next turn is told about them. */
+  skipped: Map<string, string>;
 }
 
-const freshWrapUp = () => ({ led: false, untold: false, wrapAsked: false, unfinished: new Map<string, Unfinished>(), turned: new Set<string>() });
+const freshWrapUp = () => ({ led: false, untold: false, wrapAsked: false, unfinished: new Map<string, Unfinished>(), turned: new Set<string>(), skipped: new Map<string, string>() });
 
 /** Tags a wave of agents another agent handed work to, which runs before the orchestrator's queued follow-up. */
 const HANDOVER = 'handover';
@@ -580,7 +583,15 @@ export class Orchestrator {
         const handedTo = (a: Agent, from: Job) => !queued.has(a.id)
           && (!st.turned.has(a.id) || (!!from.task && live.some((job) => job.agentId === a.id)));
         const follow = results.flatMap((agents, i) => agents
-          .filter((a) => (!pmQueued || handedTo(a, live[i])) && !seen.has(a.id) && seen.add(a.id))
+          .filter((a) => {
+            if (!pmQueued || handedTo(a, live[i])) return !seen.has(a.id) && seen.add(a.id);
+            // Nobody starts it, and the Manager is told, so it doesn't say the request is under way.
+            const from = this.deps.db.getAgent(live[i].agentId)?.name;
+            if (a.id !== orchestratorId && a.id !== live[i].agentId && !queued.has(a.id) && from) {
+              st.skipped.set(`${live[i].agentId}>${a.id}`, `${from} mentioned ${a.name}, and the app did not start ${a.name}. If ${from} asked ${a.name} for something that is still needed, assign ${a.name}; don't say it is under way.`);
+            }
+            return false;
+          })
           .map((a) => this.jobFor(conversationId, a.id, true, orchestratorId, undefined, live[i].agentId)));
         this.enqueueWave(conversationId, follow, pmQueued ? HANDOVER : undefined);
         // The round ends here. If nobody told the user how the work went, the orchestrator is asked for it, once.
@@ -723,6 +734,9 @@ export class Orchestrator {
     const inLanes = await this.inLaneRun(conversationId);
     // Agents that failed leave an error or nothing in the chat, so the PM is told. A stopped one has its own note there.
     const failed = unfinishedNote([...st.unfinished].filter(([, part]) => part.outcome === 'failed' && !part.earlier).map(([id, part]) => ({ name: db.getAgent(id)?.name ?? 'Agent', part })));
+    // Mentions the app left unanswered while this follow-up was queued: told once, then dropped.
+    const skipped = purpose === 'route' ? [...st.skipped.values()] : [];
+    const withSkipped = [failed, ...skipped.map((line) => `(From the app: ${line})`)].filter(Boolean).join('\n');
     const build = (resumed: boolean) => {
       const fresh = resumed ? null : this.freshStart(summary, handover, messages, this.namer(conv.members));
       const since = fresh ? messages[fresh.from - 1]?.id ?? null : session?.lastSeenMessageId ?? null;
@@ -732,13 +746,14 @@ export class Orchestrator {
       const prompt = purpose === 'wrapup' ? buildWrapUpPrompt(base)
         : purpose === 'report' ? buildAskWrapUpPrompt({ ...base, note: failed })
         : purpose === 'pick' ? buildPickSpeakersPrompt({ ...base, members: pool })
-        : buildOrchestratorPrompt({ ...base, members: pool, anyAgent: canRecruit, staffedTask: staffedKickoff, wrapsUp: !inLanes, note: failed });
+        : buildOrchestratorPrompt({ ...base, members: pool, anyAgent: canRecruit, staffedTask: staffedKickoff, wrapsUp: !inLanes, note: withSkipped });
       return { caught, prompt };
     };
     const { caught, prompt } = build(!!session);
     const news = caught.news && buildCatchUp(messages, pm, conv.members, seen, this.userName, false, conv.title).news;
     if (!news && purpose !== 'report' && !(followingAssignment && failed)) { if (purpose === 'pick') st.discussion = null; return []; }
     const { upTo } = caught;
+    if (purpose === 'route') st.skipped.clear();
     if (chained) st.chained += 1;
     const planning = isProjectPlanningChannel(conv);
     const team = planning ? currentTeamProposal(messages) : null;
