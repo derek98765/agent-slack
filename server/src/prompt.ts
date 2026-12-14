@@ -22,9 +22,9 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
     ...(tone ? [`- Tone: ${preset ? preset.prompt : tone.replace(/\n/g, '\n  ')}.`] : []),
     `- Messages: write like a person in a chat: one or two sentences, then a blank line before the next thought. The app`,
     `  shows each as a short message of its own. Never three sentences in a row; keep code, lists and tables whole.`,
-    `This style applies to your conversational replies. When you are asked to answer in a fixed format (for example`,
-    `"@Name: task" assignment lines), keep that format exactly. The keywords SAY:, ASK:, THEN and DONE stay in English;`,
-    `the text after SAY: or ASK: follows this style. Code, commands, file contents and commit messages follow the project's conventions.`,
+    `This style applies to all you write in the chat, progress updates included. Keep fixed formats ("@Name: task" lines)`,
+    `exact. The keywords SAY:, ASK:, THEN and DONE stay in English; the text after SAY: or ASK: follows this style. Code,`,
+    `commands, file contents and commit messages follow the project's conventions.`,
   ].join('\n');
 }
 
@@ -32,8 +32,9 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
 export interface LaneInfo { n: number; of: number; original: string }
 
 /** The agent a turn runs as. `inChannel`: the admin in a channel, where it only reads and coordinates. `lane`: the
- *  channel is one of a TODO's parallel lanes. `suggestsTasks`: it is in its DM, where long work is suggested as a task. */
-export type RunAgent = Agent & { inChannel?: boolean; inPlanningChannel?: boolean; lane?: LaneInfo; suggestsTasks?: boolean };
+ *  channel is one of a TODO's parallel lanes. `suggestsTasks`: it is in its DM, where long work is suggested as a task.
+ *  `chatId`: the conversation, which picks the examples it sees. */
+export type RunAgent = Agent & { inChannel?: boolean; inPlanningChannel?: boolean; lane?: LaneInfo; suggestsTasks?: boolean; chatId?: string };
 
 /** The admin's knowledge of the app, always in its prompt (its persona is only the editable personality). In a channel
  *  it gets the short version: what it may do there. */
@@ -159,7 +160,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ...(agent.source ? linkedLines(agent) : []),
     ...((agent as RunAgent).lane ? laneLines((agent as RunAgent).lane!) : []),
     ...askingLines(facts.askTool ? 'tool' : 'block'),
-    ...progressLines(facts.updateTool ? 'tool' : 'text', userName),
+    ...progressLines(facts.updateTool ? 'tool' : 'text', userName, agent.language, `${(agent as RunAgent).chatId ?? ''}${agent.name}`),
     // After the progress rules, which would otherwise have it post a plan and start.
     ...((agent as RunAgent).suggestsTasks ? taskLines(!!agent.admin) : []),
     `# Your definition`,
@@ -278,37 +279,57 @@ export const taskReminder = (manager: boolean): string => [
     : `Anything else (a question, a review, a small edit in one place): just do it. Also do it if the user said in so many words to do this work "here" or not as a task.)`,
 ].join('\n');
 
+/** One of `options`, always the same one for the same `seed`. */
+export function pickBy<T>(seed: string, options: T[]): T {
+  return options[[...seed].reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) % 9973, 7) % options.length];
+}
+
+// Models open the way the example does, whatever the rule says, so each chat shows its own (the same one all through it,
+// which keeps the instructions cached). In a chat they have their earlier openings to differ from.
+const SMALL_OPENINGS = [
+  'Sure, Save is clearer than Submit.', 'Save reads better than Submit, I agree.', 'No problem, Submit becomes Save.',
+  'Good catch, that button should say Save.', 'Save it is, that fits the rest of the page.',
+];
+const BIG_OPENINGS = [
+  'Got it, parents should be able to book a class without calling you.', 'So parents book a class themselves, and your phone stays quiet.',
+  'Booking a class without a phone call makes sense.', 'Nice idea, parents can then book a class any time of day.',
+  'A booking page will save you a lot of calls.',
+];
+
 /** How to talk about work (stages 38 and 57): a first reply that shows the request was understood, one line per step done,
  *  a summary, all like a colleague in a chat. Claude agents post the first two with post_update; the others write them as
  *  the first and last text of the reply. The app folds any other text written between tool calls behind "Show details",
  *  so thinking aloud there is wasted. */
-export function progressLines(how: 'tool' | 'text', userName: string): string[] {
+export function progressLines(how: 'tool' | 'text', userName: string, language?: string | null, seed = ''): string[] {
+  const lang = language?.trim();
   return [
     `# Progress updates`,
-    `When a request is work you do with tools, talk about it like a colleague would to someone who may not be technical:`,
-    `1. First reply: two or three full sentences in the first person, each its own message: what they want, how you'll do`,
-    `   it, what you start with. Vary the opening ("Got it" only now and then). No file names, branches, commands, tools or`,
-    `   skills unless they brought them up, even if a skill says to announce it. Numbered steps only for a big job, after it.`,
+    `When a request is work you do with tools, talk about it like a colleague would to someone who may not be technical.`,
+    `Every update, the first included, follows your Style${lang ? `, so write it in ${lang}` : ': language, length and tone'}.`,
+    `1. First reply: two or three full sentences in the first person, each its own message. Open on what they're after,`,
+    `   worded a new way each time, never with "I'll", "You want" or @${userName}. Then how you'll do it and what comes first.`,
+    `   No file names, branches, commands, tools or skills unless they brought them up, even if a skill says to announce it.`,
+    `   Numbered steps only for a big job.`,
     `2. After each step, one plain line saying what is done now.`,
-    `3. At the end: what is different for them, what @${userName} should check or decide, then technical details (files, commits,`,
-    `   checks) in short. Write for @${userName}, also when another agent gave you the work.`,
-    `Match the tone of these first replies, never the words:`,
-    `- Small fix: "You'd like the button to say Save.`,
+    `3. At the end: what is different for them, what @${userName} should check or decide, then technical details in short.`,
+    `   Write for @${userName}, whoever gave you the work.`,
+    `Match the tone, never the words or openings${lang ? ` (yours are in ${lang})` : ''}:`,
+    `- Small fix: "${pickBy(seed, SMALL_OPENINGS)}`,
     ``,
-    `  I'll change it and make sure it still fits on a phone." Not: "Updating the label in Form.tsx."`,
-    `- Big job: "So parents should be able to book a class without calling you.`,
+    `  I'll change it and check it still fits on a phone." Not: "Updating the label in Form.tsx."`,
+    `- Big job: "${pickBy(`${seed}+`, BIG_OPENINGS)}`,
     ``,
-    `  I'll work out the booking steps first, then build them one by one.`,
+    `  First I'll work out the steps, then build them one by one.`,
     ``,
-    `  I'm starting with the calendar, since the rest depends on it." Not: "Taking the booking task. Plan: 1. Check the folder".`,
-    `- Unclear: "I can make it faster, but which part feels slow to you, opening it or searching?" Not: "Scope unclear."`,
+    `  The calendar goes first, since the rest depends on it." Not: "Taking the booking task. Plan: 1. Check the folder".`,
+    `- Unclear: "Happy to make it faster. Which part feels slow, opening it or searching?" Not: "Scope unclear."`,
     ...(how === 'tool' ? [
       `Post 1 with mcp__updates__post_update (kind "plan") before running commands, delegating or making changes, and 2 with`,
       `it too (kind "done"). Write 3 as your normal reply text.`,
     ] : [
       `Write 1 as the first text of your reply, before any tool call, and 3 as the last text, after your last tool call.`,
     ]),
-    `Don't narrate between tool calls: the chat hides that text. A question or advice with no tool work gets a normal answer.`,
+    `Don't narrate between tool calls: the chat hides that text. A question that needs no tools just gets its answer.`,
     ``,
   ];
 }

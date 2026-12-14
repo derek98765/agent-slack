@@ -1,6 +1,8 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
 import type { Agent, AgentEngine, MessageBlock } from 'shared';
 import { openTestDb } from '../src/db.ts';
@@ -10,6 +12,7 @@ import { buildMindsIntro, buildPersonaAppend, progressLines } from '../src/promp
 import { buildOrchestratorPrompt, parseRoutingReply, shapeReply } from '../src/routing.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import { TurnCoordinator } from '../src/turns.ts';
+import { createUpdateServer } from '../src/updateTool.ts';
 import { didWork, unfinishedPart } from '../src/wrapUp.ts';
 import { makeAdmin } from './helpers.ts';
 
@@ -18,8 +21,9 @@ const EDIT: MessageBlock = { type: 'tool_use', id: 'e', name: 'Edit', input: { f
 const READ: MessageBlock = { type: 'tool_use', id: 'r', name: 'Read', input: { file_path: 'index.html' } };
 const edited = (text: string): Reply => ({ text, blocks: [EDIT, { type: 'text', text }] });
 
-/** A work channel with the Manager (PM), Dana and Cody. `replies` are each agent's turns in order; the last one repeats. */
-async function setup(replies: Record<string, Reply[]>) {
+/** A work channel with the Manager (PM), Dana and Cody. `replies` are each agent's turns in order; the last one repeats.
+ *  `during` runs inside a turn, before it answers. */
+async function setup(replies: Record<string, Reply[]>, during?: (name: string, n: number) => Promise<void>) {
   const db = await openTestDb();
   const bus = new EventBus();
   const dana = db.createAgent({ name: 'Dana' });
@@ -34,6 +38,7 @@ async function setup(replies: Record<string, Reply[]>) {
     const name = i.agent.name;
     calls.push({ agent: name, prompt: i.prompt });
     const n = counts[name] = (counts[name] ?? 0) + 1;
+    await during?.(name, n);
     const list = replies[name] ?? ['ok'];
     const r = list[Math.min(n, list.length) - 1];
     const own = typeof r === 'string' ? { text: r } : r;
@@ -42,13 +47,13 @@ async function setup(replies: Record<string, Reply[]>) {
   };
   const turns = new TurnCoordinator({ db, bus, run, dataDir: mkdtempSync(join(tmpdir(), 'd-')) });
   const orch = new Orchestrator({ db, bus, turns, userName: 'Derek' });
-  const say = async (text: string) => {
+  const post = async (text: string) => {
     const message = await db.insertMessage({ conversationId: conv.id, sender: 'user', text });
     orch.handleUserMessage((await db.getConversation(conv.id))!, message);
-    await orch.whenIdle(conv.id);
   };
+  const say = async (text: string) => { await post(text); await orch.whenIdle(conv.id); };
   const who = () => calls.map((c) => c.agent).join(' ');
-  return { db, conv, orch, calls, say, who, dana };
+  return { db, conv, orch, calls, post, say, who, dana };
 }
 const ASKED = "hasn't heard how it went";
 
@@ -97,13 +102,40 @@ describe('the Manager always wraps up (stage 57)', () => {
     await review.say('do it');
     expect(review.orch.unfinished(review.conv.id)).toMatchObject({ outcome: 'failed' });
   });
-  it('is asked when agents worked on after its last turn and the app paused them', async () => {
-    const s = await setup({ PM: ['@Dana: do it', 'SAY: Dana did it.', 'SAY: They went back and forth, so it is not finished.'], Dana: [edited('Did it. @Cody have a look')], Cody: ['@Dana change this'] });
-    await s.db.updateConversation(s.conv.id, { maxAgentTurns: 3 });
+  it('is asked when the app paused the agents before its follow-up', async () => {
+    const s = await setup({ PM: ['@Dana: do it', 'SAY: Dana did it, but Cody never got to check it.'], Dana: [edited('Did it. @Cody please check this')] });
+    await s.db.updateConversation(s.conv.id, { maxAgentTurns: 0 });
     await s.say('do it');
-    expect(s.calls.at(-1)).toMatchObject({ agent: 'PM', prompt: expect.stringContaining(ASKED) });
-    expect(s.calls.filter((c) => c.prompt.includes(ASKED))).toHaveLength(1);
+    expect(s.who()).toBe('PM Dana PM');
+    expect(s.calls.at(-1)!.prompt).toContain(ASKED);
     expect(s.orch.unfinished(s.conv.id)).toMatchObject({ outcome: 'stopped' });
+  });
+  it('wraps up once when one agent did the work and another checked it, whoever they mention', async () => {
+    for (const plan of ['@Dana: rename it\nTHEN\n@Cody: check it', '@Dana: rename it']) {
+      const s = await setup({
+        PM: [plan, 'SAY: The new name is everywhere.', 'SAY: A second wrap-up.'],
+        Dana: [edited('Renamed it. @Cody please check this'), 'As I said, it is renamed.'], Cody: ['It looks right, @Dana did it all. @PM done.', 'Nothing new from me.'],
+      });
+      await s.say('We are renaming the shop');
+      // Without the THEN step, Dana's mention is a real hand-over: Cody checks before the wrap-up, not after.
+      expect(s.who(), plan).toBe('PM Dana Cody PM');
+      expect(s.calls.at(-1)!.prompt).toContain('It looks right');
+    }
+  });
+  it('a hand-over between agents that worked side by side still works, once', async () => {
+    const s = await setup({ PM: ['@Dana: do it\n@Cody: do that', 'SAY: Both are done.'], Dana: [edited('Did it. @Cody please check this')], Cody: [edited('Did that.'), 'Checked, @Dana is right.'] });
+    await s.say('do both');
+    expect(s.who()).toMatch(/^PM (Dana Cody|Cody Dana) Cody PM$/);
+  });
+  it('is asked again only for new work after its wrap-up, never for talk', async () => {
+    for (const [reply, asked] of [['Nothing new from me.', 0], [edited('Changed one more thing.'), 1]] as [Reply, number][]) {
+      // The user writes to Dana while the PM is wrapping up, so she has another turn in the same round after it.
+      const s = await setup({ PM: ['@Dana: do it', 'SAY: Dana did it.', 'SAY: One more thing changed.'], Dana: [edited('Did it.'), reply] },
+        async (name, n) => { if (name === 'PM' && n === 2) await s.post('@Dana anything else?'); });
+      await s.say('do it');
+      expect(s.who()).toBe(`PM Dana PM Dana${asked ? ' PM' : ''}`);
+      expect(s.calls.filter((c) => c.prompt.includes(ASKED))).toHaveLength(asked);
+    }
   });
   it('stays out of a lane run, which has its own report, and hears no wrap-up rule there', async () => {
     const s = await setup({ PM: ['@Dana: do it', 'DONE'], Dana: [edited('Did it.')] });
@@ -151,6 +183,34 @@ describe('the tone rules (stage 57)', () => {
     for (const kind of ['Small fix', 'Big job', 'Unclear']) expect(s).toContain(`- ${kind}`);
     expect(s.match(/Not: "/g)).toHaveLength(3);
     expect(s).not.toContain('never a stock opener');
+  });
+  it('name the agent’s language for every update, and say the style covers them', async () => {
+    const chinese = buildPersonaAppend({ ...agent, language: 'Traditional Chinese' }, '/m/MEMORY.md', 'Derek');
+    expect(chinese).toContain('Every update, the first included, follows your Style, so write it in Traditional Chinese.');
+    expect(chinese).toContain('progress updates included');
+    expect(buildPersonaAppend(agent, '/m/MEMORY.md', 'Derek')).toContain('follows your Style: language, length and tone.');
+    const described = async (language: string | null) => {
+      const server = createUpdateServer(() => true, language);
+      const client = new Client({ name: 'test', version: '1' });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await server.instance.connect(b);
+      await client.connect(a);
+      try { return (await client.listTools()).tools[0].description; } finally { await client.close(); }
+    };
+    expect(await described('Traditional Chinese')).toContain('written in Traditional Chinese');
+    expect(await described(null)).toContain('follows your Style section: language, length and tone');
+  });
+  it('show the Manager two examples that change from turn to turn, with nobody’s real name', () => {
+    const line = (bundle: string) => buildOrchestratorPrompt({ title: 'shop', members: [agent], self: { ...agent, id: 'pm' }, userName: 'Derek', bundle }).split('\n').find((l) => l.startsWith('Before the assignments'))!;
+    const lines = Array.from({ length: 12 }, (_, i) => line(`[Derek]: request ${i}`));
+    expect(new Set(lines).size).toBeGreaterThan(3);
+    for (const l of lines) { expect(l.match(/"SAY: /g)).toHaveLength(2); expect(l).not.toMatch(/Dana|Quinn|Cody|You want/); }
+    expect(line('same')).toBe(line('same'));
+  });
+  it('show an agent openings of its own per chat, the same all through it', () => {
+    const rules = (chatId: string) => buildPersonaAppend({ ...agent, chatId } as Agent, '/m/MEMORY.md', 'Derek');
+    expect(new Set(Array.from({ length: 12 }, (_, i) => /- Small fix: "(.*)/.exec(rules(`chat-${i}`))![1])).size).toBeGreaterThan(2);
+    expect(rules('chat-1')).toBe(rules('chat-1'));
   });
   it('have the Manager say who does what before it assigns, in lines the app still parses', () => {
     const p = buildOrchestratorPrompt({ title: 'shop', members: [agent], self: { ...agent, id: 'pm' }, userName: 'Derek', bundle: '', wrapsUp: true });

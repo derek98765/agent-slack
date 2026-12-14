@@ -109,13 +109,16 @@ interface ConvState {
   discussion: Discussion | null;
   /** How file edits are handled this round, after the user approved a plan (stage 40); null otherwise. */
   edits: EditsMode | null;
-  /** For the orchestrator's wrap-up (stage 57). `led`: it assigned work; `worked`: an agent did real work; `untold`: work
-   *  or trouble it hasn't told the user about; `wrapAsked`: it was asked for the wrap-up; `unfinished`: the agents whose
-   *  part isn't done. */
-  led: boolean; worked: boolean; untold: boolean; wrapAsked: boolean; unfinished: Map<string, Unfinished>;
+  /** For the orchestrator's wrap-up (stage 57). `led`: it assigned work; `untold`: an agent did real work, or ran into
+   *  trouble, and the user hasn't been told; `wrapAsked`: it was asked for the wrap-up; `unfinished`: the agents whose
+   *  part isn't done; `turned`: the agents that had a turn. */
+  led: boolean; untold: boolean; wrapAsked: boolean; unfinished: Map<string, Unfinished>; turned: Set<string>;
 }
 
-const freshWrapUp = () => ({ led: false, worked: false, untold: false, wrapAsked: false, unfinished: new Map<string, Unfinished>() });
+const freshWrapUp = () => ({ led: false, untold: false, wrapAsked: false, unfinished: new Map<string, Unfinished>(), turned: new Set<string>() });
+
+/** Tags a wave of agents another agent handed work to, which runs before the orchestrator's queued follow-up. */
+const HANDOVER = 'handover';
 
 /** Called when a conversation's queue drains, with the agents (not the orchestrator) that replied in that round. */
 export type IdleListener = (conversationId: string, ran: string[]) => void;
@@ -123,7 +126,8 @@ export type IdleListener = (conversationId: string, ran: string[]) => void;
 export type PmReplyListener = (conversationId: string, parsed: ParsedReply, followingAssignment?: boolean) => void;
 
 /** A queued wave as the UI sees it. `skip` holds agents the user stopped before the wave ran: their jobs are dropped.
- *  `tag` marks a discussion's speaker waves, so a speaker can tell whether it was the last one of its round. */
+ *  `tag` marks a discussion's speaker waves, so a speaker can tell whether it was the last one of its round, and a
+ *  hand-over (HANDOVER). */
 interface Wave { id: number; agentIds: string[]; skip: Set<string>; tag?: string }
 
 /** What a PM turn is for: routing work (Work mode), picking a discussion's speakers in a task channel nobody has
@@ -568,11 +572,17 @@ export class Orchestrator {
         // A reply that @mentions the orchestrator while its follow-up turn is already queued doesn't get an extra
         // PM turn: the follow-up reads that reply anyway.
         const orchestratorId = (await this.deps.db.getConversation(conversationId))?.orchestratorId;
-        const pmQueued = !!orchestratorId && (this.waiting.get(conversationId) ?? []).some((w) => w.agentIds.includes(orchestratorId));
+        const queued = new Set((this.waiting.get(conversationId) ?? []).flatMap((w) => w.agentIds));
+        const pmQueued = !!orchestratorId && queued.has(orchestratorId);
+        // With that follow-up queued, a mention starts only an agent that couldn't have read it: one with no turn yet, or
+        // one that worked beside the assigned agent that wrote it. Anyone else it names ("as @Dana said") is the PM's to
+        // send on, so no agent starts again after the wrap-up (stage 57).
+        const handedTo = (a: Agent, from: Job) => !queued.has(a.id)
+          && (!st.turned.has(a.id) || (!!from.task && live.some((job) => job.agentId === a.id)));
         const follow = results.flatMap((agents, i) => agents
-          .filter((a) => !(pmQueued && a.id === orchestratorId) && !seen.has(a.id) && seen.add(a.id))
+          .filter((a) => (!pmQueued || handedTo(a, live[i])) && !seen.has(a.id) && seen.add(a.id))
           .map((a) => this.jobFor(conversationId, a.id, true, orchestratorId, undefined, live[i].agentId)));
-        this.enqueueWave(conversationId, follow);
+        this.enqueueWave(conversationId, follow, pmQueued ? HANDOVER : undefined);
         // The round ends here. If nobody told the user how the work went, the orchestrator is asked for it, once.
         if (this.pending.get(conversationId) === 1 && await this.owesWrapUp(conversationId, st) && st.gen === gen && orchestratorId) {
           st.wrapAsked = true;
@@ -615,7 +625,6 @@ export class Orchestrator {
   /** True (after posting one note per user message) when chained turns have hit the conversation's cap. */
   private async capReached(conv: ConversationWithMembers, st: ConvState): Promise<boolean> {
     if (st.chained < conv.maxAgentTurns) return false;
-    if (st.worked) st.untold = true; // the work was cut off: the user should hear where it stands
     if (!st.capNoted) {
       st.capNoted = true;
       await this.note(conv.id, `Agent-to-agent replies paused after ${conv.maxAgentTurns} turn${conv.maxAgentTurns === 1 ? '' : 's'}. Send a message to continue.`);
@@ -692,6 +701,11 @@ export class Orchestrator {
     if (!conv || !pm) return [];
     const st = this.state(conversationId);
     const gen = st.gen;
+    // Work an agent handed on runs first, so this follow-up reads it too and wraps up once.
+    if (followingAssignment && purpose === 'route' && (this.waiting.get(conversationId) ?? []).some((w) => w.tag === HANDOVER)) {
+      this.enqueueWave(conversationId, [this.pmJob(conversationId, pmId, chained, purpose, followingAssignment)]);
+      return [];
+    }
     if (chained && await this.capReached(conv, st)) return [];
     if (await this.costCapped(conv, st)) return [];
     const scope = await this.ranIn(conv, pmId);
@@ -880,6 +894,7 @@ export class Orchestrator {
     if (!caught.news || !buildCatchUp(messages, agent, conv.members, seen, this.userName, false, conv.title).news) return [];
     const { upTo } = caught;
     if (chained) st.chained += 1;
+    st.turned.add(agentId);
     // If the stored session is gone, the fresh one gets the header and everything from the start (or the summary).
     const result = await turns.startTurn(conversationId, agentId, bundle, {
       scope, freshPrompt: () => build(false).bundle,
@@ -897,10 +912,10 @@ export class Orchestrator {
       const left = unfinishedPart(result);
       if (left) st.unfinished.set(agentId, left);
       else for (const [id, part] of st.unfinished) if (id === agentId || part.earlier) st.unfinished.delete(id);
-      // A card's kickoff or brief is work whatever it changed; anything else counts when it changed something.
-      const isTask = [...messages].reverse().find(fromUser)?.kind === 'task';
-      if (!left && (isTask || didWork(result!.blocks))) st.worked = true;
-      if (left || st.worked) st.untold = true;
+      // Only what this turn itself did is news. What a card's brief assigned is work whatever it changed; anything else
+      // counts when it changed something.
+      const assigned = !!task && [...messages].reverse().find(fromUser)?.kind === 'task';
+      if (left || assigned || didWork(result!.blocks)) st.untold = true;
     }
     if (result && !result.error && !result.stopped) st.ran.add(agentId);
     // A stopped reply is kept but starts no one: its @mentions don't chain.

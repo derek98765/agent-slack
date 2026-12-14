@@ -251,6 +251,7 @@ export class TurnCoordinator {
       const readOnly = disallowed.includes('Write') || disallowed.includes('Edit');
       const runAgent: RunAgent = {
         ...agent,
+        chatId: conv.id,
         // The linked file's skills and tool limits are folded in here, so the runners see one list of each.
         skills: projectReadOnly ? [] : allSkills(agent),
         ...(projectReadOnly ? { useChrome: false } : {}),

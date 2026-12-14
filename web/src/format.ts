@@ -33,10 +33,15 @@ export type Part =
 export const isSpoken = (part: Part | undefined): part is Extract<Part, { kind: 'text' | 'update' }> =>
   part?.kind === 'text' || (part?.kind === 'update' && part.update === 'plan');
 
-/** Marks the paragraphs that belong to the message above them, in each stretch of spoken text. */
+/** Marks the paragraphs that belong to the message above them, in each stretch of spoken text. The messages are counted
+ *  over the whole reply: in a channel the tool calls between two stretches don't show, so they read as one. */
 function joinParagraphs(parts: Part[]): void {
   let run: Extract<Part, { kind: 'text' | 'update' }>[] = [];
-  const settle = () => { messageStarts(run.map((p) => p.text)).forEach((starts, i) => { if (!starts) run[i].joined = true; }); run = []; };
+  let used = 0;
+  const settle = () => {
+    messageStarts(run.map((p) => p.text), used).forEach((starts, i) => { if (starts) used += 1; else run[i].joined = true; });
+    run = [];
+  };
   for (const part of parts) { if (isSpoken(part)) run.push(part); else settle(); }
   settle();
 }

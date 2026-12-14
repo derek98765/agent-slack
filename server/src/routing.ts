@@ -1,6 +1,7 @@
 import { knownEquipped } from './minds.ts';
 import { MAX_FIX_ROUNDS, type Agent, type MessageKind } from 'shared';
 import { parseQuestionBlocks, type ParsedQuestions } from './questions.ts';
+import { pickBy } from './prompt.ts';
 import { wrapUpRule } from './wrapUp.ts';
 
 /** One "@Name: task" line from the orchestrator. */
@@ -83,6 +84,18 @@ const reviewLoop = (userName: string): string[] => [
   `anything the reviewer could not check, and that the branch is ready for ${userName} to push. Agents commit; they never push.`,
 ];
 
+/** Ways to say who is doing what, each with its own shape (stage 57). A model copies the one it sees, so each turn shows
+ *  another two: one agent on it, and two, so neither is suggested. The names are nobody's. */
+const ONE_AGENT = [
+  "Good idea. I've asked Leo to sort out the checkout first.", "That page is Mia's, so it's with her now.",
+  "Let's start with the sign-up form, which Leo is taking.", 'Happy to. Mia starts with the menu.',
+];
+const TWO_AGENTS = [
+  "This is one for Mia. Leo has a look once it's in.", 'Two people on this: Leo writes the text while Mia builds the page.',
+  'First Mia builds it, then Leo tries it out on a phone.',
+];
+const examplesFor = (seed: string): string => `"SAY: ${pickBy(seed, ONE_AGENT)}" or "SAY: ${pickBy(`${seed}+`, TWO_AGENTS)}"`;
+
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
 export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean; staffedTask?: boolean;
   /** It ends with a wrap-up for the user (stage 57); not in a lane run, which has its own report. */ wrapsUp?: boolean;
@@ -94,15 +107,14 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
       : `(You are the orchestrator of #${a.title}. Members you can assign:`,
     ...others.map((m) => `- ${m.name}: ${describeMember(m)}`),
     `Reply with one line per assignment, "@Name: what to do". Assignments in one block run AT THE SAME TIME.`,
-    `Put a line with just "THEN" between blocks that must run one after another, e.g. when an agent needs another's result.`,
-    `Run agents together when their tasks are independent or when ${a.userName} asks for it; use THEN only for real dependencies.`,
+    `Put a line with just "THEN" between blocks only when an agent needs another's result, not when ${a.userName} wants them together.`,
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
     `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
     ...(a.anyAgent || a.staffedTask ? reviewLoop(a.userName) : []),
     `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text.`,
-    `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what, like "SAY: You want the button to say Save. Dana will change it, and Quinn checks it after."`,
-    `SAY and ASK lines sound like a colleague: full sentences, no file names, branches, commits or commands. Each SAY line shows as its own message of one or two sentences, so use several. The assignments stay precise.`,
-    ...(a.wrapsUp ? [`When agents have done work and nothing is left to assign, don't reply DONE: wrap up in two to four SAY lines: ${wrapUpRule(a.userName)}. Never call failed, stopped or unchecked work done. ASK there only if the work can't go on without the answer. When an agent only answered a question, reply just DONE: ${a.userName} has read the answer.`] : []),
+    `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what. Open differently each time, not with a name or the request again, like ${examplesFor(a.title + a.bundle)} (made-up names).`,
+    `SAY and ASK lines sound like a colleague: full sentences, no file names, branches, commits or commands. Each SAY line is a message of its own, one or two sentences. The assignments stay precise.`,
+    ...(a.wrapsUp ? [`When agents have done work and nothing is left to assign, don't reply DONE: wrap up in two to four SAY lines, as plain as the others: ${wrapUpRule(a.userName)}. Never call failed, stopped or unchecked work done. ASK only if the work can't go on without the answer. When an agent only answered a question, reply just DONE.`] : []),
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,
     ...(a.note ? [a.note] : []),

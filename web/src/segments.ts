@@ -54,6 +54,8 @@ function inList(lines: string[]): boolean {
 
 /** At most this many short messages per stretch of text; the rest stays with the last one. */
 export const MAX_MESSAGES = 4;
+/** And per reply: its first reply and its summary together, which sit right under each other in a channel. */
+export const MAX_REPLY_MESSAGES = 5;
 /** A paragraph longer than this isn't a chat message but an explanation: it and what follows stay together. */
 export const LONG_PARAGRAPH = 400;
 
@@ -65,18 +67,20 @@ const isBlockLine = (line: string) => BLOCK_LINE.test(line) || RULER.test(line);
 
 /** Which paragraphs of a reply start a short message of their own (stage 57); the others belong to the message above.
  *  Sentences split. From the first code block, list, table, quote or heading on, after a long paragraph, or from message
- *  MAX_MESSAGES on, the rest of the text stays one message, so reports and long answers are never cut up. Each answer
- *  depends only on the paragraphs before it: what a streaming reply already shows is never split differently later. */
-export function messageStarts(paragraphs: string[]): boolean[] {
+ *  MAX_MESSAGES on, the rest of the text stays one message, so reports and long answers are never cut up. `used`: how
+ *  many messages the reply already shows before this stretch; from MAX_REPLY_MESSAGES on nothing starts another. Each
+ *  answer depends only on the paragraphs before it: what a streaming reply already shows is never split differently later. */
+export function messageStarts(paragraphs: string[], used = 0): boolean[] {
   let count = 0;
+  const most = Math.min(MAX_MESSAGES, MAX_REPLY_MESSAGES - used);
   let whole = false; // the rest stays with the message above
   return paragraphs.map((text) => {
     const lines = text.split('\n');
     // A bare list or table goes with the sentence that introduces it; one with its own lead-in starts a message.
     const bare = isBlockLine(lines[0]) || (lines[0].includes('|') && RULER.test(lines[1] ?? ''));
-    const starts = !count || (!whole && !bare);
+    const starts = most > 0 && (!count || (!whole && !bare));
     if (starts) count += 1;
-    if (count >= MAX_MESSAGES || text.length > LONG_PARAGRAPH || lines.some(isBlockLine)) whole = true;
+    if (count >= most || text.length > LONG_PARAGRAPH || lines.some(isBlockLine)) whole = true;
     return starts;
   });
 }

@@ -211,7 +211,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
     : messageRows;
   if (!parts.length) return null;
   // A paragraph of the message above it sits right under it; a short message of its own gets a message's space (stage 57).
-  const joins = (part: Part | undefined) => !roster && isSpoken(part) && !!part.joined;
+  const joins = (i: number) => { const part = parts[i]; return !roster && isSpoken(part) && !!part.joined && isSpoken(parts[i - 1]); };
   const teamList = roster && !roster.suggested && <ul className="first-chat-team" role="list">
     {roster.agents.map(({ name, role }) => {
       const teammate = conversations.find((dm) => dm.kind === 'direct' && dm.members[0] && sameAgentName(dm.members[0].name, name))?.members[0];
@@ -248,9 +248,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
-        const next = joins(parts[i + 1]) ? ' text-followed' : (last ? continues : isSpoken(part) && isSpoken(parts[i + 1])) ? ' msg-followed' : '';
+        const next = joins(i + 1) ? ' text-followed' : (last ? continues : isSpoken(part) && isSpoken(parts[i + 1])) ? ' msg-followed' : '';
         return (
-          <div key={part.key} className={`msg-row${head ? '' : ' cont'}${i > 0 && joins(part) ? ' text-continuation' : ''}${next}`}>
+          <div key={part.key} className={`msg-row${head ? '' : ' cont'}${joins(i) ? ' text-continuation' : ''}${next}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
                 ? <Button appearance="plain" className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></Button>

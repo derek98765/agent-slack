@@ -4,12 +4,14 @@ import { z } from 'zod';
 
 export type ProgressUpdate = Extract<MessageBlock, { type: 'update' }>;
 
-/** Publish through the chat when the MCP tool accepts the update. A proposed tool call never counts as a post. */
-export function createUpdateServer(post: (update: ProgressUpdate) => boolean): McpSdkServerConfigWithInstance {
+/** Publish through the chat when the MCP tool accepts the update. A proposed tool call never counts as a post.
+ *  `language`: the agent's, named here too, since small models write updates in the language of the instructions. */
+export function createUpdateServer(post: (update: ProgressUpdate) => boolean, language?: string | null): McpSdkServerConfigWithInstance {
+  const lang = language?.trim();
   const postUpdate = tool(
     'post_update',
-    'Post a short progress update in the chat, in the words of a colleague. kind "plan": your first reply, two or three full sentences with a blank line between them (what the user wants, how you will do it, what you start with), with numbered steps after them only for a big job. kind "done": one line saying what is done now. The final summary is your normal reply text, not an update.',
-    { text: z.string().trim().min(1).describe('The update, in markdown. One line for "done".'), kind: z.enum(['plan', 'done']) },
+    `Post a short progress update in the chat, like a colleague would${lang ? `, written in ${lang}` : ''}. It follows your Style section: language, length and tone. kind "plan": your first reply, two or three full sentences with a blank line between them (see Progress updates). kind "done": one line saying what is done now. The final summary is your normal reply text, not an update.`,
+    { text: z.string().trim().min(1).describe(`The update, in markdown${lang ? `, in ${lang}` : ''}. One line for "done".`), kind: z.enum(['plan', 'done']) },
     async ({ kind, text }) => {
       const accepted = post({ type: 'update', kind, text });
       return {

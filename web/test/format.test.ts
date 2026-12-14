@@ -191,6 +191,22 @@ describe('messageParts folds thinking aloud (stage 38)', () => {
     expect(parts.map((p) => (p.kind === 'tools' ? 'tools' : `${p.joined ? '+' : ''}${p.text}`)))
       .toEqual(['Got it.', 'I’ll do this:', '+1. Look\n2. Fix', 'tools', 'All done.', 'It works on a phone too.']);
   });
+  it('counts short messages over the whole reply, so it never shows more than five (stage 57)', () => {
+    const count = (blocks: Parameters<typeof messageParts>[0]) => messageParts(blocks).filter((p) => p.kind !== 'tools' && !p.joined).length;
+    const four = (n: string) => ['a', 'b', 'c', 'd'].map((x) => `${n}${x}.`).join('\n\n');
+    expect(count([{ type: 'update', kind: 'plan', text: four('1') }, use('a'), text(four('2'))])).toBe(5);
+    expect(count([text('One.\n\nTwo.'), use('a'), text(four('2'))])).toBe(5); // two, then three
+    expect(count([{ type: 'update', kind: 'plan', text: four('1') }, use('a'), { type: 'update', kind: 'plan', text: four('2') }, use('b'), text(four('3'))])).toBe(5);
+    // What shows while the reply streams is split as it stays.
+    const whole = 'Done.\n\nOne.\n\nTwo.\n\nThree.';
+    const lead = [{ type: 'update' as const, kind: 'plan' as const, text: 'One.\n\nTwo.\n\nThree.' }, use('a')];
+    const starts = (parts: ReturnType<typeof messageParts>) => parts.map((p) => p.kind !== 'tools' && !p.joined);
+    const final = starts(messageParts([...lead, text(whole)]));
+    for (let i = 0; i <= whole.length; i++) {
+      const live = starts(messageParts(lead, whole.slice(0, i)));
+      expect(live).toEqual(final.slice(0, live.length));
+    }
+  });
   it('shows all text for a plain answer with no tool calls', () => {
     expect(shape(messageParts([text('One.\n\nTwo.'), text('Three.')]))).toEqual(['One.', 'Two.', 'Three.']);
   });

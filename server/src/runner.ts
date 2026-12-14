@@ -159,7 +159,7 @@ export function buildOptions(input: RunTurnInput, postUpdate: (update: ProgressU
       postUpdate(update);
       firstUpdatePosted = true;
       return true;
-    });
+    }, agent.language);
     options.mcpServers = { ...options.mcpServers, [UPDATES_SERVER]: updates };
   }
   return options;
