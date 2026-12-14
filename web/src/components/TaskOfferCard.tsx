@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { isProjectPlanningChannel, type ConversationWithMembers, type ServerEvent, type TaskOfferBlock, type WorkspaceInfo } from 'shared';
+import { isProjectPlanningChannel, type ConversationWithMembers, type ServerEvent, type TaskOfferBlock, type TipKind, type WorkspaceInfo } from 'shared';
 import { api } from '../api.ts';
 import { ensureProjectFolder } from '../dmProject.ts';
+import { openProjectBoard } from '../menus.ts';
 import { TIP_TEXT, useOnboarding } from '../onboarding.ts';
 import { isWorking, serverEventListeners, useStore } from '../store.ts';
 import Icon from './Icon.tsx';
@@ -13,18 +14,19 @@ import { Button, Pill } from './ui/Controls.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
 const ADD_PROJECT = 'add-project';
+type Answer = 'start' | 'todo' | 'here';
 /** A brief longer than this shows its first lines, with the rest behind "Show the whole brief". */
 const isLong = (brief: string) => brief.length > 420 || brief.split('\n').length > 7;
 
-/** A task an agent suggests instead of starting it (stage 52): the brief its channel would get, Start as task, and, in an
- *  agent's DM, Do it here under it; in a work channel, Queue it here next to it. With No project it asks for one first.
- *  Answered, it collapses to one line with the link to its channel. */
+/** A task an agent suggests instead of starting it (stage 52): the brief its channel would get, Start as task, Add to TODO
+ *  (stage 53) and, in an agent's DM, Do it here under them; in a work channel, Queue it here next to them. With No project
+ *  it asks for one first. Answered, it collapses to one line with the link to its channel or to the Tasks page. */
 export default function TaskOfferCard({ messageId, block, conv }: { messageId: string; block: TaskOfferBlock; conv: ConversationWithMembers }) {
   const workspaces = useStore((s) => s.workspaces);
   const tipsSeen = useOnboarding((s) => s.tipsSeen);
   const [picked, setPicked] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'start' | 'here' | null>(null);
-  const [error, setError] = useState<{ what: 'start' | 'here'; text: string } | null>(null);
+  const [busy, setBusy] = useState<Answer | null>(null);
+  const [error, setError] = useState<{ what: Answer; text: string } | null>(null);
   const [whole, setWhole] = useState(false);
   // The Manager can't do the work itself, so only an agent's DM has Do it here.
   const canDoHere = conv.kind === 'direct' && !conv.members[0]?.admin;
@@ -35,7 +37,11 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   // The only project there is needs no picking.
   const project = own ?? workspaces.find((w) => w.id === picked) ?? (workspaces.length === 1 ? workspaces[0] : undefined);
 
-  const run = async (what: 'start' | 'here', work: () => Promise<unknown>) => {
+  // One tip at a time: the one about starting a task first, where the card has it.
+  const unseen = (tip: TipKind) => tipsSeen !== null && !tipsSeen.includes(tip);
+  const tip = canDoHere && unseen('start_task') ? 'start_task' : unseen('add_todo') ? 'add_todo' : null;
+
+  const run = async (what: Answer, work: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(what); setError(null);
     try { await work(); } catch (e) { setError({ what, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(null); }
@@ -45,6 +51,10 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
     if (!(await ensureProjectFolder(ws.id))) return;
     await api.startSuggestedTask(messageId, ws.id);
     useOnboarding.getState().tipUsed('start_task');
+  });
+  const addToTodo = (ws: WorkspaceInfo) => run('todo', async () => {
+    await api.addSuggestedTaskToTodo(messageId, ws.id);
+    useOnboarding.getState().tipUsed('add_todo');
   });
 
   if (block.status !== 'open') return <Answered block={block} inWork={inWork} />;
@@ -69,15 +79,18 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
           ) : <Button onClick={() => addProject(conv.id)}><Icon name="plus" size={13} />Add project…</Button>}
         </div>
       )}
-      {canDoHere && tipsSeen !== null && !tipsSeen.includes('start_task') && (
+      {tip && (
         <div className="hint-box" role="note" aria-label="Tip">
-          <span className="tip-badge">Tip</span><p className="min-w-0 flex-1">{TIP_TEXT.start_task}</p>
+          <span className="tip-badge">Tip</span><p className="min-w-0 flex-1">{TIP_TEXT[tip]}</p>
         </div>
       )}
       {error && <p className="task-offer-error" role="alert">{error.text}</p>}
       <div className="plan-actions">
         <Button appearance="primary" disabled={!!busy || !project || !!conv.archivedAt} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void start(project)}>
           <Icon name="task" size={13} />{busy === 'start' ? 'Starting…' : error?.what === 'start' ? 'Try again' : startLabel}
+        </Button>
+        <Button disabled={!!busy || !project || !!conv.archivedAt} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void addToTodo(project)}>
+          <Icon name="list-ul" size={13} />{busy === 'todo' ? 'Adding…' : 'Add to TODO'}
         </Button>
         {inWork && <Button disabled={!!busy || !!conv.archivedAt} onClick={() => void run('here', () => api.doSuggestedTaskHere(messageId))}>Queue it here</Button>}
       </div>
@@ -92,7 +105,7 @@ function addProject(dmId: string) {
   leaveEditor(() => openPanel({ kind: 'addWorkspace', moveDm: dmId }));
 }
 
-const STATE: Record<Exclude<TaskOfferBlock['status'], 'open'>, string> = { started: 'Started', here: 'In this chat', replaced: 'Replaced by a newer one' };
+const STATE: Record<Exclude<TaskOfferBlock['status'], 'open'>, string> = { started: 'Started', here: 'In this chat', todo: 'Added to TODO', replaced: 'Replaced by a newer one' };
 
 /** Whether the task's channel waits for the user. The chat doesn't hold that channel's messages, so the server says;
  *  asked again whenever something happens there, and after a reconnect. */
@@ -122,6 +135,7 @@ function useWaiting(channelId: string | undefined): boolean {
 function Answered({ block, inWork }: { block: TaskOfferBlock; inWork: boolean }) {
   const [shown, setShown] = useState(false);
   const channel = useStore((s) => s.conversations.find((c) => c.id === block.conversationId));
+  const todoProject = useStore((s) => (block.status === 'todo' ? s.workspaces.find((w) => w.id === block.workspaceId) : undefined));
   const waiting = useWaiting(channel && !channel.archivedAt ? channel.id : undefined);
   const working = useStore((s) => !waiting && !!block.conversationId && isWorking(s, block.conversationId));
   const status = block.status as Exclude<TaskOfferBlock['status'], 'open'>;
@@ -131,9 +145,10 @@ function Answered({ block, inWork }: { block: TaskOfferBlock; inWork: boolean })
         <Icon name="task" size={13} />
         <span className="min-w-0 flex-1 wrap-any">{block.title}</span>
         <Pill className={waiting ? 'accent' : working ? 'success' : undefined}>
-          {status === 'started' && !working && !waiting && <Icon name="check" size={11} />}{waiting ? 'Waiting for you' : working ? 'Working' : inWork && status === 'here' ? 'In this channel' : STATE[status]}
+          {(status === 'todo' || (status === 'started' && !working && !waiting)) && <Icon name="check" size={11} />}{waiting ? 'Waiting for you' : working ? 'Working' : inWork && status === 'here' ? 'In this channel' : STATE[status]}
         </Pill>
         {channel && <Button appearance="link" onClick={() => void useStore.getState().showInChat(channel.id, null)}>#{channel.title}</Button>}
+        {todoProject && <Button appearance="link" onClick={() => useStore.getState().leaveEditor(() => openProjectBoard(todoProject.id))}>Open Tasks</Button>}
         {status === 'started' && !channel && <span className="font-normal text-ink-muted">Its channel was deleted</span>}
         <Button appearance="link" className="quiet" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide brief' : 'Show brief'}</Button>
       </div>

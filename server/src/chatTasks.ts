@@ -7,10 +7,12 @@ import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { taskSlug } from './taskFlow.ts';
 import { finalText, settleTaskOffer, shortResult } from './taskOffers.ts';
+import type { TodoBoard } from './todoBoard.ts';
 import { defaultBranch, isGitRepo } from './worktrees.ts';
 
 export interface ChatTaskDeps extends ChannelDeps {
   orchestrator: Orchestrator;
+  todos: TodoBoard;
   /** What a channel's work shows in the browser (previews.ts), for its result card. */
   preview?: (conversationId: string) => Promise<PreviewBlock | null>;
 }
@@ -37,7 +39,7 @@ function asksUser(messages: Message[]): boolean {
 /** Stage 52: what the card on a suggested task does (taskOffers.ts makes it), and the result it gets back. A task
  *  started from a chat runs in a work channel of its own; when that run ends, its result is posted in the chat once. */
 export class ChatTasks {
-  /** Cards being answered now, so a double click can't open two channels. */
+  /** Cards being answered now, so a double click can't open two channels or add two items. */
   private readonly answering = new Set<string>();
   private readonly ends = new Map<string, RoundEnd>();
   /** Reports of one channel are made one after the other, so two quick ends can't both post. */
@@ -79,9 +81,9 @@ export class ChatTasks {
     }
   }
 
-  /** Runs `work` with the card locked. */
-  private async answer<T>(messageId: string, work: (offer: TaskOfferBlock, chat: ConversationWithMembers, agent: Agent) => Promise<T>): Promise<T> {
-    if (this.answering.has(messageId)) throw new ChannelError('This task is already being started.', 409);
+  /** Runs `work` with the card locked. `later`: nobody works on it now, so the agent may be away. */
+  private async answer<T>(messageId: string, work: (offer: TaskOfferBlock, chat: ConversationWithMembers, agent: Agent) => Promise<T>, later = false): Promise<T> {
+    if (this.answering.has(messageId)) throw new ChannelError('This suggestion is already being answered.', 409);
     this.answering.add(messageId);
     try {
       const message = await this.d.db.getMessage(messageId);
@@ -90,8 +92,8 @@ export class ChatTasks {
       const agent = (chat?.kind === 'direct' ? chat.members[0] : this.d.db.getAgent(message?.agentId ?? '')) ?? undefined;
       if (!offer || !chat || !agent) throw new ChannelError('not found', 404);
       if (chat.archivedAt) throw new ChannelError(`#${chat.title} is archived: unarchive it first.`, 409);
-      if (offer.status !== 'open') throw new ChannelError(offer.status === 'started' ? 'This task was already started.' : 'This suggestion was already answered.', 409);
-      if (onVacation(agent)) throw new ChannelError(`${agent.name} is on vacation. Set their status back to At work first.`, 409);
+      if (offer.status !== 'open') throw new ChannelError(offer.status === 'started' ? 'This task was already started.' : offer.status === 'todo' ? 'This task is already in the TODO.' : 'This suggestion was already answered.', 409);
+      if (!later && onVacation(agent)) throw new ChannelError(`${agent.name} is on vacation. Set their status back to At work first.`, 409);
       return await work(offer, chat, agent);
     } finally { this.answering.delete(messageId); }
   }
@@ -153,6 +155,19 @@ export class ChatTasks {
       else orchestrator.handleTaskBrief(channel);
       return { conversation: channel, message };
     });
+  }
+
+  /** "Add to TODO": the title and the brief become an Open row of the project's TODO.md. Nothing starts. When the file
+   *  can't be changed (TodoError), the card stays open. */
+  addToTodo(messageId: string, workspaceId?: string): Promise<Message | null> {
+    return this.answer(messageId, async (offer, chat) => {
+      const { db, bus, todos } = this.d;
+      const projectId = chat.kind === 'group' ? chat.workspaceId : workspaceId ?? chat.workspaceId;
+      if (!projectId) throw new ChannelError('Pick a project for this task first.');
+      if (!await db.getWorkspace(projectId)) throw new ChannelError('That project no longer exists. Pick another one.', 409);
+      await todos.addItem(projectId, { title: offer.title, details: offer.brief });
+      return settleTaskOffer(db, bus, messageId, { status: 'todo', workspaceId: projectId }, ['open', 'replaced']);
+    }, true);
   }
 
   /** "Do it here": the agent does the work in its DM, as if the user had typed it. Not for the Manager, which can't.

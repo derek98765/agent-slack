@@ -154,6 +154,8 @@ export const api = {
   answerProjectOffer: (messageId: string, accept: boolean) => post(`/api/messages/${messageId}/project-offer`, 'POST', { accept }).then((r) => json<{ message: Message }>(r)),
   /** Starts a task an agent suggested (by its message id) in `workspaceId`; answers with its new work channel. */
   startSuggestedTask: (messageId: string, workspaceId: string) => post(`/api/messages/${messageId}/task/start`, 'POST', { workspaceId }).then((r) => json<{ conversation: ConversationWithMembers }>(r)),
+  /** Adds a task an agent suggested (by its message id) to the TODO.md of `workspaceId`. */
+  addSuggestedTaskToTodo: (messageId: string, workspaceId: string) => post(`/api/messages/${messageId}/task/todo`, 'POST', { workspaceId }).then((r) => json<{ message: Message | null }>(r)),
   /** "Do it here": the agent does the suggested task in its DM. */
   doSuggestedTaskHere: (messageId: string) => post(`/api/messages/${messageId}/task/here`, 'POST', {}).then((r) => json<{ message: Message }>(r)),
   /** Whether a started task's channel waits for the user's answer or approval. */

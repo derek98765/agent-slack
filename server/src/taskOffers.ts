@@ -89,10 +89,11 @@ export function taskNews(messages: Message[], lastSeenId: string | null): string
   // A session that only answered beside the agents (beside.ts) has read nothing yet.
   const since = seen ? Date.parse(seen.createdAt) : 0;
   const reports = messages.filter((m) => Date.parse(m.createdAt) > since).flatMap((m) => taskReportOf(m) ?? []);
-  const started = messages.flatMap((m) => taskOfferOf(m) ?? []).filter((o) =>
-    o.status === 'started' && o.decidedAt && Date.parse(o.decidedAt) >= since && !reports.some((r) => r.conversationId === o.conversationId));
+  const decided = messages.flatMap((m) => taskOfferOf(m) ?? []).filter((o) => o.decidedAt && Date.parse(o.decidedAt) >= since);
+  const started = decided.filter((o) => o.status === 'started' && !reports.some((r) => r.conversationId === o.conversationId));
   return [
     ...started.map((o) => `- "${o.title}" was started and runs in its own channel, #${o.channel}.`),
+    ...decided.filter((o) => o.status === 'todo').map((o) => `- "${o.title}" was added to the project's TODO.md, to be built later.`),
     ...reports.map((r) => `- "${r.title}" ${r.outcome === 'done' ? 'finished' : r.outcome === 'failed' ? 'failed' : 'was stopped'} in #${r.channel}: ${r.result.replace(/\s+/g, ' ')}`),
   ].join('\n');
 }

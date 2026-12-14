@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { currentTeamProposal, taskOfferOf, taskReportOf, type AgentEngine, type ConversationWithMembers, type Message, type MessageBlock } from 'shared';
@@ -256,6 +256,38 @@ describe('Do it here', () => {
     await s.say(s.pmDm, 'add dark mode');
     expect((await s.call('POST', `/api/messages/${(await s.offer(s.pmDm))!.id}/task/here`)).status).toBe(400);
     expect(await s.offer(s.pmDm)).toMatchObject({ status: 'open' });
+  });
+});
+
+describe('Add to TODO (stage 53)', () => {
+  it('adds one Open row with the whole brief, once, and then the card cannot start', async () => {
+    const s = await setup({ Dana: (_i, n) => (n === 1 ? 'TASK: Add dark mode\nGoal: light | dark.\n\n- Use `a | b`\n- Tell @PM' : 'ok') });
+    await s.say(s.dm, 'add dark mode');
+    const url = `/api/messages/${(await s.offer(s.dm))!.id}/task`;
+    const both = await Promise.all([s.call('POST', `${url}/todo`, {}), s.call('POST', `${url}/todo`, {})]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await s.offer(s.dm)).toMatchObject({ status: 'todo', workspaceId: s.shop.id });
+    const rows = readFileSync(join(s.repo, 'TODO.md'), 'utf8').split('\n').filter((l) => l.startsWith('| Open |'));
+    expect(rows).toEqual([expect.stringContaining('**Add dark mode.** Goal: light \\| dark.<br><br>- Use `a \\| b`<br>- Tell @PM <!-- id:')]);
+    expect((await s.call('GET', '/api/tasks')).body).toEqual([expect.objectContaining({ title: 'Add dark mode', status: 'backlog', workspaceId: s.shop.id, description: 'Goal: light | dark.\n\n- Use `a | b`\n- Tell @PM' })]);
+    for (const what of ['todo', 'start', 'here']) expect(await s.call('POST', `${url}/${what}`, {})).toMatchObject({ status: 409, body: { error: 'This task is already in the TODO.' } });
+    expect((await s.call('GET', '/api/settings')).body.tipsSeen).toEqual(['add_todo']);
+    // Nobody was started, and the agent hears of it with the next message.
+    expect(s.calls).toHaveLength(1);
+    await s.say(s.dm, 'thanks');
+    expect(s.calls[1].prompt).toContain(`"Add dark mode" was added to the project's TODO.md, to be built later.`);
+  });
+  it('asks for a project in No project, and a refusal leaves the card open', async () => {
+    const s = await setup({ PM: (_i, n) => (n === 1 ? SUGGESTION : 'TASK: Fix the cart\nbrief') });
+    await s.say(s.pmDm, 'add dark mode');
+    const add = async (body: object) => s.call('POST', `/api/messages/${(await s.offer(s.pmDm))!.id}/task/todo`, body);
+    expect(await add({})).toMatchObject({ status: 400, body: { error: 'Pick a project for this task first.' } });
+    expect((await add({ workspaceId: s.shop.id })).status).toBe(201);
+    await s.say(s.pmDm, 'fix the cart');
+    rmSync(realpathSync(join(s.repo, 'TODO.md')));
+    expect(await add({ workspaceId: s.shop.id })).toMatchObject({ status: 409, body: { error: "Shop's TODO.md can't be found on this laptop, so nothing was saved." } });
+    expect(await s.offer(s.pmDm)).toMatchObject({ title: 'Fix the cart', status: 'open' });
+    expect((await s.start(s.pmDm, { workspaceId: s.notes.id })).status).toBe(201);
   });
 });
 

@@ -308,7 +308,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
   // Before the tasks: a round's preview is settled first, so its result card can show it.
   previews?.watch(orchestrator);
-  const chatTasks = new ChatTasks({ ...channelDeps, orchestrator, preview: previews ? (id) => previews.latest(id) : undefined });
+  const chatTasks = new ChatTasks({ ...channelDeps, orchestrator, todos, preview: previews ? (id) => previews.latest(id) : undefined });
   void chatTasks.recover().catch((err: unknown) => console.error('task reports:', err));
   const startsLanes = {
     startLane: (lane: ConversationWithMembers) => orchestrator.handleTaskBrief(lane),
@@ -374,7 +374,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   addSessionReviewRoutes(app, sessionReviews);
   addTodoRoutes(app, {
-    db, bus, tasks, todos, busy, runs: todoRuns,
+    db, bus, tasks, todos, busy, runs: todoRuns, started: () => markTipSeen('add_todo'),
     ask: async (id, text) => {
       const message = await db.insertMessage({ conversationId: id, sender: 'user', text });
       bus.emit({ type: 'message.created', message });
@@ -1258,6 +1258,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       const chat = await db.getConversation(started.message?.conversationId ?? '');
       if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
       return c.json(started, 201);
+    } catch (e) { return refused(c, e); }
+  });
+  /** "Add to TODO" on a suggested task (stage 53): `{ workspaceId }` when the chat has no project. */
+  app.post('/api/messages/:id/task/todo', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown };
+    if (body.workspaceId !== undefined && typeof body.workspaceId !== 'string') return c.json({ error: 'workspaceId must be a project id' }, 400);
+    try {
+      const message = await chatTasks.addToTodo(c.req.param('id'), body.workspaceId);
+      await markTipSeen('add_todo');
+      const chat = await db.getConversation(message?.conversationId ?? '');
+      if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
+      return c.json({ message }, 201);
     } catch (e) { return refused(c, e); }
   });
   /** "Do it here" on a suggested task: the agent does it in the DM. */

@@ -3,6 +3,7 @@ import type { TodoBarInfo } from 'shared';
 import { api } from '../api.ts';
 import { ask, errText, promptText, tell } from '../dialog.tsx';
 import { openSelectMenu } from '../menu.tsx';
+import { useOnboarding } from '../onboarding.ts';
 import { serverEventListeners, useStore } from '../store.ts';
 import { todoBarText, startBody } from '../todoBar.ts';
 import Icon from './Icon.tsx';
@@ -37,7 +38,7 @@ async function startTodo(bar: TodoBarInfo, name: string): Promise<void> {
   if (typed === null) return;
   const limit = Number(typed.replace(/^\$/, ''));
   if (!(limit > 0) || limit > 1000) return tell('Type an amount above $0 and up to $1000, like 10.', 'Check the cost limit');
-  try { await api.startTodo(bar.workspaceId, limit, bar.open); } catch (e) { await tell(errText(e), "Couldn't start"); }
+  try { await api.startTodo(bar.workspaceId, limit, bar.open); useOnboarding.getState().tipUsed('add_todo'); } catch (e) { await tell(errText(e), "Couldn't start"); }
 }
 
 async function stopTodo(id: string): Promise<void> {

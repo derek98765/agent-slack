@@ -2,8 +2,9 @@
 import type { PreviewBlock } from './previews.ts';
 
 /** open: waiting for the user. started: it runs in its own work channel. here: the agent does it in this chat.
- *  replaced: the agent suggested the same task again, so only the newer card can be started. */
-export type TaskOfferStatus = 'open' | 'started' | 'here' | 'replaced';
+ *  todo: it is an item in the project's TODO.md (stage 53). replaced: the agent suggested the same task again, so only
+ *  the newer card can be started. */
+export type TaskOfferStatus = 'open' | 'started' | 'here' | 'todo' | 'replaced';
 
 /** On the agent's reply that suggests a task (a TASK block in its text). */
 export interface TaskOfferBlock {
@@ -19,6 +20,8 @@ export interface TaskOfferBlock {
   /** Once started: the work channel and its name then. */
   conversationId?: string;
   channel?: string;
+  /** Once added to a TODO: the project it belongs to. */
+  workspaceId?: string;
 }
 
 /** done: the agents finished. failed: the run ended in an error. stopped: the user, or a limit, stopped it. */
@@ -55,6 +58,7 @@ export const taskReportOf = (m: { blocks: ReadonlyArray<{ type: string }> }): Ta
 function offerOutcome(b: TaskOfferBlock): string {
   if (b.status === 'started') return `The user started it as its own task${b.channel ? ` in #${b.channel}` : ''}.`;
   if (b.status === 'here') return 'The user asked for it to be done in this chat.';
+  if (b.status === 'todo') return "The user added it to the project's TODO.md, to be built later.";
   if (b.status === 'replaced') return 'Replaced by a newer suggestion.';
   return b.sourceMessageId ? 'Not started, and not part of the work here unless the user says so.' : '';
 }

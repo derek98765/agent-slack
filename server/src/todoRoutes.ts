@@ -27,10 +27,12 @@ export interface TodoRouteDeps {
   /** Posts as the user in the project's #general and hands it to the Manager. */
   ask: (conversationId: string, text: string) => Promise<void>;
   runs: TodoRuns;
+  /** The user started a TODO, so the tip about it has done its job. */
+  started: () => Promise<void>;
 }
 
 /** The TODO.md routes (stage 53). A refused change (TodoError) is answered as 409 by the app's error handler. */
-export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs }: TodoRouteDeps): void {
+export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs, started }: TodoRouteDeps): void {
   const body = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   /** Text an agent wrote for the file: row ids are for its tools, never for the words. */
   const str = (v: unknown) => { const s = plain(v); return s === undefined ? undefined : todos.hideIds(s); };
@@ -81,7 +83,9 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs }: 
     const { limitUsd, items } = await body(c);
     if (typeof limitUsd !== 'number' || !(limitUsd > 0) || limitUsd > 1000) return c.json({ error: 'The cost limit must be an amount above $0 and up to $1000.' }, 400);
     if (typeof items !== 'number') return c.json({ error: 'items must be the number of items shown' }, 400);
-    return c.json(await runs.start(c.req.param('id'), limitUsd, items), 201);
+    const run = await runs.start(c.req.param('id'), limitUsd, items);
+    await started();
+    return c.json(run, 201);
   });
   app.post('/api/workspaces/:id/todo-run/stop', async (c) => {
     if (!await project(c)) return c.json({ error: 'not found' }, 404);
