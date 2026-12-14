@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState, TaskResultState } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState, TaskResultState, PreviewStatus } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -147,6 +147,10 @@ export const api = {
   /** Whether a started task's channel waits for the user's answer or approval. */
   taskWaiting: (conversationId: string) => fetch(`/api/conversations/${conversationId}/waiting`).then((r) => json<{ waiting: boolean }>(r)),
   /** Whether a started task has code to review and merge. */
+  /** What a channel's preview is doing now; its card's Start again and Stop act on the message that shows it. */
+  preview: (id: string) => fetch(`/api/previews/${encodeURIComponent(id)}`).then((r) => json<PreviewStatus>(r)),
+  startPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/start`, 'POST').then((r) => json<PreviewStatus>(r)),
+  stopPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/stop`, 'POST').then((r) => json<PreviewStatus>(r)),
   taskResult: (conversationId: string) => fetch(`/api/conversations/${conversationId}/task-result`).then((r) => json<TaskResultState>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),

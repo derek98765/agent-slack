@@ -192,6 +192,7 @@ export default function MessagePane() {
   const groups = groupMessages(list, lives);
   // In a DM each reply says which project it ran in, after the chat first moved (stage 47).
   const projectOf = conv.kind === 'direct' ? replyProjects(list) : null;
+  const previewed = new Set(list.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'preview' && b.conversationId === conv.id ? b.pages.map((p) => p.path) : []))));
   const scopeMessages = projectTeam ? list.filter((message) => !message.blocks.some((block) => block.type === 'team_decision')) : list;
   const waitingAsks = waitingAskIds(scopeMessages);
   // Open questions stay in the list and are also pinned above the message box until answered.
@@ -345,7 +346,7 @@ export default function MessagePane() {
             g.items.map((item, idx) => {
               const finished = item.more ? undefined : tracedMessages.get(item.messageId ?? item.id);
               const row = <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)}
-                continues={idx < g.items.length - 1}
+                continues={idx < g.items.length - 1} previewed={previewed}
                 project={projectOf?.has(item.messageId ?? item.id) ? { id: projectOf.get(item.messageId ?? item.id) ?? null } : undefined}
                 teamSetupId={item.id === teamOfferId && guidedStep === 'team' ? conv.id : undefined}
                 starterMembers={item.id === teamOfferId ? starterMain?.members : undefined}

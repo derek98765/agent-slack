@@ -17,6 +17,7 @@ import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
 import QuestionCard from './QuestionCard.tsx';
 import PlanCard from './PlanCard.tsx';
+import PreviewCard from './PreviewCard.tsx';
 import TaskOfferCard from './TaskOfferCard.tsx';
 import MessageActions, { ReactionPill } from './MessageActions.tsx';
 import { openMenuAt, type MenuSpec } from '../menu.tsx';
@@ -158,6 +159,8 @@ interface Props {
   activeTeamProposalId?: string;
   chosenProjectTeam?: string[];
   onActivity?: (button: HTMLButtonElement) => void;
+  /** Addresses of the pages a preview card in this chat opens (stage 58). */
+  previewed?: ReadonlySet<string>;
   /** In a DM, the project this reply ran in (id null: No project), shown next to the agent's name (stage 47). */
   project?: { id: string | null };
 }
@@ -172,7 +175,7 @@ function ReplyProject({ id }: { id: string | null }) {
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's, with its
  *  sentences spaced as separate short messages; only the live thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, activeTeamProposalId, chosenProjectTeam, continues }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, activeTeamProposalId, chosenProjectTeam, continues, previewed }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -190,6 +193,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const cleanup = cleanupOf(item);
   const review = sessionReviewOf(item);
   const task = taskOfferOf(item);
+  const preview = item.blocks.find((block) => block.type === 'preview');
   const qParts = question || plan || review || task ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const isLive = item.liveText !== undefined;
@@ -209,6 +213,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const parts = roster?.suggested
     ? messageRows.filter((part) => part.kind !== 'text' || part.text !== roster.question)
     : messageRows;
+  if (!parts.length && preview) parts.push({ kind: 'text', key: 'preview', text: '' });
   if (!parts.length) return null;
   // A paragraph of the message above it sits right under it; a short message of its own gets a message's space (stage 57).
   const joins = (i: number) => { const part = parts[i]; return !roster && isSpoken(part) && !!part.joined && isSpoken(parts[i - 1]); };
@@ -280,6 +285,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
               {last && task && conv?.kind === 'direct' && <TaskOfferCard messageId={messageId} block={task} dm={conv} />}
+              {last && preview && <PreviewCard messageId={messageId} block={preview} />}
               {last && cleanup &&<CleanupCard messageId={messageId} block={cleanup} />}
               {last && review && <SessionReviewCard messageId={messageId} review={review} />}
               {last && attached && attached.images.length > 0 && (() => {
@@ -289,8 +295,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {last && !mine && activeId && item.liveText === undefined && (
                 <>
                   <AgentImages paths={imagePaths(item.blocks, cwd)} conversationId={activeId} />
-                  {/* A suggested task only names the files it would change. */}
-                  {!task && <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} />}
+                  {/* A suggested task only names the files it would change. A page with a preview card opens from that one. */}
+                  {!task && <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} pages={previewed} />}
                 </>
               )}
               {last && actsOn && item.reaction && !item.more && <ReactionPill {...actsOn} reaction={item.reaction} />}

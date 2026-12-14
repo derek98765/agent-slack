@@ -388,7 +388,7 @@
 /* Hover and press: colours ease in, buttons and cards give a little under the pointer. */
 :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .sb-item, .sb-section, .sb-section-action, .sb-hint-btn, .rail-item, .rail-icon,
   .ws-menu-item, .tab, .task-tab, .act-tab, .agent-trace-tabs > button, .seg button, .ctx-item, .field, .search-field, .search-input, .msg-row,
-  .avatar-choice, .task-card, .act-card, .file-card, .search-hit, .agent-activity, .activity-row,
+  .avatar-choice, .task-card, .act-card, .file-card, .preview-shot, .search-hit, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .top-status, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
   .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
@@ -1310,6 +1310,27 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-offer-here { align-self:flex-start; margin-top:var(--space-8); font-size:var(--text-ui); }
 .task-result { margin-bottom:var(--space-10); font-size:var(--text-sm); }
 .task-result-link { margin-left:auto; font-size:var(--text-ui); }
+/* The work, to open in the browser (stage 58): the page's picture beside its name, address, state and Open preview; with
+   two or three pages the pictures are a row above them. In a task's result it has no frame of its own. */
+.preview { display:grid; grid-template-columns:234px minmax(0,1fr); gap:var(--space-16); }
+.preview.many { grid-template-columns:minmax(0,1fr); gap:var(--space-12); }
+.preview.qc { padding:var(--space-12); margin-top:var(--space-6); }
+.preview.inline { margin-bottom:var(--space-12); }
+.preview-shots { display:grid; gap:var(--space-12); align-self:start; }
+.many > .preview-shots { grid-template-columns:repeat(3, minmax(0,1fr)); }
+.preview-shot { display:grid; place-items:center; aspect-ratio:16 / 10; border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; background:var(--surface-muted); color:var(--ink-faint); }
+.preview a { text-decoration:none; }
+a.preview-shot:hover { border-color:var(--accent-bright); box-shadow:var(--shadow-card); }
+.preview-shot img { width:100%; height:100%; object-fit:cover; object-position:top; }
+.preview-shot img[data-off] { filter:grayscale(1) contrast(.7); }
+.preview-page { margin-top:var(--space-6); font-size:var(--text-ui); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.preview-about { display:flex; flex-direction:column; min-width:0; }
+.preview-about > .plan-actions { margin-top:auto; padding-top:var(--space-4); gap:var(--space-12); }
+.preview-head { margin-bottom:var(--space-4); }
+.preview-address { font-size:var(--text-ui); color:var(--ink-muted); }
+.preview-link { font-size:var(--text-ui); }
+.preview-detail { max-height:180px; overflow:auto; margin:0 0 var(--space-8); padding:var(--space-8) var(--space-10); border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-xs); white-space:pre-wrap; overflow-wrap:anywhere; }
+@media (max-width: 540px) { .preview { grid-template-columns:minmax(0,1fr); gap:var(--space-12); } }
 .queue-strip { display:flex; align-items:center; gap:var(--space-8); margin:0 var(--space-20) var(--space-6); padding:var(--space-4) var(--space-10); border-radius:var(--r-md); background:var(--surface-hover); font-size:var(--text-ui); color: var(--ink-muted); min-width:0; }
 .queue-strip b { color: var(--ink); font-weight:700; }
 .queue-strip .btn { margin-left:auto; flex-shrink:0; }
