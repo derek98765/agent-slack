@@ -26,6 +26,7 @@ export const APP_TOOLS: readonly AppToolInfo[] = [
   { name: 'add_member', label: 'Add an agent to a channel', ask: false, channel: true },
   { name: 'open_lanes', label: 'Split a TODO into lanes, each in its own work channel', ask: false, channel: true },
   { name: 'finish_lane', label: "Report a lane's items as done or open", ask: false, channel: true },
+  { name: 'start_todo', label: "Build a project's open TODO items with the team", ask: true },
   { name: 'post_message', label: 'Post a message in a channel', ask: false },
   { name: 'update_agent', label: 'Edit an agent', ask: true },
   { name: 'remove_agent', label: 'Remove an agent', ask: true },

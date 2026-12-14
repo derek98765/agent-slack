@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { MAX_LANES } from './lanes.ts';
 import {
   APP_SERVER, APP_TOOLS, ENGINES, nextFreeName, sameAgentName, templateEngine,
-  type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type WorkspaceInfo,
+  type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TodoBarInfo, type WorkspaceInfo,
 } from 'shared';
 
 /** Calls one of the app's own HTTP routes in-process (Hono's `app.request`), so every change the admin makes runs
@@ -293,8 +293,8 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     }, (a: { workspace?: string; merge?: { items: string[]; title: string; details?: string }[]; order?: string[]; convert?: string[] }) => run(async () => {
       const ws = await workspaceFor(a.workspace);
       const { workspace: _ws, ...change } = a;
-      const { before, after } = await call<{ before: number; after: number }>('POST', `/api/workspaces/${ws.id}/todo/clean-up`, change);
-      return `Cleaned up ${ws.name}'s TODO.md: ${before} open items before, ${after} now. The file as it was is in the backups folder beside it.`;
+      const { before, after, run: items } = await call<{ before: number; after: number; run: string | null }>('POST', `/api/workspaces/${ws.id}/todo/clean-up`, change);
+      return `Cleaned up ${ws.name}'s TODO.md: ${before} open items before, ${after} now. The file as it was is in the backups folder beside it.${items ? `\n${items}` : ''}`;
     }), { alwaysLoad: true }),
 
     tool('add_member', `Add an agent to ${here ? 'this channel' : 'a channel'}. The channel is told who joined.`, {
@@ -310,15 +310,19 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     tool('open_lanes', `Run a TODO in up to ${MAX_LANES} lanes at once. ${here ? 'This channel' : 'The channel'} is lane 1; each other lane gets its own work channel (<name>-2nd, <name>-3rd) on a branch from this channel's branch, with this channel's agents and its items as the brief, and starts right away. Group first: items that touch the same files or depend on each other share a lane, in the TODO's order; an item that changes sign-in, dependencies or project-wide config runs alone. Once per channel.`, {
       ...(here ? {} : { channel: z.string().describe('The work channel to split (id or name)') }),
       items: z.array(z.string().trim().min(1).max(300)).min(1).max(40).describe("The TODO's items, in its order: a short title each"),
-      lanes: z.array(z.object({ items: z.array(z.number().int()).describe('Item numbers (1-based), in the order this lane runs them') })).min(1)
+      lanes: z.array(z.object({
+        items: z.array(z.number().int()).describe('Item numbers (1-based), in the order this lane runs them'),
+        builders: z.array(z.string()).optional().describe("When the user pressed Start on the TODO: the agent who builds each item, in the items' order (one name when it is the same for all)"),
+        reviewer: z.string().optional().describe('When the user pressed Start on the TODO: the agent who reviews this lane; builds nothing in it'),
+      })).min(1)
         .describe('Lane 1 first (it stays in this channel), then lanes 2 and 3'),
       alone: z.array(z.number().int()).optional().describe('Item numbers that change sign-in, dependencies or project-wide config'),
       brief: z.string().trim().max(4000).optional().describe('What every lane needs to know: decisions made, how to check the work'),
-    }, (a: { channel?: string; items: string[]; lanes: { items: number[] }[]; alone?: number[]; brief?: string }) => run(async () => {
+    }, (a: { channel?: string; items: string[]; lanes: { items: number[]; builders?: string[]; reviewer?: string }[]; alone?: number[]; brief?: string }) => run(async () => {
       const conv = await channelFor(a.channel);
       const { lanes } = await call<{ lanes: ConversationWithMembers[] }>('POST', `/api/conversations/${conv.id}/lanes`, { items: a.items, lanes: a.lanes, alone: a.alone, brief: a.brief });
       if (!lanes.length) return `One lane: work through the items here in #${conv.title}, as usual.`;
-      return `Opened ${lanes.map((l, i) => `lane ${i + 2} [#${l.title}](#/c/${l.id})`).join(' and ')}, each with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'no agents yet'}; they start on their items now. #${conv.title} is lane 1: assign its items (${a.lanes[0].items.join(', ')}) here.`;
+      return `Opened ${lanes.map((l, i) => `lane ${i + 2} [#${l.title}](#/c/${l.id})`).join(' and ')}, with ${lanes.map((l) => l.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'no agents yet').join(' and ')}; they start on their items now. #${conv.title} is lane 1: assign its items (${a.lanes[0].items.join(', ')}) here.`;
     }), { alwaysLoad: true }),
 
     tool('finish_lane', `Report ${here ? 'this lane' : 'a lane'}'s items: done (it passed review) or open (it still fails after the fix rounds), with what is still wrong. With partial: true, record items as they pass and keep working. Without it, the lane is finished: every item must be reported, now or earlier. When every lane has finished, the app merges the verified lanes and posts the report.`, {
@@ -342,6 +346,16 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       const x = findAgent(await agents(), a.agent);
       await call('DELETE', `/api/conversations/${conv.id}/members/${x.id}`, { byAdmin: true });
       return `Removed ${x.name} from #${conv.title}.`;
+    }), { alwaysLoad: true }),
+
+    tool('start_todo', "Build a project's open TODO.md items with the team, the same as the user's Start button. The user confirms it on a card first. It opens a work channel and runs by itself from there.", {
+      ...projectField,
+      costLimitUsd: z.number().positive().max(1000).optional().describe('What the whole run may cost at most (default: the suggested limit)'),
+    }, (a) => run(async () => {
+      const ws = await findWorkspace(a.workspace);
+      const bar = await call<TodoBarInfo>('GET', `/api/workspaces/${ws.id}/todo-run`);
+      const { channelId } = await call<{ channelId: string }>('POST', `/api/workspaces/${ws.id}/todo-run/start`, { limitUsd: a.costLimitUsd ?? bar.suggestedLimitUsd, items: bar.open });
+      return `Started on ${bar.open} open items in [#todo-run](#/c/${channelId}), with a limit of $${a.costLimitUsd ?? bar.suggestedLimitUsd}. You run it there. Tell the user in one line, with the link.`;
     }), { alwaysLoad: true }),
 
     tool('post_message', "Post a message in a channel for the user. It counts as the user's request there: you (or the @mentioned agents) take it from there.", {

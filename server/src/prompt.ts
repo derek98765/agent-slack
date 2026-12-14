@@ -84,6 +84,7 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
     `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
     `post_message counts as the user's request there. You can add tasks (create_task) when the user asks for work.`,
     `Editing or removing things shows the user an approval card first.`,
+    `When the user asks you to build or run a project's TODO, use start_todo: it opens a work channel for it.`,
     ``,
     ...todoLines(),
   ];
@@ -127,13 +128,15 @@ export function todoLines(): string[] {
 export function laneSplitLines(): string[] {
   return [
     `# Lanes`,
-    `When the user gives you a TODO in a work channel (a list of several items to build), run it in up to ${MAX_LANES} lanes`,
-    `at once when that helps. Group the items first:`,
+    `When the user asks to build the project's TODO, point them to Start on the TODO bar: above the message box in #general, or`,
+    `on the Tasks page. When they give you a list of several items in a work channel, splitting it is the first step, always`,
+    `before you assign anything. At most ${MAX_LANES} lanes. Group the items:`,
     `- Items that touch the same files, or where one needs another, go in one lane, in the TODO's order.`,
     `- An item that changes sign-in, dependencies (package files, lockfiles) or project-wide config (build, lint, CI,`,
     `  environment) runs in a lane of its own.`,
-    `- At most ${MAX_LANES} lanes. One lane is fine: when the items all depend on each other, work through the list here.`,
-    `With 2 or 3 lanes, open them with open_lanes before you assign anything: this channel is lane 1, and each other lane`,
+    `- Items that don't touch each other go in different lanes. One lane only when they all depend on each other: then work`,
+    `  through the list here.`,
+    `Open 2 or 3 lanes with open_lanes: this channel is lane 1, and each other lane`,
     `gets its own work channel, on a branch from this one, with this channel's agents and its items as the brief. Then`,
     `assign lane 1's items here as usual. Lanes are opened only from the original channel, once. A lane that runs alone`,
     `starts by itself once the others have finished. Each lane reports with finish_lane when it is done; then the app`,

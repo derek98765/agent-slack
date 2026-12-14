@@ -51,6 +51,7 @@ import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files
 import { SYNC_OFF, type DataSync } from './sync.ts';
 import { TodoError } from './todo.ts';
 import { TodoBoard } from './todoBoard.ts';
+import { TodoRuns } from './todoRun.ts';
 import type { AccessFiles } from './todoFiles.ts';
 import { addTodoRoutes } from './todoRoutes.ts';
 import { addProjectFolder, inferDmProject, mentionedProject, moveDmProject, openProjectOffers, postProjectOffer, settleProjectOffer } from './dmProject.ts';
@@ -299,9 +300,15 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName, todoDetail: (task) => todos.detail(task) });
   const laneRuns = new LaneRunner({ db, bus, orchestrator });
   const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
-  laneMerges.onMerged = (id) => postLaneReport({ db, bus, userName }, id);
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
+  const startsLanes = {
+    startLane: (lane: ConversationWithMembers) => orchestrator.handleTaskBrief(lane),
+    opened: (lane: ConversationWithMembers) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
+  };
+  const todoRuns = new TodoRuns({ ...channelDeps, todos, orchestrator, lanes: laneRuns, merger: laneMerges, openLanes: startsLanes });
+  flow.inRun = { channel: (id) => todoRuns.has(id), task: (t) => todoRuns.hasItem(t.workspaceId, t.todoId) };
+  laneMerges.onMerged = async (id) => { if (!await todoRuns.finish(id)) await postLaneReport({ db, bus, userName }, id); };
   const ops = new ChannelOps({
     ...channelDeps, busy, prune: () => activity.prune(),
     stop: async (id) => { orchestrator.stop(id); await orchestrator.whenIdle(id); },
@@ -354,7 +361,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   addSessionReviewRoutes(app, sessionReviews);
   addTodoRoutes(app, {
-    db, bus, tasks, todos, busy,
+    db, bus, tasks, todos, busy, runs: todoRuns,
     ask: async (id, text) => {
       const message = await db.insertMessage({ conversationId: id, sender: 'user', text });
       bus.emit({ type: 'message.created', message });
@@ -850,12 +857,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       || (body.alone !== undefined && !numbers(body.alone)) || (body.brief !== undefined && typeof body.brief !== 'string')) {
       return c.json({ error: 'Give the TODO items and the lanes (item numbers per lane).' }, 400);
     }
+    const names = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is string => typeof n === 'string') : undefined);
+    const teams = (body.lanes as { items: number[]; builders?: unknown; reviewer?: unknown }[]).map((l) => ({ items: l.items, builders: names(l.builders), reviewer: typeof l.reviewer === 'string' ? l.reviewer : undefined }));
     try {
-      const { lanes } = await openLanes({
-        ...channelDeps,
-        startLane: (lane) => orchestrator.handleTaskBrief(lane),
-        opened: (lane) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
-      }, c.req.param('id'), { items: body.items as string[], lanes: body.lanes as { items: number[] }[], alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
+      const { lanes } = await todoRuns.openLanes(c.req.param('id'), teams, body.alone as number[] | undefined, (body.brief as string | undefined) ?? '')
+        ?? await openLanes({ ...channelDeps, ...startsLanes }, c.req.param('id'), { items: body.items as string[], lanes: teams.map(({ items }) => ({ items })), alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
       return c.json({ lanes }, 201);
     } catch (e) { return refused(c, e); }
   });

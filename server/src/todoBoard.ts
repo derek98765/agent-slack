@@ -436,6 +436,24 @@ export class TodoBoard implements TaskRows {
     return got;
   }
 
+  /** The open items in the file's order, each with all the file says about it (stage 54). `stamp` writes the rows' fixed ids
+   *  into the file first, so an item stays the same one however its text changes. */
+  async openItems(workspaceId: string, opts: { stamp?: boolean } = {}): Promise<{ id: string; title: string; text: string }[]> {
+    return this.locked(workspaceId, async () => {
+      let { doc, ids, loc } = await this.required(workspaceId);
+      if (opts.stamp && doc.rows.some((r, i) => r.id !== ids[i])) {
+        const known = await this.known(workspaceId);
+        editTodoFile(loc.file!, (now) => { const d = parseTodo(now); return stampIds(d, assignIds(d.rows, known)); });
+        ({ doc, ids, loc } = await this.required(workspaceId));
+      }
+      return doc.rows.flatMap((row, i) => (row.status !== 'backlog' ? [] : [{
+        id: ids[i], title: row.title,
+        text: [row.details, ...(row.solution ? [`Approved solution: ${row.solution}`] : []),
+          ...linkedNotes(doc, row).map((n) => `From TODO.md, "${n.heading}":\n${n.text.slice(0, 6000)}`)].filter((s) => s.trim()).join('\n\n'),
+      }]));
+    });
+  }
+
   /** The items as the Manager reads them, or one section's text. */
   async describe(workspaceId: string, opts: { all?: boolean; section?: string } = {}): Promise<string> {
     return this.locked(workspaceId, async () => {

@@ -4,6 +4,7 @@ import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import type { TaskStore } from './tasks.ts';
 import type { TodoBoard } from './todoBoard.ts';
+import type { TodoRuns } from './todoRun.ts';
 import { todoStatus, type TodoCleanup } from './todo.ts';
 
 const plain = (v: unknown) => (typeof v === 'string' ? v : undefined);
@@ -25,10 +26,11 @@ export interface TodoRouteDeps {
   busy: (conversationId: string) => boolean;
   /** Posts as the user in the project's #general and hands it to the Manager. */
   ask: (conversationId: string, text: string) => Promise<void>;
+  runs: TodoRuns;
 }
 
 /** The TODO.md routes (stage 53). A refused change (TodoError) is answered as 409 by the app's error handler. */
-export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask }: TodoRouteDeps): void {
+export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs }: TodoRouteDeps): void {
   const body = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   /** Text an agent wrote for the file: row ids are for its tools, never for the words. */
   const str = (v: unknown) => { const s = plain(v); return s === undefined ? undefined : todos.hideIds(s); };
@@ -56,6 +58,7 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask }: TodoRo
     if (!await project(c)) return c.json({ error: 'not found' }, 404);
     const b = await body(c);
     if (b.status !== undefined && !statusOf(b.status)) return c.json({ error: 'status must be Open, Partial, Blocked or Done' }, 400);
+    if (b.status !== undefined && await runs.hasItem(c.req.param('id'), c.req.param('item'))) return c.json({ error: 'The team is building this item now. The app marks it Done once its lane reported it passed review.' }, 409);
     return c.json(await todos.updateItem(c.req.param('id'), c.req.param('item'), { title: str(b.title)?.trim() || undefined, details: str(b.details), solution: str(b.solution), status: statusOf(b.status), replacesSolution: b.replacesSolution === true }));
   });
 
@@ -65,7 +68,30 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask }: TodoRo
     const b = await body(c) as TodoCleanup;
     if (!b.merge?.length && !b.order?.length && !b.convert?.length) return c.json({ error: 'nothing to change' }, 400);
     const merge = b.merge?.map((m) => ({ ...m, title: todos.hideIds(m.title), ...(m.details ? { details: todos.hideIds(m.details) } : {}) }));
-    return c.json(await todos.cleanUp(c.req.param('id'), { ...b, ...(merge ? { merge } : {}) }));
+    await runs.checkCleanUp(c.req.param('id'), b);
+    const done = await todos.cleanUp(c.req.param('id'), { ...b, ...(merge ? { merge } : {}) });
+    return c.json({ ...done, run: await runs.cleanedUp(c.req.param('id')) });
+  });
+
+  // ---- building the TODO with the team (stage 54)
+  app.get('/api/workspaces/:id/todo-run', async (c) => (await project(c) ? c.json(await runs.bar(c.req.param('id'))) : c.json({ error: 'not found' }, 404)));
+  /** `{ limitUsd, items }`: what the confirm showed. */
+  app.post('/api/workspaces/:id/todo-run/start', async (c) => {
+    if (!await project(c)) return c.json({ error: 'not found' }, 404);
+    const { limitUsd, items } = await body(c);
+    if (typeof limitUsd !== 'number' || !(limitUsd > 0) || limitUsd > 1000) return c.json({ error: 'The cost limit must be an amount above $0 and up to $1000.' }, 400);
+    if (typeof items !== 'number') return c.json({ error: 'items must be the number of items shown' }, 400);
+    return c.json(await runs.start(c.req.param('id'), limitUsd, items), 201);
+  });
+  app.post('/api/workspaces/:id/todo-run/stop', async (c) => {
+    if (!await project(c)) return c.json({ error: 'not found' }, 404);
+    await runs.stop(c.req.param('id'));
+    return c.body(null, 204);
+  });
+  app.post('/api/workspaces/:id/todo-run/continue', async (c) => {
+    if (!await project(c)) return c.json({ error: 'not found' }, 404);
+    await runs.resume(c.req.param('id'));
+    return c.body(null, 204);
   });
 
   /** The user's Clean up button: the Manager does it in the project's #general. */

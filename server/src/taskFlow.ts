@@ -53,6 +53,10 @@ export interface TaskFlowDeps {
 
 /** Turns task card moves into agent work in the task's own channel, and carries the channel's news back to the card. */
 export class TaskFlow {
+  /** A TODO run (stage 54) reports once, at its end, and builds its own items: its channels post no updates and its cards
+   *  start nobody. */
+  inRun: { channel: (conversationId: string) => Promise<boolean>; task: (task: Task) => Promise<boolean> } | null = null;
+
   constructor(private readonly d: TaskFlowDeps) {
     const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('task flow:', err)); };
     d.orchestrator.onPmReply((conversationId, parsed, followingAssignment) => {
@@ -62,6 +66,7 @@ export class TaskFlow {
         const task = await d.tasks.forConversation(conversationId);
         if (!task) return;
         this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
+        if (await this.inRun?.channel(conversationId)) return;
         // In progress, the "ready for review" item (onIdle) already says so; any other status gets the report as news.
         if (task.status !== 'in_progress') await d.activity.workDone(conversationId, say.split('\n')[0]);
         if (!followingAssignment || parsed.assignments.length || parsed.ask) return;
@@ -73,6 +78,7 @@ export class TaskFlow {
       });
     });
     d.orchestrator.onIdle((conversationId, ran) => later(async () => {
+      if (await this.inRun?.channel(conversationId)) return;
       const task = await d.tasks.forConversation(conversationId);
       if (task?.status === 'in_progress' && ran.length) await d.activity.taskReady(task);
       else if (!task && ran.length) await d.activity.workDone(conversationId);
@@ -95,6 +101,7 @@ export class TaskFlow {
 
   /** Called after a task's status changed. Returns the task as it is afterwards (its channel or start error may be new). */
   async onMove(prev: Task, next: Task): Promise<Task> {
+    if (await this.inRun?.task(next)) return next;
     const kind = startKindFor(prev.status, next.status);
     if (kind) return this.start(next, kind);
     const conv = next.conversationId ? await this.d.db.getConversation(next.conversationId) : null;

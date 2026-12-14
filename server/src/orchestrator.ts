@@ -163,6 +163,10 @@ export class Orchestrator {
   /** Extra instructions for the PM's turns in a channel ('' for none): a lane's items and how it reports (laneRun.ts). */
   private pmNotes: ((conversationId: string) => Promise<string>)[] = [];
   addPmNote(fn: (conversationId: string) => Promise<string>): void { this.pmNotes.push(fn); }
+  /** A TODO run (stage 54, todoRun.ts): true when no turn may start here any more (stopped, or its cost limit). */
+  runGate: ((conversationId: string) => Promise<boolean>) | null = null;
+  /** True while a TODO run has no lanes yet: the Manager's assignments start nobody. */
+  holdAssignments: ((conversationId: string) => Promise<boolean>) | null = null;
 
   /** A fresh round: caps and the "who replied" set start over. */
   private resetRound(conversationId: string): ConvState {
@@ -559,6 +563,7 @@ export class Orchestrator {
 
   /** True when the conversation's spend has reached its cap; posts one note per user message. */
   private async costCapped(conv: ConversationWithMembers, st: ConvState): Promise<boolean> {
+    if (await this.runGate?.(conv.id)) return true;
     if (conv.maxCostUsd == null) return false;
     const spent = await this.deps.db.conversationCost(conv.id);
     if (spent < conv.maxCostUsd) return false;
@@ -710,7 +715,7 @@ export class Orchestrator {
       if (withPicked) this.startRounds(withPicked, picked.map((a) => a.id));
       return [];
     }
-    if (st.gen !== gen || !box.parsed?.assignments.length) return [];
+    if (st.gen !== gen || !box.parsed?.assignments.length || await this.holdAssignments?.(conversationId)) return [];
     await this.addAssignees(conversationId, pm, box.parsed.assignments.map((a) => a.agent));
     // Each THEN-separated step is its own wave: agents within a step run together, steps run in order.
     for (const step of box.parsed.steps) this.enqueueWave(conversationId, step.map(({ agent, task }) => this.jobFor(conversationId, agent.id, chained, conv.orchestratorId, task, pmId)));

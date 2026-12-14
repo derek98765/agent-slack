@@ -639,6 +639,31 @@ export interface TodoInfo {
   error: string | null;
 }
 
+/** What the TODO bar shows for one project (stage 54). */
+export interface TodoBarInfo {
+  workspaceId: string;
+  /** Open items, approved by the next Start. While a run is on: the ones added since, which wait for the next one. */
+  open: number;
+  /** Why Start can't run, in plain words; null when it can. */
+  problem: string | null;
+  /** The most parts that can run at once: 1 for a project without git. */
+  maxLanes: number;
+  /** More than 10 open items: the Manager cleans up first. */
+  cleanFirst: boolean;
+  /** The cost limit Start suggests. */
+  suggestedLimitUsd: number;
+  run: {
+    channelId: string; title: string;
+    /** `preparing`: no lanes yet. `interrupted`: the app was restarted. `elsewhere`: started on the other laptop. */
+    state: 'preparing' | 'building' | 'merging' | 'stopping' | 'interrupted' | 'elsewhere';
+    /** Items that passed review, of the approved ones; `working`: lanes building an item now. */
+    done: number; total: number; working: number;
+    spentUsd: number; limitUsd: number;
+    /** A channel of the run that waits for the user's answer. */
+    needsYou: { id: string; title: string } | null;
+  } | null;
+}
+
 /** What TODO.md says about one card beyond the card itself. */
 export interface TodoDetail {
   section: string | null; solution: string; notes: { heading: string; text: string }[];
