@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ConversationWithMembers, HqChannels } from 'shared';
@@ -16,7 +17,10 @@ interface ChannelData { id: string; title: string; members: { id: string; name: 
 
 /** Channels the user deleted, with the messages they had then, in `<data>/deleted-channels.json`. It stays on this laptop,
  *  outside the synced data, so it still holds when the other laptop's data replaces this one's. */
-interface Deleted { channels: Record<string, { title: string; deletedAt: string; backup: string; messageIds: string[] }> }
+interface Deleted { channels: Record<string, { title: string; deletedAt: string; backup: string; messageIds: string[]; stamps?: Record<string, string> }> }
+
+/** What a message said when it was backed up: its text, blocks and reaction. An edit or a reaction changes it. */
+const stampOf = (m: Row) => createHash('sha1').update(`${String(m.text)}\0${String(m.blocks)}\0${String(m.reaction ?? '')}`).digest('hex');
 
 export interface HqDeps {
   db: Db;
@@ -90,8 +94,8 @@ function transcript(d: ChannelData, nameOf: (agentId: string) => string): string
 function writeBackup({ db, dataDir, now }: HqDeps, data: ChannelData[]): string {
   const dir = nextBackupDir(dataDir, now?.());
   const partial = `${dir}.partial`;
-  rmSync(partial, { recursive: true, force: true });
   try {
+    rmSync(partial, { recursive: true, force: true });
     mkdirSync(partial, { recursive: true });
     const nameOf = (id: string) => db.getAgent(id)?.name ?? 'A removed agent';
     const pages = data.map((d, i) => ({ d, file: `${i + 1}-${slugify(d.title) || 'channel'}.md` }));
@@ -121,7 +125,7 @@ function writeBackup({ db, dataDir, now }: HqDeps, data: ChannelData[]): string 
     renameSync(partial, dir);
     return dir;
   } catch (e) {
-    rmSync(partial, { recursive: true, force: true });
+    try { rmSync(partial, { recursive: true, force: true }); } catch { /* nothing more to clean */ }
     throw new ChannelError(`The backup could not be saved, so nothing was deleted: ${e instanceof Error ? e.message : String(e)}`, 409);
   }
 }
@@ -153,26 +157,38 @@ export async function removeHqChannels(d: HqDeps & { busy: (conversationId: stri
     data.push(rows);
   }
   const backup = writeBackup(d, data);
-  const items = await db.sql.tx(async () => {
-    const out: string[] = [];
-    for (const c of data) {
-      if (d.busy(c.id) || (await messageIds(db, c.id)).join() !== messagesOf(c).map((m) => m.id).join()) {
-        throw new ChannelError(`#${c.title} got a new message during the backup. Nothing was deleted.`, 409);
-      }
-      out.push(...await deleteRows(db, c.id));
-    }
-    return out;
-  });
+  // The note of what was deleted is written first, so a failure there deletes nothing; if the delete fails it is undone.
+  const before = (() => { try { return readFileSync(deletedFile(dataDir)); } catch { return null; } })();
   const deleted = readDeleted(dataDir);
-  for (const c of data) deleted.channels[c.id] = { title: c.title, deletedAt: (d.now?.() ?? new Date()).toISOString(), backup, messageIds: messagesOf(c).map((m) => String(m.id)) };
-  writeFileSync(deletedFile(dataDir), `${JSON.stringify(deleted, null, 2)}\n`);
+  for (const c of data) deleted.channels[c.id] = { title: c.title, deletedAt: (d.now?.() ?? new Date()).toISOString(), backup, messageIds: messagesOf(c).map((m) => String(m.id)), stamps: Object.fromEntries(messagesOf(c).map((m) => [String(m.id), stampOf(m)])) };
+  try {
+    writeFileSync(deletedFile(dataDir), `${JSON.stringify(deleted, null, 2)}\n`);
+  } catch (e) {
+    throw new ChannelError(`The list of deleted channels could not be saved, so nothing was deleted: ${e instanceof Error ? e.message : String(e)}`, 409);
+  }
+  let items: string[];
+  try {
+    items = await db.sql.tx(async () => {
+      const out: string[] = [];
+      for (const c of data) {
+        if (d.busy(c.id) || (await messageIds(db, c.id)).join() !== messagesOf(c).map((m) => m.id).join()) {
+          throw new ChannelError(`#${c.title} got a new message during the backup. Nothing was deleted.`, 409);
+        }
+        out.push(...await deleteRows(db, c.id));
+      }
+      return out;
+    });
+  } catch (e) {
+    try { if (before) writeFileSync(deletedFile(dataDir), before); else rmSync(deletedFile(dataDir), { force: true }); } catch { /* the note stays; it only repeats a deletion */ }
+    throw e;
+  }
   for (const c of data) bus.emit({ type: 'conversation.deleted', conversationId: c.id });
   if (items.length) bus.emit({ type: 'activity.deleted', ids: items });
   return { deleted: data.map((c) => c.id), backup };
 }
 
 /** After the other laptop's data replaced this one's: a channel deleted here may be back. It goes again, unless it holds
- *  a message the backup doesn't have: then it stays, and the app asks again. Returns the titles deleted. */
+ *  a message the backup doesn't have, or one changed since (edited, reacted to): then it stays, and the app asks again. Returns the titles deleted. */
 export async function keepDeleted({ db, dataDir }: Pick<HqDeps, 'db' | 'dataDir'>): Promise<string[]> {
   const { channels } = readDeleted(dataDir);
   const out: string[] = [];
@@ -181,7 +197,9 @@ export async function keepDeleted({ db, dataDir }: Pick<HqDeps, 'db' | 'dataDir'
     if (!known) continue;
     const gone = await db.sql.tx(async () => {
       const saved = new Set(known.messageIds);
-      if ((await messageIds(db, c.id)).some((id) => !saved.has(id))) return false;
+      const rows = await db.sql.many<Row>('SELECT id, text, blocks, reaction FROM messages WHERE conversation_id = $1 ORDER BY seq', [c.id]);
+      // A new message, or one edited or reacted to since the backup, keeps the channel.
+      if (rows.some((m) => !saved.has(String(m.id)) || (known.stamps && known.stamps[String(m.id)] !== stampOf(m)))) return false;
       await deleteRows(db, c.id);
       return true;
     });

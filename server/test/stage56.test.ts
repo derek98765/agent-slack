@@ -132,6 +132,31 @@ describe('stage 56: deleting the channels with no project', () => {
     await expect(removeHqChannels({ db, bus, dataDir, busy: () => false }, asked)).rejects.toThrow(/backup could not be saved, so nothing was deleted/);
     expect(await db.listMessages(ideas.id)).toHaveLength(2);
   });
+
+  it('says in plain words that nothing was deleted when data/backups is a file', async () => {
+    const { db, bus, dataDir, ideas } = await setup();
+    writeFileSync(join(dataDir, 'backups'), 'not a folder');
+    const err = await removeHqChannels({ db, bus, dataDir, busy: () => false }, [{ id: ideas.id, messages: 2 }]).catch((e) => e);
+    expect(err).toMatchObject({ status: 409 });
+    expect(err.message).toMatch(/backup could not be saved, so nothing was deleted/);
+    expect(await db.listMessages(ideas.id)).toHaveLength(2);
+  });
+
+  it('writes the note of deleted channels first: a failure there deletes nothing, and a failed delete undoes it', async () => {
+    const { db, bus, dataDir, ideas } = await setup();
+    const asked = [{ id: ideas.id, messages: 2 }];
+    mkdirSync(join(dataDir, 'deleted-channels.json')); // cannot be written as a file
+    const err = await removeHqChannels({ db, bus, dataDir, busy: () => false }, asked).catch((e) => e);
+    expect(err.message).toMatch(/could not be saved, so nothing was deleted/);
+    expect(await db.listMessages(ideas.id)).toHaveLength(2);
+    rmSync(join(dataDir, 'deleted-channels.json'), { recursive: true });
+
+    // Busy again only once the backup is done: the delete refuses and the note is taken back.
+    let calls = 0;
+    await expect(removeHqChannels({ db, bus, dataDir, busy: () => ++calls > 1 }, asked)).rejects.toThrow(/Nothing was deleted/);
+    expect(existsSync(join(dataDir, 'deleted-channels.json'))).toBe(false);
+    expect(await db.listMessages(ideas.id)).toHaveLength(2);
+  });
 });
 
 describe('stage 56: the deletion holds after a laptop sync', () => {
@@ -201,5 +226,18 @@ describe('stage 56: the deletion holds after a laptop sync', () => {
     expect(await titles(again.a)).toEqual(['ideas', 'launch']);
     expect((await again.a.db.listMessages(again.ideas.id)).map((m) => m.text)).toEqual(['old words', 'new words']);
     expect(ideas.id).not.toBe(again.ideas.id);
+  });
+
+  it('a message given a reaction on the other laptop since the backup keeps the channel', async () => {
+    const { a, b, ideas, remove } = await pair();
+    const [said] = await b.db.listMessages(ideas.id);
+    await b.db.setReaction(said.id, 'like');
+    await b.sync.tick();
+    await remove();
+    await b.db.setReaction(said.id, 'dislike');
+    await b.sync.tick();
+    await a.sync.tick();
+    await a.sync.resolve('other');
+    expect(await titles(a)).toEqual(['ideas', 'launch']);
   });
 });

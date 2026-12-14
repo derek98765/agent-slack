@@ -136,8 +136,12 @@ describe('stage 48: the sidebar is for chats', () => {
     await act(async () => { root.render(createElement(HqChannelsModal)); });
     const text = document.body.textContent!;
     for (const part of ['Delete 2 channels with no project?', '#ideas', '3 messages', '#names', 'Archived', '1 message', 'This can’t be undone.', '/data/backups/hq-channels-2026-12-15']) expect(text).toContain(part);
+    expect(text).not.toContain('The backup stays on this laptop.'); // data sync is not set up
     expect(document.activeElement?.textContent).toBe('Cancel');
     expect(remove).not.toHaveBeenCalled();
+    await act(async () => { useStore.setState({ sync: { state: 'ok' } as never }); });
+    expect(document.body.textContent).toContain('The backup stays on this laptop.');
+    await act(async () => { useStore.setState({ sync: useStore.getInitialState().sync }); });
     await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Back up and delete')!.click(); });
     expect(remove).toHaveBeenCalledWith([{ id: 'i', messages: 3 }, { id: 'o', messages: 1 }]);
     expect(refresh).toHaveBeenCalled();

@@ -118,7 +118,7 @@ export type PmReplyListener = (conversationId: string, parsed: ParsedReply, foll
  *  `tag` marks a discussion's speaker waves, so a speaker can tell whether it was the last one of its round. */
 interface Wave { id: number; agentIds: string[]; skip: Set<string>; tag?: string }
 
-/** What a PM turn is for: routing work (Work mode), picking a discussion's speakers in a task channel nobody has
+/** What a PM turn is for: routing work (Build mode), picking a discussion's speakers in a task channel nobody has
  *  joined yet, or summing up a finished discussion. */
 type PmPurpose = 'route' | 'pick' | 'wrapup';
 
@@ -131,7 +131,7 @@ interface Job { agentId: string; fromAgentId?: string | null; task?: string; run
 
 /** Routes messages. Direct chats get one turn per user message. Group chats run work in *waves*: every agent a message
  *  (or a PM round) dispatches runs at the same time; the mentions found in their replies become the next wave, which
- *  starts once the whole current wave has finished. Bounded by the loop and cost caps. That is Work mode; in Discuss
+ *  starts once the whole current wave has finished. Bounded by the loop and cost caps. That is Build mode; in Discuss
  *  mode each speaker is a wave of its own, so agents speak one at a time and each reads the replies before its turn. */
 export class Orchestrator {
   private queues = new Map<string, Promise<void>>();

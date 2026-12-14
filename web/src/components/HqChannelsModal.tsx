@@ -58,6 +58,7 @@ export default function HqChannelsModal() {
             <p>The channels and all their messages are deleted for good. <b className="text-ink">This can’t be undone.</b> Your agents, direct messages and projects are kept.{synced && ' The channels stay deleted after your other laptop syncs.'}</p>
             <p>A backup you can read is saved first, to:</p>
             <p className="hint mono">{found!.backupDir}</p>
+            {synced && <p>The backup stays on this laptop.</p>}
           </div>
         </>}
         {error && <p className="mt-4 text-ui text-danger" role="alert">{error}</p>}
