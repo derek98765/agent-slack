@@ -40,7 +40,7 @@ describe('stage 30: templates and teams', () => {
   it('ships the six stage 51 templates, each in a category, with unique ids and names', () => {
     expect(BUILT_IN_TEMPLATES.map((t) => t.id)).toEqual(['design-engineer', 'qa-reviewer', 'visual-designer', '2d-artist', '3d-artist', 'video-animator']);
     expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(6);
-    expect(TEMPLATE_CATEGORIES).toEqual(['Build', 'Design', 'Creative']);
+    expect(TEMPLATE_CATEGORIES).toEqual(['Build', 'Design', 'Creative', 'QA']);
     for (const t of BUILT_IN_TEMPLATES) expect(TEMPLATE_CATEGORIES).toContain(t.category);
     for (const c of TEMPLATE_CATEGORIES) expect(BUILT_IN_TEMPLATES.some((t) => t.category === c)).toBe(true);
     expect(BUILT_IN_TEMPLATES.filter((t) => t.engine === 'codex').map((t) => t.id)).toEqual(['2d-artist']);

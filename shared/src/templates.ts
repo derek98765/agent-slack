@@ -30,7 +30,7 @@ export interface AgentTemplate {
 }
 
 /** The category chips on the Create agent page's Templates tab, in order (after All). */
-export const TEMPLATE_CATEGORIES = ['Build', 'Design', 'Creative'] as const;
+export const TEMPLATE_CATEGORIES = ['Build', 'Design', 'Creative', 'QA'] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
 const ASK = ['Bash(rm *)', 'Bash(git push *)'];
@@ -51,7 +51,7 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
     ...OPSTACK_TEMPLATES['design-engineer'], model: 'opus',
   }),
   t({
-    id: 'qa-reviewer', category: 'Build', name: 'QA Reviewer', avatar: '🔍', portrait: 'tung-gor.webp',
+    id: 'qa-reviewer', category: 'QA', name: 'QA Reviewer', avatar: '🔍', portrait: 'tung-gor.webp',
     description: 'QA: tests features in the browser, reviews diffs for bugs, gives a pass or fail verdict with the list to fix',
     ...OPSTACK_TEMPLATES['qa-reviewer'], model: 'opus', replyLength: 'concise', tone: 'blunt',
     askPatterns: [...ASK, 'Bash(*git commit*)'],
