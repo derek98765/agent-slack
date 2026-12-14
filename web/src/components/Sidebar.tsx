@@ -19,7 +19,7 @@ import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
 interface SectionAction { icon: string; label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; menu?: boolean }
 
-/** The buttons that show on the right of a section's row while it's hovered or focused. */
+/** The buttons that show on the right of a project's head while it's hovered or focused. */
 function SectionActions({ actions }: { actions: SectionAction[] }) {
   if (!actions.length) return null;
   return (
@@ -34,10 +34,9 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
   );
 }
 
-/** A collapsible sidebar section. Its actions (e.g. "+") show on the right while the header is hovered or focused.
- *  It glides (`layout`) when a row comes or goes in a section above it (stage 36). One that comes and goes itself
+/** A collapsible sidebar section. It glides (`layout`) when a row comes or goes in a section above it (stage 36). One that comes and goes itself
  *  (Starred) sits in a `RowPresence` with `appears`: it grows in like a row arriving in a removed row's place. */
-function Section({ ref, title, icon, open, onToggle, actions = [], appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon: string; open: boolean; onToggle: () => void; actions?: SectionAction[]; appears?: boolean; children: React.ReactNode }) {
+function Section({ ref, title, icon, open, onToggle, appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon: string; open: boolean; onToggle: () => void; appears?: boolean; children: React.ReactNode }) {
   const layoutDependency = useLayoutKey();
   const grow = useGrow(true);
   return (
@@ -47,11 +46,17 @@ function Section({ ref, title, icon, open, onToggle, actions = [], appears = fal
           <FoldMark icon={<Icon name={icon} size={14} />} open={open} />
           <span>{title}</span>
         </Button>
-        <SectionActions actions={actions} />
       </div>
       <Fold open={open}>{children}</Fold>
     </motion.div>
   );
+}
+
+/** The direct messages: no header, since they are the list (stage 56). `divided` draws a line over them, under Starred.
+ *  They glide like a section when something over them comes or goes. */
+function DmList({ divided, children }: { divided: boolean; children: React.ReactNode }) {
+  const layoutDependency = useLayoutKey();
+  return <motion.div className={divided ? 'sb-dms divided' : 'sb-dms'} layout="position" layoutDependency={layoutDependency} transition={spring}>{children}</motion.div>;
 }
 
 /** An explanation in place of an empty section, with the one button that fills it. */
@@ -77,17 +82,19 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
   );
 }
 
-type SectionId = 'channels' | 'starred' | 'dms';
+/** The groups of the Chat list that fold. The direct messages were one, with a header, until stage 56. */
+type SectionId = 'starred';
 const SECTIONS_KEY = 'agent-chat.closedSections';
 const SIDEBAR_AVATAR_SIZE = 22;
 /** The folder of a project with no logo: smaller than a logo, in the same box so names stay in line. */
 const SIDEBAR_FOLDER_SIZE = 14;
 function readClosedSections(): SectionId[] {
-  try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => x === 'channels' || x === 'starred' || x === 'dms') : []; }
+  try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => x === 'starred') : []; }
   catch { return []; }
 }
 
-/** Which HQ sections are closed, remembered in this browser. */
+/** Which of the Chat list's groups are closed, remembered in this browser. One saved as closed that no longer folds
+ *  (the direct messages) shows open. */
 function useClosedSections() {
   const [closed, setClosed] = useState<SectionId[]>(readClosedSections);
   const toggle = (id: SectionId) => setClosed((list) => {
@@ -260,14 +267,15 @@ export default function Sidebar() {
       <div className="sb-head">
         <ChatModeSwitch />
       </div>
-      {chatMode === 'projects' && (
-        <Button type="button" appearance="plain" className="sb-hint-btn sb-create mx-4 shrink-0 self-stretch justify-center" onClick={() => openPanel({ kind: 'addWorkspace' })}>
-          <Icon name="plus" size={13} />Create project
+      {/* With no agents yet, the hint in the list has its own Create agent button instead. */}
+      {(chatMode === 'projects' || !loaded || !hints.agents) && (
+        <Button type="button" appearance="plain" className="sb-hint-btn sb-create mx-4 shrink-0 self-stretch justify-center" onClick={() => openPanel({ kind: chatMode === 'projects' ? 'addWorkspace' : 'new' })}>
+          <Icon name="plus" size={13} />{chatMode === 'projects' ? 'Create project' : 'Create agent'}
         </Button>
       )}
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Work' : 'Chat'}>
         <LayoutKey.Provider value={layoutKey}>
-        {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList /> : <>
+        {!loaded ? <SidebarSkeleton mode={chatMode} /> : chatMode === 'projects' ? <ProjectsList /> : <>
         {/* Both come and go with their channels: they grow in over the others (`nav` is `relative`). */}
         <RowPresence>
           {old.length > 0 && (
@@ -290,22 +298,13 @@ export default function Sidebar() {
             </Section>
           )}
         </RowPresence>
-        <Section title="Direct messages" icon="chat" open={sections.isOpen('dms')} onToggle={() => sections.toggle('dms')}
-          actions={[{ icon: 'plus', label: 'Create agent', onClick: () => openPanel({ kind: 'new' }) }]}>
-          {/* Like + Create project, at the top of the list; with no agents yet, the hint under it has its own Create agent button instead. */}
-          {!hints.agents && (
-            <div className="sb-dm-create">
-              <Button type="button" appearance="plain" className="sb-hint-btn sb-create w-full justify-center" onClick={() => openPanel({ kind: 'new' })}>
-                <Icon name="plus" size={13} />Create agent
-              </Button>
-            </div>
-          )}
+        <DmList divided={starred.length > 0}>
           <div className="relative" {...convDrag.zone('dm')}>
             {assistantDm && dmRow(assistantDm)}
             {convDrag.rows(movableDms, 'dm', dmRow)}
             {hints.agents && <SectionHint hint={hints.agents} />}
           </div>
-        </Section>
+        </DmList>
         </>}
         </LayoutKey.Provider>
       </nav>
@@ -393,11 +392,11 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
   );
 }
 
-/** The sidebar before the conversations arrive: section titles and rows of faint blocks on the purple. */
-function SidebarSkeleton() {
-  const section = (rows: number, avatar: boolean, seed: number) => (
+/** The sidebar before the conversations arrive, as faint blocks on the purple: Chat's rows, or Work's projects with theirs. */
+function SidebarSkeleton({ mode }: { mode: ChatMode }) {
+  const section = (rows: number, avatar: boolean, seed: number, title = true) => (
     <>
-      <div className="sb-section" aria-hidden><span className="px-3 flex"><Skeleton dark h={11} w={63 + seed * 6} /></span></div>
+      {title && <div className="sb-section" aria-hidden><span className="px-3 flex"><Skeleton dark h={11} w={63 + seed * 6} /></span></div>}
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="sb-item tall pointer-events-none" aria-hidden>
           {avatar ? <Skeleton dark w={18} h={18} shape="md" /> : <Skeleton dark w={13} h={13} />}
@@ -408,8 +407,7 @@ function SidebarSkeleton() {
   );
   return (
     <SkelBox label="Loading conversations…">
-      {section(5, false, 1)}
-      {section(4, true, 3)}
+      {mode === 'general' ? section(6, true, 3, false) : <>{section(4, false, 1)}{section(3, false, 3)}</>}
     </SkelBox>
   );
 }

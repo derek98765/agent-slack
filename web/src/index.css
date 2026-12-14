@@ -394,7 +394,8 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .sb-old { margin:0 var(--space-8) var(--space-12); padding-bottom:var(--space-4); border:1px solid var(--sb-border); border-radius:var(--r-md); }
 .sb-old .sb-hint { margin:0; padding:var(--space-8) var(--space-12); }
 .sb-old .sb-item { margin:0 var(--space-4) var(--space-4); padding-left:var(--space-8); width:calc(100% - var(--space-8)); }
-.sb-dm-create { padding:0 var(--space-16) var(--space-8); }
+/* The line between Starred and the direct messages, as wide as the buttons over the list. */
+.sb-dms.divided::before { content:''; display:block; height:0; margin:var(--space-12) var(--space-16) var(--space-8); border-top:1px solid var(--sb-border); }
 .sb-hint-btn:focus-visible { outline:2px solid var(--sb-text-strong); outline-offset:1px; }
 .app-badge { display:inline-flex; align-items:center; gap:var(--space-4); flex-shrink:0; font-size:var(--text-2xs); font-weight:900; letter-spacing:.04em; text-transform:uppercase; line-height:1; padding:var(--space-4) var(--space-4); border-radius:var(--r-sm); background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 .sb-item.active > .app-badge { background:var(--item-badge); color:var(--item-ink); }

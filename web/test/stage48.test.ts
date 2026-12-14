@@ -109,7 +109,8 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(at('2 channels have no project.')).toBeLessThan(at('>ideas<'));
     expect(at('>ideas<')).toBeLessThan(at('>Starred<'));
     expect(at('>Starred<')).toBeLessThan(at('>Council<'));
-    expect(at('>Council<')).toBeLessThan(at('>Direct messages<'));
+    expect(at('>Council<')).toBeLessThan(at('>PM<'));
+    expect(at('>PM<')).toBeLessThan(at('>Create agent<')); // no agents yet: the hint has the button
     expect(html).not.toContain('>launch<');
     expect(html).not.toContain('>Home<'); // Home is the rail's name for this screen (stage 56), not a row
   });
@@ -151,8 +152,13 @@ describe('stage 48: the sidebar is for chats', () => {
   });
 
   it('shows no notice, no way to create one and no Starred while there is none', () => {
-    ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch')] });
+    const dm = (id: string, admin = false) => conv(`dm-${id}`, { kind: 'direct', workspaceId: null, title: id, members: [agent(id, admin)], taskId: null });
+    ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch'), dm('PM', true), dm('Dana')] });
     const html = renderToStaticMarkup(createElement(Sidebar));
+    // Create agent heads the list, and with nothing starred no line is drawn (stage 56).
+    expect(html.match(/>Create agent</g)).toHaveLength(1);
+    expect(html.indexOf('>Create agent<')).toBeLessThan(html.indexOf('<nav'));
+    expect(html).toContain('class="sb-dms"');
     expect(html).not.toContain('no project');
     expect(html).not.toContain('>Channels<');
     expect(html).not.toContain('Create channel');
