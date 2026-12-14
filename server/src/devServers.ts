@@ -56,14 +56,14 @@ const canBind = (port: number) => new Promise<boolean>((resolve) => {
   srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
 });
 
-const FIRST_PORT = 5180;
+const FIRST_PORT = 5280;
 const PORTS = 400;
 /** Ports handed out a moment ago, so two servers starting together don't get the same one. */
 const handedOut = new Map<number, number>();
 const HOLD_MS = 20_000;
 
 /** A free port for a server on this Mac: the one asked for when it still is (a page that starts again keeps its address),
- *  else the first from 5180 up. Nothing may answer on it over IPv6 either, or `localhost` would open that one. */
+ *  else the first from 5280 up. Nothing may answer on it over IPv6 either, or `localhost` would open that one. */
 export async function freePort(preferred?: number | null): Promise<number> {
   const free = async (port: number) => {
     const held = handedOut.get(port);
