@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState, TaskResultState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -140,6 +140,12 @@ export const api = {
   answerPlan: (messageId: string, reply: PlanReply) => post(`/api/plans/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
   /** Answers a DM's "Move this chat to …?" card (by its message id). */
   answerProjectOffer: (messageId: string, accept: boolean) => post(`/api/messages/${messageId}/project-offer`, 'POST', { accept }).then((r) => json<{ message: Message }>(r)),
+  /** Starts a task an agent suggested (by its message id) in `workspaceId`; answers with its new work channel. */
+  startSuggestedTask: (messageId: string, workspaceId: string) => post(`/api/messages/${messageId}/task/start`, 'POST', { workspaceId }).then((r) => json<{ conversation: ConversationWithMembers }>(r)),
+  /** "Do it here": the agent does the suggested task in its DM. */
+  doSuggestedTaskHere: (messageId: string) => post(`/api/messages/${messageId}/task/here`, 'POST', {}).then((r) => json<{ message: Message }>(r)),
+  /** Whether a started task has code to review and merge. */
+  taskResult: (conversationId: string) => fetch(`/api/conversations/${conversationId}/task-result`).then((r) => json<TaskResultState>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),

@@ -37,6 +37,7 @@ export const TIP_TEXT: Record<TipKind, string> = {
   memory: 'Agents can save useful notes between conversations. Open the agent settings to review or edit its memory.',
   channel: 'Say what you need and the Manager assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
   dm: 'This agent works in {folder}. It asks before running risky commands.',
+  start_task: "Start it as a task and we can keep planning here while it runs. If I do it here, this chat has to wait until I'm done.",
   approval: 'Allow runs it this once. Always allow runs it and stops asking for this kind of action. Deny stops it, and the agent is told you said no.',
 };
 
@@ -67,6 +68,8 @@ interface OnboardingStore {
   /** A tip appeared in a conversation: it counts as seen from now on. */
   showTip: (kind: TipKind, conversationId: string) => void;
   closeTip: (kind: TipKind) => void;
+  /** The server counted the tip as seen (starting a task does): this tab stops showing it too. */
+  tipUsed: (kind: TipKind) => void;
   showTipsAgain: () => Promise<void>;
 }
 
@@ -80,5 +83,6 @@ export const useOnboarding = create<OnboardingStore>((set, get) => ({
     api.tipSeen(kind).catch(() => { /* shown again next time, at worst */ });
   },
   closeTip: (kind) => set((s) => { const { [kind]: _drop, ...tipOpen } = s.tipOpen; return { tipOpen }; }),
+  tipUsed: (kind) => set((s) => ({ tipsSeen: [...new Set([...(s.tipsSeen ?? []), kind])] })),
   showTipsAgain: async () => { await api.tipSeen(null); set({ tipsSeen: [], tipOpen: {} }); },
 }));

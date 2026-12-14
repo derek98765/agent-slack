@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, type Agent } from 'shared';
+import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, taskOfferOf, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import SessionReviewCard from './SessionReviewCard.tsx';
 import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
@@ -17,6 +17,7 @@ import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
 import QuestionCard from './QuestionCard.tsx';
 import PlanCard from './PlanCard.tsx';
+import TaskOfferCard from './TaskOfferCard.tsx';
 import MessageActions, { ReactionPill } from './MessageActions.tsx';
 import { openMenuAt, type MenuSpec } from '../menu.tsx';
 import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
@@ -187,7 +188,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const plan = planOf(item);
   const cleanup = cleanupOf(item);
   const review = sessionReviewOf(item);
-  const qParts = question || plan || review ? messageParts(item.blocks) : [];
+  const task = taskOfferOf(item);
+  const qParts = question || plan || review || task ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const isLive = item.liveText !== undefined;
   const inChannel = conversations.find((c) => c.id === activeId)?.kind === 'group';
@@ -196,7 +198,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const proposedTeam = group.sender === 'agent' && !isLive ? item.blocks.find((block) => block.type === 'team_proposal') : undefined;
   const messageRows: Part[] = proposedTeam ? [{ kind: 'text', key: 'team', text: '' }] : attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
-    : question || plan || review ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
+    : question || plan || review || task ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
       // In a channel the chat is for what agents say: progress, results, questions. Their plans, steps and tool calls
@@ -277,7 +279,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                       : <PartView part={part} memberNames={memberNames} />}
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
-              {last && cleanup && <CleanupCard messageId={messageId} block={cleanup} />}
+              {last && task && conv?.kind === 'direct' && <TaskOfferCard messageId={messageId} block={task} dm={conv} />}
+              {last && cleanup &&<CleanupCard messageId={messageId} block={cleanup} />}
               {last && review && <SessionReviewCard messageId={messageId} review={review} />}
               {last && attached && attached.images.length > 0 && (() => {
                 const imgs = attached.images.map((p) => ({ path: p, src: `/api/uploads/${p.split('/').pop()}`, name: 'Attached image' }));
@@ -286,7 +289,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {last && !mine && activeId && item.liveText === undefined && (
                 <>
                   <AgentImages paths={imagePaths(item.blocks, cwd)} conversationId={activeId} />
-                  <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} />
+                  {/* A suggested task only names the files it would change. */}
+                  {!task && <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} />}
                 </>
               )}
               {last && actsOn && item.reaction && !item.more && <ReactionPill {...actsOn} reaction={item.reaction} />}

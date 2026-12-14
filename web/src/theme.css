@@ -1296,6 +1296,18 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .plan-change { display:flex; flex-direction:column; gap:var(--space-8); }
 .plan-change .plan-actions { justify-content:flex-end; }
 .plan-card .qc-meta > svg { color:var(--ink-muted); }
+/* A suggested task and its result (stage 52), on the question card's frame. */
+.task-offer { display:flex; flex-direction:column; }
+.task-offer > .plan-body { margin-bottom:var(--space-8); }
+.task-offer-more { align-self:flex-start; margin-bottom:var(--space-8); font-size:var(--text-xs); }
+.task-offer > .qc-note { margin:0 0 var(--space-10); }
+.task-offer > .hint-box { align-items:flex-start; margin-bottom:var(--space-10); }
+.task-offer-project { display:flex; align-items:center; gap:var(--space-8); flex-wrap:wrap; margin-bottom:var(--space-10); font-size:var(--text-ui); color:var(--ink-muted); }
+.task-offer-project .select-field { width:234px; }
+.task-offer-error { margin-bottom:var(--space-8); font-size:var(--text-ui); color:var(--danger); }
+.task-offer-here { align-self:flex-start; margin-top:var(--space-8); font-size:var(--text-ui); }
+.task-result { margin-bottom:var(--space-10); font-size:var(--text-sm); }
+.task-result-link { margin-left:auto; font-size:var(--text-ui); }
 .queue-strip { display:flex; align-items:center; gap:var(--space-8); margin:0 var(--space-20) var(--space-6); padding:var(--space-4) var(--space-10); border-radius:var(--r-md); background:var(--surface-hover); font-size:var(--text-ui); color: var(--ink-muted); min-width:0; }
 .queue-strip b { color: var(--ink); font-weight:700; }
 .queue-strip .btn { margin-left:auto; flex-shrink:0; }

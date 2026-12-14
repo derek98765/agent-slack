@@ -13,7 +13,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
+import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, taskReportOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
 import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -33,6 +33,7 @@ import { editedByAgent } from '../agentChanges.ts';
 import { useStatusPanel } from '../statusPanel.ts';
 import { archiveItem } from '../menus.ts';
 import ProjectOfferCard from './ProjectOfferCard.tsx';
+import TaskReportCard from './TaskReportCard.tsx';
 
 /** Chat opens the last conversation, so this is only for when there is none at all. */
 function NothingOpen() {
@@ -320,6 +321,8 @@ export default function MessagePane() {
                 const offer = projectOfferOf(i);
                 if (offer) return <ProjectOfferCard key={i.id} messageId={i.id} block={offer}
                   question={i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ').trim()} />;
+                const report = taskReportOf(i);
+                if (report) return <TaskReportCard key={i.id} messageId={i.id} block={report} />;
                 const work = i.blocks.find((block) => block.type === 'work_link');
                 if (work) return <WorkChannelCard key={i.id} messageId={i.id} link={work} text={i.text}
                   channel={conversations.find((c) => c.id === work.conversationId)} />;

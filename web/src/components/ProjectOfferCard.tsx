@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { projectOfferOutcome, type ProjectOfferBlock } from 'shared';
-import { tell } from '../dialog.tsx';
-import { fixFolderBeforeMove, refreshProjects } from '../dmProject.ts';
-import { chooseWorkspaceFolder } from './LaptopBanners.tsx';
+import { ensureProjectFolder } from '../dmProject.ts';
 import { useStore } from '../store.ts';
 import Icon from './Icon.tsx';
 import { Button, Pill } from './ui/Controls.tsx';
@@ -18,17 +16,8 @@ export default function ProjectOfferCard({ messageId, block, question }: { messa
     if (busy) return;
     setBusy(true);
     try {
-      // Reload the projects first, so a folder moved since the page loaded gets the missing-folder prompt; one never set
-      // on this laptop asks where it is. Cancelling leaves the card open and the message waiting.
-      if (accept && block.workspaceId) {
-        await refreshProjects();
-        const ws = useStore.getState().workspaces.find((w) => w.id === block.workspaceId);
-        if (ws?.missing && !(await fixFolderBeforeMove(ws))) return;
-        if (ws && !ws.missing && ws.path === null) {
-          try { if (!(await chooseWorkspaceFolder(ws))) return; }
-          catch (e) { await tell(e instanceof Error ? e.message : String(e), "Couldn't use that folder"); return; }
-        }
-      }
+      // Cancelling leaves the card open and the message waiting.
+      if (accept && block.workspaceId && !(await ensureProjectFolder(block.workspaceId))) return;
       await answer(messageId, accept);
     } finally { setBusy(false); }
   };

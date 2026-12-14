@@ -1,4 +1,6 @@
 import { movedTo, ranIn, type ConversationWithMembers, type Message, type WorkspaceInfo } from 'shared';
+import { chooseWorkspaceFolder } from './components/LaptopBanners.tsx';
+import { tell } from './dialog.tsx';
 import type { MenuSpec } from './menu.tsx';
 import { resolveMissingFolder } from './menus.ts';
 import { useStore } from './store.ts';
@@ -10,6 +12,19 @@ import { useStore } from './store.ts';
  *  move (the prompt was cancelled, or the project removed). */
 export async function fixFolderBeforeMove(ws: WorkspaceInfo): Promise<boolean> {
   return !ws.missing || resolveMissingFolder(ws);
+}
+
+/** Makes sure a project's folder is on this laptop before a chat moves or a task starts there. The projects are reloaded
+ *  first, so a folder moved since the page loaded gets the missing-folder prompt; one never set here asks where it is.
+ *  False: cancelled. */
+export async function ensureProjectFolder(workspaceId: string): Promise<boolean> {
+  await refreshProjects();
+  const ws = useStore.getState().workspaces.find((w) => w.id === workspaceId);
+  if (!ws) return true; // the server says it's gone
+  if (ws.missing) return fixFolderBeforeMove(ws);
+  if (ws.path !== null) return true;
+  try { return await chooseWorkspaceFolder(ws); }
+  catch (e) { await tell(e instanceof Error ? e.message : String(e), "Couldn't use that folder"); return false; }
 }
 
 /** Moves the DM to `ws` (null: No project). */
