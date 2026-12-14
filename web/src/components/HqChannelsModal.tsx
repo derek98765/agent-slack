@@ -28,7 +28,8 @@ export default function HqChannelsModal() {
       const { deleted, backup } = await api.deleteHqChannels(channels.map(({ id, messages }) => ({ id, messages })));
       await refresh();
       closePanel();
-      void tell(`The backup is in ${backup}.`, `${count(deleted.length, 'channel')} deleted`);
+      // The button that opened this went with the channels, so the focus goes to the open conversation's row.
+      void tell(`The backup is in ${backup}.`, `${count(deleted.length, 'channel')} deleted`).then(() => document.querySelector<HTMLElement>('.sb-item.active')?.focus());
     } catch (e) {
       setError(errText(e));
       void load(); // what the next try would delete

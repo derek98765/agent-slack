@@ -98,7 +98,7 @@ export default function NewChannelModal() {
                 </label>
               )}
               <label className="details-field">
-                <span className="details-label">Name</span>
+                <span className="details-label">Channel name</span>
                 <span className="search-field form">
                   <Icon name="hash" size={14} />
                   <TextField appearance="inline" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus={!newProject} spellCheck={false} />
