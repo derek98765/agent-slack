@@ -90,6 +90,8 @@ async function setup(replies: Record<string, Reply> = {}, engine: AgentEngine = 
     const n = counts[i.agent.name] = (counts[i.agent.name] ?? 0) + 1;
     const r = replies[i.agent.name] ?? 'Done.';
     const text = typeof r === 'function' ? await r(i, n) : r;
+    // What runner.ts returns for a Claude API error: the error is the reply's text, and `error` stays null.
+    if (text.startsWith('API ERROR ')) return { text: text.slice(10), blocks: [{ type: 'text', text: text.slice(10) }], sessionId: 's-x', costUsd: 0, error: null, apiError: text.slice(10) };
     if (text.startsWith('ERROR ')) return { text: '', blocks: [], sessionId: null, costUsd: null, error: text.slice(6) };
     return { text, blocks: [{ type: 'text', text }], sessionId: i.sessionId ?? `${i.agent.engine === 'claude' ? '' : `${i.agent.engine}:`}s-${n}`, costUsd: 0, error: null };
   };
@@ -278,6 +280,15 @@ describe('the report back', () => {
     await s.start(s.dm);
     expect(await s.reports(s.dm)).toEqual([expect.objectContaining({ outcome: 'failed', result: 'usage limit reached' })]);
   });
+  it('says so when Claude answered with an API error, unless the Manager carried on after it', async () => {
+    const s = await setup({ Dana: suggests("API ERROR There's an issue with the selected model."), PM: (_i, n) => (n === 1 ? SUGGESTION : n === 2 ? '@Dana: add the dark theme' : 'SAY: Dana could not start.') });
+    await s.say(s.dm, 'add dark mode');
+    await s.start(s.dm);
+    expect(await s.reports(s.dm)).toEqual([expect.objectContaining({ outcome: 'failed', result: "There's an issue with the selected model." })]);
+    await s.say(s.pmDm, 'add dark mode to the shop');
+    await s.start(s.pmDm, { workspaceId: s.shop.id });
+    expect(await s.reports(s.pmDm)).toEqual([expect.objectContaining({ outcome: 'done', result: 'Dana could not start.' })]);
+  });
   it('says so when the user stopped it', async () => {
     const s = await setup({ Dana: suggests((i) => new Promise((resolve) => i.signal!.addEventListener('abort', () => resolve('half'), { once: true }))) });
     await s.say(s.dm, 'add dark mode');
@@ -292,8 +303,26 @@ describe('the report back', () => {
     await s.say(s.dm, 'add dark mode');
     const { channel } = await s.start(s.dm);
     expect(await s.reports(s.dm)).toEqual([]);
+    const waiting = async () => (await s.call('GET', `/api/conversations/${channel.id}/waiting`)).body.waiting;
+    expect(await waiting()).toBe(true);
     await s.say(channel.id, '@Dana navy');
+    expect(await waiting()).toBe(false);
     expect(await s.reports(s.dm)).toEqual([expect.objectContaining({ outcome: 'done', result: 'Used navy.' })]);
+  });
+  it('a channel also waits for the user on a paused question, whatever was posted after it, and on an approval', async () => {
+    const s = await setup();
+    const c = (await s.call('POST', '/api/conversations', { title: 'work', memberIds: [s.dana.id], workspaceId: s.shop.id })).body.id as string;
+    const waiting = async () => (await s.call('GET', `/api/conversations/${c}/waiting`)).body.waiting;
+    const ask = (status: 'waiting' | 'answered') => [{ type: 'question' as const, questions: [], status, reply: null }];
+    const m = await s.db.insertMessage({ conversationId: c, sender: 'agent', agentId: s.dana.id, kind: 'ask', text: 'Which blue?', blocks: ask('waiting') });
+    await s.db.insertMessage({ conversationId: c, sender: 'agent', agentId: 'pm', text: 'Meanwhile' });
+    expect(await waiting()).toBe(true);
+    await s.db.updateMessage(m.id, { text: m.text, blocks: ask('answered') });
+    expect(await waiting()).toBe(false);
+    const a = await s.db.insertApproval({ conversationId: c, agentId: s.dana.id, toolName: 'Bash', input: {} });
+    expect(await waiting()).toBe(true);
+    await s.db.resolveApproval(a.id, 'allowed');
+    expect(await waiting()).toBe(false);
   });
   it('a task cut off by a restart is reported once as failed', async () => {
     const s = await setup({ Dana: suggests() });

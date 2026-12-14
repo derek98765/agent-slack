@@ -40,6 +40,8 @@ export class ChatTasks {
     d.bus.subscribe((e) => {
       // A later turn takes over from a failed one: the Manager's follow-up, say. Only the last one's end counts.
       if (e.type === 'turn.started') this.ends.delete(e.conversationId);
+      // Claude's API errors (usage limit, overload, signed out, unknown model) come as a reply, with no turn.error.
+      else if (e.type === 'turn.done' && e.apiError) this.ends.set(e.message.conversationId, { outcome: 'failed', why: e.apiError });
       else if (e.type === 'turn.error') {
         this.ends.set(e.conversationId, e.error === 'stopped' ? { outcome: 'stopped', why: 'It was stopped before it finished.' } : { outcome: 'failed', why: e.error });
       }
@@ -54,6 +56,13 @@ export class ChatTasks {
   /** The user pressed Stop in a conversation. Queued work that never began ends no turn, so it is noted here. */
   stopped(conversationId: string): void {
     if (this.d.orchestrator.isActive(conversationId)) this.ends.set(conversationId, { outcome: 'stopped', why: 'It was stopped before it finished.' });
+  }
+
+  /** Whether the agents in a channel wait for the user's answer: a turn paused on a question or plan, or one asked at the
+   *  end of a reply. */
+  async waitsForUser(conversationId: string): Promise<boolean> {
+    const messages = await this.d.db.listMessages(conversationId);
+    return asksUser(messages) || messages.some((m) => m.kind === 'ask' && (questionOf(m) ?? planOf(m))?.status === 'waiting');
   }
 
   /** On boot: tasks that were running on this laptop when the server stopped never end by themselves. */

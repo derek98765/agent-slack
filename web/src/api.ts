@@ -144,6 +144,8 @@ export const api = {
   startSuggestedTask: (messageId: string, workspaceId: string) => post(`/api/messages/${messageId}/task/start`, 'POST', { workspaceId }).then((r) => json<{ conversation: ConversationWithMembers }>(r)),
   /** "Do it here": the agent does the suggested task in its DM. */
   doSuggestedTaskHere: (messageId: string) => post(`/api/messages/${messageId}/task/here`, 'POST', {}).then((r) => json<{ message: Message }>(r)),
+  /** Whether a started task's channel waits for the user's answer or approval. */
+  taskWaiting: (conversationId: string) => fetch(`/api/conversations/${conversationId}/waiting`).then((r) => json<{ waiting: boolean }>(r)),
   /** Whether a started task has code to review and merge. */
   taskResult: (conversationId: string) => fetch(`/api/conversations/${conversationId}/task-result`).then((r) => json<TaskResultState>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),

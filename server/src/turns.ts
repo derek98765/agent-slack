@@ -399,7 +399,7 @@ export class TurnCoordinator {
           });
           messageId = message.id;
           const outcome = result.stopped || this.wasStopped(conversationId, turnId) ? 'stopped' : result.error ? 'failed' : undefined;
-          bus.emit({ type: 'turn.done', turnId, message, ...(outcome ? { outcome } : {}) });
+          bus.emit({ type: 'turn.done', turnId, message, ...(outcome ? { outcome } : {}), ...(result.apiError ? { apiError: result.apiError } : {}) });
           if (offer) await replaceOlderOffers(db, bus, message);
         }
         if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });

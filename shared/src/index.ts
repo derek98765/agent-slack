@@ -687,7 +687,8 @@ export type ServerEvent =
   | { type: 'turn.started'; turnId: string; conversationId: string; agentId: string; startedAt?: string; task?: string } // startedAt: ISO, placed and timed by it in the live view
   | { type: 'turn.delta'; turnId: string; text: string }
   | { type: 'turn.block'; turnId: string; block: MessageBlock }
-  | { type: 'turn.done'; turnId: string; message: Message; outcome?: 'stopped' | 'failed' }
+  /** `apiError`: the reply is an API error Claude wrote out (a usage limit, an unknown model), not the agent's words. */
+  | { type: 'turn.done'; turnId: string; message: Message; outcome?: 'stopped' | 'failed'; apiError?: string }
   | { type: 'turn.silent'; turnId: string; conversationId: string } // finished with nothing to show (e.g. the PM said DONE)
   | { type: 'turn.error'; turnId: string; conversationId: string; error: string }
   | { type: 'cost.capped'; conversationId: string; capUsd: number; spentUsd: number }

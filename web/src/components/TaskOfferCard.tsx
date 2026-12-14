@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import type { ConversationWithMembers, TaskOfferBlock, WorkspaceInfo } from 'shared';
+import type { ConversationWithMembers, ServerEvent, TaskOfferBlock, WorkspaceInfo } from 'shared';
 import { api } from '../api.ts';
 import { ensureProjectFolder } from '../dmProject.ts';
 import { TIP_TEXT, useOnboarding } from '../onboarding.ts';
-import { isWorking, useStore } from '../store.ts';
+import { isWorking, serverEventListeners, useStore } from '../store.ts';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
 import { Button, Pill } from './ui/Controls.tsx';
@@ -24,7 +24,7 @@ export default function TaskOfferCard({ messageId, block, dm }: { messageId: str
   const tipsSeen = useOnboarding((s) => s.tipsSeen);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'start' | 'here' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ what: 'start' | 'here'; text: string } | null>(null);
   const [whole, setWhole] = useState(false);
   const agent = dm.members[0];
   const own = workspaces.find((w) => w.id === dm.workspaceId);
@@ -34,7 +34,7 @@ export default function TaskOfferCard({ messageId, block, dm }: { messageId: str
   const run = async (what: 'start' | 'here', work: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(what); setError(null);
-    try { await work(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(null); }
+    try { await work(); } catch (e) { setError({ what, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(null); }
   };
   // The card turns into its one-line form on the server's message.updated event.
   const start = (ws: WorkspaceInfo) => run('start', async () => {
@@ -70,10 +70,10 @@ export default function TaskOfferCard({ messageId, block, dm }: { messageId: str
           <span className="tip-badge">Tip</span><p className="min-w-0 flex-1">{TIP_TEXT.start_task}</p>
         </div>
       )}
-      {error && <p className="task-offer-error" role="alert">{error}</p>}
+      {error && <p className="task-offer-error" role="alert">{error.text}</p>}
       <div className="plan-actions">
         <Button appearance="primary" disabled={!!busy || !project} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void start(project)}>
-          <Icon name="task" size={13} />{busy === 'start' ? 'Starting…' : error ? 'Try again' : 'Start as task'}
+          <Icon name="task" size={13} />{busy === 'start' ? 'Starting…' : error?.what === 'start' ? 'Try again' : 'Start as task'}
         </Button>
       </div>
       {!agent?.admin && <Button appearance="link" className="task-offer-here" disabled={!!busy} onClick={() => void run('here', () => api.doSuggestedTaskHere(messageId))}>Do it here</Button>}
@@ -89,17 +89,45 @@ function addProject(dmId: string) {
 
 const STATE: Record<Exclude<TaskOfferBlock['status'], 'open'>, string> = { started: 'Started', here: 'In this chat', replaced: 'Replaced by a newer one' };
 
+/** Whether the task's channel waits for the user. The chat doesn't hold that channel's messages, so the server says;
+ *  asked again whenever something happens there, and after a reconnect. */
+function useWaiting(channelId: string | undefined): boolean {
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    setWaiting(false);
+    if (!channelId) return;
+    let latest = 0;
+    const check = () => {
+      const n = ++latest;
+      api.taskWaiting(channelId).then((r) => { if (n === latest) setWaiting(r.waiting); }).catch(() => { /* the next event asks again */ });
+    };
+    const onEvent = (e: ServerEvent) => {
+      const id = e.type === 'message.created' || e.type === 'message.updated' || e.type === 'turn.done' ? e.message.conversationId
+        : e.type === 'approval.requested' || e.type === 'approval.resolved' ? e.approval.conversationId
+        : e.type === 'conversation.cleared' ? e.conversationId : null;
+      if (id === channelId || e.type === 'turn.snapshot') check();
+    };
+    check();
+    serverEventListeners.add(onEvent);
+    return () => { latest = -1; serverEventListeners.delete(onEvent); };
+  }, [channelId]);
+  return waiting;
+}
+
 function Answered({ block }: { block: TaskOfferBlock }) {
   const [shown, setShown] = useState(false);
   const channel = useStore((s) => s.conversations.find((c) => c.id === block.conversationId));
-  const working = useStore((s) => !!block.conversationId && isWorking(s, block.conversationId));
+  const waiting = useWaiting(channel && !channel.archivedAt ? channel.id : undefined);
+  const working = useStore((s) => !waiting && !!block.conversationId && isWorking(s, block.conversationId));
   const status = block.status as Exclude<TaskOfferBlock['status'], 'open'>;
   return (
     <div className="qc qc-compact done" role="group" aria-label="Suggested task">
       <div className="qc-meta">
         <Icon name="task" size={13} />
         <span className="min-w-0 flex-1 wrap-any">{block.title}</span>
-        <Pill className={working ? 'success' : undefined}>{status === 'started' && !working && <Icon name="check" size={11} />}{working ? 'Working' : STATE[status]}</Pill>
+        <Pill className={waiting ? 'accent' : working ? 'success' : undefined}>
+          {status === 'started' && !working && !waiting && <Icon name="check" size={11} />}{waiting ? 'Waiting for you' : working ? 'Working' : STATE[status]}
+        </Pill>
         {channel && <Button appearance="link" onClick={() => void useStore.getState().showInChat(channel.id, null)}>#{channel.title}</Button>}
         {status === 'started' && !channel && <span className="font-normal text-ink-muted">Its channel was deleted</span>}
         <Button appearance="link" className="quiet" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide brief' : 'Show brief'}</Button>

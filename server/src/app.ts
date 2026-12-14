@@ -1204,6 +1204,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.post('/api/messages/:id/task/here', async (c) => {
     try { return c.json({ message: await chatTasks.doHere(c.req.param('id')) }, 201); } catch (e) { return refused(c, e); }
   });
+  /** Whether a started task's channel waits for the user: a question, a plan or an approval. */
+  app.get('/api/conversations/:id/waiting', async (c) => {
+    const channel = await db.getConversation(c.req.param('id'));
+    if (!channel) return c.json({ error: 'not found' }, 404);
+    return c.json({ waiting: !channel.archivedAt && ((await approvals.pending(channel.id)).length > 0 || await chatTasks.waitsForUser(channel.id)) });
+  });
   /** Where a started task's code stands, for the result card's buttons. */
   app.get('/api/conversations/:id/task-result', async (c) => {
     const channel = await db.getConversation(c.req.param('id'));
