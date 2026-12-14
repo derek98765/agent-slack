@@ -49,6 +49,22 @@ function setup(extra: Partial<RunTurnInput> = {}) {
   return { root, cwd, memoryDir, seen, input };
 }
 
+// Codex's session logs live under CODEX_HOME: point it at an empty folder so no test reads or touches the real ~/.codex.
+const codexHome = mkdtempSync(join(tmpdir(), 'codex-home-'));
+process.env.CODEX_HOME = codexHome;
+
+const c = (input: number, cached: number, output: number) => ({ input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, reasoning_output_tokens: 0, total_tokens: input + output });
+/** One log line like Codex writes: the thread's running total so far, and what the last model call alone used. */
+const tokenLine = (total: ReturnType<typeof c>, last: ReturnType<typeof c>) =>
+  JSON.stringify({ timestamp: 't', type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: total, last_token_usage: last, model_context_window: 475000 } } });
+function writeLog(threadId: string, lines: string[]) {
+  const dir = join(codexHome, 'sessions', '2026', '12', '15'); mkdirSync(dir, { recursive: true });
+  const file = join(dir, `rollout-2026-12-15T00-00-00-${threadId}.jsonl`);
+  writeFileSync(file, lines.join('\n') + '\n');
+  return file;
+}
+const sdkUsage = (total: ReturnType<typeof c>) => ({ type: 'turn.completed', usage: { ...total } }) as ThreadEvent;
+
 const started = (id: string) => ({ type: 'thread.started', thread_id: id }) as ThreadEvent;
 const item = (phase: 'started' | 'completed', it: Record<string, unknown>) => ({ type: `item.${phase}`, item: it }) as unknown as ThreadEvent;
 
@@ -71,7 +87,8 @@ describe('runCodexTurn', () => {
     ]);
     const r = await runCodexTurn(input, { createCodex });
 
-    expect(r).toMatchObject({ sessionId: 'codex:t-1', costUsd: null, usage: { inputTokens: 100, cacheReadTokens: 0, outputTokens: 20, contextTokens: 120 }, error: null, text: 'Fixed it.' });
+    // No session log here, so this turn's own tokens are known (new thread) but the context size is not: 0, never a guess.
+    expect(r).toMatchObject({ sessionId: 'codex:t-1', costUsd: null, usage: { inputTokens: 100, cacheReadTokens: 0, outputTokens: 20, contextTokens: 0 }, error: null, text: 'Fixed it.' });
     expect(r.blocks).toEqual([
       { type: 'tool_use', id: 'i1', name: 'Bash', input: { command: 'npm test' } },
       { type: 'tool_result', toolUseId: 'i1', content: '1 failing', isError: true },
@@ -142,12 +159,75 @@ describe('runCodexTurn', () => {
     const engine = fakeCodex([
       { type: 'turn.completed', usage: { input_tokens: 7000, cached_input_tokens: 5000, cache_write_input_tokens: 0, output_tokens: 200, reasoning_output_tokens: 100 } },
     ]);
-    const { input } = setup({ agent: { ...agent, model: 'gpt-6.2-sol' }, sessionId: 'codex:t-1' });
+    const { input } = setup({ agent: { ...agent, model: 'gpt-6.2-sol' } });
     const reply = await runCodexTurn(input, engine);
     expect(reply.estimatedCostUsd).toBeCloseTo(0.0065, 8);
     expect(reply.costUsd).toBeNull();
     const unknown = await runCodexTurn({ ...input, agent: { ...input.agent, model: 'custom-model' } }, engine);
     expect(unknown.estimatedCostUsd).toBeUndefined();
+  });
+
+  describe('token usage', () => {
+    // Real shape: thread t-q had two turns. Turn 1 made one call; turn 2 made four. The SDK reports the running total.
+    const turn1 = c(30183, 7296, 151);
+    const turn2Calls = [c(32006, 30080, 126), c(33689, 31872, 54), c(33799, 33664, 66), c(33922, 33664, 88)];
+    const sum = (list: ReturnType<typeof c>[]) => list.reduce((a, x) => c(a.input_tokens + x.input_tokens, a.cached_input_tokens + x.cached_input_tokens, a.output_tokens + x.output_tokens), c(0, 0, 0));
+    const afterTurn2 = sum([turn1, ...turn2Calls]);
+
+    it('a new thread: this turn is the total, the context is the last model call', async () => {
+      const { input } = setup({ agent: { ...agent, model: 'gpt-6.2-sol' } });
+      writeLog('t-new', ['{"type":"session_meta"}', tokenLine(c(20000, 5000, 100), c(10000, 5000, 60)), tokenLine(c(30000, 12000, 150), c(10000, 7000, 50))]);
+      const r = await runCodexTurn(input, fakeCodex([started('t-new'), sdkUsage(c(30000, 12000, 150))]));
+      expect(r.usage).toEqual({ inputTokens: 18000, cacheReadTokens: 12000, cacheWriteTokens: 0, outputTokens: 150, contextTokens: 10050 });
+      expect(r.estimatedCostUsd).toBeCloseTo((18000 * 2 + 12000 * 0.1 + 150 * 10) / 1e6, 8);
+    });
+
+    it('a resumed thread: usage and cost are only this turn, the context only the last call', async () => {
+      const { input } = setup({ agent: { ...agent, model: 'gpt-6.2-sol' }, sessionId: 'codex:t-q' });
+      const lines = ['{"type":"session_meta"}', tokenLine(turn1, turn1), ...turn2Calls.map((l, i) => tokenLine(sum([turn1, ...turn2Calls.slice(0, i + 1)]), l))];
+      writeLog('t-q', lines.slice(0, 2)); // the log as it was before turn 2...
+      const { createCodex } = fakeCodex([sdkUsage(afterTurn2)], {});
+      const withLog = (inner: typeof createCodex): typeof createCodex => (o) => {
+        const codex = inner(o);
+        return { ...codex, resumeThread: (id, opts) => { const t = codex.resumeThread(id, opts); return { runStreamed: async (i, t2) => { writeLog('t-q', lines); return t.runStreamed(i, t2); } }; } }; // ...and after it
+      };
+      const r = await runCodexTurn(input, { createCodex: withLog(createCodex), logWaitMs: 0 });
+      const turn = sum(turn2Calls);
+      expect(r.usage).toEqual({ inputTokens: turn.input_tokens - turn.cached_input_tokens, cacheReadTokens: turn.cached_input_tokens, cacheWriteTokens: 0, outputTokens: turn.output_tokens, contextTokens: 33922 + 88 });
+      expect(r.usage!.contextTokens).toBeLessThan(100_000);
+      expect(r.estimatedCostUsd).toBeCloseTo((r.usage!.inputTokens * 2 + r.usage!.cacheReadTokens * 0.1 + r.usage!.outputTokens * 10) / 1e6, 8);
+    });
+
+    it('a missing log: no crash, no cost on a resumed turn, and a context of 0 so no summary starts', async () => {
+      const resumed = await runCodexTurn(setup({ agent: { ...agent, model: 'gpt-6.2-sol' }, sessionId: 'codex:t-gone' }).input, { ...fakeCodex([sdkUsage(afterTurn2)]), logWaitMs: 0 });
+      expect(resumed.error).toBeNull();
+      expect(resumed.usage).toEqual({ inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, contextTokens: 0 });
+      expect(resumed.estimatedCostUsd).toBeUndefined();
+    });
+
+    it('a log with no readable token_count, or a half-written last line, falls back the same way', async () => {
+      writeLog('t-junk', ['{"type":"session_meta"}', '{"payload":{"type":"token_count","info":{"total_token_usage":{"input_tok']);
+      const r = await runCodexTurn(setup({ sessionId: 'codex:t-junk' }).input, { ...fakeCodex([sdkUsage(afterTurn2)]), logWaitMs: 0 });
+      expect(r.error).toBeNull();
+      expect(r.usage).toMatchObject({ inputTokens: 0, contextTokens: 0 });
+      // A half-written line after good ones: the good one counts.
+      writeLog('t-half', [tokenLine(c(900, 0, 10), c(900, 0, 10)), '{"payload":{"type":"token_count","info":{"total_tok']);
+      const fresh = await runCodexTurn(setup().input, { ...fakeCodex([started('t-half'), sdkUsage(c(900, 0, 10))]), logWaitMs: 0 });
+      expect(fresh.usage).toMatchObject({ inputTokens: 900, outputTokens: 10, contextTokens: 910 });
+    });
+
+    it('a log that has not caught up with the SDK is not trusted', async () => {
+      writeLog('t-late', [tokenLine(c(500, 0, 5), c(500, 0, 5))]);
+      const r = await runCodexTurn(setup().input, { ...fakeCodex([started('t-late'), sdkUsage(c(900, 0, 10))]), logWaitMs: 0 });
+      expect(r.usage).toMatchObject({ inputTokens: 900, outputTokens: 10, contextTokens: 0 });
+    });
+
+    it('reads only the end of a big log', async () => {
+      const filler = JSON.stringify({ type: 'response_item', payload: { text: 'x'.repeat(1000) } });
+      writeLog('t-big', [tokenLine(c(100, 0, 1), c(100, 0, 1)), ...Array.from({ length: 3000 }, () => filler), tokenLine(c(250, 0, 4), c(150, 0, 3)), ...Array.from({ length: 5 }, () => filler)]);
+      const r = await runCodexTurn(setup().input, { ...fakeCodex([started('t-big'), sdkUsage(c(250, 0, 4))]), logWaitMs: 0 });
+      expect(r.usage).toMatchObject({ contextTokens: 153 });
+    });
   });
 
   it('reports a failed turn, a missing thread, and a stop', async () => {
