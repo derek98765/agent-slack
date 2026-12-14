@@ -49,7 +49,7 @@ export class ChatTasks {
     d.orchestrator.onIdle((id) => {
       const end = this.ends.get(id) ?? null;
       this.ends.delete(id);
-      void this.report(id, end);
+      void this.report(id, end, d.orchestrator.unfinished(id));
     });
   }
 
@@ -119,7 +119,7 @@ export class ChatTasks {
         '',
         ...(base ? [`${alone ? 'You work' : 'Agents: you work'} on the branch \`${conversation.branch}\`. Commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`, ''] : []),
         alone ? 'When it is done, end with a short summary of the result: it is posted back in the chat this came from.'
-          : 'When the work is done, reply with one "SAY: ..." line summing up the result: it is posted back in the chat this came from.',
+          : 'When the work is done, wrap it up with a few "SAY: ..." lines: they are posted back in the chat this came from.',
       ].join('\n');
       const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text });
       bus.emit({ type: 'message.created', message: kickoff });
@@ -147,17 +147,18 @@ export class ChatTasks {
   }
 
   /** Posts a finished run's result in the chat it was started from: once, for the run the card started. What is asked in
-   *  the channel afterwards stays there. `end`: how the round ended, when it wasn't by finishing. */
-  report(conversationId: string, end: RoundEnd | null = null): Promise<void> {
+   *  the channel afterwards stays there. `end`: how the round ended, when it wasn't by finishing. `unfinished`: what an
+   *  agent left undone although the round went on, to the Manager's wrap-up say (stage 57): no success either. */
+  report(conversationId: string, end: RoundEnd | null = null, unfinished: RoundEnd | null = null): Promise<void> {
     const next = (this.reporting.get(conversationId) ?? Promise.resolve())
-      .then(() => this.postReport(conversationId, end))
+      .then(() => this.postReport(conversationId, end, unfinished))
       .catch((err) => console.error('task report:', err))
       .finally(() => { if (this.reporting.get(conversationId) === next) this.reporting.delete(conversationId); });
     this.reporting.set(conversationId, next);
     return next;
   }
 
-  private async postReport(conversationId: string, end: RoundEnd | null): Promise<void> {
+  private async postReport(conversationId: string, end: RoundEnd | null, unfinished: RoundEnd | null): Promise<void> {
     const { db, bus, orchestrator } = this.d;
     const origin = await db.getTaskOrigin(conversationId);
     if (!origin || origin.reported || orchestrator.isActive(conversationId)) return; // a new round's end reports instead
@@ -171,7 +172,10 @@ export class ChatTasks {
 
     const lastNote = messages.at(-1);
     const last = messages.filter((m) => m.sender === 'agent' && m.kind !== 'routing' && m.text.trim()).at(-1);
+    // The Manager's wrap-up says what isn't done in plain words; without one, the reason itself.
+    const told = last && last.agentId === channel.orchestratorId ? finalText(last) : null;
     const ended: { outcome: TaskOutcome; why: string } = end
+      ?? (unfinished && !lanes ? { outcome: unfinished.outcome, why: told ?? unfinished.why } : null)
       ?? (lastNote?.sender === 'system' && PAUSED_NOTE.test(lastNote.text) ? { outcome: 'stopped', why: lastNote.text }
         : last ? { outcome: 'done', why: finalText(last) } : { outcome: 'failed', why: 'No agent replied in the channel.' });
     const block: TaskReportBlock = {

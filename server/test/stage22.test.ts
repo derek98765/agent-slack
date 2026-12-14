@@ -87,7 +87,7 @@ describe('stage 22: stop one agent', () => {
   });
 
   it('a stopped agent in an earlier step doesn\'t cancel the next step, and the PM hears it was stopped', async () => {
-    const s = (await setup({ PM: (n) => (n === 1 ? '@Builder: build it\nTHEN\n@Tester: test it' : 'DONE') }));
+    const s = (await setup({ PM: (n) => (n === 1 ? '@Builder: build it\nTHEN\n@Tester: test it' : 'SAY: The build was stopped.') }));
     await s.post('ship the feature');
     await s.tick();
     s.release('PM');

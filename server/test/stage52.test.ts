@@ -280,14 +280,50 @@ describe('the report back', () => {
     await s.start(s.dm);
     expect(await s.reports(s.dm)).toEqual([expect.objectContaining({ outcome: 'failed', result: 'usage limit reached' })]);
   });
-  it('says so when Claude answered with an API error, unless the Manager carried on after it', async () => {
+  it('says so when Claude answered with an API error, also when the Manager wrapped it up after', async () => {
     const s = await setup({ Dana: suggests("API ERROR There's an issue with the selected model."), PM: (_i, n) => (n === 1 ? SUGGESTION : n === 2 ? '@Dana: add the dark theme' : 'SAY: Dana could not start.') });
     await s.say(s.dm, 'add dark mode');
     await s.start(s.dm);
     expect(await s.reports(s.dm)).toEqual([expect.objectContaining({ outcome: 'failed', result: "There's an issue with the selected model." })]);
     await s.say(s.pmDm, 'add dark mode to the shop');
     await s.start(s.pmDm, { workspaceId: s.shop.id });
-    expect(await s.reports(s.pmDm)).toEqual([expect.objectContaining({ outcome: 'done', result: 'Dana could not start.' })]);
+    expect(await s.reports(s.pmDm)).toEqual([expect.objectContaining({ outcome: 'failed', result: 'Dana could not start.' })]);
+  });
+  it('still says it failed when the Manager asked how to go on and the user let it go, and is done once someone finishes it', async () => {
+    for (const [answer, outcome] of [['SAY: Fine, we leave it.', 'failed'], ['@Quinn: add it', 'done']]) {
+      const s = await setup({
+        Dana: 'API ERROR usage limit reached', Quinn: 'Added it.',
+        PM: (_i, n) => [SUGGESTION, '@Dana: add the dark theme', 'ASK: Dana hit a limit. Shall Quinn do it?', answer, 'SAY: Quinn added it.'][n - 1],
+      });
+      s.db.createAgent({ name: 'Quinn', description: 'Frontend' });
+      await s.say(s.pmDm, 'add dark mode to the shop');
+      const { channel } = await s.start(s.pmDm, { workspaceId: s.shop.id });
+      expect(await s.reports(s.pmDm)).toEqual([]);
+      await s.say(channel.id, 'your call');
+      expect((await s.reports(s.pmDm)).map((r) => r.outcome)).toEqual([outcome]);
+    }
+  });
+  it('is done when the Manager gave the failed work to someone who finished it, and stopped when the user stopped a part', async () => {
+    const s = await setup({
+      Dana: 'ERROR usage limit reached', Quinn: 'Added the dark theme.',
+      PM: (_i, n) => [SUGGESTION, '@Dana: add the dark theme', '@Quinn: add the dark theme', 'SAY: Dana hit a limit.\nSAY: Quinn added it instead.'][n - 1],
+    });
+    s.db.createAgent({ name: 'Quinn', description: 'Frontend' });
+    await s.say(s.pmDm, 'add dark mode to the shop');
+    await s.start(s.pmDm, { workspaceId: s.shop.id });
+    expect(s.calls[3].prompt).toContain('not finished: Dana: usage limit reached');
+    expect(await s.reports(s.pmDm)).toEqual([expect.objectContaining({ outcome: 'done', result: 'Dana hit a limit.\n\nQuinn added it instead.' })]);
+
+    const t = await setup({
+      Dana: (i) => new Promise((resolve) => i.signal!.addEventListener('abort', () => resolve('half'), { once: true })),
+      PM: (_i, n) => [SUGGESTION, '@Dana: add the dark theme', 'SAY: You stopped Dana, so the dark theme is not there yet.'][n - 1],
+    });
+    await t.say(t.pmDm, 'add dark mode to the shop');
+    const r = await t.call('POST', `/api/messages/${(await t.offer(t.pmDm))!.id}/task/start`, { workspaceId: t.shop.id });
+    await new Promise((done) => setTimeout(done, 300));
+    await t.call('POST', `/api/conversations/${r.body.conversation.id}/stop`, { agentId: t.dana.id });
+    await t.idle(r.body.conversation.id);
+    expect(await t.reports(t.pmDm)).toEqual([expect.objectContaining({ outcome: 'stopped', result: 'You stopped Dana, so the dark theme is not there yet.' })]);
   });
   it('says so when the user stopped it', async () => {
     const s = await setup({ Dana: suggests((i) => new Promise((resolve) => i.signal!.addEventListener('abort', () => resolve('half'), { once: true }))) });

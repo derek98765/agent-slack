@@ -1,6 +1,7 @@
 import { knownEquipped } from './minds.ts';
 import { MAX_FIX_ROUNDS, type Agent, type MessageKind } from 'shared';
 import { parseQuestionBlocks, type ParsedQuestions } from './questions.ts';
+import { wrapUpRule } from './wrapUp.ts';
 
 /** One "@Name: task" line from the orchestrator. */
 export interface Assignment { agent: Agent; task: string }
@@ -83,7 +84,9 @@ const reviewLoop = (userName: string): string[] => [
 ];
 
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
-export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean; staffedTask?: boolean }): string {
+export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean; staffedTask?: boolean;
+  /** It ends with a wrap-up for the user (stage 57); not in a lane run, which has its own report. */ wrapsUp?: boolean;
+  /** What the app knows isn't finished (wrapUp.ts). */ note?: string }): string {
   const others = a.members.filter((m) => m.id !== a.self.id);
   return [
     a.anyAgent
@@ -99,8 +102,10 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text.`,
     `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what, like "SAY: You want the button to say Save. Dana will change it, and Quinn checks it after."`,
     `SAY and ASK lines sound like a colleague: full sentences, no file names, branches, commits or commands. Each SAY line shows as its own message of one or two sentences, so use several. The assignments stay precise.`,
+    ...(a.wrapsUp ? [`When agents have done work and nothing is left to assign, don't reply DONE: wrap up in two to four SAY lines: ${wrapUpRule(a.userName)}. Never call failed, stopped or unchecked work done. ASK there only if the work can't go on without the answer. When an agent only answered a question, reply just DONE: ${a.userName} has read the answer.`] : []),
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,
+    ...(a.note ? [a.note] : []),
     ``,
     a.bundle,
   ].join('\n');

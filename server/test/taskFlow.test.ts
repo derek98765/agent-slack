@@ -135,7 +135,8 @@ describe('moving a task card', () => {
     s.calls.length = 0;
     await s.move(t.id, 'review');
     await s.idle(conv);
-    expect(s.calls.map((c) => c.agent)).toEqual(['PM', 'Reviewer', 'PM']);
+    // The last one asks the silent PM for its wrap-up (stage 57).
+    expect(s.calls.map((c) => c.agent)).toEqual(['PM', 'Reviewer', 'PM', 'PM']);
     expect(s.calls[0].prompt).toContain('Moved to Review: Add b');
     expect(s.calls[0].prompt).toContain(`git diff ${s.base}...HEAD`);
     expect(s.calls[0].prompt).toContain('b.txt');
