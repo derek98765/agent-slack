@@ -14,12 +14,14 @@ const TOTALS = `COALESCE(SUM(input_tokens), 0) AS "inputTokens", COALESCE(SUM(ca
 export class UsageStore {
   constructor(private readonly sql: Sql) {}
 
-  async record(input: { conversationId: string; agentId: string; messageId?: string | null; kind?: UsageKind; usage: TokenUsage; costUsd: number | null }): Promise<void> {
+  /** `estimatedUsd`: the turn's estimate when the engine reports tokens only (Codex), kept here too because a dropped reply
+   *  has no message to hold it. */
+  async record(input: { conversationId: string; agentId: string; messageId?: string | null; kind?: UsageKind; usage: TokenUsage; costUsd: number | null; estimatedUsd?: number | null }): Promise<void> {
     const u = input.usage;
     await this.sql.run(`INSERT INTO turn_usage (id, conversation_id, agent_id, message_id, kind, input_tokens, cache_read_tokens,
-      cache_write_tokens, output_tokens, context_tokens, cost_usd, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      cache_write_tokens, output_tokens, context_tokens, cost_usd, estimated_cost_usd, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [randomUUID(), input.conversationId, input.agentId, input.messageId ?? null, input.kind ?? 'turn', u.inputTokens, u.cacheReadTokens,
-      u.cacheWriteTokens, u.outputTokens, u.contextTokens, input.costUsd, new Date().toISOString()]);
+      u.cacheWriteTokens, u.outputTokens, u.contextTokens, input.costUsd, input.estimatedUsd ?? null, new Date().toISOString()]);
   }
 
   async conversationTotals(conversationId: string): Promise<UsageTotals> {

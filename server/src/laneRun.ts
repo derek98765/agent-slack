@@ -28,8 +28,10 @@ export class LaneRunner {
   private chains = new Map<string, Promise<void>>();
   /** What happens when every lane has finished: the merge and the report (set by the app). */
   onAllFinished: ((originalId: string) => Promise<void>) | null = null;
-  /** A TODO run's own check (stage 54): why these items can't be reported done yet, or null. */
-  checkDone: ((conv: ConversationWithMembers, state: LaneState, plan: LaneRunPlan) => Promise<string | null>) | null = null;
+  /** Why a TODO run ended early ("you stopped the run…", "the run reached its cost limit…"), or null while it goes on. */
+  endReason: ((originalId: string) => Promise<string | null>) | null = null;
+  /** A TODO run's own check (stage 54): why these newly reported items (their numbers) can't be done yet, or null. */
+  checkDone: ((conv: ConversationWithMembers, state: LaneState, plan: LaneRunPlan, newly: number[]) => Promise<string | null>) | null = null;
 
   constructor(private readonly d: LaneRunDeps) {
     const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('lanes:', err)); };
@@ -89,9 +91,15 @@ export class LaneRunner {
     if (noIssues.length) problems.push(`Say what is still wrong with open item${noIssues.length > 1 ? 's' : ''} ${noIssues.join(', ')}.`);
     if (problems.length) throw new ChannelError(problems.join(' '));
     // Items newly reported done; repeating an earlier report needs no second check.
-    const notYet = items.some((i) => i.done && !recorded.get(i.n)?.done) ? await this.checkDone?.(conv, state, plan) : null;
+    const newly = items.filter((i) => i.done && !recorded.get(i.n)?.done).map((i) => i.n);
+    const notYet = newly.length ? await this.checkDone?.(conv, state, plan, newly) : null;
     if (notYet) throw new ChannelError(notYet, 409);
-    for (const r of items) recorded.set(r.n, { n: r.n, done: r.done, issues: r.done ? '' : r.issues!.trim() });
+    // The newly done items remember where the channel stood, so the next item's check starts after it.
+    const at = newly.length && plan.lanes[state.n - 1].team ? (await db.listMessages(conversationId, { last: 1 })).at(-1)?.id : undefined;
+    for (const r of items) {
+      const after = newly.includes(r.n) ? at : recorded.get(r.n)?.after;
+      recorded.set(r.n, { n: r.n, done: r.done, issues: r.done ? '' : r.issues!.trim(), ...(r.done && after ? { after } : {}) });
+    }
     const results: LaneItemResult[] = own.filter((n) => recorded.has(n)).map((n) => recorded.get(n)!);
     if (partial) {
       await this.save(conv, { ...state, items: results });
@@ -157,7 +165,8 @@ export class LaneRunner {
     const plan = await this.planOf(state.originalId);
     const own = plan?.lanes[state.n - 1]?.items ?? [];
     const recorded = new Map(state.items.map((r) => [r.n, r]));
-    const items = own.map((n) => recorded.get(n) ?? { n, done: false, issues: `the lane stopped without a finish_lane report for it (asked ${MAX_LANE_NUDGES} times)` });
+    const ended = await this.endReason?.(state.originalId);
+    const items = own.map((n) => recorded.get(n) ?? { n, done: false, issues: ended ?? `the team stopped working on this lane before this item was reported as finished (asked ${MAX_LANE_NUDGES} times)` });
     await this.save(conv, { ...state, status: 'finished', items, finishedAt: new Date().toISOString() });
     if (plan) {
       const note = await db.insertMessage({ conversationId, sender: 'system', text: finishedNote(plan, state.n, items) });

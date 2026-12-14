@@ -418,15 +418,18 @@ export class Db {
   }
 
   /** What these conversations cost together, for a run's limit and its report (stage 54). `costUsd` has the replies that
-   *  were never shown too (turn_usage); `estimatedUsd` is the engines that only report tokens (Codex). */
+   *  were never shown too (turn_usage); `estimatedUsd` is the engines that only report tokens (Codex), also counted from
+   *  turn_usage, so a dropped reply or a summary turn counts once like any other (per conversation the larger of the two
+   *  sums: every turn that has an estimate also has a turn_usage row). */
   async spend(ids: string[]): Promise<{ costUsd: number; estimatedUsd: number }> {
     const list = JSON.stringify(ids);
     return (await this.sql.one<{ costUsd: number; estimatedUsd: number }>(`SELECT
       (SELECT COALESCE(SUM(GREATEST(
         (SELECT COALESCE(SUM(cost_usd), 0) FROM messages m WHERE m.conversation_id = c.value),
         (SELECT COALESCE(SUM(cost_usd), 0) FROM turn_usage u WHERE u.conversation_id = c.value))), 0) FROM jsonb_array_elements_text($1::jsonb) c) AS "costUsd",
-      (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM messages WHERE cost_usd IS NULL
-        AND conversation_id IN (SELECT jsonb_array_elements_text($1::jsonb))) AS "estimatedUsd"`, [list]))!;
+      (SELECT COALESCE(SUM(GREATEST(
+        (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM messages m WHERE m.conversation_id = c.value AND m.cost_usd IS NULL),
+        (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM turn_usage u WHERE u.conversation_id = c.value AND u.cost_usd IS NULL))), 0) FROM jsonb_array_elements_text($1::jsonb) c) AS "estimatedUsd"`, [list]))!;
   }
 
   // ---- messages

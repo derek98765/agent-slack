@@ -323,7 +323,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     await chatTasks.report(id);
   };
   const ops = new ChannelOps({
-    ...channelDeps, busy, prune: () => activity.prune(), closing: async (id) => { await previews?.close(id); },
+    ...channelDeps, busy, prune: () => activity.prune(), inRun: (id) => todoRuns.has(id), closing: async (id) => { await previews?.close(id); },
     stop: async (id) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); },
   });
   const cleanup = new CleanupReminder({ db, bus, ops, now });

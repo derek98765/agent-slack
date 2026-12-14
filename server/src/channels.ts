@@ -202,7 +202,11 @@ export interface ChannelOpsDeps extends ChannelDeps {
   closing?: (conversationId: string) => Promise<void>;
   /** Drops activity items pointing at deleted things. */
   prune: () => Promise<unknown>;
+  /** The channel is the work channel or a lane of a TODO run that is going (stage 54): it stays until the run is stopped. */
+  inRun?: (conversationId: string) => Promise<boolean>;
 }
+
+const IN_RUN = 'Stop the TODO run first: this channel is part of it, and the run keeps its limit and its Stop button only while the channel is there.';
 
 /** A work channel and its card: whichever side the user started from, both are found. */
 interface Pair { conv: ConversationWithMembers | null; task: Task | null }
@@ -250,6 +254,7 @@ export class ChannelOps {
     if (p.conv?.kind === 'direct') throw new ChannelError('a DM cannot be archived');
     if (p.conv?.isMain) throw new ChannelError('#general cannot be archived');
     if ((p.conv?.archivedAt ?? p.task?.archivedAt)) throw new ChannelError('already archived', 409);
+    if (p.conv && await this.d.inRun?.(p.conv.id)) throw new ChannelError(IN_RUN, 409);
     if (p.conv && this.d.busy(p.conv.id)) {
       if (!opts.stop) throw new ChannelError(`agents are working in #${p.conv.title}`, 409, { busy: true });
       await this.d.stop(p.conv.id);
@@ -300,6 +305,7 @@ export class ChannelOps {
     const { db, bus, tasks } = this.d;
     if (p.conv?.kind === 'direct' && p.conv.members.length) throw new ChannelError('delete the agent to remove a direct chat');
     if (p.conv?.isMain) throw new ChannelError('#general is removed only when the project is removed');
+    if (p.conv && await this.d.inRun?.(p.conv.id)) throw new ChannelError(IN_RUN, 409);
     if (p.conv && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
     // The card first: when its row in TODO.md can't be removed, this throws and nothing is deleted.
     if (p.task) await tasks.delete(p.task.id);

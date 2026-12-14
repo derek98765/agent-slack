@@ -469,6 +469,7 @@ export function laneLines(lane: LaneInfo): string[] {
     `  merge branches, and don't make worktrees.`,
     `- Don't start subagents (the Agent or Task tool): do the work yourself, so it shows in this channel.`,
     `- Work only on this lane's items. The other lanes change other files at the same time: leave their items alone.`,
+    `- If you are asked to review, start your reply with PASS or FAIL, then give your reasons. The lane counts an item as done only after a reply that starts with PASS.`,
     ``,
   ];
 }

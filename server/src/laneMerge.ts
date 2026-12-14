@@ -160,12 +160,17 @@ export class LaneMerger {
       if (existsSync(join(gitDir(dir), 'MERGE_HEAD'))) tryGit(dir, ['merge', '--abort']);
       tryGit(dir, ['reset', '--hard', before]);
     };
+    // Never undo anything in a folder that held unsaved work when we started: `back()` resets it. Only a merge the builder
+    // left unfinished in a conflict round (MERGE_HEAD) is ours to undo. Anything else uncommitted stays exactly as it is,
+    // so nothing is merged or built here either (a failed build would have to be undone).
+    const status = tryGit(dir, ['status', '--porcelain', '--untracked-files=no']);
+    const halfMerge = !!earlier && existsSync(join(gitDir(dir), 'MERGE_HEAD'));
+    if ((!status.ok || status.out) && !halfMerge) {
+      return { kind: 'skip', note: `#${original.title}'s folder has uncommitted changes, so nothing was merged into it, no build was run, and its files were left as they are` };
+    }
     const merged = tryGit(dir, ['merge-base', '--is-ancestor', branch, 'HEAD']).ok;
     if (!merged) {
       if (earlier) back(); // the builder's round didn't land the merge: start again from where it began
-      else if (git(dir, ['status', '--porcelain', '--untracked-files=no'])) {
-        return { kind: 'skip', note: `#${original.title}'s folder has uncommitted changes, so nothing was merged into it` };
-      }
       const email = tryGit(dir, ['config', 'user.email']);
       const who = email.ok && email.out ? [] : ['-c', 'user.name=Agent Chat', '-c', 'user.email=agent-chat@localhost'];
       const res = tryGit(dir, [...who, 'merge', '--no-ff', '--no-edit', '-m', `Merge lane ${state.n} (${branch}) into ${original.branch}`, branch]);
