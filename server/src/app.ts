@@ -8,9 +8,10 @@ import {
   isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, isSetupChatAnswer } from 'shared';
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, isSetupChatAnswer } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
+import { ChatTasks } from './chatTasks.ts';
 import { CleanupReminder } from './cleanup.ts';
 import { branchHasWork, pullRequestMerged } from './archiveOffer.ts';
 import { ActivityStore, quietly } from './activity.ts';
@@ -275,12 +276,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
   const laneRuns = new LaneRunner({ db, bus, orchestrator });
   const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
-  laneMerges.onMerged = (id) => postLaneReport({ db, bus, userName }, id);
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
+  const chatTasks = new ChatTasks({ ...channelDeps, orchestrator });
+  void chatTasks.recover().catch((err: unknown) => console.error('task reports:', err));
+  laneMerges.onMerged = async (id) => { await postLaneReport({ db, bus, userName }, id); await chatTasks.report(id); };
   const ops = new ChannelOps({
     ...channelDeps, busy, prune: () => activity.prune(),
-    stop: async (id) => { orchestrator.stop(id); await orchestrator.whenIdle(id); },
+    stop: async (id) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); },
   });
   const cleanup = new CleanupReminder({ db, bus, ops, now });
   if (startCleanup) cleanup.start();
@@ -1184,6 +1187,35 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ message: settled });
   });
 
+  /** Starts a task an agent suggested in its DM (stage 52): `{ workspaceId }` when the chat has no project. Answers with
+   *  the new work channel; the card links to it. */
+  app.post('/api/messages/:id/task/start', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown };
+    if (body.workspaceId !== undefined && typeof body.workspaceId !== 'string') return c.json({ error: 'workspaceId must be a project id' }, 400);
+    try {
+      const started = await chatTasks.start(c.req.param('id'), body.workspaceId);
+      // The card's tip has done its job, and so has first run's "what would you like to begin with?".
+      await markTipSeen('start_task');
+      if (db.admin() && (await db.getConversation(started.message?.conversationId ?? ''))?.members[0]?.admin) await finishFirstChatTask(db, bus);
+      return c.json(started, 201);
+    } catch (e) { return refused(c, e); }
+  });
+  /** "Do it here" on a suggested task: the agent does it in the DM. */
+  app.post('/api/messages/:id/task/here', async (c) => {
+    try { return c.json({ message: await chatTasks.doHere(c.req.param('id')) }, 201); } catch (e) { return refused(c, e); }
+  });
+  /** Where a started task's code stands, for the result card's buttons. */
+  app.get('/api/conversations/:id/task-result', async (c) => {
+    const channel = await db.getConversation(c.req.param('id'));
+    if (!channel) return c.json({ error: 'not found' }, 404);
+    const ws = channel.workspaceId ? await db.getWorkspace(channel.workspaceId) : null;
+    const state = await ops.branchState(channel);
+    if (!state.git || !state.branch || !ws?.path) return c.json({ code: 'none', uncommitted: false } satisfies TaskResultState);
+    const prUrl = state.merged ? null : (await tasks.forConversation(channel.id))?.prUrl;
+    const merged = state.merged ? await branchHasWork(ws.path, state.branch) : !!prUrl && await pullRequestMerged(prUrl, ws.path);
+    return c.json({ code: merged ? 'merged' : state.merged ? 'empty' : 'changes', uncommitted: state.dirty } satisfies TaskResultState);
+  });
+
   /** The user's 👍 or 💩 on a message: `{ reaction: 'like' | 'dislike' | null }`, null takes it off. */
   app.put('/api/messages/:id/reaction', async (c) => {
     const { reaction } = (await c.req.json().catch(() => ({}))) as { reaction?: Reaction | null };
@@ -1251,7 +1283,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as { agentId?: unknown };
-    if (body.agentId === undefined) orchestrator.stop(conv.id);
+    if (body.agentId === undefined) { chatTasks.stopped(conv.id); orchestrator.stop(conv.id); }
     else if (typeof body.agentId !== 'string' || !db.getAgent(body.agentId)) return c.json({ error: 'agentId must be an agent id' }, 400);
     else (await orchestrator.stopAgent(conv.id, body.agentId));
     return c.body(null, 204);
@@ -1690,6 +1722,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     try { const v = JSON.parse((await db.getSetting('tips_seen')) ?? '[]'); return Array.isArray(v) ? v.filter((k): k is TipKind => TIP_KINDS.includes(k)) : []; }
     catch { return []; }
   };
+  const markTipSeen = async (kind: TipKind) => {
+    const seen = await tipsSeen();
+    if (!seen.includes(kind)) await db.setSetting('tips_seen', JSON.stringify([...seen, kind]));
+  };
   const settings = async () => ({ tipsSeen: await tipsSeen() });
   app.get('/api/settings', async (c) => c.json(await settings()));
   app.get('/api/settings/project-location', async (c) => c.json(await projectLocation(db)));
@@ -1708,8 +1744,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const body = (await c.req.json().catch(() => ({}))) as { tipSeen?: unknown; tipsSeen?: unknown };
     if (body.tipSeen !== undefined) {
       if (!TIP_KINDS.includes(body.tipSeen as TipKind)) return c.json({ error: `tipSeen must be one of ${TIP_KINDS.join(', ')}` }, 400);
-      const seen = await tipsSeen();
-      if (!seen.includes(body.tipSeen as TipKind)) await db.setSetting('tips_seen', JSON.stringify([...seen, body.tipSeen]));
+      await markTipSeen(body.tipSeen as TipKind);
     }
     if (body.tipsSeen !== undefined) {
       if (!Array.isArray(body.tipsSeen) || !body.tipsSeen.every((k) => TIP_KINDS.includes(k as TipKind))) return c.json({ error: `tipsSeen must be a list of ${TIP_KINDS.join(', ')}` }, 400);

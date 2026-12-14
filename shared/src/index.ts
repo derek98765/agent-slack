@@ -3,6 +3,7 @@ import { ENGINES, type AgentEngine } from './engines.ts';
 import type { QuestionBlock } from './questions.ts';
 import type { PlanBlock } from './plans.ts';
 import type { SessionReviewBlock } from './sessionReview.ts';
+import type { TaskOfferBlock, TaskReportBlock } from './taskOffers.ts';
 export * from './sessionReview.ts';
 
 /** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
@@ -322,6 +323,11 @@ export type MessageBlock = { at?: string } & (
   /** A DM in No project that gave a folder outside every project, or a project name that is a common word: the system
    *  asks before moving it. The message waits for the answer; see ProjectOfferBlock. */
   | ProjectOfferBlock
+  /** A task an agent suggests in its DM, and that task's result once it has run (stage 52); see taskOffers.ts. */
+  | TaskOfferBlock
+  | TaskReportBlock
+  /** On the user's message when they picked "Do it here" on a suggested task: that reply doesn't suggest one again. */
+  | { type: 'task_here'; sourceMessageId: string }
 );
 
 /** open: waiting, the source message not handed to the agent yet. accepted: moved (a folder became a project first).
@@ -880,10 +886,12 @@ export * from './teamProposal.ts';
 export * from './questions.ts';
 export * from './projectHint.ts';
 export * from './plans.ts';
+export * from './taskOffers.ts';
 
-/** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card. */
-export type TipKind = 'channel' | 'dm' | 'approval' | 'tasks' | 'skills' | 'memory';
-export const TIP_KINDS: readonly TipKind[] = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory'];
+/** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card.
+ *  `start_task` is the line on a suggested task's card; it counts as seen once the user has started a task from one. */
+export type TipKind = 'channel' | 'dm' | 'approval' | 'tasks' | 'skills' | 'memory' | 'start_task';
+export const TIP_KINDS: readonly TipKind[] = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory', 'start_task'];
 
 export * from './appTools.ts';
 

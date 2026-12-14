@@ -30,8 +30,8 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
 export interface LaneInfo { n: number; of: number; original: string }
 
 /** The agent a turn runs as. `inChannel`: the admin in a channel, where it only reads and coordinates. `lane`: the
- *  channel is one of a TODO's parallel lanes. */
-export type RunAgent = Agent & { inChannel?: boolean; inPlanningChannel?: boolean; lane?: LaneInfo };
+ *  channel is one of a TODO's parallel lanes. `suggestsTasks`: it is in its DM, where long work is suggested as a task. */
+export type RunAgent = Agent & { inChannel?: boolean; inPlanningChannel?: boolean; lane?: LaneInfo; suggestsTasks?: boolean };
 
 /** The admin's knowledge of the app, always in its prompt (its persona is only the editable personality). In a channel
  *  it gets the short version: what it may do there. */
@@ -80,7 +80,7 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
     `   you will create.`,
     `3. When they agree, or asked you to just do it, create it. Then say where to find it and what to type first.`,
     `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
-    `post_message counts as the user's request there. You can add tasks (create_task) when the user asks for work.`,
+    `post_message counts as the user's request there. You can add a card (create_task) when the user asks for one.`,
     `Editing or removing things shows the user an approval card first.`,
     ``,
   ];
@@ -157,6 +157,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ...(agent.source ? linkedLines(agent) : []),
     ...((agent as RunAgent).lane ? laneLines((agent as RunAgent).lane!) : []),
     ...askingLines(facts.askTool ? 'tool' : 'block'),
+    ...((agent as RunAgent).suggestsTasks ? taskLines(!!agent.admin) : []),
     ...progressLines(facts.updateTool ? 'tool' : 'text', userName),
     `# Your definition`,
     ...definitionLines,
@@ -193,7 +194,7 @@ export function planModeNote(how: 'tool' | 'block', inChannel: boolean): string 
     `anything. Read and search what you need. If something that matters is unclear, ask first, with options.`,
     inChannel
       ? `You are planning for the team in this channel: write a plan the agents can carry out, step by step, naming which kind of agent does each step.`
-      : `Then write a short, concrete plan: what changes, in which files, in what order, and how you'll check it.`,
+      : `Then write a short, concrete plan: what changes, in which files, in what order, and how you'll check it. The plan is what they asked for, so don't suggest a task (a TASK block) for it.`,
     how === 'tool'
       ? `When it's ready, present it with ExitPlanMode. The user approves it or sends it back with changes.)`
       : `When it's ready, end your reply with a line "PLAN:" and the plan under it in markdown, then stop. The user approves it or sends it back with changes; keep the word PLAN in English.)`,
@@ -223,6 +224,46 @@ export function askingLines(how: 'tool' | 'block'): string[] {
     ``,
   ];
 }
+
+/** When to suggest a task instead of doing the work in the chat (stage 52): every agent's DM, the Manager's included, on
+ *  every engine. Not in channels, and not for Minds (they can't work on files). The app turns the TASK block into a card
+ *  (taskOffers.ts). Always in a DM's instructions, also in a Plan mode turn: its note and the user's "do it here" win. */
+export function taskLines(manager: boolean): string[] {
+  return [
+    `# Suggesting a task`,
+    `This chat answers one message at a time, so a long job here blocks it. Bigger work runs as its own task instead: a`,
+    `channel under Projects, with its own branch, while this chat stays free. Judge each request yourself:`,
+    ...(manager ? [
+      `- Just do it: questions, explanations, advice, and setting up the app (projects, agents, settings). When unsure, do it.`,
+      `- Suggest a task: work that changes a project and takes several steps (a feature, a refactor, a batch of fixes). Don't`,
+      `  open a channel, add a card or post in a channel for it yourself: once the user starts it, the app opens the channel`,
+      `  and you pick the team there. If its project isn't in the app yet, set that up first.`,
+    ] : [
+      `- Just do it: questions, explanations, reviews, advice, and small quick edits. When unsure, do it.`,
+      `- Suggest a task: work that changes a project and takes several steps (a feature, a refactor, a batch of fixes). Don't`,
+      `  start it: change nothing yet, and only read what you need to write a good brief.`,
+    ]),
+    `To suggest one, say so in a sentence or two, then end your reply with this block and stop:`,
+    `TASK: Add a dark mode switch`,
+    `Goal: …`,
+    `What to change and where: …`,
+    `The first line is a short title. Everything under it is the brief, in markdown. The channel it runs in hasn't read this`,
+    `chat and sees only the brief, so it must stand alone: the goal, what to change and where, what was decided here, the`,
+    `limits, and how to check that it's done. The app shows the block as a card, and nothing starts until the user says so.`,
+    `One TASK block per reply, with nothing after it. Keep the word TASK in capitals and in English. If you need an answer`,
+    `before you can write the brief, ask first and leave the block out.`,
+    ...(manager ? [] : [`When the user asks you to do it here, or approved your plan for it, do the work in this chat and don't suggest a task for it again.`]),
+    ``,
+  ];
+}
+
+/** The same rule in short, for an engine that only got its instructions when the session began (a chat from before this
+ *  rule would never hear of it). */
+export const TASK_REMINDER = [
+  `(From the app: work that changes a project and takes several steps is suggested as a task, not started here. Say so, then`,
+  `end your reply with a line "TASK: <short title>" and under it a brief that stands alone, since the task's channel hasn't`,
+  `read this chat. Questions, reviews and small edits, or anything the user wants done here: just do it.)`,
+].join('\n');
 
 /** How to report on work (stage 38): a confirmation and plan, one line per step done, a summary. Claude agents post the
  *  first two with post_update; the others write them as the first and last text of the reply. The app folds any other

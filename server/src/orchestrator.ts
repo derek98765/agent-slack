@@ -1,4 +1,4 @@
-import { currentTeamProposal, effectiveMode, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { currentTeamProposal, effectiveMode, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, taskReportOf, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -14,6 +14,7 @@ import type { RunTurnResult } from './runner.ts';
 import { buildSummaryPrompt, handoverContext, handoverNotes, summaryContext, tailBefore } from './summaries.ts';
 import type { ConversationSummary } from 'shared';
 import { SUMMARY_THRESHOLD } from './usage.ts';
+import { taskNews } from './taskOffers.ts';
 
 /** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated.
  *  With `channel` (a person's message, not an agent's reply), "@channel" mentions every member. */
@@ -607,11 +608,15 @@ export class Orchestrator {
     // The message this turn answers is the prompt itself, and the ones the user sent after it get their own turn. They
     // may not be the last: a reply to an earlier message can come after them.
     const at = messages.findIndex((m) => m.id === asked.id);
-    const said = (m: Message) => m.sender !== 'system' || movedTo(m) !== undefined;
+    const said = (m: Message) => m.sender !== 'system' || movedTo(m) !== undefined || !!taskReportOf(m);
     const build = (resumed: boolean) => {
       if (resumed) {
+        // Tasks started from this chat ran in channels this session never read.
+        const tasks = taskNews(messages, session?.lastSeenMessageId ?? null);
+        const news = tasks ? `(About the tasks suggested in this chat:)\n${tasks}\n\n` : '';
         const away = saidElsewhere(messages, at, session?.lastSeenMessageId ?? null, nameOf);
-        return away ? `(While this chat was in another project, it went on:)\n${away}\n\n(Now:)\n${text}` : text;
+        if (away) return `${news}(While this chat was in another project, it went on:)\n${away}\n\n(Now:)\n${text}`;
+        return news ? `${news}(Now:)\n${text}` : text;
       }
       const past = (m: Message, i: number) => said(m) && (at < 0 || i < at || (i > at && m.sender !== 'user'));
       // With a summary, a fresh session gets it plus the last few messages instead of the whole transcript.
@@ -624,7 +629,12 @@ export class Orchestrator {
       if (lines.length) return `(Earlier in this conversation, before this session started${cut ? `; the last ${lines.length} of ${earlier.length} messages` : ''}:)\n${lines.join('\n')}\n\n(Now:)\n${text}`;
       return text;
     };
-    const result = await turns.startTurn(conversationId, agentId, build(!!session), { scope, freshPrompt: () => build(false), plan, edits: this.state(conversationId).edits }).done;
+    const { edits } = this.state(conversationId);
+    // Work the user already asked for here ("Do it here", or a plan they approved) isn't suggested as a task again. The
+    // Manager can't do a plan's work itself, so it still may.
+    const doHere = asked.blocks.some((b) => b.type === 'task_here') || (!!edits && !agent.admin);
+    const taskOffers = conv.kind === 'direct' && agent.engine !== 'minds' && !plan && !doHere;
+    const result = await turns.startTurn(conversationId, agentId, build(!!session), { scope, freshPrompt: () => build(false), plan, edits, taskOffers }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
     await this.maybeSummarize(conversationId, agentId, scope, result, !session);
     return [];

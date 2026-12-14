@@ -1,0 +1,181 @@
+import { statSync } from 'node:fs';
+import {
+  canWrite, onVacation, planOf, questionOf, taskOfferOf, taskReportText,
+  type Agent, type ConversationWithMembers, type Message, type TaskOfferBlock, type TaskOutcome, type TaskReportBlock,
+} from 'shared';
+import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
+import type { Orchestrator } from './orchestrator.ts';
+import { taskSlug } from './taskFlow.ts';
+import { finalText, settleTaskOffer, shortResult } from './taskOffers.ts';
+import { defaultBranch, isGitRepo } from './worktrees.ts';
+
+export interface ChatTaskDeps extends ChannelDeps { orchestrator: Orchestrator }
+
+/** How a channel's round ended, when it didn't simply finish. */
+interface RoundEnd { outcome: Exclude<TaskOutcome, 'done'>; why: string }
+
+/** The notes a round ends with when a limit paused it (orchestrator.ts). */
+const PAUSED_NOTE = /^(?:Agent-to-agent replies paused|Cost cap of )/;
+
+const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+
+/** The agents wait for the user's answer, so the run isn't over. */
+function asksUser(messages: Message[]): boolean {
+  const last = messages.filter((m) => m.sender !== 'system').at(-1);
+  if (last?.sender !== 'agent' || last.kind !== 'ask') return false;
+  const block = questionOf(last) ?? planOf(last);
+  return !block || block.status === 'open' || block.status === 'waiting' || block.status === 'orphaned';
+}
+
+/** Stage 52: what the card on a suggested task does (taskOffers.ts makes it), and the result it gets back. A task
+ *  started from a chat runs in a work channel of its own; when that run ends, its result is posted in the chat once. */
+export class ChatTasks {
+  /** Cards being answered now, so a double click can't open two channels. */
+  private readonly answering = new Set<string>();
+  private readonly ends = new Map<string, RoundEnd>();
+  /** Reports of one channel are made one after the other, so two quick ends can't both post. */
+  private readonly reporting = new Map<string, Promise<void>>();
+
+  constructor(private readonly d: ChatTaskDeps) {
+    d.bus.subscribe((e) => {
+      // A later turn takes over from a failed one: the Manager's follow-up, say. Only the last one's end counts.
+      if (e.type === 'turn.started') this.ends.delete(e.conversationId);
+      else if (e.type === 'turn.error') {
+        this.ends.set(e.conversationId, e.error === 'stopped' ? { outcome: 'stopped', why: 'It was stopped before it finished.' } : { outcome: 'failed', why: e.error });
+      }
+    });
+    d.orchestrator.onIdle((id) => {
+      const end = this.ends.get(id) ?? null;
+      this.ends.delete(id);
+      void this.report(id, end);
+    });
+  }
+
+  /** The user pressed Stop in a conversation. Queued work that never began ends no turn, so it is noted here. */
+  stopped(conversationId: string): void {
+    if (this.d.orchestrator.isActive(conversationId)) this.ends.set(conversationId, { outcome: 'stopped', why: 'It was stopped before it finished.' });
+  }
+
+  /** On boot: tasks that were running on this laptop when the server stopped never end by themselves. */
+  async recover(): Promise<void> {
+    for (const id of await this.d.db.unreportedTasks()) {
+      if (!asksUser(await this.d.db.listMessages(id))) await this.report(id, { outcome: 'failed', why: 'The app restarted before it finished. Open the channel to carry on.' });
+    }
+  }
+
+  /** Runs `work` with the card locked. */
+  private async answer<T>(messageId: string, work: (offer: TaskOfferBlock, dm: ConversationWithMembers, agent: Agent) => Promise<T>): Promise<T> {
+    if (this.answering.has(messageId)) throw new ChannelError('This task is already being started.', 409);
+    this.answering.add(messageId);
+    try {
+      const message = await this.d.db.getMessage(messageId);
+      const offer = message && taskOfferOf(message);
+      const dm = message && await this.d.db.getConversation(message.conversationId);
+      const agent = dm?.kind === 'direct' ? dm.members[0] : undefined;
+      if (!offer || !dm || !agent) throw new ChannelError('not found', 404);
+      if (offer.status !== 'open') throw new ChannelError(offer.status === 'started' ? 'This task was already started.' : 'This suggestion was already answered.', 409);
+      if (onVacation(agent)) throw new ChannelError(`${agent.name} is on vacation. Set their status back to At work first.`, 409);
+      return await work(offer, dm, agent);
+    } finally { this.answering.delete(messageId); }
+  }
+
+  /** "Start as task": a work channel in the chat's project (or `workspaceId`, picked on the card), the brief in it, and
+   *  the work under way. An agent that can edit files does it itself; the Manager, or a read-only agent's channel, picks
+   *  the team. Nothing is made, and the card stays open, when it can't start. */
+  start(messageId: string, workspaceId?: string): Promise<{ conversation: ConversationWithMembers; message: Message | null }> {
+    return this.answer(messageId, async (offer, dm, agent) => {
+      const { db, bus, tasks, orchestrator } = this.d;
+      const projectId = workspaceId ?? dm.workspaceId;
+      if (!projectId) throw new ChannelError('Pick a project for this task first.');
+      const ws = await db.getWorkspace(projectId);
+      if (!ws) throw new ChannelError('That project no longer exists. Pick another one.', 409);
+      if (!ws.path || !isDir(ws.path)) throw new ChannelError(`${ws.name}'s folder isn't on this laptop. Fix its folder, then try again.`, 409);
+
+      const { conversation, task } = await createChannel(this.d, {
+        kind: 'work', title: taskSlug({ id: messageId, title: offer.title }), taskTitle: offer.title, workspaceId: ws.id,
+        memberIds: agent.admin ? [] : [agent.id],
+      });
+      await db.setTaskOrigin(conversation.id, { conversationId: dm.id, messageId, title: offer.title, machineId: db.machineId, reported: false });
+      const described = task && await tasks.update(task.id, { description: offer.brief });
+      if (described) bus.emit({ type: 'task.changed', task: described });
+
+      const alone = !agent.admin && canWrite(agent);
+      const base = isGitRepo(ws.path) ? defaultBranch(ws.path) : null;
+      const text = [
+        offer.title,
+        '',
+        `Started from the chat with [${dm.title}](#/c/${dm.id}).${alone ? ` @${agent.name}, this is yours to do:` : ' Pick the agents for this and assign the work:'}`,
+        '',
+        offer.brief,
+        '',
+        ...(base ? [`${alone ? 'You work' : 'Agents: you work'} on the branch \`${conversation.branch}\`. Commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`, ''] : []),
+        alone ? 'When it is done, end with a short summary of the result: it is posted back in the chat this came from.'
+          : 'When the work is done, reply with one "SAY: ..." line summing up the result: it is posted back in the chat this came from.',
+      ].join('\n');
+      const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text });
+      bus.emit({ type: 'message.created', message: kickoff });
+      const message = await settleTaskOffer(db, bus, messageId, { status: 'started', conversationId: conversation.id, channel: conversation.title }, ['open', 'replaced']);
+      const channel = (await db.getConversation(conversation.id))!;
+      // Only the agent this came from is meant, whoever else the brief happens to @mention.
+      if (alone) orchestrator.handleUserMessage(channel, { ...kickoff, text: `@${agent.name}` });
+      else orchestrator.handleTaskBrief(channel);
+      return { conversation: channel, message };
+    });
+  }
+
+  /** "Do it here": the agent does the work in its DM, as if the user had typed it. Not for the Manager, which can't. */
+  doHere(messageId: string): Promise<Message> {
+    return this.answer(messageId, async (offer, dm, agent) => {
+      const { db, bus, orchestrator } = this.d;
+      if (agent.admin) throw new ChannelError('The Manager hands work to agents. Start it as a task instead.');
+      if (!await settleTaskOffer(db, bus, messageId, { status: 'here' })) throw new ChannelError('This suggestion was already answered.', 409);
+      const text = `Do it here, in this chat: ${offer.title}. Don't suggest a task for it again.`;
+      const message = await db.insertMessage({ conversationId: dm.id, sender: 'user', text, blocks: [{ type: 'text', text }, { type: 'task_here', sourceMessageId: messageId }] });
+      bus.emit({ type: 'message.created', message });
+      orchestrator.handleUserMessage(dm, message);
+      return message;
+    });
+  }
+
+  /** Posts a finished run's result in the chat it was started from: once, for the run the card started. What is asked in
+   *  the channel afterwards stays there. `end`: how the round ended, when it wasn't by finishing. */
+  report(conversationId: string, end: RoundEnd | null = null): Promise<void> {
+    const next = (this.reporting.get(conversationId) ?? Promise.resolve())
+      .then(() => this.postReport(conversationId, end))
+      .catch((err) => console.error('task report:', err))
+      .finally(() => { if (this.reporting.get(conversationId) === next) this.reporting.delete(conversationId); });
+    this.reporting.set(conversationId, next);
+    return next;
+  }
+
+  private async postReport(conversationId: string, end: RoundEnd | null): Promise<void> {
+    const { db, bus, orchestrator } = this.d;
+    const origin = await db.getTaskOrigin(conversationId);
+    if (!origin || origin.reported || orchestrator.isActive(conversationId)) return; // a new round's end reports instead
+    const channel = await db.getConversation(conversationId);
+    if (!channel) return;
+    // Split into lanes: it ends when they are merged, not when this channel goes quiet.
+    const lanes = (await db.getLaneData(conversationId)).plan as { phase?: string } | null;
+    if (!end && lanes && lanes.phase !== 'reported') return;
+    const messages = await db.listMessages(conversationId);
+    if (!end && asksUser(messages)) return;
+
+    const lastNote = messages.at(-1);
+    const last = messages.filter((m) => m.sender === 'agent' && m.kind !== 'routing' && m.text.trim()).at(-1);
+    const ended: { outcome: TaskOutcome; why: string } = end
+      ?? (lastNote?.sender === 'system' && PAUSED_NOTE.test(lastNote.text) ? { outcome: 'stopped', why: lastNote.text }
+        : last ? { outcome: 'done', why: finalText(last) } : { outcome: 'failed', why: 'No agent replied in the channel.' });
+    const block: TaskReportBlock = {
+      type: 'task_report', conversationId, channel: channel.title, title: origin.title,
+      outcome: ended.outcome, result: shortResult(ended.why, this.d.userName()),
+    };
+    const text = taskReportText(block);
+    const message = await db.sql.tx(async () => {
+      await db.setTaskOrigin(conversationId, { ...origin, reported: true });
+      // The chat may be gone with its agent.
+      if (!await db.getConversation(origin.conversationId)) return null;
+      return db.insertMessage({ conversationId: origin.conversationId, sender: 'system', text, blocks: [{ type: 'text', text }, block] });
+    });
+    if (message) bus.emit({ type: 'message.created', message });
+  }
+}

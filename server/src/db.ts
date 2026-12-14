@@ -37,6 +37,10 @@ export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar
   | 'admin_id' | 'cleanup_message_id' | 'work_cards_done' | 'first_run_started' | 'guided_setup_step' | 'starter_agent_ids'
   | 'first_run_workspace_id' | `project_location:${string}`;
 
+/** Where a task started from a chat came from: the DM, its message with the card, the task's title, the laptop that runs
+ *  it, and whether the result was posted back. */
+export interface TaskOrigin { conversationId: string; messageId: string; title: string; machineId: string; reported: boolean }
+
 const now = () => new Date().toISOString();
 
 /** A stable, readable color from an id, for workspace (and later agent) placeholders. */
@@ -264,6 +268,20 @@ export class Db {
   }
   async setLaneState(id: string, state: unknown): Promise<void> {
     await this.sql.run('UPDATE conversations SET lane_state = $2 WHERE id = $1', [id, state == null ? null : JSON.stringify(state)]);
+  }
+
+  /** The chat a work channel was started from (stage 52, chatTasks.ts), or null for any other channel. */
+  async getTaskOrigin(id: string): Promise<TaskOrigin | null> {
+    const r = await this.sql.one<{ task_origin: string | null }>('SELECT task_origin FROM conversations WHERE id = $1', [id]);
+    return r?.task_origin ? JSON.parse(r.task_origin) as TaskOrigin : null;
+  }
+  async setTaskOrigin(id: string, origin: TaskOrigin): Promise<void> {
+    await this.sql.run('UPDATE conversations SET task_origin = $2 WHERE id = $1', [id, JSON.stringify(origin)]);
+  }
+  /** Channels started from a chat on this laptop whose result hasn't been posted there yet. */
+  async unreportedTasks(): Promise<string[]> {
+    const rows = await this.sql.many<{ id: string; task_origin: string }>('SELECT id, task_origin FROM conversations WHERE task_origin IS NOT NULL');
+    return rows.filter((r) => { const o = JSON.parse(r.task_origin) as TaskOrigin; return !o.reported && o.machineId === this.machineId; }).map((r) => r.id);
   }
 
   /** The lane channels opened from a work channel (stage 49), oldest first: lane 2, then lane 3. Archived ones too. */
