@@ -12,7 +12,7 @@ import { createApp } from '../src/app.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { parseQuestionBlocks, QuestionBroker, questionsFromTool, toolAnswers } from '../src/questions.ts';
 import { parseRoutingReply, shapeReply } from '../src/routing.ts';
-import { buildMindsIntro, buildPersonaAppend } from '../src/prompt.ts';
+import { buildMindsIntro, buildPersonaAppend, taskReminder } from '../src/prompt.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import { makeAdmin } from './helpers.ts';
 
@@ -236,7 +236,7 @@ describe('stage 32: QUESTION blocks for Codex, Minds and the PM', () => {
     const res = await s.call('POST', `/api/questions/${asked.id}`, { answers: [{ selected: ['Moment'], other: null }, { selected: ['Settings', 'Chat'], other: null }] });
     expect(res.status).toBe(200);
     await s.orchestrator.whenIdle(s.dms.Codex);
-    expect(s.prompts.Codex.at(-1)).toBe('My answers:\n- Library: Moment\n- Dark mode: Settings, Chat');
+    expect(s.prompts.Codex.at(-1)).toBe(`${taskReminder(false)}\n\nMy answers:\n- Library: Moment\n- Dark mode: Settings, Chat`);
     expect(questionOf((await s.db.getMessage(asked.id))!)?.status).toBe('answered');
   });
 

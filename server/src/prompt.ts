@@ -157,8 +157,9 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ...(agent.source ? linkedLines(agent) : []),
     ...((agent as RunAgent).lane ? laneLines((agent as RunAgent).lane!) : []),
     ...askingLines(facts.askTool ? 'tool' : 'block'),
-    ...((agent as RunAgent).suggestsTasks ? taskLines(!!agent.admin) : []),
     ...progressLines(facts.updateTool ? 'tool' : 'text', userName),
+    // After the progress rules, which would otherwise have it post a plan and start.
+    ...((agent as RunAgent).suggestsTasks ? taskLines(!!agent.admin) : []),
     `# Your definition`,
     ...definitionLines,
     ``,
@@ -232,16 +233,20 @@ export function taskLines(manager: boolean): string[] {
   return [
     `# Suggesting a task`,
     `This chat answers one message at a time, so a long job here blocks it. Bigger work runs as its own task instead: a`,
-    `channel under Projects, with its own branch, while this chat stays free. Judge each request yourself:`,
+    `channel under Projects, with its own branch, while this chat stays free. Decide which it is first, before you post a`,
+    `plan or change anything. The progress updates above are only for work you do here.`,
     ...(manager ? [
       `- Just do it: questions, explanations, advice, and setting up the app (projects, agents, settings). When unsure, do it.`,
-      `- Suggest a task: work that changes a project and takes several steps (a feature, a refactor, a batch of fixes). Don't`,
-      `  open a channel, add a card or post in a channel for it yourself: once the user starts it, the app opens the channel`,
-      `  and you pick the team there. If its project isn't in the app yet, set that up first.`,
+      `- Suggest a task: work that changes a project and takes several steps, such as a new page or feature, a change across`,
+      `  several files, a refactor, or a batch of fixes. Don't open a channel, add a card or post in a channel for it yourself: once the user starts it, the app opens the channel`,
+      `  and you, the Manager, pick the team there. If its project isn't in the app yet, set that up first.`,
     ] : [
-      `- Just do it: questions, explanations, reviews, advice, and small quick edits. When unsure, do it.`,
-      `- Suggest a task: work that changes a project and takes several steps (a feature, a refactor, a batch of fixes). Don't`,
-      `  start it: change nothing yet, and only read what you need to write a good brief.`,
+      `- Just do it: questions, explanations, reviews, advice, and small quick edits (a wording, a colour, a one-place fix).`,
+      `  When unsure, do it.`,
+      `- Suggest a task: work that changes a project and takes several steps, such as a new page or feature, a change across`,
+      `  several files, a refactor, or a batch of fixes. Asking you to build it isn't asking you to do it in this chat. The`,
+      `  same goes when this chat has no project yet: the user picks one on the card. Don't start it: change nothing yet, and`,
+      `  only read what you need to write a good brief.`,
     ]),
     `To suggest one, say so in a sentence or two, then end your reply with this block and stop:`,
     `TASK: Add a dark mode switch`,
@@ -252,17 +257,19 @@ export function taskLines(manager: boolean): string[] {
     `limits, and how to check that it's done. The app shows the block as a card, and nothing starts until the user says so.`,
     `One TASK block per reply, with nothing after it. Keep the word TASK in capitals and in English. If you need an answer`,
     `before you can write the brief, ask first and leave the block out.`,
-    ...(manager ? [] : [`When the user asks you to do it here, or approved your plan for it, do the work in this chat and don't suggest a task for it again.`]),
+    ...(manager ? [] : [`Only when the user says to do it here, in this chat, or approved your plan for it: do the work here and don't suggest a task for it again.`]),
     ``,
   ];
 }
 
-/** The same rule in short, for an engine that only got its instructions when the session began (a chat from before this
- *  rule would never hear of it). */
-export const TASK_REMINDER = [
-  `(From the app: work that changes a project and takes several steps is suggested as a task, not started here. Say so, then`,
-  `end your reply with a line "TASK: <short title>" and under it a brief that stands alone, since the task's channel hasn't`,
-  `read this chat. Questions, reviews and small edits, or anything the user wants done here: just do it.)`,
+/** The same rule in short, before each message that may lead to a task. Small models skip a rule that is only in the long
+ *  instructions, and some engines (Gemini, Muse) get those only when a session begins. */
+export const taskReminder = (manager: boolean): string => [
+  `(From the app, before you act: does the message below ask for a new page or feature, a change across several files, or`,
+  `other project work in several steps? Then don't build it in this chat, even if it looks quick: suggest it as a task.`,
+  `Your reply is a sentence or two, then a line "TASK: <short title>" and under it a brief that stands alone.`,
+  manager ? `Anything else (a question, advice, setting up the app): just do it.)`
+    : `Anything else (a question, a review, a small edit in one place): just do it. Also do it if the user said in so many words to do this work "here" or not as a task.)`,
 ].join('\n');
 
 /** How to report on work (stage 38): a confirmation and plan, one line per step done, a summary. Claude agents post the

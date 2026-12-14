@@ -17,7 +17,7 @@ import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
-import { planModeNote, TASK_REMINDER, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
+import { planModeNote, taskReminder, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import { replaceOlderOffers, taskOfferMessage } from './taskOffers.ts';
 import type { AgentTools } from './browserTool.ts';
 import { parsePlanBlock, parseQuestionBlocks, planMessage, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
@@ -64,9 +64,6 @@ export interface StartTurnOptions {
   /** A DM turn that may suggest a task (stage 52): a TASK block in the reply becomes a card. */
   taskOffers?: boolean;
 }
-
-/** Engines that get their instructions only when a session begins, so a resumed one needs new rules in its prompt. */
-const INSTRUCTED_ONCE: ReadonlySet<AgentEngine> = new Set<AgentEngine>(['gemini', 'muse']);
 
 /** The model the admin plans with, whatever its own model is. */
 const ADMIN_PLAN_MODELS: Partial<Record<AgentEngine, string>> = { claude: 'opus', codex: 'gpt-6.2-sol' };
@@ -293,7 +290,7 @@ export class TurnCoordinator {
           prompt: [
             ...(projectReadOnly ? [`This is #${conv.title}, a project planning channel. Read the current project files as needed. Do not change project files here.`] : []),
             ...(plan ? [planModeNote(facts.askTool ? 'tool' : 'block', inChannel)] : []),
-            ...(opts.taskOffers && sessionId && INSTRUCTED_ONCE.has(agent.engine) ? [TASK_REMINDER] : []),
+            ...(opts.taskOffers ? [taskReminder(!!agent.admin)] : []),
             text,
           ].join('\n\n'),
           sessionId,

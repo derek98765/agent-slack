@@ -104,7 +104,7 @@ export function finalText(m: Pick<Message, 'text' | 'blocks'>): string {
 /** A result short enough for the chat it is posted in: whole lines up to about 500 characters. The channel has the rest. */
 export function shortResult(text: string, userName: string): string {
   // "@Derek The page is done": the greeting is for the channel.
-  const body = text.trim().replace(new RegExp(`^@${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s,:]*`, 'i'), '');
+  const body = text.trim().replace(new RegExp(`^@${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s,:]+(.)`, 'i'), (_m, first: string) => first.toUpperCase());
   if (body.length <= MAX_RESULT) return body;
   const lines: string[] = [];
   let size = 0;

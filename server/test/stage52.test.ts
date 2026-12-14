@@ -11,7 +11,7 @@ import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { ensureAdmin } from '../src/admin.ts';
-import { buildPersonaAppend, planModeNote } from '../src/prompt.ts';
+import { buildPersonaAppend, planModeNote, taskReminder } from '../src/prompt.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import { dumpDb, loadDb, writeDump } from '../src/sync.ts';
 import { finalText, parseTaskBlock, shortResult, taskNews, taskOfferMessage } from '../src/taskOffers.ts';
@@ -56,7 +56,7 @@ describe('the result text', () => {
   it('is what the agent said last, short, without its greeting', () => {
     const blocks: MessageBlock[] = [{ type: 'text', text: 'On it.' }, { type: 'tool_use', id: '1', name: 'Edit', input: {} }, { type: 'tool_result', toolUseId: '1', content: 'ok', isError: false }, { type: 'text', text: 'All done.' }];
     expect(finalText({ text: 'On it.\n\nAll done.', blocks })).toBe('All done.');
-    expect(shortResult('@Derek All done.', 'Derek')).toBe('All done.');
+    expect(shortResult('@Derek, all done.', 'Derek')).toBe('All done.');
     const long = shortResult(`First line.\n\`\`\`\n${'x\n'.repeat(400)}\`\`\``, 'Derek');
     expect(long).toBe('First line.\n\n…');
     expect(shortResult('word '.repeat(300), 'Derek').length).toBeLessThan(510);
@@ -137,9 +137,9 @@ describe('the shared rule', () => {
     await s.say(s.dm, 'hello');
     await s.say(s.pmDm, 'hello');
     expect(persona(s.calls[0])).toContain('# Suggesting a task');
-    expect(persona(s.calls[0])).toContain('When the user asks you to do it here');
-    expect(persona(s.calls[1])).toContain('you pick the team there');
-    expect(persona(s.calls[1])).not.toContain('When the user asks you to do it here');
+    expect(persona(s.calls[0])).toContain('Only when the user says to do it here');
+    expect(persona(s.calls[1])).toContain('you, the Manager, pick the team there');
+    expect(persona(s.calls[1])).not.toContain('Only when the user says to do it here');
     const channel = (await s.call('POST', '/api/conversations', { title: 'work', memberIds: [s.dana.id], workspaceId: s.shop.id })).body.id as string;
     await s.say(channel, '@Dana hello');
     expect(persona(s.calls.at(-1)!)).not.toContain('# Suggesting a task');
@@ -150,12 +150,13 @@ describe('the shared rule', () => {
     expect(s.calls[0].agent).not.toHaveProperty('suggestsTasks');
     expect(await s.offer(s.dm)).toBeNull();
   });
-  it('is repeated in short for an engine that only got its instructions when the session began', async () => {
-    const s = await setup({}, 'gemini');
-    await s.say(s.dm, 'hello');
-    await s.say(s.dm, 'again');
-    expect(s.calls[0].prompt).not.toContain('TASK:');
-    expect(s.calls[1].prompt).toContain('"TASK: <short title>"');
+  it('is repeated in short before each message, but not when the user asked for it here', async () => {
+    const s = await setup({ Dana: SUGGESTION });
+    await s.say(s.dm, 'add dark mode');
+    expect(s.calls[0].prompt).toContain('"TASK: <short title>"');
+    await s.call('POST', `/api/messages/${(await s.offer(s.dm))!.id}/task/here`);
+    await s.idle(s.dm);
+    expect(s.calls[1].prompt).not.toContain('TASK:');
   });
   it('gives way to Plan mode and to an approved plan', async () => {
     expect(planModeNote('block', false)).toContain("don't suggest a task");
@@ -269,7 +270,7 @@ describe('the report back', () => {
     await s.say(s.dm, 'how did it go?');
     expect(s.calls.at(-1)!.prompt).toContain('"Add dark mode" finished in #add-dark-mode: Added the dark theme.');
     await s.say(s.dm, 'thanks');
-    expect(s.calls.at(-1)!.prompt).toBe('thanks');
+    expect(s.calls.at(-1)!.prompt).toBe(`${taskReminder(false)}\n\nthanks`);
   });
   it('says so when the run failed', async () => {
     const s = await setup({ Dana: suggests('ERROR usage limit reached') });

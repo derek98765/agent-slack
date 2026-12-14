@@ -7,6 +7,7 @@ import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
+import { taskReminder } from '../src/prompt.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { createApp } from '../src/app.ts';
 import { isLocalOrigin } from '../src/origin.ts';
@@ -223,7 +224,7 @@ describe('REST', () => {
     expect((await post('two')).status).toBe(201); // sent while "one" is still being answered
     release();
     for (let k = 0; k < 5; k++) await flush();
-    expect(prompts).toEqual(['one', 'two']);
+    expect(prompts).toEqual(['one', 'two'].map((text) => `${taskReminder(false)}\n\n${text}`));
     const started = events.filter((e) => e.type === 'turn.started').map((e) => (e as { startedAt?: string }).startedAt);
     const replies = (await db.listMessages(conv.id)).filter((m) => m.sender === 'agent');
     expect(replies.map((m) => m.createdAt)).toEqual(started);
