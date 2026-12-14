@@ -32,7 +32,7 @@ function useTodoBars(ids: string[]): TodoBarInfo[] {
 async function startTodo(bar: TodoBarInfo, name: string): Promise<void> {
   if (bar.problem) return tell(bar.problem, "Can't start yet");
   const typed = await promptText({
-    title: `Build ${bar.open === 1 ? 'this item' : `these ${bar.open} items`} in ${name}?`, body: startBody(bar), value: String(bar.suggestedLimitUsd), placeholder: 'Limit in dollars', confirmLabel: 'Start',
+    title: `Build ${bar.open === 1 ? 'this item' : `these ${bar.open} items`} in ${name}?`, body: startBody(bar), value: `$${bar.suggestedLimitUsd}`, placeholder: 'Limit in dollars, like $10', confirmLabel: 'Start',
   });
   if (typed === null) return;
   const limit = Number(typed.replace(/^\$/, ''));

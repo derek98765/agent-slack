@@ -90,7 +90,11 @@ export function isAloneLane(plan: LanePlan, n: number): boolean {
 }
 
 /** One item's result, as the lane's Manager reported it with finish_lane. */
-export interface LaneItemResult { n: number; done: boolean; issues: string }
+export interface LaneItemResult {
+  n: number; done: boolean; issues: string;
+  /** A TODO run: the channel's last message when this item was accepted as done. The next item is checked after it. */
+  after?: string;
+}
 
 /** A lane channel's own progress (the original's too), saved in its lane_state. */
 export interface LaneState {

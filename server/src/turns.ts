@@ -17,6 +17,9 @@ import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { ownTodoFiles } from './todoFiles.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
+
+/** A turn that gave an estimate but no token counts is still recorded, so its estimate counts. */
+const NO_TOKENS = { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, contextTokens: 0 };
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
 import { planModeNote, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import type { AgentTools } from './browserTool.ts';
@@ -370,9 +373,16 @@ export class TurnCoordinator {
         if (result.sessionId && !moved) await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: Math.max(priorTotal, result.costUsd ?? 0) }); // a stopped turn reports no total
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
         let messageId: string | null = null;
+        // Every turn is recorded once, shown or not: its tokens, its cost, and its estimate (Codex reports no dollars, and
+        // a dropped reply or a summary turn has no message to hold the estimate, which a TODO run's limit needs).
+        const recordUsage = async (kind: UsageKind | undefined) => {
+          const estimated = turnCost === null ? result.estimatedCostUsd ?? null : null;
+          if (!result.usage && !estimated) return;
+          await db.usage.record({ conversationId, agentId, messageId, kind, usage: result.usage ?? NO_TOKENS, costUsd: turnCost, estimatedUsd: estimated });
+        };
         if (opts.handover) {
           result.stopped = this.wasStopped(conversationId, turnId);
-          if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: 'summary', usage: result.usage, costUsd: turnCost });
+          await recordUsage('summary');
           bus.emit({ type: 'turn.silent', turnId, conversationId });
           return result;
         }
@@ -402,7 +412,7 @@ export class TurnCoordinator {
           const outcome = result.stopped || this.wasStopped(conversationId, turnId) ? 'stopped' : result.error ? 'failed' : undefined;
           bus.emit({ type: 'turn.done', turnId, message, ...(outcome ? { outcome } : {}) });
         }
-        if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
+        await recordUsage(opts.usageKind);
         if (team && teamBefore) await this.noteTeamEdits(conversationId, agent.name, team, teamBefore, result.blocks);
         if (this.wasStopped(conversationId, turnId)) { result.stopped = true; await this.stopped(conversationId, agentId, turnId); }
         else if (result.error) await this.fail(conversationId, agentId, turnId, result.error);

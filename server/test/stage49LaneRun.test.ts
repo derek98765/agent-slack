@@ -140,7 +140,7 @@ describe('each lane runs its own loop', () => {
     const done = await waitFor(async () => { const st = await s.state(lane.id); return st?.status === 'finished' ? st : null; });
     expect(done.nudges).toBe(MAX_LANE_NUDGES);
     expect(done.items.map((i) => i.done)).toEqual([false, false]);
-    expect(done.items[0].issues).toContain('stopped without a finish_lane report');
+    expect(done.items[0].issues).toContain('stopped working on this lane before this item was reported');
     const asked = (await s.db.listMessages(lane.id)).filter((m) => m.text.startsWith('(From the app: lane 2 has stopped without reporting'));
     expect(asked).toHaveLength(MAX_LANE_NUDGES);
   });
@@ -275,7 +275,7 @@ describe("a lane's pauses and partial results (QA round 1)", () => {
     await s.call('POST', `/api/conversations/${lane.id}/messages`, { text: 'go on' });
     const done = await waitFor(async () => { const st = await s.state(lane.id); return st?.status === 'finished' ? st : null; });
     expect(done.items.map((i) => [i.n, i.done])).toEqual([[2, true], [3, true], [4, false]]);
-    expect(done.items[2].issues).toContain('stopped without a finish_lane report');
+    expect(done.items[2].issues).toContain('stopped working on this lane before this item was reported');
   });
 
   it('a final report may leave out the items recorded earlier, and may replace their result', async () => {

@@ -11,7 +11,23 @@ import { CLEANUP_OVER, type TodoBoard } from './todoBoard.ts';
 import { isBranchMerged, isGitRepo } from './worktrees.ts';
 
 /** An item the user approved with Start, as the file had it then. `id` is its row's fixed id. */
-interface RunItem { id: string; title: string; text: string }
+interface RunItem {
+  id: string; title: string; text: string;
+  /** What the row said when the user approved it (title and text, before any note was added to `text`): a row that says
+   *  something else at the end was changed during the run, so it isn't ticked off. */
+  seen?: string;
+}
+const seenOf = (i: { title: string; text: string }) => `${i.title}\n${i.text}`;
+type Verdict = 'pass' | 'fail' | null;
+/** A reviewer's verdict: PASS or FAIL at the start, "Verdict: FAIL", or the word in capitals anywhere ("Item 1: FAIL, ...").
+ *  Null when the review doesn't say. */
+export function verdictOf(text: string): Verdict {
+  const word = (w: string | undefined): Verdict => (w ? (w.toLowerCase() === 'pass' ? 'pass' : 'fail') : null);
+  const first = /^[\s\W]*(pass|fail)\b/i.exec(text)?.[1] ?? /\bverdict\W{0,4}(pass|fail)\b/i.exec(text)?.[1];
+  if (first) return word(first);
+  if (/\bFAIL\b/.test(text)) return 'fail';
+  return /\bPASS\b/.test(text) ? 'pass' : null;
+}
 
 /** A project's latest run, in the synced settings. */
 interface TodoRun {
@@ -59,11 +75,16 @@ export class TodoRuns {
   constructor(private readonly d: TodoRunDeps) {
     const { orchestrator, lanes, merger, bus } = d;
     const later = (work: () => Promise<unknown>) => { work().catch((e) => console.error('TODO run:', e)); };
-    orchestrator.runGate = async (id) => { const run = await this.runOf(id); return !!run && (!!run.end || await this.overLimit(run)); };
+    orchestrator.runGate = async (id) => {
+      const run = await this.runOf(id);
+      if (run) return !!run.end || await this.overLimit(run);
+      return this.orphaned(id); // the run's channel is gone: closed, not open
+    };
     orchestrator.holdAssignments = async (id) => { const run = await this.runOf(id); return !!run && !await lanes.planOf(run.channelId); };
     orchestrator.addPmNote((id) => this.planningNote(id));
     orchestrator.onIdle((id) => later(() => this.idle(id)));
-    lanes.checkDone = (conv, state, plan) => this.checkDone(conv, state, plan);
+    lanes.checkDone = (conv, state, plan, newly) => this.checkDone(conv, state, plan, newly);
+    lanes.endReason = async (id) => { const end = (await this.runOf(id))?.end; return end ? END_WORDS[end] : null; };
     merger.stopped = async (id) => !!(await this.runOf(id))?.end;
     bus.subscribe((e) => {
       if (e.type === 'conversation.changed' && e.conversation.lane) later(async () => { const run = await this.runOf(e.conversation.id); if (run) this.changed(run); });
@@ -90,6 +111,14 @@ export class TodoRuns {
     const conv = await this.d.db.getConversation(conversationId);
     const run = conv?.kind === 'group' && conv.workspaceId ? await this.current(conv.workspaceId) : null;
     return run && run.channelId === (conv!.laneOf ?? conv!.id) ? run : null;
+  }
+  /** True when the channel belongs to a run that is still marked running, but whose own channel is deleted or archived
+   *  (so `current` can't see it). Nothing may run there: the limit and Stop can't be applied to it any more. */
+  private async orphaned(conversationId: string): Promise<boolean> {
+    const conv = await this.d.db.getConversation(conversationId);
+    if (conv?.kind !== 'group' || !conv.workspaceId) return false;
+    const run = await this.last(conv.workspaceId);
+    return run?.status === 'running' && run.channelId === (conv.laneOf ?? conv.id) && !await this.current(conv.workspaceId);
   }
   async has(conversationId: string): Promise<boolean> { return !!await this.runOf(conversationId); }
   async hasItem(workspaceId: string, itemId: string | null | undefined): Promise<boolean> {
@@ -180,6 +209,7 @@ export class TodoRuns {
       const old = before ? await db.getConversation(before.channelId) : null;
       const base = git && before?.machineId === db.machineId && old?.branch && !isBranchMerged(ws.path!, 'HEAD', old.branch) ? old.branch : null;
       for (const item of items) {
+        (item as RunItem).seen = seenOf(item);
         const left = before?.left?.find((l) => l.id === item.id);
         if (left) item.text = `${item.text}\n\nTried in an earlier run: ${left.why}.${left.branch && git && left.branch !== base ? ` That work is on the branch \`${left.branch}\`: look at it first and reuse what is right.` : ''}`.trim();
       }
@@ -215,6 +245,7 @@ export class TodoRuns {
       max > 1 ? `  At most ${max} lanes. Items that touch the same files, or where one needs another, share a lane. Items that don't get lanes of their own, so they are built at the same time. An item that changes sign-in, dependencies or project-wide config runs alone, in the last lane.`
         : `  This project has no git, so use one lane with every item.`,
       `  For each lane name "builders", one agent per item in the lane's order, picked for that item: a designer for a new screen, flow or feature; a visual designer when only the look changes; a bug fixer or developer for the rest. Name a "reviewer" who builds nothing in that lane. Only use agents from your list.`,
+      `  When you assign a reviewer, tell them to start the review with PASS or FAIL. An item counts as done only after its builder replied and its reviewer then answered PASS; if a review doesn't say, ask the reviewer again for PASS or FAIL.`,
       `- Then assign lane 1's first item here: its builder, THEN its reviewer.`,
       `Don't change these items' status: the app marks them Done.`,
     ].join('\n');
@@ -264,7 +295,7 @@ export class TodoRuns {
     const run = await this.current(workspaceId);
     if (!run) return null;
     const own = new Set(run.items.map((i) => i.id));
-    const items = (await this.d.todos.openItems(workspaceId)).filter((i) => own.has(i.id));
+    const items = (await this.d.todos.openItems(workspaceId)).filter((i) => own.has(i.id)).map((i) => ({ ...i, seen: seenOf(i) }));
     await this.save({ ...run, items });
     this.changed(run);
     return `The run's items are now:\n${this.itemList({ ...run, items })}`;
@@ -272,17 +303,35 @@ export class TodoRuns {
 
   // ---- while it runs
 
-  /** Nobody but the app decides that an item is done: a lane's report counts only when its reviewer had the last word,
-   *  not with a FAIL, after a builder's work, and nothing is left uncommitted. */
-  private async checkDone(conv: ConversationWithMembers, state: LaneState, plan: LaneRunPlan): Promise<string | null> {
-    const team = plan.lanes[state.n - 1].team;
+  /** Nobody but the app decides that an item is done. For each item reported done, since the last item that was recorded:
+   *  its own builder replied, then the reviewer replied after that with a clear PASS (not a FAIL, and not unclear), and
+   *  nothing is left uncommitted. Items are taken in the lane's order, each one after the review of the one before. */
+  private async checkDone(conv: ConversationWithMembers, state: LaneState, plan: LaneRunPlan, newly: number[]): Promise<string | null> {
+    const lane = plan.lanes[state.n - 1];
+    const team = lane.team;
     if (!team) return null;
-    const builders = new Set(team.builders.map((b) => b.id));
-    const replies = (await this.d.db.listMessages(conv.id)).filter((m) => m.sender === 'agent' && m.agentId && m.agentId !== conv.orchestratorId && m.text.trim());
-    const last = replies.at(-1);
-    if (!last || !replies.some((m) => builders.has(m.agentId!))) return "Nothing was built here yet, so no item can be done. Assign the item's builder, THEN the reviewer.";
-    if (builders.has(last.agentId!)) return `The last work hasn't been reviewed. Assign ${team.reviewer.name} to review it, then report.`;
-    if (/^\W*FAIL\b/i.test(last.text)) return 'The last review says FAIL. Give the builder the issues, THEN the reviewer again, or report the item open.';
+    const messages = await this.d.db.listMessages(conv.id);
+    const start = Math.max(-1, ...state.items.flatMap((r) => (r.done && r.after ? [messages.findIndex((m) => m.id === r.after)] : [])));
+    let rest = messages.slice(start + 1).filter((m) => m.sender === 'agent' && m.agentId && m.agentId !== conv.orchestratorId && m.text.trim());
+    const ordered = [...newly].sort((a, b) => lane.items.indexOf(a) - lane.items.indexOf(b));
+    const reviewer = team.reviewer;
+    for (const [at, n] of ordered.entries()) {
+      const builder = team.builders[lane.items.indexOf(n)] ?? team.builders[0];
+      const more = at < ordered.length - 1; // another item follows: this one ends at its first PASS
+      let built = false, verdict: Verdict = null, reviewed = false, passed = -1;
+      for (const [k, m] of rest.entries()) {
+        if (m.agentId === builder.id) { built = true; verdict = null; reviewed = false; }
+        else if (m.agentId === reviewer.id && built) {
+          reviewed = true; verdict = verdictOf(m.text);
+          if (more && verdict === 'pass') { passed = k; break; }
+        }
+      }
+      if (!built) return `Nothing was built for item ${n} yet: ${builder.name} hasn't replied since the last item was recorded. Assign ${builder.name} to build it, THEN ${reviewer.name} to review it.`;
+      if (!reviewed) return `The work on item ${n} hasn't been reviewed. Assign ${reviewer.name} to review it, then report.`;
+      if (verdict === 'fail') return `The review of item ${n} says FAIL. Give ${builder.name} the issues, THEN ${reviewer.name} again, or report the item open.`;
+      if (verdict !== 'pass') return `${reviewer.name}'s review of item ${n} doesn't say PASS or FAIL. Ask ${reviewer.name} to review it again and start the reply with PASS or FAIL, then report.`;
+      if (passed >= 0) rest = rest.slice(passed + 1);
+    }
     const dir = conv.branch ? await this.d.workspaces.ensureCwd(conv).catch(() => null) : null;
     const loose = dir ? uncommitted(dir) : [];
     if (loose.length) return `These changes aren't committed, so they would be lost: ${loose.slice(0, 8).join(', ')}. Have the builder commit what belongs to the work and remove the rest, THEN the reviewer confirm it.`;
@@ -404,6 +453,14 @@ export class TodoRuns {
       shots.push(...uniq((await db.listMessages(id)).flatMap((m) => m.blocks.flatMap((b) => (b.type === 'tool_result' ? b.images ?? [] : [])))).slice(-SHOTS_PER_LANE));
     }
     for (const item of run.items) if (!results.some((r) => r.item.id === item.id)) results.push({ item, done: false, why: END_WORDS[run.end ?? 'stuck'], branch: null });
+    // A row the user (or an agent) rewrote while the run went on is no longer what was approved and built: leave it open.
+    const now = new Map((await todos.openItems(run.workspaceId).catch(() => [])).map((i) => [i.id, seenOf(i)]));
+    for (const r of results) {
+      if (r.done && r.item.seen && now.has(r.item.id) && now.get(r.item.id) !== r.item.seen) {
+        r.done = false;
+        r.why = 'it passed review, but its text in TODO.md was changed while the team worked, so it is left open. Check that the work still fits, then tick it off yourself or start again';
+      }
+    }
     const unticked: string[] = [];
     for (const r of results.filter((x) => x.done)) {
       try { await todos.updateItem(run.workspaceId, r.item.id, { status: 'done' }); } catch (e) { unticked.push(`- ${r.item.title}: ${e instanceof Error ? e.message : e}`); }
@@ -415,7 +472,7 @@ export class TodoRuns {
       const at = (await db.getWorktree(run.workspaceId, branch))?.path;
       if (at && uncommitted(at).length) loose.set(branch, at);
     }
-    for (const r of open) if (r.branch && loose.has(r.branch)) r.why += `; some of the work isn't committed, in ${loose.get(r.branch)}`;
+    for (const r of open) if (r.branch && loose.has(r.branch)) r.why += `; some of the work isn't saved in Git yet, and is still in the folder of the branch \`${r.branch}\``;
     const half = git && plan ? open.filter((r) => r.branch === conv.branch) : [];
     await this.save({ ...run, status: 'ended', left: open.map((r) => ({ id: r.item.id, why: r.why, branch: r.branch })) });
     this.alive.delete(channelId);

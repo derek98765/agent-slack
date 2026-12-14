@@ -310,7 +310,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   flow.inRun = { channel: (id) => todoRuns.has(id), task: (t) => todoRuns.hasItem(t.workspaceId, t.todoId) };
   laneMerges.onMerged = async (id) => { if (!await todoRuns.finish(id)) await postLaneReport({ db, bus, userName }, id); };
   const ops = new ChannelOps({
-    ...channelDeps, busy, prune: () => activity.prune(),
+    ...channelDeps, busy, prune: () => activity.prune(), inRun: (id) => todoRuns.has(id),
     stop: async (id) => { orchestrator.stop(id); await orchestrator.whenIdle(id); },
   });
   const cleanup = new CleanupReminder({ db, bus, ops, now });
