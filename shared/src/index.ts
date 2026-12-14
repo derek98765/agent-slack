@@ -189,7 +189,7 @@ export const onVacation = (a: Pick<Agent, 'status'> | null | undefined): boolean
 
 export type ConversationKind = 'direct' | 'group';
 
-/** How a channel answers a message. 'work': the PM assigns tasks, agents run together or in steps, @mentions in
+/** How a channel answers a message. 'work', shown as Build since stage 56: the PM assigns tasks, agents run together or in steps, @mentions in
  *  replies chain. 'discuss': agents take turns on the topic, one at a time, for a few rounds; the PM sums up.
  *  'plan' (stage 40, channels and DMs): the agent (in a channel, the admin) only reads, asks what's unclear and shows a
  *  plan; approving it switches to 'work'. A DM is 'work' or 'plan'. */
@@ -286,14 +286,14 @@ export const isDiscussionChannel = (c: Pick<ConversationWithMembers, 'kind' | 't
 
 /** Project conversations where the Manager scopes work before opening a branch channel: #general, and any channel made
  *  with "Create a channel" (a project channel with no branch and no task card, in Discuss or Plan). Plan counts as
- *  planning too, so switching to it can't turn the channel into one where agents edit. A Work channel with no stored
+ *  planning too, so switching to it can't turn the channel into one where agents edit. A Build channel with no stored
  *  branch is an older work channel (its branch falls back to chat/<slug>), never a planning one; a created planning
- *  channel can't be set to Work. */
+ *  channel can't be set to Build. */
 export function isProjectPlanningChannel(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch' | 'mode'> & { taskId?: string | null }): boolean {
   return c.kind === 'group' && !!c.workspaceId && (!!c.isMain || (!c.branch && !c.taskId && c.mode !== 'work'));
 }
 
-/** The mode a conversation runs and shows. A planning channel stored as Work (#general, before this rule) counts as
+/** The mode a conversation runs and shows. A planning channel stored as Build (#general, before this rule) counts as
  *  Discuss, with no data change; everything else is as stored. */
 export function effectiveMode(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch' | 'mode'> & { taskId?: string | null }): ConversationMode {
   return c.mode === 'work' && isProjectPlanningChannel(c) ? 'discuss' : c.mode;

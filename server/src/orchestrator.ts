@@ -220,7 +220,7 @@ export class Orchestrator {
     // Plan mode: the admin plans, even when the message mentions agents (they carry the plan out once it's approved).
     if (mode === 'plan') {
       if (pm) this.enqueueWave(conv.id, [this.planJob(conv.id, pm.id)]);
-      else void this.note(conv.id, 'This channel has no admin to plan with. Switch to Work mode.').catch(() => {});
+      else void this.note(conv.id, 'This channel has no admin to plan with. Switch to Build mode.').catch(() => {});
       return;
     }
     const mentioned = parseMentions(message.text, conv.members, true);

@@ -387,7 +387,7 @@ export default function MessagePane() {
           turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={openTeam} />
         {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}
         {/* A channel with no project stays in Discuss mode, with no picker. A planning channel (#general or a created one) shows
-            Discuss and Plan, with Work greyed out (it is read-only). Work channels and DMs have their own set. */}
+            Discuss and Plan, with Build greyed out (it is read-only). Work channels and DMs have their own set. */}
         <Composer key={`composer-${conv.id}`} conversationId={conv.id} name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
           branch={branch ? { name: branch, worktreePath } : undefined}
           projects={primary && ENGINES[primary.engine].localFiles ? workspaces : undefined}

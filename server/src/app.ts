@@ -270,7 +270,8 @@ async function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: st
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss' || v === 'plan';
-const MODE_NAMES: Record<ConversationMode, string> = { work: 'Work', discuss: 'Discuss', plan: 'Plan' };
+/** What people call each mode. Work became Build in stage 56 (Work is a list in the sidebar); its id stays 'work'. */
+const MODE_NAMES: Record<ConversationMode, string> = { work: 'Build', discuss: 'Discuss', plan: 'Plan' };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
 /** A refused channel change as a response; anything else is rethrown. */
@@ -1374,7 +1375,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   /** Answers an agent's plan (Plan mode, stage 40): `{ approve: true, edits: 'auto' | 'ask' }` or `{ approve: false,
-   *  feedback }`. Approving switches the conversation to Work mode. A Claude turn paused on the plan gets the answer and
+   *  feedback }`. Approving switches the conversation to Build mode. A Claude turn paused on the plan gets the answer and
    *  carries on (in a channel the admin hands off, and the approval is posted for it to assign the work). Otherwise the
    *  answer is posted as the user's message, like typing it. The edits choice holds for the round that carries it out. */
   app.post('/api/plans/:id', async (c) => {
@@ -1388,7 +1389,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!live && conv.kind === 'direct' && busy(conv.id)) return c.json({ error: 'a turn is already running: answer when it finishes' }, 409);
     try {
       const { message } = await questions.answerPlan(asked.id, reply!);
-      // A planning channel is read-only and never goes to Work: the Manager gets the approval and opens the work channel.
+      // A planning channel is read-only and never goes to Build: the Manager gets the approval and opens the work channel.
       const planning = isProjectPlanningChannel(conv);
       if (reply!.approve && conv.mode === 'plan') {
         const next = planning ? 'discuss' : 'work';
@@ -1398,7 +1399,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
         bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(conv.id))! });
       }
       // A paused DM turn carries on by itself. The channel admin hands off, so the approval is posted like a
-      // non-live answer; that message starts the Work round.
+      // non-live answer; that message starts the Build round.
       if (!live || (reply!.approve && conv.kind === 'group')) {
         const agent = conv.members.find((m) => m.id === asked.agentId);
         const to = conv.kind === 'group' && agent && agent.id !== conv.orchestratorId ? `@${agent.name} ` : '';

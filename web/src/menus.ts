@@ -116,7 +116,7 @@ async function renameChannel(conv: ConversationWithMembers): Promise<void> {
 
 /** "Make this a task": a discussion gets its card and a branch in the same channel. */
 async function makeTask(conv: ConversationWithMembers): Promise<void> {
-  if (!(await ask({ title: `Make #${conv.title} a task?`, confirmLabel: 'Make it a task', body: 'It gets a card in In progress and a branch, and switches to Work mode.' }))) return;
+  if (!(await ask({ title: `Make #${conv.title} a task?`, confirmLabel: 'Make it a task', body: 'It gets a card in In progress and a branch, and switches to Build mode.' }))) return;
   try {
     const r = await api.makeTask(conv.id);
     await st().refresh();

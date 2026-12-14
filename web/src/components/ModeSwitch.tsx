@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { ConversationMode } from 'shared';
 import Icon from './Icon.tsx';
 
-/** What each channel mode does, for titles and hints. */
+/** What each channel mode does, for titles and hints. The mode with the id 'work' is called Build (stage 56). */
 export const MODE_HINTS: Record<ConversationMode, string> = {
-  work: 'Work: agents do the task. The Manager, as orchestrator, picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
+  work: 'Build: agents do the task. The Manager, as orchestrator, picks who; they work together or in steps, and an @mention in a reply brings in that agent.',
   discuss: 'Discuss: agents take turns on your message, one at a time, each reading what the others said, for a few rounds. The orchestrator sums up.',
-  plan: 'Plan: nothing changes yet. The agent (in a channel, the Manager) reads, asks you what is unclear and shows a plan. Approving it switches to Work.',
+  plan: 'Plan: nothing changes yet. The agent (in a channel, the Manager) reads, asks you what is unclear and shows a plan. Approving it switches to Build.',
 };
 
-/** The Work / Discuss toggle: in the channel header (small) and the new-channel form. */
+/** The Build / Discuss toggle: in the channel header (small) and the new-channel form. */
 export default function ModeSwitch({ value, onChange, small, disabled }: {
   value: ConversationMode; onChange: (mode: ConversationMode) => void; small?: boolean; disabled?: boolean;
 }) {
@@ -19,16 +19,16 @@ export default function ModeSwitch({ value, onChange, small, disabled }: {
       {(['work', 'discuss'] as const).map((m) => (
         <Button appearance="plain" key={m} type="button" aria-pressed={value === m} disabled={disabled} data-tip={MODE_HINTS[m]}
           onClick={() => { if (value !== m) onChange(m); }}>
-          {m === 'work' ? 'Work' : 'Discuss'}
+          {MODE_LINES[m].label}
         </Button>
       ))}
     </Tabs>
   );
 }
 
-/** One line per mode for the composer's mode menu: a channel's, and a DM's (Work and Plan only). */
+/** One line per mode for the composer's mode menu: a channel's, and a DM's (Build and Plan only). */
 const MODE_LINES: Record<ConversationMode, { label: string; line: string; dm?: string; icon: 'briefcase' | 'chat' | 'clipboard' }> = {
-  work: { label: 'Work', line: 'Agents take on the task. The orchestrator picks who.', dm: 'The agent does the work, asking only as its settings say.', icon: 'briefcase' },
+  work: { label: 'Build', line: 'Agents take on the task. The orchestrator picks who.', dm: 'The agent does the work, asking only as its settings say.', icon: 'briefcase' },
   discuss: { label: 'Discuss', line: 'Agents take turns and reply to each other, for a few rounds.', icon: 'chat' },
   plan: { label: 'Plan', line: 'The Manager asks what’s unclear and writes a plan for you to approve. Then the team does it.', dm: 'The agent asks what’s unclear and shows a plan. Nothing changes until you approve it.', icon: 'clipboard' },
 };
@@ -46,7 +46,7 @@ const PLANNING_LINES: Partial<Record<ConversationMode, string>> = {
 /** The modes a conversation can pick from: a DM has no Discuss. */
 export const modesFor = (kind: 'direct' | 'group'): ConversationMode[] => (kind === 'direct' ? ['work', 'plan'] : ['work', 'discuss', 'plan']);
 
-/** Modes a conversation shows but can't pick, each with the tip saying why. A planning channel is read-only, so Work is greyed. */
+/** Modes a conversation shows but can't pick, each with the tip saying why. A planning channel is read-only, so Build is greyed. */
 export const lockedModesFor = (planning: boolean): Partial<Record<ConversationMode, string>> => (planning ? { work: 'Agents build in a work channel.' } : {});
 
 /** The channel's mode as a menu in the composer's bottom bar, just left of Send, like a mode picker: the button shows the current

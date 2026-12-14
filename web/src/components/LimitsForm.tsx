@@ -143,7 +143,7 @@ export default function LimitsForm({ conv }: { conv: ConversationWithMembers }) 
             <label className="details-field">
               <span className="details-label">Max turns per message</span>
               <TextField value={turns} onChange={(e) => setTurns(e.target.value)} inputMode="numeric" aria-label="Max turns per message" />
-              <span className="hint">Agent-to-agent replies in Work mode.</span>
+              <span className="hint">Agent-to-agent replies in Build mode.</span>
             </label>
           </div>
         </Card>

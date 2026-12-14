@@ -704,7 +704,7 @@ button { cursor: pointer; }
 .mode-pop button:hover, .mode-pop button:focus-visible { background:var(--surface-hover); outline:none; }
 .mode-text { display:flex; flex-direction:column; gap:var(--space-tight); flex:1; font-size:var(--text-ui); }
 .mode-text span { font-size:var(--text-xs); color:var(--ink-muted); line-height:1.35; }
-/* A mode this channel can't use (Work in a planning channel): faded and not pickable, but pointable so its tip says why. */
+/* A mode this channel can't use (Build in a planning channel): faded and not pickable, but pointable so its tip says why. */
 .mode-pop button[aria-disabled="true"] { opacity:.5; cursor:default; }
 .mode-pop button[aria-disabled="true"]:hover { background:transparent; }
 .mode-check { width:13px; flex-shrink:0; margin-top:var(--space-4); color:var(--accent); }

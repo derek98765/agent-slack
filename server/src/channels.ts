@@ -328,7 +328,7 @@ export class ChannelOps {
     return { conv, task: p.task };
   }
 
-  /** "Make this a task": a discussion channel gets its card (In progress) and a branch, and switches to Work mode. */
+  /** "Make this a task": a discussion channel gets its card (In progress) and a branch, and switches to Build mode. */
   async makeTask(conv: ConversationWithMembers, title?: string): Promise<Pair> {
     const { db, bus, tasks, workspaces } = this.d;
     if (conv.kind !== 'group') throw new ChannelError('only a channel can become a task');
