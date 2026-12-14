@@ -1,14 +1,18 @@
 // @vitest-environment happy-dom
-import { createElement } from 'react';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Agent, ConversationWithMembers, WorkspaceInfo } from 'shared';
+import { api } from '../src/api.ts';
 import { useStore } from '../src/store.ts';
 import { channelMenu } from '../src/menus.ts';
 import { cleanItems } from '../src/menu.tsx';
 import NewChannelModal from '../src/components/NewChannelModal.tsx';
 import Sidebar from '../src/components/Sidebar.tsx';
 
+MotionGlobalConfig.skipAnimations = true; // happy-dom rejects a cancelled one
 const agent = (id: string, admin = false) => ({ id, name: id, avatar: '', engine: 'claude', persona: '', ...(admin ? { admin } : {}) }) as Agent;
 const ws = (id: string, position: number) =>
   ({ id, name: `Project ${id}`, color: '#000', logo: '', path: `/${id}`, position, createdAt: '', isGit: true, branch: 'main', missing: false }) as WorkspaceInfo;
@@ -28,17 +32,61 @@ afterEach(() => {
   useStore.setState({ loaded: false, conversations: [], workspaces: [], closedProjects: [], activeId: null, liveTurns: {}, unread: {}, panel: null });
 });
 
-describe('stage 48: create a channel with no project', () => {
-  it('the Project select offers every project and No project; it starts on No project unless a project opened it', () => {
+describe('stage 56: a channel is created in a project', () => {
+  const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  const type = (label: string, value: string) => act(async () => {
+    const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  it('starts in the project that opened it, else the last one used, and never offers No project', () => {
     ssrSet({ workspaces: [ws('A', 1), ws('B', 2)], panel: { kind: 'newChannel' } });
-    localStorage.setItem('agent-chat.lastChannelProject', 'B'); // the channel form starts on No project
-    const fromHQ = renderToStaticMarkup(createElement(NewChannelModal));
-    expect(fromHQ).toMatch(/aria-label="Project"[^>]*><span class="truncate">No project</);
-    expect(fromHQ).toContain('no folder, branch or task card');
-    ssrSet({ panel: { kind: 'newChannel', workspaceId: 'B' } });
-    const fromProject = renderToStaticMarkup(createElement(NewChannelModal));
-    expect(fromProject).toMatch(/aria-label="Project"[^>]*><span class="truncate">Project B</);
-    expect(fromProject).toContain('/B');
+    localStorage.setItem('agent-chat.lastChannelProject', 'B');
+    const html = renderToStaticMarkup(createElement(NewChannelModal));
+    expect(html).toMatch(/aria-label="Project"[^>]*><span class="truncate">Project B</);
+    expect(html).toContain('/B');
+    expect(html).not.toContain('No project');
+    expect(html).not.toContain('aria-label="Project name"');
+    ssrSet({ panel: { kind: 'newChannel', workspaceId: 'A' } });
+    expect(renderToStaticMarkup(createElement(NewChannelModal))).toMatch(/aria-label="Project"[^>]*><span class="truncate">Project A</);
+  });
+
+  it('with no project yet, makes one from just a name, then the channel in it; a retry reuses that project', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.spyOn(api, 'agents').mockResolvedValue([agent('pm', true)]);
+    vi.spyOn(api, 'projectLocation').mockResolvedValue({ path: '/Users/me/Projects', defaultPath: '/Users/me/Projects' });
+    const addWorkspace = vi.fn(async () => {
+      useStore.setState({ workspaces: [ws('N', 1)] });
+      return ws('N', 1);
+    });
+    const createChannel = vi.fn().mockRejectedValueOnce(new Error('try again')).mockResolvedValue(undefined);
+    useStore.setState({ workspaces: [], panel: { kind: 'newChannel' }, addWorkspace, createChannel });
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    await act(async () => { root.render(createElement(NewChannelModal)); });
+    expect(document.body.textContent).toContain('Its folder is created in /Users/me/Projects.');
+    expect(document.body.textContent).toContain('Name the project');
+    await type('Project name', 'a/b');
+    expect(document.body.textContent).toContain('can be used for a folder');
+    await type('Project name', 'Spring campaign');
+    await type('Channel name', '#General');
+    expect(button('Create channel').disabled).toBe(true); // no project is made for a name that is taken
+    await type('Channel name', 'ideas');
+    await act(async () => { button('Create channel').click(); });
+    expect(addWorkspace).toHaveBeenCalledWith({ name: 'Spring campaign', newFolder: true });
+    expect(createChannel).toHaveBeenLastCalledWith('N', 'ideas', [], null, 'discuss');
+    expect(document.body.textContent).toContain('try again');
+    await act(async () => { button('Create channel').click(); });
+    expect(addWorkspace).toHaveBeenCalledTimes(1);
+    expect(createChannel).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('agent-chat.lastChannelProject')).toBe('N');
+    expect(useStore.getState().panel).toBeNull();
+    await act(async () => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    useStore.setState({ addWorkspace: useStore.getInitialState().addWorkspace, createChannel: useStore.getInitialState().createChannel });
   });
 });
 
@@ -64,11 +112,11 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(html).not.toContain('>Home<'); // the Projects list shows only on Projects (stage 50)
   });
 
-  it('shows Channels with a hint to create one while there is none, and no Starred', () => {
+  it('shows no Channels, no way to create one and no Starred while there is none', () => {
     ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch')] });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    expect(html).toContain('>Channels<');
-    expect(html).toContain('Channels are chats with no project');
+    expect(html).not.toContain('>Channels<');
+    expect(html).not.toContain('Create channel');
     expect(html).not.toContain('>Starred<');
   });
 
@@ -189,6 +237,7 @@ describe('stage 50: the Projects list in the sidebar', () => {
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('No projects yet. A project is a folder on this laptop');
     expect(html.match(/>Create project</g)).toHaveLength(1);
+    expect(html).toContain('>Create channel<'); // its form makes the project from a name (stage 56)
     ssrSet({ chatMode: 'general' });
   });
 });

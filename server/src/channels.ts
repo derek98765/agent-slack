@@ -111,8 +111,7 @@ export interface NewChannel {
   /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Manager. The channel and
    *  branch keep `title` (the slug). Blank or missing: the card is named like the channel, as before. */
   taskTitle?: string;
-  /** null: a channel with no project (stage 48). It has no branch and no card, whatever `kind` says, and stays in
-   *  Discuss mode like every channel without a card. */
+  /** Every channel belongs to a project (stage 56): null is refused. Ones with none, from before, still work. */
   workspaceId: string | null;
   /** Unchecked input; blank uses the default work branch. */
   branch?: unknown;
@@ -148,7 +147,7 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   const requested = input.title.trim().replace(/^#/, '');
   if (!requested) throw new ChannelError('title is required');
   if (requested.toLowerCase() === MAIN_CHANNEL_TITLE) throw new ChannelError('#general is the project’s main channel');
-  if (input.workspaceId === null) return createChannelWithoutProject(d, requested, input.memberIds);
+  if (input.workspaceId === null) throw new ChannelError('a channel belongs to a project: pick one, or create one from a name');
   const ws = await db.getWorkspace(input.workspaceId);
   if (!ws) throw new ChannelError('workspaceId must be an existing project');
   const admin = db.admin();
@@ -187,25 +186,6 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   const conversation = (await db.getConversation(created.id))!;
   bus.emit({ type: 'conversation.created', conversation });
   return { conversation, task };
-}
-
-/** A channel with no project (stage 48): a discussion with the Manager and the agents picked, in its own empty folder.
- *  No branch, no worktree and no task card, so it never reaches the board or a project's usage. */
-async function createChannelWithoutProject(d: ChannelDeps, requested: string, memberIds: string[]): Promise<{ conversation: ConversationWithMembers; task: null }> {
-  const { db, bus } = d;
-  const admin = db.admin();
-  if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
-  const ids = [...new Set(memberIds)].filter((id) => id !== admin.id);
-  if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
-  const title = chooseWorkChannelName({
-    desired: requested, repoPath: null,
-    reservedTitles: (await db.channelsWithoutProject()).map((channel) => channel.title), reservedBranches: [],
-  });
-  const created = await db.createConversation({ kind: 'group', title, workspaceId: null, branch: null, mode: 'discuss', maxAgentTurns: TASK_AGENT_TURNS });
-  for (const id of [admin.id, ...ids]) await db.addMember(created.id, id);
-  const conversation = (await db.getConversation(created.id))!;
-  bus.emit({ type: 'conversation.created', conversation });
-  return { conversation, task: null };
 }
 
 /** Where a channel's branch stands: whether removing its worktree would lose work. `merged` is null outside git. */

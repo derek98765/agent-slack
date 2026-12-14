@@ -666,8 +666,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   memoryRoutes('/api/workspaces/:id/team', async (id) => ((await db.getWorkspace(id)) ? teamMemory(dataDir, id) : null));
   app.get('/api/conversations', async (c) => c.json((await db.listConversations())));
 
-  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. `workspaceId: null` makes a
-   *  channel with no project (stage 48): no branch and no card. */
+  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. Every channel
+   *  belongs to a project (stage 56), so `workspaceId: null` is refused. */
   app.post('/api/conversations', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
     const invalid = newChannelError(body, true);

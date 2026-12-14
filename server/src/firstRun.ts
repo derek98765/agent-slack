@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
 import {
-  FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAIN_CHANNEL_TITLE, MAX_DISPLAY_NAME, PM_ID, STARTER_AGENTS, TASK_AGENT_TURNS,
+  FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAX_DISPLAY_NAME, PM_ID, STARTER_AGENTS,
   firstChatStarterSelection, firstChatTaskPrompt, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, sameAgentName, setupNameAnswer, setupTeamAnswer,
   type Agent, type SetupDraft, type SetupState, type Workspace,
 } from 'shared';
@@ -101,19 +101,12 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
         await ensureDm(db, configured);
         await db.setSetting('admin_id', configured.id);
         await db.loadAdmin();
-        const { main, hqGeneral } = await db.sql.tx(async () => {
+        const main = await db.sql.tx(async () => {
           const path = opts.projectPath?.() ?? join((await projectLocation(db)).path, title);
           const project = await startFirstProject(db, path);
           await db.setSetting('first_run_workspace_id', project.id);
           await db.setSetting('starter_agent_ids', '[]');
-          const main = await ensureMainChannel(db, project, []);
-          // A setup retry reuses this channel. After setup, it can be deleted like any other HQ channel.
-          const existing = (await db.channelsWithoutProject()).find((channel) => channel.title === MAIN_CHANNEL_TITLE);
-          const general = existing ?? await db.createConversation({
-            kind: 'group', title: MAIN_CHANNEL_TITLE, mode: 'discuss', maxAgentTurns: TASK_AGENT_TURNS,
-          });
-          await db.addMember(general.id, configured.id);
-          return { main, hqGeneral: (await db.getConversation(general.id))! };
+          return ensureMainChannel(db, project, []);
         });
         const dm = (await db.conversationsForAgent(configured.id)).find((item) => item.kind === 'direct');
         if (dm && !(await db.listMessages(dm.id)).length) {
@@ -125,7 +118,6 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
         await db.setSetting('seeded', '1');
         await db.setSetting('first_run_started', null);
         bus.emit({ type: 'conversation.created', conversation: main });
-        bus.emit({ type: 'conversation.created', conversation: hqGeneral });
         bus.emit({ type: 'workspaces.changed' });
       }
       bus.emit({ type: 'agents.changed' });

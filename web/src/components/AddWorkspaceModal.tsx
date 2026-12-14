@@ -2,6 +2,7 @@ import { Button, TextField } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
 import { api, type DirListing } from '../api.ts';
 import { useStore } from '../store.ts';
+import { isFolderName } from '../validate.ts';
 import FolderPicker from './FolderPicker.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
@@ -24,7 +25,7 @@ export default function AddWorkspaceModal() {
   const [choosing, setChoosing] = useState(false);
   const [created, setCreated] = useState<{ name: string; id: string } | null>(null);
   const projectName = name.trim();
-  const validName = projectName && !/[/\\]/.test(projectName) && projectName !== '.' && projectName !== '..';
+  const validName = isFolderName(projectName);
   const existing = !newFolder && dmId ? workspaces.find((ws) => ws.path === path) : undefined;
 
   useEffect(() => {

@@ -73,8 +73,8 @@ if (!firstRun) {
 }
 const splitMemories = prepareMemories(db, DATA_DIR);
 if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) into an index and topic files (originals kept as MEMORY.backup.md)`);
-// Only data from before stage 9 lacks projects, and it only arrives in an old SQLite file: since stage 48 a channel
-// with no project is normal, and must not be moved into a "Default" project.
+// Only data from before stage 9 lacks projects, and it only arrives in an old SQLite file. A channel with no
+// project (stage 48; none are made since stage 56) must not be moved into a "Default" project.
 const defaultWs = firstRun || !importsSqlite ? null : await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
 if (!firstRun) await ensureMainChannels(db);

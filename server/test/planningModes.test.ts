@@ -106,8 +106,7 @@ describe('planning channels share one mode rule', () => {
 
   it('a channel with no project stays in Discuss and refuses other modes, as before', async () => {
     const s = await setup();
-    const made = await s.call('POST', '/api/conversations', { title: 'ideas', workspaceId: null, memberIds: [], kind: 'discuss' });
-    const loose = await made.json() as { id: string };
+    const loose = await s.db.createConversation({ kind: 'group', title: 'ideas', workspaceId: null, mode: 'discuss' });
     expect((await s.call('PUT', `/api/conversations/${loose.id}`, { mode: 'plan' })).status).toBe(400);
     expect((await s.call('PUT', `/api/conversations/${loose.id}`, { mode: 'discuss' })).status).toBe(200);
   });

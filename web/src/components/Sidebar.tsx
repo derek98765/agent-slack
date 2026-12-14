@@ -98,8 +98,8 @@ function useClosedSections() {
   return { isOpen: (id: SectionId) => !closed.includes(id), toggle };
 }
 
-/** In place of an empty Channels group. */
-const NO_CHANNELS: Hint = { text: 'Channels are chats with no project: ideas, planning, thinking a task through.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
+/** In place of an empty list of projects. A channel needs a project, so its form makes one from just a name (stage 56). */
+const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
 
 /** The two lists. HQ's id is still 'general', so the list saved in a browser (`agent-chat.chatMode`) keeps working. */
 const MODES: { id: ChatMode; label: string; icon: string }[] = [
@@ -255,15 +255,16 @@ export default function Sidebar() {
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'HQ'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList /> : <>
-        <Section title="Channels" icon="hash-square" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}
-          actions={[{ icon: 'plus', label: 'Create channel', onClick: () => openPanel({ kind: 'newChannel' }) }]}>
-          <div className="relative">
-            <RowPresence>
-              {channels.map((c) => <ListItem key={c.id} order={channelOrder}>{channelRow(c)}</ListItem>)}
-              {!loose.length && <ListItem key="hint" late><SectionHint hint={NO_CHANNELS} /></ListItem>}
-            </RowPresence>
-          </div>
-        </Section>
+        {/* Channels with no project, from before stage 56: no new ones are made. */}
+        {loose.length > 0 && (
+          <Section title="Channels" icon="hash-square" open={sections.isOpen('channels')} onToggle={() => sections.toggle('channels')}>
+            <div className="relative">
+              <RowPresence>
+                {channels.map((c) => <ListItem key={c.id} order={channelOrder}>{channelRow(c)}</ListItem>)}
+              </RowPresence>
+            </div>
+          </Section>
+        )}
         {/* Starred comes and goes with its first and last channel: it grows in under the others (`nav` is `relative`). */}
         <RowPresence>
           {starred.length > 0 && (
@@ -301,7 +302,7 @@ function ProjectsList() {
   const moveWorkspace = useStore((s) => s.moveWorkspace);
   const drag = useDrag<WorkspaceInfo>('wsId', () => 'projects', moveWorkspace);
   if (workspaces.length === 0) {
-    return <p className="sb-hint">No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.</p>;
+    return <SectionHint hint={NO_PROJECTS} />;
   }
   return (
     <div className="relative" {...drag.zone('projects')}>
