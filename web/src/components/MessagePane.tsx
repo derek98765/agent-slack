@@ -28,6 +28,7 @@ import { openMenuUnder } from '../menu.tsx';
 import TipCard, { ContextTip } from './TipCard.tsx';
 import ProjectChip from './ProjectChip.tsx';
 import { replyProjects } from '../dmProject.ts';
+import { agentIntro } from '../agentsPage.ts';
 import { editedByAgent } from '../agentChanges.ts';
 import { useStatusPanel } from '../statusPanel.ts';
 import { archiveItem } from '../menus.ts';
@@ -172,7 +173,7 @@ export default function MessagePane() {
     : undefined;
   const talk = isDiscussionChannel(conv);
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
-  const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
+  const subtitle = primary ? agentIntro(primary) : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
   const wsName = target?.workspaceId ? workspaces.find((w) => w.id === target.workspaceId)?.name : undefined;
   // A Mind runs on HelloMinds: no folder or branch here.
   const onMinds = primary?.engine === 'minds';
@@ -299,7 +300,7 @@ export default function MessagePane() {
               {primary?.admin ? (
                 <>This is your Manager. Tell it what you're building and it can set up a project, a team of agents and a channel. It also runs every channel, and asks you here when it's time to clean up old ones.</>
               ) : conv.kind === 'direct' ? (
-                <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
+                <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary && agentIntro(primary) && <> {agentIntro(primary)}</>}</>
               ) : planning ? (
                 <>Ask a question, discuss an idea, or tell the Manager what work you need.</>
               ) : conv.mode === 'discuss' ? (

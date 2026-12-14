@@ -95,7 +95,13 @@ describe('bundled skills (stage 51)', () => {
     const [bundled] = agentSkills(['~/.claude/skills/theirs'], home, bundle);
     const line = `\`<bundle>\` in your persona and in skill files means ${bundle}, the skills that come with this app.`;
     expect(skillsSection([bundled], '', bundle)).toContain(line);
-    expect(skillsSection([], 'Read `<bundle>/skills/conventions.md`.', bundle)).toEqual(['# Skills', line, '']);
+    const personaOnly = skillsSection([], 'Read `<bundle>/skills/conventions.md`.', bundle);
+    expect(personaOnly[0]).toBe('# Skills');
+    expect(personaOnly).toContain(line);
+    // The user's own copy comes first, in the persona-only case too.
+    for (const s of [personaOnly, skillsSection([bundled], '', bundle)]) {
+      expect(s.join('\n')).toMatch(/Your own copy comes first: for `<bundle>\/skills\/…` and `<bundle>\/references\/…`, read `~\/\.claude\/skills\/…`/);
+    }
     expect(skillsSection(agentSkills(['~/.claude/skills/mine'], home, bundle), '', bundle).join('\n')).not.toContain('<bundle>');
   });
 

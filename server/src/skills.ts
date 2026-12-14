@@ -76,8 +76,11 @@ export function agentSkills(folders: string[] | null | undefined, home = homedir
 /** The prompt section that equips the skills. Every engine reads files, so a skill is its SKILL.md, read when it fits.
  *  `persona`: the agent's instructions, which may name bundled files too (the template agents'). */
 export function skillsSection(skills: SkillInfo[], persona = '', bundleDir = BUNDLE_DIR): string[] {
+  // The user's own copy comes first (stage 51): a `<bundle>/…` path is read from ~/.claude when that file is there.
   const bundle = skills.some((s) => inBundle(s.path, bundleDir)) || persona.includes('<bundle>')
-    ? [`\`<bundle>\` in your persona and in skill files means ${bundleDir}, the skills that come with this app.`, ``] : [];
+    ? [`\`<bundle>\` in your persona and in skill files means ${bundleDir}, the skills that come with this app.`,
+      `Your own copy comes first: for \`<bundle>/skills/…\` and \`<bundle>/references/…\`, read \`~/.claude/skills/…\` or`,
+      `\`~/.claude/references/…\` (the same path after it) when that file exists, and the \`<bundle>\` file only when it doesn't.`, ``] : [];
   if (!skills.length) return bundle.length ? [`# Skills`, ...bundle] : [];
   return [
     `# Skills`,

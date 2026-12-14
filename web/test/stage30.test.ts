@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_TEMPLATES } from 'shared';
-import { agentModel, keepOrder, matchesSearch, modelLabel, roleOf, sortAgents } from '../src/agentsPage.ts';
+import { agentIntro, agentModel, keepOrder, matchesSearch, modelLabel, roleOf, sortAgents } from '../src/agentsPage.ts';
 
 const agents = [
   { id: 'a', name: 'bravo', createdAt: '2026-09-01T00:00:00Z' },
@@ -40,6 +40,15 @@ describe('Agents page: template search', () => {
     expect(matchesSearch(t, 'SECURITY')).toBe(true);
     expect(matchesSearch(t, 'reviewer bugs')).toBe(true);
     expect(matchesSearch(t, 'reviewer images')).toBe(false);
+  });
+
+  it("sums up a DM's agent in one plain line, never its whole persona", () => {
+    const de = BUILT_IN_TEMPLATES.find((t) => t.id === 'design-engineer')!;
+    expect(agentIntro(de)).toBe(de.description);
+    expect(agentIntro({ description: '', persona: de.persona })).toBe('You are design-engineer.');
+    expect(agentIntro({ description: '  ', persona: '## Role\n- **Build** the [app](x.md) fast. Then test.' })).toBe('Role Build the app fast.');
+    expect(agentIntro({ description: '', persona: 'No full stop here' })).toBe('No full stop here');
+    expect(agentIntro({ description: '', persona: '' })).toBe('');
   });
 
   it('finds built-in templates by what they do', () => {
