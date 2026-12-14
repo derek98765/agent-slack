@@ -1,9 +1,9 @@
-/** The team demo's pretend server (/team-demo.html): the Manager and the four starter agents in a work channel of a
+/** The team demo's pretend server (/team-demo.html): the Manager and the three starter agents in a work channel of a
  *  demo project, kept in memory. Sending a message there plays a scripted round (teamScript.ts) through the same
  *  events the real server sends: live turns, the team map, routing, file changes, the task card and Code changes.
  *  Nothing reaches the API or a model. Anything it doesn't know answers 501. */
 import {
-  BUILT_IN_TEMPLATES, DEFAULT_MANAGER_NAME, PM_ID, PORTRAIT_AVATAR, STARTER_AGENTS, TEAM_PACKS,
+  BUILT_IN_TEMPLATES, DEFAULT_MANAGER_NAME, PM_ID, PORTRAIT_AVATAR, STARTER_AGENTS,
   type Agent, type BranchChanges, type ConversationWithMembers, type Message, type MessageBlock, type MessageKind,
   type ServerEvent, type Task, type TeamRound, type TeamRoundJob, type WorkspaceInfo,
 } from 'shared';
@@ -53,10 +53,12 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     id: PM_ID, name: DEFAULT_MANAGER_NAME, role: 'Manager', admin: true, portrait: 'oscar-yip.webp',
     description: 'Coordinates your agents and keeps you up to date on their work.',
   });
-  const starterIds = ['uxui', 'visual', 'developer', 'qa'] as const;
+  const starterIds = ['design', 'visual', 'qa'] as const;
   // Onboarding gives the starters their portraits, not the templates' emoji.
-  const [ux, visual, dev, qa] = STARTER_AGENTS.map(({ agent: a }, i) => agent({ ...a, id: starterIds[i], avatar: PORTRAIT_AVATAR }));
-  const agents: Agent[] = [oscar, ux, visual, dev, qa];
+  const [design, visual, qa] = STARTER_AGENTS.map(({ agent: a }, i) => agent({ ...a, id: starterIds[i], avatar: PORTRAIT_AVATAR }));
+  // The Design Engineer maps the flow and then builds it (stage 51's team has no separate developer).
+  const ux = design, dev = design;
+  const agents: Agent[] = [oscar, design, visual, qa];
 
   const ws: WorkspaceInfo = {
     id: 'demo-project', name: S.PROJECT.name, path: S.PROJECT.path, color: 'var(--accent)', logo: '', position: 1,
@@ -223,17 +225,18 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
       reply: S.OSCAR_ROUTE, kind: 'routing', costUsd: 0.031,
     });
     waveEnds();
-    join([ux, visual, dev, qa]);
+    join([design, visual, qa]);
     await wait(600);
 
-    // Wave 1: both designers at the same time. Then the developer, then QA, then Oscar again.
+    // Wave 1: both designers at the same time. Then the Design Engineer builds, then QA, then Oscar again.
     const [uxJob, visualJob] = schedule([ux.id, visual.id], PM_ID);
     const [devJob] = schedule([dev.id], PM_ID);
     const [qaJob] = schedule([qa.id], PM_ID);
     const [pm2] = schedule([PM_ID], null);
     waveStarts();
     const route = S.OSCAR_ROUTE.split('\n');
-    const taskFor = (name: string) => route.find((l) => l.startsWith(`@${name}:`))!.slice(name.length + 2).trim();
+    // `nth`: the agent's first or second assignment in the route (the Design Engineer has two).
+    const taskFor = (name: string, nth = 0) => route.filter((l) => l.startsWith(`@${name}:`))[nth].slice(name.length + 2).trim();
     await Promise.all([
       turn(ux, uxJob, {
         task: taskFor(ux.name),
@@ -268,7 +271,7 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     await wait(600);
 
     await turn(dev, devJob, {
-      task: taskFor(dev.name),
+      task: taskFor(dev.name, 1),
       steps: [
         { plan: '1. Read both docs\n2. Add `validateEmail()`\n3. Build `NewsletterSignup` and its styles\n4. Place it on the landing page\n5. Typecheck and commit' },
         { tool: 'Read', input: { file_path: wt('docs/newsletter-flow.md') }, result: S.FLOW_DOC, ms: 500 },
@@ -387,7 +390,7 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     if (root === 'activity' && method === 'POST') return ok({ ids: [] });
     if (is('GET', 'sync')) return ok({ state: 'off', message: null, lastSyncAt: null, otherMachine: null });
     if (is('GET', 'search')) return ok([]);
-    if (is('GET', 'templates')) return ok({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS });
+    if (is('GET', 'templates')) return ok({ templates: BUILT_IN_TEMPLATES });
     if (is('GET', 'engines')) return ok({ codex: noEngine, gemini: noEngine, grok: noEngine, muse: noEngine, minds: { available: false, version: null, minds: [], reason: noEngine.reason } });
     if (is('GET', 'overview')) return ok({ period: url.searchParams.get('period'), usd: task.channel?.costUsd ?? 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 } });
     if (root === 'settings' && key === 'project-location') return ok({ path: '/Users/you/Projects', defaultPath: '/Users/you/Projects' });

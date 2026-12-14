@@ -2,7 +2,7 @@
  *  server/src/firstRun.ts creates. Anything it doesn't know answers 501. */
 import {
   BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAIN_CHANNEL_TITLE, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
-  STARTER_AGENTS, TEAM_PACKS, firstChatStarterSelection, firstChatTaskPrompt, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, sameAgentName, setupNameAnswer, setupTeamAnswer, isSetupChatAnswer,
+  STARTER_AGENTS, firstChatStarterSelection, firstChatTaskPrompt, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, sameAgentName, setupNameAnswer, setupTeamAnswer, isSetupChatAnswer,
   type Agent, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
   type Task, type TipKind, type UserProfile, type WorkspaceInfo,
 } from 'shared';
@@ -218,7 +218,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     if (root === 'activity' && method === 'POST') return ok({ ids: [] });
     if (is('GET', 'sync')) return ok({ state: 'off', message: null, lastSyncAt: null, otherMachine: null });
     if (is('GET', 'search')) return ok([]);
-    if (is('GET', 'templates')) return ok({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS });
+    if (is('GET', 'templates')) return ok({ templates: BUILT_IN_TEMPLATES });
     if (is('GET', 'engines')) return ok({
       codex: noEngine, gemini: noEngine, grok: noEngine,
       muse: ran.has('muse') ? { available: true, version: null, authMode: 'browser', models: MUSE_MODELS, reason: null } : noEngine,

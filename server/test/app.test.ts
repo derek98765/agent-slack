@@ -79,7 +79,7 @@ describe('first chat', () => {
     expect(await (await call('GET', '/api/profile')).json()).toEqual({ displayName: 'Avery J. Lee', avatar: 'tpl:initials' });
     expect((await db.listMessages(conv.id)).map(({ sender, text }) => [sender, text])).toEqual([
       ['user', 'My name is Avery J. Lee'],
-      ['agent', expect.stringContaining('Nice to meet you, Avery J. Lee! Here are 4 agents I’d suggest starting with.')],
+      ['agent', expect.stringContaining('Nice to meet you, Avery J. Lee! Here are 3 agents I’d suggest starting with.')],
     ]);
     expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
     expect(prompts).toEqual([]);
@@ -102,9 +102,9 @@ describe('first chat', () => {
     await db.setSetting('guided_setup_step', 'team');
     const url = `/api/conversations/${conv.id}/messages`;
 
-    expect((await call('POST', url, { text: 'add the developer' })).status).toBe(201);
-    expect(db.listAgents().map(({ name }) => name)).toContain('Developer');
-    expect((await db.listMessages(conv.id)).map(({ text }) => text)).toEqual(['add the developer', 'Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.']);
+    expect((await call('POST', url, { text: 'add the design engineer' })).status).toBe(201);
+    expect(db.listAgents().map(({ name }) => name)).toContain('Design Engineer');
+    expect((await db.listMessages(conv.id)).map(({ text }) => text)).toEqual(['add the design engineer','Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.']);
     expect(prompts).toEqual([]);
 
     expect((await call('POST', url, { text: 'what is a project?' })).status).toBe(201);

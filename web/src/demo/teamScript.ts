@@ -1,4 +1,4 @@
-/** What the team demo (/team-demo.html) shows: one request in a work channel, and everything the Manager and the four
+/** What the team demo (/team-demo.html) shows: one request in a work channel, and everything the Manager and the three
  *  starter agents do with it. All of it is scripted: nothing here reaches an agent or a model. */
 
 export const PROJECT = { name: 'Demo Project', path: '/Users/you/Projects/demo-project' };
@@ -300,15 +300,15 @@ export const CONTENTS: Record<string, string> = {
 // What each agent says. Tool results are short, like a real terminal's.
 
 export const OSCAR_ROUTE = `Design first, then build, then test.
-@UXUI Designer: Map the signup's flow and every state (empty, invalid, sending, success, failed) in \`docs/newsletter-flow.md\`, with the error copy.
+@Design Engineer: Map the signup's flow and every state (empty, invalid, sending, success, failed) in \`docs/newsletter-flow.md\`, with the error copy.
 @Visual Designer: Spec the section's look from our existing tokens in \`docs/newsletter-style.md\`, with contrast checked.
 THEN
-@Developer: Build \`NewsletterSignup\` from both docs, with email validation, and place it on the landing page after Menu highlights. Commit when the typecheck passes.
+@Design Engineer: Build \`NewsletterSignup\` from both docs, with email validation, and place it on the landing page after Menu highlights. Commit when the typecheck passes.
 THEN
 @QA Reviewer: Write tests for every state, run them, and review the diff against both docs. List anything that fails.`;
 
 export const OSCAR_FIX = `QA found 2 problems. Fix round 1 of 3:
-@Developer: Fix round 1: disable Sign up while sending so a double click sends one request, and give the error \`role="alert"\` so screen readers announce it. Commit.
+@Design Engineer: Fix round 1: disable Sign up while sending so a double click sends one request, and give the error \`role="alert"\` so screen readers announce it. Commit.
 THEN
 @QA Reviewer: Fix round 1: re-run the tests and re-check those 2 problems.`;
 

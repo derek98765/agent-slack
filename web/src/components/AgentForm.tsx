@@ -129,7 +129,9 @@ export default function AgentForm({ agent, template, onTyped, onCreated, portrai
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (src?.disallowedTools ?? []).join('\n'), maxBudgetUsd: src?.maxBudgetUsd?.toString() ?? '',
     engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
-    mindId: agent?.mindId ?? '', ...(agent ? engineOf(agent) : {}), skills: agent?.skills ?? ([] as string[]), useChrome: agent?.useChrome ?? false,
+    // A template's skills and Chrome come with it (stage 51); the agent keeps its own copy of the list.
+    mindId: agent?.mindId ?? '', ...(agent ? engineOf(agent) : {}), skills: agent?.skills ?? template?.skills ?? ([] as string[]),
+    useChrome: agent?.useChrome ?? template?.useChrome ?? false,
   });
   const [expanded, setExpanded] = useState(false);
   /** The portrait to save and to crop the photo from: the create modal's pick, or the agent's own. */

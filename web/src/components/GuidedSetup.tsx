@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent } from 'react';
-import { FIRST_CHAT_TEAM_TITLE, MAX_DISPLAY_NAME, PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, type Agent, type firstChatRoster, type TeamProposalBlock } from 'shared';
+import { FIRST_CHAT_TEAM_TITLE, MAX_DISPLAY_NAME, PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, starterPortrait, type Agent, type firstChatRoster, type TeamProposalBlock } from 'shared';
 import { api } from '../api.ts';
 import { composer } from '../composer.ts';
 import { useSetup } from '../setup.ts';
@@ -115,7 +115,9 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
     <ul className="first-chat-team" role="list">
       {agents.map(({ name, role }) => {
         const starter = STARTER_AGENTS.find(({ agent }) => sameAgentName(agent.name, name))?.agent;
-        const face = starter && { id: name, name, portrait: starter.portrait, avatar: PORTRAIT_AVATAR, updatedAt: '' };
+        // A welcome from before stage 51 names the old team: those still show their faces, without an Add button.
+        const portrait = starterPortrait(name);
+        const face = portrait ? { id: name, name, portrait, avatar: PORTRAIT_AVATAR, updatedAt: '' } : undefined;
         const added = starterMembers?.some((member) => sameAgentName(member.name, name));
         const details = <TeamAgent agent={face} name={name} description={role} />;
         return <li key={name}>{conversationId ? (

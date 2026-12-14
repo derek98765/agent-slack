@@ -20,7 +20,6 @@ import NotificationBanner from './components/NotificationBanner.tsx';
 import LaptopBanners from './components/LaptopBanners.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TaskPage from './components/TaskPage.tsx';
-import TeamModal from './components/TeamModal.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
 import { SidePaneSlot } from './components/SidePane.tsx';
@@ -131,7 +130,6 @@ function AgentChat() {
       <div ref={setPaneSlot} className="side-pane-slot" />
       <AnimatePresence>
         {panel?.kind === 'newChannel' && <NewChannelModal key="newChannel" />}
-        {panel?.kind === 'team' && <TeamModal key="team" />}
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" workspaceId={panel.workspaceId} initial={panel.section} />}
         {account && <AccountSettingsModal key="account" initial={account} />}

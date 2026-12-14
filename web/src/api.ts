@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -162,11 +162,9 @@ export const api = {
     }
   },
   importMinds: (mindIds: string[]) => post('/api/import/minds', 'POST', { mindIds }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
-  templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
+  templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[] }>(r)),
   /** When each agent last replied, in any conversation (agents that never replied are missing). */
   lastUsed: () => fetch('/api/agents-last-used').then((r) => json<Record<string, string>>(r)),
-  createPack: (id: string, b: { title: string; workspaceId: string; branch: string | null; kind: ChannelKind }) =>
-    post(`/api/packs/${encodeURIComponent(id)}`, 'POST', b).then((r) => json<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>(r)),
   summary: (id: string) => fetch(`/api/conversations/${id}/summary`).then((r) => json<{ summary: ConversationSummary | null }>(r)),
   putSummary: (id: string, text: string) => post(`/api/conversations/${id}/summary`, 'PUT', { text }).then((r) => json<{ summary: ConversationSummary | null }>(r)),
   conversationUsage: (id: string) => fetch(`/api/conversations/${id}/usage`).then((r) => json<ConversationUsage>(r)),

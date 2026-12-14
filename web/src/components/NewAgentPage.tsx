@@ -195,6 +195,7 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, cate
                 <span className="flex gap-1.5 mt-auto pt-1">
                   <Pill className="square">{modelLabel(t, engines)}</Pill>
                   {t.disallowedTools.includes('Edit') && <Pill className="square">read-only</Pill>}
+                  {t.skills.length > 0 && <Pill className="square">{t.skills.length} skills</Pill>}
                 </span>
               </span>
             </Card>

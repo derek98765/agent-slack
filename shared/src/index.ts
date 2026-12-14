@@ -819,7 +819,11 @@ export interface AgentOverview {
 /** A skill: a folder with a SKILL.md. `name` is the folder's name, `path` the absolute folder. */
 export interface SkillInfo { name: string; description: string; path: string }
 /** A folder picked in the agent form, and the skills in it (itself, or its subfolders). */
-export interface SkillFolder { path: string; skills: SkillInfo[]; error: string | null }
+export interface SkillFolder {
+  path: string; skills: SkillInfo[]; error: string | null;
+  /** `~/.claude/skills/<name>` that this Mac doesn't have, so the copy that comes with Agent Slack is used (stage 51). */
+  bundled?: boolean;
+}
 
 export interface CliEngineInfo { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null }
 export interface EnginesInfo {
@@ -870,6 +874,7 @@ export interface AgentFileInfo {
 }
 
 export * from './templates.ts';
+export * from './opstackTemplates.ts';
 export * from './firstChat.ts';
 export * from './teamProposal.ts';
 export * from './questions.ts';

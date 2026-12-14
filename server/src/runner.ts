@@ -4,7 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_SERVER, ENGINES, POST_UPDATE_TOOL, UPDATES_SERVER, type Agent, type MessageBlock, type TokenUsage } from 'shared';
 import { memoryPath, readMemory } from './memory.ts';
-import { expandHome } from './skills.ts';
+import { skillReadDirs } from './skills.ts';
 import { createNotesReleaseHook, createPolicyHook, createSkillShellUpdateHook, type NotesScope, type TurnPolicy } from './permissions.ts';
 import { notesLock } from './notesLock.ts';
 import { buildFirstTurnPrompt, buildPersonaAppend, type RunAgent, type TeamMemoryRef } from './prompt.ts';
@@ -122,8 +122,8 @@ export function buildOptions(input: RunTurnInput, postUpdate: (update: ProgressU
   input.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   const options: Options = {
     cwd: input.cwd,
-    // The skill folders too, so reading a SKILL.md never stops for approval.
-    additionalDirectories: [input.memoryDir, ...(agent.skills ?? []).map((p) => expandHome(p)), ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
+    // The skill folders too (the whole bundle for a bundled one), so reading a SKILL.md never stops for approval.
+    additionalDirectories: [input.memoryDir, ...skillReadDirs(agent.skills ?? []), ...(input.team ? [input.team.dir] : []), ...(input.uploadsDir ? [input.uploadsDir] : [])],
     systemPrompt: { type: 'preset', preset: 'claude_code', append: buildPersonaAppend(agent, memoryPath(input.memoryDir), input.userName, input.team, input.agentDir, input.projectFiles) },
     includePartialMessages: true,
     permissionMode: input.plan ? 'plan' : 'default',

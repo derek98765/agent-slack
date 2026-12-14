@@ -4,8 +4,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { MAX_LANES } from './lanes.ts';
 import {
-  APP_SERVER, APP_TOOLS, nextFreeName, sameAgentName, templateEngine,
-  type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TeamPack, type WorkspaceInfo,
+  APP_SERVER, APP_TOOLS, ENGINES, nextFreeName, sameAgentName, templateEngine,
+  type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type WorkspaceInfo,
 } from 'shared';
 
 /** Calls one of the app's own HTTP routes in-process (Hono's `app.request`), so every change the admin makes runs
@@ -123,12 +123,9 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
     tool('list_agents', "List the user's agents with their ids, roles and models.", {}, () => run(async () => lines((await agents()).map(describeAgent), 'No agents.')), { alwaysLoad: true }),
 
-    tool('list_templates', 'List the built-in agent templates and the teams (a few templates plus a channel).', {}, () => run(async () => {
-      const { templates, packs } = await call<{ templates: AgentTemplate[]; packs: TeamPack[] }>('GET', '/api/templates');
-      return [
-        'Templates:', ...templates.map((t) => `- ${t.avatar} ${t.name} (id ${t.id}, ${t.category}): ${t.description}`),
-        '', 'Teams:', ...packs.map((p) => `- ${p.avatar} ${p.name} (id ${p.id}): ${p.description}. Members: ${p.templateIds.map((id) => templates.find((t) => t.id === id)?.name ?? id).join(', ')}. Channel: #${p.channel}`),
-      ].join('\n');
+    tool('list_templates', 'List the built-in agent templates.', {}, () => run(async () => {
+      const { templates } = await call<{ templates: AgentTemplate[] }>('GET', '/api/templates');
+      return ['Templates:', ...templates.map((t) => `- ${t.avatar} ${t.name} (id ${t.id}, ${t.category}): ${t.description}`)].join('\n');
     }), { alwaysLoad: true }),
 
     tool('list_channels', 'List the channels, in every project or in one.', {
@@ -180,6 +177,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
           name: nextFreeName(t.name, taken), avatar: t.avatar, description: t.description, persona: t.persona, language: t.language,
           replyLength: t.replyLength, tone: t.tone, engine, model,
           sandbox: t.sandbox, networkAccess: t.networkAccess, askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
+          skills: t.skills, useChrome: t.useChrome && ENGINES[engine].chrome,
         };
       } else {
         if (!a.name?.trim()) throw new Error('Give a name, or a templateId.');
@@ -188,22 +186,6 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       for (const k of ['name', 'avatar', 'description', 'persona', 'model'] as const) if (a[k] !== undefined && a[k] !== '') body[k] = a[k];
       const { agent } = await call<{ agent: Agent }>('POST', '/api/agents', body);
       return `Created ${agent.name} (id ${agent.id}) with its DM.`;
-    }), { alwaysLoad: true }),
-
-    tool('use_team', 'Set up a team: creates the team\'s agents that are missing (ones with the same name are reused) and a channel with them. You join it and orchestrate.', {
-      teamId: z.string().describe('A team id or name from list_templates'),
-      workspace: z.string().optional().describe('Project id or name (default: the only one)'),
-      channelName: z.string().optional().describe("Default: the team's suggested channel name"),
-    }, (a) => run(async () => {
-      const { packs } = await call<{ packs: TeamPack[] }>('GET', '/api/templates');
-      const pack = packs.find((p) => p.id === a.teamId) ?? packs.find((p) => p.name.toLowerCase() === a.teamId.trim().toLowerCase());
-      if (!pack) throw new Error(`No team "${a.teamId}". Teams: ${packs.map((p) => p.id).join(', ')}.`);
-      const ws = await findWorkspace(a.workspace);
-      const r = await call<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>('POST', `/api/packs/${pack.id}`,
-        { title: a.channelName?.trim() || pack.channel, workspaceId: ws.id });
-      return [`Created #${r.conversation.title} (id ${r.conversation.id}) in ${ws.name} with ${r.conversation.members.map((m) => m.name).join(', ')}.`,
-        r.created.length ? `New agents: ${r.created.map((x) => x.name).join(', ')}.` : 'No new agents were needed.',
-        r.reused.length ? `Reused: ${r.reused.map((x) => x.name).join(', ')}.` : ''].filter(Boolean).join(' ');
     }), { alwaysLoad: true }),
 
     tool('suggest_team', 'Show a selectable team card in this project planning channel using existing agents. Ask scope questions separately and wait for the user to choose the team. Never write out the proposed roster in chat.', {

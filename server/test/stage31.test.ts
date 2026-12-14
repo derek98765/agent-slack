@@ -74,17 +74,17 @@ describe('stage 31/39: the admin', () => {
     }
   });
 
-  it('a new install starts with the PM as admin and four starter agents, each with a DM, once', async () => {
+  it('a new install starts with the PM as admin and three starter agents, each with a DM, once', async () => {
     const { db } = await setup();
     const names = db.listAgents().map((a) => a.name).sort();
-    expect(names).toEqual(['Developer', 'PM', 'QA Reviewer', 'UXUI Designer', 'Visual Designer']);
+    expect(names).toEqual(['Design Engineer', 'PM', 'QA Reviewer', 'Visual Designer']);
     expect(db.admin()?.id).toBe(PM_ID);
     for (const a of db.listAgents()) expect(await dmOf(db, a.id)).toBeTruthy();
     // Starting again (or after the user removed a starter) brings nothing back.
     await db.deleteAgent(db.listAgents().find((a) => a.name === 'QA Reviewer')!.id);
     await ensureSeed(db); await ensureAdmin(db);
-    expect(db.listAgents()).toHaveLength(4);
-    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(4);
+    expect(db.listAgents()).toHaveLength(3);
+    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(3);
   });
 
   it('an existing install gets no new agents; the Assistant stays an ordinary agent, and the PM gets the badge on Sonnet', async () => {
@@ -120,7 +120,7 @@ describe('stage 31/39: the admin', () => {
     const inChannel = buildPersonaAppend({ ...db.getAgent(PM_ID)!, inChannel: true } as never, '/m/MEMORY.md', 'Derek');
     expect(inChannel).toMatch(/In channels you only read and coordinate/);
     expect(inChannel).not.toMatch(/You set up the app/);
-    const dev = db.listAgents().find((a) => a.name === 'Developer')!;
+    const dev = db.listAgents().find((a) => a.name === 'Design Engineer')!;
     expect(buildPersonaAppend(dev, '/m/MEMORY.md', 'Derek')).not.toMatch(/You are the Manager/);
   });
 });
@@ -133,7 +133,7 @@ describe('stage 31: app tools', () => {
     for (const t of APP_TOOLS) expect(decide(admin, appToolName(t.name), {})).toBe(t.ask ? 'ask' : 'allow');
   });
 
-  it('adds a workspace from a ~ path, creates agents and a channel, uses a team, adds a task, and lists them', async () => {
+  it('adds a workspace from a ~ path, creates agents and a channel, adds a task, and lists them', async () => {
     const { db, tool, out, events } = await setup();
     const folder = mkdtempSync(join(tmpdir(), 'proj-'));
     expect(expandPath('~/Projects/foo')).toMatch(/\/Projects\/foo$/);
@@ -143,28 +143,27 @@ describe('stage 31: app tools', () => {
     expect(ws).toMatchObject({ name: 'Shop', path: folder });
     expect(events.some((e) => e.type === 'workspaces.changed')).toBe(true);
 
-    r = await tool('create_agent', { templateId: 'generalist' });
-    expect(out(r)).toMatch(/Created Generalist/);
-    expect(db.listAgents().find((a) => a.name === 'Generalist')).toMatchObject({ avatar: '🧰' });
-    // Same template again: the name clash rule applies.
-    expect(out(await tool('create_agent', { templateId: 'Generalist' }))).toMatch(/Created Generalist 2/);
+    // The starter Design Engineer is already there, so the name clash rule applies.
+    r = await tool('create_agent', { templateId: 'design-engineer' });
+    expect(out(r)).toMatch(/Created Design Engineer 2/);
+    // A template's skills and Chrome come with it (stage 51).
+    expect(db.listAgents().find((a) => a.name === 'Design Engineer 2')).toMatchObject({
+      avatar: '📐', useChrome: true, skills: expect.arrayContaining(['~/.claude/skills/ui-design', '~/.claude/skills/implement-solution']),
+    });
+    expect(out(await tool('create_agent', { templateId: 'Design Engineer' }))).toMatch(/Created Design Engineer 3/);
     // A Codex template on a Mac without Codex runs on Claude.
     await tool('create_agent', { templateId: '2d-artist' });
     expect(db.listAgents().find((a) => a.name === '2D Artist')).toMatchObject({ engine: 'claude', model: null });
     expect(out(await tool('create_agent', { name: 'Scribe', description: 'Takes notes', avatar: '🖊️' }))).toMatch(/Created Scribe/);
     expect(events.filter((e) => e.type === 'agents.changed').length).toBeGreaterThanOrEqual(4);
 
-    r = await tool('create_channel', { name: '#web', members: ['Generalist', 'developer'] });
+    r = await tool('create_channel', { name: '#web', members: ['Design Engineer 2', 'visual designer'] });
     expect(out(r)).toMatch(/Created #web/);
     const web = (await db.listConversations()).find((c) => c.title === 'web')!;
     expect(web).toMatchObject({ kind: 'group', workspaceId: ws.id, orchestratorId: PM_ID, mode: 'work', taskId: expect.any(String) });
-    expect(web.members.map((m) => m.name).sort()).toEqual(['Developer', 'Generalist', 'PM']);
+    expect(web.members.map((m) => m.name).sort()).toEqual(['Design Engineer 2', 'PM', 'Visual Designer']);
     expect(events.some((e) => e.type === 'conversation.created')).toBe(true);
     expect((await tool('create_channel', { name: 'solo', members: ['Nobody'] })).isError).toBe(true);
-
-    r = await tool('use_team', { teamId: 'Launch team' });
-    expect(out(r)).toMatch(/#launch/);
-    expect(db.listAgents().some((a) => a.name === 'Marketing Specialist')).toBe(true);
 
     r = await tool('create_task', { title: 'Build the cart', priority: 'high', waitingOnYou: true });
     expect(out(r)).toMatch(/Build the cart/);
@@ -173,8 +172,9 @@ describe('stage 31: app tools', () => {
 
     expect(out(await tool('list_workspaces', {}))).toMatch(/Shop \(id /);
     expect(out(await tool('list_agents', {}))).toMatch(/PM \(id pm\) \[Manager: you\]/);
-    expect(out(await tool('list_templates', {}))).toMatch(/Web app team/);
-    expect(out(await tool('list_channels', { workspace: 'Shop' }))).toMatch(/#web .*#?discovery|#launch[\s\S]*#web|#web[\s\S]*#launch/);
+    expect(out(await tool('list_templates', {}))).toMatch(/Design Engineer \(id design-engineer, Build\)/);
+    expect(out(await tool('list_templates', {}))).not.toMatch(/Teams:/);
+    expect(out(await tool('list_channels', { workspace: 'Shop' }))).toMatch(/#web/);
     expect(out(await tool('list_tasks', {}))).toMatch(/Build the cart .*high .*waiting on the user/);
   });
 
@@ -182,7 +182,7 @@ describe('stage 31: app tools', () => {
     const prompts: { agentId: string; prompt: string }[] = [];
     const s = await setup({ run: async (i) => { prompts.push({ agentId: i.agent.id, prompt: i.prompt }); return { text: 'DONE', blocks: [], sessionId: 's', costUsd: 0, error: null }; } });
     await s.tool('add_workspace', { path: mkdtempSync(join(tmpdir(), 'proj-')) });
-    await s.tool('create_channel', { name: 'web', members: ['Developer'] });
+    await s.tool('create_channel', { name: 'web', members: ['Design Engineer'] });
     const web = (await s.db.listConversations()).find((c) => c.title === 'web')!;
     const r = await s.tool('post_message', { channel: '#web', text: 'Build a landing page' });
     expect(r.isError).toBeFalsy();
@@ -200,7 +200,7 @@ describe('stage 31: app tools', () => {
     const { db, tool, out, call } = await setup();
     await tool('add_workspace', { path: mkdtempSync(join(tmpdir(), 'proj-')), name: 'A' });
     await tool('add_workspace', { path: mkdtempSync(join(tmpdir(), 'proj-')), name: 'B' });
-    await tool('create_channel', { name: 'web', members: ['Developer'], workspace: 'A' });
+    await tool('create_channel', { name: 'web', members: ['Design Engineer'], workspace: 'A' });
     expect(out(await tool('update_agent', { agent: 'QA Reviewer', description: 'Reviews PRs', model: 'opus' }))).toMatch(/Updated QA Reviewer/);
     expect(db.listAgents().find((a) => a.name === 'QA Reviewer')).toMatchObject({ description: 'Reviews PRs', model: 'opus' });
     expect(out(await tool('update_channel', { channel: 'web', mode: 'discuss', addMembers: ['QA Reviewer'], maxCostUsd: 2 }))).toMatch(/added QA Reviewer/);
@@ -213,8 +213,8 @@ describe('stage 31: app tools', () => {
     web = (await db.listConversations()).find((c) => c.id === web.id)!;
     expect(web.title).toBe('site');
     expect((await new TaskStore(db.sql).get(web.taskId!))?.title).toBe('web');
-    expect(out(await tool('remove_agent', { agent: 'UXUI Designer' }))).toMatch(/Removed/);
-    expect(db.listAgents().some((a) => a.name === 'UXUI Designer')).toBe(false);
+    expect(out(await tool('remove_agent', { agent: 'Visual Designer' }))).toMatch(/Removed/);
+    expect(db.listAgents().some((a) => a.name === 'Visual Designer')).toBe(false);
     expect((await tool('remove_agent', { agent: 'PM' })).isError).toBe(true);
     expect(out(await tool('remove_channel', { channel: 'site' }))).toMatch(/Deleted #site/);
     expect((await db.listConversations()).some((c) => c.title === 'site')).toBe(false);
@@ -251,19 +251,19 @@ describe('stage 31: app tools', () => {
     expect(db.listAgents().some((a) => a.name === 'QA Reviewer')).toBe(false);
     // Reads and additions never ask.
     await expect(can(appToolName('list_agents'), {}, opts)).resolves.toEqual({ behavior: 'allow' });
-    await expect(can(appToolName('create_agent'), { templateId: 'generalist' }, opts)).resolves.toEqual({ behavior: 'allow' });
+    await expect(can(appToolName('create_agent'), { templateId: 'design-engineer' }, opts)).resolves.toEqual({ behavior: 'allow' });
   });
 
   it('only the admin gets the app tools: all of them in its DM, the channel ones read-only in a channel', async () => {
     const seen: Record<string, RunTurnInput> = {};
     const s = await setup({ run: async (i) => { seen[`${i.agent.id}:${i.conversationId}`] = i; return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: 0, error: null }; } });
-    const dev = s.db.listAgents().find((a) => a.name === 'Developer')!;
+    const dev = s.db.listAgents().find((a) => a.name === 'Design Engineer')!;
     for (const id of [PM_ID, dev.id]) await s.turns.startTurn((await dmOf(s.db, id)).id, id, 'hello').done;
     expect(seen[`${PM_ID}:${(await dmOf(s.db, PM_ID)).id}`].appServer).toBeTruthy();
     expect(seen[`${dev.id}:${(await dmOf(s.db, dev.id)).id}`].appServer).toBeUndefined();
     // In a channel: read-only, and only the channel tools.
     await s.tool('add_workspace', { path: mkdtempSync(join(tmpdir(), 'proj-')) });
-    await s.tool('create_channel', { name: 'web', members: ['Developer'] });
+    await s.tool('create_channel', { name: 'web', members: ['Design Engineer'] });
     const web = (await s.db.listConversations()).find((c) => c.title === 'web')!;
     await s.turns.startTurn(web.id, PM_ID, 'hello').done;
     const inChannel = seen[`${PM_ID}:${web.id}`];

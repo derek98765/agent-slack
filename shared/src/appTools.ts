@@ -9,12 +9,11 @@ export interface AppToolInfo { name: string; label: string; ask: boolean; channe
 export const APP_TOOLS: readonly AppToolInfo[] = [
   { name: 'list_workspaces', label: 'See your workspaces', ask: false },
   { name: 'list_agents', label: 'See your agents', ask: false, channel: true },
-  { name: 'list_templates', label: 'See the templates and teams', ask: false },
+  { name: 'list_templates', label: 'See the templates', ask: false },
   { name: 'list_channels', label: 'See your channels', ask: false },
   { name: 'list_tasks', label: "See a workspace's tasks", ask: false, channel: true },
   { name: 'add_workspace', label: 'Create a workspace from a folder', ask: false },
   { name: 'create_agent', label: 'Create an agent, blank or from a template', ask: false },
-  { name: 'use_team', label: 'Set up a team with its channel', ask: false },
   { name: 'create_channel', label: 'Create a channel', ask: false },
   { name: 'suggest_team', label: 'Show a suggested team card', ask: false, main: true },
   { name: 'open_requested_work', label: 'Open requested work', ask: false, main: true },

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { MAIN_CHANNEL_TITLE, STARTER_AGENTS, TASK_AGENT_TURNS, isProjectPlanningChannel, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
+import { LEGACY_STARTER_PORTRAITS, MAIN_CHANNEL_TITLE, STARTER_AGENTS, TASK_AGENT_TURNS, isProjectPlanningChannel, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
 import type { Db } from './db.ts';
 import { chooseWorkChannelName } from './workChannelNames.ts';
 import type { EventBus } from './events.ts';
@@ -18,7 +18,7 @@ export async function projectStarterIds(db: Db): Promise<string[]> {
       if (Array.isArray(ids)) return ids.filter((id): id is string => typeof id === 'string' && !!db.getAgent(id));
     } catch { /* Old installs have no starter ids. Fall back to the original starter names. */ }
   }
-  const names = [...STARTER_AGENTS.map(({ agent }) => agent.name), 'UX UI Designer'];
+  const names = [...STARTER_AGENTS.map(({ agent }) => agent.name), ...Object.keys(LEGACY_STARTER_PORTRAITS), 'UX UI Designer'];
   return agents.filter((agent) => names.some((name) => sameAgentName(name, agent.name))).map((agent) => agent.id);
 }
 
@@ -124,8 +124,8 @@ export interface NewChannel {
   lane?: { of: string; baseBranch: string };
 }
 
-/** The one way a channel is made (stage 39): the new channel modal, team packs, the admin's create_channel and use_team
- *  tools, and task channels. The admin always joins (and orchestrates); a work channel gets its card. Everything is
+/** The one way a channel is made (stage 39): the new channel modal, the admin's create_channel tool, and task
+ *  channels. The admin always joins (and orchestrates); a work channel gets its card. Everything is
  *  checked before anything is created. */
 const channelQueues = new WeakMap<Db, Map<string, Promise<unknown>>>();
 

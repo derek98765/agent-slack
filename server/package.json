@@ -10,7 +10,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "smoke": "tsx scripts/smoke.ts",
-    "sync": "tsx scripts/sync.ts"
+    "sync": "tsx scripts/sync.ts",
+    "bundle-opstack": "tsx scripts/bundle-opstack.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.335",

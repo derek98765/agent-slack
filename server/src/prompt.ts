@@ -146,7 +146,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ``,
     buildStyleSection(agent),
     ``,
-    ...(facts.localFiles ? skillsSection(agentSkills(allSkills(agent))) : []),
+    ...(facts.localFiles ? skillsSection(agentSkills(allSkills(agent)), agent.persona) : []),
     `# Memory`,
     ...memoryLines,
     ``,

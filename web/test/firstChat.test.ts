@@ -41,22 +41,22 @@ it.each([
     const typing = render();
     expect(typing).toContain(userReply);
     expect(typing).toContain('aria-label="Oscar is typing"');
-    expect(typing).not.toContain('Here are 4 agents');
+    expect(typing).not.toContain('Here are 3 agents');
 
     vi.advanceTimersByTime(1);
     const replied = render();
     expect(replied).not.toContain('aria-label="Oscar is typing"');
-    expect(replied).toContain('Here are 4 agents I’d suggest starting with.');
-    expect(replied.indexOf('Select to add agent(s) to team.')).toBeLessThan(replied.indexOf('UXUI Designer'));
-    expect(replied.match(/type="checkbox"/g)).toHaveLength(4);
-    expect(replied.match(/<input[^>]*checked=""[^>]*>/g)).toHaveLength(4);
+    expect(replied).toContain('Here are 3 agents I’d suggest starting with.');
+    expect(replied.indexOf('Select to add agent(s) to team.')).toBeLessThan(replied.indexOf('Design Engineer'));
+    expect(replied.match(/type="checkbox"/g)).toHaveLength(3);
+    expect(replied.match(/<input[^>]*checked=""[^>]*>/g)).toHaveLength(3);
     expect(replied).not.toContain('Select all');
     expect(replied.indexOf('Skip for now')).toBeLessThan(replied.indexOf('View other agents'));
     expect(replied).toContain('View other agents');
-    expect(replied).toMatch(/<button(?![^>]*disabled)[^>]*>Add 4 agents/);
+    expect(replied).toMatch(/<button(?![^>]*disabled)[^>]*>Add 3 agents/);
     expect(replied).not.toContain('Not now');
 
-    const confirmation = backend('POST', new URL('/api/setup/advance', url), { step: 'team', starterNames: ['Developer', 'QA Reviewer'] });
+    const confirmation = backend('POST', new URL('/api/setup/advance', url), { step: 'team', starterNames: ['Design Engineer', 'QA Reviewer'] });
     expect(confirmation.data).toMatchObject({ guidedStep: 'task' });
     setup.state = confirmation.data as SetupState;
     const beforePrompt = render();
@@ -77,7 +77,7 @@ it.each([
     expect(afterPrompt).toContain('Just chatting');
     expect(afterPrompt).not.toContain('>Continue</button>');
     const updated = backend('GET', url, {}).data as ConversationWithMembers[];
-    expect(updated.find((conversation) => conversation.isMain)?.members.map(({ name }) => name)).toEqual(['Oscar', 'Developer', 'QA Reviewer']);
+    expect(updated.find((conversation) => conversation.isMain)?.members.map(({ name }) => name)).toEqual(['Oscar', 'Design Engineer', 'QA Reviewer']);
     expect(backend('POST', new URL('/api/setup/starter-agent', url), { name: 'Visual Designer' }).status).toBe(200);
     const afterAdd = render();
     expect(afterAdd).not.toContain('aria-label="Add Visual Designer"');

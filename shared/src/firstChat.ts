@@ -5,22 +5,25 @@ function starter(templateId: string, overview: string, overrides: Partial<Omit<A
   return { agent: { ...agent, ...overrides }, overview };
 }
 
+/** The team the Manager suggests on first run (stage 51): opstack's three agents, as standalone copies. */
 export const STARTER_AGENTS = [
-  starter('ux-ui-designer', 'Designs user flows, screens, and mockups.', {
-    name: 'UXUI Designer',
-    portrait: 'derek-fung.webp',
-  }),
-  starter('creative-designer', 'Shapes the visual style and polishes the interface.', {
-    name: 'Visual Designer',
-    portrait: 'keung-mak.webp',
-    description: 'Sets visual direction and polishes the interface within the project’s design system.',
-    persona: `You are a visual designer. Set the visual direction and refine typography, color, layout, and imagery.
-- Use the project’s design system and check that the result is legible and accessible.
-- Work with the UXUI Designer on the interface and hand off clear styling and asset guidance to the Developer.`,
-  }),
-  starter('developer', 'Builds features and fixes bugs.', { portrait: 'chris-wong.webp' }),
-  starter('qa-reviewer', 'Tests changes and reviews code.', { portrait: 'tung-gor.webp' }),
+  starter('design-engineer', 'Designs and builds screens and flows in code.'),
+  starter('visual-designer', 'Shapes the visual style and polishes the interface.'),
+  starter('qa-reviewer', 'Tests changes and reviews code.'),
 ] as const;
+
+/** The first-run team before stage 51, by name, with the portrait each had: old welcome messages still show their faces,
+ *  and old installs still find these agents as their starters. */
+export const LEGACY_STARTER_PORTRAITS: Readonly<Record<string, string>> = {
+  'UXUI Designer': 'derek-fung.webp', 'Visual Designer': 'keung-mak.webp', Developer: 'chris-wong.webp', 'QA Reviewer': 'tung-gor.webp',
+};
+
+/** The portrait for a name on a first-run team card: today's starter, else one from before stage 51. */
+export function starterPortrait(name: string): string | undefined {
+  const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return STARTER_AGENTS.find(({ agent }) => key(agent.name) === key(name))?.agent.portrait
+    ?? Object.entries(LEGACY_STARTER_PORTRAITS).find(([n]) => key(n) === key(name))?.[1];
+}
 
 export const DEFAULT_MANAGER_NAME = 'Oscar';
 export const MAX_DISPLAY_NAME = 40;
@@ -46,8 +49,9 @@ export function isFirstChatTaskPrompt(text: string): boolean {
 const escapeMarkdown = (text: string) => text.replace(/[\\`*_{}\[\]()<>~@#|]/g, '\\$&');
 
 const LEGACY_TEAM_INTRO = 'I’ve set up a team for you, and we’re ready to get to work whenever you are. I can coordinate the team for you.';
-const STARTER_TEAM_INTRO = 'Here are 4 agents I’d suggest starting with.';
-const LEGACY_STARTER_TEAM_INTRO = 'Here are four agents I’d suggest starting with.';
+const STARTER_TEAM_INTRO = 'Here are 3 agents I’d suggest starting with.';
+/** Earlier wordings, so old welcome messages still show their team card. */
+const LEGACY_STARTER_TEAM_INTROS = ['Here are 4 agents I’d suggest starting with.', 'Here are four agents I’d suggest starting with.'];
 
 export function firstChatWelcome(managerName: string): string {
   return `Hi, I’m ${escapeMarkdown(managerName)}, the project manager! Very nice to meet you.`;
@@ -76,7 +80,7 @@ export function firstChatStarterSelection(names: unknown): string[] | null {
 export function firstChatRoster(text: string) {
   const [greeting, markdown, question, extra] = text.split('\n\n');
   const suggested = (question === FIRST_CHAT_TEAM_TITLE || question === 'Want to add them to your team now?' || question === 'Would you like me to add them to your team?')
-    && (greeting.endsWith(STARTER_TEAM_INTRO) || greeting.endsWith(LEGACY_STARTER_TEAM_INTRO));
+    && [STARTER_TEAM_INTRO, ...LEGACY_STARTER_TEAM_INTROS].some((intro) => greeting.endsWith(intro));
   const legacy = question === 'What should I call you?' && greeting.endsWith(LEGACY_TEAM_INTRO);
   if ((!suggested && !legacy) || extra !== undefined) return null;
   const agents = markdown.split('\n').map((line) => /^- \*\*(.+)\*\* · (.+)$/.exec(line));
@@ -114,7 +118,7 @@ export function setupTeamAnswer(text: string): string[] | undefined {
   const plain = value.replace(/,/g, '').replace(/ please$/, '');
   if (/^(?:skip(?: for now)?|i['’]?ll skip(?: for now)?|no(?: thanks| thank you)?|nope|not now|(?:maybe )?later)$/.test(plain)) return [];
   const names = STARTER_AGENTS.map(({ agent }) => agent.name);
-  if (/^(?:yes|yeah|yep|sure|(?:(?:yes|yeah|yep|sure|ok|okay) )?(?:please )?(?:add )?(?:all(?: of them)?|them all|all (?:4|four)(?: agents)?)|(?:(?:yes|sure|ok|okay) )?(?:please )?add (?:them|(?:4|four) agents))$/.test(plain)) return names;
+  if (/^(?:yes|yeah|yep|sure|(?:(?:yes|yeah|yep|sure|ok|okay) )?(?:please )?(?:add )?(?:all(?: of them)?|them all|all (?:3|three)(?: agents)?)|(?:(?:yes|sure|ok|okay) )?(?:please )?add (?:them|(?:3|three) agents))$/.test(plain)) return names;
   const listed = /^(?:(?:yes|sure|ok|okay),? )?(?:please )?(?:add )?(.+?)(?:,? please)?$/.exec(value)?.[1];
   const picked = listed?.split(/\s*(?:,\s*and\b|,|&|\band\b)\s*/)
     .map((part) => names.find((name) => name.toLowerCase() === part.replace(/^(?:the|a|an) /, '')));

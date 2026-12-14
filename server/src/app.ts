@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from 'node:f
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
-  AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS, sameAgentName, TEAM_PACKS,
+  AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
   isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, templateEngine, sidebarColumn, type EngineSettings, type SwitchWhen, isSetupChatAnswer } from 'shared';
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, isSetupChatAnswer } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
 import { CleanupReminder } from './cleanup.ts';
@@ -550,7 +550,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     catch (e) { return refused(c, e); }
   });
 
-  app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES, packs: TEAM_PACKS }));
+  app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES }));
 
   const newChannelError = (b: { kind?: unknown; mode?: unknown }, allowDiscussion = false): { error: string } | null => {
     if (b.kind !== undefined && b.kind !== 'work' && !(allowDiscussion && b.kind === 'discuss')) return { error: 'Invalid channel kind' };
@@ -558,48 +558,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return null;
   };
 
-  /** A team pack: makes the pack's agents that don't exist yet (an agent with the same name is reused), each with its
-   *  DM, then a channel with them (the admin joins and orchestrates). Everything is checked before anything is created. */
-  app.post('/api/packs/:id', async (c) => {
-    const pack = TEAM_PACKS.find((p) => p.id === c.req.param('id'));
-    if (!pack) return c.json({ error: 'no such team pack' }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
-    const invalid = newChannelError(body);
-    if (invalid) return c.json(invalid, 400);
-    const title = typeof body.title === 'string' ? body.title.trim() : '';
-    if (!title) return c.json({ error: 'title is required' }, 400);
-    if (/^#?general$/i.test(title)) return c.json({ error: '#general is the project’s main channel' }, 400);
-    const ws = typeof body.workspaceId === 'string' ? (await db.getWorkspace(body.workspaceId)) : null;
-    if (!ws) return c.json({ error: 'workspaceId must be an existing project' }, 400);
-    const branch = parseBranch(body.branch, ws.path, join(dataDir, 'worktrees'));
-    if ('error' in branch) return c.json({ error: branch.error }, 400);
-    if (!db.admin()) return c.json({ error: 'there is no Manager; restart the app to set one up' }, 409);
-
-    const info = engines();
-    const created: Agent[] = [];
-    const reused: Agent[] = [];
-    for (const templateId of pack.templateIds) {
-      const t = BUILT_IN_TEMPLATES.find((x) => x.id === templateId)!;
-      const have = db.listAgents().find((a) => sameAgentName(a.name, t.name));
-      if (have) { reused.push(have); continue; }
-      // A template whose engine this Mac lacks runs on Claude, with Claude's default model.
-      const { engine, model } = templateEngine(t, info);
-      const agent = db.createAgent({
-        name: t.name, avatar: t.avatar, description: t.description, persona: t.persona, language: t.language, replyLength: t.replyLength,
-        tone: t.tone, engine, model, sandbox: t.sandbox, networkAccess: t.networkAccess,
-        askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
-      });
-      const dm = (await db.createConversation({ kind: 'direct', title: agent.name }));
-      (await db.addMember(dm.id, agent.id));
-      created.push(agent);
-    }
-    const members = pack.templateIds.map((id) => [...created, ...reused].find((a) => sameAgentName(a.name, BUILT_IN_TEMPLATES.find((x) => x.id === id)!.name))!);
-    if (created.length) bus.emit({ type: 'agents.changed' });
-    try {
-      const { conversation } = await createChannel(channelDeps, { kind: 'work', title, workspaceId: ws.id, branch: branch.value, memberIds: members.map((a) => a.id), mode: isMode(body.mode) ? body.mode : undefined });
-      return c.json({ conversation, created, reused }, 201);
-    } catch (e) { return refused(c, e); }
-  });
 
   /** A Minds agent's Mind: name, model, cognition balance, equipped skills and apps (read-only; changed on HelloMinds). */
   app.get('/api/agents/:id/mind', async (c) => {

@@ -125,9 +125,6 @@ describe('stage 39: one way to make a channel', () => {
     expect((solo.body as ConversationWithMembers).members.map((m) => m.id)).toEqual([s.admin.id]);
     const modal = await s.channel('modal');
     expect(modal.members.map((m) => m.id).sort()).toEqual([s.admin.id, s.builder.id].sort());
-    const pack = (await s.call('POST', '/api/packs/launch', { title: 'launch', workspaceId: s.ws.id })).body.conversation as ConversationWithMembers;
-    expect(pack.members.some((m) => m.id === s.admin.id)).toBe(true);
-    expect(pack.orchestratorId).toBe(s.admin.id);
     const tools = createAppTools({ fetch: (url, init) => s.app.request(url, init) });
     const tool = (name: string, args: object) => tools.definitions.find((t) => t.name === name)!.handler(args as never, {});
     await tool('create_channel', { name: 'tooled', members: ['Builder'] });
