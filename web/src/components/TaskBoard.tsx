@@ -3,7 +3,7 @@ import Icon from './Icon.tsx';
 import { useState, type DragEvent } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { TASK_STATUSES, type Task, type TaskStatus } from 'shared';
-import { columnOf, liveFilter, useTasks, visibleTasks } from '../tasks.ts';
+import { columnOf, liveFilter, notInTodo, useTasks, visibleTasks } from '../tasks.ts';
 import { useStore } from '../store.ts';
 import WsTag from './WsTag.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
@@ -12,6 +12,8 @@ import { listItem, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { ChannelLink, formatCost, PriorityBadge, StartError, TaskWork, WaitingFlag } from './TaskBits.tsx';
 import { LaneTag } from './GroupBits.tsx';
+
+const DONE_SHOWN = 20;
 
 type Drop = { status: TaskStatus; index: number };
 
@@ -29,6 +31,7 @@ export default function TaskBoard() {
   const tasks = visibleTasks(all, liveFilter(workspaces.map((w) => w.id), filter));
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
+  const [allDone, setAllDone] = useState(false);
 
   const end = () => { setDragId(null); setDrop(null); };
   const onDrop = (status: TaskStatus) => {
@@ -41,7 +44,9 @@ export default function TaskBoard() {
     <LayoutGroup>
     <div className="task-board">
       {TASK_STATUSES.map((col) => {
-        const cards = columnOf(tasks, col.id);
+        const all = columnOf(tasks, col.id);
+        // A TODO.md keeps its finished items, often hundreds: Done starts with the first few.
+        const cards = col.id === 'done' && !allDone ? all.slice(0, DONE_SHOWN) : all;
         const shown = cards.filter((t) => t.id !== dragId);
         const indicatorAt = drop?.status === col.id ? drop.index : -1;
         return (
@@ -51,7 +56,7 @@ export default function TaskBoard() {
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
             <header className="task-col-head">
               <h2><Pill className="lg task-col-title"><span className="status-dot" aria-hidden />{col.label}</Pill></h2>
-              <span className="task-count" aria-label={`${cards.length} ${cards.length === 1 ? 'task' : 'tasks'}`}>{cards.length}</span>
+              <span className="task-count" aria-label={`${all.length} ${all.length === 1 ? 'task' : 'tasks'}`}>{all.length}</span>
             </header>
             <div className="task-col-body">
               <AnimatePresence initial={false}>
@@ -72,6 +77,7 @@ export default function TaskBoard() {
               })}
               </AnimatePresence>
               {indicatorAt === shown.length && <div className="drop-line" />}
+              {all.length > cards.length && <Button appearance="link" type="button" className="task-col-more" onClick={() => setAllDone(true)}>Show {all.length - cards.length} more</Button>}
               <Button appearance="plain" type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={16} />New task</Button>
             </div>
           </section>
@@ -123,6 +129,7 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
   onDragStart: (e: DragEvent<HTMLElement>) => void; onDragEnd: () => void;
 }) {
   const agents = useTasks((s) => s.agents);
+  const outside = useTasks((s) => notInTodo(task, s.todos));
   const channel = useStore((s) => s.conversations.find((conversation) => conversation.id === task.conversationId));
   const hasChannelLink = !!channel;
   const cost = task.channel?.costUsd ?? 0;
@@ -141,6 +148,7 @@ function TaskCard({ task, active, dragging, onOpen, onDragStart, onDragEnd }: {
       </div>
       <div className="task-card-project-row">
         <WsTag id={task.workspaceId} className="task-card-project" />
+        {outside && <Pill className="square shrink-0" data-tip="Only on the board: the project's TODO.md has no row for it">Not in TODO</Pill>}
         <div className="task-card-people">
           <TaskWork task={task} agents={agents} size={18} />
           {task.status === 'done' && (

@@ -48,6 +48,10 @@ import { postLaneReport } from './laneReport.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
+import { TodoError } from './todo.ts';
+import { TodoBoard } from './todoBoard.ts';
+import type { AccessFiles } from './todoFiles.ts';
+import { addTodoRoutes } from './todoRoutes.ts';
 import { addProjectFolder, inferDmProject, mentionedProject, moveDmProject, openProjectOffers, postProjectOffer, settleProjectOffer } from './dmProject.ts';
 
 export interface AppDeps {
@@ -91,6 +95,8 @@ export interface AppDeps {
   startCleanup?: boolean;
   /** The clock the cleanup check reads (tests move it forward). */
   now?: () => number;
+  /** Claude Code's and Codex's settings files, for a moved TODO.md (tests pass copies). Default: the user's. */
+  todoAccessFiles?: AccessFiles;
 }
 
 type AgentBody = {
@@ -268,15 +274,22 @@ function refused(c: Context, e: unknown) {
   throw e;
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir() }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir(), todoAccessFiles }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
+  const todos = new TodoBoard({ db, bus, tasks, dataDir, access: todoAccessFiles, paused: () => !!sync?.loading });
+  tasks.rows = todos;
+  app.onError((e, c) => {
+    if (e instanceof TodoError) return c.json({ error: e.message }, 409);
+    console.error(e);
+    return c.text('Internal Server Error', 500);
+  });
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
   const sessionReviews = new SessionReviewService({ db, bus, dataDir, isAgentBusy: (id) => turns.isAgentBusy(id) || switcher.has(id) });
   // Mentions and questions from before the feed kept them (or that reached the app another way) get their items.
   void activity.backfill().catch((err: unknown) => console.error('activity backfill:', err));
   const userName = () => profile.get().displayName;
-  const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
+  const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName, todoDetail: (task) => todos.detail(task) });
   const laneRuns = new LaneRunner({ db, bus, orchestrator });
   const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
   laneMerges.onMerged = (id) => postLaneReport({ db, bus, userName }, id);
@@ -333,6 +346,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   addSessionReviewRoutes(app, sessionReviews);
+  addTodoRoutes(app, {
+    db, bus, tasks, todos, busy,
+    ask: async (id, text) => {
+      const message = await db.insertMessage({ conversationId: id, sender: 'user', text });
+      bus.emit({ type: 'message.created', message });
+      orchestrator.handleUserMessage((await db.getConversation(id))!, message);
+    },
+  });
   app.get('/api/health', async (c) => c.json({ ok: true }));
   /** Why a Minds agent can't use this Mind, or null when it can. */
   const mindProblem = (mindId: string | null | undefined): string | null => {
@@ -580,7 +601,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(await usageOverview(db.sql, period, new Date(), workspaceId));
   });
   /** Every project's tasks that aren't archived, done ones too: the Tasks page's one board (stage 47). */
-  app.get('/api/tasks', async (c) => c.json(await tasks.listAll()));
+  app.get('/api/tasks', async (c) => { await todos.syncAll(); return c.json(await tasks.listAll()); });
 
   app.get('/api/agents/:id/overview', async (c) => {
     const id = c.req.param('id');
@@ -1470,6 +1491,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (working) return c.json({ error: 'agents are still replying in this project' }, 409);
       (await db.setWorkspacePath(ws.id, path));
       bus.emit({ type: 'workspaces.changed' });
+      // The folder is known now: a TODO.md that came from the other laptop gets its link there.
+      await todos.sync(ws.id).catch((e: unknown) => console.error('TODO.md:', e));
     }
     return c.json(turns.workspaces.info((await db.getWorkspace(ws.id))!));
   });
@@ -1532,6 +1555,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.get('/api/workspaces/:id/tasks', async (c) => {
     const ws = (await db.getWorkspace(c.req.param('id')));
     if (!ws) return c.json({ error: 'not found' }, 404);
+    await todos.sync(ws.id).catch((e: unknown) => console.error('TODO.md:', e));
     return c.json((await tasks.list(ws.id)));
   });
 
@@ -1540,11 +1564,15 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!ws) return c.json({ error: 'not found' }, 404);
     const parsed = await parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, false, db, ws.path, join(dataDir, 'worktrees'));
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    const task = (await tasks.create(ws.id, {
-      title: parsed.patch.title!, description: parsed.patch.description ?? '', status: parsed.patch.status ?? 'backlog',
+    const own = {
       assignee: parsed.patch.assignee ?? null, priority: parsed.patch.priority ?? 'medium', branch: parsed.patch.branch ?? null,
       conversationId: parsed.patch.conversationId ?? null,
-    }, parsed.index));
+    };
+    // A project with a TODO.md gets the new card as a row there; what the file doesn't hold is saved on the card.
+    const item = { title: parsed.patch.title!, status: parsed.patch.status ?? 'backlog' };
+    const task = await todos.info(ws)
+      ? (await tasks.update((await todos.addItem(ws.id, { ...item, details: parsed.patch.description })).id, own, parsed.index))!
+      : (await tasks.create(ws.id, { ...item, description: parsed.patch.description ?? '', ...own }, parsed.index));
     bus.emit({ type: 'task.changed', task });
     (await activity.taskChanged(null, task));
     return c.json(task, 201);
@@ -1625,10 +1653,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     let after = task;
     if (task && body.moveToDone === true && task.status !== 'done') {
-      after = (await tasks.update(task.id, { status: 'done' }))!;
-      bus.emit({ type: 'task.changed', task: after });
-      (await activity.taskChanged(task, after));
-      after = (await flow.onMove(task, after));
+      // The merge is done: a TODO.md that can't be changed now must not make it look failed.
+      const done = await tasks.update(task.id, { status: 'done' }).catch((e: unknown) => {
+        if (!(e instanceof TodoError)) throw e;
+        worktreeError = [worktreeError, `Merged, but the card could not move to Done: ${e.message}`].filter(Boolean).join(' ');
+        return null;
+      });
+      if (done) {
+        bus.emit({ type: 'task.changed', task: done });
+        (await activity.taskChanged(task, done));
+        after = (await flow.onMove(task, done));
+      }
     }
     return c.json({ commit, task: after, worktreeError });
   });

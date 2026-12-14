@@ -35,7 +35,9 @@ export interface NewMessage {
 export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
   /** Stage 39: the agent holding the admin badge; the cleanup reminder's message; channels given cards on upgrade. */
   | 'admin_id' | 'cleanup_message_id' | 'work_cards_done' | 'first_run_started' | 'guided_setup_step' | 'starter_agent_ids'
-  | 'first_run_workspace_id' | `project_location:${string}`;
+  | 'first_run_workspace_id' | `project_location:${string}`
+  /** Stage 53: which TODO.md offers were answered, per project (JSON). */
+  | 'todo_prefs';
 
 const now = () => new Date().toISOString();
 

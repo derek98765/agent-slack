@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { TASK_PRIORITIES, TASK_STATUSES, type ConversationWithMembers, type Task, type TaskStatus } from 'shared';
+import { TASK_PRIORITIES, TASK_STATUSES, type ConversationWithMembers, type Task, type TaskStatus, type TodoDetail } from 'shared';
 import { quietly, type ActivityStore } from './activity.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -47,6 +47,8 @@ export interface TaskFlowDeps {
   /** The app's data folder (a task's branch may be checked out in its worktrees). */
   dataDir: string;
   userName: () => string;
+  /** What the project's TODO.md says about the card beyond its title and details (stage 53). */
+  todoDetail?: (task: Task) => Promise<TodoDetail | null>;
 }
 
 /** Turns task card moves into agent work in the task's own channel, and carries the channel's news back to the card. */
@@ -169,6 +171,7 @@ export class TaskFlow {
     const base = git ? defaultBranch(repo) : null;
     const branch = this.d.workspaces.branchFor(conv);
     if (kind === 'staff') {
+      const todo = await this.d.todoDetail?.(task).catch(() => null) ?? null;
       return [
         `Moved to In progress: ${task.title}`,
         ``,
@@ -176,6 +179,8 @@ export class TaskFlow {
         ``,
         task.description.trim() || '(no description)',
         ``,
+        ...(todo?.solution ? [`Approved solution: ${todo.solution}`, ``] : []),
+        ...(todo?.notes ?? []).flatMap((n) => [`From TODO.md, "${n.heading}":`, n.text.slice(0, 6000), ``]),
         git
           ? `Pick the agents for this and assign the work. Agents: you work on the branch \`${branch}\`; commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`
           : `Pick the agents for this and assign the work.`,

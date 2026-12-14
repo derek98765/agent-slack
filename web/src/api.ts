@@ -1,4 +1,4 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -240,6 +240,12 @@ export const api = {
   profile: () => fetch('/api/profile').then((r) => json<UserProfile>(r)),
   updateProfile: (b: { displayName?: string; avatar?: string }) => post('/api/profile', 'PUT', b).then((r) => json<UserProfile>(r)),
   uploadAvatar: (dataUrl: string) => post('/api/profile/avatar', 'PUT', { dataUrl }).then((r) => json<UserProfile>(r)),
+  /** Every project's TODO.md (stage 53), and whether Claude Code and Codex may write where moved ones are. */
+  todos: () => fetch('/api/todos').then((r) => json<{ todos: TodoInfo[]; access: TodoAccess }>(r)),
+  todoDetail: (taskId: string) => fetch(`/api/tasks/${taskId}/todo`).then((r) => json<TodoDetail | null>(r)),
+  moveTodo: (workspaceId: string, allowAccess: boolean) => post(`/api/workspaces/${workspaceId}/todo/move`, 'POST', { allowAccess }).then((r) => json<{ backups: string[]; merged: boolean; problems: string[] }>(r)),
+  dismissTodoOffer: (workspaceId: string, offer: 'move' | 'cleanup') => post(`/api/workspaces/${workspaceId}/todo/dismiss`, 'POST', { offer }).then(noBody),
+  askTodoCleanup: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/ask-clean-up`, 'POST').then((r) => json<{ conversationId: string }>(r)),
   tasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/tasks`).then((r) => json<Task[]>(r)),
   createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),
   updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => json<Task>(r)),

@@ -589,11 +589,45 @@ export interface Task {
   archivedAt: string | null; // ISO when archived with its channel; off the board, in the Archived list
   /** Worked out when read, not stored: the linked channel's members and spend so far. */
   channel: TaskChannelInfo | null;
+  /** The fixed id of its row in the project's TODO.md (stage 53): title, description and status are that row's. Null or
+   *  missing for a card that isn't in the file. */
+  todoId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface TaskChannelInfo { memberIds: string[]; costUsd: number }
+
+/** Whether Claude Code and Codex may write where the moved TODO.md files are. `unused`: not set up on this laptop. */
+export interface TodoAccess {
+  folder: string;
+  claude: 'allowed' | 'missing' | 'unused'; codex: 'allowed' | 'missing' | 'unused';
+  claudeFile: string; codexFile: string;
+}
+
+/** A project's TODO.md (stage 53). Projects without one aren't listed. */
+export interface TodoInfo {
+  workspaceId: string;
+  /** `project`: in the project's folder. `app`: in the app's data (with a link in the project's folder). `both`: in the
+   *  app's data, while this laptop's project folder has a different one. */
+  place: 'project' | 'app' | 'both';
+  file: string;
+  /** Committed to the project's git. */
+  tracked: boolean;
+  /** Reached through a link the user made: the app never moves it. */
+  foreign: boolean;
+  open: number;
+  total: number;
+  /** Offer to move (or merge) it: not asked yet, or not turned down. */
+  suggestMove: boolean;
+  /** More than 10 open items, and the clean-up wasn't run or turned down since the TODO was last started. */
+  suggestCleanup: boolean;
+  /** Why it can't be read. */
+  error: string | null;
+}
+
+/** What TODO.md says about one card beyond the card itself. */
+export interface TodoDetail { section: string | null; solution: string; notes: { heading: string; text: string }[] }
 
 /** A position that sorts between two neighbours (either may be missing at the ends of a column). */
 export function positionBetween(before: number | undefined, after: number | undefined): number {
@@ -708,6 +742,8 @@ export type ServerEvent =
   | { type: 'setup.changed' }
   | { type: 'task.changed'; task: Task }
   | { type: 'task.deleted'; taskId: string; workspaceId: string }
+  /** A project's TODO.md changed (or moved): the board reloads its cards. */
+  | { type: 'todo.changed'; workspaceId: string }
   | { type: 'activity.created'; item: ActivityItem }
   | { type: 'activity.read'; ids: string[] }
   | { type: 'activity.deleted'; ids: string[] }

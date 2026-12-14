@@ -12,6 +12,7 @@ import Icon from './Icon.tsx';
 import { CornerClose } from './Modal.tsx';
 import Select from './Select.tsx';
 import { ChannelLink, formatCost, StartError, TaskWork } from './TaskBits.tsx';
+import { TodoMarkdown, TodoNotes } from './TodoBits.tsx';
 import WsTag from './WsTag.tsx';
 import { projectToStart, rememberProject } from '../lastProject.ts';
 
@@ -187,11 +188,13 @@ function Panel({ task, initialStatus }: { task?: Task; initialStatus?: TaskStatu
               )}
             </>
           ) : description.trim() ? (
-            <div className="msg-body task-desc"><ReactMarkdown remarkPlugins={[remarkGfm]}>{description}</ReactMarkdown></div>
+            <div className="msg-body task-desc">{task?.todoId ? <TodoMarkdown>{description}</TodoMarkdown> : <ReactMarkdown remarkPlugins={[remarkGfm]}>{description}</ReactMarkdown>}</div>
           ) : (
             <Button appearance="plain" className="task-desc-empty" onClick={() => setEditingDesc(true)}>Add a description…</Button>
           )}
         </div>
+
+        {task && <TodoNotes task={task} />}
 
         {error && <div className="text-ui text-danger" role="alert">{error}</div>}
 

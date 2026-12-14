@@ -88,8 +88,9 @@ export async function deleteChannelAndTask(conv: ConversationWithMembers | undef
   const what = conv && task ? `#${conv.title} and its task card` : conv ? `#${conv.title}` : `the task "${task!.title}"`;
   const extra = conv ? ', with its history,' : '';
   const kept = conv && !conv.branch ? 'The agents themselves are kept.' : 'The agents themselves are kept, and so is the git branch.';
+  const row = task && useTasks.getState().tasks.find((t) => t.id === task.id)?.todoId ? ' Its row in TODO.md is removed too.' : '';
   const ok = await ask({ title: `Delete ${conv ? `#${conv.title}` : 'this task'}?`, danger: true, confirmLabel: 'Delete',
-    body: `This deletes ${what}${extra} for good. ${kept}${await unmergedNote(conv?.id)}` });
+    body: `This deletes ${what}${extra} for good.${row} ${kept}${await unmergedNote(conv?.id)}` });
   if (!ok) return;
   try {
     if (conv) await st().deleteChannel(conv.id);

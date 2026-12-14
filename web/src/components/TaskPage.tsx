@@ -9,6 +9,7 @@ import { liveFilter, useTasks, visibleTasks } from '../tasks.ts';
 import TaskBoard from './TaskBoard.tsx';
 import TaskDetail from './TaskDetail.tsx';
 import ProjectFilter from './ProjectFilter.tsx';
+import { TodoMenuButton, TodoOffer } from './TodoBits.tsx';
 
 /** The Task rail item: one board  with every project's tasks (stage 47), narrowed by the Project filter,
  *  and a detail panel on the right. */
@@ -56,9 +57,11 @@ export default function TaskPage() {
             </div>
             <div className="task-controls">
               <ProjectFilter projects={workspaces} shown={shown} />
+              <TodoMenuButton shown={shown} />
             </div>
           </div>
         </header>
+        <TodoOffer shown={shown} />
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
         <div className="flex flex-col flex-1 min-h-0 min-w-0"><TaskBoard /></div>
       </div>

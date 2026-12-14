@@ -957,6 +957,10 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-header { flex-shrink:0; margin-inline:var(--task-gutter); }
 .task-head { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-12) var(--space-16); padding-block:var(--space-24) var(--space-16); }
 .task-head .agents-title { margin-bottom:0; }
+/* An offer about a project's TODO.md (TodoBits.tsx), in line with the lanes. */
+.todo-offer { flex-shrink:0; margin:0 var(--task-gutter) var(--space-16); }
+.todo-offer .btn { flex-shrink:0; }
+.task-col-more { align-self:center; padding-block:var(--space-6); font-size:var(--text-ui); }
 .task-sub { display:flex; align-items:center; gap:var(--space-6); font-size:var(--text-ui); color:var(--ink-muted); min-width:0; }
 .task-controls { display:flex; align-items:center; gap:var(--space-12); max-width:100%; }
 .task-tabs { display:flex; align-items:center; border:1px solid var(--line-strong); border-radius:var(--r-md); }
