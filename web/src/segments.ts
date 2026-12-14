@@ -52,6 +52,35 @@ function inList(lines: string[]): boolean {
   return top === undefined ? lines.some((l) => LIST_ITEM.test(l)) : LIST_ITEM.test(top);
 }
 
+/** At most this many short messages per stretch of text; the rest stays with the last one. */
+export const MAX_MESSAGES = 4;
+/** A paragraph longer than this isn't a chat message but an explanation: it and what follows stay together. */
+export const LONG_PARAGRAPH = 400;
+
+// A fence, quote, heading or table row; or a list item.
+const BLOCK_LINE = /^ {0,3}(?:`{3,}|~{3,}|>|#{1,6}(?:\s|$)|\|)|^\s*(?:[-*+]|\d+[.)])\s+\S/;
+// The line under a table's head, or a horizontal rule.
+const RULER = /^[\s:|-]*-{3,}[\s:|-]*$/;
+const isBlockLine = (line: string) => BLOCK_LINE.test(line) || RULER.test(line);
+
+/** Which paragraphs of a reply start a short message of their own (stage 57); the others belong to the message above.
+ *  Sentences split. From the first code block, list, table, quote or heading on, after a long paragraph, or from message
+ *  MAX_MESSAGES on, the rest of the text stays one message, so reports and long answers are never cut up. Each answer
+ *  depends only on the paragraphs before it: what a streaming reply already shows is never split differently later. */
+export function messageStarts(paragraphs: string[]): boolean[] {
+  let count = 0;
+  let whole = false; // the rest stays with the message above
+  return paragraphs.map((text) => {
+    const lines = text.split('\n');
+    // A bare list or table goes with the sentence that introduces it; one with its own lead-in starts a message.
+    const bare = isBlockLine(lines[0]) || (lines[0].includes('|') && RULER.test(lines[1] ?? ''));
+    const starts = !count || (!whole && !bare);
+    if (starts) count += 1;
+    if (count >= MAX_MESSAGES || text.length > LONG_PARAGRAPH || lines.some(isBlockLine)) whole = true;
+    return starts;
+  });
+}
+
 /** The bubbles of a reply that is still streaming that are known to be finished. A bubble is finished once the first
  *  line of the next one is complete (ends in a newline), since that line decides whether the two join. Everything
  *  after the last finished bubble stays hidden behind the typing indicator. */

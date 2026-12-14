@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, taskOfferOf, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import SessionReviewCard from './SessionReviewCard.tsx';
-import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
+import { formatTime, imagePaths, isSpoken, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
@@ -100,7 +100,7 @@ function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolea
 }
 
 /** An orchestrator's assignments, one compact row per agent (a 📢: it announces the task, then the agent's
- *  face and name); any other lines as plain text. */
+ *  face and name); any other line (who does what, said to the user first) as a short message of its own. */
 export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
   const agents = useStore((s) => s.agents);
   return (
@@ -118,7 +118,7 @@ export function RoutingLines({ text, memberNames }: { text: string; memberNames:
         ) : 'then' in l ? (
           <div key={i} className="text-2xs uppercase tracking-wide pl-1 text-ink-muted">then</div>
         ) : (
-          <div key={i} className="text-sm"><InlineMarkdown text={l.text} /></div>
+          <div key={i} className="pb-2"><InlineMarkdown text={l.text} /></div>
         ),
       )}
     </div>
@@ -151,6 +151,7 @@ interface Props {
   waiting?: boolean;
   /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
+  /** Another message of the same sender follows right under it, in the same group. */
   continues?: boolean;
   teamSetupId?: string;
   starterMembers?: Agent[];
@@ -168,8 +169,8 @@ function ReplyProject({ id }: { id: string | null }) {
   return <span className="ws-tag msg-project"><Icon name="folder" size={13} /><span>No project</span></span>;
 }
 
-/** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
- *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
+/** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's, with its
+ *  sentences spaced as separate short messages; only the live thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
 export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, activeTeamProposalId, chosenProjectTeam, continues }: Props) {
   const profile = useStore((s) => s.profile);
@@ -192,7 +193,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const qParts = question || plan || review || task ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const isLive = item.liveText !== undefined;
-  const inChannel = conversations.find((c) => c.id === activeId)?.kind === 'group';
+  const conv = conversations.find((c) => c.id === activeId);
+  const inChannel = conv?.kind === 'group';
   const taskPrompt = group.sender === 'agent' && !isLive && isFirstChatTaskPrompt(item.text);
   const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
   const proposedTeam = group.sender === 'agent' && !isLive ? item.blocks.find((block) => block.type === 'team_proposal') : undefined;
@@ -201,14 +203,15 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
     : question || plan || review || task ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
-      // In a channel the chat is for what agents say: progress, results, questions. Their plans, steps and tool calls
-      // stay in their activity and Team view.
-      : messageParts(item.blocks, item.liveText, !item.cont).filter((part) => !inChannel || part.kind === 'text');
+      // In a channel the chat is for what agents say: their first reply to a request, results, questions. Steps done and
+      // tool calls stay in their activity and Team view, and so does the Manager's plan: it says who does what itself.
+      : messageParts(item.blocks, item.liveText, !item.cont).filter((part) => !inChannel || part.kind === 'text' || (isSpoken(part) && group.agentId !== conv?.orchestratorId));
   const parts = roster?.suggested
     ? messageRows.filter((part) => part.kind !== 'text' || part.text !== roster.question)
     : messageRows;
   if (!parts.length) return null;
-  const isTextRow = (part: Part | undefined) => part?.kind === 'text' && part.key !== 'team' && part.text !== roster?.markdown;
+  // A paragraph of the message above it sits right under it; a short message of its own gets a message's space (stage 57).
+  const joins = (part: Part | undefined) => !roster && isSpoken(part) && !!part.joined;
   const teamList = roster && !roster.suggested && <ul className="first-chat-team" role="list">
     {roster.agents.map(({ name, role }) => {
       const teammate = conversations.find((dm) => dm.kind === 'direct' && dm.members[0] && sameAgentName(dm.members[0].name, name))?.members[0];
@@ -220,7 +223,6 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   </ul>;
   const shownText = attached ? attached.text : item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n\n');
   const msgItems = (selection: string): MenuSpec => (isLive ? [] : messageMenu(shownText, selection));
-  const conv = conversations.find((c) => c.id === activeId);
   const members = conv?.members ?? [];
   const actsOn = !isLive && conv ? { conversationId: conv.id, messageId, readOnly: !!conv.archivedAt } : null;
 
@@ -246,11 +248,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
-        const plainText = isTextRow(part);
-        const followsText = plainText && (i === 0 ? !first : isTextRow(parts[i - 1]));
-        const followedByText = plainText && (last ? continues : isTextRow(parts[i + 1]));
+        const next = joins(parts[i + 1]) ? ' text-followed' : (last ? continues : isSpoken(part) && isSpoken(parts[i + 1])) ? ' msg-followed' : '';
         return (
-          <div key={part.key} className={`msg-row${head ? '' : ' cont'}${followsText ? ' text-continuation' : ''}${followedByText ? ' text-followed' : ''}`}>
+          <div key={part.key} className={`msg-row${head ? '' : ' cont'}${i > 0 && joins(part) ? ' text-continuation' : ''}${next}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
                 ? <Button appearance="plain" className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></Button>

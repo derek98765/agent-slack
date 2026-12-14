@@ -634,6 +634,8 @@ button { cursor: pointer; }
 .msg-row { padding:var(--space-12) var(--space-20); }
 .msg-row:hover, :where(.msg-wrap:is(:hover, :has(.msg-actions :focus-visible))) > .msg-row { background: var(--surface-muted); }
 .msg-row.cont { padding-top:var(--space-4); padding-bottom:var(--space-4); }
+/* Short messages of one sender sit 12px apart, also right after the one with the name; paragraphs of one message, 2px. */
+.msg-row.msg-followed { padding-bottom:var(--space-4); }
 .msg-row.text-continuation { padding-top:0; }
 .msg-row.text-followed { padding-bottom:var(--space-tight); }
 .msg-row.cont .hover-time { visibility:hidden; font-size:var(--text-2xs); color:var(--ink-muted); text-align:right; padding-top:var(--space-4); }

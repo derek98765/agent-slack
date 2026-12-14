@@ -184,6 +184,13 @@ describe('messageParts folds thinking aloud (stage 38)', () => {
     const tools = parts.filter((p) => p.kind === 'tools');
     expect(tools.map((p) => p.calls.length)).toEqual([2, 1]); // the summary still counts only calls
   });
+  it('splits the first reply and the summary into short messages, each counted on its own (stage 57)', () => {
+    const parts = messageParts([
+      { type: 'update', kind: 'plan', text: 'Got it.\n\nI’ll do this:\n\n1. Look\n2. Fix' }, use('a'), text('All done.\n\nIt works on a phone too.'),
+    ]);
+    expect(parts.map((p) => (p.kind === 'tools' ? 'tools' : `${p.joined ? '+' : ''}${p.text}`)))
+      .toEqual(['Got it.', 'I’ll do this:', '+1. Look\n2. Fix', 'tools', 'All done.', 'It works on a phone too.']);
+  });
   it('shows all text for a plain answer with no tool calls', () => {
     expect(shape(messageParts([text('One.\n\nTwo.'), text('Three.')]))).toEqual(['One.', 'Two.', 'Three.']);
   });
