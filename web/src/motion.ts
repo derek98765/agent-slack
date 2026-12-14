@@ -89,23 +89,34 @@ export const listItem: Variants = {
 export const variants = (v: Variants) => ({ variants: v, initial: 'initial', animate: 'animate', exit: 'exit' }) as const;
 
 /** First-run setup (FirstRun.tsx) is the one place that moves like a game's character screen: the camera zooms into
- *  the welcome grid and glides between steps. Slower than the rest of the app on purpose (up to 750ms), and only here.
+ *  the welcome grid and glides between steps. Slower than the rest of the app on purpose, and only here.
  *  Under reduced motion only the fades play. */
 const CINEMA = [0.65, 0, 0.35, 1] as const;
 export const SCENE = { zoom: 0.75, camera: 0.7, swap: 0.38, ripple: 0.04 } as const;
 export const SCENE_ZOOM = 3;
 export type SetupView = 'welcome' | 'name' | 'connect' | 'model';
 
-/** Welcome's grid. Get started lets the tiles drift first, then zooms the camera into its centre (from `ZOOM_LAG`)
- *  while the step screen fades in over it; Back from
- *  step 1 zooms back out of it. `custom` is whether we came back. */
-/** How long the tiles drift on their own before the camera starts to zoom in. */
+/** On first open, pull back from a tilted grid. The portraits stand forward of the plain tiles.
+ *  Keep the camera and the tile depths on one curve so they reach the flat grid together. */
+export type WelcomeEntry = 'open' | 'back' | 'reduced';
+const PULL_BACK = SCENE.camera + DUR.slow;
+const pullBack = t(PULL_BACK, CINEMA);
+const closeUp = 'translateY(40%) translateZ(410px) rotateX(24deg) rotateY(-19deg) rotateZ(-7deg)';
+const zoomed = `scale(${SCENE_ZOOM})`;
+
+/** Get started lets the tiles drift before zooming in. Back from step 1 reverses that zoom. */
 const ZOOM_LAG = 0.3;
 export const welcomeGrid: Variants = {
-  initial: (back: boolean) => (back ? { scale: SCENE_ZOOM, opacity: 0 } : { scale: 1, opacity: 1 }),
-  animate: { scale: 1, opacity: 1, transition: { default: t(SCENE.zoom, CINEMA), opacity: t(SCENE.swap) } },
-  exit: { scale: SCENE_ZOOM, opacity: 0, transition: {
-    default: { ...t(SCENE.zoom, CINEMA), delay: ZOOM_LAG },
+  initial: (entry: WelcomeEntry) => entry === 'back'
+    ? { transform: zoomed, opacity: 0 }
+    : { transform: closeUp, opacity: 1, transformStyle: 'preserve-3d', pointerEvents: 'none' },
+  animate: (entry: WelcomeEntry) => ({
+    transform: 'scale(1)', opacity: 1,
+    transition: { transform: entry === 'back' ? t(SCENE.zoom, CINEMA) : pullBack, opacity: t(SCENE.swap) },
+    transitionEnd: { transformStyle: 'flat', pointerEvents: 'auto' },
+  }),
+  exit: { transform: zoomed, opacity: 0, transition: {
+    transform: { ...t(SCENE.zoom, CINEMA), delay: ZOOM_LAG },
     opacity: { ...t(SCENE.swap, EASE_IN), delay: ZOOM_LAG + SCENE.zoom - SCENE.swap },
   } },
 };
@@ -118,22 +129,30 @@ export const welcomeGrid: Variants = {
  *  (the copy is under it), so `drop` is how many times further its centre is from the bottom edge than from the top:
  *  tiles below the centre go that many times further out, so they leave the screen as the top ones do. */
 export const SCENE_SPREAD = 1.2;
-export type GridTile = { d: number; dx: number; dy: number; o: number; back: boolean; lag: number; pace: number; reach: number; drop: number };
+export type GridTile = { d: number; dx: number; dy: number; o: number; entry: WelcomeEntry; face: boolean; lag: number; pace: number; reach: number; drop: number };
 const spread = ({ dx, dy, reach, drop }: GridTile) => {
   const k = SCENE_SPREAD * (0.6 + 2 * reach * reach);
   // Below the centre: end `drop` times as far from it as a tile above would, counting the tile's own place.
   const ky = dy > 0 ? (1 + k) * drop - 1 : k;
-  return { x: `${dx * k * 100}%`, y: `${dy * ky * 100}%` };
+  return `translate(${dx * k * 100}%, ${dy * ky * 100}%)`;
 };
 /** A tile's own flight: it leaves up to 220ms late and takes 55% to 115% of the zoom. */
 const flight = ({ lag, pace }: GridTile): Transition => ({ ...t(SCENE.zoom * (0.55 + 0.6 * pace), CINEMA), delay: 0.22 * lag });
+const layered = ({ dx, dy, d, face }: GridTile) => {
+  const depth = face ? (d === 1 ? 110 : 20) : -90;
+  return `translate(${dx * 26}%, ${dy * 36}%) translateZ(${depth}px)`;
+};
 export const welcomeTile: Variants = {
-  initial: (tile: GridTile) => (tile.back ? { ...spread(tile), opacity: tile.o, scale: 1 } : { x: '0%', y: '0%', opacity: 0, scale: 0.7 }),
+  initial: (tile: GridTile) => tile.entry === 'back'
+    ? { transform: spread(tile), opacity: tile.o }
+    : { transform: tile.entry === 'open' ? layered(tile) : 'none', opacity: 0 },
   animate: (tile: GridTile) => ({
-    x: '0%', y: '0%', opacity: tile.o, scale: 1,
-    transition: tile.back ? flight(tile) : { ...t(SCENE.swap), delay: DUR.fast + tile.d * SCENE.ripple },
+    transform: 'none', opacity: tile.o,
+    transition: tile.entry === 'back' ? flight(tile) : {
+      transform: pullBack, opacity: { ...t(DUR.slow), delay: tile.d * SCENE.ripple },
+    },
   }),
-  exit: (tile: GridTile) => ({ ...spread(tile), transition: flight(tile) }),
+  exit: (tile: GridTile) => tile.entry === 'reduced' ? {} : { transform: spread(tile), transition: flight(tile) },
 };
 
 /** Hovering a tile on the welcome grid: the tiles around it move `push` px away from it, less with distance, none from
@@ -150,10 +169,17 @@ export const sceneFade: Variants = {
   exit: { opacity: 0, transition: t(SCENE.swap, EASE_IN) },
 };
 
-/** Welcome's title, line and button. */
+/** Let the grid settle, then ease the copy to full opacity as its small lift comes to rest. */
+const copyDelay = { open: PULL_BACK + DUR.fast, back: SCENE.zoom * 0.6, reduced: DUR.slow + DUR.base };
 export const welcomeCopy: Variants = {
-  initial: { opacity: 0, y: 12 },
-  animate: (back: boolean) => ({ opacity: 1, y: 0, transition: { ...t(SCENE.swap), delay: back ? SCENE.zoom * 0.6 : DUR.slow } }),
+  initial: { opacity: 0, y: 6, visibility: 'hidden' },
+  animate: (entry: WelcomeEntry) => ({
+    opacity: 1, y: 0, visibility: 'visible',
+    transition: {
+      default: { ...t(SCENE.swap), delay: copyDelay[entry] },
+      opacity: { duration: entry === 'reduced' ? SCENE.swap : 0.6, ease: 'easeInOut', delay: copyDelay[entry] },
+    },
+  }),
   exit: { opacity: 0, y: 16, transition: t(DUR.base, EASE_IN) },
 };
 
@@ -177,12 +203,28 @@ export const figureArrive: Transition = { type: 'spring', visualDuration: FIGURE
 export const figureExit = { opacity: 0, transition: t(SCENE.swap, EASE_IN) } as const;
 export const figureFade: Transition = { ...camera, opacity: t(SCENE.swap) };
 
-/** Another look picked: the new portrait slides in from the side of the arrow pressed (`dir`). */
-export const figureSwap: Variants = {
-  initial: (dir: number) => ({ opacity: 0, x: `${dir * 14}%`, scale: 0.96 }),
-  animate: { opacity: 1, x: '0%', scale: 1, transition: t(SCENE.swap) },
-  exit: (dir: number) => ({ opacity: 0, x: `${dir * -14}%`, scale: 0.96, transition: t(DUR.base, EASE_IN) }),
-};
+/** A half-turn swaps the two Managers. Project the same circle onto the stage and into depth,
+ *  viewed slightly off-centre so the second Manager is visible to the left at rest. */
+export function managerPose(turn: number, zoom: number) {
+  const angle = turn * Math.PI;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const x = 16 * (cos - 1) - 21 * sin;
+  const depth = cos + (16 / 21) * sin;
+  // Fade out at the back of the turn as the two figures cross.
+  const opacity = Math.max(0, Math.min(1, 0.76 + depth * 0.46, (depth + 1.22) * 1.4));
+  // On a tight close-up, raise the rear face above the shoulder. If it would go offstage,
+  // move it inward and give the front portrait half that shift to keep the faces apart.
+  const drop = 6 - Math.max(0, zoom - CAMERA.name.scale) * 9;
+  const inset = `max(0px, 32% - var(--stage-w) * ${0.31 / zoom})`;
+  const offset = `calc(${x}% + ${inset} * ${0.75 - depth * 0.25})`;
+  // Keep the distant figure at its opening size as the camera moves in on the selected one.
+  const rearScale = 0.6 * Math.min(1, CAMERA.name.scale / zoom);
+  const scale = 1 - (1 - depth) * (1 - rearScale) / 2;
+  return {
+    transform: `translate(${offset}, ${(1 - depth) * drop}%) scale(${scale})`,
+    opacity, zIndex: depth > 0 ? 1 : 0,
+  };
+}
 
 /** The speech bubble pops from its tail, then its words fade in one after another in reading order: left to right,
  *  then the next line (`bubbleWord`). `custom` is whether the Manager is only now arriving (wait for it) or the camera is moving to a

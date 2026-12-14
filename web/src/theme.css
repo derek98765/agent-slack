@@ -128,9 +128,7 @@
   --grad-link-decoration: linear-gradient(currentColor, currentColor);
   --grad-portrait-fade: linear-gradient(to bottom, transparent, var(--portrait-fade));
   --mask-portrait-shine: linear-gradient(105deg, transparent 32%, var(--ink) 50%, transparent 68%);
-  /* First-run setup's scene: a soft wash of the accent behind the Manager. The portraits have a white ground, which
-     `multiply` drops on a light page. A dark theme lights the figure instead: it multiplies into a light ground
-     (`--setup-figure-ground`) that fades into the page, like a spotlight. The mask softens the sides either way. */
+  /* The spotlight behind both Managers in dark themes fades at the edges, independently of the portraits. */
   /* First-run setup's backdrop, Welcome included: a purple wash behind the Manager, a light beige glow at the bottom
      centre and a subtle green one at the bottom right. */
   --setup-sand: #F6EDDA; --setup-meadow: #E3F3E7;
@@ -221,7 +219,7 @@
   --highlight: #38321D; --highlight-flash: #5E511F;
   --grad-item-hover: #6A2F75; --grad-tag: linear-gradient(90deg, #8F4A9C 0%, #7A3E85 100%);
   --grad-picked: linear-gradient(#262427, #262427); --grad-surface: linear-gradient(#1F1F1F, #1F1F1F);
-  --setup-figure-blend: normal; --setup-figure-ground: radial-gradient(46% 36% at 50% 28%, var(--portrait-ground) 50%, var(--surface));
+  --setup-figure-blend: normal; --setup-figure-ground: radial-gradient(62% 52% at 43% 31%, var(--portrait-ground) 44%, var(--surface));
   --mask-setup-figure: linear-gradient(to right, transparent, var(--ink) 20%, var(--ink) 80%, transparent), linear-gradient(to bottom, transparent, var(--ink) 5%);
   --portrait-fade: transparent; --portrait-ground: #F4F4F4; --portrait-ink: #1F1F1F; --portrait-hover: #7A3E85; --portrait-glow: #FFFFFF; --portrait-gap: 14px;
 
@@ -267,7 +265,7 @@
   --grad-primary: linear-gradient(135deg, #E6CD98 0%, #C7A566 100%); --grad-primary-hover: linear-gradient(135deg, #F0DBAD 0%, #D5B578 100%);
   --grad-item: linear-gradient(90deg, #3E5A92 0%, #2E4676 100%); --item-deep: #2E4676; --grad-item-hover: #4866A3; --grad-tag: var(--grad-item);
   --grad-accent: linear-gradient(90deg, #EAD4A6 0%, #BF9D60 100%); --grad-warn: linear-gradient(90deg, #F79A55 0%, #E0602E 100%);  --grad-picked: linear-gradient(#222B3B, #222B3B); --grad-surface: linear-gradient(180deg, #1B212C 0%, #181D26 100%);
-  --setup-figure-blend: normal; --setup-figure-ground: radial-gradient(46% 36% at 50% 28%, var(--portrait-ground) 50%, var(--surface));
+  --setup-figure-blend: normal; --setup-figure-ground: radial-gradient(62% 52% at 43% 31%, var(--portrait-ground) 44%, var(--surface));
   --mask-setup-figure: linear-gradient(to right, transparent, var(--ink) 20%, var(--ink) 80%, transparent), linear-gradient(to bottom, transparent, var(--ink) 5%);
   --portrait-fade: transparent; --portrait-ground: #F3F2EE; --portrait-ink: #1A1F28; --portrait-hover: #7A5C22; --portrait-glow: #FFFFFF; --portrait-gap: 14px;
 

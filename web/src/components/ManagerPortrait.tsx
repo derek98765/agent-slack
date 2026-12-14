@@ -1,11 +1,11 @@
 import { Fragment, useRef, useState, type CSSProperties } from 'react';
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'motion/react';
 import gloriaIdle1 from '../images/onboarding/gloria-tsui-idle1.mp4';
 import gloriaIdle2 from '../images/onboarding/gloria-tsui-idle2.mp4';
 import oscarIdle1 from '../images/onboarding/oscar-yip-idle1.mp4';
 import oscarIdle2 from '../images/onboarding/oscar-yip-idle2.mp4';
 import { portraitUrl } from '../portraits.ts';
-import { bubble, bubbleWord, CAMERA, figureArrive, figureEnter, figureExit, figureFade, figureSwap, type SetupView } from '../motion.ts';
+import { bubble, bubbleWord, CAMERA, camera, figureArrive, figureEnter, figureExit, figureFade, managerPose, type SetupView } from '../motion.ts';
 import Icon from './Icon.tsx';
 import { IconButton } from './ui/Controls.tsx';
 
@@ -39,9 +39,26 @@ function OnboardingIdleVideo({ clips }: { clips: readonly [string, string] }) {
   />);
 }
 
-/** Setup's Manager, standing on the left like a game's character screen: its whole portrait, cut off by the bottom
- *  of the window, and a speech bubble whose tail points at its head. The camera moves to each step's spot (`CAMERA`).
- *  On every step, arrows on each side try another look. */
+/** Both figures ride the same turn, half a circle apart. Keep the artwork's size correction
+ *  inside the moving layer so the taller and shorter portraits follow exactly the same path. */
+function ManagerFigure({ index, turn, zoom, active }: {
+  index: number; turn: MotionValue<number>; zoom: MotionValue<number>; active: boolean;
+}) {
+  const look = MANAGER_PORTRAITS[index];
+  const url = portraitUrl(look.id);
+  const pose = useTransform(() => managerPose(turn.get() - index, zoom.get()));
+  const transform = useTransform(pose, (p) => p.transform);
+  const opacity = useTransform(pose, (p) => p.opacity);
+  const zIndex = useTransform(pose, (p) => p.zIndex);
+  if (!url) return null;
+  return <motion.div className="setup-orbit" style={{ transform, opacity, zIndex }} aria-hidden={!active}>
+    <div className="setup-portrait" style={{ '--look-scale': look.scale, '--look-video-scale': look.videoScale, '--look-drop': `${look.drop * 100}%` } as CSSProperties}>
+      <img src={url} alt={active ? `Your Manager, ${look.name}` : ''} />
+      <OnboardingIdleVideo clips={look.clips} />
+    </div>
+  </motion.div>;
+}
+
 /** What the Manager says: plain text, and words it stresses (`mark`), which get a marker swipe. */
 export type Line = (string | { mark: string })[];
 
@@ -64,31 +81,42 @@ export default function ManagerStage({ step, portrait, line, onPortrait }: {
   line: Line;
   onPortrait: (id: string) => void;
 }) {
-  const [dir, setDir] = useState(1);
-  const n = MANAGER_PORTRAITS.length;
   const i = Math.max(0, MANAGER_PORTRAITS.findIndex((p) => p.id === portrait));
-  const look = MANAGER_PORTRAITS[i];
-  const url = portraitUrl(look.id);
-  const go = (d: number) => { setDir(d); onPortrait(MANAGER_PORTRAITS[(i + d + n) % n].id); };
+  const turn = useMotionValue(i);
+  const reduced = useReducedMotion();
+  const go = (direction: number) => {
+    const next = 1 - i;
+    // A second click before halfway returns to the nearest resting place instead of queuing another spin.
+    const nearest = Math.round(turn.get());
+    const target = Math.abs(nearest % 2) === next ? nearest : nearest + direction;
+    if (reduced) turn.jump(target);
+    else animate(turn, target, camera);
+    onPortrait(MANAGER_PORTRAITS[next].id);
+  };
   /** Until the Manager has grown in, it moves on its arrival spring; after that, on the camera. */
   const [arrived, setArrived] = useState(false);
-  const camera = { initial: figureEnter, animate: { opacity: 1, ...CAMERA[step] }, exit: figureExit, transition: arrived ? figureFade : figureArrive };
+  const stageCamera = { initial: figureEnter, animate: { opacity: 1, ...CAMERA[step] }, exit: figureExit, transition: arrived ? figureFade : figureArrive };
   const overlayScale = useMotionValue<number>(figureEnter.scale);
   const bubbleScale = useTransform(overlayScale, (scale) => CAMERA.connect.scale / scale);
   return (
     <div className="setup-stage">
-      {/* Two layers moved by the same camera: the portrait, multiplied into the backdrop so its white ground drops
-          away, and over it what must stay solid (the bubble, the arrows). */}
-      <motion.div className="setup-figure setup-art" {...camera} onAnimationComplete={() => setArrived(true)}>
-        <AnimatePresence initial={false} custom={dir}>
-          {url && <motion.div key={look.id} custom={dir} variants={figureSwap} initial="initial" animate="animate" exit="exit"
-            style={{ '--look-scale': look.scale, '--look-video-scale': look.videoScale, '--look-drop': `${look.drop * 100}%` } as CSSProperties}>
-            <img src={url} alt={`Your Manager, look ${i + 1} of ${n}`} />
-            <OnboardingIdleVideo clips={look.clips} />
-          </motion.div>}
-        </AnimatePresence>
+      {/* The stills and videos have a neutral ground around 251/255. Key out that ground on
+          each frame. The warm white shirt has less green and blue, so it stays opaque. */}
+      <svg width="0" height="0" aria-hidden>
+        <filter id="setup-cutout" colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
+          <feColorMatrix values="1 0 0 0 0
+                                 0 1 0 0 0
+                                 0 0 1 0 0
+                                 0 -30 -21 49.8 0" />
+        </filter>
+      </svg>
+      <motion.div className="setup-figure setup-art" {...stageCamera} onAnimationComplete={() => setArrived(true)}>
+        <div className="setup-cast">
+          {MANAGER_PORTRAITS.map((look, index) =>
+            <ManagerFigure key={look.id} index={index} turn={turn} zoom={overlayScale} active={index === i} />)}
+        </div>
       </motion.div>
-      <motion.div className="setup-figure setup-over" {...camera} style={{ scale: overlayScale }}>
+      <motion.div className="setup-figure setup-over" {...stageCamera} style={{ scale: overlayScale }}>
         <motion.div className="setup-bubble-anchor" style={{ scale: bubbleScale }}>
           <AnimatePresence mode="wait">
             <motion.p key={step} className="setup-bubble" data-step={step} custom={!arrived} variants={bubble} initial="initial" animate="animate" exit="exit">

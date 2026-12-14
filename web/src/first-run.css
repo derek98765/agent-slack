@@ -20,7 +20,7 @@
 .first-run.scene { position: relative; height: 100dvh; padding: 0; overflow: clip; background: var(--surface); }
 .setup-backdrop { position: fixed; inset: -8%; background: var(--grad-setup); pointer-events: none; }
 /* Clipped, not scrolled: the zoom and the spreading tiles would otherwise flash scrollbars. */
-.first-run-welcome { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; height: 100dvh; overflow: clip; padding: var(--space-32) var(--space-16); text-align: center; }
+.first-run-welcome { perspective: 900px; position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; height: 100dvh; overflow: clip; padding: var(--space-32) var(--space-16); text-align: center; }
 .first-run-welcome-copy { display: grid; justify-items: center; gap: var(--space-16); }
 .first-run-welcome h1 { font-size: var(--text-display); font-weight: 900; line-height: 1.25; }
 .first-run-welcome h1 > span { margin-inline-end: var(--space-6); }
@@ -46,12 +46,16 @@
    tall enough that the window's bottom edge cuts it at the waist, and never wider than the column allows. */
 .setup-stage { position: relative; height: 100dvh; }
 .setup-figure { position: absolute; left: 50%; top: 10dvh; height: min(150dvh, calc(var(--stage-w) * 2.25)); aspect-ratio: 2 / 3; translate: -50% 0; transform-origin: 50% 22%; }
-.setup-art { mix-blend-mode: var(--setup-figure-blend); background: var(--setup-figure-ground); mask-image: var(--mask-setup-figure); mask-composite: intersect; pointer-events: none; }
+.setup-art { mix-blend-mode: var(--setup-figure-blend); pointer-events: none; }
+/* Only the spotlight fades at its edges. The figures can move beyond it. */
+.setup-art::before { content: ""; position: absolute; inset: 0; background: var(--setup-figure-ground); mask-image: var(--mask-setup-figure); mask-composite: intersect; }
+.setup-cast { position: absolute; inset: 0; mix-blend-mode: multiply; }
+.setup-orbit { position: absolute; inset: 0; transform-origin: 50% 4%; filter: url(#setup-cutout); }
 /* Each look's own size and height (`MANAGER_PORTRAITS`), sized around the top of the head. */
-.setup-art > div { position: absolute; inset: 0; mix-blend-mode: multiply; scale: var(--look-scale, 1); translate: 0 var(--look-drop, 0%); transform-origin: 50% 4%; }
+.setup-portrait { position: absolute; inset: 0; scale: var(--look-scale, 1); translate: 0 var(--look-drop, 0%); transform-origin: 50% 4%; }
 .setup-art :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .setup-art video { scale: var(--look-video-scale, 1); transform-origin: inherit; mask-image: var(--mask-setup-video-top); }
-.setup-art video:not([data-playing]), .setup-art > div:has(> video[data-playing]) > img { opacity: 0; }
+.setup-art video:not([data-playing]), .setup-portrait:has(> video[data-playing]) > img { opacity: 0; }
 /* Video Speed Controller can inject a badge beside the decorative videos. */
 .setup-stage :is(vsc-controller, .vsc-controller) { display: none !important; }
 .setup-over { pointer-events: none; }
@@ -67,8 +71,8 @@
 .setup-looks { position: absolute; inset: 0; }
 .setup-look { position: absolute; top: 34%; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); color: var(--ink); pointer-events: auto; }
 /* Beside the body, but never past the stage's edge when the figure is wider than it. */
-.setup-look.previous { left: max(17%, calc(50% - var(--stage-w) / 2 + var(--space-16))); }
-.setup-look.next { right: max(23%, calc(50% - var(--stage-w) / 2 + var(--space-16))); }
+.setup-look.previous { left: max(17%, calc(50% - var(--stage-w) / 2 + var(--space-32))); }
+.setup-look.next { right: max(23%, calc(50% - var(--stage-w) / 2 + var(--space-32))); }
 .setup-look:hover { color: var(--accent); border-color: var(--accent-bright); }
 /* Over the stage: the figure is wider than its column. */
 .setup-panel { position: relative; z-index: 1; align-self: center; display: grid; gap: var(--space-24); width: 100%; max-width: 600px; max-height: 100dvh; overflow-y: auto; padding: calc(var(--space-32) * 3) var(--space-32) calc(var(--space-32) * 2); }
