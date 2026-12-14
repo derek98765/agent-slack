@@ -115,7 +115,7 @@ describe('where the app opens', () => {
     expect(s()).toMatchObject({ view: 'task', activeId: 'dm-admin' });
   });
 
-  it('opens on the last list and conversation; the first time ever on HQ, on the Manager (stage 50)', async () => {
+  it('opens on the last list and conversation; the first time ever on Chat, on the Manager (stages 50 and 56)', async () => {
     await s().load();
     expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-admin' });
     expect(localStorage.getItem('agent-chat.chatMode')).toBe('general');
@@ -134,7 +134,7 @@ describe('where the app opens', () => {
 });
 
 describe('stage 50: the sidebar follows what opens', () => {
-  it('a project thread opens on Projects with its group open; a channel with no project or a DM on HQ', async () => {
+  it('a project channel opens on Work with its group open; a channel with no project or a DM on Chat', async () => {
     answers['/api/conversations'] = [...CONVERSATIONS, conv('ideas', null, { kind: 'group', taskId: null })];
     await s().load();
     s().toggleProject('A');

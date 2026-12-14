@@ -101,14 +101,15 @@ function useClosedSections() {
 /** In place of an empty list of projects. A channel needs a project, so its form makes one from just a name (stage 56). */
 const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
 
-/** The two lists. HQ's id is still 'general', so the list saved in a browser (`agent-chat.chatMode`) keeps working. */
+/** The two lists. Their ids are from before they were called Chat and Work (stage 56), so the list saved in a browser
+ *  (`agent-chat.chatMode`) keeps working. */
 const MODES: { id: ChatMode; label: string; icon: string }[] = [
-  { id: 'general', label: 'HQ', icon: 'building' },
-  { id: 'projects', label: 'Projects', icon: 'folder-open' },
+  { id: 'general', label: 'Chat', icon: 'chat' },
+  { id: 'projects', label: 'Work', icon: 'folder-open' },
 ];
 
-/** HQ | Projects at the top of the sidebar (stage 50): which list shows. A radio group: Tab reaches the picked one,
- *  the arrow keys, Home and End pick the other. Projects carries what needs you in a project's threads (the red badge),
+/** Chat | Work at the top of the sidebar (stages 50 and 56): which list shows. A radio group: Tab reaches the picked one,
+ *  the arrow keys, Home and End pick the other. Work carries what needs you in a project's threads (the red badge),
  *  else the working dot while an agent works in one. */
 function ChatModeSwitch() {
   const mode = useStore((s) => s.chatMode);
@@ -131,7 +132,7 @@ function ChatModeSwitch() {
   };
   const mark = marks.projects > 0 ? 'needs' : marks.projectsLive ? 'live' : null;
   return (
-    <Tabs appearance="segmented" ref={group} className="frame" role="radiogroup" aria-label="Chat list" onKeyDown={onKeyDown}>
+    <Tabs appearance="segmented" ref={group} className="frame" role="radiogroup" aria-label="Sidebar list" onKeyDown={onKeyDown}>
       {MODES.map((m) => {
         const marked = m.id === 'projects' ? mark : null;
         const label = marked === 'needs' ? `${m.label}, ${marks.projects} need you` : marked === 'live' ? `${m.label}, an agent is working` : undefined;
@@ -179,8 +180,8 @@ export function oldElsewhere(old: ConversationWithMembers[]): string | null {
   return `${archived.length + starred.length < old.length ? 'Also ' : ''}${new Intl.ListFormat('en').format(bits)}.`;
 }
 
-/** The sidebar (stages 48 and 50): the HQ | Projects switch, then one list. HQ: Channels (no project), Starred
- *  (some of those) and Direct messages. Projects: every project's group with its threads. */
+/** The sidebar (stages 48, 50 and 56): the Chat | Work switch, then one list. Chat: the direct messages, and while there
+ *  are any, the channels with no project. Work: every project's group with its channels. */
 export default function Sidebar() {
   const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, chatMode } = useStore();
   const convDrag = useDrag<ConversationWithMembers>('convId', sidebarColumn, moveConversation);
@@ -264,7 +265,7 @@ export default function Sidebar() {
           <Icon name="plus" size={13} />Create project
         </Button>
       )}
-      <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'HQ'}>
+      <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Work' : 'Chat'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton /> : chatMode === 'projects' ? <ProjectsList /> : <>
         {/* Both come and go with their channels: they grow in over the others (`nav` is `relative`). */}

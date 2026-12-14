@@ -62,7 +62,7 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     ]);
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
-    const list = conversation?.workspaceId ? 'Projects list' : 'HQ list';
+    const list = conversation?.workspaceId ? 'Work list' : 'Chat list';
     const effect = conversationId
       ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? `They leave the ${list} and the board for good; the channel's` : `It leaves the ${list} for good; its`} history is kept, read-only.`
       : 'This archives the task card. It leaves the board for good.';
@@ -236,7 +236,7 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
     !conv.isMain && conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
     // A channel with no project has no board for a card (stage 48).
     isDiscussionChannel(conv) && !!conv.workspaceId && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
-    // Starred holds only channels with no project (stage 48); a project's thread lives in the Projects list.
+    // Starred holds only channels with no project (stage 48); a project's channel is in the Work list.
     !conv.isMain && !conv.workspaceId && { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),

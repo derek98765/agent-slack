@@ -15,7 +15,7 @@
   --sb-live: var(--green); --item-live: var(--green); /* the working dot on a sidebar row, and on the picked one */
   --sb-ring: var(--accent); /* the focus ring of what sits on the frame (.on-frame) */
   --item-ring: var(--accent); --item-badge: rgb(var(--frame) / .18); /* on the picked row: the ⋯ button's focus ring, the ADMIN badge's fill */
-  /* The HQ | Projects switch at the top of the sidebar (.seg.frame): a tinted track, its border, the other half's text and
+  /* The Chat | Work switch at the top of the sidebar (.seg.frame): a tinted track, its border, the other half's text and
      working dot, and the picked half (its working dot is --item-live) */
   --switch-track: var(--sb-bg-hover); --switch-line: var(--sb-border); --switch-ink: var(--sb-text); --switch-live: var(--sb-live);
   --switch-pick: var(--purple-200); --switch-pick-ink: var(--purple-900);
@@ -420,7 +420,7 @@
 .tab, .act-tab, .task-tab, .new-agent-tab { position:relative; isolation:isolate; }
 .rail-icon { position:relative; }
 .rail-icon > .rail-badge { top:-9px; right:-13px; } /* the same spot as before, now measured from the icon */
-/* Chat's working dot (stages 48 and 50: only a project is busy), on the badge's corner: the sidebar's live green, cut out of the rail like the badge. */
+/* Home's working dot (stages 48 and 50: only a project is busy), on the badge's corner: the sidebar's live green, cut out of the rail like the badge. */
 .rail-dot { position:absolute; top:calc(-1 * var(--space-tight)); right:calc(-1 * var(--space-tight)); width:9px; height:9px; border-radius:var(--r-pill); background:var(--sb-live); border:2px solid var(--rail-bg); box-sizing:content-box; }
 .sb-chevron { transition:transform var(--dur-fast) var(--ease-out); }
 [aria-expanded="true"] > .sb-chevron { transform:rotate(90deg); }
@@ -498,7 +498,7 @@
 .ws-menu-item { display:flex; align-items:center; gap:var(--space-10); width:100%; text-align:left; padding:var(--space-6) var(--space-8); border-radius:var(--r-md); }
 .ws-menu-item:hover { background: var(--surface-muted); }
 
-/* The HQ | Projects switch fills the sidebar header inside its usual side padding. */
+/* The Chat | Work switch fills the sidebar header inside its usual side padding. */
 .sb-head { display:flex; flex-shrink:0; padding:var(--space-16) var(--space-16) var(--space-8); }
 .seg.frame { display:flex; flex:1; min-width:0; padding:calc(var(--space-tight) + var(--space-hairline)); gap:var(--space-tight); border-color:var(--switch-line); border-radius:var(--r-md); background:var(--switch-track); }
 /* The 4px inner radius follows the 8px track radius inside its 1px border and 3px padding. */
@@ -578,7 +578,7 @@ button { cursor: pointer; }
 .sb-section-action { width:22px; height:22px; border-radius:var(--r-sm); display:grid; place-items:center; color:var(--sb-text); }
 .sb-section-action:hover { background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 .sb-icon { display:inline-flex; flex-shrink:0; }
-/* The Projects list (stage 50): each project's head is a group row with its logo and its name in bold; its threads sit
+/* The Work list (stage 50): each project's head is a group row with its logo and its name in bold; its threads sit
    one step in, so the head reads as their group. A thread's time shows only while its row is hovered or focused. */
 .sb-section.sb-proj-head { position:relative; margin-top:var(--space-4); }
 /* Its Create channel and ⋯ float over the right end on hover, where a closed group's marks line up with the threads'. */
@@ -607,14 +607,14 @@ button { cursor: pointer; }
 @container sidebar (width < 306px) {
   .sb-row:is(:hover, :has(:focus-visible)) .sb-thread > .pill.square { display:none; }
 }
-/* The HQ | Projects switch: each half keeps the room its icon, label and mark need (equal halves while both fit), so a
-   badge on Projects takes room from HQ rather than cutting "Projects". Under 240px the halves size to their content. Below 220px the
+/* The Chat | Work switch: each half keeps the room its icon, label and mark need (equal halves while both fit), so a
+   badge on Work takes room from Chat rather than cutting "Work". Under 240px the halves size to their content. Below 220px the
    icons give way, and a label is cut only when both can't fit. The mark never gives way. */
 @container sidebar (width < 198px) {
   .seg.frame button > svg { display:none; }
 }
 @container sidebar (width < 216px) {
-  /* Each half starts from its own content and shares what is left, so HQ never holds room "Projects" needs; a label is
+  /* Each half starts from its own content and shares what is left, so Chat never holds room "Work" needs; a label is
      cut only when both can't fit, and the marked half gives way last. */
   .seg.frame button { flex:1 1 auto; min-width:0; gap:var(--space-6); padding:0 var(--space-6); }
   .seg.frame button:has(.sb-badge, .sb-live) { flex-shrink:0.2; }

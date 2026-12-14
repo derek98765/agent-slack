@@ -264,7 +264,7 @@ export default function AgentForm({ agent, template, onTyped, onCreated, portrai
         // Once created, a failed refresh must not leave the form open inviting a second, duplicate create.
         closePanel();
         await refresh().catch(() => { /* the agents.changed event refreshes other tabs; this one shows it on the next load */ });
-        await select(conversation.id, true).catch(() => {}); // the new DM shows, beside HQ, Home closed (stage 50)
+        await select(conversation.id, true).catch(() => {}); // the new DM shows, beside the Chat list (stage 50)
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }

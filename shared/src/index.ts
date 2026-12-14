@@ -265,7 +265,7 @@ export interface ConversationWithMembers extends Conversation {
 
 /** The sidebar section a conversation is dragged within (stages 37, 47 and 48): Starred (channels with no project only)
  *  and the DMs. null for what doesn't drag: the Manager's DM (always first), an archived channel (not in the sidebar),
- *  and a project's channels, which are on the Projects page, ordered by activity. Client and server use this so a drop index means
+ *  and a project's channels, which are in the Work list, ordered by activity. Client and server use this so a drop index means
  *  the same list on both sides. */
 export function sidebarColumn(c: ConversationWithMembers): string | null {
   if (c.kind === 'direct') return c.members[0]?.admin ? null : 'dm';

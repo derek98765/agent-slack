@@ -90,7 +90,7 @@ export default function WorkspaceSettingsModal({ workspaceId, initial = 'general
 
   const general = (
     <>
-      <SettingsGroup label="Logo" help="Shown next to the project's name in the sidebar, on Home, on Tasks and in forms. Images are cropped to a square." error={errors.logo}>
+      <SettingsGroup label="Logo" help="Shown next to the project's name in the sidebar, on Task and in forms. Images are cropped to a square." error={errors.logo}>
         <div className="flex items-center gap-4">
           <WorkspaceAvatar ws={ws} size={58} />
           <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />

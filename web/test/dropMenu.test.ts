@@ -37,21 +37,21 @@ describe('the sidebar switch and the profile menu, with the keyboard', () => {
     vi.unstubAllGlobals();
   });
 
-  it('moves focus and selection between HQ and Projects', async () => {
+  it('moves focus and selection between Chat and Work', async () => {
     useStore.setState({ chatMode: 'general', conversations: [] });
     await show(Sidebar, '.sb-head [role="radio"][tabindex="0"]');
     expect(document.querySelectorAll('.sb-head button')).toHaveLength(2);
-    expect(focused()).toBe('HQ');
+    expect(focused()).toBe('Chat');
     expect(document.activeElement?.querySelector('svg [fill="currentColor"]')).not.toBeNull();
     expect(document.querySelector('[role="radio"][aria-checked="false"] svg [fill="currentColor"]')).toBeNull();
     await press('ArrowRight');
-    expect(focused()).toBe('Projects');
+    expect(focused()).toBe('Work');
     expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement?.querySelector('svg [fill="currentColor"]')).not.toBeNull();
     expect(document.querySelector('[role="radio"][aria-checked="false"] svg [fill="currentColor"]')).toBeNull();
-    expect(document.querySelector('nav')?.getAttribute('aria-label')).toBe('Projects');
+    expect(document.querySelector('nav')?.getAttribute('aria-label')).toBe('Work');
     await press('Home');
-    expect(focused()).toBe('HQ');
+    expect(focused()).toBe('Chat');
     expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
   });
 

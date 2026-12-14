@@ -187,7 +187,7 @@ describe('stage 48: Starred is channels with no project', () => {
 
     const refused = await call('PUT', `/api/conversations/${work.id}`, { starred: true });
     expect(refused.status).toBe(400);
-    expect((await refused.json() as { error: string }).error).toMatch(/Projects page/);
+    expect((await refused.json() as { error: string }).error).toMatch(/Work list/);
     expect((await call('PUT', `/api/conversations/${work.id}`, { starred: false })).status).toBe(200); // unstarring is fine
     await db.updateConversation(work.id, { starred: true });
 

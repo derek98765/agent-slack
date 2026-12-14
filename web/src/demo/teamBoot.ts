@@ -7,7 +7,7 @@ import { createTeamBackend } from './teamBackend.ts';
 const params = new URLSearchParams(location.search);
 const speed = Math.min(4, Math.max(0.5, Number(params.get('speed')) || 1));
 
-// Settings live in memory. The demo opens on the work channel, in the Projects list.
+// Settings live in memory. The demo opens on the work channel, in the Work list.
 const saved = new Map<string, string>([
   ['agent-chat.lastConversation', 'demo-channel'],
   ['agent-chat.chatMode', 'projects'],

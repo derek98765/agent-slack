@@ -4,7 +4,7 @@ import type { ConversationWithMembers } from 'shared';
 import { DUR, EASE_IN, EASE_OUT, spring, variants } from '../motion.ts';
 import Icon from './Icon.tsx';
 
-/** Pieces shared by the sidebar's groups (HQ's and Projects') (stages 48 and 50). */
+/** Pieces shared by the sidebar's two lists, Chat and Work (stages 48, 50 and 56). */
 
 /** A sidebar row coming or going (stage 36). Its box grows from its top edge (`scaleY`, `originY: 0`) on the same
  *  spring the rows below glide on, so its bottom edge and their top edge move together and no row is ever drawn over
@@ -46,7 +46,7 @@ export function useGrow(late = false) {
 
 /** Around a sidebar list's rows (stage 36): a row that's added grows in and one that's removed shrinks out (`rowGrow`)
  *  while the rows around it glide to their new place, so nothing jumps. Nothing moves on first load or when the list
- *  remounts (switching HQ | Projects, a group folding open). A removed row leaves the flow at once (`popLayout`), so
+ *  remounts (switching Chat | Work, a group folding open). A removed row leaves the flow at once (`popLayout`), so
  *  the element around the rows must be positioned (`relative`). */
 export function RowPresence({ children }: { children: React.ReactNode }) {
   return <AnimatePresence initial={false} mode="popLayout">{children}</AnimatePresence>;
@@ -216,7 +216,7 @@ function dropIndex(e: DragEvent<HTMLElement>, attr: 'convId' | 'wsId', dragId: s
 }
 
 /** Drag-to-reorder with the task board's native drag events: the sidebar's Starred and DMs (stage 37), and the
- *  projects (stage 47, on the Projects page since stage 48). A row only drops into its own list; the drop line shows
+ *  projects (stage 47, in the Work list). A row only drops into its own list; the drop line shows
  *  where it lands (`onDark` on the purple sidebar). Mouse only for now. */
 export function useDrag<T extends { id: string }>(attr: 'convId' | 'wsId', keyOf: (item: T) => string | null, move: (id: string, index: number) => Promise<void>, onDark = true) {
   const [drag, setDrag] = useState<{ id: string; key: string } | null>(null);
