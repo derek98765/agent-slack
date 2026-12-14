@@ -25,8 +25,8 @@ export function taskSlug(task: Pick<Task, 'id' | 'title'>): string {
   return s || task.id.slice(0, 8);
 }
 
-/** The task card shows the admin's latest SAY: line, so every brief asks for one when the round is over. */
-const WRAP_UP = 'When the work is done, reply with one "SAY: ..." line summing up the result for the task card.';
+/** The task card shows the first SAY: line of the admin's latest wrap-up, so every brief says what it is for. */
+const WRAP_UP = 'When the work is done, wrap it up with "SAY: ..." lines. The task card shows the first one, so start with the result.';
 
 const statusLabel = (s: TaskStatus) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
 const priorityLabel = (t: Task) => TASK_PRIORITIES.find((p) => p.id === t.priority)?.label ?? t.priority;
@@ -55,14 +55,15 @@ export class TaskFlow {
     const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('task flow:', err)); };
     d.orchestrator.onPmReply((conversationId, parsed, followingAssignment) => {
       const say = parsed.say;
-      if (!say) return;
+      // Said along with assignments, it tells the user who is doing what (stage 57): no result yet.
+      if (!say || parsed.assignments.length) return;
       later(async () => {
         const task = await d.tasks.forConversation(conversationId);
         if (!task) return;
         this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
         // In progress, the "ready for review" item (onIdle) already says so; any other status gets the report as news.
         if (task.status !== 'in_progress') await d.activity.workDone(conversationId, say.split('\n')[0]);
-        if (!followingAssignment || parsed.assignments.length || parsed.ask) return;
+        if (!followingAssignment || parsed.ask) return;
         const channel = await d.db.getConversation(conversationId);
         if (!channel?.workspaceId || channel.isMain) return;
         const main = (await d.db.conversationsInWorkspace(channel.workspaceId)).find((item) => item.isMain);

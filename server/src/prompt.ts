@@ -20,6 +20,8 @@ export function buildStyleSection(agent: Pick<Agent, 'language' | 'replyLength' 
     agent.language?.trim() ? `- Language: reply in ${agent.language.trim()}.` : `- Language: reply in the language the user writes in.`,
     `- Length: ${LENGTH[agent.replyLength]}`,
     ...(tone ? [`- Tone: ${preset ? preset.prompt : tone.replace(/\n/g, '\n  ')}.`] : []),
+    `- Messages: write like a person in a chat: one or two sentences, then a blank line before the next thought. The app`,
+    `  shows each as a short message of its own. Never three sentences in a row; keep code, lists and tables whole.`,
     `This style applies to your conversational replies. When you are asked to answer in a fixed format (for example`,
     `"@Name: task" assignment lines), keep that format exactly. The keywords SAY:, ASK:, THEN and DONE stay in English;`,
     `the text after SAY: or ASK: follows this style. Code, commands, file contents and commit messages follow the project's conventions.`,
@@ -181,6 +183,9 @@ export function buildMindsIntro(agent: Agent, userName: string): string {
     `you can't see those files or run anything there, so help by discussing, advising, researching and writing.`,
     `Everything ${userName} and the others say reaches you through this one conversation.`,
     buildStyleSection(agent).replace(/^# Style\n/, 'Style:\n'),
+    `When you are given a task, answer like a colleague first: two or three sentences in the first person saying what they`,
+    `want, how you'll do it and what you start with, without technical details. When it's done, say what it means for them`,
+    `first, and the details after.`,
     ...askingLines('block').slice(1, -1),
     `Keep this in mind for the rest of the conversation. Now, the chat:)`,
   ].join('\n');
@@ -248,7 +253,8 @@ export function taskLines(manager: boolean): string[] {
       `  same goes when this chat has no project yet: the user picks one on the card. Don't start it: change nothing yet, and`,
       `  only read what you need to write a good brief.`,
     ]),
-    `To suggest one, say so in a sentence or two, then end your reply with this block and stop:`,
+    `To suggest one, say in two or three sentences, like a colleague, what they want and that it is better as a task, then end`,
+    `your reply with this block and stop:`,
     `TASK: Add a dark mode switch`,
     `Goal: …`,
     `What to change and where: …`,
@@ -267,32 +273,42 @@ export function taskLines(manager: boolean): string[] {
 export const taskReminder = (manager: boolean): string => [
   `(From the app, before you act: does the message below ask for a new page or feature, a change across several files, or`,
   `other project work in several steps? Then don't build it in this chat, even if it looks quick: suggest it as a task.`,
-  `Your reply is a sentence or two, then a line "TASK: <short title>" and under it a brief that stands alone.`,
+  `Your reply is two or three friendly sentences, then a line "TASK: <short title>" and under it a brief that stands alone.`,
   manager ? `Anything else (a question, advice, setting up the app): just do it.)`
     : `Anything else (a question, a review, a small edit in one place): just do it. Also do it if the user said in so many words to do this work "here" or not as a task.)`,
 ].join('\n');
 
-/** How to report on work (stage 38): a confirmation and plan, one line per step done, a summary. Claude agents post the
- *  first two with post_update; the others write them as the first and last text of the reply. The app folds any other
- *  text written between tool calls behind "Show details", so thinking aloud there is wasted. */
+/** How to talk about work (stages 38 and 57): a first reply that shows the request was understood, one line per step done,
+ *  a summary, all like a colleague in a chat. Claude agents post the first two with post_update; the others write them as
+ *  the first and last text of the reply. The app folds any other text written between tool calls behind "Show details",
+ *  so thinking aloud there is wasted. */
 export function progressLines(how: 'tool' | 'text', userName: string): string[] {
   return [
     `# Progress updates`,
-    `When a request is work you do with tools (reading, editing, running things), report on it like this:`,
-    `1. Start with one line confirming what you'll do, in your own words: natural, fitting the request and your persona,`,
-    `   and worded differently each time (never a stock opener like "Got it"). For a bigger job, follow it with the plan`,
-    `   as a short numbered list of steps.`,
-    `2. After each step, one line saying what was done.`,
-    `3. End with a short summary: what changed, and anything @${userName} should check.`,
+    `When a request is work you do with tools, talk about it like a colleague would to someone who may not be technical:`,
+    `1. First reply: two or three full sentences in the first person, each its own message: what they want, how you'll do`,
+    `   it, what you start with. Vary the opening ("Got it" only now and then). No file names, branches, commands, tools or`,
+    `   skills unless they brought them up, even if a skill says to announce it. Numbered steps only for a big job, after it.`,
+    `2. After each step, one plain line saying what is done now.`,
+    `3. At the end: what is different for them, what @${userName} should check or decide, then technical details (files, commits,`,
+    `   checks) in short. Write for @${userName}, also when another agent gave you the work.`,
+    `Match the tone of these first replies, never the words:`,
+    `- Small fix: "You'd like the button to say Save.`,
+    ``,
+    `  I'll change it and make sure it still fits on a phone." Not: "Updating the label in Form.tsx."`,
+    `- Big job: "So parents should be able to book a class without calling you.`,
+    ``,
+    `  I'll work out the booking steps first, then build them one by one.`,
+    ``,
+    `  I'm starting with the calendar, since the rest depends on it." Not: "Taking the booking task. Plan: 1. Check the folder".`,
+    `- Unclear: "I can make it faster, but which part feels slow to you, opening it or searching?" Not: "Scope unclear."`,
     ...(how === 'tool' ? [
-      `Post 1 with the mcp__updates__post_update tool (kind "plan") and each line of 2 with it too (kind "done"). Write 3`,
-      `as your normal reply text at the end. Post your plan before running commands, delegating, or making changes.`,
+      `Post 1 with mcp__updates__post_update (kind "plan") before running commands, delegating or making changes, and 2 with`,
+      `it too (kind "done"). Write 3 as your normal reply text.`,
     ] : [
       `Write 1 as the first text of your reply, before any tool call, and 3 as the last text, after your last tool call.`,
-      `Make 2 one short line each.`,
     ]),
-    `Don't narrate between tool calls ("Now let me look at…", "That file is…"): the chat hides that text, so it only`,
-    `costs time. A plain question, a discussion or advice with no tool work gets a normal answer, with no plan or updates.`,
+    `Don't narrate between tool calls: the chat hides that text. A question or advice with no tool work gets a normal answer.`,
     ``,
   ];
 }

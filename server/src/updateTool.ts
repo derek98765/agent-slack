@@ -8,7 +8,7 @@ export type ProgressUpdate = Extract<MessageBlock, { type: 'update' }>;
 export function createUpdateServer(post: (update: ProgressUpdate) => boolean): McpSdkServerConfigWithInstance {
   const postUpdate = tool(
     'post_update',
-    'Post a short progress update in the chat. kind "plan": your one-line confirmation and the steps you will take (a numbered list for more than one). kind "done": one line saying what a step did. The final summary is your normal reply text, not an update.',
+    'Post a short progress update in the chat, in the words of a colleague. kind "plan": your first reply, two or three full sentences with a blank line between them (what the user wants, how you will do it, what you start with), with numbered steps after them only for a big job. kind "done": one line saying what is done now. The final summary is your normal reply text, not an update.',
     { text: z.string().trim().min(1).describe('The update, in markdown. One line for "done".'), kind: z.enum(['plan', 'done']) },
     async ({ kind, text }) => {
       const accepted = post({ type: 'update', kind, text });

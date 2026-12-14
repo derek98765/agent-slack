@@ -28,7 +28,7 @@ function findMember(name: string, members: Agent[], self: Agent): Agent | null {
 
 export function parseRoutingReply(text: string, members: Agent[], self: Agent): ParsedReply {
   const out: ParsedReply = { assignments: [], steps: [], ask: null, say: null, done: false, other: [] };
-  const join = (cur: string | null, add: string) => (cur ? `${cur}\n${add}` : add);
+  const join = (cur: string | null, add: string) => (cur ? `${cur}\n\n${add}` : add);
   let group: Assignment[] = [];
   for (const raw of text.split('\n')) {
     if (!raw.trim()) continue;
@@ -56,15 +56,13 @@ export function parseRoutingReply(text: string, members: Agent[], self: Agent): 
 export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKind; text: string; questions?: ParsedQuestions } | 'drop' {
   if (parsed.assignments.length) return { kind: 'routing', text: text.trim() };
   if (parsed.done && !parsed.ask && !parsed.say && !parsed.other.length) return 'drop';
-  const kept = text.split('\n').filter((l) => !DONE.test(l) && !THEN.test(l));
+  // Each SAY or ASK line is a paragraph of its own, which the chat shows as a separate short message (stage 57).
+  const kept = text.split('\n').filter((l) => !DONE.test(l) && !THEN.test(l))
+    .flatMap((l, i, all) => (i > 0 && all[i - 1].trim() && (SAY.test(l) || ASK.test(l)) ? ['', l] : [l]));
   // "ASK: …" followed by "- option" lines is a question card; an ASK without options stays the free-text question.
   const withOptions = parsed.ask ? parseQuestionBlocks(kept.map((l) => SAY.exec(l)?.[1] ?? l).join('\n'), 'ASK') : null;
   if (withOptions) return { kind: 'ask', text: withOptions.prose, questions: withOptions };
-  const lines = kept.map((l) => {
-    const a = ASK.exec(l); if (a) return a[1];
-    const s = SAY.exec(l); if (s) return s[1];
-    return l;
-  });
+  const lines = kept.map((l) => (ASK.exec(l) ?? SAY.exec(l))?.[1] ?? l);
   return { kind: parsed.ask ? 'ask' : 'chat', text: lines.join('\n').trim() };
 }
 
@@ -98,7 +96,9 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
     `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
     ...(a.anyAgent || a.staffedTask ? reviewLoop(a.userName) : []),
-    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message everyone should read, or "DONE" if nothing needs doing. No other text.`,
+    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text.`,
+    `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what, like "SAY: You want the button to say Save. Dana will change it, and Quinn checks it after."`,
+    `SAY and ASK lines sound like a colleague: full sentences, no file names, branches, commits or commands. Each SAY line shows as its own message of one or two sentences, so use several. The assignments stay precise.`,
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,
     ``,
@@ -138,8 +138,8 @@ export function buildPickSpeakersPrompt(a: { title: string; members: Agent[]; se
 export function buildWrapUpPrompt(a: { title: string; userName: string; bundle: string }): string {
   return [
     `(You are the orchestrator of #${a.title}. The agents have finished discussing. Sum it up for ${a.userName}: where they`,
-    `agree, where they differ, and your recommendation. Reply with "SAY: ..." for the summary, or "ASK: ..." if`,
-    `${a.userName} needs to decide something. Don't assign work. No other text.)`,
+    `agree, where they differ, and your recommendation. Sound like a colleague: a few short "SAY: ..." lines, each shown as a`,
+    `message of its own, or "ASK: ..." if ${a.userName} needs to decide something. Don't assign work. No other text.)`,
     ``,
     a.bundle,
   ].join('\n');
