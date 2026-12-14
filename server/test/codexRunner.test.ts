@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CodexOptions, Input, ThreadEvent, ThreadOptions, TurnOptions } from '@openai/codex-sdk';
@@ -87,6 +88,29 @@ describe('runCodexTurn', () => {
     expect(String(calls.codex!.config!.developer_instructions)).toContain('Write tidy code.');
     // First turn: MEMORY.md goes in ahead of the prompt.
     expect((calls.input as { type: string; text?: string }[])[0].text).toContain('Prefers tabs.');
+  });
+
+  it('allows the shared .git and the worktree\'s own git folder for commits, only when writable and at the tree root', async () => {
+    const { root, memoryDir } = setup();
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'ignore' });
+    const repo = join(root, 'repo'); mkdirSync(repo);
+    git(repo, 'init', '-q', '-b', 'main'); git(repo, 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wt = join(root, 'wt'); git(repo, 'worktree', 'add', '-q', '-b', 'feat', wt);
+    const dirsFor = async (cwd: string, sandbox: Agent['sandbox'] = 'workspace-write') => {
+      const { createCodex, calls } = fakeCodex([item('completed', { id: 'm', type: 'agent_message', text: 'ok' })]);
+      await runCodexTurn({ ...setup().input, cwd, memoryDir, agent: { ...agent, sandbox } }, { createCodex });
+      return (calls.start!.additionalDirectories ?? []).filter((d) => d !== memoryDir).map((d) => realpathSync(d));
+    };
+
+    // A worktree: the shared .git and .git/worktrees/<name>.
+    expect(await dirsFor(wt)).toEqual([realpathSync(join(repo, '.git')), realpathSync(join(repo, '.git', 'worktrees', 'wt'))]);
+    // A plain repo: its one .git, once.
+    expect(await dirsFor(repo)).toEqual([realpathSync(join(repo, '.git'))]);
+    // Read-only agents get nothing extra.
+    expect(await dirsFor(wt, 'read-only')).toEqual([]);
+    // A scratch folder inside a repo (not the tree root) gets nothing.
+    const scratch = join(repo, 'scratch'); mkdirSync(scratch);
+    expect(await dirsFor(scratch)).toEqual([]);
   });
 
   it('resumes a codex: session, and sends attached images as images', async () => {

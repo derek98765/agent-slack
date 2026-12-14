@@ -72,11 +72,23 @@ function estimateCost(usage: TokenUsage, model: string | undefined): number | un
  *  Only for a folder that is the root of its working tree: a DM's scratch folder inside some other repo (the app's data
  *  folder may sit in one) must not open that repo's .git to the agent. */
 export function gitCommonDir(cwd: string): string | null {
+  return gitDirs(cwd)?.common ?? null;
+}
+
+function gitDirs(cwd: string): { common: string; own: string } | null {
   try {
-    const [top, common] = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
-    if (!top || !common || realpathSync(top) !== realpathSync(cwd)) return null;
-    return isAbsolute(common) ? common : resolve(cwd, common);
+    const [top, common, own] = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel', '--git-common-dir', '--absolute-git-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
+    if (!top || !common || !own || realpathSync(top) !== realpathSync(cwd)) return null;
+    return { common: isAbsolute(common) ? common : resolve(cwd, common), own };
   } catch { return null; }
+}
+
+/** What Codex's sandbox needs to commit: the shared .git, and in a worktree also its own folder under it
+ *  (.git/worktrees/<name>, holding index and HEAD), which Codex blocks even when the shared .git is writable. */
+export function gitWritableDirs(cwd: string): string[] {
+  const dirs = gitDirs(cwd);
+  if (!dirs) return [];
+  return realpathSync(dirs.own) === realpathSync(dirs.common) ? [dirs.common] : [dirs.common, dirs.own];
 }
 
 /** Codex runs commands as `/bin/zsh -lc '<cmd>'`; show the command itself. */
@@ -111,13 +123,13 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
 
   const sandbox = agent.admin && agent.inChannel ? 'read-only' : agent.sandbox;
   const writable = sandbox === 'workspace-write';
-  const git = writable ? gitCommonDir(input.cwd) : null;
+  const git = writable ? gitWritableDirs(input.cwd) : [];
   const threadOptions: ThreadOptions = {
     workingDirectory: input.cwd,
     skipGitRepoCheck: true,
     sandboxMode: sandbox,
     approvalPolicy: 'never',
-    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(git ? [git] : [])],
+    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...git],
     ...(writable ? { networkAccessEnabled: agent.networkAccess } : {}),
     ...(agent.model ? { model: agent.model } : {}),
     // Unset: nothing is passed, so the user's Codex config decides.

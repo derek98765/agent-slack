@@ -78,7 +78,8 @@ export const CODEX_SANDBOXES: ReadonlyArray<{ id: CodexSandbox; label: string; h
 ];
 
 /** Codex's reasoning effort, in the levels its CLI lists for today's models (the SDK's type also has `minimal` and
- *  `persistent`, which no model takes). A model may take fewer: see effortOptions. */
+ *  `persistent`, which is left out on purpose, though models_cache.json lists it for gpt-6.3-astra). A model may take
+ *  fewer: see effortOptions. */
 export type CodexEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
 export const CODEX_EFFORTS: ReadonlyArray<{ id: CodexEffort; label: string; hint: string }> = [
   { id: 'low', label: 'Low', hint: 'Fast replies with lighter reasoning.' },
