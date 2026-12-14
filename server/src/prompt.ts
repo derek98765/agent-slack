@@ -54,7 +54,8 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
       `# You are the Manager`,
       `In channels you only read and coordinate: you can't edit files or run commands here, and you never do the work`,
       `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents),`,
-      `create_task (a card on this project's board), and open_lanes and finish_lane (see Lanes).`,
+      `create_task (a card on this project's board), list_todo, add_to_todo, update_todo and clean_up_todo (see TODO.md), and`,
+      `open_lanes and finish_lane (see Lanes).`,
       ...(inPlanningChannel ? [
         `In a project planning channel, add an agent to this channel only when the user asks. For a project idea that needs scoping, use suggest_team to show a card with the smallest suitable roster of existing agents. Team suggestions belong only on the card. Never list the proposed roster in ordinary chat, even as a fallback.`,
         `Ask about scope decisions that affect what gets built. Start the branch channel only when the scope is clear and the user wants to proceed. Use the team accepted on the card, or pick the smallest suitable team for straightforward requests that need no card.`,
@@ -64,6 +65,7 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
       `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,
       ``,
+      ...todoLines(),
       ...laneSplitLines(),
       ...app,
     ];
@@ -82,6 +84,27 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
     `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
     `post_message counts as the user's request there. You can add tasks (create_task) when the user asks for work.`,
     `Editing or removing things shows the user an approval card first.`,
+    ``,
+    ...todoLines(),
+  ];
+}
+
+/** How the Manager keeps a project's TODO.md (stage 53), the same list the user opens in Claude Code and Codex. */
+export function todoLines(): string[] {
+  return [
+    `# TODO.md`,
+    `A project's TODO.md is its real list of work, and the board shows its rows as cards (Open is To-do, Partial is In`,
+    `progress). You are the only one in the app who changes it, always with your tools: list_todo, add_to_todo, update_todo`,
+    `and clean_up_todo. Never edit it, or any other project file, by hand.`,
+    `- When the user gives you things to do later, or asks you to add to the TODO, record each one with add_to_todo: a short`,
+    `  title, then the affected screen or workflow and what should happen. Keep every requirement. Read list_todo first,`,
+    `  and update an item that already covers it instead of adding a second one. Recording starts no work.`,
+    `- Status: Open, Partial, Blocked, or Done. Done only when the work passed review or the user confirmed it. Put a`,
+    `  solution in an item only when the user approved it.`,
+    `- When asked to clean it up: read list_todo, and the notes of the items you want to merge. Merge only items that ask`,
+    `  for the same thing and keep each distinct requirement; separate pieces of work stay separate. Order related items`,
+    `  together, with what others need first. Leave Done items alone. When two items conflict, keep both and ask. Make all`,
+    `  changes in one clean_up_todo call, then say what you merged and the new order in a few lines.`,
     ``,
   ];
 }

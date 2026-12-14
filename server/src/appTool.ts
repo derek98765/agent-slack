@@ -100,6 +100,11 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     return findWorkspace(conv.workspaceId ?? ref);
   };
 
+  // In a channel the TODO is always its own project's, so there is no project to name.
+  const projectField = { workspace: z.string().optional().describe('Project id or name (default: the only one)') };
+  const todoProject = (here ? {} : projectField) as typeof projectField;
+  const todoWords = z.enum(['Open', 'Partial', 'Blocked', 'Done']);
+
   const channelRequest = {
     name: z.string().trim().min(1).max(80).describe('A short channel name (it becomes the channel and branch slug)'),
     title: z.string().trim().max(80).optional().describe('The task title: a few readable words, like a session name ("Launch page for Hello Minds"), not the slug'),
@@ -229,6 +234,66 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
         title: a.title, description: a.description ?? '', priority: a.priority, assignee: a.waitingOnYou ? 'user' : null,
       });
       return `Added the task "${task.title}" (id ${task.id}) to ${ws.name}, in ${task.status}.`;
+    }), { alwaysLoad: true }),
+
+    // ---- the project's TODO.md (stage 53): the app makes every change to the file
+    tool('list_todo', "Read a project's TODO.md: its open items with their ids. Pass a section's heading to read that section with its notes.", {
+      ...todoProject,
+      all: z.boolean().optional().describe('Also list the finished items'),
+      section: z.string().optional().describe('A heading in the file: returns its text instead of the list'),
+    }, (a: { workspace?: string; all?: boolean; section?: string }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const query = new URLSearchParams({ ...(a.all ? { all: '1' } : {}), ...(a.section ? { section: a.section } : {}) });
+      return (await call<{ text: string }>('GET', `/api/workspaces/${ws.id}/todo?${query}`)).text;
+    }), { alwaysLoad: true }),
+
+    tool('add_to_todo', 'Add items to a project\'s TODO.md, for work to do later. Each one also gets a card on the board. Nothing starts.', {
+      ...todoProject,
+      items: z.array(z.object({
+        title: z.string().trim().min(1).max(200).describe('A short name for the item, in plain words'),
+        details: z.string().trim().max(6000).optional().describe('The screen or workflow, what should happen, and any limits. Keep every requirement the user gave.'),
+        status: todoWords.optional(),
+        solution: z.string().trim().max(2000).optional().describe('Only a solution the user approved'),
+      })).min(1).max(40),
+      section: z.string().optional().describe('The heading to add them under (default: where new feedback goes)'),
+    }, (a: { workspace?: string; items: { title: string; details?: string; status?: string; solution?: string }[]; section?: string }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const added: string[] = [];
+      for (const item of a.items) {
+        const task = await call<Task>('POST', `/api/workspaces/${ws.id}/todo/items`, { ...item, section: a.section });
+        added.push(`"${task.title}" (${task.todoId})`);
+      }
+      return `Added to ${ws.name}'s TODO.md: ${added.join(', ')}.`;
+    }), { alwaysLoad: true }),
+
+    tool('update_todo', 'Change one item in TODO.md: its title, details, status or approved solution. Only what you pass changes.', {
+      ...todoProject,
+      id: z.string().describe('The item id from list_todo'),
+      title: z.string().trim().min(1).max(200).optional(),
+      details: z.string().max(6000).optional().describe('Replaces the details, so keep the requirements that still count'),
+      status: todoWords.optional().describe('Done only after the work passed review or the user confirmed it'),
+      solution: z.string().max(2000).optional().describe('A solution the user approved'),
+    }, (a: { workspace?: string; id: string; title?: string; details?: string; status?: string; solution?: string }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const { workspace: _ws, id, ...patch } = a;
+      const task = await call<Task>('PUT', `/api/workspaces/${ws.id}/todo/items/${encodeURIComponent(id)}`, patch);
+      return `Updated "${task.title}" (${id}) in ${ws.name}'s TODO.md.`;
+    }), { alwaysLoad: true }),
+
+    tool('clean_up_todo', 'Clean up TODO.md in one call. The app makes the changes, keeps a backup, and keeps the original wording of merged items in the file.', {
+      ...todoProject,
+      merge: z.array(z.object({
+        items: z.array(z.string()).min(2).describe('Ids of items that ask for the same thing. The first one stays.'),
+        title: z.string().trim().min(1).max(200),
+        details: z.string().trim().max(6000).optional().describe('Every distinct requirement of the merged items'),
+      })).optional(),
+      order: z.array(z.string()).optional().describe('Ids of unfinished items in the order to build them, related ones together. Items stay in their own section.'),
+      convert: z.array(z.string()).optional().describe('Headings of sections whose checkboxes are work items: they become table rows'),
+    }, (a: { workspace?: string; merge?: { items: string[]; title: string; details?: string }[]; order?: string[]; convert?: string[] }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const { workspace: _ws, ...change } = a;
+      const { before, after } = await call<{ before: number; after: number }>('POST', `/api/workspaces/${ws.id}/todo/clean-up`, change);
+      return `Cleaned up ${ws.name}'s TODO.md: ${before} open items before, ${after} now. The file as it was is in the backups folder beside it.`;
     }), { alwaysLoad: true }),
 
     tool('add_member', `Add an agent to ${here ? 'this channel' : 'a channel'}. The channel is told who joined.`, {

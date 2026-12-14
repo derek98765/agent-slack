@@ -1,0 +1,391 @@
+import { describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { appToolName, type ServerEvent, type Task, type TodoInfo } from 'shared';
+import { createApp } from '../src/app.ts';
+import { createAppTools } from '../src/appTool.ts';
+import { openTestDb } from '../src/db.ts';
+import { EventBus } from '../src/events.ts';
+import { Orchestrator } from '../src/orchestrator.ts';
+import { ApprovalBroker, decide } from '../src/permissions.ts';
+import { ProfileStore } from '../src/profile.ts';
+import { adminGuide } from '../src/prompt.ts';
+import { copyFiles, SYNCED_DIRS } from '../src/sync.ts';
+import { TodoBoard } from '../src/todoBoard.ts';
+import { TaskStore } from '../src/tasks.ts';
+import { allowInClaude, allowInCodex, allowTodoFolder, editTodoFile, locateTodo, todoAccess, todoDir } from '../src/todoFiles.ts';
+import { parseTodo } from '../src/todo.ts';
+import { TurnCoordinator } from '../src/turns.ts';
+import { makeAdmin, tempRepo } from './helpers.ts';
+
+const FILE = '# TODO\n\nIntro.\n\n## Feedback\n\n| Status | Task | Solution |\n| --- | --- | --- |\n| Open | **Fix login.** It fails. [Notes](#login-notes) | Use a token |\n| Partial | Rename \\| move | |\n| Blocked | Waits | |\n| Done | Old one | |\n\n#### Login notes\n\nSteps here.\n';
+
+async function setup(opts: { file?: string | null; git?: boolean } = {}) {
+  const db = await openTestDb();
+  const bus = new EventBus();
+  const events: ServerEvent[] = [];
+  bus.subscribe((e) => events.push(e));
+  const dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'data-')));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'home-')));
+  const path = opts.git ? tempRepo() : mkdtempSync(join(tmpdir(), 'proj-'));
+  const inProject = join(path, 'TODO.md');
+  if (opts.file !== null) writeFileSync(inProject, opts.file ?? FILE);
+  const ws = await db.createWorkspace({ name: 'Demo Shop', path });
+  const pm = db.createAgent({ name: 'PM' });
+  await makeAdmin(db, pm.id);
+  const approvals = new ApprovalBroker({ db, bus });
+  const run = async () => ({ text: '', blocks: [], sessionId: null, costUsd: 0, error: null });
+  const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
+  const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
+  const profile = new ProfileStore(db, dataDir, () => 'derek');
+  const access = { claude: join(home, '.claude', 'settings.json'), codex: join(home, '.codex', 'config.toml') };
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: dataDir, profile, todoAccessFiles: access });
+  const call = async (method: string, url: string, body?: unknown) => {
+    const res = await app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, body: res.status === 204 ? null : await res.json() };
+  };
+  const board = async () => (await call('GET', '/api/tasks')).body as Task[];
+  const card = async (title: string) => (await board()).find((t) => t.title === title)!;
+  const info = async () => ((await call('GET', '/api/todos')).body as { todos: TodoInfo[] }).todos.find((t) => t.workspaceId === ws.id);
+  const move = (body = {}) => call('POST', `/api/workspaces/${ws.id}/todo/move`, body);
+  const data = () => join(todoDir(dataDir, ws), 'TODO.md');
+  const tools = (channelId?: string) => {
+    const { definitions } = createAppTools({ fetch: (u, i) => app.request(u, i), channelId });
+    return (name: string, args: Record<string, unknown>) => definitions.find((d) => d.name === name)!.handler(args, {}) as Promise<{ content: { text: string }[]; isError?: boolean }>;
+  };
+  return { db, bus, events, dataDir, home, path, inProject, ws, access, call, board, card, info, move, data, tools, app };
+}
+
+const noIds = (s: string) => s.replace(/ <!-- id:\w+ -->/g, '');
+
+describe('the board reads TODO.md', () => {
+  it('shows each row as a card and leaves a file in the project folder untouched', async () => {
+    const { board, inProject, info, call, card } = await setup();
+    const tasks = await board();
+    expect(tasks.map((t) => [t.title, t.status, t.description])).toEqual([
+      ['Fix login', 'backlog', 'It fails. [Notes](#login-notes)'], ['Old one', 'done', ''], ['Rename | move', 'in_progress', ''], ['Waits', 'review', ''],
+    ]);
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE);
+    expect((await board()).map((t) => t.id)).toEqual(tasks.map((t) => t.id));
+    expect(await info()).toMatchObject({ place: 'project', open: 1, total: 4, suggestMove: true, suggestCleanup: false, tracked: false });
+    expect((await call('GET', `/api/tasks/${(await card('Fix login')).id}/todo`)).body).toEqual({ section: 'Feedback', solution: 'Use a token', notes: [{ heading: 'Login notes', text: 'Steps here.' }] });
+  });
+
+  it('does nothing until someone asks, and keeps today\'s board without a file', async () => {
+    const { db, inProject, ws, call, info, board, path } = await setup();
+    expect((await db.sql.many('SELECT id FROM tasks')).length).toBe(0);
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE);
+    rmSync(inProject);
+    expect(await info()).toBeUndefined();
+    const t = (await call('POST', `/api/workspaces/${ws.id}/tasks`, { title: 'Plain' })).body as Task;
+    expect(t.todoId).toBeNull();
+    expect((await board()).map((x) => x.title)).toEqual(['Plain']);
+    expect(readdirSync(path)).toEqual([]);
+  });
+
+  it('follows edits made elsewhere: reworded, reordered, copied, removed', async () => {
+    const { card, board, inProject, call, db, events, ws } = await setup();
+    const login = await card('Fix login');
+    const waits = await card('Waits');
+    const old = await card('Old one');
+    const conv = await db.createConversation({ kind: 'group', title: 'old', workspaceId: ws.id });
+    await db.sql.run('UPDATE tasks SET conversation_id = $1 WHERE id = $2', [conv.id, old.id]);
+    const plain = (await call('POST', `/api/workspaces/${ws.id}/tasks`, { title: 'New one' })).body as Task;
+    expect(plain.todoId).toBeTruthy();
+    const before = readFileSync(inProject, 'utf8');
+    // Another tool puts a new file in place of the old one, as Claude Code does.
+    const tmp = `${inProject}.new`;
+    writeFileSync(tmp, before.replace('It fails.', 'It always fails.').replace('| Blocked | Waits | |\n', '').replace('| Done | Old one | |\n', '').replace('| Open | **Fix', '| Open | Very first | |\n| Open | **Fix'));
+    events.length = 0;
+    renameSync(tmp, inProject);
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'todo.changed')).toBe(true), { timeout: 4000 });
+    const after = await board();
+    expect(after.find((t) => t.id === login.id)).toMatchObject({ description: 'It always fails. [Notes](#login-notes)' });
+    expect(after.some((t) => t.id === waits.id)).toBe(false);
+    expect(after.find((t) => t.id === old.id)).toMatchObject({ todoId: null, conversationId: conv.id }); // it has a channel: kept, no longer in the TODO
+    expect(after.filter((t) => t.status === 'backlog').map((t) => t.title)).toEqual(['Very first', 'Fix login', 'New one']);
+  });
+});
+
+describe('moving it into the app\'s data', () => {
+  it('moves on a click: link, ids, backup, and the same cards', async () => {
+    const { board, move, inProject, data, info, dataDir, ws } = await setup();
+    const before = await board();
+    const { status, body } = await move();
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ merged: false, problems: [] });
+    expect(readFileSync((body as { backups: string[] }).backups[0], 'utf8')).toBe(FILE);
+    expect(lstatSync(inProject).isSymbolicLink()).toBe(true);
+    expect(realpathSync(inProject)).toBe(data());
+    expect(data()).toMatch(/todos\/demo-shop-[0-9a-f]{8}\/TODO\.md$/);
+    const text = readFileSync(inProject, 'utf8');
+    expect(noIds(text)).toBe(FILE);
+    expect(text).not.toBe(FILE);
+    const after = await board();
+    expect(after.map((t) => t.id)).toEqual(before.map((t) => t.id));
+    expect(parseTodo(text).rows.map((r) => r.id)).toEqual(parseTodo(FILE).rows.map((r) => before.find((t) => t.title === r.title)!.todoId));
+    expect(await info()).toMatchObject({ place: 'app', suggestMove: false });
+    // Renaming the project keeps its folder.
+    expect(todoDir(dataDir, { ...ws, name: 'Renamed' })).toBe(todoDir(dataDir, ws));
+    expect((await move()).status).toBe(409);
+  });
+
+  it('leaves the original alone when the link cannot be made, and never moves a link of the user\'s', async () => {
+    const { inProject, move, data, home, info } = await setup();
+    rmSync(inProject);
+    const elsewhere = join(home, 'my-todo.md');
+    writeFileSync(elsewhere, FILE);
+    symlinkSync(elsewhere, inProject);
+    expect(await info()).toMatchObject({ foreign: true, suggestMove: false });
+    expect((await move()).status).toBe(409);
+    expect(existsSync(data())).toBe(false);
+    expect(readFileSync(elsewhere, 'utf8')).toBe(FILE);
+  });
+
+  it('asks first for one committed to git', async () => {
+    const { inProject, path, info } = await setup({ git: true });
+    expect(await info()).toMatchObject({ tracked: false, suggestMove: true });
+    execFileSync('git', ['-C', path, 'add', 'TODO.md']);
+    expect(await info()).toMatchObject({ tracked: true, suggestMove: false, place: 'project' });
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE);
+  });
+
+  it('on the other laptop: links an empty folder, and merges a different file on a click', async () => {
+    const one = await setup();
+    await one.move();
+    const shared = readFileSync(one.data(), 'utf8');
+    // The folder isn't set here yet, then it is.
+    const second = mkdtempSync(join(tmpdir(), 'second-'));
+    await one.call('PUT', `/api/workspaces/${one.ws.id}/path`, { path: second });
+    expect(realpathSync(join(second, 'TODO.md'))).toBe(one.data());
+    // A folder with its own file: nothing is touched before the click.
+    const third = mkdtempSync(join(tmpdir(), 'third-'));
+    const theirs = '# TODO\n\n## Feedback\n\n| Status | Task | Solution |\n| --- | --- | --- |\n| Done | Waits | |\n| Open | Only on this laptop | |\n';
+    writeFileSync(join(third, 'TODO.md'), theirs);
+    await one.call('PUT', `/api/workspaces/${one.ws.id}/path`, { path: third });
+    expect(await one.info()).toMatchObject({ place: 'both', suggestMove: true });
+    expect(readFileSync(join(third, 'TODO.md'), 'utf8')).toBe(theirs);
+    const { body } = await one.move();
+    const backups = (body as { backups: string[] }).backups.map((b) => readFileSync(b, 'utf8'));
+    expect(backups).toEqual([theirs, shared]);
+    expect(realpathSync(join(third, 'TODO.md'))).toBe(one.data());
+    expect((await one.board()).map((t) => [t.title, t.status])).toEqual([
+      ['Fix login', 'backlog'], ['Only on this laptop', 'backlog'], ['Waits', 'done'], ['Old one', 'done'], ['Rename | move', 'in_progress'],
+    ]);
+  });
+
+  it('travels with the data sync, backups included', async () => {
+    const { move, dataDir, data } = await setup();
+    await move();
+    expect(SYNCED_DIRS).toContain('todos');
+    const out = mkdtempSync(join(tmpdir(), 'sync-'));
+    await copyFiles(dataDir, out);
+    expect(readFileSync(data().replace(dataDir, out), 'utf8')).toBe(readFileSync(data(), 'utf8'));
+  });
+});
+
+describe('letting Claude Code and Codex write there', () => {
+  it('changes the settings only when asked, and keeps the rest', async () => {
+    const { move, access, dataDir, home, call } = await setup();
+    mkdirSync(join(home, '.claude'));
+    mkdirSync(join(home, '.codex'));
+    const claude = '{\n    "model": "opus",\n    "permissions": {\n        "allow": ["Bash(ls)"]\n    }\n}\n';
+    writeFileSync(access.claude, claude);
+    writeFileSync(access.codex, 'model = "x" # mine\n');
+    await move();
+    expect(readFileSync(access.claude, 'utf8')).toBe(claude);
+    const folder = join(dataDir, 'todos');
+    expect(((await call('GET', '/api/todos')).body as { access: unknown }).access).toMatchObject({ folder, claude: 'missing', codex: 'missing' });
+    expect(allowTodoFolder(dataDir, access)).toEqual([]);
+    expect(JSON.parse(readFileSync(access.claude, 'utf8'))).toEqual({ model: 'opus', permissions: { allow: ['Bash(ls)'], additionalDirectories: [folder] } });
+    expect(readFileSync(access.codex, 'utf8')).toBe(`model = "x" # mine\n\n[sandbox_workspace_write]\nwritable_roots = ["${folder}"]\n`);
+    expect(todoAccess(dataDir, access)).toMatchObject({ claude: 'allowed', codex: 'allowed' });
+    expect(readdirSync(join(home, '.claude')).length).toBe(2); // the file and its backup
+    allowTodoFolder(dataDir, access);
+    expect(readdirSync(join(home, '.claude')).length).toBe(2);
+  });
+
+  it('fits into settings that are already there, or says why not', () => {
+    expect(JSON.parse(allowInClaude('{"permissions":{"additionalDirectories":["/a"]}}', '/t'))).toEqual({ permissions: { additionalDirectories: ['/a', '/t'] } });
+    expect(allowInClaude('', '/t')).toContain('"/t"');
+    const multi = '[sandbox_workspace_write] # box\nnetwork_access = true\nwritable_roots = [\n  "/a", # one\n  \'/b]\',\n]\n\n[other]\nwritable_roots = []\n';
+    expect(allowInCodex(multi, '/t')).toBe(multi.replace('[\n  "/a"', '["/t", \n  "/a"'));
+    expect(allowInCodex('[sandbox_workspace_write]\nnetwork_access = true\n[b]\nx = 1\n', '/t')).toBe('[sandbox_workspace_write]\nwritable_roots = ["/t"]\nnetwork_access = true\n[b]\nx = 1\n');
+    expect(() => allowInCodex('sandbox_workspace_write = { writable_roots = [] }\n', '/t')).toThrow();
+    expect(() => allowInClaude('{ // a comment\n}', '/t')).toThrow();
+  });
+});
+
+describe('the board writes back', () => {
+  it('changes only the row: status, title, details, a new card, a delete', async () => {
+    const { card, call, inProject, ws } = await setup();
+    const login = await card('Fix login');
+    const put = async (b: unknown) => { const r = await call('PUT', `/api/tasks/${login.id}`, b); expect(r.status).toBe(200); return r.body as Task; };
+    const id = login.todoId;
+    await put({ status: 'review' });
+    const row = `| Blocked | **Fix login.** It fails. [Notes](#login-notes) <!-- id:${id} --> | Use a token |`;
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE.replace(/^\| Open .*$/m, row));
+    const edited = await put({ title: 'Fix the login | page.', description: 'Two\nlines' });
+    expect(edited).toMatchObject({ title: 'Fix the login | page', description: 'Two\nlines' });
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE.replace(/^\| Open .*$/m, `| Blocked | **Fix the login \\| page.** Two<br>lines <!-- id:${id} --> | Use a token |`));
+    const made = (await call('POST', `/api/workspaces/${ws.id}/tasks`, { title: 'Made here', priority: 'high', status: 'done' })).body as Task;
+    expect(made).toMatchObject({ title: 'Made here', priority: 'high', status: 'done' });
+    expect(readFileSync(inProject, 'utf8')).toContain(`| Done | Old one | |\n| Done | Made here <!-- id:${made.todoId} --> | |\n`);
+    expect((await call('DELETE', `/api/tasks/${made.id}`)).status).toBe(204);
+    expect((await call('DELETE', `/api/tasks/${login.id}`)).status).toBe(204);
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE.replace(/^\| Open .*\n/m, ''));
+    // What the file doesn't hold never writes to it.
+    const waits = await card('Waits');
+    await call('PUT', `/api/tasks/${waits.id}`, { priority: 'urgent', assignee: 'user' });
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE.replace(/^\| Open .*\n/m, ''));
+  });
+
+  it('writes through the link', async () => {
+    const { move, card, call, inProject, data } = await setup();
+    await move();
+    await call('PUT', `/api/tasks/${(await card('Waits')).id}`, { status: 'done' });
+    expect(lstatSync(inProject).isSymbolicLink()).toBe(true);
+    expect(noIds(readFileSync(data(), 'utf8'))).toBe(FILE.replace('| Blocked |', '| Done |'));
+  });
+
+  it('keeps a change made on disk meanwhile, and refuses when it is the same text', async () => {
+    const { card, inProject, db, bus, dataDir } = await setup();
+    const login = await card('Fix login');
+    const waits = await card('Waits');
+    const tasks = new TaskStore(db.sql);
+    const todos = new TodoBoard({ db, bus, tasks, dataDir });
+    tasks.rows = todos;
+    // The board hasn't read this yet.
+    writeFileSync(inProject, FILE.replace('It fails.', 'It fails on Safari.'));
+    await tasks.update(login.id, { status: 'in_progress' });
+    expect(readFileSync(inProject, 'utf8')).toContain('| Partial | **Fix login.** It fails on Safari.');
+    await expect(tasks.update(login.id, { description: 'Mine' })).rejects.toThrow('was changed in TODO.md');
+    expect(readFileSync(inProject, 'utf8')).toContain('on Safari');
+    writeFileSync(inProject, readFileSync(inProject, 'utf8').replace('| Blocked | Waits | |\n', ''));
+    await expect(tasks.update(waits.id, { status: 'done' })).rejects.toThrow('no longer in TODO.md');
+    expect((await tasks.get(waits.id))!.status).toBe('review');
+    todos.close();
+  });
+
+  it('reads again when the file changes during a save', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'edit-'));
+    const file = join(dir, 'TODO.md');
+    writeFileSync(file, 'one\n');
+    let raced = false;
+    const out = editTodoFile(file, (text) => {
+      if (!raced) { raced = true; writeFileSync(file, 'one\ntheirs\n'); }
+      return `${text}mine\n`;
+    });
+    expect(out).toBe('one\ntheirs\nmine\n');
+    expect(readFileSync(file, 'utf8')).toBe(out);
+    expect(readdirSync(dir)).toEqual(['TODO.md']);
+    writeFileSync(file, Buffer.from([0x23, 0xff, 0x0a]));
+    expect(() => editTodoFile(file, (t) => `${t}x`)).toThrow('UTF-8');
+  });
+
+  it('keeps the rows when the project is removed', async () => {
+    const { board, call, ws, inProject } = await setup();
+    await board();
+    expect((await call('DELETE', `/api/workspaces/${ws.id}`)).status).toBe(204);
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE);
+  });
+});
+
+describe('the Manager and TODO.md', () => {
+  it('adds, changes and cleans up through its tools, in a DM and in a channel', async () => {
+    const { tools, inProject, db, ws, board, dataDir } = await setup();
+    const dm = tools();
+    const list = (await dm('list_todo', {})).content[0].text;
+    expect(list).toContain('TODO.md of Demo Shop: 1 open, 4 items.');
+    expect(list).toContain('(1 done, not listed)');
+    const loginId = /\[(\w+)\] Open: \*\*Fix login/.exec(list)![1];
+    const channel = await db.createConversation({ kind: 'group', title: 'plan', workspaceId: ws.id });
+    const here = tools(channel.id);
+    const added = await here('add_to_todo', { items: [{ title: 'Login breaks', details: 'On Safari' }, { title: 'Add a logo' }] });
+    expect(added.isError).toBeFalsy();
+    const breaksId = /Login breaks" \((\w+)\)/.exec(added.content[0].text)![1];
+    expect((await here('update_todo', { id: breaksId, status: 'Partial', solution: 'Fix the cookie' })).isError).toBeFalsy();
+    expect(readFileSync(inProject, 'utf8')).toContain(`| Partial | **Login breaks.** On Safari <!-- id:${breaksId} --> | Fix the cookie |`);
+    const cleaned = await here('clean_up_todo', { merge: [{ items: [loginId, breaksId], title: 'Fix login', details: 'It fails, also on Safari.' }] });
+    expect(cleaned.isError).toBeFalsy();
+    const tasks = await board();
+    expect(tasks.some((t) => t.title === 'Login breaks')).toBe(false);
+    const merged = tasks.find((t) => t.todoId === loginId)!;
+    expect(merged).toMatchObject({ title: 'Fix login', status: 'in_progress' });
+    expect(merged.description).toBe('It fails, also on Safari. [Notes](#login-notes) [Original items](#merged-fix-login)');
+    // Rewriting the details keeps the links to the notes too.
+    await here('update_todo', { id: loginId, details: 'Shorter. [Notes](#login-notes)' });
+    expect((await board()).find((t) => t.todoId === loginId)!.description).toBe('Shorter. [Notes](#login-notes) [Original items](#merged-fix-login)');
+    expect(readdirSync(join(todoDir(dataDir, ws), 'backups')).length).toBe(1);
+    expect((await here('update_todo', { id: 'nope', status: 'Done' })).isError).toBe(true);
+  });
+
+  it('starts a TODO.md in the app\'s data for a project without one', async () => {
+    const { tools, inProject, data, card, call, ws } = await setup({ file: null });
+    await tools()('add_to_todo', { items: [{ title: 'First' }] });
+    expect(realpathSync(inProject)).toBe(data());
+    expect(await card('First')).toMatchObject({ status: 'backlog' });
+    // The same entry point "Add to TODO" will use.
+    const { status, body } = await call('POST', `/api/workspaces/${ws.id}/todo/items`, { title: 'Second', details: 'Brief' });
+    expect([status, (body as Task).title, (body as Task).todoId]).toEqual([201, 'Second', expect.any(String)]);
+  });
+
+  it('is the only one that changes the file, and only through the tools', async () => {
+    const { db, path } = await setup();
+    const dana = db.createAgent({ name: 'Dana' });
+    for (const agent of [dana, db.admin()!]) {
+      expect(decide(agent, 'Edit', { file_path: join(path, 'TODO.md') })).toBe('deny');
+      expect(decide(agent, 'Bash', { command: `echo "| Open | x | |" >> ${path}/TODO.md` })).toBe('deny');
+      expect(decide(agent, 'Bash', { command: `cat ${path}/TODO.md` })).toBe('allow');
+      expect(decide(agent, 'Read', { file_path: join(path, 'TODO.md') })).toBe('allow');
+      expect(decide(agent, appToolName('add_to_todo'), {})).toBe('allow');
+    }
+    expect(decide(dana, 'Edit', { file_path: join(path, 'src', 'a.ts') })).toBe('allow');
+    for (const inChannel of [true, false]) expect(adminGuide(inChannel).join('\n')).toContain('add_to_todo');
+  });
+});
+
+describe('the clean-up suggestion', () => {
+  const many = (n: number) => `# TODO\n\n| Status | Task | Solution |\n| --- | --- | --- |\n${Array.from({ length: n }, (_, i) => `| Open | Item ${i} | |\n`).join('')}`;
+
+  it('shows above 10 open items, and once answered waits for the next start', async () => {
+    const { info, inProject, call, ws, db, bus, dataDir } = await setup({ file: many(10) });
+    expect((await info())!.suggestCleanup).toBe(false);
+    writeFileSync(inProject, many(11));
+    expect((await info())!.suggestCleanup).toBe(true);
+    expect((await call('POST', `/api/workspaces/${ws.id}/todo/dismiss`, { offer: 'cleanup' })).status).toBe(204);
+    expect((await info())!.suggestCleanup).toBe(false);
+    await new TodoBoard({ db, bus, tasks: new TaskStore(db.sql), dataDir }).started(ws.id);
+    expect((await info())!.suggestCleanup).toBe(true);
+    expect((await info())!.suggestMove).toBe(true);
+    await call('POST', `/api/workspaces/${ws.id}/todo/dismiss`, { offer: 'move' });
+    expect(await info()).toMatchObject({ suggestMove: false, suggestCleanup: true });
+  });
+
+  it('asks the Manager in the project\'s #general', async () => {
+    const { call, ws, db, info } = await setup({ file: many(12) });
+    const main = await db.ensureMainChannel(ws.id, db.admin()!.id, [], true);
+    const { status, body } = await call('POST', `/api/workspaces/${ws.id}/todo/ask-clean-up`);
+    expect([status, body]).toEqual([200, { conversationId: main.id }]);
+    const messages = (await call('GET', `/api/conversations/${main.id}/messages`)).body as { text: string }[];
+    expect(JSON.stringify(messages)).toContain("Clean up this project's TODO.md.");
+    expect((await info())!.suggestCleanup).toBe(false);
+  });
+});
+
+describe('where the file is', () => {
+  it('tells our own link to an old data folder from a broken one of the user\'s', async () => {
+    const { move, inProject, data, dataDir, ws, board } = await setup();
+    await move();
+    rmSync(inProject);
+    symlinkSync(data().replace(dataDir, '/gone/data'), inProject);
+    expect(locateTodo(dataDir, ws).place).toBe('unlinked');
+    await board();
+    expect(realpathSync(inProject)).toBe(data());
+    rmSync(inProject);
+    symlinkSync('/gone/elsewhere.md', inProject);
+    expect(locateTodo(dataDir, ws)).toMatchObject({ foreign: true });
+  });
+});

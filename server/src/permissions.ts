@@ -77,6 +77,17 @@ export function editsRepoGuidance(agent: Pick<Agent, 'source'>, toolName: string
   return (command.match(/[^\s'"`;|&<>()=]+\.md\b/g) ?? []).some((p) => isRepoGuidance(agent.source!, home(p), cwd));
 }
 
+const TODO_WRITER = 'Only the Manager changes TODO.md, with its TODO tools. Say what should change in your reply instead.';
+
+/** A direct change to a TODO.md (stage 53). Only the Manager changes it, with its app tools, which keep the rest of the
+ *  file and the board in step. Reading it is fine. */
+export function editsTodoFile(toolName: string, input: Record<string, unknown>): boolean {
+  if (FILE_EDIT_TOOLS.has(toolName)) return /(^|[\\/])TODO\.md$/.test(primaryInput(toolName, input));
+  if (toolName !== 'Bash') return false;
+  const command = primaryInput(toolName, input);
+  return /(^|[\s/"'=>])TODO\.md\b/.test(command) && WRITING_BASH.test(command);
+}
+
 /** The app's own tools, and the ones that only talk to the user or load tools: a linked file's `tools` list was written
  *  for Claude Code and can't name them. */
 const ALWAYS_LISTED = new Set(['AskUserQuestion', 'ExitPlanMode', 'ToolSearch', 'TodoWrite']);
@@ -112,7 +123,7 @@ export function decide(agent: Agent, toolName: string, input: Record<string, unk
   if (policy?.projectReadOnly && !MAIN_CHANNEL_TOOLS.has(toolName) && !toolName.startsWith(`mcp__${APP_SERVER}__`)) return 'deny';
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
   if (policy?.planning && writesPlanFile(toolName, input, policy.plansDir)) return 'allow';
-  if (hit(allDisallowed(agent)) || offList(agent, toolName, input)) return 'deny';
+  if (hit(allDisallowed(agent)) || offList(agent, toolName, input) || editsTodoFile(toolName, input)) return 'deny';
   if (policy?.plansOnly && FILE_EDIT_TOOLS.has(toolName)) return 'deny';
   if (editsAgentFile(toolName, input) || editsRepoGuidance(agent, toolName, input)) return 'ask';
   if (policy?.edits && FILE_EDIT_TOOLS.has(toolName)) return policy.edits === 'auto' ? 'allow' : 'ask';
@@ -178,7 +189,7 @@ export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, first
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
           permissionDecision: verdict,
-          permissionDecisionReason: verdict === 'deny' ? `${input.tool_name} is disallowed for ${agent.name}.` : 'Matches an ask pattern; approve it in Agent Chat.',
+          permissionDecisionReason: verdict === 'deny' ? (editsTodoFile(input.tool_name, toolInput) ? TODO_WRITER : `${input.tool_name} is disallowed for ${agent.name}.`) : 'Matches an ask pattern; approve it in Agent Chat.',
         },
       };
     }],
