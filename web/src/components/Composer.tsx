@@ -17,8 +17,8 @@ import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
 import { lockedModesFor, ModeMenu, modesFor } from './ModeSwitch.tsx';
 
-/** `mode`/`onMode`: the conversation's mode, picked in the bottom bar, immediately left of Send: Work / Discuss / Plan in a work
- *  channel, Work / Plan in a DM, none in a discussion. `projects`: in a DM, the projects a `#` mention can move it to. */
+/** `mode`/`onMode`: the conversation's mode, picked in the bottom bar, immediately left of Send: Build / Discuss / Plan in a work
+ *  channel, Build / Plan in a DM, none in a discussion. `projects`: in a DM, the projects a `#` mention can move it to. */
 interface Props {
   conversationId: string;
   name: string;
@@ -27,7 +27,7 @@ interface Props {
   branch?: { name: string; worktreePath: string | null };
   mode?: ConversationMode;
   onMode?: (mode: ConversationMode) => void;
-  /** A project planning channel: read-only, so the mode menu greys out Work. */
+  /** A project planning channel: read-only, so the mode menu greys out Build. */
   planning?: boolean;
   projects?: WorkspaceInfo[];
 }

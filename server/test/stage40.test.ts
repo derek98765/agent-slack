@@ -125,7 +125,7 @@ describe('stage 40: the PLAN block and the policy', () => {
 });
 
 describe('stage 40: modes', () => {
-  it('a DM is Work or Plan; a discussion channel stays in Discuss; switching posts a note', async () => {
+  it('a DM is Build or Plan; a discussion channel stays in Discuss; switching posts a note', async () => {
     const s = await setup();
     expect((await s.setMode(s.dms.Planner, 'discuss')).status).toBe(400);
     expect((await s.setMode(s.dms.Planner, 'plan')).status).toBe(200);
@@ -168,7 +168,7 @@ describe('stage 40: a Claude agent plans in a DM', () => {
     expect((await s.db.listApprovals('pending')).length).toBe(0);
     expect((await s.db.getConversation(s.dms.Planner))!.mode).toBe('work');
     const texts = (await s.db.listMessages(s.dms.Planner)).map((m) => m.text);
-    expect(texts).toContain('Plan approved. Switched to Work mode.');
+    expect(texts).toContain('Plan approved. Switched to Build mode.');
     expect(texts).toContain('Done: hello.txt');
     expect(planOf((await s.db.getMessage(second.id))!)?.reply).toEqual({ approve: true, edits: 'auto' });
     expect(s.inputs).toHaveLength(1); // one turn: no message was posted for a live answer
@@ -204,7 +204,7 @@ describe('stage 40: a Claude agent plans in a DM', () => {
 });
 
 describe('stage 40: the admin plans in a channel', () => {
-  it('plans alone on Opus, hands off on approval, then routes the work in Work mode with the edits choice', async () => {
+  it('plans alone on Opus, hands off on approval, then routes the work in Build mode with the edits choice', async () => {
     const s = await setup({ replies: { PM: '@Planner: do step 1' } });
     await s.setMode(s.channel.id, 'plan');
     await s.send(s.channel.id, '@Planner add a hello file');
@@ -234,7 +234,7 @@ describe('stage 40: the admin plans in a channel', () => {
 });
 
 describe('stage 40: other engines write a PLAN block', () => {
-  it('a Codex plan is an open card, planned read-only; approving switches to Work and posts the go-ahead', async () => {
+  it('a Codex plan is an open card, planned read-only; approving switches to Build and posts the go-ahead', async () => {
     const s = await setup({ replies: { Codex: 'Looked around.\n\nPLAN:\n- change a\n- change b' } });
     await s.setMode(s.dms.Codex, 'plan');
     await s.send(s.dms.Codex, 'plan it');

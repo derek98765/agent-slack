@@ -12,7 +12,7 @@ type TaskRow = {
   id: string; workspace_id: string; title: string; description: string; status: TaskStatus; assignee: string | null;
   priority: TaskPriority; branch: string | null; conversation_id: string | null; position: number; created_at: string; updated_at: string;
   pr_url: string | null; last_report: string | null; start_error: string | null; archived_at: string | null;
-  channel_exists: string | null; member_ids: string | null; channel_cost: number;
+  channel_exists: string | null; member_ids: string | null; channel_cost: number; todo_id: string | null;
 };
 
 export const isTaskStatus = (v: unknown): v is TaskStatus => TASK_STATUSES.some((s) => s.id === v);
@@ -23,11 +23,23 @@ export interface TaskFields {
   branch: string | null; conversationId: string | null;
 }
 
+/** The text a form started from, so a save can tell when someone else changed it meanwhile. */
+export interface TaskBase { title?: string; description?: string }
+
 /** Set by the app, never by the task form. */
 export interface TaskMeta { prUrl: string | null; lastReport: string | null; startError: string | null }
 
+/** The rows of TODO.md behind the cards that have one (todoBoard.ts). Called before a card is saved: when the file
+ *  can't be changed, it throws and the card stays as it was. */
+export interface TaskRows {
+  write(task: Task, patch: Partial<TaskFields>, base?: TaskBase): Promise<Partial<TaskFields>>;
+  remove(task: Task): Promise<void>;
+}
+
 /** The task board: one table in the app database, per workspace. */
 export class TaskStore {
+  rows: TaskRows | null = null;
+
   constructor(private readonly sql: Sql) {}
 
   private fromRow = (r: TaskRow): Task => {
@@ -37,7 +49,7 @@ export class TaskStore {
     return {
       id: r.id, workspaceId: r.workspace_id, title: r.title, description: r.description, status: r.status, assignee: r.assignee,
       priority: r.priority, branch: r.branch, conversationId: r.conversation_id, position: r.position,
-      prUrl: r.pr_url, lastReport: r.last_report, startError: r.start_error, archivedAt: r.archived_at ?? null, channel,
+      prUrl: r.pr_url, lastReport: r.last_report, startError: r.start_error, archivedAt: r.archived_at ?? null, channel, todoId: r.todo_id ?? null,
       createdAt: r.created_at, updatedAt: r.updated_at,
     };
   };
@@ -126,9 +138,12 @@ export class TaskStore {
   }
 
   /** Applies a patch. Moving to Done notes when (`finished_at`), moving out of it forgets that. A status change without an index lands at the bottom of the new column; an index places it there. */
-  async update(id: string, patch: Partial<TaskFields>, index?: number, acrossProjects = false): Promise<Task | null> {
+  async update(id: string, patch: Partial<TaskFields>, index?: number, acrossProjects = false, base?: TaskBase): Promise<Task | null> {
     const cur = await this.get(id);
     if (!cur) return null;
+    // A card from TODO.md: the row is the real item, so it is rewritten first.
+    const rowPatch = Object.fromEntries((['title', 'description', 'status'] as const).filter((k) => patch[k] !== undefined && patch[k] !== cur[k]).map((k) => [k, patch[k]]));
+    if (cur.todoId && this.rows && Object.keys(rowPatch).length) patch = { ...patch, ...await this.rows.write(cur, rowPatch, base) };
     const next = { ...cur, ...patch };
     let position = cur.position;
     if (index !== undefined) position = await this.placeAt(acrossProjects ? null : cur.workspaceId, next.status, index, id);
@@ -141,6 +156,8 @@ export class TaskStore {
   }
 
   async delete(id: string): Promise<void> {
+    const cur = this.rows ? await this.get(id) : null;
+    if (cur?.todoId) await this.rows!.remove(cur);
     await this.sql.run('DELETE FROM tasks WHERE id = $1', [id]);
   }
 

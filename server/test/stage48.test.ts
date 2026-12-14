@@ -101,44 +101,40 @@ describe('stage 48: migration 014', () => {
   });
 });
 
-describe('stage 48: a channel with no project', () => {
+describe('stage 48: a channel with no project (none are made since stage 56; the old ones still work)', () => {
   async function withChannel() {
     const s = await setup();
     const helper = s.db.createAgent({ name: 'Helper' });
     const project = await s.db.createWorkspace({ name: 'Repo', path: folder(tempRepo()) });
-    const r = await s.call('POST', '/api/conversations', { title: 'Ideas', workspaceId: null, memberIds: [helper.id] });
-    expect(r.status).toBe(201);
-    return { ...s, helper, project, channel: await r.json() as ConversationWithMembers };
+    const made = await s.db.createConversation({ kind: 'group', title: 'ideas', workspaceId: null, mode: 'discuss' });
+    for (const id of [s.chief.id, helper.id]) await s.db.addMember(made.id, id);
+    return { ...s, helper, project, channel: (await s.db.getConversation(made.id))! };
   }
 
-  it('is created with no branch, worktree or card, in Discuss mode, and listed with the others', async () => {
-    const { call, db, channel, chief, helper, turns, events, dataDir } = await withChannel();
-    expect(channel).toMatchObject({ kind: 'group', title: 'ideas', workspaceId: null, branch: null, taskId: null, mode: 'discuss' });
-    expect(channel.members.map((m) => m.id).sort()).toEqual([chief.id, helper.id].sort());
-    expect(events.some((e) => e.type === 'conversation.created' && e.conversation.id === channel.id)).toBe(true);
-    expect(events.some((e) => e.type === 'task.changed')).toBe(false);
+  it('is listed with the others and runs in its own empty folder', async () => {
+    const { call, db, channel, turns, dataDir } = await withChannel();
     const all = await (await call('GET', '/api/conversations')).json() as ConversationWithMembers[];
     expect(all.find((c) => c.id === channel.id)).toMatchObject({ workspaceId: null });
-    expect(await (await call('GET', '/api/tasks?all=1')).json()).toEqual([]);
-    // It runs in its own empty folder, with nothing to warn about.
     const target = await turns.workspaces.targetFor(channel);
     expect(target).toMatchObject({ mode: 'scratch', workspaceId: null, branch: null, warning: null, cwd: join(dataDir, 'scratch', channel.id) });
     expect(await db.listWorktrees('')).toEqual([]);
-    // Names are unique among the no-project channels; a project's channel may share one.
-    const again = await (await call('POST', '/api/conversations', { title: 'ideas', workspaceId: null, memberIds: [helper.id] })).json() as ConversationWithMembers;
-    expect(again.title).toBe('ideas-2');
   });
 
-  it('can start with only the Manager and still validates the project and name', async () => {
-    const { call, helper, chief } = await withChannel();
-    const solo = await call('POST', '/api/conversations', { title: 'alone', workspaceId: null, memberIds: [] });
-    expect(solo.status).toBe(201);
-    const channel = await solo.json() as ConversationWithMembers;
-    expect(channel).toMatchObject({ workspaceId: null, mode: 'discuss', branch: null, taskId: null, orchestratorId: chief.id });
-    expect(channel.members.map((m) => m.id)).toEqual([chief.id]);
+  it('cannot be made any more: a channel needs a project, and nothing is created without one', async () => {
+    const { call, db, helper, project, events } = await withChannel();
+    const before = (await db.listConversations()).length;
+    for (const kind of ['discuss', 'work']) {
+      const r = await call('POST', '/api/conversations', { title: 'plans', workspaceId: null, memberIds: [helper.id], kind });
+      expect(r.status).toBe(400);
+      expect((await r.json() as { error: string }).error).toMatch(/belongs to a project/);
+    }
     expect((await call('POST', '/api/conversations', { title: 'x', memberIds: [helper.id] })).status).toBe(400);
     expect((await call('POST', '/api/conversations', { title: 'x', workspaceId: 'gone', memberIds: [helper.id] })).status).toBe(400);
-    expect((await call('POST', '/api/conversations', { title: 'general', workspaceId: null, memberIds: [helper.id] })).status).toBe(400);
+    expect(await db.listConversations()).toHaveLength(before);
+    expect(events.some((e) => e.type === 'conversation.created')).toBe(false);
+    // In a project, a discussion needs no agents besides the Manager.
+    const made = await call('POST', '/api/conversations', { title: 'plans', workspaceId: project.id, memberIds: [], kind: 'discuss' });
+    expect(await made.json()).toMatchObject({ workspaceId: project.id, mode: 'discuss', taskId: null });
   });
 
   it('renames without getting a branch, stars, archives and unarchives, and never becomes a task', async () => {
@@ -191,7 +187,7 @@ describe('stage 48: Starred is channels with no project', () => {
 
     const refused = await call('PUT', `/api/conversations/${work.id}`, { starred: true });
     expect(refused.status).toBe(400);
-    expect((await refused.json() as { error: string }).error).toMatch(/Projects page/);
+    expect((await refused.json() as { error: string }).error).toMatch(/Work list/);
     expect((await call('PUT', `/api/conversations/${work.id}`, { starred: false })).status).toBe(200); // unstarring is fine
     await db.updateConversation(work.id, { starred: true });
 

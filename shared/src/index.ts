@@ -79,6 +79,20 @@ export const CODEX_SANDBOXES: ReadonlyArray<{ id: CodexSandbox; label: string; h
   { id: 'danger-full-access', label: 'Full access', hint: 'No sandbox: can change anything on this Mac.' },
 ];
 
+/** Codex's reasoning effort, in the levels its CLI lists for today's models (the SDK's type also has `minimal` and
+ *  `persistent`, which is left out on purpose, though models_cache.json lists it for gpt-6.3-astra). A model may take
+ *  fewer: see effortOptions. */
+export type CodexEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+export const CODEX_EFFORTS: ReadonlyArray<{ id: CodexEffort; label: string; hint: string }> = [
+  { id: 'low', label: 'Low', hint: 'Fast replies with lighter reasoning.' },
+  { id: 'medium', label: 'Medium', hint: 'Balances speed and depth for everyday work.' },
+  { id: 'high', label: 'High', hint: 'Deeper reasoning for complex problems.' },
+  { id: 'xhigh', label: 'Extra high', hint: 'Extra deep reasoning for complex problems; slower.' },
+  { id: 'max', label: 'Max', hint: 'The deepest reasoning, for the hardest problems; slowest.' },
+  { id: 'ultra', label: 'Ultra', hint: 'The deepest reasoning, and Codex may split the work between helpers.' },
+];
+export const isCodexEffort = (v: unknown): v is CodexEffort => CODEX_EFFORTS.some((x) => x.id === v);
+
 /** Agent.avatar value: show a head crop of the agent's portrait. */
 export const PORTRAIT_AVATAR = 'portrait';
 
@@ -101,6 +115,8 @@ export interface Agent {
   tone: string | null; // a TONE_PRESETS id, custom text, or null = no instruction
   engine: AgentEngine;
   model: string | null; // null = the engine's default (a Claude model, or the CLI's own default)
+  /** Codex only (ENGINES[engine].effort): how hard the model thinks. Missing or null = whatever the Codex config says. */
+  reasoningEffort?: CodexEffort | null;
   sandbox: CodexSandbox; // the coding CLIs only (ENGINES[engine].sandbox)
   networkAccess: boolean; // Codex only: network inside the workspace-write sandbox
   mindId: string | null; // Minds only: which of the user's Minds this agent is
@@ -130,7 +146,7 @@ export interface Agent {
 }
 
 /** The settings that change with the engine: they wait together when a switch waits. */
-export const ENGINE_FIELDS = ['engine', 'model', 'sandbox', 'networkAccess', 'mindId'] as const;
+export const ENGINE_FIELDS = ['engine', 'model', 'reasoningEffort', 'sandbox', 'networkAccess', 'mindId'] as const;
 export type EngineSettings = Pick<Agent, (typeof ENGINE_FIELDS)[number]>;
 
 /** An agent's switch to another engine while it waits: first for the replies it is writing ('replying'), then for the old
@@ -175,7 +191,7 @@ export const onVacation = (a: Pick<Agent, 'status'> | null | undefined): boolean
 
 export type ConversationKind = 'direct' | 'group';
 
-/** How a channel answers a message. 'work': the PM assigns tasks, agents run together or in steps, @mentions in
+/** How a channel answers a message. 'work', shown as Build since stage 56: the PM assigns tasks, agents run together or in steps, @mentions in
  *  replies chain. 'discuss': agents take turns on the topic, one at a time, for a few rounds; the PM sums up.
  *  'plan' (stage 40, channels and DMs): the agent (in a channel, the admin) only reads, asks what's unclear and shows a
  *  plan; approving it switches to 'work'. A DM is 'work' or 'plan'. */
@@ -251,13 +267,19 @@ export interface ConversationWithMembers extends Conversation {
 
 /** The sidebar section a conversation is dragged within (stages 37, 47 and 48): Starred (channels with no project only)
  *  and the DMs. null for what doesn't drag: the Manager's DM (always first), an archived channel (not in the sidebar),
- *  and a project's channels, which are on the Projects page, ordered by activity. Client and server use this so a drop index means
+ *  and a project's channels, which are in the Work list, ordered by activity. Client and server use this so a drop index means
  *  the same list on both sides. */
 export function sidebarColumn(c: ConversationWithMembers): string | null {
   if (c.kind === 'direct') return c.members[0]?.admin ? null : 'dm';
   if (c.archivedAt) return null;
   return c.starred && !c.workspaceId ? 'starred' : null;
 }
+
+/** A channel with no project, from before stage 56: no new ones are made, and the user can delete the old ones. */
+export interface HqChannel { id: string; title: string; messages: number; starred: boolean; archived: boolean }
+/** Every one there is, and the folder their backup goes to when they are deleted. */
+export interface HqChannels { channels: HqChannel[]; backupDir: string }
+export const isHqChannel = (c: Pick<Conversation, 'kind' | 'workspaceId'>): boolean => c.kind === 'group' && !c.workspaceId;
 
 export const MAIN_CHANNEL_TITLE = 'general';
 
@@ -266,14 +288,14 @@ export const isDiscussionChannel = (c: Pick<ConversationWithMembers, 'kind' | 't
 
 /** Project conversations where the Manager scopes work before opening a branch channel: #general, and any channel made
  *  with "Create a channel" (a project channel with no branch and no task card, in Discuss or Plan). Plan counts as
- *  planning too, so switching to it can't turn the channel into one where agents edit. A Work channel with no stored
+ *  planning too, so switching to it can't turn the channel into one where agents edit. A Build channel with no stored
  *  branch is an older work channel (its branch falls back to chat/<slug>), never a planning one; a created planning
- *  channel can't be set to Work. */
+ *  channel can't be set to Build. */
 export function isProjectPlanningChannel(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch' | 'mode'> & { taskId?: string | null }): boolean {
   return c.kind === 'group' && !!c.workspaceId && (!!c.isMain || (!c.branch && !c.taskId && c.mode !== 'work'));
 }
 
-/** The mode a conversation runs and shows. A planning channel stored as Work (#general, before this rule) counts as
+/** The mode a conversation runs and shows. A planning channel stored as Build (#general, before this rule) counts as
  *  Discuss, with no data change; everything else is as stored. */
 export function effectiveMode(c: Pick<Conversation, 'kind' | 'workspaceId' | 'isMain' | 'branch' | 'mode'> & { taskId?: string | null }): ConversationMode {
   return c.mode === 'work' && isProjectPlanningChannel(c) ? 'discuss' : c.mode;
@@ -584,11 +606,81 @@ export interface Task {
   archivedAt: string | null; // ISO when archived with its channel; off the board, in the Archived list
   /** Worked out when read, not stored: the linked channel's members and spend so far. */
   channel: TaskChannelInfo | null;
+  /** The fixed id of its row in the project's TODO.md (stage 53): title, description and status are that row's. Null or
+   *  missing for a card that isn't in the file. */
+  todoId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface TaskChannelInfo { memberIds: string[]; costUsd: number }
+
+/** Whether Claude Code and Codex may write where the moved TODO.md files are. `unused`: not set up on this laptop. */
+export interface TodoAccess {
+  folder: string;
+  claude: 'allowed' | 'missing' | 'unused'; codex: 'allowed' | 'missing' | 'unused';
+  claudeFile: string; codexFile: string;
+}
+
+/** A project's TODO.md (stage 53). Projects without one aren't listed. */
+export interface TodoInfo {
+  workspaceId: string;
+  /** `project`: in the project's folder. `app`: in the app's data (with a link in the project's folder). `both`: in the
+   *  app's data, while this laptop's project folder has a different one. `missing`: the board has its cards, but the
+   *  file isn't here (`file` is where it should be). `elsewhere`: the file is on another laptop and never was on this one. */
+  place: 'project' | 'app' | 'both' | 'missing' | 'elsewhere';
+  /** For `missing`: its cards can be kept without it, since no other laptop still has it. */
+  canDetach?: boolean;
+  /** For `elsewhere`: it is in the app's data there, so the sync brings it. Otherwise it stays in that project folder. */
+  moved?: boolean;
+  /** For `elsewhere`: this laptop's project folder has a TODO.md of its own, with other items. */
+  ownFile?: boolean;
+  file: string;
+  /** Committed to the project's git. */
+  tracked: boolean;
+  /** Reached through a link the user made: the app never moves it. */
+  foreign: boolean;
+  open: number;
+  total: number;
+  /** Offer to move (or merge) it: not asked yet, or not turned down. */
+  suggestMove: boolean;
+  /** More than 10 open items, and the clean-up wasn't run or turned down since the TODO was last started. */
+  suggestCleanup: boolean;
+  /** Why it can't be read; its cards can't be changed until it can. */
+  error: string | null;
+}
+
+/** What the TODO bar shows for one project (stage 54). */
+export interface TodoBarInfo {
+  workspaceId: string;
+  /** Open items, approved by the next Start. While a run is on: the ones added since, which wait for the next one. */
+  open: number;
+  /** Why Start can't run, in plain words; null when it can. */
+  problem: string | null;
+  /** The most parts that can run at once: 1 for a project without git. */
+  maxLanes: number;
+  /** More than 10 open items: the Manager cleans up first. */
+  cleanFirst: boolean;
+  /** The cost limit Start suggests. */
+  suggestedLimitUsd: number;
+  run: {
+    channelId: string; title: string;
+    /** `preparing`: no lanes yet. `interrupted`: the app was restarted. `elsewhere`: started on the other laptop. */
+    state: 'preparing' | 'building' | 'merging' | 'stopping' | 'interrupted' | 'elsewhere';
+    /** Items that passed review, of the approved ones; `working`: lanes building an item now. */
+    done: number; total: number; working: number;
+    spentUsd: number; limitUsd: number;
+    /** A channel of the run that waits for the user's answer. */
+    needsYou: { id: string; title: string } | null;
+  } | null;
+}
+
+/** What TODO.md says about one card beyond the card itself. */
+export interface TodoDetail {
+  section: string | null; solution: string; notes: { heading: string; text: string }[];
+  /** The whole row as written, to tell whether anything in it changed. */
+  row: string;
+}
 
 /** A position that sorts between two neighbours (either may be missing at the ends of a column). */
 export function positionBetween(before: number | undefined, after: number | undefined): number {
@@ -704,6 +796,8 @@ export type ServerEvent =
   | { type: 'setup.changed' }
   | { type: 'task.changed'; task: Task }
   | { type: 'task.deleted'; taskId: string; workspaceId: string }
+  /** A project's TODO.md changed (or moved): the board reloads its cards. */
+  | { type: 'todo.changed'; workspaceId: string }
   | { type: 'activity.created'; item: ActivityItem }
   | { type: 'activity.read'; ids: string[] }
   | { type: 'activity.deleted'; ids: string[] }
@@ -838,7 +932,9 @@ export interface SkillFolder {
   bundled?: boolean;
 }
 
-export interface CliEngineInfo { available: boolean; version: string | null; authMode: string | null; models: { id: string; label: string }[]; reason: string | null }
+/** A model a CLI offers. `efforts`: the reasoning effort levels it takes, when the CLI says (Codex). */
+export interface CliModel { id: string; label: string; efforts?: CodexEffort[] }
+export interface CliEngineInfo { available: boolean; version: string | null; authMode: string | null; models: CliModel[]; reason: string | null }
 export interface EnginesInfo {
   codex: CliEngineInfo;
   /** Absent = not probed (treated as unavailable). */

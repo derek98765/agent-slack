@@ -74,7 +74,7 @@ export function useLastUsed(): Record<string, string> | null {
   return lastUsed;
 }
 
-// One clock for every status line and time on screen (the Agents page, Home, the sidebar's Projects list), so they never say different times.
+// One clock for every status line and time on screen (the Agents page, the sidebar's Work list), so they never say different times.
 let clockNow = Date.now();
 const clockListeners = new Set<() => void>();
 let clockTimer: ReturnType<typeof setInterval> | undefined;

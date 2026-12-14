@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -1019,6 +1019,20 @@ describe('agent style and avatar', () => {
     const blocked = await call('PUT', `/api/agents/${agent.id}`, { engine: 'gemini' });
     expect(blocked.status).toBe(400);
     expect((await blocked.json()).error).toContain('Manager');
+  });
+
+  it('saves a Codex agent\'s reasoning effort, refuses an unknown level, and clears it with null or another engine', async () => {
+    const { call, db, agent } = (await setup());
+    const put = (body: object) => call('PUT', `/api/agents/${agent.id}`, body);
+    expect(await (await put({ engine: 'codex', reasoningEffort: 'high' })).json()).toMatchObject({ engine: 'codex', reasoningEffort: 'high' });
+    expect(await (await put({ description: 'Codes' })).json()).toMatchObject({ reasoningEffort: 'high' });
+    const bad = await put({ reasoningEffort: 'persistent' });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toContain('reasoningEffort');
+    expect(await (await put({ reasoningEffort: null })).json()).not.toHaveProperty('reasoningEffort');
+    await put({ reasoningEffort: 'low' });
+    expect(await (await put({ engine: 'claude' })).json()).not.toHaveProperty('reasoningEffort');
+    expect(readFileSync(db.agents.path(agent.id), 'utf8')).not.toContain('reasoningEffort');
   });
 
   it('creates a Muse agent and saves its updated model', async () => {

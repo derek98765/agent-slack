@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
@@ -72,11 +72,23 @@ function estimateCost(usage: TokenUsage, model: string | undefined): number | un
  *  Only for a folder that is the root of its working tree: a DM's scratch folder inside some other repo (the app's data
  *  folder may sit in one) must not open that repo's .git to the agent. */
 export function gitCommonDir(cwd: string): string | null {
+  return gitDirs(cwd)?.common ?? null;
+}
+
+function gitDirs(cwd: string): { common: string; own: string } | null {
   try {
-    const [top, common] = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
-    if (!top || !common || realpathSync(top) !== realpathSync(cwd)) return null;
-    return isAbsolute(common) ? common : resolve(cwd, common);
+    const [top, common, own] = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel', '--git-common-dir', '--absolute-git-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
+    if (!top || !common || !own || realpathSync(top) !== realpathSync(cwd)) return null;
+    return { common: isAbsolute(common) ? common : resolve(cwd, common), own };
   } catch { return null; }
+}
+
+/** What Codex's sandbox needs to commit: the shared .git, and in a worktree also its own folder under it
+ *  (.git/worktrees/<name>, holding index and HEAD), which Codex blocks even when the shared .git is writable. */
+export function gitWritableDirs(cwd: string): string[] {
+  const dirs = gitDirs(cwd);
+  if (!dirs) return [];
+  return realpathSync(dirs.own) === realpathSync(dirs.common) ? [dirs.common] : [dirs.common, dirs.own];
 }
 
 /** Codex runs commands as `/bin/zsh -lc '<cmd>'`; show the command itself. */
@@ -97,10 +109,97 @@ function mcpResultText(item: Extract<ThreadItem, { type: 'mcp_tool_call' }>): st
   return parts.map((c) => ('text' in c && typeof c.text === 'string' ? c.text : `[${c.type}]`)).join('\n');
 }
 
+/** Token counts as Codex logs them. `input` includes the cached part. */
+interface Counts { input: number; cached: number; cacheWrite: number; output: number }
+/** The newest `token_count` in a thread's log: its running total, and what its last model call alone used. */
+export interface LoggedUsage { total: Counts; last: Counts }
+
+const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+function counts(raw: unknown): Counts | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  return { input: count(r.input_tokens), cached: count(r.cached_input_tokens), cacheWrite: count(r.cache_write_input_tokens), output: count(r.output_tokens) };
+}
+
+/** Codex keeps one log per thread at <home>/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl. Newest day first. */
+export function findThreadLog(threadId: string): string | null {
+  try {
+    const root = resolve(process.env.CODEX_HOME || resolve(homedir(), '.codex'), 'sessions');
+    const newestFirst = (dir: string) => readdirSync(dir).sort().reverse();
+    for (const y of newestFirst(root)) for (const m of newestFirst(join(root, y))) for (const d of newestFirst(join(root, y, m))) {
+      const file = newestFirst(join(root, y, m, d)).find((f) => f.endsWith(`-${threadId}.jsonl`));
+      if (file) return join(root, y, m, d, file);
+    }
+  } catch { /* no sessions folder */ }
+  return null;
+}
+
+/** The newest `token_count` event of a log, read from the end only (logs get big). A half-written last line is skipped. */
+export function readLoggedUsage(file: string): LoggedUsage | null {
+  try {
+    const fd = openSync(file, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      for (const chunk of [128 * 1024, 2 * 1024 * 1024, 16 * 1024 * 1024]) {
+        const start = Math.max(0, size - chunk);
+        const buf = Buffer.alloc(size - start);
+        readSync(fd, buf, 0, buf.length, start);
+        const lines = buf.toString('utf8').split('\n');
+        if (start > 0) lines.shift(); // starts mid-line
+        for (let i = lines.length - 1; i >= 0; i--) {
+          if (!lines[i].includes('"token_count"')) continue;
+          try {
+            const info = (JSON.parse(lines[i]) as { payload?: { type?: string; info?: { total_token_usage?: unknown; last_token_usage?: unknown } } }).payload;
+            const total = info?.type === 'token_count' ? counts(info.info?.total_token_usage) : null;
+            const last = counts(info?.info?.last_token_usage);
+            if (total && last) return { total, last };
+          } catch { /* a half-written line */ }
+        }
+        if (start === 0) break;
+      }
+    } finally { closeSync(fd); }
+  } catch { /* missing or unreadable */ }
+  return null;
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** What this turn used. The SDK's `turn.completed` carries the thread's running total over every turn and model call, so a
+ *  resumed turn is the log's total now minus its total before the turn, and the context is the last model call alone.
+ *  Without a readable log nothing is known for a resumed turn (zeros, no cost) and the context is 0, so no summary starts. */
+async function settleUsage(sdk: Counts, threadId: string | null, before: LoggedUsage | null | undefined, waitMs: number): Promise<{ usage: TokenUsage; known: boolean }> {
+  const make = (c: Counts, context: number): TokenUsage => ({
+    inputTokens: Math.max(0, c.input - c.cached), cacheReadTokens: c.cached, cacheWriteTokens: c.cacheWrite, outputTokens: c.output, contextTokens: context,
+  });
+  const fresh = before === undefined; // a new thread: its total is this turn
+  const zero: Counts = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
+  const unknown = { usage: make(fresh ? sdk : zero, 0), known: fresh };
+  try {
+    const file = threadId ? findThreadLog(threadId) : null;
+    if (!file) return unknown;
+    const base = before ?? { total: zero, last: zero };
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const now = readLoggedUsage(file);
+      if (now) {
+        const diff = (k: keyof Counts) => Math.max(0, now.total[k] - base.total[k]);
+        const matches = (c: Counts) => c.input === sdk.input && c.output === sdk.output;
+        // The log has caught up when the SDK's numbers are its total (or, in an SDK that reports per turn, this turn's share).
+        if (matches(now.total) || matches({ input: diff('input'), cached: 0, cacheWrite: 0, output: diff('output') })) {
+          // A resumed thread whose log could not be read before the turn: the context is known, this turn's own tokens are not.
+          const turn: Counts = before === null ? zero : { input: diff('input'), cached: diff('cached'), cacheWrite: diff('cacheWrite'), output: diff('output') };
+          return { usage: make(turn, now.last.input + now.last.output), known: before !== null };
+        }
+      }
+      if (attempt < 5) await sleep(waitMs);
+    }
+  } catch { /* fall through */ }
+  return unknown;
+}
+
 /** Resuming a thread whose rollout file is gone fails with one of these; the coordinator then starts over. */
 const MISSING_THREAD = /no (?:rollout|session|thread|conversation) found|(?:thread|session|rollout).{0,40}not found|could not find (?:the )?(?:thread|session|rollout)/i;
 
-export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: CreateCodex } = { createCodex: (o) => new Codex(o) }): Promise<RunTurnResult> {
+export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: CreateCodex; logWaitMs?: number } = { createCodex: (o) => new Codex(o) }): Promise<RunTurnResult> {
   const { agent } = input;
   const pricingModel = agent.model || configuredModel();
   const resumeId = input.sessionId?.startsWith(CODEX_PREFIX) ? input.sessionId.slice(CODEX_PREFIX.length) : null;
@@ -111,15 +210,17 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
 
   const sandbox = agent.admin && agent.inChannel ? 'read-only' : agent.sandbox;
   const writable = sandbox === 'workspace-write';
-  const git = writable ? gitCommonDir(input.cwd) : null;
+  const git = writable ? gitWritableDirs(input.cwd) : [];
   const threadOptions: ThreadOptions = {
     workingDirectory: input.cwd,
     skipGitRepoCheck: true,
     sandboxMode: sandbox,
     approvalPolicy: 'never',
-    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...(git ? [git] : [])],
+    additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...git],
     ...(writable ? { networkAccessEnabled: agent.networkAccess } : {}),
     ...(agent.model ? { model: agent.model } : {}),
+    // Unset: nothing is passed, so the user's Codex config decides.
+    ...(agent.reasoningEffort ? { modelReasoningEffort: agent.reasoningEffort } : {}),
   };
   const restoreAgentFile = guardAgentFile(input.agentDir ?? input.memoryDir, `${agent.name} (Codex)`);
 
@@ -135,6 +236,9 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
 
   let sessionId: string | null = resumeId ? `${CODEX_PREFIX}${resumeId}` : null;
   let usage: RunTurnResult['usage'];
+  let usageKnown = false;
+  let sdkTotal: Counts | undefined;
+  let before: LoggedUsage | null | undefined;
   let error: string | null = null;
 
   const onItem = (phase: 'started' | 'completed', item: ThreadItem) => {
@@ -194,23 +298,22 @@ You can save short, durable notes in your own memory with mcp__app__remember_not
       },
       env,
     });
+    // Where the thread's token total stood before this turn (undefined: a new thread, null: not readable).
+    if (resumeId) { const file = findThreadLog(resumeId); before = (file && readLoggedUsage(file)) || null; }
     const thread = resumeId ? codex.resumeThread(resumeId, threadOptions) : codex.startThread(threadOptions);
     const { events } = await thread.runStreamed(inputs, { signal: input.signal });
     for await (const e of events) {
       if (e.type === 'thread.started') sessionId = `${CODEX_PREFIX}${e.thread_id}`;
       else if (e.type === 'item.started') onItem('started', e.item);
       else if (e.type === 'item.completed') onItem('completed', e.item);
-      // Codex counts cached tokens inside input_tokens; its per-turn total stands in for the context size (an upper bound).
+      // Codex counts cached tokens inside input_tokens. These are the thread's running total, not this turn's: settled below.
       else if (e.type === 'turn.completed') {
-        usage = {
-          inputTokens: Math.max(0, e.usage.input_tokens - e.usage.cached_input_tokens), cacheReadTokens: e.usage.cached_input_tokens,
-          cacheWriteTokens: e.usage.cache_write_input_tokens ?? 0, outputTokens: e.usage.output_tokens,
-          contextTokens: e.usage.input_tokens + e.usage.output_tokens,
-        };
+        sdkTotal = { input: e.usage.input_tokens, cached: e.usage.cached_input_tokens, cacheWrite: e.usage.cache_write_input_tokens ?? 0, output: e.usage.output_tokens };
       }
       else if (e.type === 'turn.failed') error = e.error.message;
       else if (e.type === 'error') error = error ?? e.message;
     }
+    if (sdkTotal) ({ usage, known: usageKnown } = await settleUsage(sdkTotal, sessionId?.slice(CODEX_PREFIX.length) ?? null, before, deps.logWaitMs ?? 150));
   } catch (err) {
     error = input.signal?.aborted ? 'stopped' : err instanceof Error ? err.message : String(err);
   } finally {
@@ -220,6 +323,6 @@ You can save short, durable notes in your own memory with mcp__app__remember_not
 
   const reply = blocks.filter((b): b is Extract<MessageBlock, { type: 'text' }> => b.type === 'text').map((b) => b.text).join('\n\n');
   const sessionNotFound = !!resumeId && !blocks.length && MISSING_THREAD.test(error ?? '');
-  const estimatedCostUsd = usage && estimateCost(usage, pricingModel);
+  const estimatedCostUsd = usage && usageKnown ? estimateCost(usage, pricingModel) : undefined;
   return { text: reply, blocks, sessionId, costUsd: null, estimatedCostUsd, usage, error, sessionNotFound };
 }

@@ -14,6 +14,7 @@ import { runGrokTurn } from './grokRunner.ts';
 import { runMuseTurn } from './museRunner.ts';
 import { lateMindReplies, runMindsTurn } from './mindsRunner.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
+import { ownTodoFiles } from './todoFiles.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
@@ -102,6 +103,8 @@ export class TurnCoordinator {
   private running = new Map<string, Map<string, { turnId: string; agentId: string; abort: AbortController; stopped: boolean }>>();
   private readonly run: RunFn;
   readonly workspaces: WorkspaceService;
+  /** Takes TODO.md row ids out of what the Manager writes (set by the app, todoBoard.ts). */
+  tidyManager: (text: string) => string = (text) => text;
   readonly userName: () => string;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
@@ -269,7 +272,8 @@ export class TurnCoordinator {
         ...(plan && agent.admin ? { model: ADMIN_PLAN_MODELS[agent.engine] ?? agent.model } : {}),
         ...((plan || opts.handover || projectReadOnly || (inChannel && agent.engine === 'codex')) && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
       };
-      const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly, projectReadOnly };
+      const ownTodo = ownTodoFiles(this.deps.dataDir, (await db.listWorkspaces()).flatMap((w) => (w.path ? [w.path] : [])));
+      const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly, projectReadOnly, ownTodo: (path, from) => ownTodo(path, from ?? cwd) };
       const canUseTool = noTools
         ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
         : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions, policy, handOff: inChannel }) : undefined;
@@ -322,6 +326,7 @@ export class TurnCoordinator {
             else {
               // Every runner stores the same object it sends here, so the saved reply keeps this time too.
               e.block.at = new Date().toISOString();
+              if (agent.admin && 'text' in e.block && typeof e.block.text === 'string') e.block.text = this.tidyManager(e.block.text);
               fileChanges?.accept(e.block);
               bus.emit({ type: 'turn.block', turnId, block: e.block });
             }
@@ -361,6 +366,10 @@ export class TurnCoordinator {
         return { p, result: first, priorTotal };
       })
       .then(async ({ p: { conv, scope, team, teamBefore }, result, priorTotal }) => {
+        if (agent.admin) {
+          result.text = this.tidyManager(result.text);
+          for (const b of result.blocks) if (b.type === 'text') b.text = this.tidyManager(b.text);
+        }
         // The Claude SDK reports a running total for a resumed session, so the turn's own cost is the delta.
         // The coding CLIs report no dollar cost (they bill the user's plan or key): the message stores none.
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);

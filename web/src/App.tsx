@@ -14,6 +14,7 @@ import MessagePane from './components/MessagePane.tsx';
 import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
+import HqChannelsModal from './components/HqChannelsModal.tsx';
 import Rail from './components/Rail.tsx';
 import AccountSettingsModal from './components/AccountSettingsModal.tsx';
 import NotificationBanner from './components/NotificationBanner.tsx';
@@ -130,6 +131,7 @@ function AgentChat() {
       <div ref={setPaneSlot} className="side-pane-slot" />
       <AnimatePresence>
         {panel?.kind === 'newChannel' && <NewChannelModal key="newChannel" />}
+        {panel?.kind === 'hqChannels' && <HqChannelsModal key="hqChannels" />}
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" workspaceId={panel.workspaceId} initial={panel.section} />}
         {account && <AccountSettingsModal key="account" initial={account} />}

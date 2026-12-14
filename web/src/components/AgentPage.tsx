@@ -1,6 +1,6 @@
 import { Button, IconButton, Pill, Card } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
-import { APP_TOOLS, TASK_STATUSES, engineFacts, keepsNotes, type AgentOverview, type MindDetails, type Task } from 'shared';
+import { APP_TOOLS, CODEX_EFFORTS, TASK_STATUSES, engineFacts, keepsNotes, type AgentOverview, type MindDetails, type Task } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import { formatWhen } from '../tasks.ts';
@@ -157,6 +157,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
   const openTask = (t: Task) => openTaskOnBoard(t.id, t.workspaceId);
   // The coding CLIs' and Minds' replies carry no $ figure, so their breakdown is by replies instead.
   const facts = engineFacts(agent.engine);
+  const effort = CODEX_EFFORTS.find((x) => x.id === agent.reasoningEffort);
   const byReplies = !facts.costUsd;
   const measure = (c: AgentOverview['cost']['byConversation'][number]) => (byReplies ? c.replies : c.usd);
   const maxConv = Math.max(0, ...(data?.cost.byConversation.map(measure) ?? []));
@@ -186,7 +187,7 @@ export default function AgentPage({ agentId: agentPage, onBack }: { agentId: str
             <div className="profile-tags">
               {agent.engine === 'minds'
                 ? <Pill className="framed">Minds · {mind?.mind?.name ?? 'Mind'}{mind?.mind?.model ? ` · ${mind.mind.model}` : ''}</Pill>
-                : <Pill className="framed">{facts.label} · {agent.model || 'default model'}</Pill>}
+                : <Pill className="framed">{facts.label} · {agent.model || 'default model'}{effort ? ` · ${effort.label.toLowerCase()} effort` : ''}</Pill>}
               {mind?.mind && !mind.mind.isEnabled && <Pill className="framed danger">turned off</Pill>}
               {facts.sandbox && <Pill className="framed">{agent.sandbox.replace(/-/g, ' ')}{facts.networkToggle && agent.sandbox === 'workspace-write' && agent.networkAccess ? ' + network' : ''}</Pill>}
               <Pill className="framed">{agent.replyLength} replies</Pill>

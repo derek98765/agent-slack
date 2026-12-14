@@ -7,6 +7,9 @@ export function money(usd: number): string {
   return usd > 0 && usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`;
 }
 
+/** Codex reports tokens, not dollars: its part of a run's cost is worked out from its prices. */
+export const estimateNote = (usd: number) => (usd > 0 ? ` ${money(usd)} of it is an estimate, for Codex.` : '');
+
 /** Stage 49: the one report of a lane run, written for the user in the original channel: which items are done, which
  *  are open and why, which lane branches merged into the original's or were skipped, and what all the lanes cost
  *  together (each lane is its own channel with its own spend, so running in lanes multiplies it). */
@@ -17,7 +20,7 @@ export async function buildLaneReport(db: Db, originalId: string, userName: stri
   const lanes = await Promise.all(plan.laneIds.map(async (id) => ({
     conv: await db.getConversation(id),
     state: (await db.getLaneData(id)).state as LaneState | null,
-    cost: (await db.usage.conversationTotals(id)).costUsd,
+    cost: await db.spend([id]),
   })));
   const title = (i: number) => lanes[i].conv?.title ?? 'a deleted channel';
   const item = (n: number) => `${n}. ${plan.items[n - 1]}`;
@@ -41,8 +44,10 @@ export async function buildLaneReport(db: Db, originalId: string, userName: stri
     if (m.result === 'merged') merged.push(`- ${name}${rounds}: ${why}`);
     else skipped.push(`- ${name}: ${why}`);
   }
-  const total = lanes.reduce((sum, l) => sum + l.cost, 0);
-  const costs = lanes.map((l, i) => `lane ${i + 1} ${money(l.cost)}`).join(', ');
+  const all = (l: { cost: { costUsd: number; estimatedUsd: number } }) => l.cost.costUsd + l.cost.estimatedUsd;
+  const total = lanes.reduce((sum, l) => sum + all(l), 0);
+  const costs = lanes.map((l, i) => `lane ${i + 1} ${money(all(l))}`).join(', ');
+  const estimated = estimateNote(lanes.reduce((sum, l) => sum + l.cost.estimatedUsd, 0));
   return [
     `@${userName} The ${lanes.length} lanes of #${original.title} have finished.`,
     '',
@@ -54,7 +59,7 @@ export async function buildLaneReport(db: Db, originalId: string, userName: stri
     ...(merged.length ? [`Merged into \`${original.branch}\`:`, ...merged] : [`Nothing was merged into \`${original.branch}\`.`]),
     ...(skipped.length ? ['Skipped:', ...skipped] : []),
     '',
-    `**Cost**: ${money(total)} for all ${lanes.length} lanes together (${costs}). Each lane spends on its own, so this is the run's whole cost.`,
+    `**Cost**: ${money(total)} for all ${lanes.length} lanes together (${costs}). Each lane spends on its own, so this is the run's whole cost.${estimated}`,
     '',
     `Nothing was pushed. Review \`${original.branch}\` and push it when you're happy.`,
   ].join('\n');

@@ -35,7 +35,13 @@ export interface NewMessage {
 export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
   /** Stage 39: the agent holding the admin badge; the cleanup reminder's message; channels given cards on upgrade. */
   | 'admin_id' | 'cleanup_message_id' | 'work_cards_done' | 'first_run_started' | 'guided_setup_step' | 'starter_agent_ids'
-  | 'first_run_workspace_id' | `project_location:${string}`;
+  | 'first_run_workspace_id' | `project_location:${string}`
+  /** Stage 53: which TODO.md offers were answered, per project (JSON). */
+  | 'todo_prefs'
+  /** Where each laptop last read each project's TODO.md (JSON, by machine id). */
+  | `todo_files:${string}`
+  /** Stage 54: each project's latest TODO run (JSON, todoRun.ts). */
+  | `todo_run:${string}`;
 
 /** Where a task started from a chat came from: the DM, its message with the card, the task's title, the laptop that runs
  *  it, and whether the result was posted back. */
@@ -409,6 +415,18 @@ export class Db {
   /** Total spend so far: the sum of every message's cost in the conversation. */
   async conversationCost(id: string): Promise<number> {
     return (await this.sql.one<{ c: number }>('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM messages WHERE conversation_id = $1', [id]))!.c;
+  }
+
+  /** What these conversations cost together, for a run's limit and its report (stage 54). `costUsd` has the replies that
+   *  were never shown too (turn_usage); `estimatedUsd` is the engines that only report tokens (Codex). */
+  async spend(ids: string[]): Promise<{ costUsd: number; estimatedUsd: number }> {
+    const list = JSON.stringify(ids);
+    return (await this.sql.one<{ costUsd: number; estimatedUsd: number }>(`SELECT
+      (SELECT COALESCE(SUM(GREATEST(
+        (SELECT COALESCE(SUM(cost_usd), 0) FROM messages m WHERE m.conversation_id = c.value),
+        (SELECT COALESCE(SUM(cost_usd), 0) FROM turn_usage u WHERE u.conversation_id = c.value))), 0) FROM jsonb_array_elements_text($1::jsonb) c) AS "costUsd",
+      (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM messages WHERE cost_usd IS NULL
+        AND conversation_id IN (SELECT jsonb_array_elements_text($1::jsonb))) AS "estimatedUsd"`, [list]))!;
   }
 
   // ---- messages

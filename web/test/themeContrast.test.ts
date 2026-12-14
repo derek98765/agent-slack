@@ -11,7 +11,7 @@ const PAGE = ['--surface', '--surface-muted', '--surface-hover', '--surface-rais
 const TINTS = ['--accent-soft', '--info-soft', '--success-soft', '--success-faint', '--danger-soft', '--warn-soft', '--warn-faint',
   '--grad-picked', '--grad-surface', '--highlight', '--highlight-flash', '--purple-50', '--purple-200'];
 const each = (text: string, on: string[]) => on.map((bg): [string, string[]] => [text, [bg]]);
-/** The sidebar's HQ | Projects switch (.seg.frame): its track, a hovered half on it, and the picked half. */
+/** The sidebar's Chat | Work switch (.seg.frame): its track, a hovered half on it, and the picked half. */
 const SWITCH = [['--sb-grad', '--switch-track'], ['--sb-grad', '--switch-track', 'color-mix(in srgb, var(--switch-ink) 12%, transparent)']];
 const SWITCH_PICKED = ['--sb-grad', '--switch-track', '--switch-pick'];
 
@@ -39,7 +39,7 @@ const TEXT: [string, string[]][] = [
   ['--sb-text-strong', ['--sb-grad', 'rgb(var(--frame) / .18)']], ['--sb-text-strong', ['--sb-grad', '--sb-bg-hover', 'rgb(var(--frame) / .18)']], // the badge on the other rows
   ['--item-ink', ['--surface-muted', '--item-bg']],
   ['--sb-text-strong', ['--app-grad', '--rail-active']],
-  // The HQ | Projects switch: the other half, hovered, and the picked one
+  // The Chat | Work switch: the other half, hovered, and the picked one
   ...SWITCH.map((on): [string, string[]] => ['--switch-ink', on]), ['--switch-pick-ink', SWITCH_PICKED],
   // Code and diffs
   ...each('--code-ink', ['--code-bg']), ...['keyword', 'title', 'constant', 'string', 'builtin', 'comment', 'tag', 'bullet'].map((c): [string, string[]] => [`--code-${c}`, ['--code-bg']]),
@@ -59,7 +59,7 @@ const MARKS: [string, string[]][] = [
   ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
   ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
-  // The HQ | Projects switch: Projects' working dot and the focus ring on the track, hovered or not, and on the picked half
+  // The Chat | Work switch: Work's working dot and the focus ring on the track, hovered or not, and on the picked half
   ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--sb-text-strong', on]]), ['--switch-pick-ink', SWITCH_PICKED],
   // Activity's status icons and unread filter use these paired colors on the frame.
   ['--danger-ink', ['--danger-soft']], ['--warn-ink', ['--warn-soft']],

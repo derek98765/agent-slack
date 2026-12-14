@@ -7,16 +7,16 @@ import { UserAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 
 const ITEMS: { view: View; icon: string; label: string }[] = [
-  { view: 'chat', icon: 'chats', label: 'Chat' },
+  { view: 'chat', icon: 'home', label: 'Home' },
   { view: 'agents', icon: 'users', label: 'Agents' },
   { view: 'task', icon: 'task', label: 'Task' },
   { view: 'activity', icon: 'bell', label: 'Activity' },
 ];
 
-/** What Chat's two lists hold (stages 48 and 50), each for its own rows so nothing counts twice: `chat` the sum of
- *  HQ's badges (channels with no project and DMs); `projects` the sum of what needs you in a project's threads, and
- *  whether an agent works in one. The Projects switch shows the latter (its dot only while nothing needs you); the rail's
- *  Chat item adds both up (`chatMark`). */
+/** What Home's two lists hold (stages 48, 50 and 56), each for its own rows so nothing counts twice: `chat` the sum of
+ *  Chat's badges (DMs, and channels with no project while there are any); `projects` the sum of what needs you in a
+ *  project's threads, and whether an agent works in one. The switch's Work half shows the latter (its dot only while
+ *  nothing needs you); the rail's Home item adds both up (`chatMark`). */
 export function railMarks(conversations: ConversationWithMembers[], unread: UnreadCounts, waiting: Record<string, number>, liveTurns: Record<string, LiveTurn>):
   { chat: number; projects: number; projectsLive: boolean } {
   const visible = visibleConversations(conversations);
@@ -29,16 +29,16 @@ export function railMarks(conversations: ConversationWithMembers[], unread: Unre
   };
 }
 
-/** The rail's Chat item (stage 50): both lists' badges added up, and the working dot when only a project is busy (nothing
+/** The rail's Home item (stage 50): both lists' badges added up, and the working dot when only a project is busy (nothing
  *  to count and an agent working in a project's thread). */
 export function chatMark(marks: ReturnType<typeof railMarks>): { n: number; dot: boolean } {
   const n = marks.chat + marks.projects;
   return { n, dot: !n && marks.projectsLive };
 }
 
-/** The far-left column, like Slack's: the views, starting with Chat. Chat shows the sum of both its lists' badges (else a
- *  working dot while a project's agent works), Activity the unread items. Your avatar sits at the bottom and opens your
- *  profile and account settings. */
+/** The far-left column, like Slack's: the views, starting with Home (its view id is still 'chat'). Home shows the sum of
+ *  both its lists' badges (else a working dot while a project's agent works), Activity the unread items. Your avatar
+ *  sits at the bottom and opens your profile and account settings. */
 export default function Rail() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
@@ -61,9 +61,9 @@ export default function Rail() {
     <nav className="on-frame flex flex-col items-center gap-1 pt-2 relative" aria-label="Sections">
       {ITEMS.map((it) => {
         const n = counts[it.view];
-        // The working dot: Chat only, while no badge shows.
+        // The working dot: Home only, while no badge shows.
         const dot = it.view === 'chat' && chat.dot;
-        // Chat's count mixes unread replies and what needs you (both lists); Activity's is Needs you items.
+        // Home's count mixes unread replies and what needs you (both lists); Activity's is Needs you items.
         const label = n ? `${it.label}, ${n} ${it.view === 'chat' ? 'unread or need you' : 'unread'}` : dot ? `${it.label}, an agent is working` : it.label;
         return (
           <Button appearance="plain" key={it.view} className={`rail-item ${view === it.view ? 'active' : ''}`} onClick={() => leaveEditor(() => { if (it.view === 'agents') useStore.setState({ agentsProfile: null }); setView(it.view); })}

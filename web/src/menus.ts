@@ -62,7 +62,7 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     ]);
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
-    const list = conversation?.workspaceId ? 'Projects list' : 'HQ list';
+    const list = conversation?.workspaceId ? 'Work list' : 'Chat list';
     const effect = conversationId
       ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? `They leave the ${list} and the board for good; the channel's` : `It leaves the ${list} for good; its`} history is kept, read-only.`
       : 'This archives the task card. It leaves the board for good.';
@@ -88,9 +88,19 @@ export async function deleteChannelAndTask(conv: ConversationWithMembers | undef
   const what = conv && task ? `#${conv.title} and its task card` : conv ? `#${conv.title}` : `the task "${task!.title}"`;
   const extra = conv ? ', with its history,' : '';
   const kept = conv && !conv.branch ? 'The agents themselves are kept.' : 'The agents themselves are kept, and so is the git branch.';
+  // The whole row, so text in it that a card doesn't show (its solution) counts too.
+  const rowNow = async () => (task ? (await api.todoDetail(task.id).catch(() => null))?.row ?? null : null);
+  const askedRow = await rowNow();
+  const row = askedRow !== null ? ' Its row in TODO.md is removed too.' : '';
   const ok = await ask({ title: `Delete ${conv ? `#${conv.title}` : 'this task'}?`, danger: true, confirmLabel: 'Delete',
-    body: `This deletes ${what}${extra} for good. ${kept}${await unmergedNote(conv?.id)}` });
+    body: `This deletes ${what}${extra} for good.${row} ${kept}${await unmergedNote(conv?.id)}` });
   if (!ok) return;
+  // TODO.md can get new text while the question is open: that text was never on screen.
+  const nowRow = await rowNow();
+  if (askedRow !== null && nowRow !== null && nowRow !== askedRow) {
+    void tell(`"${task!.title}" changed in TODO.md while you were deciding, so it was not deleted. Look at the new text first.`, 'Not deleted');
+    return;
+  }
   try {
     if (conv) await st().deleteChannel(conv.id);
     else await useTasks.getState().remove(task!.id);
@@ -106,7 +116,7 @@ async function renameChannel(conv: ConversationWithMembers): Promise<void> {
 
 /** "Make this a task": a discussion gets its card and a branch in the same channel. */
 async function makeTask(conv: ConversationWithMembers): Promise<void> {
-  if (!(await ask({ title: `Make #${conv.title} a task?`, confirmLabel: 'Make it a task', body: 'It gets a card in In progress and a branch, and switches to Work mode.' }))) return;
+  if (!(await ask({ title: `Make #${conv.title} a task?`, confirmLabel: 'Make it a task', body: 'It gets a card in In progress and a branch, and switches to Build mode.' }))) return;
   try {
     const r = await api.makeTask(conv.id);
     await st().refresh();
@@ -226,7 +236,7 @@ export function channelMenu(conv: ConversationWithMembers): MenuSpec {
     !conv.isMain && conv.taskId && conv.workspaceId && { icon: 'task', label: 'Open task', onSelect: () => st().openTask(conv.taskId!, conv.workspaceId!) },
     // A channel with no project has no board for a card (stage 48).
     isDiscussionChannel(conv) && !!conv.workspaceId && { icon: 'task', label: 'Make this a task', hint: 'Adds a card and a branch; agents can work here', onSelect: () => makeTask(conv) },
-    // Starred holds only channels with no project (stage 48); a project's thread lives in the Projects list.
+    // Starred holds only channels with no project (stage 48); a project's channel is in the Work list.
     !conv.isMain && !conv.workspaceId && { icon: 'star', label: conv.starred ? 'Unstar this channel' : 'Star this channel', onSelect: () => st().updateLimits(conv.id, { starred: !conv.starred }) },
     'sep',
     ...readItems(conv.id),

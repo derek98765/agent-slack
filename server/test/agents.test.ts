@@ -148,4 +148,23 @@ describe('importing a pre-stage-6 agents table', () => {
     expect(() => parseAgentFile('x', '---\nname: A\nengine: llama\n---\n')).toThrow(/engine/);
     expect(() => parseAgentFile('x', '---\nname: A\nsandbox: yolo\n---\n')).toThrow(/sandbox/);
   });
+
+  it('keeps a Codex agent\'s reasoning effort, unset by default, and drops it on another engine', () => {
+    const codex = parseAgentFile('x', '---\nname: C\nengine: codex\n---\n');
+    expect('reasoningEffort' in codex).toBe(false);
+    expect(serializeAgent(codex)).not.toContain('reasoningEffort');
+    expect(parseAgentFile('x', serializeAgent({ ...codex, reasoningEffort: 'xhigh' }))).toEqual({ ...codex, reasoningEffort: 'xhigh' });
+    expect(parseAgentFile('x', '---\nname: C\nengine: codex\nreasoningEffort: null\n---\n')).not.toHaveProperty('reasoningEffort');
+    expect(() => parseAgentFile('x', '---\nname: C\nengine: codex\nreasoningEffort: lots\n---\n')).toThrow(/reasoningEffort/);
+    // Another engine ignores a stray value, even a bad one.
+    expect(parseAgentFile('x', '---\nname: C\nreasoningEffort: lots\n---\n')).not.toHaveProperty('reasoningEffort');
+
+    const store = new AgentStore(dir());
+    expect(store.create({ name: 'Cl', reasoningEffort: 'high' })).not.toHaveProperty('reasoningEffort');
+    const a = store.create({ name: 'Co', engine: 'codex', reasoningEffort: 'high' });
+    expect(store.get(a.id)).toEqual(a);
+    expect(store.update(a.id, { description: 'x' })).toMatchObject({ reasoningEffort: 'high' });
+    expect(store.update(a.id, { engine: 'grok' })).not.toHaveProperty('reasoningEffort');
+    expect(store.update(a.id, { engine: 'codex' })).not.toHaveProperty('reasoningEffort');
+  });
 });

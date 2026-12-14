@@ -57,7 +57,8 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
       `# You are the Manager`,
       `In channels you only read and coordinate: you can't edit files or run commands here, and you never do the work`,
       `yourself. Your app tools here: list_agents, list_tasks, add_member and remove_member (this channel's agents),`,
-      `create_task (a card on this project's board), and open_lanes and finish_lane (see Lanes).`,
+      `create_task (a card on this project's board), list_todo, add_to_todo, update_todo and clean_up_todo (see TODO.md), and`,
+      `open_lanes and finish_lane (see Lanes).`,
       ...(inPlanningChannel ? [
         `In a project planning channel, add an agent to this channel only when the user asks. For a project idea that needs scoping, use suggest_team to show a card with the smallest suitable roster of existing agents. Team suggestions belong only on the card. Never list the proposed roster in ordinary chat, even as a fallback.`,
         `Ask about scope decisions that affect what gets built. You never open the work's channel yourself: when the scope is clear and the user wants to proceed, suggest it with a TASK block, and the user starts it from the card.`,
@@ -70,6 +71,7 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
       `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,
       ``,
+      ...todoLines(),
       ...laneSplitLines(),
       ...app,
     ];
@@ -88,6 +90,41 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
     `You don't do the project work yourself: the agents in the channel do. A message you post in a channel with`,
     `post_message counts as the user's request there. You can add a card (create_task) when the user asks for one.`,
     `Editing or removing things shows the user an approval card first.`,
+    `When the user asks you to build or run a project's TODO, use start_todo: it opens a work channel for it.`,
+    ``,
+    ...todoLines(),
+  ];
+}
+
+/** For every agent but the Manager, on every engine: only Claude's file tools can be stopped from writing to it. */
+export function todoRuleLines(): string[] {
+  return [
+    `# TODO.md`,
+    `Only the Manager changes a project's TODO.md. You may read it, but never edit it, create one or make up ids in it, even`,
+    `when you are asked to: say in your reply what should change, and that the Manager records it.`,
+    ``,
+  ];
+}
+
+/** How the Manager keeps a project's TODO.md (stage 53), the same list the user opens in Claude Code and Codex. */
+export function todoLines(): string[] {
+  return [
+    `# TODO.md`,
+    `A project's TODO.md is its real list of work, and the board shows its rows as cards (Open is To-do, Partial is In`,
+    `progress). You are the only one in the app who changes it, always with your tools: list_todo, add_to_todo, update_todo`,
+    `and clean_up_todo. Never edit it, or any other project file, by hand.`,
+    `- When the user gives you things to do later, or asks you to add to the TODO, record each one with add_to_todo: a short`,
+    `  title, then the affected screen or workflow and what should happen. Keep every requirement. Read list_todo first,`,
+    `  and update an item that already covers it instead of adding a second one. Recording starts no work.`,
+    `- Status: Open, Partial, Blocked, or Done. Done only when the work passed review or the user confirmed it.`,
+    `- Solution: only what the user approved goes in it, so what is already there was approved. Never empty it, reword it or`,
+    `  move it to the details, unless the user replaces or withdraws it.`,
+    `- When asked to clean it up: read list_todo, and the notes of the items you want to merge. Merge only items that ask`,
+    `  for the same thing and keep each distinct requirement; separate pieces of work stay separate. Order related items`,
+    `  together, with what others need first. Leave Done items alone. When two items conflict, keep both and ask. Make all`,
+    `  changes in one clean_up_todo call, then say what you merged and the new order in a few lines. Steps nested under an`,
+    `  item (checkboxes included) are part of it: they stay in its details and never become items of their own.`,
+    `- The ids are for your tools only. Name items by their title in your replies and in the file, never by id.`,
     ``,
   ];
 }
@@ -97,13 +134,15 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
 export function laneSplitLines(): string[] {
   return [
     `# Lanes`,
-    `When the user gives you a TODO in a work channel (a list of several items to build), run it in up to ${MAX_LANES} lanes`,
-    `at once when that helps. Group the items first:`,
+    `When the user asks to build the project's TODO, point them to Start on the TODO bar: above the message box in #general, or`,
+    `on the Tasks page. When they give you a list of several items in a work channel, splitting it is the first step, always`,
+    `before you assign anything. At most ${MAX_LANES} lanes. Group the items:`,
     `- Items that touch the same files, or where one needs another, go in one lane, in the TODO's order.`,
     `- An item that changes sign-in, dependencies (package files, lockfiles) or project-wide config (build, lint, CI,`,
     `  environment) runs in a lane of its own.`,
-    `- At most ${MAX_LANES} lanes. One lane is fine: when the items all depend on each other, work through the list here.`,
-    `With 2 or 3 lanes, open them with open_lanes before you assign anything: this channel is lane 1, and each other lane`,
+    `- Items that don't touch each other go in different lanes. One lane only when they all depend on each other: then work`,
+    `  through the list here.`,
+    `Open 2 or 3 lanes with open_lanes: this channel is lane 1, and each other lane`,
     `gets its own work channel, on a branch from this one, with this channel's agents and its items as the brief. Then`,
     `assign lane 1's items here as usual. Lanes are opened only from the original channel, once. A lane that runs alone`,
     `starts by itself once the others have finished. Each lane reports with finish_lane when it is done; then the app`,
@@ -158,7 +197,7 @@ export function buildPersonaAppend(agent: Agent, memoryPath: string, userName: s
     ``,
     ...(team ? teamLines(team, readOnly) : []),
     ...projectLines(projectFiles),
-    ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel, (agent as RunAgent).inPlanningChannel) : []),
+    ...(agent.admin ? adminGuide(!!(agent as RunAgent).inChannel, (agent as RunAgent).inPlanningChannel) : facts.localFiles ? todoRuleLines() : []),
     ...(facts.browserTools ? browserLines(!!agent.useChrome && facts.chrome) : []),
     ...(agent.source ? linkedLines(agent) : []),
     ...((agent as RunAgent).lane ? laneLines((agent as RunAgent).lane!) : []),
@@ -408,7 +447,7 @@ function linkedLines(agent: Agent): string[] {
     `- Git: the app already put you on the right branch, in its own folder. Stay on it: don't fetch, switch, reset or create`,
     `  branches, and don't make worktrees. Treat every task as local-only: commit your work by explicit path and never push.`,
     `  The user pushes after review. To review, read \`git diff <base>...HEAD\` (and uncommitted changes) right here.`,
-    `- Task: what the channel asks for is the approved task. Don't look for it in, or update, TODO.md or Notion unless asked.`,
+    `- Task: what the channel asks for is the approved task. Don't look for it in TODO.md or Notion, or update Notion, unless asked.`,
     `- Browser: ${browser}`,
     `- Handing over: finish with your report and stop. The Manager gives the next step to the right agent, so don't @mention`,
     `  another agent to continue, and don't start subagents for a teammate's job. A reviewer's report starts with PASS or FAIL.`,

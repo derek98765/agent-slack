@@ -115,7 +115,7 @@ describe('where the app opens', () => {
     expect(s()).toMatchObject({ view: 'task', activeId: 'dm-admin' });
   });
 
-  it('opens on the last list and conversation; the first time ever on HQ, on the Manager (stage 50)', async () => {
+  it('opens on the last list and conversation; the first time ever on Chat, on the Manager (stages 50 and 56)', async () => {
     await s().load();
     expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-admin' });
     expect(localStorage.getItem('agent-chat.chatMode')).toBe('general');
@@ -134,7 +134,7 @@ describe('where the app opens', () => {
 });
 
 describe('stage 50: the sidebar follows what opens', () => {
-  it('a project thread opens on Projects with its group open; a channel with no project or a DM on HQ', async () => {
+  it('a project channel opens on Work with its group open; a channel with no project or a DM on Chat', async () => {
     answers['/api/conversations'] = [...CONVERSATIONS, conv('ideas', null, { kind: 'group', taskId: null })];
     await s().load();
     s().toggleProject('A');
@@ -152,6 +152,18 @@ describe('stage 50: the sidebar follows what opens', () => {
     s().setView('activity');
     s().setView('chat');
     expect(s()).toMatchObject({ chatMode: 'projects', activeId: 'dm-bea' });
+  });
+
+  it('a link to a deleted conversation says so and leaves everything as it was; one made just now still opens (stage 56)', async () => {
+    const { useMenu } = await import('../src/menu.tsx');
+    await s().load();
+    await s().openConversation('a1');
+    await s().jumpTo({ conversationTitle: 'gone', message: { id: 'm', conversationId: 'gone' } } as never);
+    expect(s()).toMatchObject({ activeId: 'a1', view: 'chat' });
+    expect(useMenu.getState().toast).toBe('That conversation no longer exists');
+    answers['/api/conversations'] = [...CONVERSATIONS, conv('fresh', 'A')];
+    await s().openConversation('fresh');
+    expect(s().activeId).toBe('fresh');
   });
 
   it("Activity's own first pick keeps Chat's list; an item you pick switches it", async () => {

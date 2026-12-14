@@ -52,7 +52,7 @@ export default function ActivityPage() {
   const selected = shown.find((i) => i.id === selectedId) ?? null;
   const first = shown[0];
   useEffect(() => {
-    if (!selected && first) void showActivityItem(first, false); // not your pick: Chat's list stays (stage 50)
+    if (!selected && first) void showActivityItem(first, false); // not your pick: Home's list stays (stage 50)
   }, [selected, first]);
 
   // A tab row: ← → (and Home / End) move between the tabs and pick, Tab leaves the row from the picked one.

@@ -13,7 +13,7 @@ import type { Param, Sql } from './pg.ts';
  *
  *    meta.json             the schema version (applied migrations)
  *    db/<table>.jsonl      one row per line, sorted by primary key; big tables are split into db/<table>/<key>.jsonl
- *    files/<dir>/…         agents, team notes, uploads, profile and workspace logos, generated portraits
+ *    files/<dir>/…         agents, team notes, uploads, profile and workspace logos, generated portraits, TODO.md files
  *
  *  A few seconds after data changes (once no agent is working), every minute anyway, and on start and stop, the server
  *  writes its data there, commits what changed, fetches, then either pushes (only this laptop changed), loads the other
@@ -26,7 +26,7 @@ const run = promisify(execFile);
 
 /** Folders under <data> that travel with the database. Everything else there (pg, worktrees, the default workspace
  *  folder, machine.json) belongs to one laptop. */
-export const SYNCED_DIRS = ['agents', 'team', 'uploads', 'profile', 'workspace-logos', 'portraits'] as const;
+export const SYNCED_DIRS = ['agents', 'team', 'uploads', 'profile', 'workspace-logos', 'portraits', 'todos'] as const;
 
 /** Tables split into one file per key, so a new message rewrites one conversation's file instead of all of them. */
 const PARTS: Record<string, string> = {
@@ -163,7 +163,8 @@ export async function copyFiles(from: string, to: string, opts: { keepExtra?: bo
       continue;
     }
     mkdirSync(dst, { recursive: true });
-    await run('rsync', ['-a', ...(opts.keepExtra ? [] : ['--delete']), '--exclude', '.DS_Store', `${src}/`, `${dst}/`]);
+    // By content for TODO.md: rsync skips a file of the same size and second, and "Open" is as long as "Done".
+    await run('rsync', ['-a', ...(name === 'todos' ? ['--checksum'] : []), ...(opts.keepExtra ? [] : ['--delete']), '--exclude', '.DS_Store', `${src}/`, `${dst}/`]);
   }
 }
 
@@ -274,6 +275,8 @@ export interface DataSyncDeps {
 
 export class DataSync {
   readonly dir: string;
+  /** The other laptop's data is being put in place: its database rows and files don't match each other yet. */
+  loading = false;
   private sql: Sql | null = null;
   private dirty = true;
   private lastWrite = 0;
@@ -416,8 +419,11 @@ export class DataSync {
   /** Replaces this laptop's data with what the sync folder holds. */
   private async load(): Promise<void> {
     if (!readMeta(this.dir)) throw new Error(`${this.dir} has no meta.json; not loading it`);
-    await loadDb(this.sql!, this.dir);
-    await copyFiles(join(this.dir, 'files'), this.d.dataDir);
+    this.loading = true;
+    try {
+      await loadDb(this.sql!, this.dir);
+      await copyFiles(join(this.dir, 'files'), this.d.dataDir);
+    } finally { this.loading = false; }
     this.dirty = false;
     this.set('ok', null);
     console.log(`sync: loaded data from ${this.status.otherMachine ?? 'the other laptop'}`);

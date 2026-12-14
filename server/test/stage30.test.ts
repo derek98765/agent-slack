@@ -98,7 +98,7 @@ describe('stage 30: templates and teams', () => {
 describe('stage 30: import from Codex and Minds', () => {
   const codexDir = () => {
     const dir = mkdtempSync(join(tmpdir(), 'codex-agents-'));
-    writeFileSync(join(dir, 'explorer.toml'), 'name = "explorer"\ndescription = "Read-only exploration"\nmodel = "gpt-6"\nsandbox_mode = "read-only"\ndeveloper_instructions = """\nFind evidence.\n"""\n');
+    writeFileSync(join(dir, 'explorer.toml'), 'name = "explorer"\ndescription = "Read-only exploration"\nmodel = "gpt-6"\nmodel_reasoning_effort = "high"\nsandbox_mode = "read-only"\ndeveloper_instructions = """\nFind evidence.\n"""\n');
     writeFileSync(join(dir, 'plain.toml'), 'description = "No name"\n');
     writeFileSync(join(dir, 'broken.toml'), 'name = ');
     writeFileSync(join(dir, 'notes.md'), '# not an agent');
@@ -113,7 +113,7 @@ describe('stage 30: import from Codex and Minds', () => {
     const res = await call('POST', '/api/import/agents', { source: 'codex', files: ['explorer.toml'] });
     expect(res.status).toBe(201);
     const agent = db.listAgents().find((a) => a.name === 'explorer')!;
-    expect(agent).toMatchObject({ engine: 'codex', model: 'gpt-6', sandbox: 'read-only', persona: 'Find evidence.', description: 'Read-only exploration' });
+    expect(agent).toMatchObject({ engine: 'codex', model: 'gpt-6', reasoningEffort: 'high', sandbox: 'read-only', persona: 'Find evidence.', description: 'Read-only exploration' });
     expect((await call('POST', '/api/import/agents', { source: 'codex', files: ['broken.toml'] })).status).toBe(400);
     expect((await call('POST', '/api/import/agents', { source: 'codex', files: ['../x.toml'] })).status).toBe(400);
   });

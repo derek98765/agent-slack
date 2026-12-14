@@ -52,6 +52,18 @@ describe('stage 47: project groups', () => {
     vi.resetModules();
   });
 
+  it('a list saved before the rename to Chat and Work still opens (stage 56)', async () => {
+    for (const saved of ['projects', 'general'] as const) {
+      localStorage.setItem('agent-chat.chatMode', saved);
+      vi.resetModules();
+      const fresh = await import('../src/store.ts');
+      expect(fresh.useStore.getState().chatMode).toBe(saved);
+      fresh.useStore.getState().setChatMode(saved);
+      expect(localStorage.getItem('agent-chat.chatMode')).toBe(saved);
+    }
+    vi.resetModules();
+  });
+
   it('remembers closed groups in this browser', () => {
     useStore.getState().toggleProject('A');
     useStore.getState().toggleProject('B');
@@ -78,7 +90,9 @@ describe('stage 47: project groups', () => {
     useStore.setState({ panel: null });
   });
 
-  it('draws Channels, Starred and Direct messages, and no project (stage 48: projects have their own page)', () => {
+  it('Chat draws the notice for channels with no project, Starred, then the direct messages with no header, and no project (stage 56)', () => {
+    // The direct messages were saved as closed when they had a header: they show.
+    localStorage.setItem('agent-chat.closedSections', '["channels","dms"]');
     // Server rendering reads the store's initial state, so this sets both (last in the file).
     const patch: Partial<ReturnType<typeof useStore.getState>> = {
       loaded: true, workspaces: [ws('A', 1), ws('B', 2, { missing: true })], closedProjects: ['B'],
@@ -92,12 +106,12 @@ describe('stage 47: project groups', () => {
     };
     Object.assign(useStore.getInitialState(), patch);
     const html = renderToStaticMarkup(createElement(Sidebar));
-    // The HQ | Projects switch heads it (stage 50), on HQ.
-    const order = ['>HQ<', '>Projects<', '>Channels<', '>ideas<', '>Starred<', '>council<', '>Direct messages<', '>PM<'].map((s) => html.indexOf(s));
+    // The Chat | Work switch heads it (stages 50 and 56), on Chat.
+    const order = ['>Chat<', '>Work<', '2 channels have no project.', '>ideas<', 'Also #council (starred).', '>Delete…<', '>Starred<', '>council<', 'class="sb-dms divided"', '>PM<'].map((s) => html.indexOf(s));
     expect(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]))).toBe(true);
-    expect(html.match(/>council</g)).toHaveLength(1); // a starred channel leaves Channels
+    expect(html.match(/>council</g)).toHaveLength(1); // a starred channel has its row in Starred only
     expect(html).toContain('aria-label="2 unread"');
-    for (const gone of ['>Home<', '>Project A<', '>Project B<', '>general<', '>fix<', '>b-work<', 'sb-project']) expect(html).not.toContain(gone);
+    for (const gone of ['Direct messages', '>Home<', '>Project A<', '>Project B<', '>general<', '>fix<', '>b-work<', 'sb-project']) expect(html).not.toContain(gone);
   });
 });
 

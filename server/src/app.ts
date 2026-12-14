@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from 'node:f
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
-  AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_SANDBOXES, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
+  AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_EFFORTS, CODEX_SANDBOXES, isCodexEffort, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
   isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
@@ -19,6 +19,7 @@ import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts
 import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
+import { listHqChannels, removeHqChannels } from './hqChannels.ts';
 import { addFirstRunRoutes, finishFirstChatTask, postFirstChatName, postFirstChatTeam } from './firstRun.ts';
 import { EngineSwitcher } from './engineSwitch.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
@@ -50,6 +51,11 @@ import { postLaneReport } from './laneReport.ts';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { contentTypeOf, fileInfos, MAX_FILE_BYTES, resolveInside } from './files.ts';
 import { SYNC_OFF, type DataSync } from './sync.ts';
+import { TodoError } from './todo.ts';
+import { TodoBoard } from './todoBoard.ts';
+import { TodoRuns } from './todoRun.ts';
+import type { AccessFiles } from './todoFiles.ts';
+import { addTodoRoutes } from './todoRoutes.ts';
 import { addProjectFolder, inferDmProject, mentionedProject, moveDmProject, openProjectOffers, postProjectOffer, settleProjectOffer } from './dmProject.ts';
 
 export interface AppDeps {
@@ -95,13 +101,17 @@ export interface AppDeps {
   now?: () => number;
   /** Shows a channel's work in the browser (stage 58). Without it there are no previews (tests). */
   previews?: Previews | null;
+  /** Claude Code's and Codex's settings files, for a moved TODO.md (tests pass copies). Default: the user's. */
+  todoAccessFiles?: AccessFiles;
+  /** This laptop's name (machine.ts). */
+  machineName?: string;
 }
 
 type AgentBody = {
   name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; role?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  engine?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
+  engine?: unknown; reasoningEffort?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 
@@ -162,6 +172,10 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     if (b.model !== null && typeof b.model !== 'string') return { error: 'model must be a string or null' };
     patch.model = b.model || null;
   }
+  if (b.reasoningEffort !== undefined) {
+    if (b.reasoningEffort !== null && !isCodexEffort(b.reasoningEffort)) return { error: `reasoningEffort must be null or one of ${CODEX_EFFORTS.map((x) => x.id).join(', ')}` };
+    patch.reasoningEffort = b.reasoningEffort;
+  }
   if (b.askPatterns !== undefined) { const l = strList(b.askPatterns); if (!l) return { error: 'askPatterns must be a string array' }; patch.askPatterns = l; }
   if (b.disallowedTools !== undefined) { const l = strList(b.disallowedTools); if (!l) return { error: 'disallowedTools must be a string array' }; patch.disallowedTools = l; }
   if (b.maxBudgetUsd !== undefined) {
@@ -211,6 +225,8 @@ type TaskBody = {
   branch?: unknown; conversationId?: unknown; index?: unknown;
   /** With `index`: it counts every project's cards in the column, as the Tasks board shows them (stage 47). */
   acrossProjects?: unknown;
+  /** The title and description the form started from (a card from TODO.md): a save over newer text is refused. */
+  base?: unknown;
 };
 
 /** Validates a task body against its workspace. `partial` allows omitted fields (PUT). */
@@ -259,7 +275,8 @@ async function parseTaskBody(b: TaskBody, partial: boolean, db: Db, repoPath: st
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const isMode = (v: unknown): v is ConversationMode => v === 'work' || v === 'discuss' || v === 'plan';
-const MODE_NAMES: Record<ConversationMode, string> = { work: 'Work', discuss: 'Discuss', plan: 'Plan' };
+/** What people call each mode. Work became Build in stage 56 (Work is a list in the sidebar); its id stays 'work'. */
+const MODE_NAMES: Record<ConversationMode, string> = { work: 'Build', discuss: 'Discuss', plan: 'Plan' };
 const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 
 /** A refused channel change as a response; anything else is rethrown. */
@@ -268,15 +285,23 @@ function refused(c: Context, e: unknown) {
   throw e;
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir(), previews = null }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir(), previews = null, todoAccessFiles, machineName }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
+  const todos = new TodoBoard({ db, bus, tasks, dataDir, access: todoAccessFiles, machineName, paused: () => !!sync?.loading });
+  tasks.rows = todos;
+  turns.tidyManager = todos.hideIds;
+  app.onError((e, c) => {
+    if (e instanceof TodoError) return c.json({ error: e.message, ...(e.current ? { current: e.current } : {}) }, 409);
+    console.error(e);
+    return c.text('Internal Server Error', 500);
+  });
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
   const sessionReviews = new SessionReviewService({ db, bus, dataDir, isAgentBusy: (id) => turns.isAgentBusy(id) || switcher.has(id) });
   // Mentions and questions from before the feed kept them (or that reached the app another way) get their items.
   void activity.backfill().catch((err: unknown) => console.error('activity backfill:', err));
   const userName = () => profile.get().displayName;
-  const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName });
+  const flow = new TaskFlow({ db, bus, tasks, activity, orchestrator, workspaces: turns.workspaces, dataDir, userName, todoDetail: (task) => todos.detail(task) });
   const laneRuns = new LaneRunner({ db, bus, orchestrator });
   const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
@@ -285,7 +310,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   previews?.watch(orchestrator);
   const chatTasks = new ChatTasks({ ...channelDeps, orchestrator, preview: previews ? (id) => previews.latest(id) : undefined });
   void chatTasks.recover().catch((err: unknown) => console.error('task reports:', err));
-  laneMerges.onMerged = async (id) => { await postLaneReport({ db, bus, userName }, id); await previews?.finishLanes(id).catch((err: unknown) => console.error('previews:', err)); await chatTasks.report(id); };
+  const startsLanes = {
+    startLane: (lane: ConversationWithMembers) => orchestrator.handleTaskBrief(lane),
+    opened: (lane: ConversationWithMembers) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
+  };
+  const todoRuns = new TodoRuns({ ...channelDeps, todos, orchestrator, lanes: laneRuns, merger: laneMerges, openLanes: startsLanes });
+  flow.inRun = { channel: (id) => todoRuns.has(id), task: (t) => todoRuns.hasItem(t.workspaceId, t.todoId) };
+  laneMerges.onMerged = async (id) => {
+    // A TODO run posts its own report; other lane runs get the lanes' one.
+    if (!await todoRuns.finish(id)) await postLaneReport({ db, bus, userName }, id);
+    await previews?.finishLanes(id).catch((err: unknown) => console.error('previews:', err));
+    await chatTasks.report(id);
+  };
   const ops = new ChannelOps({
     ...channelDeps, busy, prune: () => activity.prune(), closing: async (id) => { await previews?.close(id); },
     stop: async (id) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); },
@@ -337,6 +373,14 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   addSessionReviewRoutes(app, sessionReviews);
+  addTodoRoutes(app, {
+    db, bus, tasks, todos, busy, runs: todoRuns,
+    ask: async (id, text) => {
+      const message = await db.insertMessage({ conversationId: id, sender: 'user', text });
+      bus.emit({ type: 'message.created', message });
+      orchestrator.handleUserMessage((await db.getConversation(id))!, message);
+    },
+  });
   app.get('/api/health', async (c) => c.json({ ok: true }));
   /** Why a Minds agent can't use this Mind, or null when it can. */
   const mindProblem = (mindId: string | null | undefined): string | null => {
@@ -584,7 +628,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json(await usageOverview(db.sql, period, new Date(), workspaceId));
   });
   /** Every project's tasks that aren't archived, done ones too: the Tasks page's one board (stage 47). */
-  app.get('/api/tasks', async (c) => c.json(await tasks.listAll()));
+  app.get('/api/tasks', async (c) => { await todos.syncAll(); return c.json(await tasks.listAll()); });
 
   app.get('/api/agents/:id/overview', async (c) => {
     const id = c.req.param('id');
@@ -644,8 +688,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   memoryRoutes('/api/workspaces/:id/team', async (id) => ((await db.getWorkspace(id)) ? teamMemory(dataDir, id) : null));
   app.get('/api/conversations', async (c) => c.json((await db.listConversations())));
 
-  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. `workspaceId: null` makes a
-   *  channel with no project (stage 48): no branch and no card. */
+  /** A new work channel gets a card. The Manager joins; memberIds supplies the other agents. Every channel
+   *  belongs to a project (stage 56), so `workspaceId: null` is refused. */
   app.post('/api/conversations', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { title?: unknown; memberIds?: unknown; workspaceId?: unknown; branch?: unknown; mode?: unknown; kind?: unknown };
     const invalid = newChannelError(body, true);
@@ -658,6 +702,16 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       });
       return c.json(conversation, 201);
     } catch (e) { return refused(c, e); }
+  });
+
+  /** Channels with no project, from before stage 56, and the user's confirmed deletion of them (a backup comes first). */
+  const hqDeps = { db, bus, dataDir, now: now && (() => new Date(now())), busy };
+  app.get('/api/hq-channels', async (c) => c.json(await listHqChannels(hqDeps)));
+  app.post('/api/hq-channels/delete', async (c) => {
+    const { channels } = (await c.req.json().catch(() => ({}))) as { channels?: unknown };
+    const ok = Array.isArray(channels) && channels.every((x): x is { id: string; messages: number } => typeof x?.id === 'string' && Number.isInteger(x?.messages));
+    if (!ok) return c.json({ error: 'channels must be a list of { id, messages }' }, 400);
+    try { return c.json(await removeHqChannels(hqDeps, channels)); } catch (e) { return refused(c, e); }
   });
 
   const promoting = new Set<string>();
@@ -816,12 +870,11 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       || (body.alone !== undefined && !numbers(body.alone)) || (body.brief !== undefined && typeof body.brief !== 'string')) {
       return c.json({ error: 'Give the TODO items and the lanes (item numbers per lane).' }, 400);
     }
+    const names = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is string => typeof n === 'string') : undefined);
+    const teams = (body.lanes as { items: number[]; builders?: unknown; reviewer?: unknown }[]).map((l) => ({ items: l.items, builders: names(l.builders), reviewer: typeof l.reviewer === 'string' ? l.reviewer : undefined }));
     try {
-      const { lanes } = await openLanes({
-        ...channelDeps,
-        startLane: (lane) => orchestrator.handleTaskBrief(lane),
-        opened: (lane) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
-      }, c.req.param('id'), { items: body.items as string[], lanes: body.lanes as { items: number[] }[], alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
+      const { lanes } = await todoRuns.openLanes(c.req.param('id'), teams, body.alone as number[] | undefined, (body.brief as string | undefined) ?? '')
+        ?? await openLanes({ ...channelDeps, ...startsLanes }, c.req.param('id'), { items: body.items as string[], lanes: teams.map(({ items }) => ({ items })), alone: body.alone as number[] | undefined }, (body.brief as string | undefined) ?? '');
       return c.json({ lanes }, 201);
     } catch (e) { return refused(c, e); }
   });
@@ -885,8 +938,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.starred !== undefined) {
       if (typeof body.starred !== 'boolean') return c.json({ error: 'starred must be a boolean' }, 400);
       if (conv.isMain && body.starred) return c.json({ error: '#general already stays at the top of its project' }, 400);
-      // Starred holds only channels with no project (stage 48): a project's threads live on the Projects page.
-      if (conv.kind === 'group' && conv.workspaceId && body.starred) return c.json({ error: "a project's channels are on the Projects page; only a channel with no project can be starred" }, 400);
+      // Starred holds only channels with no project (stage 48): a project's channels are in the Work list.
+      if (conv.kind === 'group' && conv.workspaceId && body.starred) return c.json({ error: "a project's channels are in the Work list; only a channel with no project can be starred" }, 400);
       patch.starred = body.starred;
     }
     // The mode applies from the next message: a discussion or work round already running finishes as it started.
@@ -1103,7 +1156,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     let conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; asAdmin?: unknown };
-    const words = typeof body.text === 'string' ? body.text.trim() : '';
+    const typed = typeof body.text === 'string' ? body.text.trim() : '';
+    const words = body.asAdmin === true ? todos.hideIds(typed) : typed;
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it to reply`, archived: true }, 409);
     // The admin's post_message tool: the message shows as from the admin and is handled like the user's.
     const admin = body.asAdmin === true ? db.admin() : null;
@@ -1400,7 +1454,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   /** Answers an agent's plan (Plan mode, stage 40): `{ approve: true, edits: 'auto' | 'ask' }` or `{ approve: false,
-   *  feedback }`. Approving switches the conversation to Work mode. A Claude turn paused on the plan gets the answer and
+   *  feedback }`. Approving switches the conversation to Build mode. A Claude turn paused on the plan gets the answer and
    *  carries on (in a channel the admin hands off, and the approval is posted for it to assign the work). Otherwise the
    *  answer is posted as the user's message, like typing it. The edits choice holds for the round that carries it out. */
   app.post('/api/plans/:id', async (c) => {
@@ -1414,7 +1468,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!live && conv.kind === 'direct' && busy(conv.id)) return c.json({ error: 'a turn is already running: answer when it finishes' }, 409);
     try {
       const { message } = await questions.answerPlan(asked.id, reply!);
-      // A planning channel is read-only and never goes to Work: the Manager gets the approval and opens the work channel.
+      // A planning channel is read-only and never goes to Build: the Manager gets the approval and opens the work channel.
       const planning = isProjectPlanningChannel(conv);
       if (reply!.approve && conv.mode === 'plan') {
         const next = planning ? 'discuss' : 'work';
@@ -1424,7 +1478,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
         bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(conv.id))! });
       }
       // A paused DM turn carries on by itself. The channel admin hands off, so the approval is posted like a
-      // non-live answer; that message starts the Work round.
+      // non-live answer; that message starts the Build round.
       if (!live || (reply!.approve && conv.kind === 'group')) {
         const agent = conv.members.find((m) => m.id === asked.agentId);
         const to = conv.kind === 'group' && agent && agent.id !== conv.orchestratorId ? `@${agent.name} ` : '';
@@ -1534,6 +1588,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (working) return c.json({ error: 'agents are still replying in this project' }, 409);
       (await db.setWorkspacePath(ws.id, path));
       bus.emit({ type: 'workspaces.changed' });
+      // The folder is known now: a TODO.md that came from the other laptop gets its link there.
+      await todos.sync(ws.id).catch((e: unknown) => console.error('TODO.md:', e));
     }
     return c.json(turns.workspaces.info((await db.getWorkspace(ws.id))!));
   });
@@ -1597,6 +1653,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   app.get('/api/workspaces/:id/tasks', async (c) => {
     const ws = (await db.getWorkspace(c.req.param('id')));
     if (!ws) return c.json({ error: 'not found' }, 404);
+    await todos.sync(ws.id).catch((e: unknown) => console.error('TODO.md:', e));
     return c.json((await tasks.list(ws.id)));
   });
 
@@ -1605,11 +1662,15 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!ws) return c.json({ error: 'not found' }, 404);
     const parsed = await parseTaskBody((await c.req.json().catch(() => ({}))) as TaskBody, false, db, ws.path, join(dataDir, 'worktrees'));
     if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-    const task = (await tasks.create(ws.id, {
-      title: parsed.patch.title!, description: parsed.patch.description ?? '', status: parsed.patch.status ?? 'backlog',
+    const own = {
       assignee: parsed.patch.assignee ?? null, priority: parsed.patch.priority ?? 'medium', branch: parsed.patch.branch ?? null,
       conversationId: parsed.patch.conversationId ?? null,
-    }, parsed.index));
+    };
+    // A project with a TODO.md gets the new card as a row there; what the file doesn't hold is saved on the card.
+    const item = { title: parsed.patch.title!, status: parsed.patch.status ?? 'backlog' };
+    const task = await todos.info(ws)
+      ? (await tasks.update((await todos.addItem(ws.id, { ...item, details: parsed.patch.description })).id, own, parsed.index))!
+      : (await tasks.create(ws.id, { ...item, description: parsed.patch.description ?? '', ...own }, parsed.index));
     bus.emit({ type: 'task.changed', task });
     (await activity.taskChanged(null, task));
     return c.json(task, 201);
@@ -1631,7 +1692,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const moveChannel = channel && channel.branch !== parsed.patch.branch ? channel : null;
     if (moveChannel && busy(moveChannel.id)) return c.json({ error: 'agents are working in the task channel; wait or press Stop before changing the branch' }, 409);
     // A new title renames only the card: its channel keeps its name. A patch that includes `branch` can still move the branch (and the channel with it).
-    let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true))!;
+    const from = (body.base && typeof body.base === 'object' ? body.base : {}) as Record<string, unknown>;
+    const base = Object.fromEntries((['title', 'description'] as const).filter((k) => typeof from[k] === 'string').map((k) => [k, from[k] as string]));
+    let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true, base))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
       (await db.updateConversation(moveChannel.id, { branch: task.branch }));
@@ -1690,10 +1753,17 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     }
     let after = task;
     if (task && body.moveToDone === true && task.status !== 'done') {
-      after = (await tasks.update(task.id, { status: 'done' }))!;
-      bus.emit({ type: 'task.changed', task: after });
-      (await activity.taskChanged(task, after));
-      after = (await flow.onMove(task, after));
+      // The merge is done: a TODO.md that can't be changed now must not make it look failed.
+      const done = await tasks.update(task.id, { status: 'done' }).catch((e: unknown) => {
+        if (!(e instanceof TodoError)) throw e;
+        worktreeError = [worktreeError, `Merged, but the card could not move to Done: ${e.message}`].filter(Boolean).join(' ');
+        return null;
+      });
+      if (done) {
+        bus.emit({ type: 'task.changed', task: done });
+        (await activity.taskChanged(task, done));
+        after = (await flow.onMove(task, done));
+      }
     }
     return c.json({ commit, task: after, worktreeError });
   });
@@ -1835,7 +1905,9 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     projectPath: setupProjectPath,
     isBusy: (id) => turns.isAgentBusy(id) || orchestrator.workingIn(id).length > 0 || switcher.has(id),
     repairProvider: async (agent, setup) => {
-      const settings = { engine: setup.engine, model: setup.model, mindId: null, sandbox: agent.sandbox, networkAccess: agent.networkAccess };
+      // Another model may not take the old one's effort level, so it goes back to the Codex config's.
+      const reasoningEffort = agent.model === setup.model ? agent.reasoningEffort : null;
+      const settings = { engine: setup.engine, model: setup.model, reasoningEffort, mindId: null, sandbox: agent.sandbox, networkAccess: agent.networkAccess };
       if (agent.engine === setup.engine) db.updateAgent(agent.id, settings);
       else await switcher.switchIdle(agent, settings);
     },

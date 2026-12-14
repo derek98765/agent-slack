@@ -235,7 +235,7 @@
 
 .team-map-head { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .team-map-head { padding-block: var(--space-12); gap: var(--space-8); }
-/* Status | Files: the sidebar's HQ | Projects switch (`.seg.frame`), in the panel's colours: a soft accent track, the
+/* Status | Files: the sidebar's Chat | Work switch (`.seg.frame`), in the panel's colours: a soft accent track, the
    picked half a solid accent box with white text that fades in, the other half muted text. */
 .seg.team-map-tabs { display: flex; flex: 1; min-width: 0; padding: calc(var(--space-tight) + var(--space-hairline)); gap: var(--space-tight); border-color: var(--accent-line); border-radius: var(--r-md); background: var(--accent-soft); }
 .seg.team-map-tabs button { flex: 1 1 0; min-width: max-content; height: 25px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); padding: 0 var(--space-8); border-radius: var(--r-sm); background: transparent; color: var(--ink-muted); font-weight: 900; }

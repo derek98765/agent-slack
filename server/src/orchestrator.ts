@@ -150,7 +150,7 @@ export type PmReplyListener = (conversationId: string, parsed: ParsedReply, foll
  *  hand-over (HANDOVER). */
 interface Wave { id: number; agentIds: string[]; skip: Set<string>; tag?: string }
 
-/** What a PM turn is for: routing work (Work mode), picking a discussion's speakers in a task channel nobody has
+/** What a PM turn is for: routing work (Build mode), picking a discussion's speakers in a task channel nobody has
  *  joined yet, summing up a finished discussion, or the wrap-up it left out after agents did work. */
 type PmPurpose = 'route' | 'pick' | 'wrapup' | 'report';
 
@@ -163,7 +163,7 @@ interface Job { agentId: string; fromAgentId?: string | null; task?: string; run
 
 /** Routes messages. Direct chats get one turn per user message. Group chats run work in *waves*: every agent a message
  *  (or a PM round) dispatches runs at the same time; the mentions found in their replies become the next wave, which
- *  starts once the whole current wave has finished. Bounded by the loop and cost caps. That is Work mode; in Discuss
+ *  starts once the whole current wave has finished. Bounded by the loop and cost caps. That is Build mode; in Discuss
  *  mode each speaker is a wave of its own, so agents speak one at a time and each reads the replies before its turn. */
 export class Orchestrator {
   private queues = new Map<string, Promise<void>>();
@@ -195,6 +195,10 @@ export class Orchestrator {
   /** Extra instructions for the PM's turns in a channel ('' for none): a lane's items and how it reports (laneRun.ts). */
   private pmNotes: ((conversationId: string) => Promise<string>)[] = [];
   addPmNote(fn: (conversationId: string) => Promise<string>): void { this.pmNotes.push(fn); }
+  /** A TODO run (stage 54, todoRun.ts): true when no turn may start here any more (stopped, or its cost limit). */
+  runGate: ((conversationId: string) => Promise<boolean>) | null = null;
+  /** True while a TODO run has no lanes yet: the Manager's assignments start nobody. */
+  holdAssignments: ((conversationId: string) => Promise<boolean>) | null = null;
 
   /** A fresh round: caps and the "who replied" set start over. */
   private resetRound(conversationId: string): ConvState {
@@ -276,7 +280,7 @@ export class Orchestrator {
     // Plan mode: the admin plans, even when the message mentions agents (they carry the plan out once it's approved).
     if (mode === 'plan') {
       if (pm) this.enqueueWave(conv.id, [this.planJob(conv.id, pm.id)]);
-      else void this.note(conv.id, 'This channel has no admin to plan with. Switch to Work mode.').catch(() => {});
+      else void this.note(conv.id, 'This channel has no admin to plan with. Switch to Build mode.').catch(() => {});
       return;
     }
     const mentioned = parseMentions(message.text, conv.members, true);
@@ -291,7 +295,7 @@ export class Orchestrator {
     else void this.note(conv.id, 'This channel has no admin to hand the message to. Mention an agent with @.').catch(() => {});
   }
 
-  /** A message for the orchestrator in Work mode. While agents work in a work channel it answers right away, beside them
+  /** A message for the orchestrator in Build mode. While agents work in a work channel it answers right away, beside them
    *  (stage 52), and what it queued is done in its follow-up, or in the turn queued here for when there is none. */
   private askPm(conv: ConversationWithMembers, pm: Agent, message: Message): void {
     const queuedHere = message.blocks.some((b) => b.type === 'task_here');
@@ -738,6 +742,7 @@ export class Orchestrator {
 
   /** True when the conversation's spend has reached its cap; posts one note per user message. */
   private async costCapped(conv: ConversationWithMembers, st: ConvState): Promise<boolean> {
+    if (await this.runGate?.(conv.id)) return true;
     if (conv.maxCostUsd == null) return false;
     const spent = await this.deps.db.conversationCost(conv.id);
     if (spent < conv.maxCostUsd) return false;
@@ -945,7 +950,7 @@ export class Orchestrator {
       if (withPicked) this.startRounds(withPicked, picked.map((a) => a.id));
       return [];
     }
-    if (st.gen !== gen || !box.parsed?.assignments.length) return [];
+    if (st.gen !== gen || !box.parsed?.assignments.length || await this.holdAssignments?.(conversationId)) return [];
     await this.addAssignees(conversationId, pm, box.parsed.assignments.map((a) => a.agent));
     // Each THEN-separated step is its own wave: agents within a step run together, steps run in order.
     for (const step of box.parsed.steps) this.enqueueWave(conversationId, step.map(({ agent, task }) => this.jobFor(conversationId, agent.id, chained, conv.orchestratorId, task, pmId)));

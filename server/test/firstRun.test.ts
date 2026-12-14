@@ -72,10 +72,9 @@ describe('first-run provisioning', () => {
     expect(verify).toHaveBeenCalledWith(engine, model, expect.any(AbortSignal));
     expect(db.admin()).toMatchObject({ name: 'Alex', engine, model });
     expect(db.listAgents().map((agent) => agent.name)).toEqual(['Alex']);
-    const [hqGeneral] = await db.channelsWithoutProject();
-    expect(hqGeneral).toMatchObject({ title: 'general', mode: 'discuss', workspaceId: null, branch: null, taskId: null, orchestratorId: db.admin()!.id });
-    expect(hqGeneral.isMain).toBeFalsy();
-    expect(hqGeneral.members.map((agent) => agent.name)).toEqual(['Alex']);
+    // Every channel belongs to a project (stage 56): setup makes only the project's own #general.
+    expect((await db.listConversations()).filter((c) => c.kind === 'group')).toHaveLength(1);
+    expect(await db.channelsWithoutProject()).toEqual([]);
     const [workspace] = await db.listWorkspaces();
     expect(workspace).toMatchObject({ name: 'My Workspace', path: project });
     const [main] = await db.conversationsInWorkspace(workspace.id);
@@ -121,9 +120,6 @@ describe('first-run provisioning', () => {
     }
     expect((await request('/api/setup/complete', { ...draft, engine, model })).status).toBe(200);
     expect(db.listAgents()).toHaveLength(4);
-    expect((await db.channelsWithoutProject()).map(({ id }) => id)).toEqual([hqGeneral.id]);
-    await db.deleteConversation(hqGeneral.id);
-    expect((await request('/api/setup/complete', { ...draft, engine, model })).status).toBe(200);
     expect(await db.channelsWithoutProject()).toEqual([]);
   });
 
