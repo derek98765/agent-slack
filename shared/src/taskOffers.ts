@@ -1,4 +1,5 @@
 // Tasks an agent suggests in a chat (stage 52): the "Start as task" card and, once the task has run, its result.
+import type { PreviewBlock } from './previews.ts';
 
 /** open: waiting for the user. started: it runs in its own work channel. here: the agent does it in this chat.
  *  replaced: the agent suggested the same task again, so only the newer card can be started. */
@@ -30,6 +31,8 @@ export interface TaskReportBlock {
   outcome: TaskOutcome;
   /** The agents' own summary, shortened, or why it ended. Markdown. */
   result: string;
+  /** What the user can open in the browser (stage 58), when the work had something to see. */
+  preview?: PreviewBlock;
 }
 
 /** Where a started task's code stands, for its result card (GET /api/conversations/:id/task-result). `none`: the project

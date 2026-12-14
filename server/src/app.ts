@@ -8,7 +8,7 @@ import {
   isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, isSetupChatAnswer } from 'shared';
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, isSetupChatAnswer, PREVIEW_PAGES_MAX } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
 import { ChatTasks } from './chatTasks.ts';
@@ -43,6 +43,7 @@ import { folderMissingMessage, needsPathMessage, projectLocation, setProjectLoca
 import { branchChanges, canOpenPr, MergeRefused, mergeBranch, openPr } from './branchChanges.ts';
 import { TaskFlow } from './taskFlow.ts';
 import { openLanes } from './lanes.ts';
+import type { Previews } from './previews.ts';
 import { LaneRunner } from './laneRun.ts';
 import { LaneMerger } from './laneMerge.ts';
 import { postLaneReport } from './laneReport.ts';
@@ -92,6 +93,8 @@ export interface AppDeps {
   startCleanup?: boolean;
   /** The clock the cleanup check reads (tests move it forward). */
   now?: () => number;
+  /** Shows a channel's work in the browser (stage 58). Without it there are no previews (tests). */
+  previews?: Previews | null;
 }
 
 type AgentBody = {
@@ -265,7 +268,7 @@ function refused(c: Context, e: unknown) {
   throw e;
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir() }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir(), previews = null }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
   const activity = new ActivityStore(db, bus, () => profile.get().displayName);
@@ -278,11 +281,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const laneMerges = new LaneMerger({ db, bus, orchestrator, workspaces: turns.workspaces, runner: laneRuns });
   const busy = (conversationId: string) => turns.isBusy(conversationId) || orchestrator.isActive(conversationId);
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
-  const chatTasks = new ChatTasks({ ...channelDeps, orchestrator });
+  // Before the tasks: a round's preview is settled first, so its result card can show it.
+  previews?.watch(orchestrator);
+  const chatTasks = new ChatTasks({ ...channelDeps, orchestrator, preview: previews ? (id) => previews.latest(id) : undefined });
   void chatTasks.recover().catch((err: unknown) => console.error('task reports:', err));
-  laneMerges.onMerged = async (id) => { await postLaneReport({ db, bus, userName }, id); await chatTasks.report(id); };
+  laneMerges.onMerged = async (id) => { await postLaneReport({ db, bus, userName }, id); await previews?.finishLanes(id).catch((err: unknown) => console.error('previews:', err)); await chatTasks.report(id); };
   const ops = new ChannelOps({
-    ...channelDeps, busy, prune: () => activity.prune(),
+    ...channelDeps, busy, prune: () => activity.prune(), closing: async (id) => { await previews?.close(id); },
     stop: async (id) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); },
   });
   const cleanup = new CleanupReminder({ db, bus, ops, now });
@@ -1222,6 +1227,30 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ code: merged ? 'merged' : state.merged ? 'empty' : 'changes', uncommitted: state.dirty } satisfies TaskResultState);
   });
 
+  // ---- previews (stage 58): the Manager's show_preview, and the card's picture, state, Start again and Stop
+  app.post('/api/conversations/:id/preview', async (c) => {
+    const b = (await c.req.json().catch(() => ({}))) as { pages?: unknown; server?: unknown; showIn?: unknown };
+    const pages = Array.isArray(b.pages) ? b.pages as { name?: unknown; page?: unknown }[] : [];
+    if (!pages.length || pages.length > PREVIEW_PAGES_MAX || !pages.every((p) => p && typeof p.name === 'string' && (p.page === undefined || typeof p.page === 'string'))) return c.json({ error: `pages must be 1 to ${PREVIEW_PAGES_MAX} of { name, page? }` }, 400);
+    const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+    if (!previews) return c.json({ error: 'previews are off' }, 404);
+    try { return c.json(await previews.offer(c.req.param('id'), pages as { name: string; page?: string }[], { server: text(b.server), showIn: text(b.showIn) }), 201); }
+    catch (e) { return e instanceof ChannelError ? refused(c, e) : c.json({ error: e instanceof Error ? e.message : String(e) }, 409); }
+  });
+  app.get('/api/previews/:id', async (c) => (previews ? c.json(previews.status(c.req.param('id'))) : c.json({ error: 'not found' }, 404)));
+  app.get('/api/previews/:id/picture', async (c) => {
+    const picture = previews?.picture(c.req.param('id'), c.req.query('page') ?? '/');
+    if (!picture) return c.json({ error: 'not found' }, 404);
+    return c.body(new Uint8Array(picture), 200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' });
+  });
+  for (const action of ['start', 'stop'] as const) {
+    app.post(`/api/messages/:id/preview/${action}`, async (c) => {
+      if (!previews) return c.json({ error: 'not found' }, 404);
+      const message = await db.getMessage(c.req.param('id'));
+      try { return c.json(await (action === 'start' ? previews.startFrom(message) : previews.stopFrom(message))); } catch (e) { return refused(c, e); }
+    });
+  }
+
   /** The user's 👍 or 💩 on a message: `{ reaction: 'like' | 'dislike' | null }`, null takes it off. */
   app.put('/api/messages/:id/reaction', async (c) => {
     const { reaction } = (await c.req.json().catch(() => ({}))) as { reaction?: Reaction | null };
@@ -1553,6 +1582,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const busy = (await db.conversationsInWorkspace(ws.id)).some((cv) => turns.isBusy(cv.id) || orchestrator.isActive(cv.id))
       || await dmBusyIn(ws.id);
     if (busy) return c.json({ error: 'agents are still replying in this project' }, 409);
+    for (const cv of await db.conversationsInWorkspace(ws.id)) await previews?.forget(cv.id);
     (await turns.workspaces.removeAllWorktrees(ws));
     (await db.deleteWorkspace(ws.id));
     removeAvatarFiles(logoDir(ws.id));
@@ -1706,10 +1736,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const ws = (await db.getWorkspace(c.req.param('id')));
     if (!ws) return c.json({ error: 'not found' }, 404);
     const branch = c.req.query('branch') ?? '';
-    if (!(await db.getWorktree(ws.id, branch))) return c.json({ error: 'no such worktree' }, 404);
+    const known = await db.getWorktree(ws.id, branch);
+    if (!known) return c.json({ error: 'no such worktree' }, 404);
     const inUse = (await db.conversationsInWorkspace(ws.id)).some((cv) => !cv.isMain && turns.isBusy(cv.id) && turns.workspaces.branchFor(cv) === branch)
       || await dmBusyIn(ws.id, (cv) => turns.workspaces.branchFor(cv, cv.members[0]?.slug) === branch);
     if (inUse) return c.json({ error: 'an agent is working in that worktree' }, 409);
+    await previews?.closeFolder(known.path);
     try { (await turns.workspaces.removeWorktree(ws, branch)); }
     catch (e) { return c.json({ error: `could not remove the worktree: ${e instanceof Error ? e.message : String(e)}` }, 400); }
     return c.body(null, 204);

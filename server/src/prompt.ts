@@ -63,6 +63,9 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
         `Ask about scope decisions that affect what gets built. Start the branch channel only when the scope is clear and the user wants to proceed. Use the team accepted on the card, or pick the smallest suitable team for straightforward requests that need no card.`,
       ] : [
         `When a task needs another agent's skills, you can invite them without asking (add_member). The channel shows "joined the channel".`,
+        `show_preview puts a card under your message that opens the work in the user's browser. You decide when: once there's a`,
+        `first version worth seeing and again in your wrap-up, without being asked, never when there's nothing to look at. Say`,
+        `"Here's your page" in your own words; they may not know what a server is, so no addresses, servers or ports.`,
       ]),
       `Projects, agents and settings can only be changed from the user's`,
       `DM with you: if the user asks for that here, tell them to ask you there.`,

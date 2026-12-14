@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINES, allDisallowed, allSkills, isProjectPlanningChannel, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type Conversation, type EditsMode, type MessageKind } from 'shared';
+import { ENGINES, allDisallowed, allSkills, isProjectPlanningChannel, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type Conversation, type EditsMode, type MessageBlock, type MessageKind } from 'shared';
 import { ensureMemoryDir } from './linked.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -86,6 +86,8 @@ export interface TurnCoordinatorDeps {
   /** Builds the app tools (appTool.ts), given to the admin's turns only: all of them in its DM, or with a channel id,
    *  just that channel's. Omitted = none (tests). */
   appTools?: (channelId: string | null, main?: boolean, workSourceId?: string) => AppTools;
+  /** Cards the admin asked for with an app tool during its turn, for the message about to be stored (previews.ts). */
+  cards?: (conversationId: string) => MessageBlock[];
   /** Reads Mind messages that arrived after the app last looked (tests pass a fake). Default: the minds CLI. */
   lateMinds?: typeof lateMindReplies;
   /** When to look again for a Mind's late reply after a turn, in ms (tests pass []). */
@@ -391,7 +393,7 @@ export class TurnCoordinator {
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : offer?.blocks ?? result.blocks;
           // A DM reply keeps the project its turn ran in (stage 47): the DM may have moved on while it ran.
           const ranHere = conv.kind === 'direct' && facts.localFiles ? [{ type: 'ran_in' as const, workspaceId: scope || null }] : [];
-          const trace = [...(q?.blocks ?? blocks), ...ranHere];
+          const trace = [...(q?.blocks ?? blocks), ...ranHere, ...(agent.admin ? this.deps.cards?.(conversationId) ?? [] : [])];
           const message = await db.insertMessage({
             conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? offer?.text ?? text,
             blocks: opts.task ? [{ type: 'assignment', task: opts.task }, ...trace] : trace,

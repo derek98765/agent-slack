@@ -4,7 +4,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { MAX_LANES } from './lanes.ts';
 import {
-  APP_SERVER, APP_TOOLS, ENGINES, nextFreeName, sameAgentName, templateEngine,
+  APP_SERVER, APP_TOOLS, ENGINES, PREVIEW_PAGES_MAX, nextFreeName, sameAgentName, templateEngine,
   type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type WorkspaceInfo,
 } from 'shared';
 
@@ -287,6 +287,21 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Posted in #${conv.title}.`;
     }), { alwaysLoad: true }),
 
+    tool('show_preview', `Show the user the work in their browser: a card under your message, with a picture of the page and an Open preview button. The app starts whatever it needs and waits for the page to load, so this returns at once. Use it without being asked, once when there is a first version worth seeing and again when you wrap up; never for work with nothing to look at. Then say in one plain line that it's below ("Here's your page, have a look."), with no address and no talk of servers or ports.`, {
+      ...(here ? {} : { channel: z.string().describe('The work channel whose work to show (id or name)') }),
+      pages: z.array(z.object({
+        name: z.string().trim().min(1).max(80).describe("What to call the page, in the user's language and plain words: \"Home page\", \"Sign-up form\""),
+        page: z.string().trim().max(300).optional().describe('Which page: its file ("about.html") or its address in the app ("/pricing"). Leave out for the home page.'),
+      })).min(1).max(PREVIEW_PAGES_MAX).describe('The pages this work changed, the most important first'),
+      server: z.string().trim().max(80).optional().describe("Only when the project has several servers and the first isn't the one to show"),
+    }, (a: { channel?: string; pages: { name: string; page?: string }[]; server?: string }) => run(async () => {
+      const conv = await channelFor(a.channel);
+      // In the Manager's DM the card belongs under its reply there.
+      const showIn = here ? undefined : (await call<ConversationWithMembers[]>('GET', '/api/conversations')).find((c) => c.kind === 'direct' && c.members[0]?.admin)?.id;
+      await call('POST', `/api/conversations/${conv.id}/preview`, { pages: a.pages, server: a.server, showIn });
+      return 'The card will be under your reply. It says "Getting ready" until the page has loaded, and the user opens it there. Now write your reply.';
+    }), { alwaysLoad: true }),
+
     // ---- edits and removals (ask first)
     tool('update_agent', "Edit an agent's name, avatar, description, persona, model or reply length.", {
       agent: z.string().describe('Agent id or name'),
@@ -362,8 +377,8 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     }), { alwaysLoad: true }),
   ];
 
-  // In a channel the admin gets only the channel tools (APP_TOOLS says which).
-  const channelTools = new Set(APP_TOOLS.filter((t) => t.channel || (opts.main && !!opts.workSourceId && t.main)).map((t) => t.name));
+  // In a channel the admin gets only the channel tools (APP_TOOLS says which). A planning channel has no work to preview.
+  const channelTools = new Set(APP_TOOLS.filter((t) => (t.channel && !(opts.main && t.name === 'show_preview')) || (opts.main && !!opts.workSourceId && t.main)).map((t) => t.name));
   const given = here ? tools.filter((t) => channelTools.has(t.name)) : tools.filter((t) => !APP_TOOLS.some((info) => info.main && info.name === t.name));
   return { server: createSdkMcpServer({ name: APP_SERVER, version: '1.0.0', tools: given }), definitions: given };
 }

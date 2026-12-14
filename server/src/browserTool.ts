@@ -21,7 +21,7 @@ const MAX_FULL_HEIGHT = 6000;
 
 // One headless Chromium for the whole app, started on first use; each turn gets its own context (cookies, tabs).
 let browser: Promise<Browser> | null = null;
-function getBrowser(): Promise<Browser> {
+export function getBrowser(): Promise<Browser> {
   browser ??= import('playwright').then(({ chromium }) => chromium.launch()).catch((err: unknown) => {
     browser = null;
     throw new Error(`The browser could not start (${err instanceof Error ? err.message.split('\n')[0] : err}). Run "npx playwright install chromium" in the app's folder.`);

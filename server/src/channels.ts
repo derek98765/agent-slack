@@ -216,6 +216,8 @@ export interface ChannelOpsDeps extends ChannelDeps {
   busy: (conversationId: string) => boolean;
   /** Stops everything in the conversation and waits until it's idle. */
   stop: (conversationId: string) => Promise<void>;
+  /** Ends what else runs for the conversation (its preview), before its folder may go. */
+  closing?: (conversationId: string) => Promise<void>;
   /** Drops activity items pointing at deleted things. */
   prune: () => Promise<unknown>;
 }
@@ -274,6 +276,7 @@ export class ChannelOps {
     let keptWorktree: string | null = null;
     let warning: string | null = null;
     if (p.conv) {
+      await this.d.closing?.(p.conv.id);
       const state = await this.branchState(p.conv);
       if (state.worktree && state.merged && !state.dirty) {
         const ws = (await db.getWorkspace(p.conv.workspaceId!))!;
@@ -317,6 +320,7 @@ export class ChannelOps {
     if (p.conv?.isMain) throw new ChannelError('#general is removed only when the project is removed');
     if (p.conv && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
     if (p.conv) {
+      await this.d.closing?.(p.conv.id);
       await db.deleteConversation(p.conv.id);
       bus.emit({ type: 'conversation.deleted', conversationId: p.conv.id });
     }

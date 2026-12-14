@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import {
   canWrite, onVacation, planOf, questionOf, taskOfferOf, taskReportText,
-  type Agent, type ConversationWithMembers, type Message, type TaskOfferBlock, type TaskOutcome, type TaskReportBlock,
+  type Agent, type ConversationWithMembers, type Message, type PreviewBlock, type TaskOfferBlock, type TaskOutcome, type TaskReportBlock,
 } from 'shared';
 import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
 import type { Orchestrator } from './orchestrator.ts';
@@ -9,7 +9,11 @@ import { taskSlug } from './taskFlow.ts';
 import { finalText, settleTaskOffer, shortResult } from './taskOffers.ts';
 import { defaultBranch, isGitRepo } from './worktrees.ts';
 
-export interface ChatTaskDeps extends ChannelDeps { orchestrator: Orchestrator }
+export interface ChatTaskDeps extends ChannelDeps {
+  orchestrator: Orchestrator;
+  /** What a channel's work shows in the browser (previews.ts), for its result card. */
+  preview?: (conversationId: string) => Promise<PreviewBlock | null>;
+}
 
 /** How a channel's round ended, when it didn't simply finish. */
 interface RoundEnd { outcome: Exclude<TaskOutcome, 'done'>; why: string }
@@ -167,6 +171,7 @@ export class ChatTasks {
     // Split into lanes: it ends when they are merged, not when this channel goes quiet.
     const lanes = (await db.getLaneData(conversationId)).plan as { phase?: string } | null;
     if (!end && lanes && lanes.phase !== 'reported') return;
+    const preview = await this.d.preview?.(conversationId);
     const messages = await db.listMessages(conversationId);
     if (!end && asksUser(messages)) return;
 
@@ -180,7 +185,7 @@ export class ChatTasks {
         : last ? { outcome: 'done', why: finalText(last) } : { outcome: 'failed', why: 'No agent replied in the channel.' });
     const block: TaskReportBlock = {
       type: 'task_report', conversationId, channel: channel.title, title: origin.title,
-      outcome: ended.outcome, result: shortResult(ended.why, this.d.userName()),
+      outcome: ended.outcome, result: shortResult(ended.why, this.d.userName()), ...(preview ? { preview } : {}),
     };
     const text = taskReportText(block);
     const message = await db.sql.tx(async () => {

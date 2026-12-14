@@ -4,6 +4,7 @@ import type { QuestionBlock } from './questions.ts';
 import type { PlanBlock } from './plans.ts';
 import type { SessionReviewBlock } from './sessionReview.ts';
 import type { TaskOfferBlock, TaskReportBlock } from './taskOffers.ts';
+import type { PreviewBlock, PreviewStatus } from './previews.ts';
 export * from './sessionReview.ts';
 
 /** A local folder, usually a git repo. Channels belong to one; agents work in it on non-main branches (see Conversation). */
@@ -328,6 +329,8 @@ export type MessageBlock = { at?: string } & (
   | TaskReportBlock
   /** On the user's message when they picked "Do it here" on a suggested task: that reply doesn't suggest one again. */
   | { type: 'task_here'; sourceMessageId: string }
+  /** The channel's work, to open in the browser (stage 58); see previews.ts. */
+  | PreviewBlock
 );
 
 /** open: waiting, the source message not handed to the agent yet. accepted: moved (a folder became a project first).
@@ -716,6 +719,7 @@ export type ServerEvent =
   | { type: 'workspaces.changed' }
   /** The data sync's state changed (see SyncStatus). */
   | { type: 'sync.changed'; sync: SyncStatus }
+  | { type: 'preview.changed'; preview: PreviewStatus }
   /** Data from the other laptop replaced what this server had: open tabs reload. */
   | { type: 'data.reloaded' };
 
@@ -888,6 +892,7 @@ export * from './questions.ts';
 export * from './projectHint.ts';
 export * from './plans.ts';
 export * from './taskOffers.ts';
+export * from './previews.ts';
 
 /** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card.
  *  `start_task` is the line on a suggested task's card; it counts as seen once the user has started a task from one. */
