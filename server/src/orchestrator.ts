@@ -69,7 +69,10 @@ export function buildCatchUp(
   const mine = (m: Message) => m.sender === 'agent' && m.agentId === agent.id && !fromUser(m);
   const shown = fresh.filter((m) => (m.sender !== 'system' || STOP_NOTE.test(m.text) || isDroppedNote(m.text)) && (mine(m) ? own : !skip.has(m.id)));
   const news = shown.some((m) => !mine(m));
-  const lines = shown
+  // A reply is stored when it ends but dated when it began. A fresh session reads them as the chat shows them, so its own
+  // reply never seems to answer a message that came in while it was writing.
+  const inOrder = own ? [...shown].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)) : shown;
+  const lines = inOrder
     .map((m) => `[${fromUser(m) ? userName : m.sender === 'system' ? 'System' : mine(m) ? `${agent.name} (you)` : names.get(m.agentId ?? '') ?? 'Agent'}]: ${m.text}`);
   if (!lines.length) return { bundle: '', upTo: fresh.at(-1)?.id ?? lastSeenId, news };
   const header = includeHeader
@@ -369,8 +372,7 @@ export class Orchestrator {
         return !read ? 'drop' : read.outcome === 'offered' ? null : { kind: 'chat', text: read.text };
       },
     }).done;
-    // How far the Manager has read stays as it was: a working agent's reply is dated when it started, before this message,
-    // so moving on would hide it from the follow-up.
+    // How far the Manager has read stays as it was, so the follow-up gets the message again with everything else.
     const outcome = (read as ReturnType<typeof parseBeside>)?.outcome;
     if (!outcome || !result || result.error || result.apiError || result.stopped || st.gen !== gen) return [];
     if (outcome === 'queued') { queued.told = true; return []; }
@@ -812,7 +814,7 @@ export class Orchestrator {
     const taskOffers = conv.kind === 'direct' && agent.engine !== 'minds' && !plan && !doHere ? { reminder: taskReminder(!!agent.admin) } : undefined;
     const result = await turns.startTurn(conversationId, agentId, build(!!session), { scope, freshPrompt: () => build(false), plan, edits, taskOffers }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
-    await this.maybeSummarize(conversationId, agentId, scope, result, !session);
+    await this.maybeSummarize(conversationId, agentId, scope, result, !session, asked.id); // a later message has its own turn
     return [];
   }
 
@@ -932,7 +934,7 @@ export class Orchestrator {
       else if (box.parsed.assignments.length || box.parsed.ask) q.handed = true;
       else if (++q.asked > 1) st.queue.delete(id); // told twice, and it chose not to
     }
-    await this.maybeSummarize(conversationId, pmId, scope, pmResult, !session);
+    await this.maybeSummarize(conversationId, pmId, scope, pmResult, !session, upTo);
     if (box.parsed) for (const fn of this.pmReplyListeners) {
       try { fn(conversationId, box.parsed, followingAssignment); } catch (err) { console.error(`PM reply listener for ${conversationId} failed:`, err); }
     }
@@ -992,8 +994,10 @@ export class Orchestrator {
   /** After a turn whose context passed the threshold: the agent writes a summary from its own session (cheap, it is all
    *  cached), the app posts a "summarized up to here" divider carrying that cost, and the agent's next turn starts a
    *  fresh session from the summary. Other agents keep their sessions until theirs pass the threshold too. A turn that
-   *  itself started a fresh session is never summarized: its context is only the base prompt plus the summary. */
-  private async maybeSummarize(conversationId: string, agentId: string, scope: string, result: RunTurnResult | null, freshSession: boolean): Promise<void> {
+   *  itself started a fresh session is never summarized: its context is only the base prompt plus the summary.
+   *  `seenId`: the last message this turn read. What came in since (while it replied, or while the summary was written) is
+   *  not in the summary, and stays new for the agent. */
+  private async maybeSummarize(conversationId: string, agentId: string, scope: string, result: RunTurnResult | null, freshSession: boolean, seenId: string | null): Promise<void> {
     // Not when a switch to another engine waits: its handover comes next, from this same session.
     if (freshSession || !result || result.error || !result.sessionId || this.holds.has(agentId) || (result.usage?.contextTokens ?? 0) < SUMMARY_THRESHOLD) return;
     const { db, bus, turns } = this.deps;
@@ -1006,8 +1010,12 @@ export class Orchestrator {
       scope, finalize: () => 'drop', usageKind: 'summary', noTools: true,
     }).done;
     if (!written || written.error || written.apiError || st.gen !== gen || !written.text.trim()) return;
-    const upTo = (await db.listMessages(conversationId)).filter((m) => m.sender !== 'system').at(-1);
-    await db.summaries.set(conversationId, written.text.trim(), upTo?.id ?? null, agentId);
+    // Its own replies right after what it read are in its session too.
+    const messages = await db.listMessages(conversationId);
+    let at = messages.findIndex((m) => m.id === seenId);
+    const own = (m: Message | undefined) => m?.sender === 'agent' && m.agentId === agentId && !fromUser(m);
+    while (own(messages[at + 1])) at += 1;
+    await db.summaries.set(conversationId, written.text.trim(), messages[at]?.id ?? null, agentId);
     // This session started from the agent's handover, if it had one, so the summary carries it on.
     await db.handovers.delete(conversationId, agentId);
     const k = Math.round((result.usage?.contextTokens ?? 0) / 1000);
@@ -1016,7 +1024,7 @@ export class Orchestrator {
       text: `Summarized up to here: ${agent.name}'s context reached ${k}k tokens, so it continues in a fresh session that starts from the summary.`,
     });
     bus.emit({ type: 'message.created', message: divider });
-    await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0, lastSeenMessageId: divider.id });
+    await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: null, costUsd: 0 }); // how far it read stays
   }
 
   /** An agent reads what's new and replies. In a discussion (`turn` set) its reply ends with the discussion note, a PASS
@@ -1061,7 +1069,7 @@ export class Orchestrator {
       ...(turn ? { finalize: (r: RunTurnResult) => (isPass(r.text) ? 'drop' as const : null) } : {}),
     }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: upTo });
-    await this.maybeSummarize(conversationId, agentId, scope, result, !session);
+    await this.maybeSummarize(conversationId, agentId, scope, result, !session, upTo);
     if (turn) {
       if (result && !result.error && !result.stopped && result.text.trim() && !isPass(result.text)) turn.onSaid();
       return [];

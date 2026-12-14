@@ -93,7 +93,7 @@ describe('a new message while agents work', () => {
     await s.idle();
     expect(s.who()).toBe('PM Dana beside PM Dana PM');
     expect(s.calls[3].prompt).toContain('was told it is queued: "also add a footer"');
-    expect(s.calls[3].prompt).toContain('[Dana]: Built it.'); // her report is dated before the message she didn't see
+    expect(s.calls[3].prompt).toContain('[Dana]: Built it.');
     expect(s.calls[5].prompt).toContain('also asked for this while the agents worked: "also add a footer"');
     expect((await s.texts()).filter((t) => t.includes('are in.'))).toHaveLength(1);
     await s.post('thanks');

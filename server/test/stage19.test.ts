@@ -106,15 +106,15 @@ async function flow() {
   const ws = (await db.createWorkspace({ name: 'Proj', path: join(dataDir, 'workspace') }));
   (await db.setSetting('selected_workspace_id', ws.id));
   const calls: RunTurnInput[] = [];
-  const state = { context: 1000, n: 0, write: null as null | ((i: RunTurnInput) => void), toolUse: false };
+  const state = { context: 1000, n: 0, write: null as null | ((i: RunTurnInput) => void | Promise<void>), toolUse: false };
   const run = async (i: RunTurnInput): Promise<RunTurnResult> => {
     calls.push(i);
     state.n += 1;
-    state.write?.(i);
+    await state.write?.(i);
     const summary = i.prompt.includes('Write that summary now');
     const text = summary ? '## Goal\n- ship the launch page' : `reply ${state.n}`;
     return {
-      text, blocks: [...(state.toolUse && i.team ? [{ type: 'tool_use' as const, id: 't', name: 'Write', input: { file_path: join(i.team.dir, 'topics', 'build.md') } }] : []), { type: 'text' as const, text }], sessionId: i.sessionId ?? `s-${state.n}`, costUsd: 0.01 * state.n, error: null,
+      text, blocks: [...(state.toolUse && i.team ? [{ type: 'tool_use' as const, id: 't', name: 'Write', input: { file_path: join(i.team.dir, 'topics', 'build.md') } }] : []), { type: 'text' as const, text }], sessionId: i.sessionId ?? `${i.agent.engine === 'codex' ? 'codex:' : ''}s-${state.n}`, costUsd: 0.01 * state.n, error: null,
       usage: { inputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 0, outputTokens: 10, contextTokens: summary ? 500 : state.context },
     };
   };
@@ -159,6 +159,47 @@ describe('rolling summary', () => {
     expect(fresh.prompt).toContain('[Derek]: second'); // the tail, word for word
     expect(fresh.prompt).toMatch(/\(Now:\)\nthird$/);
     expect((await db.usage.conversationTotals(dm.id)).turns).toBe(4);
+  });
+
+  it('answers a message sent while the agent replies or writes the summary, once, after the summary', async () => {
+    for (const engine of ['claude', 'codex'] as const) for (const kind of ['group', 'direct'] as const) for (const moment of ['reply', 'summary'] as const) {
+      const at = `${engine} ${kind} ${moment}`;
+      const { db, ws, calls, state, orchestrator, say } = (await flow());
+      const eve = db.createAgent({ name: 'Eve', engine });
+      const c = (await db.createConversation({ kind, title: 'launch', workspaceId: ws.id }));
+      (await db.addMember(c.id, eve.id));
+      await say(c.id, '@Eve first');
+      state.context = SUMMARY_THRESHOLD + 1;
+      let sent = false;
+      state.write = async (i) => {
+        if (sent || i.prompt.includes('Write that summary now') !== (moment === 'summary')) return;
+        sent = true;
+        await new Promise((r) => setTimeout(r, 5)); // dated after the turn began
+        const m = (await db.insertMessage({ conversationId: c.id, sender: 'user', text: '@Eve and the footer?' }));
+        orchestrator.handleUserMessage((await db.getConversation(c.id))!, m);
+      };
+      await say(c.id, '@Eve second');
+      const covered = (await db.summaries.get(c.id))!.upToMessageId;
+      const turns = calls.filter((i) => !i.prompt.includes('Write that summary now'));
+      expect(turns, at).toHaveLength(3);
+      expect(turns.filter((i) => i.prompt.includes('and the footer?')), at).toHaveLength(1);
+      expect(turns[2].sessionId, at).toBeNull();
+      expect(turns[2].prompt, at).toContain('- ship the launch page');
+      expect(turns[2].prompt.indexOf('ship the launch page'), at).toBeLessThan(turns[2].prompt.indexOf('and the footer?'));
+      // Its own reply comes before the message it hadn't read, so that one doesn't look answered.
+      expect(turns[2].prompt.indexOf('reply 2'), at).toBeGreaterThan(-1);
+      expect(turns[2].prompt.indexOf('reply 2'), at).toBeLessThan(turns[2].prompt.indexOf('and the footer?'));
+      // The summary covers the second message, and not the one that came in meanwhile.
+      const texts = (await db.listMessages(c.id)).map((m) => [m.id, m.text]);
+      const upTo = texts.findIndex(([id]) => id === covered);
+      expect(upTo, at).toBeGreaterThanOrEqual(texts.findIndex(([, t]) => t === '@Eve second'));
+      expect(upTo, at).toBeLessThan(texts.findIndex(([, t]) => t === '@Eve and the footer?'));
+      // Nothing is left to answer.
+      state.write = null;
+      state.context = 1000;
+      await say(c.id, '@Eve thanks');
+      expect(calls.at(-1)!.prompt, at).not.toContain('and the footer?');
+    }
   });
 
   it('a channel member catching up in a fresh session gets the summary and only what came after', async () => {
