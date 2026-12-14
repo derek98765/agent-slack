@@ -97,6 +97,8 @@ export interface AppDeps {
   now?: () => number;
   /** Claude Code's and Codex's settings files, for a moved TODO.md (tests pass copies). Default: the user's. */
   todoAccessFiles?: AccessFiles;
+  /** This laptop's name (machine.ts). */
+  machineName?: string;
 }
 
 type AgentBody = {
@@ -276,11 +278,12 @@ function refused(c: Context, e: unknown) {
   throw e;
 }
 
-export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir(), todoAccessFiles }: AppDeps): Hono {
+export function createApp({ db, bus, turns, orchestrator, approvals, questions = new QuestionBroker({ db, bus }), dataDir, importDir, codexImportDir = join(homedir(), '.codex', 'agents'), geminiImportDir = join(homedir(), '.gemini', 'agents'), grokImportDir = join(homedir(), '.grok', 'agents'), profile, engines = () => enginesInfo(), setupProjectPath, ghSignedIn, mindDetails = (id) => readMindDetails(id), cognitions = (ids, onEach) => mindCognitions(ids, undefined, undefined, onEach), sync = null, portraitJobs = new PortraitJobs({ dataDir }), codex = { setup: codexSetup, install: installCodex, login: startCodexLogin }, startCleanup = false, now, switcher = new EngineSwitcher({ db, bus, turns, orchestrator }), home = homedir(), todoAccessFiles, machineName }: AppDeps): Hono {
   const app = new Hono();
   const tasks = new TaskStore(db.sql);
-  const todos = new TodoBoard({ db, bus, tasks, dataDir, access: todoAccessFiles, paused: () => !!sync?.loading });
+  const todos = new TodoBoard({ db, bus, tasks, dataDir, access: todoAccessFiles, machineName, paused: () => !!sync?.loading });
   tasks.rows = todos;
+  turns.tidyManager = todos.hideIds;
   app.onError((e, c) => {
     if (e instanceof TodoError) return c.json({ error: e.message, ...(e.current ? { current: e.current } : {}) }, 409);
     console.error(e);
@@ -1122,7 +1125,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     let conv = (await db.getConversation(c.req.param('id')));
     if (!conv) return c.json({ error: 'not found' }, 404);
     const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; images?: unknown; asAdmin?: unknown };
-    const words = typeof body.text === 'string' ? body.text.trim() : '';
+    const typed = typeof body.text === 'string' ? body.text.trim() : '';
+    const words = body.asAdmin === true ? todos.hideIds(typed) : typed;
     if (conv.archivedAt) return c.json({ error: `#${conv.title} is archived: unarchive it to reply`, archived: true }, 409);
     // The admin's post_message tool: the message shows as from the admin and is handled like the user's.
     const admin = body.asAdmin === true ? db.admin() : null;

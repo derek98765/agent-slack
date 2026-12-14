@@ -610,8 +610,14 @@ export interface TodoInfo {
   workspaceId: string;
   /** `project`: in the project's folder. `app`: in the app's data (with a link in the project's folder). `both`: in the
    *  app's data, while this laptop's project folder has a different one. `missing`: the board has its cards, but the
-   *  file isn't here (`file` is where it should be). */
-  place: 'project' | 'app' | 'both' | 'missing';
+   *  file isn't here (`file` is where it should be). `elsewhere`: the file is on another laptop and never was on this one. */
+  place: 'project' | 'app' | 'both' | 'missing' | 'elsewhere';
+  /** For `missing`: its cards can be kept without it, since no other laptop still has it. */
+  canDetach?: boolean;
+  /** For `elsewhere`: it is in the app's data there, so the sync brings it. Otherwise it stays in that project folder. */
+  moved?: boolean;
+  /** For `elsewhere`: this laptop's project folder has a TODO.md of its own, with other items. */
+  ownFile?: boolean;
   file: string;
   /** Committed to the project's git. */
   tracked: boolean;
@@ -628,7 +634,11 @@ export interface TodoInfo {
 }
 
 /** What TODO.md says about one card beyond the card itself. */
-export interface TodoDetail { section: string | null; solution: string; notes: { heading: string; text: string }[] }
+export interface TodoDetail {
+  section: string | null; solution: string; notes: { heading: string; text: string }[];
+  /** The whole row as written, to tell whether anything in it changed. */
+  row: string;
+}
 
 /** A position that sorts between two neighbours (either may be missing at the ends of a column). */
 export function positionBetween(before: number | undefined, after: number | undefined): number {

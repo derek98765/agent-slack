@@ -272,12 +272,13 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       title: z.string().trim().min(1).max(200).optional(),
       details: z.string().max(6000).optional().describe('Replaces the details, so keep the requirements that still count'),
       status: todoWords.optional().describe('Done only after the work passed review or the user confirmed it'),
-      solution: z.string().max(2000).optional().describe('A solution the user approved'),
-    }, (a: { workspace?: string; id: string; title?: string; details?: string; status?: string; solution?: string }) => run(async () => {
+      solution: z.string().max(2000).optional().describe('A solution the user approved, for an item that has none. Leave it out otherwise: what is recorded stays.'),
+      replacesSolution: z.boolean().optional().describe('True only when the user replaced or withdrew the recorded solution. The old one moves to the details.'),
+    }, (a: { workspace?: string; id: string; title?: string; details?: string; status?: string; solution?: string; replacesSolution?: boolean }) => run(async () => {
       const ws = await workspaceFor(a.workspace);
       const { workspace: _ws, id, ...patch } = a;
       const task = await call<Task>('PUT', `/api/workspaces/${ws.id}/todo/items/${encodeURIComponent(id)}`, patch);
-      return `Updated "${task.title}" (${id}) in ${ws.name}'s TODO.md.`;
+      return `Updated "${task.title}" in ${ws.name}'s TODO.md.`;
     }), { alwaysLoad: true }),
 
     tool('clean_up_todo', 'Clean up TODO.md in one call. The app makes the changes, keeps a backup, and keeps the original wording of merged items in the file.', {

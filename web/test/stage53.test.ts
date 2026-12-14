@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Task, TodoInfo } from 'shared';
+import { api } from '../src/api.ts';
+import { useDialogs } from '../src/dialog.tsx';
+import { deleteChannelAndTask } from '../src/menus.ts';
 import { notInTodo, stillOpen, todoOffer, todoProblems, unsavedTask } from '../src/tasks.ts';
 
 const todo = (workspaceId: string, more: Partial<TodoInfo> = {}): TodoInfo => ({
@@ -24,6 +27,34 @@ describe('a TODO.md that has gone', () => {
     expect(todoProblems([gone], ['b'])).toEqual([]);
     expect(todoOffer([gone], ['a'])).toBeNull();
     expect(notInTodo({ workspaceId: 'a', todoId: null } as Task, [gone])).toBe(false);
+  });
+});
+
+describe('deleting a card while its row changes', () => {
+  const task = { id: 'x', title: 'Add tests' };
+  /** Asks to delete, changes the row to `after` while the question is open, presses Delete. */
+  async function remove(after: string) {
+    let row = '| Open | Add tests | |';
+    const gone: string[] = [];
+    vi.spyOn(api, 'todoDetail').mockImplementation(async () => ({ section: null, solution: '', notes: [], row }));
+    vi.spyOn(api, 'deleteTask').mockImplementation(async (id) => { gone.push(id); });
+    const done = deleteChannelAndTask(undefined, task);
+    await vi.waitFor(() => expect(useDialogs.getState().list).toHaveLength(1));
+    const [question] = useDialogs.getState().list;
+    if (question.kind !== 'ask') throw new Error('not a question');
+    expect(question.opts.body).toContain('Its row in TODO.md is removed too.');
+    row = after;
+    question.done({ checked: false });
+    await done;
+    const [told] = useDialogs.getState().list;
+    if (told?.kind === 'tell') told.done();
+    return { gone, told: told?.opts.title };
+  }
+
+  it('stops when the solution or the status is new, and deletes when nothing is', async () => {
+    expect(await remove('| Open | Add tests | Use vitest |')).toEqual({ gone: [], told: 'Not deleted' });
+    expect(await remove('| Done | Add tests | |')).toEqual({ gone: [], told: 'Not deleted' });
+    expect(await remove('| Open | Add tests | |')).toEqual({ gone: ['x'], told: undefined });
   });
 });
 

@@ -6,7 +6,7 @@ import type { TaskStore } from './tasks.ts';
 import type { TodoBoard } from './todoBoard.ts';
 import { todoStatus, type TodoCleanup } from './todo.ts';
 
-const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+const plain = (v: unknown) => (typeof v === 'string' ? v : undefined);
 /** A status as the file writes it (Open, Partial, Blocked, Done), or as the board names it. */
 function statusOf(v: unknown): TaskStatus | undefined {
   if (v === 'in_progress' || v === 'review' || v === 'backlog' || v === 'done') return v;
@@ -30,6 +30,8 @@ export interface TodoRouteDeps {
 /** The TODO.md routes (stage 53). A refused change (TodoError) is answered as 409 by the app's error handler. */
 export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask }: TodoRouteDeps): void {
   const body = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  /** Text an agent wrote for the file: row ids are for its tools, never for the words. */
+  const str = (v: unknown) => { const s = plain(v); return s === undefined ? undefined : todos.hideIds(s); };
   const project = (c: Context) => db.getWorkspace(c.req.param('id') ?? '');
 
   /** Each project's TODO.md, and whether Claude Code and Codex may write where moved ones are. */
@@ -54,7 +56,7 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask }: TodoRo
     if (!await project(c)) return c.json({ error: 'not found' }, 404);
     const b = await body(c);
     if (b.status !== undefined && !statusOf(b.status)) return c.json({ error: 'status must be Open, Partial, Blocked or Done' }, 400);
-    return c.json(await todos.updateItem(c.req.param('id'), c.req.param('item'), { title: str(b.title)?.trim() || undefined, details: str(b.details), solution: str(b.solution), status: statusOf(b.status) }));
+    return c.json(await todos.updateItem(c.req.param('id'), c.req.param('item'), { title: str(b.title)?.trim() || undefined, details: str(b.details), solution: str(b.solution), status: statusOf(b.status), replacesSolution: b.replacesSolution === true }));
   });
 
   /** The Manager's clean-up: `{ merge, order, convert }` (see TodoCleanup). */
@@ -62,7 +64,8 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask }: TodoRo
     if (!await project(c)) return c.json({ error: 'not found' }, 404);
     const b = await body(c) as TodoCleanup;
     if (!b.merge?.length && !b.order?.length && !b.convert?.length) return c.json({ error: 'nothing to change' }, 400);
-    return c.json(await todos.cleanUp(c.req.param('id'), b));
+    const merge = b.merge?.map((m) => ({ ...m, title: todos.hideIds(m.title), ...(m.details ? { details: todos.hideIds(m.details) } : {}) }));
+    return c.json(await todos.cleanUp(c.req.param('id'), { ...b, ...(merge ? { merge } : {}) }));
   });
 
   /** The user's Clean up button: the Manager does it in the project's #general. */

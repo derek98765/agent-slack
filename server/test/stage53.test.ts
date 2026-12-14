@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appToolName, type ServerEvent, type Task, type TodoInfo } from 'shared';
 import { createApp } from '../src/app.ts';
 import { createAppTools } from '../src/appTool.ts';
-import { openTestDb } from '../src/db.ts';
+import { Db, openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { ApprovalBroker, decide } from '../src/permissions.ts';
@@ -15,15 +15,17 @@ import { adminGuide, buildPersonaAppend } from '../src/prompt.ts';
 import { copyFiles, SYNCED_DIRS } from '../src/sync.ts';
 import { TodoBoard } from '../src/todoBoard.ts';
 import { TaskStore } from '../src/tasks.ts';
-import { allowInClaude, allowInCodex, allowTodoFolder, editTodoFile, locateTodo, todoAccess, todoDir } from '../src/todoFiles.ts';
+import { allowInClaude, allowInCodex, allowTodoFolder, editTodoFile, locateTodo, ownTodoFiles, todoAccess, todoDir } from '../src/todoFiles.ts';
 import { parseTodo } from '../src/todo.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { makeAdmin, tempRepo } from './helpers.ts';
 
 const FILE = '# TODO\n\nIntro.\n\n## Feedback\n\n| Status | Task | Solution |\n| --- | --- | --- |\n| Open | **Fix login.** It fails. [Notes](#login-notes) | Use a token |\n| Partial | Rename \\| move | |\n| Blocked | Waits | |\n| Done | Old one | |\n\n#### Login notes\n\nSteps here.\n';
 
-async function setup(opts: { file?: string | null; git?: boolean } = {}) {
-  const db = await openTestDb();
+async function setup(opts: { file?: string | null; git?: boolean; reply?: () => string; on?: { db: Db; machine: string } } = {}) {
+  // `on`: the second laptop, with the first one's database as the sync leaves it and folders of its own.
+  const db = opts.on ? new Db(opts.on.db.sql, opts.on.db.agents, opts.on.machine) : await openTestDb();
+  if (opts.on) await db.loadAdmin();
   const bus = new EventBus();
   const events: ServerEvent[] = [];
   bus.subscribe((e) => events.push(e));
@@ -32,16 +34,16 @@ async function setup(opts: { file?: string | null; git?: boolean } = {}) {
   const path = opts.git ? tempRepo() : mkdtempSync(join(tmpdir(), 'proj-'));
   const inProject = join(path, 'TODO.md');
   if (opts.file !== null) writeFileSync(inProject, opts.file ?? FILE);
-  const ws = await db.createWorkspace({ name: 'Demo Shop', path });
-  const pm = db.createAgent({ name: 'PM' });
-  await makeAdmin(db, pm.id);
+  if (opts.on) await db.setWorkspacePath((await db.listWorkspaces())[0].id, path);
+  const ws = opts.on ? (await db.listWorkspaces())[0] : await db.createWorkspace({ name: 'Demo Shop', path });
+  if (!opts.on) await makeAdmin(db, db.createAgent({ name: 'PM' }).id);
   const approvals = new ApprovalBroker({ db, bus });
-  const run = async () => ({ text: '', blocks: [], sessionId: null, costUsd: 0, error: null });
+  const run = async () => { const text = opts.reply?.() ?? ''; return { text, blocks: text ? [{ type: 'text' as const, text }] : [], sessionId: null, costUsd: 0, error: null }; };
   const turns = new TurnCoordinator({ db, bus, run, dataDir, approvals });
   const orchestrator = new Orchestrator({ db, bus, turns, userName: 'Derek' });
   const profile = new ProfileStore(db, dataDir, () => 'derek');
   const access = { claude: join(home, '.claude', 'settings.json'), codex: join(home, '.codex', 'config.toml') };
-  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: dataDir, profile, todoAccessFiles: access });
+  const app = createApp({ db, bus, turns, orchestrator, approvals, dataDir, importDir: dataDir, profile, todoAccessFiles: access, machineName: opts.on ? 'Work Mac' : 'Home Mac' });
   const call = async (method: string, url: string, body?: unknown) => {
     const res = await app.request(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: res.status === 204 ? null : await res.json() };
@@ -70,7 +72,7 @@ describe('the board reads TODO.md', () => {
     expect(readFileSync(inProject, 'utf8')).toBe(FILE);
     expect((await board()).map((t) => t.id)).toEqual(tasks.map((t) => t.id));
     expect(await info()).toMatchObject({ place: 'project', open: 1, total: 4, suggestMove: true, suggestCleanup: false, tracked: false });
-    expect((await call('GET', `/api/tasks/${(await card('Fix login')).id}/todo`)).body).toEqual({ section: 'Feedback', solution: 'Use a token', notes: [{ heading: 'Login notes', text: 'Steps here.' }] });
+    expect((await call('GET', `/api/tasks/${(await card('Fix login')).id}/todo`)).body).toEqual({ section: 'Feedback', solution: 'Use a token', notes: [{ heading: 'Login notes', text: 'Steps here.' }], row: '| Open | **Fix login.** It fails. [Notes](#login-notes) | Use a token |' });
   });
 
   it('does nothing until someone asks, and keeps today\'s board without a file', async () => {
@@ -182,7 +184,14 @@ describe('moving it into the app\'s data', () => {
     expect(SYNCED_DIRS).toContain('todos');
     const out = mkdtempSync(join(tmpdir(), 'sync-'));
     await copyFiles(dataDir, out);
-    expect(readFileSync(data().replace(dataDir, out), 'utf8')).toBe(readFileSync(data(), 'utf8'));
+    const copy = data().replace(dataDir, out);
+    expect(readFileSync(copy, 'utf8')).toBe(readFileSync(data(), 'utf8'));
+    // A status changed within the second of the last sync: the same size and time, but not the same text.
+    const at = new Date(1_800_000_000_000);
+    writeFileSync(data(), readFileSync(data(), 'utf8').replace('| Open |', '| Done |'));
+    utimesSync(copy, at, at); utimesSync(data(), at, at);
+    await copyFiles(dataDir, out);
+    expect(readFileSync(copy, 'utf8')).toContain('| Done | **Fix login');
   });
 });
 
@@ -399,6 +408,82 @@ describe('nothing the user wrote gets lost', () => {
     expect((await call('update_todo', { id: ids[1], details: 'Both' })).isError).toBeFalsy();
   });
 
+  it('keeps a solution the user approved, whatever the Manager sends', async () => {
+    const { tools, inProject } = await setup();
+    const call = tools();
+    const id = /\[(\w+)\] Open: \*\*Fix login/.exec((await call('list_todo', {})).content[0].text)![1];
+    for (const solution of ['', '  ', 'Something else']) {
+      const r = await call('update_todo', { id, details: 'It fails. Suggested fix (not approved yet): use a token', solution });
+      expect([r.isError, r.content[0].text]).toEqual([true, expect.stringContaining('a solution the user approved')]);
+    }
+    expect(readFileSync(inProject, 'utf8')).toBe(FILE);
+    expect((await call('update_todo', { id, solution: 'Use a token, for a day' })).isError).toBeFalsy(); // adds to it
+    expect((await call('update_todo', { id, solution: 'Use a cookie', replacesSolution: true })).isError).toBeFalsy();
+    expect(readFileSync(inProject, 'utf8')).toMatch(/It fails\. \[Notes\]\(#login-notes\)<br>Earlier solution: Use a token, for a day <!-- id:\w+ --> \| Use a cookie \|/);
+    for (const inChannel of [true, false]) expect(adminGuide(inChannel).join('\n')).toContain('Never empty it');
+  });
+
+  it('takes row ids out of the Manager\'s messages and out of the text it puts in the file', async () => {
+    let id = '';
+    const { db, tools, ws, call, inProject, board } = await setup({ reply: () => `Merged the login items (${id}). Next is ${id}.` });
+    await board();
+    id = /\[(\w+)\] Open: \*\*Fix login/.exec((await tools()('list_todo', {})).content[0].text)![1];
+    const main = await db.ensureMainChannel(ws.id, db.admin()!.id, [], true);
+    const dm = await db.createConversation({ kind: 'direct', title: 'PM' });
+    await db.addMember(dm.id, db.admin()!.id);
+    await call('POST', `/api/conversations/${dm.id}/messages`, { text: 'Go on' });
+    await vi.waitFor(async () => {
+      const reply = (await db.sql.many<{ sender: string; text: string; blocks: unknown }>("SELECT sender, text, blocks FROM messages WHERE conversation_id = $1 AND sender = 'agent'", [dm.id]))[0];
+      expect(reply?.text).toBe('Merged the login items. Next is "Fix login".');
+      expect(JSON.stringify(reply!.blocks)).not.toContain(id);
+    }, { timeout: 4000 });
+    await tools()('post_message', { channel: main.id, text: `See (${id})` });
+    expect(JSON.stringify((await call('GET', `/api/conversations/${main.id}/messages`)).body)).not.toContain(`(${id})`);
+    await tools()('add_to_todo', { items: [{ title: 'After login', details: `Needs ${id} first` }] });
+    expect(readFileSync(inProject, 'utf8')).toContain('**After login.** Needs "Fix login" first');
+  });
+
+  it('on a laptop that never had the file: reads the cards, changes nothing, and says where the list is', async () => {
+    for (const own of [null, '# TODO\n\n| Status | Task |\n| --- | --- |\n| Open | This laptop only |\n']) {
+      const one = await setup();
+      const before = await one.board();
+      const two = await setup({ file: own, on: { db: one.db, machine: 'laptop-b' } });
+      expect((await two.board()).map((t) => [t.id, t.title])).toEqual(before.map((t) => [t.id, t.title]));
+      expect(await two.info()).toMatchObject({ place: 'elsewhere', error: "Demo Shop's TODO.md is on your other laptop (Home Mac).", canDetach: false, moved: false, ownFile: own !== null, suggestMove: false });
+      const refused = [
+        await two.call('PUT', `/api/tasks/${before[0].id}`, { status: 'done' }), await two.call('PUT', `/api/tasks/${before[0].id}`, { description: 'x' }),
+        await two.call('DELETE', `/api/tasks/${before[0].id}`), await two.call('POST', `/api/workspaces/${two.ws.id}/tasks`, { title: 'New' }),
+        await two.call('POST', `/api/workspaces/${two.ws.id}/todo/items`, { title: 'New' }), ...(own ? [await two.move()] : []),
+      ];
+      for (const r of refused) expect([r.status, (r.body as { error: string }).error]).toEqual([409, expect.stringContaining("is on your other laptop (Home Mac), so nothing was saved here. To use it on both, move it into the app's data on that laptop.")]);
+      expect((await two.call('POST', `/api/workspaces/${two.ws.id}/todo/detach`)).status).toBe(409);
+      expect(existsSync(two.inProject) ? readFileSync(two.inProject, 'utf8') : null).toBe(own);
+      // The first laptop goes on as before, and its cards are the same.
+      expect((await one.board()).map((t) => [t.id, t.todoId])).toEqual(before.map((t) => [t.id, t.todoId]));
+      expect(await one.info()).toMatchObject({ place: 'project', error: null });
+      // Moved there, then synced: the second laptop has it too.
+      await one.move();
+      expect(await two.info()).toMatchObject({ place: 'elsewhere', moved: true });
+      await copyFiles(one.dataDir, two.dataDir);
+      expect((await two.board()).map((t) => t.id)).toEqual(before.map((t) => t.id));
+      expect(await two.info()).toMatchObject({ place: own ? 'both' : 'app', error: null });
+      expect((await two.call('PUT', `/api/tasks/${before[0].id}`, { status: 'in_progress' })).status).toBe(200);
+      if (own) { await two.move(); expect((await two.board()).map((t) => t.title)).toContain('This laptop only'); }
+    }
+  });
+
+  it('works on both laptops when git keeps the file, and only lets go of one that is gone from both', async () => {
+    const one = await setup({ git: true });
+    const before = await one.board();
+    const two = await setup({ git: true, on: { db: one.db, machine: 'laptop-b' } });
+    execFileSync('git', ['-C', two.path, 'add', 'TODO.md']);
+    expect((await two.board()).map((t) => t.id)).toEqual(before.map((t) => t.id));
+    expect(await two.info()).toMatchObject({ place: 'project', error: null });
+    rmSync(two.inProject);
+    expect(await two.info()).toMatchObject({ place: 'missing', canDetach: false });
+    expect((await two.call('POST', `/api/workspaces/${two.ws.id}/todo/detach`)).status).toBe(409);
+  });
+
   it('tells agents on every engine to leave the file alone', async () => {
     const { db } = await setup();
     for (const engine of ['claude', 'codex', 'gemini', 'grok'] as const) {
@@ -448,17 +533,39 @@ describe('the Manager and TODO.md', () => {
     expect([status, (body as Task).title, (body as Task).todoId]).toEqual([201, 'Second', expect.any(String)]);
   });
 
-  it('is the only one that changes the file, and only through the tools', async () => {
-    const { db, path } = await setup();
+  it('is the only one that changes the project\'s own list, and only through the tools', async () => {
+    const { db, path, dataDir, ws, move, data, home } = await setup();
     const dana = db.createAgent({ name: 'Dana' });
+    const own = ownTodoFiles(dataDir, [path]);
+    const tree = join(dataDir, 'worktrees', ws.id, 'feature');
+    mkdirSync(join(tree, 'docs'), { recursive: true });
+    mkdirSync(join(path, 'docs'));
+    const policy = (cwd: string) => ({ edits: null, ownTodo: (p: string, from?: string) => own(p, from ?? cwd) });
     for (const agent of [dana, db.admin()!]) {
-      expect(decide(agent, 'Edit', { file_path: join(path, 'TODO.md') })).toBe('deny');
-      expect(decide(agent, 'Bash', { command: `echo "| Open | x | |" >> ${path}/TODO.md` })).toBe('deny');
-      expect(decide(agent, 'Bash', { command: `cat ${path}/TODO.md` })).toBe('allow');
-      expect(decide(agent, 'Read', { file_path: join(path, 'TODO.md') })).toBe('allow');
-      expect(decide(agent, appToolName('add_to_todo'), {})).toBe('allow');
+      const can = (tool: string, input: Record<string, unknown>, cwd = path) => decide(agent, tool, input, policy(cwd));
+      for (const file_path of [join(path, 'TODO.md'), 'TODO.md', join(path, 'docs', '..', 'TODO.md'), join(path, 'todo.md')]) expect(can('Edit', { file_path })).toBe('deny');
+      expect(can('Write', { file_path: 'TODO.md' }, tree)).toBe('deny');
+      for (const command of [`echo "| Open | x | |" >> ${path}/TODO.md`, 'sed -i "" s/a/b/ TODO.md', `cd ${path} && rm TODO.md`, 'echo x >> "$DIR/TODO.md"']) expect(can('Bash', { command })).toBe('deny');
+      // Any other file of that name is just a file.
+      for (const dir of [path, tree]) {
+        expect(can('Edit', { file_path: join(dir, 'docs', 'TODO.md') })).toBe('allow');
+        expect(can('Bash', { command: 'cd docs && echo x >> TODO.md' }, dir)).toBe('allow');
+        expect(can('Bash', { command: 'echo x >> docs/TODO.md' }, dir)).toBe('allow');
+      }
+      expect(can('Edit', { file_path: join(home, 'TODO.md') })).toBe('allow');
+      expect(can('Bash', { command: `cat ${path}/TODO.md` })).toBe('allow');
+      expect(can('Read', { file_path: join(path, 'TODO.md') })).toBe('allow');
+      expect(can(appToolName('add_to_todo'), {})).toBe('allow');
     }
-    expect(decide(dana, 'Edit', { file_path: join(path, 'src', 'a.ts') })).toBe('allow');
+    expect(decide(dana, 'Edit', { file_path: join(path, 'src', 'a.ts') }, policy(path))).toBe('allow');
+    // Moved: the link, the real file, its backups, and a file the user linked to are the list too.
+    await move();
+    const moved = ownTodoFiles(dataDir, [path]);
+    for (const p of [join(path, 'TODO.md'), data(), join(todoDir(dataDir, ws), 'backups', 'x.md')]) expect(moved(p, path)).toBe(true);
+    rmSync(join(path, 'TODO.md'));
+    writeFileSync(join(home, 'list.md'), FILE);
+    symlinkSync(join(home, 'list.md'), join(path, 'TODO.md'));
+    expect(ownTodoFiles(dataDir, [path])(join(home, 'list.md'), path)).toBe(true);
     for (const inChannel of [true, false]) expect(adminGuide(inChannel).join('\n')).toContain('add_to_todo');
   });
 });

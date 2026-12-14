@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { TodoAccess, Workspace } from 'shared';
 import { slugify } from './agents.ts';
+import { expandHome } from './paths.ts';
 import { TodoError } from './todo.ts';
 import { mergeTodos } from './todoMerge.ts';
 
@@ -150,6 +151,24 @@ export function moveTodo(dataDir: string, ws: Workspace): { backups: string[]; m
     throw e;
   }
   return { backups, merged: theirs !== null };
+}
+
+/** Tells the projects' own lists from any other file called TODO.md: the one in a project's folder or in one of its
+ *  worktrees, what a link there points at, and everything in the app's `todos` folder. `docs/TODO.md` is just a file. */
+export function ownTodoFiles(dataDir: string, projects: readonly string[]): (path: string, cwd: string) => boolean {
+  // The folder as it really is (macOS: /tmp is /private/tmp), and a name that any spelling of finds on a Mac.
+  const at = (p: string) => join(real(dirname(p)) ?? dirname(p), basename(p).toLowerCase());
+  const own = new Set(projects.flatMap((dir) => { const p = join(dir, TODO_FILE); const to = real(p); return [at(p), ...(to ? [at(to)] : [])]; }));
+  const under = (p: string, dir: string) => { const root = real(dir) ?? dir; return p.startsWith(`${root}/`) ? p.slice(root.length + 1).split('/') : null; };
+  const check = (p: string) => {
+    const tree = under(p, join(dataDir, 'worktrees'));
+    return own.has(p) || !!under(p, todosDir(dataDir)) || (tree?.length === 3 && tree[2] === TODO_FILE.toLowerCase());
+  };
+  return (path, cwd) => {
+    const p = resolve(cwd, expandHome(path));
+    const to = real(p);
+    return check(at(p)) || (!!to && check(at(to)));
+  };
 }
 
 // ---- letting Claude Code and Codex write to the real file's folder

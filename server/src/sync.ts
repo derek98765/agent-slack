@@ -163,7 +163,8 @@ export async function copyFiles(from: string, to: string, opts: { keepExtra?: bo
       continue;
     }
     mkdirSync(dst, { recursive: true });
-    await run('rsync', ['-a', ...(opts.keepExtra ? [] : ['--delete']), '--exclude', '.DS_Store', `${src}/`, `${dst}/`]);
+    // By content for TODO.md: rsync skips a file of the same size and second, and "Open" is as long as "Done".
+    await run('rsync', ['-a', ...(name === 'todos' ? ['--checksum'] : []), ...(opts.keepExtra ? [] : ['--delete']), '--exclude', '.DS_Store', `${src}/`, `${dst}/`]);
   }
 }
 

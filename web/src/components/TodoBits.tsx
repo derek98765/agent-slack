@@ -102,14 +102,18 @@ export function TodoProblems({ shown }: { shown: WorkspaceInfo[] }) {
   return todoProblems(todos, shown.map((w) => w.id)).map((t) => {
     const name = shown.find((w) => w.id === t.workspaceId)!.name;
     return (
-      <div key={t.workspaceId} className="hint-box todo-offer" role="alert">
-        <Icon name="warning" size={18} className="shrink-0" />
+      <div key={t.workspaceId} className="hint-box todo-offer" role={t.place === 'elsewhere' ? 'note' : 'alert'}>
+        <Icon name={t.place === 'elsewhere' ? 'info' : 'warning'} size={18} className="shrink-0" />
         <p className="min-w-0 flex-1 wrap-any">
-          <b>{t.error}</b> {t.place === 'missing'
-            ? <>Its cards stay on the board, but changes to them can&apos;t be saved. Put the file back at {short(t.file)}.</>
-            : <>Changes to its cards can&apos;t be saved until the file is right again: {short(t.file)}.</>}
+          <b>{t.error}</b> {t.place === 'elsewhere'
+            ? t.moved
+              ? <>You can read its cards here. The file comes with the next sync, and then you can change them too.</>
+              : <>You can read its cards here, but not change them. To use the list on both laptops, open Tasks on the other one, press TODO.md and choose “Move into the app&apos;s data…”. It comes over with the next sync.{t.ownFile && <> This laptop&apos;s own TODO.md stays as it is until then.</>}</>
+            : t.place === 'missing'
+              ? <>Its cards stay on the board, but changes to them can&apos;t be saved. Put the file back at {short(t.file)}.</>
+              : <>Changes to its cards can&apos;t be saved until the file is right again: {short(t.file)}.</>}
         </p>
-        {t.place === 'missing' && <Button onClick={() => void keepCards(t, name)}>Keep cards without it…</Button>}
+        {t.canDetach && <Button onClick={() => void keepCards(t, name)}>Keep cards without it…</Button>}
       </div>
     );
   });
@@ -131,7 +135,7 @@ function todoItems(t: TodoInfo, name: string): MenuSpec {
 /** Next to the project filter: what can be done with the shown projects' TODO.md files. */
 export function TodoMenuButton({ shown }: { shown: WorkspaceInfo[] }) {
   const todos = useTasks((s) => s.todos);
-  const mine = shown.flatMap((w) => { const t = todos.find((x) => x.workspaceId === w.id); return t ? [{ t, name: w.name }] : []; });
+  const mine = shown.flatMap((w) => { const t = todos.find((x) => x.workspaceId === w.id); return t && t.place !== 'elsewhere' ? [{ t, name: w.name }] : []; });
   if (!mine.length) return null;
   return (
     <Button className="h-9!" aria-haspopup="menu" onClick={(e) => openSelectMenu(e.currentTarget, mine.length === 1 ? todoItems(mine[0].t, mine[0].name)

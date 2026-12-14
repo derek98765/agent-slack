@@ -125,17 +125,22 @@ function merge(base: string, theirs: TodoDoc): string {
     return !!next;
   };
 
-  // Rows that are the same in both files pair up first. Of what is left, only a text that each file has once can be the
-  // same item with another status or solution: with more of them there is no telling which is which, so all stay.
+  // Two rows can only be the same item when they are in the same section: "Add tests" under Cart and under Search are two
+  // items. (One that was moved on one laptop shows twice, which loses nothing.) Rows that are the same in both files pair
+  // up first. Of what is left, only a text that the section has once in each file can be the same item with another
+  // status or solution: with more of them there is no telling which is which, so all stay.
+  const ourSection = (r: TodoRow) => sectionOf(doc, doc.tables[r.table]);
+  const theirSection = (r: TodoRow) => sections.get(sectionOf(theirs, theirs.tables[r.table]));
   const full = (d: TodoDoc, r: TodoRow) => JSON.stringify([r.raw, r.rawStatus || 'Open', values(d, r).map((x) => [x.key, x.value]).sort()]);
   const exact = new Map<TodoRow, number>();
   for (const r of theirs.rows) {
     const key = full(theirs, r);
-    const i = doc.rows.findIndex((mine, k) => !taken.has(k) && full(doc, mine) === key);
+    const i = doc.rows.findIndex((mine, k) => !taken.has(k) && ourSection(mine) === theirSection(r) && full(doc, mine) === key);
     if (i >= 0) { taken.add(i); exact.set(r, i); }
   }
-  const once = (d: TodoDoc, raw: string) => d.rows.filter((x) => x.raw === raw).length === 1;
-  const single = new Set(theirs.rows.filter((r) => !exact.has(r) && once(theirs, r.raw) && once(doc, r.raw)));
+  const single = new Set(theirs.rows.filter((r) => !exact.has(r)
+    && theirs.rows.filter((x) => x.raw === r.raw && theirSection(x) === theirSection(r)).length === 1
+    && doc.rows.filter((x) => x.raw === r.raw && ourSection(x) === theirSection(r)).length === 1));
 
   theirs.tables.forEach((t, ti) => {
     const keys = t.names.map(columnKey);
@@ -156,7 +161,7 @@ function merge(base: string, theirs: TodoDoc): string {
       }
       const extra = values(theirs, row);
       const i = doc.rows.findIndex((mine, k) => {
-        if (!single.has(row) || taken.has(k) || mine.raw !== row.raw) return false;
+        if (!single.has(row) || taken.has(k) || mine.raw !== row.raw || ourSection(mine) !== here) return false;
         if (mine.rawStatus !== row.rawStatus && !(knownWord(mine.rawStatus) && knownWord(row.rawStatus))) return false;
         return !extra.some((x) => { const c = colOf(doc.tables[mine.table], x.key); const v = c < 0 ? '' : cellAt(doc, mine, c); return v && v !== x.value; });
       });
@@ -226,16 +231,17 @@ function merge(base: string, theirs: TodoDoc): string {
   return text;
 }
 
-/** Whether a merge kept everything: each block of text whole, each cell, each heading, and as many rows of each item. */
+/** Whether a merge kept everything: each block of text whole, each cell, each heading, and in every section as many rows
+ *  of each item. */
 function holds(merged: string, ...sources: TodoDoc[]): boolean {
   const out = parseTodo(merged);
   const flat = merged.replace(ID, '').replace(/\r\n/g, '\n');
   const blocks = allBlocks(out);
-  const count = (doc: TodoDoc, raw: string) => doc.rows.filter((r) => r.raw === raw).length;
+  const count = (doc: TodoDoc, row: TodoRow) => doc.rows.filter((r) => r.raw === row.raw && r.section === row.section).length;
   const headings = new Set(out.headings.map((h) => h.text));
   return sources.every((doc) => allBlocks(doc).every((b) => blocks.includes(b) || blocks.some((x) => x.includes(b)))
     && doc.headings.every((h) => headings.has(h.text))
-    && doc.rows.every((r) => count(out, r.raw) >= count(doc, r.raw))
+    && doc.rows.every((r) => count(out, r) >= count(doc, r))
     && doc.tables.every((t) => t.lines.slice(2).every((l) => splitCells(doc.text, l).every((c, i) => {
         const value = clean(doc.text.slice(c.start, c.end));
         return !value || (i === t.statusCol && knownWord(value)) || flat.includes(value);

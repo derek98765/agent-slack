@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRow, assignIds, checklists, cleanUp, countOpen, editRow, linkedNotes, parseTodo, removeRow, stampIds, toCell } from '../src/todo.ts';
+import { addRow, assignIds, checklists, cleanUp, countOpen, editRow, hideRowIds, linkedNotes, parseTodo, removeRow, stampIds, toCell } from '../src/todo.ts';
 import { mergeTodos } from '../src/todoMerge.ts';
 
 /** Everything that could go wrong in one file. */
@@ -155,7 +155,7 @@ describe('clean-up', () => {
     const row = doc.rows.find((r) => r.id === 'bbbbbb')!;
     expect(row).toMatchObject({ title: 'Rename cards', status: 'in_progress', solution: 'Use the panel | menu.\nwaits' });
     expect(doc.rows.some((r) => r.id === 'cccccc')).toBe(false);
-    expect(linkedNotes(doc, row)[0]).toEqual({ heading: 'Merged: Rename cards', text: '- Partial: Renaming a card\n- Blocked: No spaces here' });
+    expect(linkedNotes(doc, row)[0]).toEqual({ heading: 'Merged: Rename cards', text: '- Partial: Renaming a card · Solution: Use the panel | menu.\n- Blocked: No spaces here · Solution: waits' });
     for (const line of TRICKY.split('\n').filter((l) => !/Renaming|No spaces/.test(l))) expect(out.replace(/ <!-- id:\w+ -->/g, '')).toContain(line.replace(/ <!-- id:\w+ -->/g, ''));
   });
 
@@ -243,6 +243,23 @@ describe('titles with links and code', () => {
   });
 });
 
+describe('row ids in what the Manager writes', () => {
+  const names = new Map([['qd0hrz', 'Cart total'], ['lpkcx7', 'Dark mode'], ['button', 'A button'], ['sf0ez6', 'Fix login']]);
+  const hide = (s: string) => hideRowIds(s, names);
+
+  it('go, or become the item\'s title', () => {
+    expect(hide('Merged the cart items (qd0hrz + lpkcx7) into one.')).toBe('Merged the cart items into one.');
+    expect(hide('- **Cart total** (`qd0hrz`): open\n- Dark mode [id: lpkcx7]')).toBe('- **Cart total**: open\n- Dark mode');
+    expect(hide('[qd0hrz] Cart total\n[sf0ez6, lpkcx7] both')).toBe('Cart total\nboth');
+    expect(hide('I put qd0hrz before `lpkcx7`, since sf0ez6 needs it.')).toBe('I put "Cart total" before "Dark mode", since "Fix login" needs it.');
+    expect(hide('"Dark mode" lpkcx7 stays.')).toBe('"Dark mode" stays.');
+  });
+
+  it('leave words, paths and unknown codes alone', () => {
+    for (const s of ['Press the button (twice).', 'See data/todos/x-qd0hrz/TODO.md', 'Ticket ab12cd is open.', 'https://e.com/#qd0hrz', 'abqd0hrzx']) expect(hide(s)).toBe(s);
+  });
+});
+
 describe('a clean-up keeps what words alone would lose', () => {
   const T = '| Status | Task | Solution | Owner |\n| --- | --- | --- | --- |\n';
   const ids = ' <!-- id:aaaaaa -->', two = ' <!-- id:bbbbbb -->';
@@ -293,6 +310,21 @@ describe('two laptops', () => {
     expect(parseTodo(unclosed).rows.map((r) => r.title)).toEqual(['Still a row']);
   });
 
+
+  it('keeps items with the same text in different sections apart', () => {
+    const t = '| Status | Task | Solution |\n| --- | --- | --- |\n';
+    const a = `# TODO\n\n## Cart\n\n${t}| Open | Add tests | |\n\n## Search\n\n${t}| Open | Other | |\n`;
+    for (const status of ['Done', 'Open']) {
+      const b = `# TODO\n\n## Cart\n\n${t}| Open | Else | |\n\n## Search\n\n${t}| ${status} | Add tests | |\n| Partial | Other | |\n`;
+      for (const [x, y] of [[a, b], [b, a]]) {
+        const rows = parseTodo(mergeTodos(x, y)).rows.map((r) => [r.section, r.rawStatus, r.title]);
+        expect(rows).toContainEqual(['Cart', 'Open', 'Add tests']);
+        expect(rows).toContainEqual(['Search', status, 'Add tests']);
+        expect(rows).toContainEqual(['Search', 'Partial', 'Other']); // the same item, in the same section: once
+        expect(rows).toHaveLength(4);
+      }
+    }
+  });
 
   it('never gives one of several same-named items the status or solution of another', () => {
     const t = (...r: string[]) => `| Status | Task | Solution |\n| --- | --- | --- |\n${r.join('\n')}\n`;

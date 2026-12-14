@@ -405,8 +405,28 @@ export interface KnownRow { id: string; title: string; details: string; status?:
 export function newRowId(used: ReadonlySet<string>): string {
   for (;;) {
     const id = Math.random().toString(36).slice(2, 8).padEnd(6, '0');
-    if (!used.has(id)) return id;
+    // With a digit and a letter it can't be a word, so hideRowIds can tell it in a sentence.
+    if (!used.has(id) && /\d/.test(id) && /[a-z]/.test(id)) return id;
   }
+}
+
+/** A text without the row ids the Manager put in it: "(ab12cd + ef34gh)" goes, and an id standing for an item becomes the
+ *  item's title. `names` are the ids the app knows, with their titles. Ids without a digit only count in brackets or as
+ *  code, since they could be words. */
+export function hideRowIds(text: string, names: ReadonlyMap<string, string>): string {
+  const found = [...new Set(text.match(/[\w-]+/g) ?? [])].filter((w) => names.has(w));
+  if (!found.length) return text;
+  const any = found.map((w) => w.replace(/[-]/g, '\\-')).join('|');
+  const one = `\`?(?:ids?:?\\s*)?\`?(?:${any})\`?`;
+  return text
+    .replace(new RegExp(`(^|\\n)[([]\\s*${one}(?:\\s*(?:,|\\+|/|&|and|→|->)\\s*${one})*\\s*[)\\]][ \\t]*`, 'g'), '$1')
+    .replace(new RegExp(`[ \\t]*[([]\\s*${one}(?:\\s*(?:,|\\+|/|&|and|→|->)\\s*${one})*\\s*[)\\]]`, 'g'), '')
+    .replace(new RegExp(`\`(${any})\`|(?<![\\w/.#:=-])(${any})(?![\\w/=-])`, 'g'), (all, code: string | undefined, bare: string | undefined) => {
+      if (bare && !/\d/.test(bare)) return all;
+      return `"${names.get((code ?? bare)!)}"`;
+    })
+    // The title was already there beside the id.
+    .replace(/("[^"\n]+")\s*[-–—:]?\s*\1/g, '$1');
 }
 
 const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
@@ -624,7 +644,7 @@ function mergeItems(doc: TodoDoc, m: { items: string[]; title: string; details?:
   const home = d.rows.find((r) => r.id === keep)!;
   const under = d.tables[home.table].section;
   return insertBlock(d, under ? bodyEnd(d, under) : d.headings[0]?.start ?? d.text.length,
-    [`#### ${name}`, '', ...rows.map((r) => `- ${[`${r.rawStatus || 'Open'}: ${unescapePipes(r.raw)}`, ...others(r)].join(' · ')}`)]);
+    [`#### ${name}`, '', ...rows.map((r) => `- ${[`${r.rawStatus || 'Open'}: ${unescapePipes(r.raw)}`, ...(r.solution ? [`Solution: ${r.solution.replace(/\n/g, '<br>')}`] : []), ...others(r)].join(' · ')}`)]);
 }
 
 function orderRows(doc: TodoDoc, order: string[]): string {

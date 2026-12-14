@@ -5,7 +5,7 @@ import type { Task, TaskStatus, TodoDetail, TodoInfo, Workspace } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 import type { TaskBase, TaskFields, TaskRows, TaskStore } from './tasks.ts';
-import { addRow, assignIds, checklists, cleanUp, countOpen, editRow, keepLinks, linkedNotes, newRowId, parseTodo, removeRow, stampIds, titleOf, todoWord, TodoError, type KnownRow, type NewRow, type TodoCleanup, type TodoDoc } from './todo.ts';
+import { addRow, assignIds, checklists, cleanUp, countOpen, editRow, hideRowIds, keepLinks, linkedNotes, newRowId, parseTodo, removeRow, stampIds, titleOf, todoWord, TodoError, type KnownRow, type NewRow, type TodoCleanup, type TodoDoc } from './todo.ts';
 import { accessFiles, allowTodoFolder, backupTodo, editTodoFile, linkTodo, locateTodo, moveTodo, TODO_FILE, todoAccess, todoDir, type AccessFiles, type TodoLocation } from './todoFiles.ts';
 
 /** Above this many open items the Manager offers to clean the TODO up. The app counts, not the model. */
@@ -14,8 +14,17 @@ export const CLEANUP_OVER = 10;
 /** The user's answers to the offers, per project, in the synced settings. */
 interface Prefs { moveHidden?: boolean; cleanupHidden?: boolean }
 
-const missingFile = (ws: Pick<Workspace, 'name'>) => `${ws.name}'s TODO.md can't be found on this laptop, so nothing was saved.`;
-const emptyFile = (ws: Pick<Workspace, 'name'>) => `${ws.name}'s TODO.md is empty, while the board still has its items, so nothing was saved.`;
+/** Where each laptop last read each project's file, in the synced settings under its own key: the cards of a file that
+ *  was never moved reach the other laptop, the file doesn't. `project`: in the project's folder; `app`: in the app's data. */
+interface Laptop { name: string; files: Record<string, 'project' | 'app'> }
+
+/** Why a project's file can't be used here. `elsewhere`: it is on another laptop and was never on this one. */
+type Problem = { kind: 'missing' | 'empty' } | { kind: 'elsewhere'; laptop: string; moved: boolean; ownFile: boolean };
+
+const whereIs = (p: Problem, name: string) => (p.kind === 'elsewhere' ? `${name}'s TODO.md is on your other laptop${p.laptop ? ` (${p.laptop})` : ''}`
+  : p.kind === 'empty' ? `${name}'s TODO.md is empty` : `${name}'s TODO.md can't be found on this laptop`);
+const refusal = (p: Problem, name: string) => `${whereIs(p, name)}${p.kind === 'empty' ? ', while the board still has its items' : ''}, so nothing was saved${
+  p.kind !== 'elsewhere' ? '.' : p.moved ? ' here. It comes with the next sync.' : " here. To use it on both, move it into the app's data on that laptop."}`;
 /** A row's whole line without its id, to tell whether anything in it changed. */
 const rowText = (doc: TodoDoc, i: number) => doc.text.slice(doc.rows[i].line.start, doc.rows[i].line.end).replace(/\s*<!--\s*id:[\w-]+\s*-->/g, '').trim();
 
@@ -30,6 +39,8 @@ export interface TodoBoardDeps {
   tasks: TaskStore;
   dataDir: string;
   access?: AccessFiles;
+  /** This laptop's name, for the notice on the other one. */
+  machineName?: string;
   /** True while the other laptop's data is being loaded: the file and the cards may not match yet. */
   paused?: () => boolean;
 }
@@ -80,6 +91,44 @@ export class TodoBoard implements TaskRows {
   }
   private remember(workspaceId: string, doc: TodoDoc, ids: string[]): void {
     this.seenOf(workspaceId).lines = new Map(doc.rows.map((r, i) => [ids[i], rowText(doc, i)]));
+    doc.rows.forEach((r, i) => this.names.set(ids[i], r.title));
+  }
+
+  /** The title of every row the app has read, by id, also of rows that were merged away since. */
+  private names = new Map<string, string>();
+  /** What the Manager writes, without row ids. */
+  hideIds = (text: string) => hideRowIds(text, this.names);
+
+  // ---- which laptop has the file
+
+  private laptopKey = () => `todo_files:${this.d.db.machineId}` as const;
+  private async laptops(): Promise<{ mine: Laptop; others: Laptop[] }> {
+    const parse = (v: string): Laptop => { try { return JSON.parse(v) as Laptop; } catch { return { name: '', files: {} }; } };
+    const rows = await this.d.db.sql.many<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key LIKE 'todo_files:%' AND value IS NOT NULL ORDER BY key", []);
+    const mine = rows.find((r) => r.key === this.laptopKey());
+    return { mine: mine ? parse(mine.value) : { name: '', files: {} }, others: rows.filter((r) => r !== mine).map((r) => parse(r.value)) };
+  }
+  private async noteLaptop(workspaceId: string, place: 'project' | 'app' | null): Promise<void> {
+    const { mine } = await this.laptops();
+    if ((mine.files[workspaceId] ?? null) === place) return;
+    const { [workspaceId]: _was, ...files } = mine.files;
+    await this.d.db.setSetting(this.laptopKey(), JSON.stringify({ name: this.d.machineName ?? mine.name, files: place ? { ...files, [workspaceId]: place } : files }));
+  }
+
+  /** Why the project's file can't be used on this laptop, or null: it can, or there never was one. */
+  private async problemOf(ws: Workspace, loc: TodoLocation, known: readonly KnownRow[]): Promise<Problem | null> {
+    if (!known.length) return null;
+    const text = loc.file && existsSync(loc.file) ? readFileSync(loc.file, 'utf8') : null;
+    const { mine, others } = await this.laptops();
+    const other = others.find((l) => l.files[ws.id]);
+    if (!mine.files[ws.id] && other) {
+      // A file of this laptop's own is another list, unless git keeps it or it has the same items: the cards are the
+      // other file's, and reading this one would throw them out there too.
+      const titles = new Set(text === null ? [] : parseTodo(text).rows.map((r) => r.title));
+      const same = text !== null && (loc.place !== 'project' || loc.tracked || known.every((k) => titles.has(k.title)));
+      if (!same) return { kind: 'elsewhere', laptop: other.name, moved: other.files[ws.id] === 'app', ownFile: text !== null };
+    }
+    return text === null ? { kind: 'missing' } : text.trim() ? null : { kind: 'empty' };
   }
 
   /** The project's file to change, or why it can't be. The cards of a file that has gone stay as they are: an edit would
@@ -87,12 +136,9 @@ export class TodoBoard implements TaskRows {
   private async fileOf(ws: Workspace): Promise<{ loc: TodoLocation; file: string; known: KnownRow[] } | null> {
     const loc = locateTodo(this.d.dataDir, ws);
     const known = await this.known(ws.id);
-    if (loc.file && existsSync(loc.file)) {
-      if (known.length && !readFileSync(loc.file, 'utf8').trim()) throw new TodoError(emptyFile(ws));
-      return { loc, file: loc.file, known };
-    }
-    if (known.length) throw new TodoError(missingFile(ws));
-    return null;
+    const problem = await this.problemOf(ws, loc, known);
+    if (problem) throw new TodoError(refusal(problem, ws.name));
+    return loc.file && existsSync(loc.file) ? { loc, file: loc.file, known } : null;
   }
 
   // ---- reading
@@ -116,12 +162,13 @@ export class TodoBoard implements TaskRows {
     this.watch(ws, loc);
     let text = loc.file ? readFileSync(loc.file, 'utf8') : '';
     const seen = this.seenOf(workspaceId);
-    const here = !!text.trim();
+    const known = await this.known(workspaceId);
+    const here = !!text.trim() && !await this.problemOf(ws, loc, known);
     // Open boards say so when the file goes, and when it is back.
     if (seen.here !== undefined && seen.here !== here) this.d.bus.emit({ type: 'todo.changed', workspaceId });
     seen.here = here;
-    if (!loc.file || !here) return null; // gone, emptied, or caught half-saved: the cards stay until there are rows again
-    const known = await this.known(workspaceId);
+    if (!loc.file || !here) return null; // gone, emptied, caught half-saved, or another laptop's: the cards stay as they are
+    await this.noteLaptop(workspaceId, loc.place === 'project' ? 'project' : 'app');
     let doc = parseTodo(text);
     let ids = assignIds(doc.rows, known);
     if (loc.place !== 'project' && doc.rows.some((r, i) => r.id !== ids[i])) {
@@ -254,7 +301,7 @@ export class TodoBoard implements TaskRows {
     return this.locked(task.workspaceId, async () => {
       const ws = await this.workspace(task.workspaceId);
       const at = await this.fileOf(ws);
-      if (!at) throw new TodoError(missingFile(ws));
+      if (!at) throw new TodoError(refusal({ kind: 'missing' }, ws.name));
       let index = -1;
       try {
         const text = editTodoFile(at.file, (now) => {
@@ -305,11 +352,21 @@ export class TodoBoard implements TaskRows {
     });
   }
 
+  /** Cards can only let go of a file that is gone everywhere: with a copy in the other laptop's project folder, its rows
+   *  would come back there as a second set of cards. */
+  private async canDetach(workspaceId: string): Promise<boolean> {
+    const { mine, others } = await this.laptops();
+    return !others.some((l) => l.files[workspaceId] === 'project' || (l.files[workspaceId] && !mine.files[workspaceId]));
+  }
+
   /** The user's way out when the file is really gone: its cards stay on the board as cards of their own. */
   async detach(workspaceId: string): Promise<void> {
     await this.locked(workspaceId, async () => {
-      const loc = locateTodo(this.d.dataDir, await this.workspace(workspaceId));
+      const ws = await this.workspace(workspaceId);
+      const loc = locateTodo(this.d.dataDir, ws);
       if (loc.file) throw new TodoError('TODO.md is there again, so its cards stay with it.');
+      if (!await this.canDetach(ws.id)) throw new TodoError(`${ws.name}'s TODO.md is still on your other laptop, so its cards stay with it.`);
+      await this.noteLaptop(ws.id, null);
       await this.d.db.sql.run('UPDATE tasks SET todo_id = NULL, todo_order = NULL WHERE workspace_id = $1', [workspaceId]);
     });
     this.d.bus.emit({ type: 'todo.changed', workspaceId });
@@ -338,8 +395,9 @@ export class TodoBoard implements TaskRows {
     });
   }
 
-  /** The Manager's change to one item, by its id. */
-  async updateItem(workspaceId: string, id: string, patch: { title?: string; details?: string; status?: TaskStatus; solution?: string }): Promise<Task> {
+  /** The Manager's change to one item, by its id. A solution that is recorded was approved by the user: it is only
+   *  replaced or emptied with `replacesSolution`, and then it moves to the details. */
+  async updateItem(workspaceId: string, id: string, { replacesSolution, ...patch }: { title?: string; details?: string; status?: TaskStatus; solution?: string; replacesSolution?: boolean }): Promise<Task> {
     return this.locked(workspaceId, async () => {
       const { loc } = await this.required(workspaceId);
       const known = await this.known(workspaceId);
@@ -355,7 +413,12 @@ export class TodoBoard implements TaskRows {
           told.set(id, rowText(doc, i));
           throw new TodoError(`"${row.title}" was changed in TODO.md since you read it, so nothing was saved. It is now: ${rowText(doc, i)}\nMake your change on that text.`);
         }
-        return editRow(doc, i, { ...patch, ...(patch.details !== undefined ? { details: keepLinks(row.details, patch.details, titleOf(row.raw)) } : {}), id });
+        let details = patch.details === undefined ? undefined : keepLinks(row.details, patch.details, titleOf(row.raw));
+        if (patch.solution !== undefined && row.solution && !patch.solution.includes(row.solution)) {
+          if (!replacesSolution) throw new TodoError(`"${row.title}" has a solution the user approved, so nothing was saved: ${row.solution}\nLeave solution out to keep it. Only when the user replaced or withdrew it, pass replacesSolution: true.`);
+          details = [details ?? row.details, `Earlier solution: ${row.solution}`].filter(Boolean).join('\n');
+        }
+        return editRow(doc, i, { ...patch, ...(details !== undefined ? { details } : {}), id });
       });
       const after = parseTodo(text);
       const at = after.rows.findIndex((r) => r.id === id);
@@ -411,7 +474,7 @@ export class TodoBoard implements TaskRows {
       const i = got ? got.ids.indexOf(task.todoId!) : -1;
       if (!got || i < 0) return null;
       const row = got.doc.rows[i];
-      return { section: row.section, solution: row.solution, notes: linkedNotes(got.doc, row) };
+      return { section: row.section, solution: row.solution, notes: linkedNotes(got.doc, row), row: rowText(got.doc, i) };
     });
   }
 
@@ -452,20 +515,25 @@ export class TodoBoard implements TaskRows {
 
   async info(ws: Workspace, prefs?: Prefs): Promise<TodoInfo | null> {
     const loc = locateTodo(this.d.dataDir, ws);
-    const cards = Number((await this.d.db.sql.one<{ n: number | string }>('SELECT count(*) AS n FROM tasks WHERE workspace_id = $1 AND todo_id IS NOT NULL', [ws.id]))!.n);
-    if (!loc.file) {
-      if (!cards) return null;
-      // It was here: say where it should be, so the user can put it back.
+    const known = await this.known(ws.id);
+    const problem = await this.problemOf(ws, loc, known);
+    if (problem && problem.kind !== 'empty') {
+      // Where it should be, so the user can put it back.
       const dir = todoDir(this.d.dataDir, ws);
       const file = existsSync(dir) || !loc.inProject ? join(dir, TODO_FILE) : loc.inProject;
-      return { workspaceId: ws.id, place: 'missing', file, tracked: false, foreign: false, open: 0, total: cards, suggestMove: false, suggestCleanup: false, error: `${ws.name}'s TODO.md can't be found on this laptop.` };
+      return {
+        workspaceId: ws.id, place: problem.kind, file, tracked: false, foreign: false, open: 0, total: known.length, suggestMove: false, suggestCleanup: false,
+        error: `${whereIs(problem, ws.name)}.`, canDetach: problem.kind === 'missing' && await this.canDetach(ws.id),
+        ...(problem.kind === 'elsewhere' ? { moved: problem.moved, ownFile: problem.ownFile } : {}),
+      };
     }
+    if (!loc.file) return null;
     const p = prefs ?? (await this.prefs())[ws.id] ?? {};
     const base = { workspaceId: ws.id, place: loc.place === 'project' || loc.place === 'both' ? loc.place : 'app' as const, file: loc.file, tracked: loc.tracked, foreign: loc.foreign };
     try {
       const text = readFileSync(loc.file, 'utf8');
       const doc = parseTodo(text);
-      if (cards && !text.trim()) return { ...base, open: 0, total: cards, suggestMove: false, suggestCleanup: false, error: `${ws.name}'s TODO.md is empty.` };
+      if (problem) return { ...base, open: 0, total: known.length, suggestMove: false, suggestCleanup: false, error: `${whereIs(problem, ws.name)}.` };
       const open = countOpen(doc);
       return {
         ...base, open, total: doc.rows.length, error: null,
@@ -490,7 +558,11 @@ export class TodoBoard implements TaskRows {
    *  Codex write there. `problems` are settings that couldn't be changed (the move itself is done). */
   async move(workspaceId: string, opts: { allowAccess?: boolean } = {}): Promise<{ backups: string[]; merged: boolean; problems: string[] }> {
     return this.locked(workspaceId, async () => {
-      const moved = moveTodo(this.d.dataDir, await this.workspace(workspaceId));
+      const ws = await this.workspace(workspaceId);
+      // The other laptop's list goes first: moving this one's now would take its place on the board.
+      const problem = await this.problemOf(ws, locateTodo(this.d.dataDir, ws), await this.known(workspaceId));
+      if (problem?.kind === 'elsewhere') throw new TodoError(refusal(problem, ws.name));
+      const moved = moveTodo(this.d.dataDir, ws);
       const problems = opts.allowAccess ? allowTodoFolder(this.d.dataDir, this.access) : [];
       await this.read(workspaceId);
       this.d.bus.emit({ type: 'todo.changed', workspaceId });

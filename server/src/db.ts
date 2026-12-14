@@ -37,7 +37,9 @@ export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar
   | 'admin_id' | 'cleanup_message_id' | 'work_cards_done' | 'first_run_started' | 'guided_setup_step' | 'starter_agent_ids'
   | 'first_run_workspace_id' | `project_location:${string}`
   /** Stage 53: which TODO.md offers were answered, per project (JSON). */
-  | 'todo_prefs';
+  | 'todo_prefs'
+  /** Where each laptop last read each project's TODO.md (JSON, by machine id). */
+  | `todo_files:${string}`;
 
 const now = () => new Date().toISOString();
 

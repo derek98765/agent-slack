@@ -96,7 +96,7 @@ await turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
 const switcher = new EngineSwitcher({ db, bus, turns, orchestrator });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync, switcher, startCleanup: true });
+const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync, switcher, startCleanup: true, machineName: machine.name });
 // Engine switches that were waiting when the server stopped. Before it listens, so no message starts the agent first.
 await switcher.resume();
 
