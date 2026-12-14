@@ -9,12 +9,12 @@ import {
 import { readyAlternativeProviders } from './setupProviders.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { agentMemory, memoryStatus } from './memoryIndex.ts';
-import { buildTidyPrompt } from './prompt.ts';
+import { buildTidyPrompt, planningTaskRule, taskReminder } from './prompt.ts';
 import type { RunTurnResult } from './runner.ts';
 import { buildSummaryPrompt, handoverContext, handoverNotes, summaryContext, tailBefore } from './summaries.ts';
 import type { ConversationSummary } from 'shared';
 import { SUMMARY_THRESHOLD } from './usage.ts';
-import { taskNews } from './taskOffers.ts';
+import { parseTaskBlock, taskNews } from './taskOffers.ts';
 import { buildAskWrapUpPrompt, didWork, STOPPED, unfinishedNote, unfinishedPart, type Unfinished } from './wrapUp.ts';
 
 /** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated.
@@ -695,7 +695,7 @@ export class Orchestrator {
     // Work the user already asked for here ("Do it here", or a plan they approved) isn't suggested as a task again. The
     // Manager can't do a plan's work itself, so it still may.
     const doHere = asked.blocks.some((b) => b.type === 'task_here') || (!!edits && !agent.admin);
-    const taskOffers = conv.kind === 'direct' && agent.engine !== 'minds' && !plan && !doHere;
+    const taskOffers = conv.kind === 'direct' && agent.engine !== 'minds' && !plan && !doHere ? { reminder: taskReminder(!!agent.admin) } : undefined;
     const result = await turns.startTurn(conversationId, agentId, build(!!session), { scope, freshPrompt: () => build(false), plan, edits, taskOffers }).done;
     await db.upsertSession({ conversationId, agentId, workspaceId: scope, lastSeenMessageId: last?.id ?? null });
     await this.maybeSummarize(conversationId, agentId, scope, result, !session);
@@ -743,10 +743,13 @@ export class Orchestrator {
       const caught = buildCatchUp(messages, pm, conv.members, since, this.userName, false, conv.title, !resumed);
       const bundle = fresh?.context ? `${fresh.context}\n\n(New since then:)\n${caught.bundle}` : caught.bundle;
       const base = { title: conv.title, self: pm, userName: this.userName, bundle };
+      // Tasks started from this channel ran in channels this session never read.
+      const tasks = resumed ? taskNews(messages, session?.lastSeenMessageId ?? null) : '';
+      const note = [withSkipped, tasks && `(About the tasks suggested in this channel:)\n${tasks}`].filter(Boolean).join('\n');
       const prompt = purpose === 'wrapup' ? buildWrapUpPrompt(base)
         : purpose === 'report' ? buildAskWrapUpPrompt({ ...base, note: failed })
         : purpose === 'pick' ? buildPickSpeakersPrompt({ ...base, members: pool })
-        : buildOrchestratorPrompt({ ...base, members: pool, anyAgent: canRecruit, staffedTask: staffedKickoff, wrapsUp: !inLanes, note: withSkipped });
+        : buildOrchestratorPrompt({ ...base, members: pool, anyAgent: canRecruit, staffedTask: staffedKickoff, wrapsUp: !inLanes, note, suggestsTask: isProjectPlanningChannel(conv) });
       return { caught, prompt };
     };
     const { caught, prompt } = build(!!session);
@@ -759,18 +762,17 @@ export class Orchestrator {
     const team = planning ? currentTeamProposal(messages) : null;
     const teamContext = team && !team.opened
       ? team.decision?.agentIds.length
-        ? `The user selected this team on the card: ${JSON.stringify(team.proposal.agents.filter(({ id }) => team.decision?.agentIds.includes(id)).map(({ name }) => name))}. Keep this team when opening work. If an agent is unavailable or the user wants a different team, show a revised card.`
-        : team.decision ? 'The user skipped the team card. Continue the scope conversation. If they ask to start clear work, choose the smallest available team.'
-          : `A team card is waiting for the user to choose from ${JSON.stringify(team.proposal.agents.map(({ name }) => name))}. Do not repeat that roster in chat. Keep asking about unresolved scope, and wait for the team choice before opening work. If the user asks to change the roster, show a revised team card.`
+        ? `The user selected this team on the card: ${JSON.stringify(team.proposal.agents.filter(({ id }) => team.decision?.agentIds.includes(id)).map(({ name }) => name))}. The task you suggest starts with this team. If an agent is unavailable or the user wants a different team, show a revised card.`
+        : team.decision ? 'The user skipped the team card. Continue the scope conversation. If they ask to start clear work, suggest the task without another team card.'
+          : `A team card is waiting for the user to choose from ${JSON.stringify(team.proposal.agents.map(({ name }) => name))}. Do not repeat that roster in chat. Keep asking about unresolved scope, and wait for the team choice before suggesting the task. If the user asks to change the roster, show a revised team card.`
       : '';
     const planningInstructions = planning ? [
       `This is #${conv.title}, a project planning channel. Project files are read-only here. Start implementation in a separate branch channel.`,
       'If the user explicitly asks you to add an existing agent to this channel, call add_member directly. That invitation is separate from staffing new work.',
       'Answer ordinary questions and reviews here. A new project idea with real work to scope (such as “I want to build a website”) gets a selectable team card: use list_agents and then suggest_team with the smallest relevant group of available agents. Do not write out team suggestions in plain text or invite the suggested team into this channel.',
       'Use ASK for a focused follow-up whenever a scope decision would materially change what gets built. Continue scoping as the user answers. Choosing a team authorizes starting when the scope is clear, but never replaces an unresolved scope answer.',
-      'Once the scope is clear and the user wants the work to proceed, use open_requested_work once. Use their selected team from the card. If the request is straightforward and no card is active, choose the smallest available team without proposing it in chat.',
-      'Give open_requested_work and open_suggested_work a title too: a few readable words like a session name ("Launch page for Hello Minds"), not the channel name.',
-      'For your own idea or a split into several channels, use open_suggested_work, which asks first.',
+      planningTaskRule,
+      'Only to split a request into several channels, use open_suggested_work for each, which asks first. Give it a title too: a few readable words like a session name ("Launch page for Hello Minds"), not the channel name.',
       'For a follow-up to work with an existing channel, point the user there. Do not open another channel.',
       teamContext,
     ].join('\n') : '';
@@ -782,7 +784,14 @@ export class Orchestrator {
     const workSourceId = planning ? [...messages].reverse().find((message) => message.sender === 'user')?.id : undefined;
     const pmResult = await turns.startTurn(conversationId, pmId, withMain(prompt), {
       scope, workSourceId, freshPrompt: () => withMain(build(false).prompt),
-      finalize: (r) => { box.parsed = parseRoutingReply(r.text, pool, pm); return shapeReply(box.parsed, r.text); },
+      ...(planning ? { taskOffers: {} } : {}),
+      finalize: (r) => {
+        // A suggested task starts nobody, whatever its brief says: the turn keeps the reply and makes it a card.
+        const task = planning ? parseTaskBlock(r.text) : null;
+        if (task) { box.parsed = { ...parseRoutingReply('', [], pm), say: task.prose }; return null; }
+        box.parsed = parseRoutingReply(r.text, pool, pm);
+        return shapeReply(box.parsed, r.text);
+      },
     }).done;
     await db.upsertSession({ conversationId, agentId: pmId, workspaceId: scope, lastSeenMessageId: upTo });
     if (!box.parsed || pmResult?.apiError) st.wrapAsked = true; // its own turn failed: asking again wouldn't help

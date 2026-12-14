@@ -99,7 +99,8 @@ const examplesFor = (seed: string): string => `"SAY: ${pickBy(seed, ONE_AGENT)}"
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
 export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean; staffedTask?: boolean;
   /** It ends with a wrap-up for the user (stage 57); not in a lane run, which has its own report. */ wrapsUp?: boolean;
-  /** What the app knows isn't finished (wrapUp.ts). */ note?: string }): string {
+  /** What the app knows isn't finished (wrapUp.ts). */ note?: string;
+  /** It may end with a TASK block (stage 52): a planning channel. */ suggestsTask?: boolean }): string {
   const others = a.members.filter((m) => m.id !== a.self.id);
   return [
     a.anyAgent
@@ -111,7 +112,7 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
     `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
     ...(a.anyAgent || a.staffedTask ? reviewLoop(a.userName) : []),
-    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text.`,
+    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text${a.suggestsTask ? ', except a TASK block at the end' : ''}.`,
     `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what. Open differently each time, not with a name or the request again, like ${examplesFor(a.title + a.bundle)} (made-up names).`,
     `SAY and ASK lines sound like a colleague: full sentences, no file names, branches, commits or commands. Each SAY line is a message of its own, one or two sentences. The assignments stay precise.`,
     ...(a.wrapsUp ? [`When agents have done work and nothing is left to assign, don't reply DONE: wrap up in two to four SAY lines, as plain as the others: ${wrapUpRule(a.userName)}. Never call failed, stopped or unchecked work done. ASK only if the work can't go on without the answer. When an agent only answered a question, reply just DONE.`] : []),

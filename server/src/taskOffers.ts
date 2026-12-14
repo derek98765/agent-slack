@@ -2,7 +2,7 @@ import { taskOfferOf, taskOfferText, taskReportOf, type Message, type MessageBlo
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 
-/** Stage 52: an agent in a DM suggests a task by ending its reply with "TASK: <title>" and a brief. This file reads
+/** Stage 52: an agent suggests a task by ending its reply with "TASK: <title>" and a brief. This file reads
  *  that block and tells the agent later what became of it; chatTasks.ts starts the task and reports back. */
 
 // Capitals only: "Task: …" is an ordinary way to start a line.
@@ -13,6 +13,9 @@ const MAX_TITLE = 80;
 export interface ParsedTask { prose: string; title: string; brief: string }
 
 const blank = (lines: string[]) => lines.every((l) => !l.trim());
+
+/** The Manager writes "SAY: …" lines in a channel: each is a short message of its own, without the keyword. */
+const spoken = (text: string) => text.replace(/^[ \t]*\**(?:SAY|ASK|QUEUE)\**:\**[ \t]*/gm, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 /** A reply's suggested task: the title on its "TASK:" line and everything under it as the brief. What comes before is
  *  the prose. Null without a TASK line, a title or a brief. A TASK line inside a code block is an example, unless the
@@ -33,7 +36,7 @@ export function parseTaskBlock(text: string): ParsedTask | null {
     const brief = lines.slice(i + 1, end).join('\n').trim();
     if (!brief) return null;
     const title = m[1].length > MAX_TITLE ? `${m[1].slice(0, MAX_TITLE - 1).trimEnd()}…` : m[1];
-    return { prose: lines.slice(0, fence >= 0 ? fence : i).join('\n').trim(), title, brief };
+    return { prose: spoken(lines.slice(0, fence >= 0 ? fence : i).join('\n')), title, brief };
   }
   return null;
 }

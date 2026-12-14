@@ -284,7 +284,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                       : <PartView part={part} memberNames={memberNames} />}
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
-              {last && task && conv?.kind === 'direct' && <TaskOfferCard messageId={messageId} block={task} dm={conv} />}
+              {last && task && conv && <TaskOfferCard messageId={messageId} block={task} conv={conv} />}
               {last && preview && <PreviewCard messageId={messageId} block={preview} />}
               {last && cleanup &&<CleanupCard messageId={messageId} block={cleanup} />}
               {last && review && <SessionReviewCard messageId={messageId} review={review} />}

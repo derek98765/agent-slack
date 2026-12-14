@@ -16,18 +16,19 @@ const ADD_PROJECT = 'add-project';
 /** A brief longer than this shows its first lines, with the rest behind "Show the whole brief". */
 const isLong = (brief: string) => brief.length > 420 || brief.split('\n').length > 7;
 
-/** A task an agent suggests in its DM instead of starting it (stage 52): the brief its channel would get, Start as task,
- *  and, in an agent's DM, Do it here under it. With No project it asks for one first. Answered, it collapses to one line
- *  with the link to its channel. */
-export default function TaskOfferCard({ messageId, block, dm }: { messageId: string; block: TaskOfferBlock; dm: ConversationWithMembers }) {
+/** A task an agent suggests instead of starting it (stage 52): the brief its channel would get, Start as task, and, in an
+ *  agent's DM, Do it here under it. With No project it asks for one first. Answered, it collapses to one line with the
+ *  link to its channel. */
+export default function TaskOfferCard({ messageId, block, conv }: { messageId: string; block: TaskOfferBlock; conv: ConversationWithMembers }) {
   const workspaces = useStore((s) => s.workspaces);
   const tipsSeen = useOnboarding((s) => s.tipsSeen);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'start' | 'here' | null>(null);
   const [error, setError] = useState<{ what: 'start' | 'here'; text: string } | null>(null);
   const [whole, setWhole] = useState(false);
-  const agent = dm.members[0];
-  const own = workspaces.find((w) => w.id === dm.workspaceId);
+  // The Manager can't do the work itself, so only an agent's DM has Do it here.
+  const canDoHere = conv.kind === 'direct' && !conv.members[0]?.admin;
+  const own = workspaces.find((w) => w.id === conv.workspaceId);
   // The only project there is needs no picking.
   const project = own ?? workspaces.find((w) => w.id === picked) ?? (workspaces.length === 1 ? workspaces[0] : undefined);
 
@@ -59,24 +60,24 @@ export default function TaskOfferCard({ messageId, block, dm }: { messageId: str
           <span>{workspaces.length ? 'Run it in' : 'It needs a project to run in.'}</span>
           {workspaces.length ? (
             <Select aria-label="Project for this task" placeholder="Pick a project" value={project?.id ?? ''}
-              onChange={(v) => (v === ADD_PROJECT ? addProject(dm.id) : setPicked(v))}
+              onChange={(v) => (v === ADD_PROJECT ? addProject(conv.id) : setPicked(v))}
               options={[...workspaces.map((w) => ({ value: w.id, label: w.name, media: <WorkspaceAvatar ws={w} size={16} /> })),
                 { value: ADD_PROJECT, label: 'Add project…', media: <Icon name="plus" size={14} /> }]} />
-          ) : <Button onClick={() => addProject(dm.id)}><Icon name="plus" size={13} />Add project…</Button>}
+          ) : <Button onClick={() => addProject(conv.id)}><Icon name="plus" size={13} />Add project…</Button>}
         </div>
       )}
-      {!agent?.admin && tipsSeen !== null && !tipsSeen.includes('start_task') && (
+      {canDoHere && tipsSeen !== null && !tipsSeen.includes('start_task') && (
         <div className="hint-box" role="note" aria-label="Tip">
           <span className="tip-badge">Tip</span><p className="min-w-0 flex-1">{TIP_TEXT.start_task}</p>
         </div>
       )}
       {error && <p className="task-offer-error" role="alert">{error.text}</p>}
       <div className="plan-actions">
-        <Button appearance="primary" disabled={!!busy || !project} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void start(project)}>
+        <Button appearance="primary" disabled={!!busy || !project || !!conv.archivedAt} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void start(project)}>
           <Icon name="task" size={13} />{busy === 'start' ? 'Starting…' : error?.what === 'start' ? 'Try again' : 'Start as task'}
         </Button>
       </div>
-      {!agent?.admin && <Button appearance="link" className="task-offer-here" disabled={!!busy} onClick={() => void run('here', () => api.doSuggestedTaskHere(messageId))}>Do it here</Button>}
+      {canDoHere && <Button appearance="link" className="task-offer-here" disabled={!!busy} onClick={() => void run('here', () => api.doSuggestedTaskHere(messageId))}>Do it here</Button>}
     </div>
   );
 }

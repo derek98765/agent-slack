@@ -1192,7 +1192,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ message: settled });
   });
 
-  /** Starts a task an agent suggested in its DM (stage 52): `{ workspaceId }` when the chat has no project. Answers with
+  /** Starts a task an agent suggested (stage 52): `{ workspaceId }` when the chat has no project. Answers with
    *  the new work channel; the card links to it. */
   app.post('/api/messages/:id/task/start', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown };
@@ -1201,7 +1201,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       const started = await chatTasks.start(c.req.param('id'), body.workspaceId);
       // The card's tip has done its job, and so has first run's "what would you like to begin with?".
       await markTipSeen('start_task');
-      if (db.admin() && (await db.getConversation(started.message?.conversationId ?? ''))?.members[0]?.admin) await finishFirstChatTask(db, bus);
+      const chat = await db.getConversation(started.message?.conversationId ?? '');
+      if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
       return c.json(started, 201);
     } catch (e) { return refused(c, e); }
   });

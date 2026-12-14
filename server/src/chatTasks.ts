@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import {
-  canWrite, onVacation, planOf, questionOf, taskOfferOf, taskReportText,
+  canWrite, currentTeamProposal, isProjectPlanningChannel, onVacation, planOf, questionOf, taskOfferOf, taskReportText,
   type Agent, type ConversationWithMembers, type Message, type PreviewBlock, type TaskOfferBlock, type TaskOutcome, type TaskReportBlock,
 } from 'shared';
 import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
@@ -77,38 +77,53 @@ export class ChatTasks {
   }
 
   /** Runs `work` with the card locked. */
-  private async answer<T>(messageId: string, work: (offer: TaskOfferBlock, dm: ConversationWithMembers, agent: Agent) => Promise<T>): Promise<T> {
+  private async answer<T>(messageId: string, work: (offer: TaskOfferBlock, chat: ConversationWithMembers, agent: Agent) => Promise<T>): Promise<T> {
     if (this.answering.has(messageId)) throw new ChannelError('This task is already being started.', 409);
     this.answering.add(messageId);
     try {
       const message = await this.d.db.getMessage(messageId);
       const offer = message && taskOfferOf(message);
-      const dm = message && await this.d.db.getConversation(message.conversationId);
-      const agent = dm?.kind === 'direct' ? dm.members[0] : undefined;
-      if (!offer || !dm || !agent) throw new ChannelError('not found', 404);
+      const chat = message && await this.d.db.getConversation(message.conversationId);
+      const agent = (chat?.kind === 'direct' ? chat.members[0] : this.d.db.getAgent(message?.agentId ?? '')) ?? undefined;
+      if (!offer || !chat || !agent) throw new ChannelError('not found', 404);
+      if (chat.archivedAt) throw new ChannelError(`#${chat.title} is archived: unarchive it first.`, 409);
       if (offer.status !== 'open') throw new ChannelError(offer.status === 'started' ? 'This task was already started.' : 'This suggestion was already answered.', 409);
       if (onVacation(agent)) throw new ChannelError(`${agent.name} is on vacation. Set their status back to At work first.`, 409);
-      return await work(offer, dm, agent);
+      return await work(offer, chat, agent);
     } finally { this.answering.delete(messageId); }
+  }
+
+  /** In a planning channel, the team the user accepted on the team card, for the task started now (null: none, so the
+   *  Manager picks). */
+  private async acceptedTeam(chat: ConversationWithMembers): Promise<string[] | null> {
+    if (!isProjectPlanningChannel(chat)) return null;
+    const team = currentTeamProposal(await this.d.db.listMessages(chat.id));
+    if (!team?.decision || team.opened) return null;
+    const ids = team.decision.agentIds;
+    if (ids.some((id) => { const a = this.d.db.getAgent(id); return !a || a.admin || onVacation(a); })) {
+      throw new ChannelError('The team you chose is no longer available. Ask the Manager for another one.', 409);
+    }
+    return ids.length ? ids : null;
   }
 
   /** "Start as task": a work channel in the chat's project (or `workspaceId`, picked on the card), the brief in it, and
    *  the work under way. An agent that can edit files does it itself; the Manager, or a read-only agent's channel, picks
-   *  the team. Nothing is made, and the card stays open, when it can't start. */
+   *  the team, unless the user already accepted one. Nothing is made, and the card stays open, when it can't start. */
   start(messageId: string, workspaceId?: string): Promise<{ conversation: ConversationWithMembers; message: Message | null }> {
-    return this.answer(messageId, async (offer, dm, agent) => {
+    return this.answer(messageId, async (offer, chat, agent) => {
       const { db, bus, tasks, orchestrator } = this.d;
-      const projectId = workspaceId ?? dm.workspaceId;
+      const projectId = chat.kind === 'group' ? chat.workspaceId : workspaceId ?? chat.workspaceId;
       if (!projectId) throw new ChannelError('Pick a project for this task first.');
       const ws = await db.getWorkspace(projectId);
       if (!ws) throw new ChannelError('That project no longer exists. Pick another one.', 409);
       if (!ws.path || !isDir(ws.path)) throw new ChannelError(`${ws.name}'s folder isn't on this laptop. Fix its folder, then try again.`, 409);
 
+      const team = agent.admin ? await this.acceptedTeam(chat) : null;
       const { conversation, task } = await createChannel(this.d, {
         kind: 'work', title: taskSlug({ id: messageId, title: offer.title }), taskTitle: offer.title, workspaceId: ws.id,
-        memberIds: agent.admin ? [] : [agent.id],
+        memberIds: team ?? (agent.admin ? [] : [agent.id]),
       });
-      await db.setTaskOrigin(conversation.id, { conversationId: dm.id, messageId, title: offer.title, machineId: db.machineId, reported: false });
+      await db.setTaskOrigin(conversation.id, { conversationId: chat.id, messageId, title: offer.title, machineId: db.machineId, reported: false });
       const described = task && await tasks.update(task.id, { description: offer.brief });
       if (described) bus.emit({ type: 'task.changed', task: described });
 
@@ -117,7 +132,8 @@ export class ChatTasks {
       const text = [
         offer.title,
         '',
-        `Started from the chat with [${dm.title}](#/c/${dm.id}).${alone ? ` @${agent.name}, this is yours to do:` : ' Pick the agents for this and assign the work:'}`,
+        `Started from ${chat.kind === 'direct' ? 'the chat with [' : '[#'}${chat.title}](#/c/${chat.id}).${alone ? ` @${agent.name}, this is yours to do:`
+          : team ? ' The agents for this are in the channel. Assign the work:' : ' Pick the agents for this and assign the work:'}`,
         '',
         offer.brief,
         '',
@@ -125,7 +141,7 @@ export class ChatTasks {
         alone ? 'When it is done, end with a short summary of the result: it is posted back in the chat this came from.'
           : 'When the work is done, wrap it up with a few "SAY: ..." lines: they are posted back in the chat this came from.',
       ].join('\n');
-      const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text });
+      const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text, ...(team ? { blocks: [{ type: 'text', text }, { type: 'work_kickoff' }] } : {}) });
       bus.emit({ type: 'message.created', message: kickoff });
       const message = await settleTaskOffer(db, bus, messageId, { status: 'started', conversationId: conversation.id, channel: conversation.title }, ['open', 'replaced']);
       const channel = (await db.getConversation(conversation.id))!;
@@ -140,6 +156,7 @@ export class ChatTasks {
   doHere(messageId: string): Promise<Message> {
     return this.answer(messageId, async (offer, dm, agent) => {
       const { db, bus, orchestrator } = this.d;
+      if (isProjectPlanningChannel(dm)) throw new ChannelError('Nothing is built in a planning channel. Start it as a task instead.');
       if (agent.admin) throw new ChannelError('The Manager hands work to agents. Start it as a task instead.');
       if (!await settleTaskOffer(db, bus, messageId, { status: 'here' })) throw new ChannelError('This suggestion was already answered.', 409);
       const text = `Do it here, in this chat: ${offer.title}. Don't suggest a task for it again.`;

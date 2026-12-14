@@ -60,7 +60,7 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
       `create_task (a card on this project's board), and open_lanes and finish_lane (see Lanes).`,
       ...(inPlanningChannel ? [
         `In a project planning channel, add an agent to this channel only when the user asks. For a project idea that needs scoping, use suggest_team to show a card with the smallest suitable roster of existing agents. Team suggestions belong only on the card. Never list the proposed roster in ordinary chat, even as a fallback.`,
-        `Ask about scope decisions that affect what gets built. Start the branch channel only when the scope is clear and the user wants to proceed. Use the team accepted on the card, or pick the smallest suitable team for straightforward requests that need no card.`,
+        `Ask about scope decisions that affect what gets built. You never open the work's channel yourself: when the scope is clear and the user wants to proceed, suggest it with a TASK block, and the user starts it from the card.`,
       ] : [
         `When a task needs another agent's skills, you can invite them without asking (add_member). The channel shows "joined the channel".`,
         `show_preview puts a card under your message that opens the work in the user's browser. You decide when: once there's a`,
@@ -280,6 +280,20 @@ export const taskReminder = (manager: boolean): string => [
   `Your reply is two or three friendly sentences, then a line "TASK: <short title>" and under it a brief that stands alone.`,
   manager ? `Anything else (a question, advice, setting up the app): just do it.)`
     : `Anything else (a question, a review, a small edit in one place): just do it. Also do it if the user said in so many words to do this work "here" or not as a task.)`,
+].join('\n');
+
+/** The TASK block where the DM's instructions (taskLines) aren't given: channels. */
+export const TASK_BLOCK = [
+  `TASK: <short title>`,
+  `<the brief, in markdown. The new channel sees only this, so it must stand alone: the goal, what to change and where,`,
+  `what was decided here, the limits, and how to check that it's done>`,
+].join('\n');
+
+/** How the Manager starts work from a planning channel (stage 52): it suggests it, and the user starts it. */
+export const planningTaskRule = [
+  `Once the scope is clear and the user wants the work to proceed, suggest it as a task. Never open its channel yourself or assign anyone here to build it. Say in one or two SAY lines, like a colleague, what they'll get, then end your reply with this block and stop:`,
+  TASK_BLOCK,
+  `The app shows it as a card with a Start as task button. When the user presses it, the app opens the channel with the team they chose on the team card; without one, you pick the smallest team there, so a clear request needs no team card. Never show a team card and a TASK block in the same turn. One TASK block per reply, with the word TASK in capitals and in English. If the user changes something, send a new block with the same title. While a question is open, ask it and leave the block out.`,
 ].join('\n');
 
 /** One of `options`, always the same one for the same `seed`. */

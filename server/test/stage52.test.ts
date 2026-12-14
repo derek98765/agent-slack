@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { taskOfferOf, taskReportOf, type AgentEngine, type ConversationWithMembers, type Message, type MessageBlock } from 'shared';
+import { currentTeamProposal, taskOfferOf, taskReportOf, type AgentEngine, type ConversationWithMembers, type Message, type MessageBlock } from 'shared';
 import { createApp } from '../src/app.ts';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
@@ -371,6 +371,46 @@ describe('the report back', () => {
     s.makeApp();
     await s.settle();
     expect((await s.reports(s.dm)).map((r) => r.outcome)).toEqual(['done', 'failed']);
+  });
+});
+
+describe('in a planning channel', () => {
+  const planning = async (s: Awaited<ReturnType<typeof setup>>) =>
+    (await s.call('POST', '/api/conversations', { title: 'ideas', memberIds: [], workspaceId: s.shop.id, kind: 'discuss' })).body.id as string;
+  const CARD = 'SAY: You get a dark theme.\nSAY: Start it when you like.\n\nTASK: Add dark mode\nGoal: a dark theme.\n@Dana: build it';
+
+  it('the Manager shows the card and opens nothing; Start as task lets it pick the team, and the result comes back', async () => {
+    const s = await setup({ PM: (_i, n) => (n === 1 ? CARD : n === 2 ? '@Dana: add the dark theme' : 'SAY: Dana added it.'), Dana: commit });
+    const ideas = await planning(s);
+    await s.say(ideas, 'add dark mode');
+    expect(s.calls.map((c) => c.agent.name)).toEqual(['PM']); // the brief's "@Dana:" line starts nobody
+    expect(s.calls[0].prompt).toContain('suggest it as a task');
+    expect((await s.db.conversationsInWorkspace(s.shop.id)).filter((c) => c.branch)).toEqual([]);
+    const card = (await s.db.listMessages(ideas)).at(-1)!;
+    expect(card.blocks[0]).toMatchObject({ type: 'text', text: 'You get a dark theme.\n\nStart it when you like.' });
+    const r = await s.start(ideas);
+    expect(r.channel).toMatchObject({ title: 'add-dark-mode', branch: 'add-dark-mode' });
+    expect((await s.db.listMessages(r.channel.id))[0].text).toContain(`Started from [#ideas](#/c/${ideas}). Pick the agents for this`);
+    expect(s.calls.map((c) => c.agent.name)).toEqual(['PM', 'PM', 'Dana', 'PM']);
+    expect(await s.reports(ideas)).toEqual([expect.objectContaining({ outcome: 'done', result: 'Dana added it.' })]);
+    await s.say(ideas, 'how did it go?');
+    expect(s.calls.at(-1)!.prompt).toContain('"Add dark mode" finished in #add-dark-mode: Dana added it.');
+  });
+  it('starts with the team accepted on the team card, and has no Do it here', async () => {
+    const s = await setup({ PM: (_i, n) => (n === 1 ? CARD : 'SAY: ok') });
+    const ideas = await planning(s);
+    await s.say(ideas, 'add dark mode');
+    const { id } = (await s.offer(ideas))!;
+    expect((await s.call('POST', `/api/messages/${id}/task/here`)).status).toBe(400);
+    const source = (await s.db.listMessages(ideas)).find((m) => m.sender === 'user')!;
+    const team = await s.call('POST', `/api/conversations/${ideas}/team-proposal`, { sourceMessageId: source.id, agents: [{ id: s.dana.id, reason: 'Builds it.' }] });
+    await s.call('PUT', `/api/conversations/${ideas}/team-proposal/${team.body.message.id}`, { agentIds: [s.dana.id] });
+    await s.idle(ideas);
+    const { channel } = await s.start(ideas);
+    expect(channel.members.map((m) => m.name).sort()).toEqual(['Dana', 'PM']);
+    expect(s.calls.at(-1)!.prompt).toContain('Use the current members only.');
+    // The team went with that task: the next one isn't staffed with it.
+    expect(currentTeamProposal(await s.db.listMessages(ideas))?.opened).toBe(true);
   });
 });
 

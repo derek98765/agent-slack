@@ -17,7 +17,7 @@ import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
-import { planModeNote, taskReminder, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
+import { planModeNote, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
 import { replaceOlderOffers, taskOfferMessage } from './taskOffers.ts';
 import type { AgentTools } from './browserTool.ts';
 import { parsePlanBlock, parseQuestionBlocks, planMessage, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
@@ -61,8 +61,9 @@ export interface StartTurnOptions {
   /** The task the coordinator assigned this turn. Retained in the live and saved traces. */
   task?: string;
   workSourceId?: string;
-  /** A DM turn that may suggest a task (stage 52): a TASK block in the reply becomes a card. */
-  taskOffers?: boolean;
+  /** A turn that may suggest a task (stage 52): a TASK block in the reply becomes a card, unless `finalize` reshaped it.
+   *  `reminder`: the rule, put before the prompt. */
+  taskOffers?: { reminder?: string };
 }
 
 /** The model the admin plans with, whatever its own model is. */
@@ -293,7 +294,7 @@ export class TurnCoordinator {
           prompt: [
             ...(projectReadOnly ? [`This is #${conv.title}, a project planning channel. Read the current project files as needed. Do not change project files here.`] : []),
             ...(plan ? [planModeNote(facts.askTool ? 'tool' : 'block', inChannel)] : []),
-            ...(opts.taskOffers ? [taskReminder(!!agent.admin)] : []),
+            ...(opts.taskOffers?.reminder ? [opts.taskOffers.reminder] : []),
             text,
           ].join('\n\n'),
           sessionId,
@@ -387,7 +388,7 @@ export class TurnCoordinator {
           const asked = planned ? null : shaped ? shaped.questions ?? null : textBlocks ? parseQuestionBlocks(text) : null;
           const others = result.blocks.filter((b) => b.type !== 'text');
           const q = planned ? planMessage(planned, 'open', others) : asked ? questionMessage(asked, 'open', others) : null;
-          // A DM reply that suggests a task: the block becomes a card, on every engine. Not from a reply that was cut short.
+          // A reply that suggests a task: the block becomes a card, on every engine. Not from a reply that was cut short.
           const offer = opts.taskOffers && !shaped && !q && !result.error && !result.stopped && !this.wasStopped(conversationId, turnId)
             ? taskOfferMessage(result.blocks, text) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : offer?.blocks ?? result.blocks;

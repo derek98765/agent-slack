@@ -106,11 +106,11 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     members: z.array(z.string()).min(1).describe('One or more agent names or IDs'),
     brief: z.string().trim().min(1).max(4000).describe('What is being built and the decisions already made here'),
   };
-  const openWork = (proposed: boolean, a: { name: string; title?: string; members: string[]; brief: string }) => run(async () => {
+  const openWork = (a: { name: string; title?: string; members: string[]; brief: string }) => run(async () => {
     if (!here || !opts.main || !opts.workSourceId) throw new Error('Open new work from a user request in a project planning channel.');
     const list = await agents();
     const members = [...new Set(a.members.map((name) => findAgent(list, name).id))];
-    const conv = await call<ConversationWithMembers>('POST', `/api/conversations/${here}/start-work`, { ...a, members, proposed, sourceMessageId: opts.workSourceId });
+    const conv = await call<ConversationWithMembers>('POST', `/api/conversations/${here}/start-work`, { ...a, members, proposed: true, sourceMessageId: opts.workSourceId });
     return `Opened #${conv.title} and added the request to its chat. The original channel already has a card linking to it; do not repeat the link in your reply.`;
   });
 
@@ -200,8 +200,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       await call('POST', `/api/conversations/${here}/team-proposal`, { agents: picks, sourceMessageId: opts.workSourceId });
       return 'Team card shown. Ask only about scope still needed to start. Do not repeat the roster in your reply.';
     }), { alwaysLoad: true }),
-    tool('open_requested_work', 'Open one new work channel once requested work is clear enough to start. Use the agreed team if the user selected one, otherwise choose the smallest team that can do the work. Keep questions, reviews and follow-ups here or in their existing work channel.', channelRequest, (a) => openWork(false, a), { alwaysLoad: true }),
-    tool('open_suggested_work', 'Ask before opening a work channel the user has not requested, or splitting a request across several work channels.', channelRequest, (a) => openWork(true, a), { alwaysLoad: true }),
+    tool('open_suggested_work', 'Only for splitting a request across several work channels: asks the user, then opens one of them. One piece of work is suggested with a TASK block in your reply instead.', channelRequest, openWork, { alwaysLoad: true }),
 
     tool('create_channel', 'Create a work channel and its task card in a project. You join it and coordinate its agents. Use #general for discussion.', {
       name: z.string().describe('Channel name, without #'),
