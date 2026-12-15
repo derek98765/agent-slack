@@ -6,4 +6,7 @@
 - [Real failure states](real-failure-states.md) — fail a run or a card action for real at $0; Claude API errors end without turn.error
 - [Agent reply live checks](agent-reply-live-checks.md) — tone, wrap-ups and settings with real turns; look at what is posted after a wrap-up
 - [Deletion and sync checks](deletion-and-sync-checks.md) — compare the database with a backup, SIGKILL mid-way, two laptops through a bare repo
-- [TODO run checks](todo-run-checks.md) — free probes with fake agents outside the worktree; which cases broke a run
+- [TODO run checks](todo-run-checks.md) — free probes with fake agents; which cases broke a run; Solution-only edits on disk
+- [Known failures and base checks](known-failures-and-base-checks.md) — stage53 dangling-link failure is Node 23 rmSync; prove a failure on base without stash
+- [Node fs and flake checks](node-fs-and-flake-checks.md) — rmSync leaves broken symlinks; A/B worktree loops to blame a flake
+- [Preview live checks](preview-live-checks.md) — Allow card over REST, failed state, planning = #general, iframe clicks
