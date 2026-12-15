@@ -45,7 +45,7 @@ export function unfinishedNote(parts: { name: string; part: Unfinished }[]): str
 
 /** What a wrap-up says, in the Manager's instructions and when it is asked for one. */
 export const wrapUpRule = (userName: string): string =>
-  `what is done and what it means for ${userName}, then what isn't done and why, then what you need from ${userName}`;
+  `what is done and what it means for ${userName}, then what isn't done and why, then what you need from ${userName}. Don't name branches, commits or hashes unless ${userName} did`;
 
 /** Asks the Manager, once, for the wrap-up it left out. Nobody can be assigned in this turn. */
 export function buildAskWrapUpPrompt(a: { title: string; userName: string; bundle: string; note: string }): string {

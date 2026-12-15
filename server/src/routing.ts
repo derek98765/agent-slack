@@ -81,7 +81,7 @@ const reviewLoop = (userName: string): string[] => [
   `When the work changes code or screens and an agent here reviews or tests: assign the builder, THEN the reviewer. If the`,
   `review fails, give the same builder only the listed issues, THEN the same reviewer, saying which fix round it is.`,
   `At most ${MAX_FIX_ROUNDS} fix rounds after the first build: if it still fails, stop and SAY what is still wrong. When it passes, SAY so, with`,
-  `anything the reviewer could not check, and that the branch is ready for ${userName} to push. Agents commit; they never push.`,
+  `anything the reviewer could not check, and that the work is ready for ${userName} to push. Agents commit; they never push.`,
 ];
 
 /** Ways to say who is doing what, each with its own shape (stage 57). A model copies the one it sees, so each turn shows

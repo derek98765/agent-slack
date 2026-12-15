@@ -180,6 +180,15 @@ describe('the Manager always wraps up (stage 57)', () => {
       expect(s.calls.filter((c) => c.prompt.includes(ASKED))).toHaveLength(asked);
     }
   });
+  it("the wrap-up never asks for branches or commits, and the first reply isn't always the same", async () => {
+    const s = await setup({ PM: ['@Dana: do it', 'DONE', 'SAY: Done.'], Dana: [edited('Did it.')] });
+    await s.say('do it');
+    const rule = "Don't name branches, commits or hashes unless Derek did";
+    expect(s.calls[0].prompt).toContain(rule);
+    expect(s.calls.find((c) => c.prompt.includes(ASKED))!.prompt).toContain(rule);
+    expect(buildOrchestratorPrompt({ title: 't', members: [], self: { name: 'PM' } as Agent, userName: 'Derek', bundle: '', anyAgent: true })).not.toContain('the branch is ready');
+    expect(progressLines('text', 'Derek').join('\n')).toContain("Don't start every first reply alike");
+  });
   it('stays out of a lane run, which has its own report, and hears no wrap-up rule there', async () => {
     const s = await setup({ PM: ['@Dana: do it', 'DONE'], Dana: [edited('Did it.')] });
     await s.db.setLanePlan(s.conv.id, { phase: 'running' } as never);
