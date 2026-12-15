@@ -110,6 +110,19 @@ describe('the Manager always wraps up (stage 57)', () => {
     expect(s.calls.at(-1)!.prompt).toContain(ASKED);
     expect(s.orch.unfinished(s.conv.id)).toMatchObject({ outcome: 'stopped' });
   });
+  it('tells the Manager, when it is asked to wrap up, that the reply limit cut the second look short', async () => {
+    const s = await setup({ PM: ['@Dana: do it', 'SAY: Dana did it, but Cody never got to check it.'], Dana: [edited('Did it. @Cody please check this')] });
+    await s.db.updateConversation(s.conv.id, { maxAgentTurns: 0 });
+    await s.say('do it');
+    const ask = s.calls.at(-1)!.prompt;
+    expect(ask).toContain(ASKED);
+    expect(ask).toContain('(From the app, not finished: Cody: The limit on agent replies was reached');
+    expect(ask).toContain("Don't report this as done.");
+    // A stop by the user keeps its own note in the chat and isn't repeated to the Manager.
+    const stopped = await setup({ PM: ['@Dana: do it', 'SAY: ok'], Dana: [edited('Did it.')] });
+    await stopped.say('do it');
+    expect(stopped.calls.every((c) => !c.prompt.includes('not finished'))).toBe(true);
+  });
   it('wraps up once when one agent did the work and another checked it, whoever they mention', async () => {
     for (const plan of ['@Dana: rename it\nTHEN\n@Cody: check it', '@Dana: rename it']) {
       const s = await setup({

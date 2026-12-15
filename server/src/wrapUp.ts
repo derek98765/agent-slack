@@ -10,6 +10,12 @@ export interface Unfinished { outcome: Exclude<TaskOutcome, 'done'>; why: string
 
 export const STOPPED: Unfinished = { outcome: 'stopped', why: 'It was stopped before it finished.' };
 
+/** The limit on chained agent replies stopped an agent before its turn (a second look another agent asked for, say). */
+export const LIMIT_REACHED: Unfinished = { outcome: 'stopped', why: "The limit on agent replies was reached before this agent's turn, so what it was asked to do (a review, a fix) did not happen. Don't say that work was checked or done." };
+
+/** Whether the Manager is told about it: failures, and what the reply limit cut off. A user's Stop has its own note in the chat. */
+export const toldToManager = (part: Unfinished): boolean => part.outcome === 'failed' || part === LIMIT_REACHED;
+
 /** A reviewer's report starts with PASS or FAIL (prompt.ts), sometimes after the name it is for. */
 const FAILED_REVIEW = /^(?:@[^\s:,]+[\s:,]+)?\W*FAIL\b/;
 

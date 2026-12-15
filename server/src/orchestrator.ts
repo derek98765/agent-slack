@@ -16,7 +16,7 @@ import { buildSummaryPrompt, handoverContext, handoverNotes, summaryContext, tai
 import type { ConversationSummary } from 'shared';
 import { SUMMARY_THRESHOLD } from './usage.ts';
 import { parseTaskBlock, taskNews } from './taskOffers.ts';
-import { buildAskWrapUpPrompt, didWork, STOPPED, unfinishedNote, unfinishedPart, type Unfinished } from './wrapUp.ts';
+import { buildAskWrapUpPrompt, didWork, LIMIT_REACHED, STOPPED, toldToManager, unfinishedNote, unfinishedPart, type Unfinished } from './wrapUp.ts';
 
 /** Finds @Name / @slug mentions (case-insensitive). Longest member name wins at each '@'. Ordered, de-duplicated.
  *  With `channel` (a person's message, not an agent's reply), "@channel" mentions every member. */
@@ -854,8 +854,8 @@ export class Orchestrator {
     const canRecruit = !!conv.taskId && !staffedKickoff;
     const pool = (purpose === 'wrapup' || purpose === 'report' ? [] : canRecruit ? db.listAgents() : conv.members).filter((a) => !onVacation(a));
     const inLanes = await this.inLaneRun(conversationId);
-    // Agents that failed leave an error or nothing in the chat, so the PM is told. A stopped one has its own note there.
-    const failed = unfinishedNote([...st.unfinished].filter(([, part]) => part.outcome === 'failed' && !part.earlier).map(([id, part]) => ({ name: db.getAgent(id)?.name ?? 'Agent', part })));
+    // Agents that failed leave an error or nothing in the chat, so the PM is told, and of what the reply limit cut off. A stopped one has its own note there.
+    const failed = unfinishedNote([...st.unfinished].filter(([, part]) => toldToManager(part) && !part.earlier).map(([id, part]) => ({ name: db.getAgent(id)?.name ?? 'Agent', part })));
     // Mentions the app left unanswered while this follow-up was queued: told once, then dropped.
     const skipped = purpose === 'route' ? [...st.skipped.values()] : [];
     // What the user asked while agents worked (stage 52): done now. A card's request is told with its brief.
@@ -1043,7 +1043,7 @@ export class Orchestrator {
     const st = this.state(conversationId);
     const gen = st.gen;
     if (chained && await this.capReached(conv, st)) {
-      st.unfinished.set(agentId, { outcome: 'stopped', why: 'The limit on agent replies was reached before it was done.' });
+      st.unfinished.set(agentId, LIMIT_REACHED);
       return [];
     }
     if (await this.costCapped(conv, st)) return [];
