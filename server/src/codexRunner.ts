@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { zstdDecompressSync } from 'node:zlib';
 import { isAbsolute, join, resolve } from 'node:path';
 import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import { APP_SERVER, splitAttachments, type MessageBlock, type TokenUsage } from 'shared';
@@ -121,22 +122,40 @@ function counts(raw: unknown): Counts | null {
   return { input: count(r.input_tokens), cached: count(r.cached_input_tokens), cacheWrite: count(r.cache_write_input_tokens), output: count(r.output_tokens) };
 }
 
-/** Codex keeps one log per thread at <home>/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl. Newest day first. */
+/** Codex keeps one log per thread at <home>/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl, and compresses old ones
+ *  to .jsonl.zst. Newest day first; a plain .jsonl wins over a .zst of the same thread. */
 export function findThreadLog(threadId: string): string | null {
   try {
     const root = resolve(process.env.CODEX_HOME || resolve(homedir(), '.codex'), 'sessions');
     const newestFirst = (dir: string) => readdirSync(dir).sort().reverse();
     for (const y of newestFirst(root)) for (const m of newestFirst(join(root, y))) for (const d of newestFirst(join(root, y, m))) {
-      const file = newestFirst(join(root, y, m, d)).find((f) => f.endsWith(`-${threadId}.jsonl`));
+      const files = newestFirst(join(root, y, m, d));
+      const file = files.find((f) => f.endsWith(`-${threadId}.jsonl`)) ?? files.find((f) => f.endsWith(`-${threadId}.jsonl.zst`));
       if (file) return join(root, y, m, d, file);
     }
   } catch { /* no sessions folder */ }
   return null;
 }
 
+/** The last readable `token_count` in these log lines. A half-written line is skipped. */
+function usageFromLines(lines: string[]): LoggedUsage | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"token_count"')) continue;
+    try {
+      const info = (JSON.parse(lines[i]) as { payload?: { type?: string; info?: { total_token_usage?: unknown; last_token_usage?: unknown } } }).payload;
+      const total = info?.type === 'token_count' ? counts(info.info?.total_token_usage) : null;
+      const last = counts(info?.info?.last_token_usage);
+      if (total && last) return { total, last };
+    } catch { /* a half-written line */ }
+  }
+  return null;
+}
+
 /** The newest `token_count` event of a log, read from the end only (logs get big). A half-written last line is skipped. */
 export function readLoggedUsage(file: string): LoggedUsage | null {
   try {
+    // A compressed log can't be read from the end: unpack it whole (it no longer changes) and scan the text from the end.
+    if (file.endsWith('.zst')) return usageFromLines(zstdDecompressSync(readFileSync(file)).toString('utf8').split('\n'));
     const fd = openSync(file, 'r');
     try {
       const size = fstatSync(fd).size;
@@ -146,15 +165,8 @@ export function readLoggedUsage(file: string): LoggedUsage | null {
         readSync(fd, buf, 0, buf.length, start);
         const lines = buf.toString('utf8').split('\n');
         if (start > 0) lines.shift(); // starts mid-line
-        for (let i = lines.length - 1; i >= 0; i--) {
-          if (!lines[i].includes('"token_count"')) continue;
-          try {
-            const info = (JSON.parse(lines[i]) as { payload?: { type?: string; info?: { total_token_usage?: unknown; last_token_usage?: unknown } } }).payload;
-            const total = info?.type === 'token_count' ? counts(info.info?.total_token_usage) : null;
-            const last = counts(info?.info?.last_token_usage);
-            if (total && last) return { total, last };
-          } catch { /* a half-written line */ }
-        }
+        const found = usageFromLines(lines);
+        if (found) return found;
         if (start === 0) break;
       }
     } finally { closeSync(fd); }

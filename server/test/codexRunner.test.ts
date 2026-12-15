@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CodexOptions, Input, ThreadEvent, ThreadOptions, TurnOptions } from '@openai/codex-sdk';
 import type { Agent } from 'shared';
 import { AgentStore } from '../src/agents.ts';
-import { cleanCommand, runCodexTurn, type CreateCodex } from '../src/codexRunner.ts';
+import { cleanCommand, findThreadLog, readLoggedUsage, runCodexTurn, type CreateCodex } from '../src/codexRunner.ts';
 import type { RunnerEvent, RunTurnInput } from '../src/runner.ts';
 
 const agent: Agent = {
@@ -196,6 +196,20 @@ describe('runCodexTurn', () => {
       expect(r.usage).toEqual({ inputTokens: turn.input_tokens - turn.cached_input_tokens, cacheReadTokens: turn.cached_input_tokens, cacheWriteTokens: 0, outputTokens: turn.output_tokens, contextTokens: 33922 + 88 });
       expect(r.usage!.contextTokens).toBeLessThan(100_000);
       expect(r.estimatedCostUsd).toBeCloseTo((r.usage!.inputTokens * 2 + r.usage!.cacheReadTokens * 0.1 + r.usage!.outputTokens * 10) / 1e6, 8);
+    });
+
+    it('reads a log Codex has compressed to .jsonl.zst (a week-old chat), and prefers a plain .jsonl of the same thread', async () => {
+      const dir = join(codexHome, 'sessions', '2026', '12', '01'); mkdirSync(dir, { recursive: true });
+      const name = 'rollout-2026-12-01T00-00-00-t-zst.jsonl.zst'; // made with the zstd command-line tool
+      copyFileSync(join(import.meta.dirname, 'fixtures', name), join(dir, name));
+      expect(findThreadLog('t-zst')).toBe(join(dir, name));
+      expect(readLoggedUsage(join(dir, name))).toEqual({ total: { input: 30000, cached: 12000, cacheWrite: 0, output: 150 }, last: { input: 10000, cached: 7000, cacheWrite: 0, output: 50 } });
+      // The first turn back: the log is found, so the context is known (it was 0 with no log).
+      const { input } = setup({ agent: { ...agent, model: 'gpt-6.2-sol' }, sessionId: 'codex:t-zst' });
+      const r = await runCodexTurn(input, { ...fakeCodex([sdkUsage(c(30000, 12000, 150))]), logWaitMs: 0 });
+      expect(r.usage).toMatchObject({ inputTokens: 0, outputTokens: 0, contextTokens: 10050 });
+      const plain = join(dir, 'rollout-2026-12-01T00-00-00-t-zst.jsonl'); writeFileSync(plain, '');
+      expect(findThreadLog('t-zst')).toBe(plain);
     });
 
     it('a missing log: no crash, no cost on a resumed turn, and a context of 0 so no summary starts', async () => {
