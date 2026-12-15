@@ -119,9 +119,13 @@ describe('the Manager always wraps up (stage 57)', () => {
     expect(ask).toContain('(From the app, not finished: Cody: The limit on agent replies was reached');
     expect(ask).toContain("Don't report this as done.");
     // A stop by the user keeps its own note in the chat and isn't repeated to the Manager.
-    const stopped = await setup({ PM: ['@Dana: do it', 'SAY: ok'], Dana: [edited('Did it.')] });
+    const stopped: Awaited<ReturnType<typeof setup>> = await setup({ PM: ['@Dana: do it', 'DONE', 'SAY: Dana was stopped.'], Dana: [edited('Did it.')] },
+      async (name) => { if (name === 'Dana') await stopped.orch.stopAgent(stopped.conv.id, stopped.dana.id); });
     await stopped.say('do it');
-    expect(stopped.calls.every((c) => !c.prompt.includes('not finished'))).toBe(true);
+    expect(stopped.orch.unfinished(stopped.conv.id)).toMatchObject({ outcome: 'stopped' });
+    const report = stopped.calls.find((c) => c.prompt.includes(ASKED));
+    expect(report).toBeDefined();
+    expect(report!.prompt).not.toContain('not finished');
   });
   it('wraps up once when one agent did the work and another checked it, whoever they mention', async () => {
     for (const plan of ['@Dana: rename it\nTHEN\n@Cody: check it', '@Dana: rename it']) {
@@ -183,11 +187,12 @@ describe('the Manager always wraps up (stage 57)', () => {
   it("the wrap-up never asks for branches or commits, and the first reply isn't always the same", async () => {
     const s = await setup({ PM: ['@Dana: do it', 'DONE', 'SAY: Done.'], Dana: [edited('Did it.')] });
     await s.say('do it');
-    const rule = "Don't name branches, commits or hashes unless Derek did";
+    const rule = "Don't name branches, commits or hashes unless Derek brought them up";
     expect(s.calls[0].prompt).toContain(rule);
+    expect(s.calls[0].prompt).not.toContain('no file names, branches');
     expect(s.calls.find((c) => c.prompt.includes(ASKED))!.prompt).toContain(rule);
     expect(buildOrchestratorPrompt({ title: 't', members: [], self: { name: 'PM' } as Agent, userName: 'Derek', bundle: '', anyAgent: true })).not.toContain('the branch is ready');
-    expect(progressLines('text', 'Derek').join('\n')).toContain("Don't start every first reply alike");
+    expect(progressLines('text', 'Derek').join('\n')).toContain('Say it back differently from one first reply to the next');
   });
   it('stays out of a lane run, which has its own report, and hears no wrap-up rule there', async () => {
     const s = await setup({ PM: ['@Dana: do it', 'DONE'], Dana: [edited('Did it.')] });

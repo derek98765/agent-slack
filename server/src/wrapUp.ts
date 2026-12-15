@@ -11,7 +11,7 @@ export interface Unfinished { outcome: Exclude<TaskOutcome, 'done'>; why: string
 export const STOPPED: Unfinished = { outcome: 'stopped', why: 'It was stopped before it finished.' };
 
 /** The limit on chained agent replies stopped an agent before its turn (a second look another agent asked for, say). */
-export const LIMIT_REACHED: Unfinished = { outcome: 'stopped', why: "The limit on agent replies was reached before this agent's turn, so what it was asked to do (a review, a fix) did not happen. Don't say that work was checked or done." };
+export const LIMIT_REACHED: Unfinished = { outcome: 'stopped', why: "The limit on agent replies was reached before this agent's turn, so what it was asked to do (a review, a fix) did not happen." };
 
 /** Whether the Manager is told about it: failures, and what the reply limit cut off. A user's Stop has its own note in the chat. */
 export const toldToManager = (part: Unfinished): boolean => part.outcome === 'failed' || part === LIMIT_REACHED;
@@ -43,17 +43,20 @@ export function unfinishedNote(parts: { name: string; part: Unfinished }[]): str
   return `(From the app, not finished: ${parts.map(({ name, part }) => `${name}: ${part.why.replace(/\s+/g, ' ').slice(0, 300)}`).join(' | ')} Don't report this as done.)`;
 }
 
+/** One rule for git names, in the Manager's instructions and in the wrap-up request. */
+export const gitNamesRule = (userName: string): string => `Don't name branches, commits or hashes unless ${userName} brought them up`;
+
 /** What a wrap-up says, in the Manager's instructions and when it is asked for one. */
 export const wrapUpRule = (userName: string): string =>
-  `what is done and what it means for ${userName}, then what isn't done and why, then what you need from ${userName}. Don't name branches, commits or hashes unless ${userName} did`;
+  `what is done and what it means for ${userName}, then what isn't done and why, then what you need from ${userName}`;
 
 /** Asks the Manager, once, for the wrap-up it left out. Nobody can be assigned in this turn. */
 export function buildAskWrapUpPrompt(a: { title: string; userName: string; bundle: string; note: string }): string {
   return [
     `(From the app: the agents' work in #${a.title} is over and ${a.userName} hasn't heard how it went. Wrap it up now, like a`,
     `colleague: ${wrapUpRule(a.userName)}. Leave out a part that has nothing to say.`,
-    `Use a few short "SAY: ..." lines, each shown as a message of its own, without file names, branches or commits, or`,
-    `"ASK: ..." if the work can't go on without an answer. Don't assign work and don't reply DONE. No other text.)`,
+    `Use a few short "SAY: ..." lines, each shown as a message of its own, without file names or commands, or`,
+    `"ASK: ..." if the work can't go on without an answer. ${gitNamesRule(a.userName)}. Don't assign work and don't reply DONE. No other text.)`,
     ...(a.note ? [a.note] : []),
     ...(a.bundle ? ['', a.bundle] : []),
   ].join('\n');

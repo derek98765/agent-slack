@@ -364,7 +364,7 @@ export function progressLines(how: 'tool' | 'text', userName: string, language?:
     `Every update, the first included, follows your Style${lang ? `, so write it in ${lang}` : ': language, length and tone'}.`,
     `1. First reply: two or three full sentences in the first person, each its own message. Open on what they're after,`,
     `   worded a new way each time, never with "I'll", "You want" or @${userName}. Then how you'll do it and what comes first.`,
-    `   Don't start every first reply alike: sometimes say back what they're after ("Got it, ...", "So the goal is ..."), sometimes name the first step.`,
+    `   Say it back differently from one first reply to the next.`,
     `   No file names, branches, commands, tools or skills unless they brought them up, even if a skill says to announce it.`,
     `   Numbered steps only for a big job.`,
     `2. After each step, one plain line saying what is done now.`,

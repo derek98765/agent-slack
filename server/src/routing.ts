@@ -2,7 +2,7 @@ import { knownEquipped } from './minds.ts';
 import { MAX_FIX_ROUNDS, type Agent, type MessageKind } from 'shared';
 import { parseQuestionBlocks, type ParsedQuestions } from './questions.ts';
 import { pickBy } from './prompt.ts';
-import { wrapUpRule } from './wrapUp.ts';
+import { gitNamesRule, wrapUpRule } from './wrapUp.ts';
 
 /** One "@Name: task" line from the orchestrator. */
 export interface Assignment { agent: Agent; task: string }
@@ -114,7 +114,7 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     ...(a.anyAgent || a.staffedTask ? reviewLoop(a.userName) : []),
     `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text${a.suggestsTask ? ', except a TASK block at the end' : ''}.`,
     `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what. Open differently each time, not with a name or the request again, like ${examplesFor(a.title + a.bundle)} (made-up names).`,
-    `SAY and ASK lines sound like a colleague: full sentences, no file names, branches, commits or commands. Each SAY line is a message of its own, one or two sentences. The assignments stay precise.`,
+    `SAY and ASK lines sound like a colleague: full sentences, no file names or commands. ${gitNamesRule(a.userName)}. Each SAY line is a message of its own, one or two sentences. The assignments stay precise.`,
     ...(a.wrapsUp ? [`When agents have done work and nothing is left to assign, don't reply DONE: wrap up in two to four SAY lines, as plain as the others: ${wrapUpRule(a.userName)}. Never call failed, stopped or unchecked work done. ASK only if the work can't go on without the answer. When an agent only answered a question, reply just DONE.`] : []),
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,
