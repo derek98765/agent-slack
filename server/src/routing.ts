@@ -2,7 +2,7 @@ import { knownEquipped } from './minds.ts';
 import { MAX_FIX_ROUNDS, type Agent, type MessageKind } from 'shared';
 import { parseQuestionBlocks, type ParsedQuestions } from './questions.ts';
 import { pickBy } from './prompt.ts';
-import { wrapUpRule } from './wrapUp.ts';
+import { gitNamesRule, wrapUpRule } from './wrapUp.ts';
 
 /** One "@Name: task" line from the orchestrator. */
 export interface Assignment { agent: Agent; task: string }
@@ -81,7 +81,7 @@ const reviewLoop = (userName: string): string[] => [
   `When the work changes code or screens and an agent here reviews or tests: assign the builder, THEN the reviewer. If the`,
   `review fails, give the same builder only the listed issues, THEN the same reviewer, saying which fix round it is.`,
   `At most ${MAX_FIX_ROUNDS} fix rounds after the first build: if it still fails, stop and SAY what is still wrong. When it passes, SAY so, with`,
-  `anything the reviewer could not check, and that the branch is ready for ${userName} to push. Agents commit; they never push.`,
+  `anything the reviewer could not check, and that the work is ready for ${userName} to push. Agents commit; they never push.`,
 ];
 
 /** Ways to say who is doing what, each with its own shape (stage 57). A model copies the one it sees, so each turn shows
@@ -114,7 +114,7 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
     ...(a.anyAgent || a.staffedTask ? reviewLoop(a.userName) : []),
     `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text${a.suggestsTask ? ', except a TASK block at the end' : ''}.`,
     `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what. Open differently each time, not with a name or the request again, like ${examplesFor(a.title + a.bundle)} (made-up names).`,
-    `SAY and ASK lines sound like a colleague: full sentences, no file names, branches, commits or commands. Each SAY line is a message of its own, one or two sentences. The assignments stay precise.`,
+    `SAY and ASK lines sound like a colleague: full sentences, no file names or commands. ${gitNamesRule(a.userName)}. Each SAY line is a message of its own, one or two sentences. The assignments stay precise.`,
     ...(a.wrapsUp ? [`When agents have done work and nothing is left to assign, don't reply DONE: wrap up in two to four SAY lines, as plain as the others: ${wrapUpRule(a.userName)}. Never call failed, stopped or unchecked work done. ASK only if the work can't go on without the answer. When an agent only answered a question, reply just DONE.`] : []),
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,

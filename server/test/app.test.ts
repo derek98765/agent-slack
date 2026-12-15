@@ -270,7 +270,7 @@ describe('REST', () => {
     const reply = (await db.listMessages(conv.id)).find((message) => message.sender === 'agent');
     expect(reply).toMatchObject({ costUsd: null, estimatedCostUsd: 0.006 });
     expect(events.find((event) => event.type === 'turn.done')).toMatchObject({ message: { estimatedCostUsd: 0.006 } });
-    expect(await db.conversationCost(conv.id)).toBe(0);
+    expect(await db.spend([conv.id])).toEqual({ costUsd: 0, estimatedUsd: 0.006 });
   });
 
   it('rejects POSTs that are not application/json with 415', async () => {

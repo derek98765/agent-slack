@@ -435,6 +435,25 @@ describe('Orchestrator', () => {
     expect(seen).toHaveLength(2);
     expect((await db.listMessages(direct.id)).at(-1)?.text).toMatch(/cost cap/i);
   });
+
+  it('cost cap counts turns that saved no reply and Codex estimates, and the note says the same total', async () => {
+    const seen: string[] = [];
+    const { db, a, conv, orch, post } = (await setup(async (i) => {
+      seen.push(i.agent.name);
+      return { text: 'ok', blocks: [{ type: 'text', text: 'ok' }], sessionId: 's', costUsd: null, error: null };
+    }));
+    const usage = { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, contextTokens: 0 };
+    // A stopped turn: only turn_usage knows about it. A Codex turn: only an estimate.
+    await db.usage.record({ conversationId: conv.id, agentId: a.id, usage, costUsd: 0.3 });
+    await db.updateConversation(conv.id, { maxCostUsd: 0.5 });
+    await post('@Planner one'); await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner']); // $0.30 of $0.50: not capped yet
+    await db.insertMessage({ conversationId: conv.id, sender: 'agent', agentId: a.id, text: 'codex', estimatedCostUsd: 0.25 });
+    await db.usage.record({ conversationId: conv.id, agentId: a.id, usage, costUsd: null, estimatedUsd: 0.25 });
+    await post('@Planner two'); await orch.whenIdle(conv.id);
+    expect(seen).toEqual(['Planner']);
+    expect((await db.listMessages(conv.id)).at(-1)?.text).toBe('Cost cap of $0.50 reached ($0.55 spent). Raise the cap in Details to continue.');
+  });
 });
 
 describe('Orchestrator in a task channel (PM picks from all agents)', () => {
