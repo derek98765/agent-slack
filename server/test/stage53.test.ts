@@ -278,6 +278,21 @@ describe('the board writes back', () => {
     todos.close();
   });
 
+  it('tells open boards when only a solution or a note changed on disk', async () => {
+    const { board, events, inProject } = await setup();
+    await board();
+    const changed = () => events.filter((e) => e.type === 'todo.changed').length;
+    const before = changed();
+    await board(); // nothing changed: no event
+    expect(changed()).toBe(before);
+    writeFileSync(inProject, FILE.replace('Use a token', 'Use a session cookie'));
+    await board();
+    expect(changed()).toBe(before + 1);
+    writeFileSync(inProject, readFileSync(inProject, 'utf8').replace('Steps here.', 'Other steps.'));
+    await board();
+    expect(changed()).toBe(before + 2);
+  });
+
   it('reads again when the file changes during a save', () => {
     const dir = mkdtempSync(join(tmpdir(), 'edit-'));
     const file = join(dir, 'TODO.md');

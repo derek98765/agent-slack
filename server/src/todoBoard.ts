@@ -31,7 +31,7 @@ const rowText = (doc: TodoDoc, i: number) => doc.text.slice(doc.rows[i].line.sta
 interface Card { id: string; title: string; description: string; status: TaskStatus; position: number; todo_id: string; todo_order: number | null; archived_at: string | null; conversation_id: string | null; pr_url: string | null }
 
 /** `here`: whether the file had text in it at the last read. */
-interface Seen { lines: Map<string, string>; told: Map<string, string>; here?: boolean }
+interface Seen { lines: Map<string, string>; told: Map<string, string>; here?: boolean; text?: string }
 
 export interface TodoBoardDeps {
   db: Db;
@@ -180,7 +180,10 @@ export class TodoBoard implements TaskRows {
       ids = assignIds(doc.rows, known);
     }
     this.remember(workspaceId, doc, ids);
-    if (await this.apply(workspaceId, doc, ids)) this.d.bus.emit({ type: 'todo.changed', workspaceId });
+    // A change the cards don't show (a solution, a note) still reaches an open task panel.
+    const before = seen.text, after = text.replace(/\s*<!--\s*id:[\w-]+\s*-->/g, '');
+    seen.text = after;
+    if (await this.apply(workspaceId, doc, ids) || (before !== undefined && before !== after)) this.d.bus.emit({ type: 'todo.changed', workspaceId });
     return { doc, ids, loc };
   }
 
