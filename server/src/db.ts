@@ -412,9 +412,11 @@ export class Db {
   channelsWithoutProject(): Promise<ConversationWithMembers[]> {
     return this.loadConversations("WHERE c.workspace_id IS NULL AND c.kind = 'group' ORDER BY c.created_at");
   }
-  /** Total spend so far: the sum of every message's cost in the conversation. */
+  /** Total spend so far in one conversation, for a channel's cost cap: the same count as a run's limit (`spend`), so a
+   *  turn stopped before its reply was saved and Codex's estimates count too. */
   async conversationCost(id: string): Promise<number> {
-    return (await this.sql.one<{ c: number }>('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM messages WHERE conversation_id = $1', [id]))!.c;
+    const s = await this.spend([id]);
+    return s.costUsd + s.estimatedUsd;
   }
 
   /** What these conversations cost together, for a run's limit and its report (stage 54). `costUsd` has the replies that
