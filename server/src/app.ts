@@ -1310,11 +1310,13 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!picture) return c.json({ error: 'not found' }, 404);
     return c.body(new Uint8Array(picture), 200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' });
   });
-  for (const action of ['start', 'stop'] as const) {
+  // allow and decline: the card's answer to a start command waiting for the user (preview safety).
+  for (const action of ['start', 'stop', 'allow', 'decline'] as const) {
     app.post(`/api/messages/:id/preview/${action}`, async (c) => {
       if (!previews) return c.json({ error: 'not found' }, 404);
       const message = await db.getMessage(c.req.param('id'));
-      try { return c.json(await (action === 'start' ? previews.startFrom(message) : previews.stopFrom(message))); } catch (e) { return refused(c, e); }
+      const act = { start: previews.startFrom, stop: previews.stopFrom, allow: previews.allowFrom, decline: previews.declineFrom }[action];
+      try { return c.json(await act.call(previews, message)); } catch (e) { return refused(c, e); }
     });
   }
 
@@ -1652,6 +1654,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       || await dmBusyIn(ws.id);
     if (busy) return c.json({ error: 'agents are still replying in this project' }, 409);
     for (const cv of await db.conversationsInWorkspace(ws.id)) await previews?.forget(cv.id);
+    previews?.forgetProject(ws.id);
     (await turns.workspaces.removeAllWorktrees(ws));
     (await db.deleteWorkspace(ws.id));
     removeAvatarFiles(logoDir(ws.id));

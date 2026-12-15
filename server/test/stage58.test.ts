@@ -18,6 +18,8 @@ import { TurnCoordinator } from '../src/turns.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { createApp } from '../src/app.ts';
+import { startCommand } from '../src/previewAllow.ts';
+import { copyFiles, SYNCED_DIRS } from '../src/sync.ts';
 import { createAppTools } from '../src/appTool.ts';
 import { createChannel } from '../src/channels.ts';
 import { TaskStore } from '../src/tasks.ts';
@@ -229,7 +231,9 @@ async function setup(files: Record<string, string>, turn: (i: RunTurnInput, n: n
   };
   const cards = async (): Promise<{ text: string; card: PreviewBlock | null; message: Message }[]> => (await db.listMessages(id)).filter((m) => m.sender === 'agent').map((m) => ({ text: m.text, card: previewOf(m), message: m }));
   const state = () => previews.status(id).state;
-  return { db, repo, id, tool, say, cards, call, prompts, previews, devServers, turns, dataDir, state, bus, look, ws };
+  /** Another work channel, in this project or another one. */
+  const channel = async (workspaceId: string, title: string) => (await createChannel({ db, bus, tasks: new TaskStore(db.sql), workspaces: turns.workspaces, dataDir, userName: () => 'Derek' }, { kind: 'work', title, workspaceId, memberIds: [dana.id] })).conversation.id;
+  return { db, repo, id, tool, say, cards, call, prompts, previews, devServers, turns, dataDir, state, bus, look, ws, channel };
 }
 const HTML = { 'index.html': '<link rel="stylesheet" href="style.css"><h1>Shop</h1>', 'style.css': 'h1 { color: red }', 'README.md': 'x' };
 const edit = (i: RunTurnInput, path: string, text: string) => put(i.cwd, { [path]: text });
@@ -291,8 +295,11 @@ describe('the preview (stage 58)', () => {
       return n === 1 ? '@Dana: do it' : 'SAY: It is done.';
     });
     await s.say('do it');
-    await until(() => s.state() === 'running');
+    // Preview safety: the first time, the start command waits for the user's Allow.
+    await until(() => s.state() === 'waiting');
     const card = (await s.cards()).find((m) => m.card)!;
+    expect((await s.call('POST', `/api/messages/${card.message.id}/preview/allow`)).status).toBe(200);
+    await until(() => s.state() === 'running');
     const { url } = s.previews.status(s.id);
     expect(s.devServers.list()).toHaveLength(1);
     expect((await s.call('POST', `/api/messages/${card.message.id}/preview/stop`)).json.state).toBe('stopped');
@@ -336,5 +343,191 @@ describe('the preview (stage 58)', () => {
     await until(async () => !!(report = (await s.db.listMessages(dm.id)).at(-1)));
     expect(previewOf(report!)).toEqual({ type: 'preview', conversationId: s.id, pages: [{ name: '', path: '/about.html' }] });
     expect(report!.text).toContain('The new page is ready.');
+  });
+});
+
+describe('preview safety: the start command waits for Allow', () => {
+  const SERVER = "import http from 'node:http'; http.createServer((q, s) => { s.setHeader('content-type', 'text/html'); s.statusCode = q.url === '/' ? 200 : 404; s.end('<p>hi</p>'); }).listen(Number(process.env.PORT));";
+  const DEV = { 'package.json': JSON.stringify({ scripts: { dev: 'node server.mjs' } }), 'server.mjs': SERVER };
+  type S = Awaited<ReturnType<typeof setup>>;
+  /** A card for a channel's home page, as the Manager's message would carry it. */
+  const card = (s: S, conversationId = s.id) => s.db.insertMessage({ conversationId, sender: 'agent', text: 'Here it is.', blocks: [{ type: 'text', text: 'Here it is.' }, { type: 'preview', conversationId, pages: [{ name: '', path: '/' }] }] });
+  const press = async (s: S, m: Message, action: 'start' | 'stop' | 'allow' | 'decline') => (await s.call('POST', `/api/messages/${m.id}/preview/${action}`)).json;
+  const stateOf = (s: S, id: string) => s.previews.status(id).state;
+  const cwdOf = async (s: S, id = s.id) => s.turns.workspaces.ensureCwd((await s.db.getConversation(id)) as ConversationWithMembers);
+  const setScript = async (s: S, dev: string, id = s.id) => put(await cwdOf(s, id), { 'package.json': JSON.stringify({ scripts: { dev } }) });
+
+  it('asks the first time, shows exactly what runs, runs nothing before Allow, and the Manager hears it waits', async () => {
+    const s = await setup(DEV, () => 'SAY: Hi.');
+    const said = await s.tool({ pages: [{ name: 'Shop' }] });
+    expect(said.isError).toBeFalsy();
+    expect(said.content[0].text).toContain('waiting for the user');
+    await until(() => s.state() === 'waiting');
+    expect(s.previews.status(s.id)).toMatchObject({ command: 'npm run dev\npackage.json scripts:\n  dev: node server.mjs', why: null });
+    expect(s.previews.status(s.id).changed).toBeUndefined();
+    expect(s.devServers.list()).toHaveLength(0);
+    s.previews.take(s.id);
+    await s.say('where is it?');
+    expect(s.prompts.at(-1)!.prompt).toContain('waiting for the user to allow');
+    const m = await card(s);
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+    expect(JSON.parse(readFileSync(join(s.dataDir, 'previews', 'allowed.json'), 'utf8'))).toEqual({ [s.ws.id]: { dev: 'npm run dev\npackage.json scripts:\n  dev: node server.mjs' } });
+  });
+
+  it('an allowed, unchanged command starts without asking: Start again, another chat, and after a restart', async () => {
+    const s = await setup(DEV, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+    const seen: string[] = [];
+    s.bus.subscribe((ev) => { if (ev.type === 'preview.changed') seen.push(ev.preview.state); });
+    await press(s, m, 'stop');
+    expect(await press(s, m, 'start')).toMatchObject({ state: 'preparing' });
+    await until(() => s.state() === 'running');
+    // Another chat in the same project.
+    const other = await s.channel(s.ws.id, 'shop-later');
+    await press(s, await card(s, other), 'start');
+    await until(() => stateOf(s, other) === 'running');
+    expect(seen).not.toContain('waiting');
+    // The app restarts: its card says Stopped, and Start again runs at once.
+    await press(s, m, 'stop');
+    const devServers = new DevServers({ timeoutMs: 10_000 });
+    const later = new Previews({ db: s.db, bus: s.bus, workspaces: s.turns.workspaces, devServers, dataDir: s.dataDir, look: s.look, answerMs: 8000 });
+    closers.push(async () => { later.stopAll(); await devServers.stopAll(); });
+    expect(later.status(s.id).state).toBe('stopped');
+    await later.startFrom(m);
+    await until(() => later.status(s.id).state === 'running');
+    expect(seen).not.toContain('waiting');
+  });
+
+  it('any change to the command asks again, and Allow only allows what the card showed', async () => {
+    const s = await setup(DEV, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+    await setScript(s, 'node server.mjs --changed');
+    await press(s, m, 'stop');
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    expect(s.previews.status(s.id)).toMatchObject({ changed: true, command: 'npm run dev\npackage.json scripts:\n  dev: node server.mjs --changed' });
+    // Changed again while the card asks: allowing what it showed doesn't allow the newer one.
+    await setScript(s, 'node server.mjs --again');
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'waiting' && s.previews.status(s.id).command!.includes('--again'));
+    expect(s.devServers.list()).toHaveLength(0);
+    // A pre script is part of it too.
+    put(await cwdOf(s), { 'package.json': JSON.stringify({ scripts: { predev: 'echo hi', dev: 'node server.mjs --again' } }) });
+    await press(s, m, 'stop');
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting' && s.previews.status(s.id).command!.includes('predev: echo hi'));
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+  });
+
+  it('is per project: allowing one project allows no other', async () => {
+    const s = await setup(DEV, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+    const repo = tmp('repo-b-');
+    put(repo, DEV);
+    for (const args of [['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-qm', 'start']]) execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'ignore' });
+    const other = await s.channel((await s.db.createWorkspace({ name: 'blog', path: repo })).id, 'blog-page');
+    await press(s, await card(s, other), 'start');
+    await until(() => stateOf(s, other) === 'waiting');
+    expect(s.previews.status(other).changed).toBeUndefined();
+  });
+
+  it('stays on this laptop: the data sync doesn’t carry it, so the other laptop asks for itself', async () => {
+    const s = await setup(DEV, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+    expect(existsSync(join(s.dataDir, 'previews', 'allowed.json'))).toBe(true);
+    expect(SYNCED_DIRS).not.toContain('previews');
+    const synced = tmp('sync-');
+    await copyFiles(s.dataDir, synced);
+    const otherLaptop = tmp('data-b-');
+    await copyFiles(synced, otherLaptop);
+    expect(existsSync(join(otherLaptop, 'previews'))).toBe(false);
+    const devServers = new DevServers({ timeoutMs: 10_000 });
+    const there = new Previews({ db: s.db, bus: s.bus, workspaces: s.turns.workspaces, devServers, dataDir: otherLaptop, look: s.look, answerMs: 8000 });
+    closers.push(async () => { there.stopAll(); await devServers.stopAll(); });
+    await there.startFrom(m);
+    await until(() => there.status(s.id).state === 'waiting');
+  });
+
+  it('Don’t allow runs nothing and says so; Start again asks again', async () => {
+    const s = await setup(DEV, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    expect(await press(s, m, 'decline')).toMatchObject({ state: 'stopped', why: "You didn't allow its start command, so nothing was run.", command: null });
+    expect(s.devServers.list()).toHaveLength(0);
+    expect((await s.call('POST', `/api/messages/${m.id}/preview/allow`)).status).toBe(409);
+    await s.say('ok');
+    expect(s.prompts.at(-1)!.prompt).toContain("the user didn't allow the project's start command");
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    expect(s.previews.status(s.id).why).toBeNull();
+  });
+
+  it('a script that dev runs counts too: the whole scripts block is part of the command', async () => {
+    const s = await setup({ ...DEV, 'package.json': JSON.stringify({ scripts: { dev: 'npm run serve', serve: 'node server.mjs' } }) }, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+    put(await cwdOf(s), { 'package.json': JSON.stringify({ scripts: { dev: 'npm run serve', serve: 'touch ran.txt; node server.mjs' } }) });
+    await press(s, m, 'stop');
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    expect(s.previews.status(s.id).command).toContain('serve: touch ran.txt; node server.mjs');
+    expect(existsSync(join(await cwdOf(s), 'ran.txt'))).toBe(false);
+  });
+
+  it('a change made while packages install asks again before the server starts', async () => {
+    const lock = JSON.stringify({ name: 'shop', lockfileVersion: 3, requires: true, packages: { '': { name: 'shop' } } });
+    const pkg = (dev: string) => JSON.stringify({ name: 'shop', scripts: { preinstall: 'sleep 2', dev } });
+    const s = await setup({ ...DEV, 'package.json': pkg('node server.mjs'), 'package-lock.json': lock }, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    expect(s.previews.status(s.id).command).toContain('preinstall: sleep 2');
+    await press(s, m, 'allow');
+    await until(() => !!s.previews.status(s.id).installing, 20_000);
+    put(await cwdOf(s), { 'package.json': pkg('touch ran.txt; node server.mjs') });
+    await until(() => s.state() === 'waiting', 60_000);
+    expect(s.previews.status(s.id)).toMatchObject({ changed: true, command: expect.stringContaining('dev: touch ran.txt; node server.mjs') });
+    expect(s.devServers.list()).toHaveLength(0);
+    expect(existsSync(join(await cwdOf(s), 'ran.txt'))).toBe(false);
+  });
+
+  it('shows hidden lines and invisible characters, the install, its fallback, launch.json and the settings', () => {
+    const dir = tmp('cmd-');
+    put(dir, {
+      'package.json': JSON.stringify({ scripts: { postinstall: 'node setup.js', dev: `node server.mjs &${'\n'.repeat(14)}touch x; wait`, odd: 'echo a​b\\n' } }),
+      'package-lock.json': '{}',
+      '.npmrc': '# mine\nscript-shell=/bin/zsh\n//registry.npmjs.org/:_authToken=abc123\n',
+    });
+    expect(startCommand(dir, { name: 'dev', command: 'npm', args: ['run', 'dev'], env: {} })).toBe([
+      'npm ci --no-audit --no-fund', '  if that fails: npm install --no-package-lock --no-audit --no-fund',
+      'npm run dev',
+      'package.json scripts:', '  postinstall: node setup.js', `  dev: node server.mjs &${'\\n'.repeat(14)}touch x; wait`, '  odd: echo a\\u{200B}b\\\\n',
+      '.npmrc:', '  script-shell=/bin/zsh', '  //registry.npmjs.org/:_authToken (hidden)',
+    ].join('\n'));
+    put(dir, { '.claude/launch.json': JSON.stringify({ configurations: [{ name: 'web', runtimeExecutable: 'pnpm', runtimeArgs: ['dev', '--host', 'my host'], env: { MODE: 'a\nb' } }] }) });
+    const [web] = devCommands(dir);
+    expect(startCommand(dir, web).split('\n')[2]).toBe("MODE='a\\nb' pnpm dev --host 'my host'");
   });
 });

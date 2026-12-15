@@ -169,7 +169,9 @@ export class DevServers {
   }
 
   /** Starts (or reuses) a dev server in `cwd` on a free port (passed as PORT) and resolves with its URL. */
-  async start(cwd: string, name?: string, opts: { port?: number | null } = {}): Promise<DevServerStart> {
+  /** `beforeSpawn` runs right before the program does, with nothing awaited in between, and may throw to stop it: the
+   *  preview checks there that the command it gets, the one about to run, is still the one the user allowed. */
+  async start(cwd: string, name?: string, opts: { port?: number | null; beforeSpawn?: (cmd: DevCommand) => void } = {}): Promise<DevServerStart> {
     const all = devCommands(cwd);
     if (!all.length) throw new DevServerError(`No dev server found in ${cwd}: add a .claude/launch.json configuration or a "dev" script to package.json.`, 'none');
     const cmd = name ? all.find((c) => c.name === name) : all[0];
@@ -184,17 +186,18 @@ export class DevServers {
     let exited = () => {};
     const run: Running = { key, cwd, name: cmd.name, proc: null, log: '', ready: Promise.resolve(''), exited: new Promise((r) => { exited = r; }) };
     this.running.set(key, run);
-    run.ready = this.launch(run, cmd, opts.port ?? null, exited);
+    run.ready = this.launch(run, cmd, opts.port ?? null, exited, opts.beforeSpawn);
     run.ready.catch(() => {});
     return { key, url: await run.ready, name: cmd.name, reused: false, others };
   }
 
-  private async launch(run: Running, cmd: DevCommand, wanted: number | null, exited: () => void): Promise<string> {
+  private async launch(run: Running, cmd: DevCommand, wanted: number | null, exited: () => void, beforeSpawn?: (cmd: DevCommand) => void): Promise<string> {
     const { key, cwd } = run;
     const gone = () => this.running.get(key) !== run;
     let port: number;
     try { port = await freePort(wanted); } catch (e) { exited(); if (!gone()) this.running.delete(key); throw e; }
     if (gone()) { exited(); throw new DevServerError('The server was stopped before it started.', 'stopped'); }
+    try { beforeSpawn?.(cmd); } catch (e) { exited(); if (!gone()) this.running.delete(run.key); throw e; }
     const proc = run.proc = spawn(cmd.command, [...cmd.args, ...portArgs(cwd, cmd, port)], {
       cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: this.env({ ...cmd.env, PORT: String(port), BROWSER: 'none', FORCE_COLOR: '0' }),
@@ -243,13 +246,15 @@ export class DevServers {
 
   /** Installs the folder's packages with the project's own package manager, without touching its lockfile. Waits for an
    *  install already running there. A half-finished one leaves nothing behind. */
-  install(cwd: string): Promise<void> {
+  install(cwd: string, opts: { beforeSpawn?: () => void } = {}): Promise<void> {
     const running = this.installs.get(cwd);
     if (running) return running.done;
     const how = installCommand(cwd);
     if (!how) return Promise.resolve();
     const job = { proc: null as ChildProcess | null, done: Promise.resolve(), cancelled: false };
     const once = (args: string[]) => new Promise<void>((resolve, reject) => {
+      // Before each run, the fallback included: it throws when it may not run.
+      opts.beforeSpawn?.();
       let log = '';
       // NODE_ENV=production (the app's own) would leave out what a dev server needs.
       const env = this.env({ FORCE_COLOR: '0', CI: '1' });

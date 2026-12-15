@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { previewId, type PreviewBlock, type PreviewStatus } from 'shared';
 import { api } from '../api.ts';
 import { pictureUrl, PREVIEW_LABEL, previewAddress, previewName, usePreviews } from '../previews.ts';
@@ -7,7 +7,8 @@ import Icon from './Icon.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { Button, Pill } from './ui/Controls.tsx';
 
-const TONE: Record<PreviewStatus['state'], string | undefined> = { preparing: 'accent', running: 'success', stopped: undefined, failed: 'danger' };
+// Amber only for "this needs you now" (DESIGN.md): a start command waiting to be allowed.
+const TONE: Record<PreviewStatus['state'], string | undefined> = { preparing: 'accent', running: 'success', stopped: undefined, failed: 'danger', waiting: 'warn' };
 
 /** A page's picture: the page itself while it can be opened, greyed once it stopped. */
 function Shot({ id, path, name, status, only }: { id: string; path: string; name: string; status: PreviewStatus | undefined; only: boolean }) {
@@ -39,16 +40,31 @@ export default function PreviewCard({ messageId, block, inline = false }: { mess
   const channel = useStore((s) => s.conversations.find((c) => c.id === block.conversationId));
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
+  const [busy, setBusy] = useState(false);
   const detailsId = useId();
+  const commandId = useId();
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Allow and Don't allow go away once answered: the focus moves to the card's next control (Stop, Start again).
+  const [refocus, setRefocus] = useState(false);
   useEffect(() => { void load(id); }, [id, load]);
 
-  const act = async (what: 'startPreview' | 'stopPreview') => {
+  const act = async (what: 'startPreview' | 'stopPreview' | 'allowPreview' | 'declinePreview') => {
     setError(null);
     setDetails(false);
-    try { usePreviews.getState().put(await api[what](messageId)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    setBusy(true);
+    const answering = what === 'allowPreview' || what === 'declinePreview';
+    try { usePreviews.getState().put(await api[what](messageId)); if (answering) setRefocus(true); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
 
   const state = status?.state;
+  useEffect(() => {
+    if (!refocus || state === 'waiting') return;
+    setRefocus(false);
+    const card = cardRef.current;
+    const next = card?.querySelector<HTMLElement>('.plan-actions :is(a, button:not(:disabled))');
+    (next ?? card)?.focus();
+  }, [refocus, state]);
   const pages = block.pages;
   const only = pages.length === 1;
   const names = pages.map((p) => previewName(p, status));
@@ -58,11 +74,15 @@ export default function PreviewCard({ messageId, block, inline = false }: { mess
   const note = gone
     ?? (state === 'preparing' ? (status?.installing ? 'Installing what the project needs first. This can take a few minutes.' : 'You can open it as soon as it has loaded.')
       : state === 'failed' ? status?.why
-      : state === 'stopped' ? 'Start it again to open it.' : null);
-  const address = status?.url && state !== 'preparing' ? previewAddress(status.url, only ? main.path : '/') : null;
+      : state === 'waiting' ? (status?.changed
+        ? 'How this project starts has changed since you allowed it. It runs on your Mac, outside the agents’ sandbox, so check it before it runs.'
+        : 'To show the page, the app runs this on your Mac, outside the agents’ sandbox. Agents can change it, so check it first.')
+      : state === 'stopped' ? (status?.why ?? 'Start it again to open it.') : null);
+  const waiting = state === 'waiting' && !gone && !!status?.command;
+  const address = status?.url && state !== 'preparing' && state !== 'waiting' ? previewAddress(status.url, only ? main.path : '/') : null;
 
   return (
-    <div className={`preview${only ? '' : ' many'}${inline ? ' inline' : ' qc'}`} role="group" aria-label={`Preview: ${names.join(', ')}`}>
+    <div ref={cardRef} tabIndex={-1} className={`preview${only ? '' : ' many'}${inline ? ' inline' : ' qc'}`} role="group" aria-label={`Preview: ${names.join(', ')}`}>
       <div className="preview-shots">{pages.map((p, i) => <Shot key={p.path} id={id} path={p.path} name={names[i]} status={status} only={only} />)}</div>
       <div className="preview-about">
         <div className="qc-head preview-head">
@@ -73,14 +93,18 @@ export default function PreviewCard({ messageId, block, inline = false }: { mess
           <span aria-live="polite" className="shrink-0">{state ? <Pill className={TONE[gone ? 'stopped' : state]}>{PREVIEW_LABEL[gone ? 'stopped' : state]}</Pill> : <Skeleton h={18} w={58} shape="round" />}</span>
         </div>
         {note && <p className="qc-note">{note}</p>}
+        {waiting && <pre id={commandId} className="preview-command">{status?.command}</pre>}
         {error && <p className="qc-note text-danger" role="alert">{error}</p>}
         {state === 'failed' && !gone && status?.detail && details && <pre id={detailsId} className="preview-detail">{status.detail}</pre>}
         {!gone && <div className="plan-actions">
-          {state === 'running' && status?.url
+          {waiting
+            ? <Button appearance="primary" disabled={busy} aria-describedby={commandId} onClick={() => void act('allowPreview')}>Allow</Button>
+            : state === 'running' && status?.url
             ? <a className="btn primary" href={`${status.url}${main.path}`} target="_blank" rel="noreferrer">Open preview<Icon name="external" size={13} /></a>
             : state === 'stopped' ? <Button appearance="primary" onClick={() => void act('startPreview')}><Icon name="reload" size={13} />Start again</Button>
             : state === 'failed' ? <Button appearance="primary" onClick={() => void act('startPreview')}><Icon name="reload" size={13} />Try again</Button>
             : <Button appearance="primary" disabled>Open preview<Icon name="external" size={13} /></Button>}
+          {waiting && <Button appearance="link" className="preview-link" disabled={busy} onClick={() => void act('declinePreview')}>Don't allow</Button>}
           {(state === 'running' || state === 'preparing') && <Button appearance="link" className="preview-link" onClick={() => void act('stopPreview')}>Stop</Button>}
           {state === 'failed' && status?.detail && <Button appearance="link" className="preview-link" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails(!details)}>{details ? 'Hide details' : 'Show details'}</Button>}
         </div>}

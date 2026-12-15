@@ -377,7 +377,10 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       const conv = await channelFor(a.channel);
       // In the Manager's DM the card belongs under its reply there.
       const showIn = here ? undefined : (await call<ConversationWithMembers[]>('GET', '/api/conversations')).find((c) => c.kind === 'direct' && c.members[0]?.admin)?.id;
-      await call('POST', `/api/conversations/${conv.id}/preview`, { pages: a.pages, server: a.server, showIn });
+      const shown = await call<{ waitingForUser?: boolean }>('POST', `/api/conversations/${conv.id}/preview`, { pages: a.pages, server: a.server, showIn });
+      if (shown.waitingForUser) {
+        return "The card will be under your reply, waiting for the user: the project's start command runs outside your sandbox, so the card shows it and nothing runs until they press Allow. That's expected, not a failure. Now write your reply: say in one plain line that the page is below and needs their OK to start (\"Here's your page. It needs your OK to start, below.\"), with no talk of commands, servers or ports.";
+      }
       return 'The card will be under your reply. It says "Getting ready" until the page has loaded, and the user opens it there. Now write your reply.';
     }), { alwaysLoad: true }),
 
