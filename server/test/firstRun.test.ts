@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { firstChatRoster, isSetupChatAnswer, setupNameAnswer, setupTeamAnswer, STARTER_AGENTS, type SetupDraft } from 'shared';
+import { firstChatRoster, isSetupChatAnswer, setupNameAnswer, setupTeamAnswer, STARTER_AGENTS, starterPortrait, type SetupDraft } from 'shared';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { addFirstRunRoutes } from '../src/firstRun.ts';
@@ -48,11 +48,12 @@ describe('first-run provisioning', () => {
 
   it('reads only whole, clear typed answers to the onboarding cards', () => {
     const all = STARTER_AGENTS.map(({ agent }) => agent.name);
-    for (const text of ['add all', 'Yes', 'yes please', 'Yes, add them all!', 'add them', 'Add 4 agents']) expect(setupTeamAnswer(text), text).toEqual(all);
+    expect(all).toEqual(['Design Engineer', 'Visual Designer', 'QA Reviewer']);
+    for (const text of ['add all', 'Yes', 'yes please', 'Yes, add them all!', 'add them', 'Add 3 agents', 'add all three']) expect(setupTeamAnswer(text), text).toEqual(all);
     for (const text of ['skip', 'Skip for now', 'no thanks', 'I’ll skip for now.', 'not now']) expect(setupTeamAnswer(text), text).toEqual([]);
-    expect(setupTeamAnswer('add the developer and QA reviewer')).toEqual(['Developer', 'QA Reviewer']);
-    expect(setupTeamAnswer('UXUI Designer, Developer')).toEqual(['UXUI Designer', 'Developer']);
-    for (const text of ['ok', 'add a data analyst', 'no, what can a developer do?', 'yes but not the developer', 'help me add all my files']) {
+    expect(setupTeamAnswer('add the design engineer and QA reviewer')).toEqual(['Design Engineer', 'QA Reviewer']);
+    expect(setupTeamAnswer('QA Reviewer, Visual Designer')).toEqual(['Visual Designer', 'QA Reviewer']);
+    for (const text of ['ok', 'add a data analyst', 'no, what can a developer do?', 'yes but not the developer', 'help me add all my files', 'Developer']) {
       expect(setupTeamAnswer(text), text).toBeUndefined();
     }
     expect(isSetupChatAnswer('Just chatting.')).toBe(true);
@@ -71,10 +72,9 @@ describe('first-run provisioning', () => {
     expect(verify).toHaveBeenCalledWith(engine, model, expect.any(AbortSignal));
     expect(db.admin()).toMatchObject({ name: 'Alex', engine, model });
     expect(db.listAgents().map((agent) => agent.name)).toEqual(['Alex']);
-    const [hqGeneral] = await db.channelsWithoutProject();
-    expect(hqGeneral).toMatchObject({ title: 'general', mode: 'discuss', workspaceId: null, branch: null, taskId: null, orchestratorId: db.admin()!.id });
-    expect(hqGeneral.isMain).toBeFalsy();
-    expect(hqGeneral.members.map((agent) => agent.name)).toEqual(['Alex']);
+    // Every channel belongs to a project (stage 56): setup makes only the project's own #general.
+    expect((await db.listConversations()).filter((c) => c.kind === 'group')).toHaveLength(1);
+    expect(await db.channelsWithoutProject()).toEqual([]);
     const [workspace] = await db.listWorkspaces();
     expect(workspace).toMatchObject({ name: 'My Workspace', path: project });
     const [main] = await db.conversationsInWorkspace(workspace.id);
@@ -93,9 +93,8 @@ describe('first-run provisioning', () => {
     expect(db.listAgents()).toHaveLength(1);
 
     const portraits = {
-      'UXUI Designer': 'derek-fung.webp',
+      'Design Engineer': 'derek-fung.webp',
       'Visual Designer': 'keung-mak.webp',
-      Developer: 'chris-wong.webp',
       'QA Reviewer': 'tung-gor.webp',
     };
     expect(firstChatRoster(messages[2].text)?.agents.map((agent) => agent.name)).toEqual(Object.keys(portraits));
@@ -105,21 +104,22 @@ describe('first-run provisioning', () => {
     ]);
     for (const confirmation of confirmations) expect(await confirmation.json()).toMatchObject({ guidedStep: 'task' });
     expect((await db.listMessages(state.conversationId)).map((message) => message.text)).toEqual([
-      ...messages.map((message) => message.text), 'Add 4 agents to my team.', 'Looks good.\n\nNext, what would you like to begin with?',
+      ...messages.map((message) => message.text), 'Add 3 agents to my team.', 'Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.',
     ]);
     const updated = (await db.getConversation(main.id))!;
-    expect(updated.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer', 'UXUI Designer', 'Visual Designer']);
-    expect(db.listAgents().map((agent) => agent.engine)).toEqual(Array(5).fill(engine));
+    expect(updated.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Design Engineer', 'QA Reviewer', 'Visual Designer']);
+    expect(db.listAgents().map((agent) => agent.engine)).toEqual(Array(4).fill(engine));
     for (const [name, portrait] of Object.entries(portraits)) {
       const agent = updated.members.find((member) => member.name === name)!;
       expect(agent).toMatchObject({ avatar: 'portrait', portrait });
+      // Standalone copies of opstack's agents (stage 51): their skills as portable references, never a link.
+      expect(agent.source).toBeUndefined();
+      expect(agent.skills?.length).toBeGreaterThan(0);
+      for (const s of agent.skills!) expect(s).toMatch(/^~\/\.claude\/skills\/[\w.-]+$/);
       expect(await db.conversationsForAgent(agent.id)).toContainEqual(expect.objectContaining({ kind: 'direct', title: name }));
     }
     expect((await request('/api/setup/complete', { ...draft, engine, model })).status).toBe(200);
-    expect(db.listAgents()).toHaveLength(5);
-    expect((await db.channelsWithoutProject()).map(({ id }) => id)).toEqual([hqGeneral.id]);
-    await db.deleteConversation(hqGeneral.id);
-    expect((await request('/api/setup/complete', { ...draft, engine, model })).status).toBe(200);
+    expect(db.listAgents()).toHaveLength(4);
     expect(await db.channelsWithoutProject()).toEqual([]);
   });
 
@@ -141,12 +141,12 @@ describe('first-run provisioning', () => {
       expect((await request('/api/setup/advance', { step: 'team', starterNames })).status).toBe(400);
     }
     expect(db.listAgents().map(({ name }) => name)).toEqual(['Alex']);
-    const response = await request('/api/setup/advance', { step: 'team', starterNames: ['Developer', 'QA Reviewer'] });
+    const response = await request('/api/setup/advance', { step: 'team', starterNames: ['Design Engineer', 'QA Reviewer'] });
     expect(await response.json()).toMatchObject({ guidedStep: 'task' });
     const [workspace] = await db.listWorkspaces();
     const [main] = await db.conversationsInWorkspace(workspace.id);
-    expect(main.members.map(({ name }) => name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer']);
-    expect(db.listAgents().map(({ name }) => name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer']);
+    expect(main.members.map(({ name }) => name).sort()).toEqual(['Alex', 'Design Engineer', 'QA Reviewer']);
+    expect(db.listAgents().map(({ name }) => name).sort()).toEqual(['Alex', 'Design Engineer', 'QA Reviewer']);
 
     await request('/api/setup/advance', { step: 'finish-task' });
     expect(await (await request('/api/setup')).json()).toMatchObject({ guidedStep: null, starterWorkspaceId: workspace.id });
@@ -156,7 +156,7 @@ describe('first-run provisioning', () => {
     ]);
     for (const addition of additions) expect(addition.status).toBe(200);
     const updated = (await db.getConversation(main.id))!;
-    expect(updated.members.map(({ name }) => name).sort()).toEqual(['Alex', 'Developer', 'QA Reviewer', 'Visual Designer']);
+    expect(updated.members.map(({ name }) => name).sort()).toEqual(['Alex', 'Design Engineer', 'QA Reviewer', 'Visual Designer']);
     const visualDesigner = updated.members.find(({ name }) => name === 'Visual Designer')!;
     expect(await db.conversationsForAgent(visualDesigner.id)).toContainEqual(expect.objectContaining({ kind: 'direct' }));
     expect(JSON.parse((await db.getSetting('starter_agent_ids'))!)).toHaveLength(3);
@@ -173,12 +173,19 @@ describe('first-run provisioning', () => {
     const messages = await db.listMessages(state.conversationId);
     expect(messages).toHaveLength(5);
     expect(firstChatRoster(messages[2].text)).toMatchObject({ suggested: true, question: 'Select to add agent(s) to team.' });
-    const legacyOffer = messages[2].text.replace('Here are 4 agents', 'Here are four agents')
+    const legacyOffer = messages[2].text.replace('Here are 3 agents', 'Here are four agents')
       .replace('Select to add agent(s) to team.', 'Want to add them to your team now?');
     expect(firstChatRoster(legacyOffer)?.suggested).toBe(true);
+    // A welcome from before stage 51 still shows its four agents, with their faces.
+    const before51 = 'Nice to meet you, Alex! Here are 4 agents I’d suggest starting with.\n\n- **UXUI Designer** · Designs user flows, screens, and mockups.\n'
+      + '- **Visual Designer** · Shapes the visual style and polishes the interface.\n- **Developer** · Builds features and fixes bugs.\n'
+      + '- **QA Reviewer** · Tests changes and reviews code.\n\nSelect to add agent(s) to team.';
+    const old = firstChatRoster(before51);
+    expect(old?.agents.map((a) => a.name)).toEqual(['UXUI Designer', 'Visual Designer', 'Developer', 'QA Reviewer']);
+    expect(old?.agents.map((a) => starterPortrait(a.name))).toEqual(['derek-fung.webp', 'keung-mak.webp', 'chris-wong.webp', 'tung-gor.webp']);
     expect(messages.slice(3)).toMatchObject([
       { sender: 'user', text: 'I’ll skip for now.' },
-      { sender: 'agent', text: 'Sure, you can decide later.\n\nNext, what would you like to begin with?' },
+      { sender: 'agent', text: 'Sure, you can decide later.\n\nReady to start working anytime.\n\nJust let me know what task you would like to begin with.' },
     ]);
     expect(await (await request('/api/setup/advance', { step: 'finish-task' })).json()).toMatchObject({ guidedStep: null });
     expect(await (await request('/api/setup')).json()).toMatchObject({ guidedStep: null });

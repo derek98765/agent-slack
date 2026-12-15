@@ -1,12 +1,18 @@
-import type { AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, TeamPack, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState } from 'shared';
+import type { HqChannels, AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoBarInfo, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState, TaskResultState, PreviewStatus } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
+
+/** A card's text wasn't saved, because its row in TODO.md changed since the form opened; `current` is what is there now. */
+export class TodoChangedError extends Error {
+  constructor(message: string, readonly current: { title: string; description: string }) { super(message); }
+}
 
 /** Throws what a failed response says: a FolderMissingError for a moved folder, else an Error with the server's message. */
 async function fail(res: Response): Promise<never> {
   const b = await res.json().catch(() => ({}));
   if (b.folderMissing) throw new FolderMissingError(b.error);
+  if (b.current) throw new TodoChangedError(b.error, b.current);
   throw new Error(b.error ?? res.statusText);
 }
 
@@ -19,7 +25,7 @@ export interface AgentBody {
   name?: string; avatar?: string; portrait?: string | null; description?: string; role?: string; persona?: string; model?: string | null;
   language?: string | null; replyLength?: ReplyLength; tone?: string | null;
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
-  engine?: AgentEngine; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
+  engine?: AgentEngine; reasoningEffort?: CodexEffort | null; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
   status?: AgentStatus; useChrome?: boolean;
   /** What to do about the replies an engine switch would interrupt (after a ReplyingError). */
   handover?: { when: SwitchWhen; conversationIds: string[] };
@@ -54,6 +60,8 @@ export interface TaskBody {
   branch?: string | null; conversationId?: string | null; index?: number;
   /** With `index`: it counts every project's cards in the column, as the board shows them (stage 47). */
   acrossProjects?: boolean;
+  /** The text the form started from: the server refuses to save over newer text in TODO.md (TodoChangedError). */
+  base?: { title?: string; description?: string };
 }
 /** What Codex still needs before it can draw a portrait (server/src/portraitGen.ts). */
 export interface CodexSetup { needs: 'install' | 'login' | null; reason: string | null; installCommand: string }
@@ -106,7 +114,11 @@ export const api = {
   agents: () => fetch('/api/agents').then((r) => json<Agent[]>(r)),
   /** Size and existence of files agents made, for the file cards. */
   fileInfos: (conversationId: string, paths: string[]) => post(`/api/conversations/${conversationId}/files`, 'POST', { paths }).then((r) => json<AgentFileInfo[]>(r)),
-  createConversation: (b: { title: string; memberIds: string[]; /** null: no project (stage 48). */ workspaceId: string | null; branch: string | null; kind: ChannelKind }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
+  createConversation: (b: { title: string; memberIds: string[]; workspaceId: string; branch: string | null; kind: ChannelKind }) => post('/api/conversations', 'POST', b).then((r) => json<ConversationWithMembers>(r)),
+  /** Channels with no project, from before stage 56, and where their backup would go. */
+  hqChannels: () => fetch('/api/hq-channels').then((r) => json<HqChannels>(r)),
+  /** Backs them up, then deletes them. `channels`: what the user was shown; one that changed since is refused. */
+  deleteHqChannels: (channels: { id: string; messages: number }[]) => post('/api/hq-channels/delete', 'POST', { channels }).then((r) => json<{ deleted: string[]; backup: string }>(r)),
   /** Archives a channel and its card (`stop`: stop agents still working first; without it that's a BusyError). */
   archiveConversation: (id: string, stop = false) => post(`/api/conversations/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
   archiveTask: (id: string, stop = false) => post(`/api/tasks/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
@@ -138,18 +150,50 @@ export const api = {
   answerQuestion: (messageId: string, reply: QuestionReply) => post(`/api/questions/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
   /** Approves an agent's plan or sends it back (Plan mode, by its message id). */
   answerPlan: (messageId: string, reply: PlanReply) => post(`/api/plans/${messageId}`, 'POST', reply).then((r) => json<{ message: Message }>(r)),
+  /** Answers a DM's "Move this chat to …?" card (by its message id). */
+  answerProjectOffer: (messageId: string, accept: boolean) => post(`/api/messages/${messageId}/project-offer`, 'POST', { accept }).then((r) => json<{ message: Message }>(r)),
+  /** Starts a task an agent suggested (by its message id) in `workspaceId`; answers with its new work channel. */
+  startSuggestedTask: (messageId: string, workspaceId: string) => post(`/api/messages/${messageId}/task/start`, 'POST', { workspaceId }).then((r) => json<{ conversation: ConversationWithMembers }>(r)),
+  /** Adds a task an agent suggested (by its message id) to the TODO.md of `workspaceId`. */
+  addSuggestedTaskToTodo: (messageId: string, workspaceId: string) => post(`/api/messages/${messageId}/task/todo`, 'POST', { workspaceId }).then((r) => json<{ message: Message | null }>(r)),
+  /** "Do it here": the agent does the suggested task in its DM. */
+  doSuggestedTaskHere: (messageId: string) => post(`/api/messages/${messageId}/task/here`, 'POST', {}).then((r) => json<{ message: Message }>(r)),
+  /** Whether a started task's channel waits for the user's answer or approval. */
+  taskWaiting: (conversationId: string) => fetch(`/api/conversations/${conversationId}/waiting`).then((r) => json<{ waiting: boolean }>(r)),
+  /** Whether a started task has code to review and merge. */
+  /** What a channel's preview is doing now; its card's Start again and Stop act on the message that shows it. */
+  preview: (id: string) => fetch(`/api/previews/${encodeURIComponent(id)}`).then((r) => json<PreviewStatus>(r)),
+  startPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/start`, 'POST').then((r) => json<PreviewStatus>(r)),
+  stopPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/stop`, 'POST').then((r) => json<PreviewStatus>(r)),
+  /** The answer to a start command the card shows, waiting for the user (preview safety). */
+  allowPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/allow`, 'POST').then((r) => json<PreviewStatus>(r)),
+  declinePreview: (messageId: string) => post(`/api/messages/${messageId}/preview/decline`, 'POST').then((r) => json<PreviewStatus>(r)),
+  taskResult: (conversationId: string) => fetch(`/api/conversations/${conversationId}/task-result`).then((r) => json<TaskResultState>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),
   importCandidates: (source: ImportSource = 'claude') => fetch(`/api/import/agents?source=${source}`).then((r) => json<ImportCandidate[]>(r)),
   importAgents: (files: string[], source: ImportSource = 'claude') => post('/api/import/agents', 'POST', { files, source }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
   importableMinds: () => fetch('/api/import/minds').then((r) => json<{ available: boolean; reason: string | null; minds: (MindSummary & { imported: boolean })[] }>(r)),
-  mindCognitions: () => fetch('/api/import/minds/cognition').then((r) => json<Record<string, number | null>>(r)),
+  /** Streams each Mind's cognition balance as it lands: `onSome` gets a batch at a time (all that arrived together). */
+  mindCognitions: async (onSome: (batch: Record<string, number | null>) => void, signal?: AbortSignal) => {
+    const res = await fetch('/api/import/minds/cognition', { signal });
+    if (!res.ok || !res.body) throw new Error(`Cognition balances failed (${res.status})`);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (rest + value).split('\n');
+      rest = lines.pop() ?? '';
+      const batch: Record<string, number | null> = {};
+      for (const line of lines) if (line.trim()) { const { id, value: v } = JSON.parse(line) as { id: string; value: number | null }; batch[id] = v; }
+      if (Object.keys(batch).length) onSome(batch);
+    }
+  },
   importMinds: (mindIds: string[]) => post('/api/import/minds', 'POST', { mindIds }).then((r) => json<{ created: Agent[]; skipped: string[] }>(r)),
-  templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[]; packs: TeamPack[] }>(r)),
+  templates: () => fetch('/api/templates').then((r) => json<{ templates: AgentTemplate[] }>(r)),
   /** When each agent last replied, in any conversation (agents that never replied are missing). */
   lastUsed: () => fetch('/api/agents-last-used').then((r) => json<Record<string, string>>(r)),
-  createPack: (id: string, b: { title: string; workspaceId: string; branch: string | null; kind: ChannelKind }) =>
-    post(`/api/packs/${encodeURIComponent(id)}`, 'POST', b).then((r) => json<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>(r)),
   summary: (id: string) => fetch(`/api/conversations/${id}/summary`).then((r) => json<{ summary: ConversationSummary | null }>(r)),
   putSummary: (id: string, text: string) => post(`/api/conversations/${id}/summary`, 'PUT', { text }).then((r) => json<{ summary: ConversationSummary | null }>(r)),
   conversationUsage: (id: string) => fetch(`/api/conversations/${id}/usage`).then((r) => json<ConversationUsage>(r)),
@@ -225,6 +269,19 @@ export const api = {
   profile: () => fetch('/api/profile').then((r) => json<UserProfile>(r)),
   updateProfile: (b: { displayName?: string; avatar?: string }) => post('/api/profile', 'PUT', b).then((r) => json<UserProfile>(r)),
   uploadAvatar: (dataUrl: string) => post('/api/profile/avatar', 'PUT', { dataUrl }).then((r) => json<UserProfile>(r)),
+  /** Every project's TODO.md (stage 53), and whether Claude Code and Codex may write where moved ones are. */
+  todos: () => fetch('/api/todos').then((r) => json<{ todos: TodoInfo[]; access: TodoAccess }>(r)),
+  todoDetail: (taskId: string) => fetch(`/api/tasks/${taskId}/todo`).then((r) => json<TodoDetail | null>(r)),
+  moveTodo: (workspaceId: string, allowAccess: boolean) => post(`/api/workspaces/${workspaceId}/todo/move`, 'POST', { allowAccess }).then((r) => json<{ backups: string[]; merged: boolean; problems: string[] }>(r)),
+  dismissTodoOffer: (workspaceId: string, offer: 'move' | 'cleanup') => post(`/api/workspaces/${workspaceId}/todo/dismiss`, 'POST', { offer }).then(noBody),
+  /** TODO.md is gone: its cards stay as cards of their own. */
+  detachTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/detach`, 'POST', {}).then(noBody),
+  askTodoCleanup: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/ask-clean-up`, 'POST').then((r) => json<{ conversationId: string }>(r)),
+  /** The TODO bar (stage 54), and its Start, Stop and Continue. `items`: how many the confirm showed. */
+  todoBar: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/todo-run`).then((r) => json<TodoBarInfo>(r)),
+  startTodo: (workspaceId: string, limitUsd: number, items: number) => post(`/api/workspaces/${workspaceId}/todo-run/start`, 'POST', { limitUsd, items }).then((r) => json<{ channelId: string }>(r)),
+  stopTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo-run/stop`, 'POST', {}).then(noBody),
+  continueTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo-run/continue`, 'POST', {}).then(noBody),
   tasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/tasks`).then((r) => json<Task[]>(r)),
   createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),
   updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => json<Task>(r)),
@@ -244,5 +301,7 @@ export const api = {
   conversations: () => fetch('/api/conversations').then((r) => json<ConversationWithMembers[]>(r)),
   messages: (id: string) => fetch(`/api/conversations/${id}/messages`).then((r) => json<Message[]>(r)),
   send: (id: string, text: string, images: string[] = []) => post(`/api/conversations/${id}/messages`, 'POST', { text, images }).then((r) => json<{ message: Message }>(r)),
+  chooseProjectTeam: (id: string, proposalId: string, agentIds: string[]) =>
+    post(`/api/conversations/${id}/team-proposal/${proposalId}`, 'PUT', { agentIds }).then((r) => json<{ message: Message }>(r)),
   setReaction: (messageId: string, reaction: Reaction | null) => post(`/api/messages/${messageId}/reaction`, 'PUT', { reaction }).then((r) => json<Message>(r)),
 };

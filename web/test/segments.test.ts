@@ -1,5 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { liveSegments, splitParagraphs } from '../src/segments.ts';
+import { liveSegments, LONG_PARAGRAPH, MAX_MESSAGES, messageStarts, splitParagraphs } from '../src/segments.ts';
+
+/** A reply as the short messages the chat shows: paragraphs joined to the one above are glued with " + ". */
+const messages = (text: string) => {
+  const paragraphs = splitParagraphs(text);
+  const out: string[] = [];
+  messageStarts(paragraphs).forEach((starts, i) => { if (starts) out.push(paragraphs[i]); else out[out.length - 1] += ` + ${paragraphs[i]}`; });
+  return out;
+};
+
+describe('messageStarts (stage 57)', () => {
+  it('shows each sentence a person would send as its own message, and a short answer as one', () => {
+    expect(messages('Got it, you want a landing page.\n\nI’ll work out the layout first.\n\nI’m starting at the top.')).toHaveLength(3);
+    expect(messages('Yes, it is live.')).toEqual(['Yes, it is live.']);
+    expect(messages('')).toEqual([]);
+  });
+  it('keeps a list, table, quote, code block or heading whole, with the sentence before it and the text after it', () => {
+    for (const block of ['- a\n- b', '1. a\n2. b', '| a | b |\n|---|---|\n| 1 | 2 |', 'a | b\n--- | ---\n1 | 2', '> quoted', '```\na\n\nb\n```']) {
+      expect(messages(`It is ready.\n\nTo check:\n\n${block}\n\nTell me what you think.\n\nOr not.`), block)
+        .toEqual(['It is ready.', `To check: + ${block} + Tell me what you think. + Or not.`]);
+    }
+    expect(messages('It is ready.\n\nTo check:\n- a\n- b')).toEqual(['It is ready.', 'To check:\n- a\n- b']);
+    expect(messages('Here it is.\n\n# Report\n\nAll fine.\n\n## Costs\n\nNone.')).toHaveLength(1);
+  });
+  it('never cuts a long answer into many: the rest stays with the last message', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `Point ${i}.`).join('\n\n');
+    expect(messages(ten)).toHaveLength(MAX_MESSAGES);
+    expect(messages(ten).at(-1)).toContain('Point 9.');
+    expect(messages(`Short.\n\n${'long '.repeat(LONG_PARAGRAPH / 4)}\n\nShort again.\n\nAnd again.`)).toHaveLength(2);
+  });
+  it('never re-splits what a streaming reply already shows', () => {
+    const doc = 'Got it.\n\nI’ll look first.\n\nSteps:\n\n1. a\n\n2. b\n\nStarting now.\n\n```\nx\n\ny\n```\n\nEnd.\n\nReally.';
+    const final = messageStarts(splitParagraphs(doc));
+    for (let i = 0; i <= doc.length; i++) {
+      const live = messageStarts(liveSegments(doc.slice(0, i)));
+      expect(live).toEqual(final.slice(0, live.length));
+    }
+  });
+});
 
 describe('splitParagraphs', () => {
   it('splits on blank lines and trims', () => {

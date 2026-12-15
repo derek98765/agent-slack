@@ -1,4 +1,4 @@
-import './env.ts';
+import { APP_ENV } from './env.ts';
 import { serve } from '@hono/node-server';
 import { existsSync, mkdirSync } from 'node:fs';
 import type { Server } from 'node:http';
@@ -16,6 +16,7 @@ import { ensureSeed } from './seed.ts';
 import { needsFirstRun } from './firstRun.ts';
 import { ensureAdmin, ensureWorkCards } from './admin.ts';
 import { ensureMainChannels } from './channels.ts';
+import { keepDeleted } from './hqChannels.ts';
 import { convertFolderOverrides } from './dmProject.ts';
 import { prepareMemories } from './memoryIndex.ts';
 import { TurnCoordinator } from './turns.ts';
@@ -23,6 +24,7 @@ import { attachWebSocket } from './ws.ts';
 import { closeBrowser, createAgentTools } from './browserTool.ts';
 import { createAppTools } from './appTool.ts';
 import { DevServers } from './devServers.ts';
+import { Previews } from './previews.ts';
 import { loadMachine } from './machine.ts';
 import { DatabaseUnreachable } from './pg.ts';
 import { DataSync, isSyncSetUp } from './sync.ts';
@@ -50,7 +52,13 @@ if (sync) {
   sync.configure({
     bus,
     isIdle: () => !turns.anyBusy() && !orchestrator.anyActive() && !db.switching.size,
-    onLoaded: async () => { await profile.load(); await ensureAdmin(db); await ensureMainChannels(db); await convertFolderOverrides(db, bus); bus.emit({ type: 'data.reloaded' }); },
+    onLoaded: async () => {
+      await profile.load(); await ensureAdmin(db); await ensureMainChannels(db); await convertFolderOverrides(db, bus);
+      // Only channels the user already confirmed deleting on this laptop: the other one's data must not bring them back.
+      const gone = await keepDeleted({ db, dataDir: DATA_DIR });
+      if (gone.length) console.log(`kept ${gone.length} deleted channel(s) deleted: ${gone.join(', ')}`);
+      bus.emit({ type: 'data.reloaded' });
+    },
   });
   await sync.start();
   console.log(`data sync: ${sync.get().state}${sync.get().message ? ` (${sync.get().message})` : ''}`);
@@ -73,8 +81,8 @@ if (!firstRun) {
 }
 const splitMemories = prepareMemories(db, DATA_DIR);
 if (splitMemories) console.log(`split ${splitMemories} agent MEMORY.md file(s) into an index and topic files (originals kept as MEMORY.backup.md)`);
-// Only data from before stage 9 lacks projects, and it only arrives in an old SQLite file: since stage 48 a channel
-// with no project is normal, and must not be moved into a "Default" project.
+// Only data from before stage 9 lacks projects, and it only arrives in an old SQLite file. A channel with no
+// project (stage 48; none are made since stage 56) must not be moved into a "Default" project.
 const defaultWs = firstRun || !importsSqlite ? null : await db.ensureDefaultWorkspace(join(DATA_DIR, 'workspace'));
 if (defaultWs) console.log(`created the Default workspace at ${defaultWs.path}`);
 if (!firstRun) await ensureMainChannels(db);
@@ -85,18 +93,22 @@ await approvals.denyStale();
 const questions = new QuestionBroker({ db, bus });
 await questions.orphanStale();
 await profile.load();
-const devServers = new DevServers();
+const devServers = new DevServers({ pidFile: join(DATA_DIR, 'previews', 'servers.json'), hide: APP_ENV });
+const left = devServers.sweep();
+if (left) console.log(`stopped ${left} preview server(s) left over from the last run`);
 const turns = new TurnCoordinator({
   db, bus, dataDir: DATA_DIR, approvals, questions, userName: () => profile.get().displayName,
   tools: (cwd, backup) => createAgentTools({ cwd, devServers, backup }),
   // The admin's app tools call the app's own routes (the app is made below; tools are only built during a turn).
   appTools: (channelId, main, workSourceId) => createAppTools({ fetch: (url, init) => app.request(url, init), channelId, main, workSourceId }),
+  cards: (conversationId) => previews.take(conversationId),
 });
+const previews: Previews = new Previews({ db, bus, workspaces: turns.workspaces, devServers, dataDir: DATA_DIR });
 await turns.recoverOrphanedTurns();
 const orchestrator = new Orchestrator({ db, bus, turns });
 const switcher = new EngineSwitcher({ db, bus, turns, orchestrator });
 const IMPORT_DIR = resolve(process.env.CLAUDE_AGENTS_DIR ?? join(homedir(), '.claude', 'agents'));
-const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync, switcher, startCleanup: true });
+const app = createApp({ db, bus, turns, orchestrator, approvals, questions, dataDir: DATA_DIR, importDir: IMPORT_DIR, profile, sync, switcher, startCleanup: true, previews, machineName: machine.name });
 // Engine switches that were waiting when the server stopped. Before it listens, so no message starts the agent first.
 await switcher.resume();
 
@@ -111,9 +123,11 @@ let stopping = false;
 const shutdown = () => {
   if (stopping) return;
   stopping = true;
-  stopWatchingAgents(); switcher.close(); turns.stopAll(); devServers.stopAll(); void closeBrowser();
+  stopWatchingAgents(); switcher.close(); turns.stopAll(); previews.stopAll(); void closeBrowser();
   // The sync commits this laptop's last changes (and pushes if it can do so quickly) before the database closes.
-  void (sync?.stop() ?? Promise.resolve()).finally(() => db.close()).finally(() => process.exit(0));
+  void Promise.allSettled([sync?.stop(), devServers.stopAll()]).finally(() => db.close()).finally(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// Also when it ends in another way (a crash): a preview's server never outlives the app. A kill -9 is left to the sweep above.
+process.on('exit', () => devServers.killAll());

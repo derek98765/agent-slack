@@ -1,5 +1,5 @@
 import type { Message, MessageBlock, MessageKind, Reaction, Sender } from 'shared';
-import { liveSegments, splitParagraphs } from './segments.ts';
+import { liveSegments, messageStarts, splitParagraphs } from './segments.ts';
 import type { LiveTurn } from './store.ts';
 
 export interface GroupItem {
@@ -21,12 +21,30 @@ export interface ToolCall { use: ToolUse; result?: ToolResult }
 /** In an expanded tools row: a call, or thinking aloud the agent wrote between calls (folded, stage 38). */
 export type ToolStep = { kind: 'call'; call: ToolCall } | { kind: 'text'; text: string };
 
-/** One rendered row of a message: a paragraph bubble, a progress update, or a run of tool calls (shown collapsed as one
- *  row; `steps` is the calls and the folded text between them, in order). */
+/** One rendered row of a message: a paragraph, a progress update, or a run of tool calls (shown collapsed as one row;
+ *  `steps` is the calls and the folded text between them, in order). A paragraph reads as a short message of its own,
+ *  unless it is `joined` to the one above (messageStarts). */
 export type Part =
-  | { kind: 'text'; key: string; text: string }
-  | { kind: 'update'; key: string; update: 'plan' | 'done'; text: string }
+  | { kind: 'text'; key: string; text: string; joined?: boolean }
+  | { kind: 'update'; key: string; update: 'plan' | 'done'; text: string; joined?: boolean }
   | { kind: 'tools'; key: string; calls: ToolCall[]; steps: ToolStep[] };
+
+/** What an agent says in its own words: text, and its first reply to a request when it came through post_update. */
+export const isSpoken = (part: Part | undefined): part is Extract<Part, { kind: 'text' | 'update' }> =>
+  part?.kind === 'text' || (part?.kind === 'update' && part.update === 'plan');
+
+/** Marks the paragraphs that belong to the message above them, in each stretch of spoken text. The messages are counted
+ *  over the whole reply: in a channel the tool calls between two stretches don't show, so they read as one. */
+function joinParagraphs(parts: Part[]): void {
+  let run: Extract<Part, { kind: 'text' | 'update' }>[] = [];
+  let used = 0;
+  const settle = () => {
+    messageStarts(run.map((p) => p.text), used).forEach((starts, i) => { if (starts) used += 1; else run[i].joined = true; });
+    run = [];
+  };
+  for (const part of parts) { if (isSpoken(part)) run.push(part); else settle(); }
+  settle();
+}
 
 /** A message's rows in order: update blocks, text split into paragraph bubbles, and tool calls grouped between them.
  *  In a turn with tool calls, only the text before the first call (the confirmation) and after the last one (the summary)
@@ -45,7 +63,8 @@ export function messageParts(blocks: MessageBlock[], liveText?: string, keepLead
       if (firstCall >= 0 && (keepLead ? i > firstCall : true) && i < lastCall) { if (b.text.trim()) folded.push({ kind: 'text', text: b.text.trim() }); return; }
       splitParagraphs(b.text).forEach((text, j) => parts.push({ kind: 'text', key: `${i}.${j}`, text }));
     } else if (b.type === 'update') {
-      parts.push({ kind: 'update', key: `${i}`, update: b.kind, text: b.text });
+      if (b.kind === 'done') parts.push({ kind: 'update', key: `${i}`, update: 'done', text: b.text });
+      else splitParagraphs(b.text).forEach((text, j) => parts.push({ kind: 'update', key: `${i}.${j}`, update: 'plan', text }));
     } else if (b.type === 'tool_use') {
       const call = { use: b, result: results.get(b.id) };
       const steps: ToolStep[] = [...folded, { kind: 'call', call }];
@@ -56,6 +75,7 @@ export function messageParts(blocks: MessageBlock[], liveText?: string, keepLead
     }
   });
   if (liveText) liveSegments(liveText).forEach((text, j) => parts.push({ kind: 'text', key: `live.${j}`, text }));
+  joinParagraphs(parts);
   return parts;
 }
 
@@ -144,7 +164,7 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
   const entries: Entry[] = [];
   let order = 0;
   const add = (sender: Sender, agentId: string | null, item: GroupItem) => {
-    const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question' || b.type === 'plan') ? splitAround(item, userTimes) : [item];
+    const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question' || b.type === 'plan' || b.type === 'task_offer') ? splitAround(item, userTimes) : [item];
     for (const p of pieces) entries.push({ sender, agentId, key: p.id, item: p, t: Date.parse(p.createdAt), i: order++ });
   };
   for (const msg of messages) add(msg.sender, msg.agentId, {

@@ -154,7 +154,7 @@ describe('stage 23: Discuss mode', () => {
     expect(s.started).toEqual(['Builder', 'Builder']); // a new discussion can start
   });
 
-  it('the mode applies from the next message: a Work round already running finishes in Work mode', async () => {
+  it('the mode applies from the next message: a Build round already running finishes in Build mode', async () => {
     const s = (await setup({ rounds: 1, hold: ['PM'], replies: { PM: (n) => (n === 1 ? '@Designer: build it' : n === 2 ? 'DONE' : 'SAY: ok') } }));
     (await s.db.updateConversation(s.conv.id, { mode: 'work' }));
     await s.post('build the page');

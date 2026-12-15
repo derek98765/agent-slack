@@ -3,10 +3,10 @@ import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, type Agent } from 'shared';
+import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, taskOfferOf, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import SessionReviewCard from './SessionReviewCard.tsx';
-import { formatTime, imagePaths, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
+import { formatTime, imagePaths, isSpoken, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
 import { boldMentions } from '../mentions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar, UserAvatar } from './Avatar.tsx';
@@ -17,10 +17,12 @@ import { useViewer } from '../files.ts';
 import ToolCallGroup from './ToolCallRow.tsx';
 import QuestionCard from './QuestionCard.tsx';
 import PlanCard from './PlanCard.tsx';
+import PreviewCard from './PreviewCard.tsx';
+import TaskOfferCard from './TaskOfferCard.tsx';
 import MessageActions, { ReactionPill } from './MessageActions.tsx';
 import { openMenuAt, type MenuSpec } from '../menu.tsx';
 import { agentMenu, codeMenu, imageMenu, imageName, linkMenu, messageMenu, selectionIn } from '../menus.ts';
-import { StarterTeamCard } from './GuidedSetup.tsx';
+import { ProjectTeamCard, StarterTeamCard } from './GuidedSetup.tsx';
 
 /** Images an agent made or mentioned (screenshots included): a file that cannot be served (deleted, out of reach) simply
  *  does not show. Clicking one opens the lightbox, with arrows between them. */
@@ -98,17 +100,26 @@ function AskCard({ text, waiting, memberNames }: { text: string; waiting: boolea
   );
 }
 
-/** An orchestrator's assignments, one compact chip per agent; any other lines as plain text. */
+/** An orchestrator's assignments, one compact row per agent (a 📢: it announces the task, then the agent's
+ *  face and name); any other line (who does what, said to the user first) as a short message of its own. */
 export function RoutingLines({ text, memberNames }: { text: string; memberNames: string[] }) {
+  const agents = useStore((s) => s.agents);
   return (
     <div className="space-y-1">
       {splitRoutingLines(text, memberNames).map((l, i) =>
         'to' in l ? (
-          <div key={i} className="route-chip"><span className="text-ink-muted">→</span> <b>{l.to}</b>: <InlineMarkdown text={l.task} /></div>
+          <div key={i} className="route-chip">
+            <div className="route-chip-head">
+              <span className="route-chip-icon" aria-hidden>📢</span>
+              <AgentAvatar agent={agents.find((a) => sameAgentName(a.name, l.to))} size={32} badge={false} className="msg-avatar route-chip-face" />
+              <b>{l.to}</b>
+            </div>
+            <div className="route-chip-task"><InlineMarkdown text={l.task} /></div>
+          </div>
         ) : 'then' in l ? (
           <div key={i} className="text-2xs uppercase tracking-wide pl-1 text-ink-muted">then</div>
         ) : (
-          <div key={i} className="text-sm"><InlineMarkdown text={l.text} /></div>
+          <div key={i} className="pb-2"><InlineMarkdown text={l.text} /></div>
         ),
       )}
     </div>
@@ -141,10 +152,15 @@ interface Props {
   waiting?: boolean;
   /** For a question with options or a plan: the card is pinned above the message box, so this copy only shows a preview. */
   pinned?: boolean;
+  /** Another message of the same sender follows right under it, in the same group. */
   continues?: boolean;
   teamSetupId?: string;
   starterMembers?: Agent[];
+  activeTeamProposalId?: string;
+  chosenProjectTeam?: string[];
   onActivity?: (button: HTMLButtonElement) => void;
+  /** Addresses of the pages a preview card in this chat opens (stage 58). */
+  previewed?: ReadonlySet<string>;
   /** In a DM, the project this reply ran in (id null: No project), shown next to the agent's name (stage 47). */
   project?: { id: string | null };
 }
@@ -156,10 +172,10 @@ function ReplyProject({ id }: { id: string | null }) {
   return <span className="ws-tag msg-project"><Icon name="folder" size={13} /><span>No project</span></span>;
 }
 
-/** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's; only the live
- *  thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
+/** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's, with its
+ *  sentences spaced as separate short messages; only the live thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, continues }: Props) {
+export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, activeTeamProposalId, chosenProjectTeam, continues, previewed }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -176,22 +192,31 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const plan = planOf(item);
   const cleanup = cleanupOf(item);
   const review = sessionReviewOf(item);
-  const qParts = question || plan || review ? messageParts(item.blocks) : [];
+  const task = taskOfferOf(item);
+  const preview = item.blocks.find((block) => block.type === 'preview');
+  const qParts = question || plan || review || task ? messageParts(item.blocks) : [];
   const messageId = item.messageId ?? item.id; // a later piece of a split reply acts on the whole message
   const isLive = item.liveText !== undefined;
+  const conv = conversations.find((c) => c.id === activeId);
+  const inChannel = conv?.kind === 'group';
   const taskPrompt = group.sender === 'agent' && !isLive && isFirstChatTaskPrompt(item.text);
   const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
-  const messageRows: Part[] = attached
+  const proposedTeam = group.sender === 'agent' && !isLive ? item.blocks.find((block) => block.type === 'team_proposal') : undefined;
+  const messageRows: Part[] = proposedTeam ? [{ kind: 'text', key: 'team', text: '' }] : attached
     ? [{ kind: 'text', key: 'all', text: attached.text }]
-    : question || plan || review ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
+    : question || plan || review || task ? (qParts.length ? qParts : [{ kind: 'text', key: 'question', text: '' }])
     : item.kind === 'routing' || item.kind === 'ask'
       ? [{ kind: 'text', key: 'all', text: item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n\n') }]
-      : messageParts(item.blocks, item.liveText, !item.cont);
+      // In a channel the chat is for what agents say: their first reply to a request, results, questions. Steps done and
+      // tool calls stay in their activity and Team view, and so does the Manager's plan: it says who does what itself.
+      : messageParts(item.blocks, item.liveText, !item.cont).filter((part) => !inChannel || part.kind === 'text' || (isSpoken(part) && group.agentId !== conv?.orchestratorId));
   const parts = roster?.suggested
     ? messageRows.filter((part) => part.kind !== 'text' || part.text !== roster.question)
     : messageRows;
+  if (!parts.length && preview) parts.push({ kind: 'text', key: 'preview', text: '' });
   if (!parts.length) return null;
-  const isTextRow = (part: Part | undefined) => part?.kind === 'text' && part.text !== roster?.markdown;
+  // A paragraph of the message above it sits right under it; a short message of its own gets a message's space (stage 57).
+  const joins = (i: number) => { const part = parts[i]; return !roster && isSpoken(part) && !!part.joined && isSpoken(parts[i - 1]); };
   const teamList = roster && !roster.suggested && <ul className="first-chat-team" role="list">
     {roster.agents.map(({ name, role }) => {
       const teammate = conversations.find((dm) => dm.kind === 'direct' && dm.members[0] && sameAgentName(dm.members[0].name, name))?.members[0];
@@ -203,7 +228,6 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   </ul>;
   const shownText = attached ? attached.text : item.text || item.blocks.map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n\n');
   const msgItems = (selection: string): MenuSpec => (isLive ? [] : messageMenu(shownText, selection));
-  const conv = conversations.find((c) => c.id === activeId);
   const members = conv?.members ?? [];
   const actsOn = !isLive && conv ? { conversationId: conv.id, messageId, readOnly: !!conv.archivedAt } : null;
 
@@ -229,11 +253,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
-        const plainText = isTextRow(part);
-        const followsText = plainText && (i === 0 ? !first : isTextRow(parts[i - 1]));
-        const followedByText = plainText && (last ? continues : isTextRow(parts[i + 1]));
+        const next = joins(i + 1) ? ' text-followed' : (last ? continues : isSpoken(part) && isSpoken(parts[i + 1])) ? ' msg-followed' : '';
         return (
-          <div key={part.key} className={`msg-row${head ? '' : ' cont'}${followsText ? ' text-continuation' : ''}${followedByText ? ' text-followed' : ''}`}>
+          <div key={part.key} className={`msg-row${head ? '' : ' cont'}${joins(i) ? ' text-continuation' : ''}${next}`}>
             {head
               ? (mine ? <UserAvatar profile={profile} /> : agent
                 ? <Button appearance="plain" className="self-start" onClick={() => openAgent(agent.id)} onContextMenu={(e) => openMenuAt(e, agentMenu(agent))} data-tip={`View ${agent.name}'s page`} aria-label={`View ${agent.name}'s page`}><AgentAvatar agent={agent} /></Button>
@@ -248,7 +270,10 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                   {last && cost}
                 </div>
               )}
-              {item.kind === 'routing'
+              {proposedTeam
+                ? <ProjectTeamCard proposal={proposedTeam} messageId={messageId} picked={chosenProjectTeam}
+                    conversationId={messageId === activeTeamProposalId && !conv?.archivedAt ? conv?.id : undefined} />
+                : item.kind === 'routing'
                 ? <RoutingLines text={item.text} memberNames={memberNames} />
                 : item.kind === 'ask' && !question && !plan && !review
                   ? <AskCard text={item.text} waiting={waiting} memberNames={memberNames} />
@@ -259,7 +284,9 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
                       : <PartView part={part} memberNames={memberNames} />}
               {last && question && <QuestionCard messageId={item.id} block={question} preview={pinned} />}
               {last && plan && <PlanCard messageId={item.id} block={plan} preview={pinned} />}
-              {last && cleanup && <CleanupCard messageId={messageId} block={cleanup} />}
+              {last && task && conv && <TaskOfferCard messageId={messageId} block={task} conv={conv} />}
+              {last && preview && <PreviewCard messageId={messageId} block={preview} />}
+              {last && cleanup &&<CleanupCard messageId={messageId} block={cleanup} />}
               {last && review && <SessionReviewCard messageId={messageId} review={review} />}
               {last && attached && attached.images.length > 0 && (() => {
                 const imgs = attached.images.map((p) => ({ path: p, src: `/api/uploads/${p.split('/').pop()}`, name: 'Attached image' }));
@@ -268,7 +295,8 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
               {last && !mine && activeId && item.liveText === undefined && (
                 <>
                   <AgentImages paths={imagePaths(item.blocks, cwd)} conversationId={activeId} />
-                  <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} />
+                  {/* A suggested task only names the files it would change. A page with a preview card opens from that one. */}
+                  {!task && <FileCards blocks={item.blocks} cwd={cwd} conversationId={activeId} pages={previewed} />}
                 </>
               )}
               {last && actsOn && item.reaction && !item.more && <ReactionPill {...actsOn} reaction={item.reaction} />}

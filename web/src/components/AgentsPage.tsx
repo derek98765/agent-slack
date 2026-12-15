@@ -117,7 +117,8 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
             {Array.from({ length: 8 }, (_, i) => <AgentCardSkeleton key={i} seed={i} />)}
           </SkelBox>
         ) : visible.length === 0 ? (
-          <p className="agents-none" role="status">{noneText(status, query)}</p>
+          <AgentsEmpty status={status} query={query} onClearSearch={() => set({ query: '' })} onShowAll={() => set({ status: 'all' })}
+            onCreate={() => openPanel({ kind: 'new', tab: 'templates' })} />
         ) : (
           <div className="agent-grid">
             {/* Picking a chip, searching or sorting: cards that stay glide into place, the rest fade out and in. */}
@@ -145,9 +146,29 @@ function AgentsPage({ memory }: { memory: GridMemory }) {
   );
 }
 
-function noneText(status: StatusFilter, query: string): string {
-  if (query.trim()) return `No agents match “${query.trim()}”${status === 'all' ? '' : ` in ${STATUS_FILTERS.find((f) => f.id === status)!.label}`}.`;
-  return status === 'working' ? 'No agent is working right now.' : status === 'idle' ? 'No agent is idle right now.' : status === 'vacation' ? 'No agent is on vacation.' : 'No agents yet.';
+/** The grid with nothing in it, like the other empty states (`.empty-pane`): an icon, what is empty and why, and the
+ *  one step that brings agents back: clear the search, show every agent, or create the first one. */
+function AgentsEmpty({ status, query, onClearSearch, onShowAll, onCreate }: {
+  status: StatusFilter; query: string; onClearSearch: () => void; onShowAll: () => void; onCreate: () => void;
+}) {
+  const q = query.trim();
+  const filter = STATUS_FILTERS.find((f) => f.id === status)!.label;
+  const copy = q
+    ? { icon: 'search', title: 'No matching agents', text: `No agent${status === 'all' ? '' : ` in ${filter}`} matches “${q}”. Try another name or word.`, action: 'Clear search', onAction: onClearSearch }
+    : status === 'working' ? { icon: 'users', title: 'No one is working right now', text: 'Agents show here while they work on a task.', action: 'Show all agents', onAction: onShowAll }
+    : status === 'idle' ? { icon: 'users', title: 'No one is available right now', text: 'Every agent is working or on vacation. They show here once they’re free.', action: 'Show all agents', onAction: onShowAll }
+    : status === 'vacation' ? { icon: 'users', title: 'No one is on vacation', text: 'Agents you set to Not available show here. They take no work until they’re back.', action: 'Show all agents', onAction: onShowAll }
+    : { icon: 'users', title: 'No agents yet', text: 'Create an agent from an expert template, from scratch, or import one you already have.', action: 'Create agent', onAction: onCreate };
+  return (
+    <div className="empty-pane agents-none" role="status">
+      <div className="empty-pane-icon"><Icon name={copy.icon} size={22} /></div>
+      <div className="grid gap-1 max-w-sm">
+        <h2 className="font-black text-lead text-ink">{copy.title}</h2>
+        <p>{copy.text}</p>
+      </div>
+      <Button appearance={copy.action === 'Create agent' ? 'primary' : undefined} className="h-9! px-4!" onClick={copy.onAction}>{copy.action}</Button>
+    </div>
+  );
 }
 
 /** A profile card: the face (a green dot while it works), the name, its role, one status line, what it does, its model,

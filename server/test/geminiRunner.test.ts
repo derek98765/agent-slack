@@ -156,7 +156,7 @@ describe('probeGemini', () => {
   });
 
   it('missing or broken', () => {
-    expect(probeGemini(undefined)).toMatchObject({ available: false, reason: expect.stringMatching(/npm install -g @google\/gemini-cli/) });
+    expect(probeGemini(undefined)).toMatchObject({ available: false, reason: expect.stringMatching(/antigravity\.google\/cli\/install\.sh/) });
     expect(probeGemini('/nonexistent/gemini')).toMatchObject({ available: false, reason: expect.stringMatching(/could not run/) });
   });
 });

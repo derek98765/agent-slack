@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINES, allDisallowed, allSkills, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type Conversation, type EditsMode, type MessageKind } from 'shared';
+import { ENGINES, allDisallowed, allSkills, isProjectPlanningChannel, leavesEngine, sessionEngine, WRITE_TOOLS, type Agent, type AgentEngine, type Conversation, type EditsMode, type MessageBlock, type MessageKind } from 'shared';
 import { ensureMemoryDir } from './linked.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -14,10 +14,15 @@ import { runGrokTurn } from './grokRunner.ts';
 import { runMuseTurn } from './museRunner.ts';
 import { lateMindReplies, runMindsTurn } from './mindsRunner.ts';
 import { runTurn, type RunTurnInput, type RunTurnResult } from './runner.ts';
+import { ownTodoFiles } from './todoFiles.ts';
 import { WorkspaceService } from './workspaces.ts';
 import type { UsageKind } from './usage.ts';
+
+/** A turn that gave an estimate but no token counts is still recorded, so its estimate counts. */
+const NO_TOKENS = { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, contextTokens: 0 };
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
 import { planModeNote, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
+import { replaceOlderOffers, taskOfferMessage } from './taskOffers.ts';
 import type { AgentTools } from './browserTool.ts';
 import { parsePlanBlock, parseQuestionBlocks, planMessage, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
 import type { AppTools } from './appTool.ts';
@@ -60,6 +65,11 @@ export interface StartTurnOptions {
   /** The task the coordinator assigned this turn. Retained in the live and saved traces. */
   task?: string;
   workSourceId?: string;
+  /** A turn that may suggest a task (stage 52): a TASK block in the reply becomes a card, unless `finalize` reshaped it.
+   *  `reminder`: the rule, put before the prompt. `sourceMessageId`: the message a work channel's card answers. */
+  taskOffers?: { reminder?: string; sourceMessageId?: string };
+  /** The Manager answers a message beside the agents still working (beside.ts): the reply is marked as such. */
+  beside?: boolean;
 }
 
 /** The model the admin plans with, whatever its own model is. */
@@ -83,6 +93,8 @@ export interface TurnCoordinatorDeps {
   /** Builds the app tools (appTool.ts), given to the admin's turns only: all of them in its DM, or with a channel id,
    *  just that channel's. Omitted = none (tests). */
   appTools?: (channelId: string | null, main?: boolean, workSourceId?: string) => AppTools;
+  /** Cards the admin asked for with an app tool during its turn, for the message about to be stored (previews.ts). */
+  cards?: (conversationId: string) => MessageBlock[];
   /** Reads Mind messages that arrived after the app last looked (tests pass a fake). Default: the minds CLI. */
   lateMinds?: typeof lateMindReplies;
   /** When to look again for a Mind's late reply after a turn, in ms (tests pass []). */
@@ -94,6 +106,8 @@ export class TurnCoordinator {
   private running = new Map<string, Map<string, { turnId: string; agentId: string; abort: AbortController; stopped: boolean }>>();
   private readonly run: RunFn;
   readonly workspaces: WorkspaceService;
+  /** Takes TODO.md row ids out of what the Manager writes (set by the app, todoBoard.ts). */
+  tidyManager: (text: string) => string = (text) => text;
   readonly userName: () => string;
 
   constructor(private readonly deps: TurnCoordinatorDeps) {
@@ -236,7 +250,7 @@ export class TurnCoordinator {
       const cwd = !facts.localFiles ? agentDir : await this.workspaces.ensureCwd(conv, agent.slug);
       const projectFiles = facts.localFiles ? await this.workspaces.projectFilesFor(conv, cwd, agent.engine) : [];
       // The browser tool is for engines with browserTools; a summary turn has no tools at all.
-      const projectReadOnly = conv.isMain === true;
+      const projectReadOnly = isProjectPlanningChannel(conv);
       const tools = this.deps.tools && facts.browserTools && !noTools && !projectReadOnly ? this.deps.tools(cwd, !!agent.useChrome && facts.chrome) : undefined;
       // Only the admin can change the app. In a channel it reads and coordinates: no writing tools, only the channel's
       // app tools (its members and tasks). Everything else is for its DM. Planning, it may write its plan file (only
@@ -248,21 +262,25 @@ export class TurnCoordinator {
       const readOnly = disallowed.includes('Write') || disallowed.includes('Edit');
       const runAgent: RunAgent = {
         ...agent,
+        chatId: conv.id,
         // The linked file's skills and tool limits are folded in here, so the runners see one list of each.
         skills: projectReadOnly ? [] : allSkills(agent),
         ...(projectReadOnly ? { useChrome: false } : {}),
         ...(agent.linked ? { linked: { ...agent.linked, skills: [], disallowedTools: [] } } : {}),
         disallowedTools: plan && !projectReadOnly ? disallowed.filter((t) => t !== 'Write' && t !== 'Edit') : disallowed,
         ...(inChannel ? { inChannel } : {}),
+        ...(inChannel && projectReadOnly ? { inPlanningChannel: true } : {}),
         ...(lane ? { lane } : {}),
+        ...(conv.kind === 'direct' && agent.engine !== 'minds' ? { suggestsTasks: true } : {}),
         ...(plan && agent.admin ? { model: ADMIN_PLAN_MODELS[agent.engine] ?? agent.model } : {}),
         ...((plan || opts.handover || projectReadOnly || (inChannel && agent.engine === 'codex')) && facts.sandbox ? { sandbox: 'read-only' as const } : {}),
       };
-      const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly, projectReadOnly };
+      const ownTodo = ownTodoFiles(this.deps.dataDir, (await db.listWorkspaces()).flatMap((w) => (w.path ? [w.path] : [])));
+      const policy: TurnPolicy = { edits: opts.edits ?? null, planning: plan, plansOnly: plan, readOnly, projectReadOnly, ownTodo: (path, from) => ownTodo(path, from ?? cwd) };
       const canUseTool = noTools
         ? async () => ({ behavior: 'deny' as const, message: 'Tools are off for this request: answer from what you already know.' })
         : this.deps.approvals && facts.approvals ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db, questions: this.deps.questions, policy, handOff: inChannel }) : undefined;
-      const appTools = this.deps.appTools && agent.admin && facts.assistant && !noTools ? this.deps.appTools(inChannel ? conv.id : null, conv.isMain, opts.workSourceId) : undefined;
+      const appTools = this.deps.appTools && agent.admin && facts.assistant && !noTools ? this.deps.appTools(inChannel ? conv.id : null, projectReadOnly, opts.workSourceId) : undefined;
       const codexAppPolicy = agent.engine === 'codex' && appTools && this.deps.approvals
         ? createCanUseTool({ agent, conversationId, broker: this.deps.approvals, db })
         : undefined;
@@ -283,8 +301,9 @@ export class TurnCoordinator {
           conversationId,
           cwd,
           prompt: [
-            ...(projectReadOnly ? ['This is #general, the project’s main channel. Read the current project files as needed. Do not change project files here.'] : []),
+            ...(projectReadOnly ? [`This is #${conv.title}, a project planning channel. Read the current project files as needed. Do not change project files here.`] : []),
             ...(plan ? [planModeNote(facts.askTool ? 'tool' : 'block', inChannel)] : []),
+            ...(opts.taskOffers?.reminder ? [opts.taskOffers.reminder] : []),
             text,
           ].join('\n\n'),
           sessionId,
@@ -310,6 +329,7 @@ export class TurnCoordinator {
             else {
               // Every runner stores the same object it sends here, so the saved reply keeps this time too.
               e.block.at = new Date().toISOString();
+              if (agent.admin && 'text' in e.block && typeof e.block.text === 'string') e.block.text = this.tidyManager(e.block.text);
               fileChanges?.accept(e.block);
               bus.emit({ type: 'turn.block', turnId, block: e.block });
             }
@@ -349,6 +369,10 @@ export class TurnCoordinator {
         return { p, result: first, priorTotal };
       })
       .then(async ({ p: { conv, scope, team, teamBefore }, result, priorTotal }) => {
+        if (agent.admin) {
+          result.text = this.tidyManager(result.text);
+          for (const b of result.blocks) if (b.type === 'text') b.text = this.tidyManager(b.text);
+        }
         // The Claude SDK reports a running total for a resumed session, so the turn's own cost is the delta.
         // The coding CLIs report no dollar cost (they bill the user's plan or key): the message stores none.
         const turnCost = result.costUsd === null ? null : Math.max(0, result.costUsd - priorTotal);
@@ -360,9 +384,16 @@ export class TurnCoordinator {
         if (result.sessionId && !moved) await db.upsertSession({ conversationId, agentId, workspaceId: scope, claudeSessionId: result.sessionId, costUsd: Math.max(priorTotal, result.costUsd ?? 0) }); // a stopped turn reports no total
         const shaped = opts.finalize && !result.error && !this.wasStopped(conversationId, turnId) ? opts.finalize(result) : null;
         let messageId: string | null = null;
+        // Every turn is recorded once, shown or not: its tokens, its cost, and its estimate (Codex reports no dollars, and
+        // a dropped reply or a summary turn has no message to hold the estimate, which a TODO run's limit needs).
+        const recordUsage = async (kind: UsageKind | undefined) => {
+          const estimated = turnCost === null ? result.estimatedCostUsd ?? null : null;
+          if (!result.usage && !estimated) return;
+          await db.usage.record({ conversationId, agentId, messageId, kind, usage: result.usage ?? NO_TOKENS, costUsd: turnCost, estimatedUsd: estimated });
+        };
         if (opts.handover) {
           result.stopped = this.wasStopped(conversationId, turnId);
-          if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: 'summary', usage: result.usage, costUsd: turnCost });
+          await recordUsage('summary');
           bus.emit({ type: 'turn.silent', turnId, conversationId });
           return result;
         }
@@ -378,21 +409,26 @@ export class TurnCoordinator {
           const asked = planned ? null : shaped ? shaped.questions ?? null : textBlocks ? parseQuestionBlocks(text) : null;
           const others = result.blocks.filter((b) => b.type !== 'text');
           const q = planned ? planMessage(planned, 'open', others) : asked ? questionMessage(asked, 'open', others) : null;
-          const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : result.blocks;
+          // A reply that suggests a task: the block becomes a card, on every engine. Not from a reply that was cut short.
+          const offer = opts.taskOffers && !shaped && !q && !result.error && !result.stopped && !this.wasStopped(conversationId, turnId)
+            ? taskOfferMessage(result.blocks, text, opts.taskOffers.sourceMessageId) : null;
+          const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : offer?.blocks ?? result.blocks;
           // A DM reply keeps the project its turn ran in (stage 47): the DM may have moved on while it ran.
           const ranHere = conv.kind === 'direct' && facts.localFiles ? [{ type: 'ran_in' as const, workspaceId: scope || null }] : [];
-          const trace = [...(q?.blocks ?? blocks), ...ranHere];
+          const beside = opts.beside ? [{ type: 'beside' as const, at: new Date().toISOString() }] : [];
+          const trace = [...(q?.blocks ?? blocks), ...ranHere, ...beside,...(agent.admin ? this.deps.cards?.(conversationId) ?? [] : [])];
           const message = await db.insertMessage({
-            conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? text,
+            conversationId, sender: 'agent', agentId, kind: q?.kind ?? shaped?.kind ?? 'chat', text: q?.text ?? offer?.text ?? text,
             blocks: opts.task ? [{ type: 'assignment', task: opts.task }, ...trace] : trace,
             costUsd: turnCost, estimatedCostUsd: result.estimatedCostUsd,
             createdAt: startedAt, // where the reply showed while live (the chat sorts by time)
           });
           messageId = message.id;
           const outcome = result.stopped || this.wasStopped(conversationId, turnId) ? 'stopped' : result.error ? 'failed' : undefined;
-          bus.emit({ type: 'turn.done', turnId, message, ...(outcome ? { outcome } : {}) });
+          bus.emit({ type: 'turn.done', turnId, message, ...(outcome ? { outcome } : {}), ...(result.apiError ? { apiError: result.apiError } : {}) });
+          if (offer) await replaceOlderOffers(db, bus, message);
         }
-        if (result.usage) await db.usage.record({ conversationId, agentId, messageId, kind: opts.usageKind, usage: result.usage, costUsd: turnCost });
+        await recordUsage(opts.usageKind);
         if (team && teamBefore) await this.noteTeamEdits(conversationId, agent.name, team, teamBefore, result.blocks);
         if (this.wasStopped(conversationId, turnId)) { result.stopped = true; await this.stopped(conversationId, agentId, turnId); }
         else if (result.error) await this.fail(conversationId, agentId, turnId, result.error);

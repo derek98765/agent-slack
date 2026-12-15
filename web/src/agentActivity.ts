@@ -62,6 +62,28 @@ function toolLabel(tool: ToolUse): string {
   }
 }
 
+export interface FeedLine { key: string; kind: 'plan' | 'done' | 'note' | 'tool'; text: string; state?: 'running' | 'ok' | 'error' }
+
+/** A live turn as short lines for its Team view card, oldest first: the plan, steps done, notes and tool calls. */
+export function activityFeed(blocks: MessageBlock[]): FeedLine[] {
+  const results = new Map(blocks.flatMap((block) => block.type === 'tool_result' ? [[block.toolUseId, block] as const] : []));
+  return blocks.flatMap((block, i): FeedLine[] => {
+    if (block.type === 'update') {
+      const text = block.text.split('\n').map(plainText).filter(Boolean).join(' · ');
+      return text ? [{ key: `${i}`, kind: block.kind === 'done' ? 'done' : 'plan', text }] : [];
+    }
+    if (block.type === 'text') {
+      const text = plainText(block.text);
+      return text ? [{ key: `${i}`, kind: 'note', text }] : [];
+    }
+    if (block.type !== 'tool_use') return [];
+    const result = results.get(block.id);
+    const args = block.input && typeof block.input === 'object' ? block.input as Record<string, unknown> : {};
+    const text = block.name === 'Bash' && typeof args.description === 'string' && args.description ? args.description : toolLabel(block);
+    return [{ key: `${i}`, kind: 'tool', text, state: !result ? 'running' : result.isError ? 'error' : 'ok' }];
+  });
+}
+
 export function liveAgentStatus(turn: LiveTurn, approvals: Approval[], waiting: 'question' | 'plan' | undefined, routing: boolean) {
   const tool = latestRunningTool(turn.blocks);
   if (waiting === 'question' || tool?.name === 'AskUserQuestion') return { waiting: true, label: 'Waiting for your answer' };

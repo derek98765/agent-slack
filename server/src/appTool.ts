@@ -4,8 +4,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { MAX_LANES } from './lanes.ts';
 import {
-  APP_SERVER, APP_TOOLS, nextFreeName, sameAgentName, templateEngine,
-  type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TeamPack, type WorkspaceInfo,
+  APP_SERVER, APP_TOOLS, ENGINES, PREVIEW_PAGES_MAX, nextFreeName, sameAgentName, templateEngine,
+  type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TodoBarInfo, type WorkspaceInfo,
 } from 'shared';
 
 /** Calls one of the app's own HTTP routes in-process (Hono's `app.request`), so every change the admin makes runs
@@ -83,7 +83,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     return hits[0];
   };
 
-  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Manager: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}`;
+  const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Manager: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}${a.reasoningEffort ? ` (${a.reasoningEffort} effort)` : ''}`;
   const describeChannel = (c: ConversationWithMembers, ws: WorkspaceInfo[]) =>
     `- #${c.title} (id ${c.id}) in ${(c.workspaceId ? ws.find((w) => w.id === c.workspaceId)?.name ?? '?' : 'no project')} · ${c.isMain ? 'main channel (read-only project files)' : c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
   /** The channel a member tool acts on: this one in a channel, else the one named. */
@@ -100,18 +100,23 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     return findWorkspace(conv.workspaceId ?? ref);
   };
 
+  // In a channel the TODO is always its own project's, so there is no project to name.
+  const projectField = { workspace: z.string().optional().describe('Project id or name (default: the only one)') };
+  const todoProject = (here ? {} : projectField) as typeof projectField;
+  const todoWords = z.enum(['Open', 'Partial', 'Blocked', 'Done']);
+
   const channelRequest = {
     name: z.string().trim().min(1).max(80).describe('A short channel name (it becomes the channel and branch slug)'),
     title: z.string().trim().max(80).optional().describe('The task title: a few readable words, like a session name ("Launch page for Hello Minds"), not the slug'),
     members: z.array(z.string()).min(1).describe('One or more agent names or IDs'),
     brief: z.string().trim().min(1).max(4000).describe('What is being built and the decisions already made here'),
   };
-  const openWork = (proposed: boolean, a: { name: string; title?: string; members: string[]; brief: string }) => run(async () => {
-    if (!here || !opts.main || !opts.workSourceId) throw new Error('Open new work from a user request in the project’s main channel.');
+  const openWork = (a: { name: string; title?: string; members: string[]; brief: string }) => run(async () => {
+    if (!here || !opts.main || !opts.workSourceId) throw new Error('Open new work from a user request in a project planning channel.');
     const list = await agents();
     const members = [...new Set(a.members.map((name) => findAgent(list, name).id))];
-    const conv = await call<ConversationWithMembers>('POST', `/api/conversations/${here}/start-work`, { ...a, members, proposed, sourceMessageId: opts.workSourceId });
-    return `Opened [#${conv.title}](#/c/${conv.id}) and added the request to its chat.`;
+    const conv = await call<ConversationWithMembers>('POST', `/api/conversations/${here}/start-work`, { ...a, members, proposed: true, sourceMessageId: opts.workSourceId });
+    return `Opened #${conv.title} and added the request to its chat. The original channel already has a card linking to it; do not repeat the link in your reply.`;
   });
 
   const tools = [
@@ -123,12 +128,9 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
 
     tool('list_agents', "List the user's agents with their ids, roles and models.", {}, () => run(async () => lines((await agents()).map(describeAgent), 'No agents.')), { alwaysLoad: true }),
 
-    tool('list_templates', 'List the built-in agent templates and the teams (a few templates plus a channel).', {}, () => run(async () => {
-      const { templates, packs } = await call<{ templates: AgentTemplate[]; packs: TeamPack[] }>('GET', '/api/templates');
-      return [
-        'Templates:', ...templates.map((t) => `- ${t.avatar} ${t.name} (id ${t.id}, ${t.category}): ${t.description}`),
-        '', 'Teams:', ...packs.map((p) => `- ${p.avatar} ${p.name} (id ${p.id}): ${p.description}. Members: ${p.templateIds.map((id) => templates.find((t) => t.id === id)?.name ?? id).join(', ')}. Channel: #${p.channel}`),
-      ].join('\n');
+    tool('list_templates', 'List the built-in agent templates.', {}, () => run(async () => {
+      const { templates } = await call<{ templates: AgentTemplate[] }>('GET', '/api/templates');
+      return ['Templates:', ...templates.map((t) => `- ${t.avatar} ${t.name} (id ${t.id}, ${t.category}): ${t.description}`)].join('\n');
     }), { alwaysLoad: true }),
 
     tool('list_channels', 'List the channels, in every project or in one.', {
@@ -180,6 +182,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
           name: nextFreeName(t.name, taken), avatar: t.avatar, description: t.description, persona: t.persona, language: t.language,
           replyLength: t.replyLength, tone: t.tone, engine, model,
           sandbox: t.sandbox, networkAccess: t.networkAccess, askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
+          skills: t.skills, useChrome: t.useChrome && ENGINES[engine].chrome,
         };
       } else {
         if (!a.name?.trim()) throw new Error('Give a name, or a templateId.');
@@ -190,28 +193,23 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Created ${agent.name} (id ${agent.id}) with its DM.`;
     }), { alwaysLoad: true }),
 
-    tool('use_team', 'Set up a team: creates the team\'s agents that are missing (ones with the same name are reused) and a channel with them. You join it and orchestrate.', {
-      teamId: z.string().describe('A team id or name from list_templates'),
-      workspace: z.string().optional().describe('Project id or name (default: the only one)'),
-      channelName: z.string().optional().describe("Default: the team's suggested channel name"),
+    tool('suggest_team', 'Show a selectable team card in this project planning channel using existing agents. Ask scope questions separately and wait for the user to choose the team. Never write out the proposed roster in chat.', {
+      agents: z.array(z.object({
+        agent: z.string().describe('Existing agent id or name'),
+        reason: z.string().trim().min(1).max(180).describe('What this agent would do for this request'),
+      })).min(1),
     }, (a) => run(async () => {
-      const { packs } = await call<{ packs: TeamPack[] }>('GET', '/api/templates');
-      const pack = packs.find((p) => p.id === a.teamId) ?? packs.find((p) => p.name.toLowerCase() === a.teamId.trim().toLowerCase());
-      if (!pack) throw new Error(`No team "${a.teamId}". Teams: ${packs.map((p) => p.id).join(', ')}.`);
-      const ws = await findWorkspace(a.workspace);
-      const r = await call<{ conversation: ConversationWithMembers; created: Agent[]; reused: Agent[] }>('POST', `/api/packs/${pack.id}`,
-        { title: a.channelName?.trim() || pack.channel, workspaceId: ws.id });
-      return [`Created #${r.conversation.title} (id ${r.conversation.id}) in ${ws.name} with ${r.conversation.members.map((m) => m.name).join(', ')}.`,
-        r.created.length ? `New agents: ${r.created.map((x) => x.name).join(', ')}.` : 'No new agents were needed.',
-        r.reused.length ? `Reused: ${r.reused.map((x) => x.name).join(', ')}.` : ''].filter(Boolean).join(' ');
+      if (!here || !opts.main || !opts.workSourceId) throw new Error('Suggest a team from a user request in a project planning channel.');
+      const list = await agents();
+      const picks = a.agents.map(({ agent, reason }) => ({ id: findAgent(list, agent).id, reason }));
+      await call('POST', `/api/conversations/${here}/team-proposal`, { agents: picks, sourceMessageId: opts.workSourceId });
+      return 'Team card shown. Ask only about scope still needed to start. Do not repeat the roster in your reply.';
     }), { alwaysLoad: true }),
-
-    tool('open_requested_work', 'Open one new work channel for a user request that needs file changes. Keep questions, reviews and planning here. Follow-up requests for existing work belong in its existing channel.', channelRequest, (a) => openWork(false, a), { alwaysLoad: true }),
-    tool('open_suggested_work', 'Ask before opening a work channel the user has not requested, or splitting a request across several work channels.', channelRequest, (a) => openWork(true, a), { alwaysLoad: true }),
+    tool('open_suggested_work', 'Only for splitting a request across several work channels: asks the user, then opens one of them. One piece of work is suggested with a TASK block in your reply instead.', channelRequest, openWork, { alwaysLoad: true }),
 
     tool('create_channel', 'Create a work channel and its task card in a project. You join it and coordinate its agents. Use #general for discussion.', {
       name: z.string().describe('Channel name, without #'),
-      members: z.array(z.string()).describe('Agent ids or names (at least one besides you)'),
+      members: z.array(z.string()).describe('IDs or names of additional agents. Use an empty list to start with only the Manager.'),
       workspace: z.string().optional().describe('Project id or name (default: the only one)'),
     }, (a) => run(async () => {
       const ws = await findWorkspace(a.workspace);
@@ -220,7 +218,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       const conv = await call<ConversationWithMembers>('POST', '/api/conversations', {
         title: a.name.trim().replace(/^#/, ''), memberIds: ids, workspaceId: ws.id,
       });
-      return `Created #${conv.title} (id ${conv.id}) in ${ws.name} with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ')}${conv.taskId ? ', and its task card in In progress' : ''}.`;
+      return `Created #${conv.title} (id ${conv.id}) in ${ws.name} with ${conv.members.map((m) => m.name).join(', ')}${conv.taskId ? ', and its task card in In progress' : ''}.`;
     }), { alwaysLoad: true }),
 
     tool('create_task', `Add a task in To-do to the board for ${here ? "this channel's project" : "a project"}. It gets its own channel when it moves to In progress.`, {
@@ -237,6 +235,67 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Added the task "${task.title}" (id ${task.id}) to ${ws.name}, in ${task.status}.`;
     }), { alwaysLoad: true }),
 
+    // ---- the project's TODO.md (stage 53): the app makes every change to the file
+    tool('list_todo', "Read a project's TODO.md: its open items with their ids. Pass a section's heading to read that section with its notes.", {
+      ...todoProject,
+      all: z.boolean().optional().describe('Also list the finished items'),
+      section: z.string().optional().describe('A heading in the file: returns its text instead of the list'),
+    }, (a: { workspace?: string; all?: boolean; section?: string }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const query = new URLSearchParams({ ...(a.all ? { all: '1' } : {}), ...(a.section ? { section: a.section } : {}) });
+      return (await call<{ text: string }>('GET', `/api/workspaces/${ws.id}/todo?${query}`)).text;
+    }), { alwaysLoad: true }),
+
+    tool('add_to_todo', 'Add items to a project\'s TODO.md, for work to do later. Each one also gets a card on the board. Nothing starts.', {
+      ...todoProject,
+      items: z.array(z.object({
+        title: z.string().trim().min(1).max(200).describe('A short name for the item, in plain words'),
+        details: z.string().trim().max(6000).optional().describe('The screen or workflow, what should happen, and any limits. Keep every requirement the user gave.'),
+        status: todoWords.optional(),
+        solution: z.string().trim().max(2000).optional().describe('Only a solution the user approved'),
+      })).min(1).max(40),
+      section: z.string().optional().describe('The heading to add them under (default: where new feedback goes)'),
+    }, (a: { workspace?: string; items: { title: string; details?: string; status?: string; solution?: string }[]; section?: string }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const added: string[] = [];
+      for (const item of a.items) {
+        const task = await call<Task>('POST', `/api/workspaces/${ws.id}/todo/items`, { ...item, section: a.section });
+        added.push(`"${task.title}" (${task.todoId})`);
+      }
+      return `Added to ${ws.name}'s TODO.md: ${added.join(', ')}.`;
+    }), { alwaysLoad: true }),
+
+    tool('update_todo', 'Change one item in TODO.md: its title, details, status or approved solution. Only what you pass changes.', {
+      ...todoProject,
+      id: z.string().describe('The item id from list_todo'),
+      title: z.string().trim().min(1).max(200).optional(),
+      details: z.string().max(6000).optional().describe('Replaces the details, so keep the requirements that still count'),
+      status: todoWords.optional().describe('Done only after the work passed review or the user confirmed it'),
+      solution: z.string().max(2000).optional().describe('A solution the user approved, for an item that has none. Leave it out otherwise: what is recorded stays.'),
+      replacesSolution: z.boolean().optional().describe('True only when the user replaced or withdrew the recorded solution. The old one moves to the details.'),
+    }, (a: { workspace?: string; id: string; title?: string; details?: string; status?: string; solution?: string; replacesSolution?: boolean }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const { workspace: _ws, id, ...patch } = a;
+      const task = await call<Task>('PUT', `/api/workspaces/${ws.id}/todo/items/${encodeURIComponent(id)}`, patch);
+      return `Updated "${task.title}" in ${ws.name}'s TODO.md.`;
+    }), { alwaysLoad: true }),
+
+    tool('clean_up_todo', 'Clean up TODO.md in one call. The app makes the changes, keeps a backup, and keeps the original wording of merged items in the file.', {
+      ...todoProject,
+      merge: z.array(z.object({
+        items: z.array(z.string()).min(2).describe('Ids of items that ask for the same thing. The first one stays.'),
+        title: z.string().trim().min(1).max(200),
+        details: z.string().trim().max(6000).optional().describe('Every distinct requirement of the merged items'),
+      })).optional(),
+      order: z.array(z.string()).optional().describe('Ids of unfinished items in the order to build them, related ones together. Items stay in their own section.'),
+      convert: z.array(z.string()).optional().describe('Headings of sections whose checkboxes are work items: they become table rows'),
+    }, (a: { workspace?: string; merge?: { items: string[]; title: string; details?: string }[]; order?: string[]; convert?: string[] }) => run(async () => {
+      const ws = await workspaceFor(a.workspace);
+      const { workspace: _ws, ...change } = a;
+      const { before, after, run: items } = await call<{ before: number; after: number; run: string | null }>('POST', `/api/workspaces/${ws.id}/todo/clean-up`, change);
+      return `Cleaned up ${ws.name}'s TODO.md: ${before} open items before, ${after} now. The file as it was is in the backups folder beside it.${items ? `\n${items}` : ''}`;
+    }), { alwaysLoad: true }),
+
     tool('add_member', `Add an agent to ${here ? 'this channel' : 'a channel'}. The channel is told who joined.`, {
       ...(here ? {} : { channel: z.string().describe('Channel id or name') }),
       agent: z.string().describe('Agent id or name'),
@@ -250,15 +309,19 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     tool('open_lanes', `Run a TODO in up to ${MAX_LANES} lanes at once. ${here ? 'This channel' : 'The channel'} is lane 1; each other lane gets its own work channel (<name>-2nd, <name>-3rd) on a branch from this channel's branch, with this channel's agents and its items as the brief, and starts right away. Group first: items that touch the same files or depend on each other share a lane, in the TODO's order; an item that changes sign-in, dependencies or project-wide config runs alone. Once per channel.`, {
       ...(here ? {} : { channel: z.string().describe('The work channel to split (id or name)') }),
       items: z.array(z.string().trim().min(1).max(300)).min(1).max(40).describe("The TODO's items, in its order: a short title each"),
-      lanes: z.array(z.object({ items: z.array(z.number().int()).describe('Item numbers (1-based), in the order this lane runs them') })).min(1)
+      lanes: z.array(z.object({
+        items: z.array(z.number().int()).describe('Item numbers (1-based), in the order this lane runs them'),
+        builders: z.array(z.string()).optional().describe("When the user pressed Start on the TODO: the agent who builds each item, in the items' order (one name when it is the same for all)"),
+        reviewer: z.string().optional().describe('When the user pressed Start on the TODO: the agent who reviews this lane; builds nothing in it'),
+      })).min(1)
         .describe('Lane 1 first (it stays in this channel), then lanes 2 and 3'),
       alone: z.array(z.number().int()).optional().describe('Item numbers that change sign-in, dependencies or project-wide config'),
       brief: z.string().trim().max(4000).optional().describe('What every lane needs to know: decisions made, how to check the work'),
-    }, (a: { channel?: string; items: string[]; lanes: { items: number[] }[]; alone?: number[]; brief?: string }) => run(async () => {
+    }, (a: { channel?: string; items: string[]; lanes: { items: number[]; builders?: string[]; reviewer?: string }[]; alone?: number[]; brief?: string }) => run(async () => {
       const conv = await channelFor(a.channel);
       const { lanes } = await call<{ lanes: ConversationWithMembers[] }>('POST', `/api/conversations/${conv.id}/lanes`, { items: a.items, lanes: a.lanes, alone: a.alone, brief: a.brief });
       if (!lanes.length) return `One lane: work through the items here in #${conv.title}, as usual.`;
-      return `Opened ${lanes.map((l, i) => `lane ${i + 2} [#${l.title}](#/c/${l.id})`).join(' and ')}, each with ${conv.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'no agents yet'}; they start on their items now. #${conv.title} is lane 1: assign its items (${a.lanes[0].items.join(', ')}) here.`;
+      return `Opened ${lanes.map((l, i) => `lane ${i + 2} [#${l.title}](#/c/${l.id})`).join(' and ')}, with ${lanes.map((l) => l.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'no agents yet').join(' and ')}; they start on their items now. #${conv.title} is lane 1: assign its items (${a.lanes[0].items.join(', ')}) here.`;
     }), { alwaysLoad: true }),
 
     tool('finish_lane', `Report ${here ? 'this lane' : 'a lane'}'s items: done (it passed review) or open (it still fails after the fix rounds), with what is still wrong. With partial: true, record items as they pass and keep working. Without it, the lane is finished: every item must be reported, now or earlier. When every lane has finished, the app merges the verified lanes and posts the report.`, {
@@ -284,6 +347,16 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Removed ${x.name} from #${conv.title}.`;
     }), { alwaysLoad: true }),
 
+    tool('start_todo', "Build a project's open TODO.md items with the team, the same as the user's Start button. The user confirms it on a card first. It opens a work channel and runs by itself from there.", {
+      ...projectField,
+      costLimitUsd: z.number().positive().max(1000).optional().describe('What the whole run may cost at most (default: the suggested limit)'),
+    }, (a) => run(async () => {
+      const ws = await findWorkspace(a.workspace);
+      const bar = await call<TodoBarInfo>('GET', `/api/workspaces/${ws.id}/todo-run`);
+      const { channelId } = await call<{ channelId: string }>('POST', `/api/workspaces/${ws.id}/todo-run/start`, { limitUsd: a.costLimitUsd ?? bar.suggestedLimitUsd, items: bar.open });
+      return `Started on ${bar.open} open items in [#todo-run](#/c/${channelId}), with a limit of $${a.costLimitUsd ?? bar.suggestedLimitUsd}. You run it there. Tell the user in one line, with the link.`;
+    }), { alwaysLoad: true }),
+
     tool('post_message', "Post a message in a channel for the user. It counts as the user's request there: you (or the @mentioned agents) take it from there.", {
       channel: z.string().describe('Channel id or name'),
       text: z.string(),
@@ -291,6 +364,24 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       const conv = await findChannel(a.channel);
       await call('POST', `/api/conversations/${conv.id}/messages`, { text: a.text, asAdmin: true });
       return `Posted in #${conv.title}.`;
+    }), { alwaysLoad: true }),
+
+    tool('show_preview', `Show the user the work in their browser: a card under your message, with a picture of the page and an Open preview button. The app starts whatever it needs and waits for the page to load, so this returns at once. Use it without being asked, once when there is a first version worth seeing and again when you wrap up; never for work with nothing to look at. Then say in one plain line that it's below ("Here's your page, have a look."), with no address and no talk of servers or ports.`, {
+      ...(here ? {} : { channel: z.string().describe('The work channel whose work to show (id or name)') }),
+      pages: z.array(z.object({
+        name: z.string().trim().min(1).max(80).describe("What to call the page, in the user's language and plain words: \"Home page\", \"Sign-up form\""),
+        page: z.string().trim().max(300).optional().describe('Which page: its file ("about.html") or its address in the app ("/pricing"). Leave out for the home page.'),
+      })).min(1).max(PREVIEW_PAGES_MAX).describe('The pages this work changed, the most important first'),
+      server: z.string().trim().max(80).optional().describe("Only when the project has several servers and the first isn't the one to show"),
+    }, (a: { channel?: string; pages: { name: string; page?: string }[]; server?: string }) => run(async () => {
+      const conv = await channelFor(a.channel);
+      // In the Manager's DM the card belongs under its reply there.
+      const showIn = here ? undefined : (await call<ConversationWithMembers[]>('GET', '/api/conversations')).find((c) => c.kind === 'direct' && c.members[0]?.admin)?.id;
+      const shown = await call<{ waitingForUser?: boolean }>('POST', `/api/conversations/${conv.id}/preview`, { pages: a.pages, server: a.server, showIn });
+      if (shown.waitingForUser) {
+        return "The card will be under your reply, waiting for the user: the project's start command runs outside your sandbox, so the card shows it and nothing runs until they press Allow. That's expected, not a failure. Now write your reply: say in one plain line that the page is below and needs their OK to start (\"Here's your page. It needs your OK to start, below.\"), with no talk of commands, servers or ports.";
+      }
+      return 'The card will be under your reply. It says "Getting ready" until the page has loaded, and the user opens it there. Now write your reply.';
     }), { alwaysLoad: true }),
 
     // ---- edits and removals (ask first)
@@ -319,7 +410,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     tool('update_channel', "Change a channel: its name, mode, members or limits.", {
       channel: z.string().describe('Channel id or name'),
       name: z.string().optional().describe('A new name, without # (a work channel\'s card and branch keep their names)'),
-      mode: z.enum(['work', 'discuss', 'plan']).optional().describe("A work channel's mode: 'work' (you assign the work), 'discuss' (each agent gives its view) or 'plan' (you plan first, the user approves)"),
+      mode: z.enum(['work', 'discuss', 'plan']).optional().describe("A work channel's mode: 'work', which the user knows as Build (you assign the work), 'discuss' (each agent gives its view) or 'plan' (you plan first, the user approves)"),
       addMembers: z.array(z.string()).optional().describe('Agent ids or names to add'),
       removeMembers: z.array(z.string()).optional().describe('Agent ids or names to remove'),
       maxAgentTurns: z.number().int().optional().describe('Agent replies per message before it stops (0–100)'),
@@ -368,8 +459,8 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
     }), { alwaysLoad: true }),
   ];
 
-  // In a channel the admin gets only the channel tools (APP_TOOLS says which).
-  const channelTools = new Set(APP_TOOLS.filter((t) => t.channel || (opts.main && !!opts.workSourceId && t.main)).map((t) => t.name));
+  // In a channel the admin gets only the channel tools (APP_TOOLS says which). A planning channel has no work to preview.
+  const channelTools = new Set(APP_TOOLS.filter((t) => (t.channel && !(opts.main && t.name === 'show_preview')) || (opts.main && !!opts.workSourceId && t.main)).map((t) => t.name));
   const given = here ? tools.filter((t) => channelTools.has(t.name)) : tools.filter((t) => !APP_TOOLS.some((info) => info.main && info.name === t.name));
   return { server: createSdkMcpServer({ name: APP_SERVER, version: '1.0.0', tools: given }), definitions: given };
 }

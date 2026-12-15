@@ -28,8 +28,12 @@
 @theme {
   --font-sans: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, Menlo, monospace;
+  --text-display: 32px;
+  --text-display--line-height: 1.25;
   --text-title: 23px;
   --text-title--line-height: 1.5;
+  --text-subtitle: 18px;
+  --text-subtitle--line-height: 1.4;
   --text-heading: 16px;
   --text-heading--line-height: 1.5;
   --text-lead: 15px;
@@ -278,7 +282,7 @@
 @media (max-width: 576px) { .agents-search { width:100%; margin-left:0; } }
 .tpl-chip:has(.tpl-chip-count) { display:inline-flex; align-items:center; gap:var(--space-6); }
 .tpl-chip-count { font-weight:400; font-variant-numeric:tabular-nums; }
-.agents-none { padding:var(--space-24) 0; font-size:var(--text-ui); color:var(--ink-muted); }
+.agents-none { margin-top:var(--space-16); padding:calc(2 * var(--space-32)) var(--space-16); border-top:1px solid var(--line-soft); font-size:var(--text-sm); }
 .agent-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(252px, 1fr)); gap:var(--space-12); }
 .agent-card-wrap { position:relative; display:grid; min-width:0; }
 .agent-card { position:relative; display:flex; flex-direction:column; gap:var(--space-12); min-height:180px; padding:var(--space-16); text-align:left; }
@@ -381,6 +385,15 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .sb-hint { margin:var(--space-tight) var(--space-8) var(--space-8); padding:var(--space-10) var(--space-12) var(--space-10) var(--space-20); font-size:var(--text-xs); line-height:1.45; color:var(--sb-text); }
 .sb-hint-btn { display:inline-flex; align-items:center; gap:var(--space-4); margin-top:var(--space-8); height:27px; padding:0 var(--space-12); border-radius:var(--r-md); font-size:var(--text-xs); font-weight:700; color:var(--sb-text-strong); background:rgb(var(--frame) / .14); border:1px solid rgb(var(--frame) / .22); }
 .sb-hint-btn:hover { background:rgb(var(--frame) / .24); }
+.sb-hint-btn.sb-create { height:24px; } /* + Create project and + Create agent: a little shorter than a hint's button */
+/* The question before they are deleted: one row per channel, its message count on the right. */
+.hq-list { border:1px solid var(--line); border-radius:var(--r-md); font-size:var(--text-sm); }
+.hq-list > li { display:flex; align-items:center; gap:var(--space-8); padding:var(--space-10) var(--space-12); }
+.hq-list > li + li { border-top:1px solid var(--line-soft); }
+/* Channels with no project (stage 56): what they are, their rows, and the button that deletes them, as one quiet box. */
+.sb-old { margin:0 var(--space-8) var(--space-12); padding-bottom:var(--space-4); border:1px solid var(--sb-border); border-radius:var(--r-md); }
+.sb-old .sb-hint { margin:0; padding:var(--space-8) var(--space-12); }
+.sb-old .sb-item { margin:0 var(--space-4) var(--space-4); padding-left:var(--space-8); width:calc(100% - var(--space-8)); }
 .sb-hint-btn:focus-visible { outline:2px solid var(--sb-text-strong); outline-offset:1px; }
 .app-badge { display:inline-flex; align-items:center; gap:var(--space-4); flex-shrink:0; font-size:var(--text-2xs); font-weight:900; letter-spacing:.04em; text-transform:uppercase; line-height:1; padding:var(--space-4) var(--space-4); border-radius:var(--r-sm); background:rgb(var(--frame) / .18); color:var(--sb-text-strong); }
 .sb-item.active > .app-badge { background:var(--item-badge); color:var(--item-ink); }
@@ -395,9 +408,6 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 
 /* Activity: what shows up there, before anything has */
 .act-empty { padding:var(--space-24) var(--space-20); }
-.act-empty-list { list-style:none; margin:var(--space-12) 0 0; padding:0; display:grid; gap:var(--space-8); }
-.act-empty-list li { display:flex; align-items:center; gap:var(--space-10); padding:var(--space-10) var(--space-12); border-radius:var(--r-md); background:var(--sb-bg-hover); border:1px solid var(--sb-border); font-size:var(--text-ui); }
-.act-empty-list li > svg { color:color-mix(in srgb, var(--sb-text) 75%, transparent); }
 
 /* Codex setup (CodexSetupModal.tsx): two numbered steps, install then sign in; the one to do now is purple, a done one
    shows a check. Each has a button that does it for you and the command to copy. */
@@ -426,6 +436,8 @@ button.btn.agent-message[aria-disabled="true"]:active { transform:none; }
 .profile-tags { display:flex; flex-wrap:wrap; gap:var(--space-6); margin-top:var(--space-12); }
 .profile-actions { display:flex; gap:var(--space-8); flex-shrink:0; }
 .profile-actions .btn { display:inline-flex; align-items:center; gap:var(--space-8); height:36px; padding:0 var(--space-16); font-size:var(--text-sm); border-radius:var(--r-lg); }
+.profile-actions .profile-delete { width:36px; height:36px; border-radius:var(--r-lg); border:1px solid var(--line-strong); background:var(--surface); box-shadow:var(--shadow-rest); }
+.profile-actions .profile-delete:hover { background:var(--danger-soft); border-color:var(--danger-line); color:var(--danger-ink); }
 .profile-body { display:flex; align-items:flex-start; gap:var(--space-24); }
 .profile-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-20); }
 .profile-side { position:sticky; top:var(--space-20); flex:0 0 clamp(216px, 30%, 306px); }

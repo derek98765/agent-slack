@@ -77,6 +77,28 @@ export function editsRepoGuidance(agent: Pick<Agent, 'source'>, toolName: string
   return (command.match(/[^\s'"`;|&<>()=]+\.md\b/g) ?? []).some((p) => isRepoGuidance(agent.source!, home(p), cwd));
 }
 
+const TODO_WRITER = 'Only the Manager changes TODO.md, with its TODO tools. Say what should change in your reply instead.';
+
+/** A direct change to a project's own TODO.md (stage 53). Only the Manager changes it, with its app tools, which keep the
+ *  rest of the file and the board in step. Reading it is fine, and so is any other file of that name. `own` tells which is
+ *  which (ownTodoFiles in todoFiles.ts). */
+export function editsTodoFile(toolName: string, input: Record<string, unknown>, own?: TurnPolicy['ownTodo'], cwd?: string): boolean {
+  if (!own) return false;
+  if (FILE_EDIT_TOOLS.has(toolName)) return own(primaryInput(toolName, input), cwd);
+  if (toolName !== 'Bash') return false;
+  const command = primaryInput(toolName, input);
+  if (!WRITING_BASH.test(command)) return false;
+  const home = (p: string) => p.replace(/^\$\{?HOME\}?\//, '~/');
+  // A relative path counts from where the command moved to (`cd docs && echo … >> TODO.md`).
+  const cd = /(?:^|[;&|]\s*)cd\s+["']?([^\s"';&|]+)/.exec(command)?.[1];
+  const from = cd ? resolve(cwd ?? '/', expandHome(home(cd))) : cwd;
+  return (command.match(/[^\s'"`;|&<>()=]+\.md\b/gi) ?? []).some((p) => {
+    const path = home(p);
+    // A folder in a variable can't be known here: a file called TODO.md there counts as the project's.
+    return path.includes('$') ? /(^|\/)TODO\.md$/i.test(path) : own(path, from);
+  });
+}
+
 /** The app's own tools, and the ones that only talk to the user or load tools: a linked file's `tools` list was written
  *  for Claude Code and can't name them. */
 const ALWAYS_LISTED = new Set(['AskUserQuestion', 'ExitPlanMode', 'ToolSearch', 'TodoWrite']);
@@ -102,17 +124,19 @@ export function writesPlanFile(toolName: string, input: Record<string, unknown>,
  *  always ask ('ask'). `planning`: a Plan mode turn, which may write its plan file even when the agent can't normally
  *  write. `plansOnly`: no other file edits. `readOnly`: the agent can't normally edit files, so plansOnly stays on after
  *  approval. Mutable: approving a plan mid-turn changes it for the rest of that turn (see createCanUseTool). */
-export interface TurnPolicy { edits: EditsMode | null; planning?: boolean; plansOnly?: boolean; readOnly?: boolean; plansDir?: string; projectReadOnly?: boolean }
+export interface TurnPolicy { edits: EditsMode | null; planning?: boolean; plansOnly?: boolean; readOnly?: boolean; plansDir?: string; projectReadOnly?: boolean;
+  /** Whether a path is a project's own TODO.md, which only the Manager's tools change. `cwd`: the turn's folder unless given. */
+  ownTodo?: (path: string, cwd?: string) => boolean }
 
 const MAIN_CHANNEL_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', ...ALWAYS_LISTED, POST_UPDATE_TOOL]);
 
 /** disallowed → deny; always-allow → allow; ask pattern (or an AGENT.md edit, or an ask-first app tool) → ask;
  *  anything else is hands-off. A plan file is always allowed; the turn's policy decides other file edits first. */
-export function decide(agent: Agent, toolName: string, input: Record<string, unknown>, policy?: TurnPolicy | null): Decision {
+export function decide(agent: Agent, toolName: string, input: Record<string, unknown>, policy?: TurnPolicy | null, cwd?: string): Decision {
   if (policy?.projectReadOnly && !MAIN_CHANNEL_TOOLS.has(toolName) && !toolName.startsWith(`mcp__${APP_SERVER}__`)) return 'deny';
   const hit = (rules: string[]) => rules.some((r) => ruleMatches(r, toolName, input));
   if (policy?.planning && writesPlanFile(toolName, input, policy.plansDir)) return 'allow';
-  if (hit(allDisallowed(agent)) || offList(agent, toolName, input)) return 'deny';
+  if (hit(allDisallowed(agent)) || offList(agent, toolName, input) || editsTodoFile(toolName, input, policy?.ownTodo, cwd)) return 'deny';
   if (policy?.plansOnly && FILE_EDIT_TOOLS.has(toolName)) return 'deny';
   if (editsAgentFile(toolName, input) || editsRepoGuidance(agent, toolName, input)) return 'ask';
   if (policy?.edits && FILE_EDIT_TOOLS.has(toolName)) return policy.edits === 'auto' ? 'allow' : 'ask';
@@ -139,7 +163,7 @@ export function createSkillShellUpdateHook(firstUpdatePosted: () => boolean, pro
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreSkillShellCommand') return {};
       if (projectReadOnly) {
-        return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: '#general reads project files and cannot run shell commands.' } };
+        return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: 'Project planning channels cannot run shell commands.' } };
       }
       if (input.invoked_by === 'user' || firstUpdatePosted()) return {};
       return { hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };
@@ -164,7 +188,7 @@ export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, first
     hooks: [async (input) => {
       if (input.hook_event_name !== 'PreToolUse') return {};
       const toolInput = (input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {}) as Record<string, unknown>;
-      const verdict = decide(agent, input.tool_name, toolInput, policy);
+      const verdict = decide(agent, input.tool_name, toolInput, policy, input.cwd || undefined);
       // Existing denials are final. Otherwise ask for the update before showing any tool approval card.
       if (verdict !== 'deny' && firstUpdatePosted && !firstUpdatePosted() && startsWork(input.tool_name)) {
         return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: FIRST_UPDATE_REQUIRED } };
@@ -178,7 +202,7 @@ export function createPolicyHook(agent: Agent, policy?: TurnPolicy | null, first
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
           permissionDecision: verdict,
-          permissionDecisionReason: verdict === 'deny' ? `${input.tool_name} is disallowed for ${agent.name}.` : 'Matches an ask pattern; approve it in Agent Chat.',
+          permissionDecisionReason: verdict === 'deny' ? (editsTodoFile(input.tool_name, toolInput, policy?.ownTodo, input.cwd || undefined) ? TODO_WRITER : `${input.tool_name} is disallowed for ${agent.name}.`) : 'Matches an ask pattern; approve it in Agent Chat.',
         },
       };
     }],

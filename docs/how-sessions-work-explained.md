@@ -46,7 +46,7 @@ Routing is plain app code (`server/src/orchestrator.ts`), with no AI. The only m
 | No mention, no PM | The hidden router picks who it's for, and only those agents run |
 | Discuss mode | Everyone except the PM, one at a time, for the set number of rounds. The PM sums up at the end |
 
-You pick Work or Discuss from the menu at the top right of the message box.
+You pick Build, Discuss or Plan from the menu at the bottom right of the message box, beside Send.
 
 **PM or hidden router?** Both decide who handles a message.
 
@@ -62,7 +62,7 @@ The router runs with no tools, settings, CLAUDE.md, skills or MCP servers, which
 
 ## Agent-to-agent turns
 
-In Work mode, a reply that @mentions another agent starts that agent. After 4 such turns (10 in a channel with a task), replies **pause** with a note. Your next message resets the count. Change the limit per channel in Details (0–100). Discuss mode uses rounds instead. A cost cap, if set, also stops replies.
+In Build mode, a reply that @mentions another agent starts that agent. After 4 such turns (10 in a channel with a task), replies **pause** with a note. Your next message resets the count. Change the limit per channel in Details (0–100). Discuss mode uses rounds instead. A cost cap, if set, also stops replies.
 
 ## Build, review, fix
 

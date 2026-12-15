@@ -28,6 +28,10 @@ export class LaneRunner {
   private chains = new Map<string, Promise<void>>();
   /** What happens when every lane has finished: the merge and the report (set by the app). */
   onAllFinished: ((originalId: string) => Promise<void>) | null = null;
+  /** Why a TODO run ended early ("you stopped the run…", "the run reached its cost limit…"), or null while it goes on. */
+  endReason: ((originalId: string) => Promise<string | null>) | null = null;
+  /** A TODO run's own check (stage 54): why these newly reported items (their numbers) can't be done yet, or null. */
+  checkDone: ((conv: ConversationWithMembers, state: LaneState, plan: LaneRunPlan, newly: number[]) => Promise<string | null>) | null = null;
 
   constructor(private readonly d: LaneRunDeps) {
     const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('lanes:', err)); };
@@ -86,7 +90,16 @@ export class LaneRunner {
     const noIssues = items.filter((i) => !i.done && !i.issues?.trim()).map((i) => i.n);
     if (noIssues.length) problems.push(`Say what is still wrong with open item${noIssues.length > 1 ? 's' : ''} ${noIssues.join(', ')}.`);
     if (problems.length) throw new ChannelError(problems.join(' '));
-    for (const r of items) recorded.set(r.n, { n: r.n, done: r.done, issues: r.done ? '' : r.issues!.trim() });
+    // Items newly reported done; repeating an earlier report needs no second check.
+    const newly = items.filter((i) => i.done && !recorded.get(i.n)?.done).map((i) => i.n);
+    const notYet = newly.length ? await this.checkDone?.(conv, state, plan, newly) : null;
+    if (notYet) throw new ChannelError(notYet, 409);
+    // The newly done items remember where the channel stood, so the next item's check starts after it.
+    const at = newly.length && plan.lanes[state.n - 1].team ? (await db.listMessages(conversationId, { last: 1 })).at(-1)?.id : undefined;
+    for (const r of items) {
+      const after = newly.includes(r.n) ? at : recorded.get(r.n)?.after;
+      recorded.set(r.n, { n: r.n, done: r.done, issues: r.done ? '' : r.issues!.trim(), ...(r.done && after ? { after } : {}) });
+    }
     const results: LaneItemResult[] = own.filter((n) => recorded.has(n)).map((n) => recorded.get(n)!);
     if (partial) {
       await this.save(conv, { ...state, items: results });
@@ -114,7 +127,7 @@ export class LaneRunner {
   }
 
   /** Saves a lane's state and tells open tabs (its lane tag shows where it stands). */
-  private async save(conv: Pick<ConversationWithMembers, 'id'>, state: LaneState): Promise<void> {
+  async save(conv: Pick<ConversationWithMembers, 'id'>, state: LaneState): Promise<void> {
     await this.d.db.setLaneState(conv.id, state);
     const changed = await this.d.db.getConversation(conv.id);
     if (changed) this.d.bus.emit({ type: 'conversation.changed', conversation: changed });
@@ -152,7 +165,8 @@ export class LaneRunner {
     const plan = await this.planOf(state.originalId);
     const own = plan?.lanes[state.n - 1]?.items ?? [];
     const recorded = new Map(state.items.map((r) => [r.n, r]));
-    const items = own.map((n) => recorded.get(n) ?? { n, done: false, issues: `the lane stopped without a finish_lane report for it (asked ${MAX_LANE_NUDGES} times)` });
+    const ended = await this.endReason?.(state.originalId);
+    const items = own.map((n) => recorded.get(n) ?? { n, done: false, issues: ended ?? `the team stopped working on this lane before this item was reported as finished (asked ${MAX_LANE_NUDGES} times)` });
     await this.save(conv, { ...state, status: 'finished', items, finishedAt: new Date().toISOString() });
     if (plan) {
       const note = await db.insertMessage({ conversationId, sender: 'system', text: finishedNote(plan, state.n, items) });
@@ -201,9 +215,11 @@ export class LaneRunner {
     if (!plan) return '';
     const head = `This channel is lane ${state.n} of ${plan.laneIds.length} of a TODO run in lanes. Its items, in order:\n${laneItemLines(plan, state.n).join('\n')}`;
     if (state.status === 'waiting') return `${head}\nThis lane runs alone, after the other lanes: don't assign anything yet. The app starts it when they have finished. Reply DONE.`;
+    const team = plan.lanes[state.n - 1].team;
     if (state.status === 'finished') return `${head}\nThis lane has finished and reported. The app merges the lanes when every lane has finished.`;
     return [
       head,
+      ...(team ? [`Each item has its builder above; ${team.reviewer.name} reviews every one. Assign them and nobody else. The app takes an item as done only when the review came after the last build and everything is committed.`] : []),
       `Work only on these items. For each: assign the builder, THEN the reviewer. If the review fails, the same builder fixes only the listed issues, THEN the same reviewer, at most ${MAX_FIX_ROUNDS} fix rounds.`,
       `As soon as an item passes review, record it with finish_lane (partial: true). When every item has passed review, or still fails after ${MAX_FIX_ROUNDS} fix rounds, call finish_lane once without partial: each item done, or open with what is still wrong. Then reply DONE.`,
       `Don't open lanes, merge or push: the app merges the lanes when every lane has finished.`,
@@ -218,7 +234,7 @@ function finishedNote(plan: LaneRunPlan, n: number, items: LaneItemResult[]): st
 }
 
 /** The lane is waiting on the user: its Manager asked a question, or the user stopped a turn here. */
-function waitsOnUser(messages: Message[], conv: ConversationWithMembers): boolean {
+export function waitsOnUser(messages: Message[], conv: ConversationWithMembers): boolean {
   const last = [...messages].reverse().find((m) => m.sender !== 'system' || STOP_NOTE.test(m.text));
   if (!last) return false;
   if (last.sender === 'system') return true; // "X was stopped."

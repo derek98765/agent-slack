@@ -4,7 +4,7 @@ import type { ConversationWithMembers } from 'shared';
 import { DUR, EASE_IN, EASE_OUT, spring, variants } from '../motion.ts';
 import Icon from './Icon.tsx';
 
-/** Pieces shared by the sidebar's groups (HQ's and Projects') (stages 48 and 50). */
+/** Pieces shared by the sidebar's two lists, Chat and Work (stages 48, 50 and 56). */
 
 /** A sidebar row coming or going (stage 36). Its box grows from its top edge (`scaleY`, `originY: 0`) on the same
  *  spring the rows below glide on, so its bottom edge and their top edge move together and no row is ever drawn over
@@ -18,7 +18,7 @@ const rowGrow: Variants = {
   animate: { scaleY: 1, transition: { scaleY: growing } },
   exit: { scaleY: 0, transition: { scaleY: spring } },
 };
-/** For what takes a removed row's place (an empty list's hint, the Starred group): it grows the same way, and goes
+/** For what takes a removed row's place (an empty list's hint): it grows the same way, and goes
  *  at once, so the row arriving in its place never shows over it. */
 const rowGrowLate: Variants = { ...rowGrow, exit: { scaleY: 0, transition: { duration: 0 } } };
 
@@ -46,7 +46,7 @@ export function useGrow(late = false) {
 
 /** Around a sidebar list's rows (stage 36): a row that's added grows in and one that's removed shrinks out (`rowGrow`)
  *  while the rows around it glide to their new place, so nothing jumps. Nothing moves on first load or when the list
- *  remounts (switching HQ | Projects, a group folding open). A removed row leaves the flow at once (`popLayout`), so
+ *  remounts (switching Chat | Work, a group folding open). A removed row leaves the flow at once (`popLayout`), so
  *  the element around the rows must be positioned (`relative`). */
 export function RowPresence({ children }: { children: React.ReactNode }) {
   return <AnimatePresence initial={false} mode="popLayout">{children}</AnimatePresence>;
@@ -67,8 +67,8 @@ function handFocusOn(el: HTMLElement) {
   (peer?.querySelector<HTMLElement>('button') ?? above())?.focus();
 }
 
-/** What makes the sidebar's rows, groups and sections glide (stage 36): which conversations and projects there are,
- *  and which channels are starred. Every one of them measures when it changes, all together: one that didn't would be
+/** What makes the sidebar's rows, groups and sections glide (stage 36): which conversations and projects there are
+ *  and which list each is in. Every one of them measures when it changes, all together: one that didn't would be
  *  drawn at its old place while a section around it glides. A drag's drop line and a drop change none of it, so they
  *  set nothing moving (a drop lands at once). */
 export const LayoutKey = createContext('');
@@ -198,7 +198,7 @@ export function laneLook(lane: NonNullable<ConversationWithMembers['lane']>): { 
 
 /** "Lane 2 of 3" on a lane channel's thread row and task card (stage 49), or nothing outside a lane run. */
 export function LaneTag({ c }: { c: Pick<ConversationWithMembers, 'lane'> | undefined }) {
-  if (!c?.lane) return null;
+  if (!c?.lane || c.lane.of < 2) return null; // a TODO run in one lane has nothing to tell apart
   const look = laneLook(c.lane);
   return (
     <span className={`pill square shrink-0 ${look.tone}`} data-tip={look.tip} data-lane-tag>
@@ -215,8 +215,8 @@ function dropIndex(e: DragEvent<HTMLElement>, attr: 'convId' | 'wsId', dragId: s
   return i === -1 ? rows.length : i;
 }
 
-/** Drag-to-reorder with the task board's native drag events: the sidebar's Starred and DMs (stage 37), and the
- *  projects (stage 47, on the Projects page since stage 48). A row only drops into its own list; the drop line shows
+/** Drag-to-reorder with the task board's native drag events: the sidebar's DMs (stage 37), and the
+ *  projects (stage 47, in the Work list). A row only drops into its own list; the drop line shows
  *  where it lands (`onDark` on the purple sidebar). Mouse only for now. */
 export function useDrag<T extends { id: string }>(attr: 'convId' | 'wsId', keyOf: (item: T) => string | null, move: (id: string, index: number) => Promise<void>, onDark = true) {
   const [drag, setDrag] = useState<{ id: string; key: string } | null>(null);

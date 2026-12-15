@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ENGINES, engineStatus, nextFreeName, TEMPLATE_CATEGORIES, type Agent, type AgentEngine, type AgentTemplate, type EnginesInfo, type TemplateCategory } from 'shared';
 import { api, type ImportSource } from '../api.ts';
 import { blurb, matchesSearch, modelLabel } from '../agentsPage.ts';
-import { copyText } from '../menu.tsx';
+import { copyText, useMenu } from '../menu.tsx';
 import { TemplateFace } from './Avatar.tsx';
 import { useStore, type NewAgentTab } from '../store.ts';
 import AgentForm from './AgentForm.tsx';
@@ -14,7 +14,7 @@ import PortraitPanel from './PortraitPanel.tsx';
 import { useLeaveGuard } from './DiscardChangesModal.tsx';
 import { Skeleton, SkelBox, SkelLines } from './Skeleton.tsx';
 import { MINDS_PORTRAIT_URL, NONE_PORTRAIT_URL, startingPortrait } from '../portraits.ts';
-import { ask } from '../dialog.tsx';
+import { ask, errText, tell } from '../dialog.tsx';
 
 /** The Templates tab's chips: All, then each category. */
 type TemplateChip = 'All' | TemplateCategory;
@@ -35,6 +35,7 @@ export default function NewAgentPage() {
   const panel = useStore((s) => s.panel);
   const closePanel = useStore((s) => s.closePanel);
   const start = panel?.kind === 'new' ? panel : null;
+  const channelId = start?.channelId;
   // Opened with a template: its form, inside the Templates tab (Back goes to the grid).
   const [tab, setTab] = useState<NewAgentTab>(start?.template ? 'templates' : start?.tab ?? 'custom');
   const [tpl, setTpl] = useState<TemplateForm | null>(start?.template ? { template: start.template, key: 0 } : null);
@@ -62,6 +63,29 @@ export default function NewAgentPage() {
   // Back, Cancel and leaving from the rail or top bar ask first when either form has something typed in it.
   const { leave, discard } = useLeaveGuard(() => scratchTyped.current || tplTyped.current, closePanel);
 
+  const returnToPicker = () => { if (channelId) useStore.getState().openMembers(channelId, 'add'); };
+  const onCreated = channelId ? async (created: Agent[]) => {
+    const { addMember, refresh } = useStore.getState();
+    const added: Agent[] = [];
+    const failures: string[] = [];
+    // Each add returns the full channel. Apply them in order so a later response includes the earlier adds.
+    for (const agent of created) {
+      try {
+        await addMember(channelId, agent.id);
+        added.push(agent);
+      } catch (e) { failures.push(`${agent.name}: ${errText(e)}`); }
+    }
+    await refresh().catch(() => {});
+    if (useStore.getState().panel === start) {
+      closePanel();
+      useStore.getState().openMembers(channelId);
+      if (added.length) useMenu.getState().showToast(added.length === 1
+        ? `${added[0].name} added to the channel.`
+        : `${added.length} agents added to the channel.`);
+      if (failures.length) void tell(failures.join('\n\n'), 'Couldn’t add new agents to the channel');
+    }
+  } : undefined;
+
   const pick = async (t: AgentTemplate) => {
     setBrowsing(false);
     // The template already open: back to it as it was left.
@@ -80,7 +104,7 @@ export default function NewAgentPage() {
     <main className="agent-editor">
       <div className="agent-editor-inner">
         {/* On a template's form, Back goes to the template grid (the form keeps its edits). */}
-        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave())}><Icon name="arrow-left" size={14} />Back</Button>
+        <Button appearance="link" className="agent-editor-back" onClick={() => (onTemplateForm ? setBrowsing(true) : leave(returnToPicker))}><Icon name="arrow-left" size={14} />Back</Button>
         <header className="agent-editor-head">
           <h1 className="agent-editor-title min-w-0 flex-1">{onTemplateForm ? tpl.template.name : current.title}</h1>
         </header>
@@ -95,18 +119,18 @@ export default function NewAgentPage() {
           <section className="agent-editor-card">
             {/* Both forms stay mounted while hidden, so switching tabs keeps what was typed. */}
             <div hidden={tab !== 'custom'}>
-              <AgentForm portrait={scratchPortrait} actionsIn={scratchActions} onTyped={(v) => { scratchTyped.current = v; }} />
+              <AgentForm portrait={scratchPortrait} actionsIn={scratchActions} onCreated={onCreated} onTyped={(v) => { scratchTyped.current = v; }} />
             </div>
             {tpl && (
               <div hidden={!onTemplateForm}>
-                <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} actionsIn={tplActions} onTyped={(v) => { tplTyped.current = v; }} />
+                <AgentForm key={tpl.key} template={tpl.template} portrait={tplPortrait} actionsIn={tplActions} onCreated={onCreated} onTyped={(v) => { tplTyped.current = v; }} />
               </div>
             )}
             {tab === 'templates' && !onTemplateForm && (
               <TemplatesTab templates={templates} error={error} engines={engines} onPick={pick} query={query} setQuery={setQuery}
                 category={category} setCategory={setCategory} current={tpl?.template.id} />
             )}
-            {tab === 'import' && <ImportTab engines={engines} />}
+            {tab === 'import' && <ImportTab engines={engines} onCreated={onCreated} />}
           </section>
           {onForm && (
             <aside className="agent-editor-side">
@@ -171,6 +195,7 @@ function TemplatesTab({ templates, error, engines, onPick, query, setQuery, cate
                 <span className="flex gap-1.5 mt-auto pt-1">
                   <Pill className="square">{modelLabel(t, engines)}</Pill>
                   {t.disallowedTools.includes('Edit') && <Pill className="square">read-only</Pill>}
+                  {t.skills.length > 0 && <Pill className="square">{t.skills.length} skills</Pill>}
                 </span>
               </span>
             </Card>
@@ -196,7 +221,7 @@ interface Item { key: string; name: string; description: string; meta: string | 
 
 /** Imports agents from Claude Code (~/.claude/agents), Codex (~/.codex/agents), the Gemini and Grok CLIs
  *  (~/.gemini/agents, ~/.grok/agents) or HelloMinds. Minds can only be added this way. */
-function ImportTab({ engines }: { engines: EnginesInfo | null }) {
+function ImportTab({ engines, onCreated }: { engines: EnginesInfo | null; onCreated?: (agents: Agent[]) => Promise<void> }) {
   const { closePanel, refresh, openConversation } = useStore();
   const [source, setSource] = useState<Source>('claude');
   const [items, setItems] = useState<Item[] | null>(null);
@@ -205,12 +230,15 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
-  // Minds' cognition balances arrive after the list (one CLI call per Mind); null = not in yet.
-  const [cognition, setCognition] = useState<Record<string, number | null> | null>(null);
+  // Minds' cognition balances arrive after the list, one card at a time (one CLI call per Mind). A Mind not in here is
+  // still loading until `cognitionDone`; after that it couldn't be read.
+  const [cognition, setCognition] = useState<Record<string, number | null>>({});
+  const [cognitionDone, setCognitionDone] = useState(false);
 
   useEffect(() => {
     let live = true;
-    setItems(null); setPicked(new Set()); setError(null); setUnavailable(null); setQuery(''); setCognition(null);
+    setItems(null); setPicked(new Set()); setError(null); setUnavailable(null); setQuery(''); setCognition({}); setCognitionDone(false);
+    const stop = new AbortController();
     const fail = (e: unknown) => { if (!live) return; setItems([]); setError(e instanceof Error ? e.message : String(e)); };
     if (source === 'minds') {
       api.importableMinds().then((r) => {
@@ -220,13 +248,23 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         const list = r.minds.map((m) => ({ key: m.mindId, name: m.name, description: '', meta: m.model, imported: m.imported, mind: true }))
           .sort((a, b) => Number(a.imported) - Number(b.imported) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key));
         setItems(list);
-        if (r.available && list.length) api.mindCognitions().then((c) => live && setCognition(c)).catch(() => live && setCognition({}));
+        if (r.available && list.length) {
+          api.mindCognitions((batch) => live && setCognition((c) => ({ ...c, ...batch })), stop.signal)
+            .catch(() => { /* the ones not in show — */ }).finally(() => live && setCognitionDone(true));
+        }
       }).catch(fail);
     } else {
       api.importCandidates(source).then((list) => live && setItems(list.map((c) => ({ key: c.file, name: c.name, description: c.description || c.file, meta: c.model, imported: c.imported, source: c.source })))).catch(fail);
     }
-    return () => { live = false; };
+    return () => { live = false; stop.abort(); };
   }, [source]);
+  // Minds' balances take seconds to read (one call per Mind), so start as soon as the Import tab opens: the server keeps
+  // them for five minutes, so the Minds source is usually filled in before it's picked.
+  const mindsReady = !!engines?.minds?.available && !!engines.minds.minds.length;
+  useEffect(() => {
+    if (!mindsReady) return;
+    void api.mindCognitions(() => {}).catch(() => { /* the Minds source reads them again */ });
+  }, [mindsReady]);
   const cliMissing = source !== 'claude' && source !== 'minds' && !!engines && !engineStatus(engines, source).available;
   const blocked = unavailable ?? (cliMissing ? `${ENGINES[source as AgentEngine].short} is not available here: ${engineStatus(engines, source as AgentEngine).reason ?? 'not installed'}.` : null);
 
@@ -241,6 +279,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
     setError(null); setBusy(true);
     try {
       const { created, skipped } = source === 'minds' ? await api.importMinds([...picked]) : await api.importAgents([...picked], source);
+      if (created.length && onCreated) { await onCreated(created); return; }
       await refresh();
       if (skipped.length && !created.length) { setError(`Nothing imported; skipped: ${skipped.join(', ')}`); return; }
       const conv = created[0] && useStore.getState().conversations.find((c) => c.kind === 'direct' && c.members[0]?.id === created[0].id);
@@ -254,7 +293,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
   const links = items?.some((c) => c.source);
   const note = links ? 'Linked agents keep their instructions, skills and memory in their own folder, shared with Claude Code and Codex: change the file and the agent here follows. Any other agent is copied.'
     : source === 'claude' ? 'Each subagent keeps its name, model and system prompt. Tool allowlists and skills are not carried over.'
-    : source === 'codex' ? 'Each agent keeps its name, model, sandbox and instructions, and runs on Codex. MCP servers and skills come from your Codex setup.'
+    : source === 'codex' ? 'Each agent keeps its name, model, reasoning effort, sandbox and instructions, and runs on Codex. MCP servers and skills come from your Codex setup.'
     : source === 'gemini' || source === 'grok' ? `Each agent keeps its name, model and instructions, and runs on ${ENGINES[source].short} in its project sandbox. Tool lists and MCP servers in the file are not carried over.`
     : 'Each Mind joins as an agent that keeps its own personality and model. It can chat, but can\'t see or change this project\'s files.';
 
@@ -303,7 +342,7 @@ function ImportTab({ engines }: { engines: EnginesInfo | null }) {
         <div className="imp-grid">
           {shown.map((c) => (
             <ImportCard key={c.key} item={c} picked={picked.has(c.key)} disabled={busy || !!blocked} onToggle={() => toggle(c.key)}
-              cognition={cognition === null ? undefined : cognition[c.key] ?? null} />
+              cognition={c.key in cognition ? cognition[c.key] : cognitionDone ? null : undefined} />
           ))}
         </div>
       </div>

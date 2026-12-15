@@ -1,0 +1,4 @@
+interface:
+  display_name: "Polish UI"
+  short_description: "Refine UI within the project’s design system"
+  default_prompt: "Use $polish-ui to improve this interface and verify the result."

@@ -1,33 +1,42 @@
 import { Button, Card, IconButton, Pill, TextField } from './ui/Controls.tsx';
 import { useEffect, useState } from 'react';
-import type { Agent } from 'shared';
+import { MAIN_CHANNEL_TITLE, type Agent } from 'shared';
 import { api } from '../api.ts';
 import { useStore } from '../store.ts';
 import Select from './Select.tsx';
-import { rememberProject } from '../lastProject.ts';
+import { projectToStart, rememberProject } from '../lastProject.ts';
+import { isFolderName } from '../validate.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 import Icon from './Icon.tsx';
 import { SkelAvatarRow } from './Skeleton.tsx';
 
 
-/** The Project select's value for a channel with no project (stage 48). */
-const NO_PROJECT = '';
+/** The Project select's value for a project that isn't made yet: it is created with the channel, from just a name. */
+const NEW_PROJECT = '+new';
 
 /** A new channel, laid out like the Details modal: a grey body with a white card per section (Channel, Agents) and a
- *  footer that stays put while the body scrolls. A channel in a project gets a task card, and a branch in git projects;
- *  one with No project gets neither (stage 48).
+ *  footer that stays put while the body scrolls. Every channel belongs to a project (stage 56): one you have, or a new
+ *  one made from its name. The Manager can open a separate branch channel for project work.
  *  Agents are picked like the Members modal's search results: each row has `+ Add`, which turns into a
  *  pressed `✓ Added` (click again to take it out). The admin is always in, as orchestrator, and isn't in the list. */
 export default function NewChannelModal() {
-  const { closePanel, createChannel, workspaces } = useStore();
-  // The project whose + or ⋯ opened it; else (the Create menu, the Channels group) No project.
+  const { closePanel, createChannel, addWorkspace, workspaces } = useStore();
+  // The project whose + or ⋯ opened it, else the last one a channel was made in; a new one when there is none yet.
   const [wsId, setWsId] = useState(() => {
     const s = useStore.getState();
-    const from = s.panel?.kind === 'newChannel' ? s.panel.workspaceId : undefined;
-    return from && s.workspaces.some((w) => w.id === from) ? from : NO_PROJECT;
+    return projectToStart(s.workspaces, s.panel?.kind === 'newChannel' ? s.panel.workspaceId : undefined) ?? NEW_PROJECT;
   });
   const ws = workspaces.find((w) => w.id === wsId);
+  const newProject = wsId === NEW_PROJECT;
+  const [projectName, setProjectName] = useState('');
+  const [location, setLocation] = useState<string | null>(null);
+  useEffect(() => {
+    if (!newProject) return;
+    let active = true;
+    api.projectLocation().then(({ path }) => { if (active) setLocation(path); }, () => { /* the hint names no folder */ });
+    return () => { active = false; };
+  }, [newProject]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState('');
@@ -44,15 +53,28 @@ export default function NewChannelModal() {
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const q = query.trim().toLowerCase();
   const shown = q ? agents.filter((a) => a.name.toLowerCase().includes(q) || (a.description ?? '').toLowerCase().includes(q)) : agents;
-  const ok = (!!ws || wsId === NO_PROJECT) && title.trim().length > 0 && picked.size >= 1;
+  const need = !ws && !newProject ? 'Choose a project'
+    : newProject && !projectName.trim() ? 'Name the project'
+    : newProject && !isFolderName(projectName) ? 'Enter a project name that can be used for a folder'
+    : !title.trim() ? 'Name the channel'
+    // Checked here too, so a new project isn't made for a channel the server then refuses.
+    : title.trim().replace(/^#/, '').toLowerCase() === MAIN_CHANNEL_TITLE ? 'Every project already has #general: pick another name' : null;
   const submit = async () => {
-    if (!ok || saving) return;
+    if (need || saving) return;
     setSaving(true); setError(null);
-    try { await createChannel(ws?.id ?? null, title.trim(), [...picked], null, 'work'); if (ws) rememberProject(ws.id); closePanel(); }
+    try {
+      let id = ws?.id;
+      if (!id) {
+        id = (await addWorkspace({ name: projectName.trim(), newFolder: true })).id;
+        setWsId(id); // made now: if the channel fails, trying again uses it
+      }
+      await createChannel(id, title.trim(), [...picked], null, 'discuss');
+      rememberProject(id);
+      closePanel();
+    }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
   };
-  const need = !ws && wsId !== NO_PROJECT ? 'Choose a project' : !title.trim() ? 'Name the channel' : picked.size < 1 ? 'Add at least 1 agent' : null;
 
   return (
     <Modal label="Create a channel" onClose={closePanel} busy={saving} className="w-[576px] h-[min(90vh,738px)]">
@@ -65,19 +87,24 @@ export default function NewChannelModal() {
               <div className="details-field">
                 <span className="details-label">Project</span>
                 <Select aria-label="Project" value={wsId} onChange={setWsId} placeholder="Choose a project"
-                  options={[...workspaces.map((w) => ({ value: w.id, label: w.name })), { value: NO_PROJECT, label: 'No project' }]} />
-                {ws
-                  ? <p className="hint new-channel-path" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</p>
-                  : <p className="hint">A chat to think things through: no folder, branch or task card.</p>}
+                  options={[...workspaces.map((w) => ({ value: w.id, label: w.name })), { value: NEW_PROJECT, label: 'New project' }]} />
+                {ws && <p className="hint new-channel-path" data-tip={ws.path ?? undefined}>{ws.path ?? 'Folder not set on this laptop'}</p>}
               </div>
+              {newProject && (
+                <label className="details-field">
+                  <span className="details-label">Project name</span>
+                  <TextField placeholder="e.g. Spring campaign" value={projectName} onChange={(e) => setProjectName(e.target.value)} aria-label="Project name" autoFocus spellCheck={false} />
+                  <span className="hint wrap-anywhere">{location ? `Its folder is created in ${location}.` : 'Its folder is created in your default project location.'}</span>
+                </label>
+              )}
               <label className="details-field">
-                <span className="details-label">Name</span>
+                <span className="details-label">Channel name</span>
                 <span className="search-field form">
                   <Icon name="hash" size={14} />
-                  <TextField appearance="inline" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus spellCheck={false} />
+                  <TextField appearance="inline" placeholder="e.g. launch" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Channel name" autoFocus={!newProject} spellCheck={false} />
                 </span>
               </label>
-              {ws?.isGit && <p className="hint">The branch uses the channel’s name and is created when an agent starts work.</p>}
+              <p className="hint">Plan with the Manager here. When the work is ready, the Manager opens a separate work channel.</p>
             </Card>
 
             <Card appearance="details" as="section" aria-label="Agents">
@@ -97,7 +124,7 @@ export default function NewChannelModal() {
                     <AgentAvatar agent={admin} size={36} />
                     <div className="min-w-0 flex-1">
                       <div className="font-black text-sm leading-tight flex items-center gap-2">
-                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Manager · Orchestrator</Pill>
+                        <span className="truncate">{admin.name}</span><Pill className="orchestrator">Manager</Pill>
                       </div>
                       <div className="text-xs truncate text-ink-muted">Joins every channel and hands your messages to the agents.</div>
                     </div>
@@ -122,7 +149,6 @@ export default function NewChannelModal() {
                 })}
                 {!ready && [0, 1, 2, 3].map((i) => <li key={i} aria-hidden><SkelAvatarRow size={36} lines={2} seed={i} /></li>)}
                 {ready && q && shown.length === 0 && <li className="text-ui text-ink-muted">No agents match “{query.trim()}”.</li>}
-                {ready && !q && agents.length < 1 && <li className="text-ui text-ink-muted">Create an agent first: a channel needs at least one besides the Manager.</li>}
               </ul>
             </Card>
 
@@ -133,7 +159,7 @@ export default function NewChannelModal() {
             ? <span className="text-ui mr-auto min-w-0 text-danger" role="alert">{error}</span>
             : <span className="text-ui mr-auto min-w-0 text-ink-muted">{need}</span>}
           <Button type="button" onClick={closePanel} disabled={saving}>Cancel</Button>
-          <Button appearance="primary" type="submit" disabled={!ok || saving}>{saving ? 'Creating…' : 'Create channel'}</Button>
+          <Button appearance="primary" type="submit" disabled={!!need || saving}>{saving ? 'Creating…' : 'Create channel'}</Button>
         </div>
       </form>
     </Modal>

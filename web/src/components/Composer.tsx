@@ -1,5 +1,5 @@
-import { Button, IconButton, TextField } from './ui/Controls.tsx';
-import { useEffect, useRef, useState } from 'react';
+import { Button, IconButton, Pill, TextField } from './ui/Controls.tsx';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
 import type { SuggestionOptions, SuggestionProps } from '@tiptap/suggestion';
@@ -10,16 +10,27 @@ import MentionPopover, { ProjectMentionPopover } from './MentionPopover.tsx';
 import { fixFolderBeforeMove, refreshProjects } from '../dmProject.ts';
 import Icon from './Icon.tsx';
 import EmojiPicker from './EmojiPicker.tsx';
-import { composer, quoteText } from '../composer.ts';
+import { composer, getComposerDraft, quoteText, updateComposerDraft, useComposerDrafts } from '../composer.ts';
 import { composerExtensions, normalizeHref, shortcutLabel, toMarkdown } from '../editor.ts';
 import { toMessageDataUrl } from '../image.ts';
 import { imageMenu } from '../menus.ts';
 import { openMenuAt } from '../menu.tsx';
-import { ModeMenu, modesFor } from './ModeSwitch.tsx';
+import { lockedModesFor, ModeMenu, modesFor } from './ModeSwitch.tsx';
 
-/** `mode`/`onMode`: the conversation's mode, picked in the bottom bar, immediately left of Send: Work / Discuss / Plan in a work
- *  channel, Work / Plan in a DM, none in a discussion. `projects`: in a DM, the projects a `#` mention can move it to. */
-interface Props { name: string; members: Agent[]; isGroup: boolean; mode?: ConversationMode; onMode?: (mode: ConversationMode) => void; projects?: WorkspaceInfo[] }
+/** `mode`/`onMode`: the conversation's mode, picked in the bottom bar, immediately left of Send: Build / Discuss / Plan in a work
+ *  channel, Build / Plan in a DM, none in a discussion. `projects`: in a DM, the projects a `#` mention can move it to. */
+interface Props {
+  conversationId: string;
+  name: string;
+  members: Agent[];
+  isGroup: boolean;
+  branch?: { name: string; worktreePath: string | null };
+  mode?: ConversationMode;
+  onMode?: (mode: ConversationMode) => void;
+  /** A project planning channel: read-only, so the mode menu greys out Build. */
+  planning?: boolean;
+  projects?: WorkspaceInfo[];
+}
 
 /** The "@channel" row of the mention list: not a member, but it mentions all of them (the server expands it). */
 export const CHANNEL_MENTION = { id: 'channel', name: 'channel', persona: 'Notify everyone in this channel' } as Agent;
@@ -57,10 +68,13 @@ function inLink(e: Editor): boolean {
 }
 const ACTIVE = [...FORMATS.flatMap((f) => (typeof f === 'object' ? [f.active] : [])), 'link'];
 
-export default function Composer({ name, members, isGroup, mode, onMode, projects }: Props) {
+export default function Composer({ conversationId, name, members, isGroup, branch, mode, onMode, planning, projects }: Props) {
   const [mention, setMention] = useState<MentionState | null>(null);
   const [selected, setSelected] = useState(0);
-  const [images, setImages] = useState<string[]>([]); // pasted images as data: URLs
+  const [initialDraft] = useState(() => getComposerDraft(conversationId));
+  const draft = useComposerDrafts((s) => s[conversationId]) ?? initialDraft;
+  const { images, sending } = draft;
+  const appliedContent = useRef(initialDraft.content);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -79,9 +93,13 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
 
   const addImages = (files: File[]) => {
     for (const f of files.filter((f) => f.type.startsWith('image/'))) {
-      toMessageDataUrl(f).then((url) => setImages((prev) => [...prev, url])).catch(() => { /* not a readable image */ });
+      toMessageDataUrl(f).then((url) => updateComposerDraft(conversationId, (current) => ({ ...current, images: [...current.images, url] })))
+        .catch(() => { /* not a readable image */ });
     }
   };
+  const removeImage = (index: number) => updateComposerDraft(conversationId, (current) => ({
+    ...current, images: current.images.filter((_, i) => i !== index),
+  }));
 
   /** One mention list (`@` agents, `#` projects): what matches the typed text, and the popover's keys. */
   const mentionList = <T,>(char: string, pluginKey: PluginKey, find: (q: string) => T[], open: (p: SuggestionProps<T>) => MentionState): Omit<SuggestionOptions<T>, 'editor'> => ({
@@ -118,6 +136,12 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
   });
 
   const editor = useEditor({
+    content: initialDraft.content,
+    onUpdate: ({ editor }) => {
+      const content = editor.isEmpty ? null : editor.getJSON();
+      appliedContent.current = content;
+      updateComposerDraft(conversationId, (current) => ({ ...current, content }));
+    },
     extensions: composerExtensions({
       placeholder: () => latest.current.placeholder,
       keys: { submit: () => latest.current.submit(), menuOpen: () => (latest.current.mention?.candidates.length ?? 0) > 0 },
@@ -147,6 +171,14 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
     },
   });
 
+  // A failed send can restore this draft even if the composer was remounted while it was in flight.
+  useLayoutEffect(() => {
+    if (editor && !editor.isDestroyed && appliedContent.current !== draft.content) {
+      appliedContent.current = draft.content;
+      editor.commands.setContent(draft.content, { emitUpdate: false });
+    }
+  }, [editor, draft.content]);
+
   // Toolbar state: which formats are on at the caret, and whether there's anything to send.
   const state = useEditorState({
     editor,
@@ -157,25 +189,37 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
   });
 
   const submit = async () => {
-    if (!editor) return;
+    const pending = getComposerDraft(conversationId);
+    if (!editor || pending.sending) return;
+    const attachments = pending.images;
     const t = toMarkdown(editor);
-    if (!t && !images.length) return;
-    // A `#project`, picked or typed, whose folder is missing on this laptop is fixed first; the draft stays until it is.
-    // Read the same way the server will read it, from the projects as they are now.
-    if (latest.current.projects && mentionedProject(t, latest.current.projects)) {
-      await refreshProjects();
-      const ws = mentionedProject(t, useStore.getState().workspaces);
-      if (ws && !(await fixFolderBeforeMove(ws))) return;
-    }
-    const draft: JSONContent = editor.getJSON();
-    const imgs = images;
-    editor.commands.clearContent(true); setImages([]);
-    if (!(await send(t, imgs))) {
-      // Put the draft back, in front of anything typed while it was sending.
-      if (editor.isEmpty) editor.commands.setContent(draft);
-      else editor.commands.insertContentAt(0, draft.content ?? []);
-      editor.commands.focus('end');
-      setImages((prev) => [...imgs, ...prev]);
+    if (!t && !attachments.length) return;
+    const doc = editor.state.doc;
+    const content = editor.isEmpty ? null : editor.getJSON();
+    updateComposerDraft(conversationId, (current) => ({ ...current, images: attachments, sending: true }));
+    try {
+      // Fix a missing #project folder first. If the draft changed during that check, leave it ready to send again.
+      if (latest.current.projects && mentionedProject(t, latest.current.projects)) {
+        await refreshProjects();
+        const ws = mentionedProject(t, useStore.getState().workspaces);
+        if (ws && !(await fixFolderBeforeMove(ws))) return;
+        if (editor.isDestroyed || useStore.getState().activeId !== conversationId || !editor.state.doc.eq(doc)
+          || getComposerDraft(conversationId).images !== attachments) return;
+      }
+      editor.commands.clearContent(false);
+      appliedContent.current = null;
+      updateComposerDraft(conversationId, (current) => ({ ...current, content: null, images: [] }));
+      if (!(await send(t, attachments, conversationId))) {
+        // Restore the submitted draft ahead of anything typed while it was sending, in the same conversation.
+        updateComposerDraft(conversationId, (current) => {
+          const restored: JSONContent | null = content && current.content
+            ? { type: 'doc', content: [...(content.content ?? []), ...(current.content.content ?? [])] }
+            : content ?? current.content;
+          return { ...current, content: restored, images: [...attachments, ...current.images] };
+        });
+      }
+    } finally {
+      updateComposerDraft(conversationId, (current) => ({ ...current, sending: false }));
     }
   };
   latest.current.submit = () => void submit();
@@ -239,9 +283,9 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
         {images.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3 pb-2">
             {images.map((src, i) => (
-              <div key={i} className="composer-thumb" onContextMenu={(e) => openMenuAt(e, imageMenu(src, `image-${i + 1}.png`, () => setImages((prev) => prev.filter((_, j) => j !== i))))}>
+              <div key={i} className="composer-thumb" onContextMenu={(e) => openMenuAt(e, imageMenu(src, `image-${i + 1}.png`, () => removeImage(i)))}>
                 <img src={src} alt={`Pasted image ${i + 1}`} />
-                <Button appearance="plain" type="button" aria-label={`Remove image ${i + 1}`} data-tip="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</Button>
+                <Button appearance="plain" type="button" aria-label={`Remove image ${i + 1}`} data-tip="Remove" onClick={() => removeImage(i)}>×</Button>
               </div>
             ))}
           </div>
@@ -254,8 +298,16 @@ export default function Composer({ name, members, isGroup, mode, onMode, project
             {emojiOpen && <EmojiPicker anchor={emojiBtn} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
           </span>
           {isGroup && <IconButton data-tip="Mention" aria-label="Mention an agent" onMouseDown={(e) => e.preventDefault()} onClick={startMention}><Icon name="at" size={16} /></IconButton>}
-          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} />}
-          <Button appearance="plain" className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={empty && !images.length}><Icon name="send" size={14} filled /></Button>
+          {branch && (
+            <Pill className="framed ml-1" role="group" aria-label="Current branch" tabIndex={0}
+              data-tip={`Branch: ${branch.name}${branch.worktreePath ? `\nWorktree: ${branch.worktreePath}` : ''}`}>
+              <Icon name="branch" size={12} className="shrink-0" />
+              <span className="shrink-0 font-bold">Branch</span>
+              <span className="min-w-0 truncate font-mono">{branch.name}</span>
+            </Pill>
+          )}
+          {mode && onMode && <ModeMenu value={mode} onChange={onMode} modes={modesFor(isGroup ? 'group' : 'direct')} dm={!isGroup} locked={lockedModesFor(!!planning)} planning={!!planning} />}
+          <Button appearance="plain" className="send-btn" aria-label="Send" data-tip="Send" onClick={() => void submit()} disabled={sending || (empty && !images.length)}><Icon name="send" size={14} filled /></Button>
         </div>
       </div>
     </div>

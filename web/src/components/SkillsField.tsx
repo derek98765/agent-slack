@@ -64,6 +64,7 @@ export default function SkillsField({ folders, linked = [], onChange, engine }: 
                       : x.error ? <span className="skill-desc text-danger">{x.error}</span>
                       : <span className="skill-desc">{one ? one.description || 'No description.' : x.skills.map((s) => s.name).join(', ')}</span>}
                   </span>
+                  {x?.bundled && <Pill className="square flex-none" data-tip="Not in your ~/.claude/skills, so the copy that comes with Agent Slack is used">bundled</Pill>}
                   {linked.includes(p) ? <Pill className="square flex-none" data-tip="Comes from the linked file">linked</Pill>
                     : <IconButton type="button" className="shrink-0" onClick={() => onChange(folders.filter((f) => f !== p))}
                       aria-label={`Remove ${lastPart(p)}`} data-tip="Remove"><Icon name="x" size={13} /></IconButton>}

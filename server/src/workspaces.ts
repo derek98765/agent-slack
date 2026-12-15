@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { AgentEngine, Conversation, RunTarget, Workspace, WorkspaceInfo, Worktree } from 'shared';
+import { isProjectPlanningChannel, type AgentEngine, type Conversation, type RunTarget, type Workspace, type WorkspaceInfo, type Worktree } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
 import { addWorktree, currentBranch, isGitRepo, isProtectedBranch, pruneWorktrees, removeOwnWorktree, removeWorktree } from './worktrees.ts';
@@ -76,20 +76,20 @@ export class WorkspaceService {
   }
 
   /** Resolves where an agent would run, without creating anything. */
-  async targetFor(conv: Conversation, agentSlug?: string): Promise<RunTarget> {
+  async targetFor(conv: Conversation & { taskId?: string | null }, agentSlug?: string): Promise<RunTarget> {
     const ws = await this.workspaceFor(conv);
     // No project: a DM in No project, or a channel with none (stage 48), runs in its own empty folder.
     if (!conv.workspaceId || (!ws && conv.kind === 'direct')) return { cwd: this.scratchDir(conv), mode: 'scratch', workspaceId: null, branch: null, warning: null };
     if (!ws) return { cwd: join(this.dataDir, 'workspace'), mode: 'fallback', workspaceId: null, branch: null, warning: 'No project: the agent runs in data/workspace. Add a project folder to start work.' };
     if (ws.path === null) return { cwd: '', mode: 'dir', workspaceId: ws.id, branch: null, warning: needsPathMessage(ws), needsPath: true };
-    if (conv.isMain || !isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
+    if (isProjectPlanningChannel(conv) || !isGitRepo(ws.path)) return { cwd: ws.path, mode: 'dir', workspaceId: ws.id, branch: null, warning: null };
     const branch = this.branchFor(conv, agentSlug);
     const warning = isProtectedBranch(ws.path, branch) ? `Agents never work on ${branch}. Pick another branch in Details.` : null;
     return { cwd: this.worktreePath(ws.id, branch), mode: 'worktree', workspaceId: ws.id, branch, warning };
   }
 
   /** The cwd for a turn, creating the worktree (or fallback folder) when needed. Throws with a readable reason. */
-  async ensureCwd(conv: Conversation, agentSlug?: string): Promise<string> {
+  async ensureCwd(conv: Conversation & { taskId?: string | null }, agentSlug?: string): Promise<string> {
     const t = await this.targetFor(conv, agentSlug);
     if (t.mode === 'fallback' || t.mode === 'scratch') {
       mkdirSync(t.cwd, { recursive: true });

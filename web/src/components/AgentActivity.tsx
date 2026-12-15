@@ -39,10 +39,14 @@ export function AgentStatusBar({ conversationId, direct, orchestratorId, turns, 
   const waitingCount = active.length - working;
   const queued = waves.reduce((n, wave) => n + wave.length, 0);
   const hasStatus = active.length > 0 || queued > 0;
-  if (!hasStatus && !onOpenTeam) return null;
+  // Nothing running, queued or waiting: the bar goes. Status stays in the channel's header.
+  if (!hasStatus) return null;
   const headline = working ? `${working} agent${working === 1 ? '' : 's'} working` : waitingCount ? `${waitingCount} waiting for you` : `${queued} queued`;
   const subline = working && waitingCount ? `${waitingCount} waiting for you` : null;
-  const participants = [...new Set([...active.map(({ trace }) => trace.agentId), ...waves.flat()])];
+  // Queued agents have no face in the stack, so the line says how many are up next.
+  const upNext = (working || waitingCount) && queued ? `${queued} up next` : null;
+  // The faces are who the headline counts: the agents at work (or waiting for you); queued ones only when nobody is.
+  const participants = [...new Set(active.length ? active.map(({ trace }) => trace.agentId) : waves.flat())];
 
   return (
     <section className="agent-work" aria-label="Agent status">
@@ -55,12 +59,13 @@ export function AgentStatusBar({ conversationId, direct, orchestratorId, turns, 
         <span className="agent-work-summary" aria-live="polite">
           <strong>{headline}</strong>
           {subline && <span className="agent-work-waiting">{subline}</span>}
+          {upNext && <span className="agent-work-next">{upNext}</span>}
         </span>
         {working > 0 && <span className="agent-work-spinner spinner small" aria-hidden="true" />}
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={14} className="agent-work-chevron" />
       </Button>}
       {onOpenTeam && <Button type="button" appearance="plain" className="agent-work-team" onClick={(e) => onOpenTeam(e.currentTarget)}>
-        <Icon name="users" size={14} />Team view
+        <Icon name="users" size={14} />View details
       </Button>}
       </div>
       <div id={detailsId} className="agent-work-details" hidden={!expanded || !hasStatus}>
@@ -230,7 +235,7 @@ export function AgentActivityPanel({ trace, agent, liveStatus, canStop, onClose,
     }}>
       <header className="agent-trace-header">
         {onBackToTeam && <Button compact type="button" appearance="link" className="agent-trace-back" onClick={onBackToTeam}>
-          <Icon name="chevron-left" size={13} />Team view
+          <Icon name="chevron-left" size={13} />Status
         </Button>}
         <div className="agent-trace-agent">
           <AgentAvatar agent={agent} size={29} />
@@ -244,9 +249,6 @@ export function AgentActivityPanel({ trace, agent, liveStatus, canStop, onClose,
           {live && canStop && (
             <Button type="button" appearance="danger" compact className="agent-trace-stop" onClick={() => void stop(trace.agentId, trace.conversationId)}>Stop</Button>
           )}
-          <IconButton type="button" className="agent-trace-close" aria-label="Close activity" data-tip="Close activity" onClick={onClose}>
-            <Icon name="x" size={14} />
-          </IconButton>
         </div>
         {trace.task && <p className="agent-trace-task">{trace.task}</p>}
       </header>

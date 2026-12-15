@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent } from 'react';
-import { FIRST_CHAT_TEAM_TITLE, MAX_DISPLAY_NAME, PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, type Agent, type firstChatRoster } from 'shared';
+import { FIRST_CHAT_TEAM_TITLE, MAX_DISPLAY_NAME, PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, starterPortrait, type Agent, type firstChatRoster, type TeamProposalBlock } from 'shared';
 import { api } from '../api.ts';
 import { composer } from '../composer.ts';
 import { useSetup } from '../setup.ts';
@@ -15,6 +15,62 @@ const TASK_OPTIONS = [
   { id: 'existing', label: 'Continue on existing project' },
   { id: 'chat', label: 'Just chatting' },
 ] as const;
+
+function TeamAgent({ agent, name, description }: {
+  agent?: Parameters<typeof AgentAvatar>[0]['agent']; name: string; description: string;
+}) {
+  return <>
+    <AgentAvatar agent={agent} size={43} badge={false} />
+    <span className="min-w-0 break-words"><strong>{name}</strong><span className="block text-ui text-ink-muted">{description}</span></span>
+  </>;
+}
+
+export function ProjectTeamCard({ proposal, messageId, conversationId, picked }: {
+  proposal: TeamProposalBlock; messageId: string; conversationId?: string; picked?: string[];
+}) {
+  const agents = useStore((s) => s.agents);
+  const [selected, setSelected] = useState(() => proposal.agents.map(({ id }) => id));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const choose = async (ids: string[]) => {
+    if (!conversationId || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { message } = await api.chooseProjectTeam(conversationId, messageId, ids);
+      useStore.getState().handle({ type: 'message.created', message });
+      if (useStore.getState().activeId === conversationId) composer.focus?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save your team. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Card className="guided-team" large>
+    <h2 className="text-lead font-black">Suggested team</h2>
+    <ul className="first-chat-team" role="list">
+      {proposal.agents.map(({ id, name, reason }) => {
+        const details = <TeamAgent agent={agents.find((agent) => agent.id === id)} name={name} description={reason} />;
+        return <li key={id}>{conversationId ? (
+          <label className="guided-team-option">
+            <Checkbox checked={selected.includes(id)} aria-label={name} disabled={busy}
+              onChange={() => setSelected((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])} />
+            {details}
+          </label>
+        ) : <>
+          {details}
+          {picked?.includes(id) && <span className="ml-auto text-ui text-ink-muted shrink-0">Selected</span>}
+        </>}</li>;
+      })}
+    </ul>
+    {conversationId ? <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button type="button" appearance="underlined" className="quiet text-ui font-bold" disabled={busy} onClick={() => void choose([])}>Skip</Button>
+      <Button type="button" appearance="primary" className="ml-auto" disabled={busy || !selected.length}
+        onClick={() => void choose(selected)}>Use selected team</Button>
+    </div> : picked?.length === 0 ? <p className="text-ui text-ink-muted">Skipped</p> : null}
+    {error && <p role="alert" className="text-ui text-danger">{error}</p>}
+  </Card>;
+}
 
 export function StarterTeamCard({ agents, conversationId, starterMembers }: {
   agents: NonNullable<ReturnType<typeof firstChatRoster>>['agents'];
@@ -59,12 +115,11 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
     <ul className="first-chat-team" role="list">
       {agents.map(({ name, role }) => {
         const starter = STARTER_AGENTS.find(({ agent }) => sameAgentName(agent.name, name))?.agent;
-        const face = starter && { id: name, name, portrait: starter.portrait, avatar: PORTRAIT_AVATAR, updatedAt: '' };
+        // A welcome from before stage 51 names the old team: those still show their faces, without an Add button.
+        const portrait = starterPortrait(name);
+        const face = portrait ? { id: name, name, portrait, avatar: PORTRAIT_AVATAR, updatedAt: '' } : undefined;
         const added = starterMembers?.some((member) => sameAgentName(member.name, name));
-        const details = <>
-          <AgentAvatar agent={face} size={43} badge={false} />
-          <span><strong>{name}</strong><span className="block text-ui text-ink-muted">{role}</span></span>
-        </>;
+        const details = <TeamAgent agent={face} name={name} description={role} />;
         return <li key={name}>{conversationId ? (
           <label className="guided-team-option">
             <Checkbox checked={selected.includes(name)} disabled={busy} aria-label={name}
@@ -85,7 +140,6 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
       })}
     </ul>
     {conversationId && <>
-      <hr aria-hidden />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" appearance="underlined" className="quiet text-ui font-bold" disabled={busy} onClick={() => void advance('dismiss-team')}>
           Skip for now

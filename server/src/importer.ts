@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import { parse as parseToml } from 'smol-toml';
-import { CODEX_SANDBOXES, ENGINES, PORTRAIT_AVATAR, type Agent, type CodexSandbox } from 'shared';
+import { CODEX_SANDBOXES, ENGINES, isCodexEffort, PORTRAIT_AVATAR, type Agent, type CodexSandbox } from 'shared';
 import { DEFAULT_ASK_PATTERNS, slugify, splitFrontmatter, type NewAgent } from './agents.ts';
 import type { Db } from './db.ts';
 import { parseAgentFront } from './frontmatter.ts';
@@ -47,8 +47,8 @@ export function mapSubagent(text: string, fallbackName: string): SubagentMapping
 }
 
 /** Maps a Codex custom agent file: `name`, `description`, `developer_instructions` (the persona), and optionally
- *  `model` and `sandbox_mode`. Other config.toml keys (MCP servers, skills, reasoning effort) are dropped. A file that
- *  isn't valid TOML is refused. */
+ *  `model`, `model_reasoning_effort` (a level the app doesn't offer is dropped) and `sandbox_mode`. Other config.toml
+ *  keys (MCP servers, skills) are dropped. A file that isn't valid TOML is refused. */
 export function mapCodexAgent(text: string, fallbackName: string): SubagentMapping {
   let t: Record<string, unknown>;
   try { t = parseToml(text) as Record<string, unknown>; } catch (e) { throw new ImportError(`not a valid Codex agent file: ${e instanceof Error ? e.message : String(e)}`); }
@@ -58,6 +58,7 @@ export function mapCodexAgent(text: string, fallbackName: string): SubagentMappi
   const sandbox = CODEX_SANDBOXES.find((x) => x.id === t.sandbox_mode)?.id as CodexSandbox | undefined;
   return {
     name, description, persona: str(t.developer_instructions) || description, model: str(t.model) || null,
+    ...(isCodexEffort(t.model_reasoning_effort) ? { reasoningEffort: t.model_reasoning_effort } : {}),
     engine: 'codex', sandbox: sandbox ?? 'workspace-write', disallowedTools: [], askPatterns: [],
   };
 }

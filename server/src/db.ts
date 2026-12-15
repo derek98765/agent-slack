@@ -35,7 +35,17 @@ export interface NewMessage {
 export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
   /** Stage 39: the agent holding the admin badge; the cleanup reminder's message; channels given cards on upgrade. */
   | 'admin_id' | 'cleanup_message_id' | 'work_cards_done' | 'first_run_started' | 'guided_setup_step' | 'starter_agent_ids'
-  | 'first_run_workspace_id' | `project_location:${string}`;
+  | 'first_run_workspace_id' | `project_location:${string}`
+  /** Stage 53: which TODO.md offers were answered, per project (JSON). */
+  | 'todo_prefs'
+  /** Where each laptop last read each project's TODO.md (JSON, by machine id). */
+  | `todo_files:${string}`
+  /** Stage 54: each project's latest TODO run (JSON, todoRun.ts). */
+  | `todo_run:${string}`;
+
+/** Where a task started from a chat came from: the DM, its message with the card, the task's title, the laptop that runs
+ *  it, and whether the result was posted back. */
+export interface TaskOrigin { conversationId: string; messageId: string; title: string; machineId: string; reported: boolean }
 
 const now = () => new Date().toISOString();
 
@@ -266,6 +276,20 @@ export class Db {
     await this.sql.run('UPDATE conversations SET lane_state = $2 WHERE id = $1', [id, state == null ? null : JSON.stringify(state)]);
   }
 
+  /** The chat a work channel was started from (stage 52, chatTasks.ts), or null for any other channel. */
+  async getTaskOrigin(id: string): Promise<TaskOrigin | null> {
+    const r = await this.sql.one<{ task_origin: string | null }>('SELECT task_origin FROM conversations WHERE id = $1', [id]);
+    return r?.task_origin ? JSON.parse(r.task_origin) as TaskOrigin : null;
+  }
+  async setTaskOrigin(id: string, origin: TaskOrigin): Promise<void> {
+    await this.sql.run('UPDATE conversations SET task_origin = $2 WHERE id = $1', [id, JSON.stringify(origin)]);
+  }
+  /** Channels started from a chat on this laptop whose result hasn't been posted there yet. */
+  async unreportedTasks(): Promise<string[]> {
+    const rows = await this.sql.many<{ id: string; task_origin: string }>('SELECT id, task_origin FROM conversations WHERE task_origin IS NOT NULL');
+    return rows.filter((r) => { const o = JSON.parse(r.task_origin) as TaskOrigin; return !o.reported && o.machineId === this.machineId; }).map((r) => r.id);
+  }
+
   /** The lane channels opened from a work channel (stage 49), oldest first: lane 2, then lane 3. Archived ones too. */
   async listLanes(originalId: string): Promise<ConversationWithMembers[]> {
     const rows = await this.sql.many<{ id: string }>('SELECT id FROM conversations WHERE lane_of = $1 ORDER BY created_at, id', [originalId]);
@@ -388,9 +412,26 @@ export class Db {
   channelsWithoutProject(): Promise<ConversationWithMembers[]> {
     return this.loadConversations("WHERE c.workspace_id IS NULL AND c.kind = 'group' ORDER BY c.created_at");
   }
-  /** Total spend so far: the sum of every message's cost in the conversation. */
+  /** Total spend so far in one conversation, for a channel's cost cap: the same count as a run's limit (`spend`), so a
+   *  turn stopped before its reply was saved and Codex's estimates count too. */
   async conversationCost(id: string): Promise<number> {
-    return (await this.sql.one<{ c: number }>('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM messages WHERE conversation_id = $1', [id]))!.c;
+    const s = await this.spend([id]);
+    return s.costUsd + s.estimatedUsd;
+  }
+
+  /** What these conversations cost together, for a run's limit and its report (stage 54). `costUsd` has the replies that
+   *  were never shown too (turn_usage); `estimatedUsd` is the engines that only report tokens (Codex), also counted from
+   *  turn_usage, so a dropped reply or a summary turn counts once like any other (per conversation the larger of the two
+   *  sums: every turn that has an estimate also has a turn_usage row). */
+  async spend(ids: string[]): Promise<{ costUsd: number; estimatedUsd: number }> {
+    const list = JSON.stringify(ids);
+    return (await this.sql.one<{ costUsd: number; estimatedUsd: number }>(`SELECT
+      (SELECT COALESCE(SUM(GREATEST(
+        (SELECT COALESCE(SUM(cost_usd), 0) FROM messages m WHERE m.conversation_id = c.value),
+        (SELECT COALESCE(SUM(cost_usd), 0) FROM turn_usage u WHERE u.conversation_id = c.value))), 0) FROM jsonb_array_elements_text($1::jsonb) c) AS "costUsd",
+      (SELECT COALESCE(SUM(GREATEST(
+        (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM messages m WHERE m.conversation_id = c.value AND m.cost_usd IS NULL),
+        (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM turn_usage u WHERE u.conversation_id = c.value AND u.cost_usd IS NULL))), 0) FROM jsonb_array_elements_text($1::jsonb) c) AS "estimatedUsd"`, [list]))!;
   }
 
   // ---- messages

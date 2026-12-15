@@ -74,7 +74,7 @@ const url = new URL(location.href);
 url.searchParams.set('step', step);
 history.replaceState(null, '', url);
 const { useSetup } = await import('../setup.ts');
-if (step === 'manager') useSetup.setState({ connected: true });
+if (step === 'name' || step === 'connect' || step === 'model') useSetup.setState({ step });
 await import('../main.tsx');
 
 // The step switcher sits outside the app's root. Each step is a fresh load, so nothing carries over.
@@ -103,8 +103,8 @@ const links = STEPS.map((s) => {
 });
 // The marked step follows you through setup.
 const mark = () => {
-  const { state, connected } = useSetup.getState();
-  const at = state?.page === 'welcome' ? 'welcome' : state?.page === 'provider' ? (connected ? 'manager' : 'connect')
+  const { state, step: shown } = useSetup.getState();
+  const at = state?.page === 'welcome' ? 'welcome' : state?.page === 'provider' ? shown
     : step === 'empty' ? 'empty' : 'guided';
   for (const { id, link } of links) {
     if (id === at) link.setAttribute('aria-current', 'page');

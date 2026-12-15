@@ -6,7 +6,7 @@ import { Button } from './ui/Controls.tsx';
 
 /** What to do after the sign-in command, where it isn't just approving in the browser. */
 const AFTER: Partial<Record<AgentEngine, string>> = {
-  gemini: 'Gemini starts in the same window. Choose to sign in with Google, then type /quit.',
+  gemini: 'Antigravity starts in the same window. Choose to sign in with Google, then type /quit.',
   muse: 'Choose browser sign-in or enter a Meta API key in Muse Code.',
   minds: 'Replace YOUR_KEY with your Builder API key before you press Return.',
 };
@@ -26,6 +26,9 @@ export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
     {done ? <span role="img" aria-label="Done" className="grid"><Icon name="check" size={16} stroke={3.5} /></span> : n}
   </span>;
   const keyed = engine === 'minds';
+  // The install command needs a tool this machine lacks (npm without Node.js): that comes first.
+  const needs = !installed ? info.prerequisite ?? null : null;
+  const at = needs ? 1 : 0;
 
   return (
     <Modal label={title} onClose={onClose} className="w-[504px]">
@@ -33,8 +36,16 @@ export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
       <div className="px-7 text-sm text-ink-muted overflow-y-auto">
         <p>Run these commands in {shell}.</p>
         <ol className="codex-steps provider-steps">
-          <li className={state(installed, true)}>
-            {mark(1, installed)}
+          {needs && <li className="current">
+            {mark(1, false)}
+            <div>
+              <strong>Install {needs.name}</strong>
+              <p>{ENGINES[engine].short} installs with npm, which comes with {needs.name}. Download it, open the installer and finish it.</p>
+              <a className="task-link" href={needs.url} target="_blank" rel="noreferrer">Download {needs.name}</a>
+            </div>
+          </li>}
+          <li className={state(installed, !needs)}>
+            {mark(1 + at, installed)}
             <div>
               <strong>Install</strong>
               <p>Paste this and press {enter}. Wait for it to finish.</p>
@@ -42,7 +53,7 @@ export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
             </div>
           </li>
           <li className={state(ready, installed)}>
-            {mark(2, ready)}
+            {mark(2 + at, ready)}
             <div>
               <strong>{keyed ? 'Add your API key' : 'Sign in'}</strong>
               <p>Then paste this and press {enter}.</p>

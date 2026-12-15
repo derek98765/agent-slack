@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
-import ChatBubblesIcon from './ChatBubblesIcon.tsx';
 
 /** Flat line icons (24px grid, 2px stroke). `filled` is the selected state; only icons that have one honour it. */
 const OUTLINE: Record<string, ReactNode> = {
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
-  // `users`, `task` and `bell` are the rail's set, with `chats`: closed, rounded shapes about 18 units tall.
+  // `home`, `users`, `task` and `bell` are the rail's set: closed, rounded shapes about 18 units tall.
   task: <><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4.5" /><path d="m8.2 12.4 2.7 2.7 4.9-5.8" /></>,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   x: <path d="M18 6 6 18M6 6l12 12" />,
@@ -16,9 +15,8 @@ const OUTLINE: Record<string, ReactNode> = {
   edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" /></>,
   download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />,
-  // Home (stage 50): the first row of the sidebar's Projects list. A house with a door.
-  // HQ (stage 50): the sidebar switch's first half. An office tower with a lower wing and windows, on the ground: not a house.
-  building: <><path d="M3 21h18" /><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16" /><path d="M15 9h2a2 2 0 0 1 2 2v10" /><path d="M9 7h2M9 11h2M9 15h2" /></>,
+  // Home (stage 56): the rail's first item. A house with a door.
+  home: <><path d="M3.8 10.9a2.5 2.5 0 0 1 .95-1.96l5.7-4.5a2.5 2.5 0 0 1 3.1 0l5.7 4.5a2.5 2.5 0 0 1 .95 1.96v6.9a2.7 2.7 0 0 1-2.7 2.7h-11a2.7 2.7 0 0 1-2.7-2.7z" /><path d="M9.5 20.5v-3.6a2.5 2.5 0 0 1 5 0v3.6" /></>,
   'folder-open': <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />,
   branch: <><path d="M6 3v12" /><circle cx="18" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M18 9a9 9 0 0 1-9 9" /></>,
   warning: <><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><path d="M12 9v4M12 17h.01" /></>,
@@ -75,6 +73,8 @@ const OUTLINE: Record<string, ReactNode> = {
   bot: <><rect x="3" y="8" width="18" height="12" rx="3" /><path d="M12 8V4M9 14h.01M15 14h.01" /></>,
   users: <><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.3 3.9a3.6 3.6 0 0 1 0 6.8M17.6 13.9c2.1.6 3.6 2.1 3.6 4.2 0 1.3-1 2.2-2.3 2.2" /></>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" /></>,
+  // A window with its right panel: the Status panel's toggle in a channel's header.
+  'panel-right': <><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15 4v16" /></>,
   clipboard: <><rect x="5" y="4" width="14" height="17" rx="2" /><rect x="9" y="2.5" width="6" height="3.5" rx="1" /><path d="M9 11h6M9 15h4" /></>,
   star: <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" />,
   archive: <><rect x="2" y="3" width="20" height="5" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" /></>,
@@ -111,25 +111,19 @@ const FILLED: Record<string, ReactNode> = {
   task: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M8.3 3h7.4A5.3 5.3 0 0 1 21 8.3v7.4a5.3 5.3 0 0 1-5.3 5.3H8.3A5.3 5.3 0 0 1 3 15.7V8.3A5.3 5.3 0 0 1 8.3 3zM8.91 11.69 10.84 13.62 15.04 8.65a1 1 0 0 1 1.52 1.3l-4.9 5.8a1 1 0 0 1-1.47.06l-2.7-2.7a1 1 0 0 1 1.42-1.42z" />,
   bell: <><path d="M12 3.1c-3.4 0-5.9 2.5-5.9 5.8 0 2.5-.6 3.7-1.5 4.9-1 1.5 0 3.3 1.7 3.3h11.4c1.7 0 2.7-1.8 1.7-3.3-.9-1.2-1.5-2.4-1.5-4.9 0-3.3-2.5-5.8-5.9-5.8z" fill="currentColor" /><path d="M9.5 20.2a2.8 2.8 0 0 0 5 0" /></>,
   folder: <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="currentColor" />,
-  building: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M4 20V5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4h2a3 3 0 0 1 3 3v8h.25a1 1 0 0 1 0 2H2.75a1 1 0 0 1 0-2H4ZM7.5 6v2.5h5V6zm0 4.5V13h5v-2.5zm0 4.5v2.5h5V15z" />,
+  home: <path fill="currentColor" stroke="none" d="M3 10.9a3.3 3.3 0 0 1 1.26-2.59l5.7-4.5a3.3 3.3 0 0 1 4.08 0l5.7 4.5A3.3 3.3 0 0 1 21 10.9v6.9a3.5 3.5 0 0 1-3.5 3.5h-3.2v-4.4a2.3 2.3 0 0 0-4.6 0v4.4H6.5A3.5 3.5 0 0 1 3 17.8z" />,
   'folder-open': <path fill="currentColor" stroke="none" d="M2 6a3 3 0 0 1 3-3h3.5a3 3 0 0 1 2.4 1.2L12.3 6H17a3 3 0 0 1 3 3v1h1a1.5 1.5 0 0 1 1.4 2.1l-2.5 7A3 3 0 0 1 17.1 21H5a3 3 0 0 1-3-3z" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" fill="currentColor" />,
   users: <g fill="currentColor"><circle cx="9" cy="7.3" r="3.6" /><path d="M9 13.6c-3.5 0-6.2 1.9-6.2 4.5 0 1.3 1 2.2 2.3 2.2h7.8c1.3 0 2.3-.9 2.3-2.2 0-2.6-2.7-4.5-6.2-4.5z" /><path d="M15.9 4.2a3.4 3.4 0 0 1 0 6.2zM18.1 14.4c1.9.6 3.1 2 3.1 3.7 0 1.2-.9 2.1-2.2 2.2.1-2-.1-4.2-.9-5.9z" /></g>,
   rows: <><rect x="3.5" y="4.5" width="17" height="6" rx="1.5" fill="currentColor" /><rect x="3.5" y="13.5" width="17" height="6" rx="1.5" fill="currentColor" /></>,
+  'panel-right': <><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M15 4h3.5a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1-2.5 2.5H15z" fill="currentColor" /></>,
   grid: <g fill="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></g>,
   star: <path d="M12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2Z" fill="currentColor" />,
 };
 
-/** Icons drawn in their own component (the rail's chat bubbles). */
-const SPECIAL: Record<string, (p: { size: number; filled: boolean }) => ReactNode> = {
-  chats: ({ size, filled }) => <ChatBubblesIcon size={size} filled={filled} />,
-};
-
 /** `stroke` is the line width on the 24px grid (2 by default; the rail's big icons use a lighter line). */
 export default function Icon({ name, size = 14, filled = false, stroke = 2, className }: { name: string; size?: number; filled?: boolean; stroke?: number; className?: string }) {
-  const special = SPECIAL[name];
-  if (special) return <>{special({ size, filled })}</>;
   const body = (filled ? FILLED[name] : undefined) ?? OUTLINE[name];
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className ?? ''}`} aria-hidden focusable="false">

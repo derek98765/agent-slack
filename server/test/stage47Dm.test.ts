@@ -8,6 +8,7 @@ import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { Orchestrator, saidElsewhere } from '../src/orchestrator.ts';
 import { convertFolderOverrides, mentionedProject, moveDmProject } from '../src/dmProject.ts';
+import { taskReminder } from '../src/prompt.ts';
 import { gitCommonDir } from '../src/codexRunner.ts';
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -82,7 +83,7 @@ describe('stage 47: direct messages without a project', () => {
     const move = async (id: string | null) => moveDmProject(db, bus, (await db.getConversation(dm.id))!, id);
 
     await say('the plan is blue'); // No project: its scratch folder
-    expect(calls[0]).toMatchObject({ cwd: join(dataDir, 'scratch', dm.id), sessionId: null, prompt: 'the plan is blue' });
+    expect(calls[0]).toMatchObject({ cwd: join(dataDir, 'scratch', dm.id), sessionId: null, prompt: `${taskReminder(false)}\n\nthe plan is blue` });
     await move(a.id);
     await say('start in alpha');
     expect(calls[1].sessionId).toBeNull();
@@ -93,9 +94,9 @@ describe('stage 47: direct messages without a project', () => {
     await move(a.id);
     await say('back in alpha');
     expect(calls[3].sessionId).toBe('s2'); // Alpha's own session
-    expect(calls[3].prompt).toBe('(While this chat was in another project, it went on:)\n[System]: Moved to Beta\n[Derek]: a detour in beta\n[Bot]: reply 3\n[System]: Moved to Alpha\n\n(Now:)\nback in alpha');
+    expect(calls[3].prompt).toBe(`${taskReminder(false)}\n\n(While this chat was in another project, it went on:)\n[System]: Moved to Beta\n[Derek]: a detour in beta\n[Bot]: reply 3\n[System]: Moved to Alpha\n\n(Now:)\nback in alpha`);
     await say('and again');
-    expect(calls[4].prompt).toBe('and again');
+    expect(calls[4].prompt).toBe(`${taskReminder(false)}\n\nand again`);
   });
 
   it('a folder override becomes the DM\'s project: the project with that folder, or a new one', async () => {

@@ -36,28 +36,44 @@ function balanceCli(balances: Record<string, number>, delayMs = 5) {
 describe('stage 33: cognition balances in the import list', () => {
   beforeEach(() => forgetCognitionCache());
 
-  it('reads every balance, at most 6 at a time, and gives null for one that fails', async () => {
-    const ids = Array.from({ length: 14 }, (_, i) => `m${i}`);
+  it('reads every balance, at most 20 at a time, and gives null for one that fails', async () => {
+    const ids = Array.from({ length: 30 }, (_, i) => `m${i}`);
     const balances = Object.fromEntries(ids.filter((id) => id !== 'm3').map((id, i) => [id, i - 1]));
     const { cli, peak } = balanceCli(balances);
     const out = await mindCognitions(ids, cli);
     expect(Object.keys(out).sort()).toEqual([...ids].sort());
     expect(out.m3).toBeNull();
     expect(out.m0).toBe(-1);
-    expect(peak()).toBeLessThanOrEqual(6);
-    expect(peak()).toBeGreaterThan(1);
+    expect(peak()).toBe(20);
   });
 
-  it('keeps balances for a minute, but asks again for one that failed', async () => {
+  it('tells each balance as it lands, kept ones first', async () => {
+    const { cli } = balanceCli({ m1: 1, m2: 2 });
+    await mindCognitions(['m1'], cli);
+    const heard: [string, number | null][] = [];
+    await mindCognitions(['m2', 'm1', 'm3'], cli, Date.now, (id, v) => heard.push([id, v]));
+    expect(heard[0]).toEqual(['m1', 1]);
+    expect(heard.slice(1).sort()).toEqual([['m2', 2], ['m3', null]]);
+  });
+
+  it('two requests at once read each Mind once', async () => {
+    const { cli, seen } = balanceCli({ m1: 1, m2: 2 }, 20);
+    const [a, b] = await Promise.all([mindCognitions(['m1', 'm2'], cli), mindCognitions(['m2', 'm1'], cli)]);
+    expect(a).toEqual({ m1: 1, m2: 2 });
+    expect(b).toEqual({ m1: 1, m2: 2 });
+    expect(seen.sort()).toEqual(['m1', 'm2']);
+  });
+
+  it('keeps balances for five minutes, but asks again for one that failed', async () => {
     let t = 0;
     const now = () => t;
     const { cli, seen } = balanceCli({ m1: 4.2 });
     await mindCognitions(['m1', 'm2'], cli, now);
-    t = 30_000;
+    t = 4 * 60_000;
     const again = await mindCognitions(['m1', 'm2'], cli, now);
     expect(again).toEqual({ m1: 4.2, m2: null });
     expect(seen).toEqual(['m1', 'm2', 'm2']);
-    t = 61_000;
+    t = 5 * 60_000 + 1;
     await mindCognitions(['m1'], cli, now);
     expect(seen.filter((x) => x === 'm1')).toHaveLength(2);
   });
@@ -81,21 +97,24 @@ describe('stage 33: cognition balances in the import list', () => {
     const asked: string[][] = [];
     const app = createApp({
       db, bus, turns, orchestrator, approvals, dataDir, importDir: join(dataDir, 'none'), profile: new ProfileStore(db, dataDir, () => 'derek'),
-      engines, cognitions: async (ids) => { asked.push(ids); return { m1: -2.77, m2: null }; },
+      engines, cognitions: async (ids, onEach) => { asked.push(ids); onEach('m1', -2.77); onEach('m2', null); },
     });
     return { app, asked };
   }
 
-  it('GET /api/import/minds/cognition gives each balance', async () => {
+  const lines = async (res: Response) => (await res.text()).split('\n').filter(Boolean).map((l) => JSON.parse(l) as unknown);
+
+  it('GET /api/import/minds/cognition streams one line per balance, in the tab\'s order', async () => {
     const { app, asked } = await setup(true);
-    const cog = await (await app.request('/api/import/minds/cognition')).json();
-    expect(cog).toEqual({ m1: -2.77, m2: null });
+    const res = await app.request('/api/import/minds/cognition');
+    expect(res.headers.get('content-type')).toContain('ndjson');
+    expect(await lines(res)).toEqual([{ id: 'm1', value: -2.77 }, { id: 'm2', value: null }]);
     expect(asked).toEqual([['m1', 'm2']]);
   });
 
   it('GET /api/import/minds/cognition is empty when Minds is not available', async () => {
     const { app, asked } = await setup(false);
-    expect(await (await app.request('/api/import/minds/cognition')).json()).toEqual({});
+    expect(await lines(await app.request('/api/import/minds/cognition'))).toEqual([]);
     expect(asked).toEqual([]);
   });
 });

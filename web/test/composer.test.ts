@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor, type JSONContent } from '@tiptap/core';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MotionGlobalConfig } from 'motion/react';
+import type { ConversationWithMembers } from 'shared';
+import { api } from '../src/api.ts';
+import MessagePane from '../src/components/MessagePane.tsx';
+import { useComposerDrafts } from '../src/composer.ts';
 import { composerExtensions, normalizeHref, toMarkdown, type ComposerKeys } from '../src/editor.ts';
+import { useStore } from '../src/store.ts';
 
 const editors: Editor[] = [];
 afterEach(() => { editors.splice(0).forEach((e) => e.destroy()); });
@@ -315,5 +323,85 @@ describe('links', () => {
     e.commands.setTextSelection({ from: 6, to: 10 });
     e.commands.setLink({ href: 'https://example.com' });
     expect(toMarkdown(e)).toBe('read [this](https://example.com)');
+  });
+});
+
+describe('conversation drafts', () => {
+  async function withChat(run: (chat: {
+    open: (id: string) => Promise<void>;
+    editor: () => Editor;
+    send: () => void;
+  }) => Promise<void>) {
+    const react = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const previousAct = react.IS_REACT_ACT_ENVIRONMENT;
+    react.IS_REACT_ACT_ENVIRONMENT = true;
+    const previousMotion = MotionGlobalConfig.skipAnimations;
+    MotionGlobalConfig.skipAnimations = true;
+    const original = useStore.getState();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const conversations = ['channel-a', 'channel-b'].map((id) => ({
+      id, title: 'general', kind: 'group', mode: 'work', members: [], isMain: true,
+    }) as ConversationWithMembers);
+    const open = async (activeId: string) => {
+      await act(async () => {
+        useStore.setState({ conversations, activeId, loadedMsgs: { 'channel-a': true, 'channel-b': true } });
+        root.render(createElement(MessagePane));
+      });
+    };
+    const editor = () => host.querySelector<HTMLElement & { editor: Editor }>('.tiptap')!.editor;
+    try {
+      await run({ open, editor, send: () => host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click() });
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      useStore.setState(original, true);
+      useComposerDrafts.setState({}, true);
+      localStorage.clear();
+      react.IS_REACT_ACT_ENVIRONMENT = previousAct;
+      MotionGlobalConfig.skipAnimations = previousMotion;
+      vi.restoreAllMocks();
+    }
+  }
+
+  it('restores formatted drafts separately for channels with the same name, including from disk', async () => {
+    await withChat(async ({ open, editor }) => {
+      await open('channel-a');
+      await act(async () => { editor().commands.setContent('**first draft**', { contentType: 'markdown' }); });
+      await open('channel-b');
+      expect(editor().getText()).toBe('');
+      await act(async () => { editor().commands.insertContent('second draft'); });
+      await open('channel-a');
+      expect(toMarkdown(editor())).toBe('**first draft**');
+      await open('channel-b');
+      expect(toMarkdown(editor())).toBe('second draft');
+      await act(async () => useComposerDrafts.setState({}, true)); // simulate closing the app's in-memory draft store
+      await open('channel-a');
+      expect(toMarkdown(editor())).toBe('**first draft**');
+    });
+  });
+
+  it('restores a failed send to its original conversation and clears that draft after success', async () => {
+    await withChat(async ({ open, editor, send }) => {
+      let refuse!: (reason: Error) => void;
+      const request = vi.spyOn(api, 'send')
+        .mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }))
+        .mockResolvedValueOnce({ message: {} as Awaited<ReturnType<typeof api.send>>['message'] });
+      await open('channel-a');
+      await act(async () => { editor().commands.insertContent('original'); });
+      await act(async () => { send(); });
+      expect(request).toHaveBeenCalledWith('channel-a', 'original', []);
+      await open('channel-b');
+      await act(async () => { editor().commands.insertContent('other conversation'); });
+      await open('channel-a');
+      await act(async () => { editor().commands.insertContent('follow-up draft'); refuse(new Error('Try again')); });
+      expect(toMarkdown(editor())).toBe('original\n\nfollow-up draft');
+      await act(async () => { send(); });
+      expect(editor().getText()).toBe('');
+      await open('channel-b');
+      expect(editor().getText()).toBe('other conversation');
+      await open('channel-a');
+      expect(editor().getText()).toBe('');
+    });
   });
 });

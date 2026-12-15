@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { positionAt, type Agent, type ServerEvent, type Task, type TaskStatus } from 'shared';
+import { positionAt, type Agent, type ServerEvent, type Task, type TaskStatus, type TodoAccess, type TodoInfo } from 'shared';
 import { api, type TaskBody } from './api.ts';
 
 export type TaskView = 'board' | 'list';
@@ -68,7 +68,40 @@ export function boardIndex(tasks: Task[], id: string, status: TaskStatus, positi
   return columnOf(tasks, status, id).filter((t) => t.position < position).length;
 }
 
+/** The one TODO.md offer to show for these projects: moving or merging a file first, then a clean-up. */
+export function todoOffer(todos: TodoInfo[], shown: string[]): { kind: 'move' | 'cleanup'; todo: TodoInfo } | null {
+  const mine = shown.flatMap((id) => todos.find((t) => t.workspaceId === id) ?? []);
+  const move = mine.find((t) => t.suggestMove);
+  if (move) return { kind: 'move', todo: move };
+  const cleanup = mine.find((t) => t.suggestCleanup);
+  return cleanup ? { kind: 'cleanup', todo: cleanup } : null;
+}
+
+/** The shown projects whose TODO.md can't be found or read: their cards can't be changed. */
+export const todoProblems = (todos: TodoInfo[], shown: string[]) => todos.filter((t) => t.error && shown.includes(t.workspaceId));
+
+/** Text typed in the task panel and not saved: the panel then stays open when its card leaves the board. */
+export const unsavedTask = { id: null as string | null };
+
+/** The open panel after the cards changed. */
+export function stillOpen(open: OpenTask, before: Task[], after: Task[]): OpenTask {
+  if (open?.mode !== 'edit' || open.id === unsavedTask.id) return open;
+  return before.some((t) => t.id === open.id) && !after.some((t) => t.id === open.id) ? null : open;
+}
+
+/** Whether a field of the open panel may take the card's new value: only when its text is still what it started from,
+ *  so what is being typed is never overwritten. */
+export const takesNew = (typed: string, started: string) => typed.trim() === started.trim();
+
+/** A card the project's TODO.md has no row for. Nothing to say in a project without the file. */
+export const notInTodo = (task: Task, todos: TodoInfo[]) => !task.todoId && todos.some((t) => t.workspaceId === task.workspaceId && !t.error);
+
+let todoReload: ReturnType<typeof setTimeout> | undefined;
+
 interface TaskState {
+  /** Each project's TODO.md (stage 53); projects without one aren't in it. */
+  todos: TodoInfo[];
+  todoAccess: TodoAccess | null;
   /** Every project's tasks that aren't archived (stage 47): one board covers them all. */
   tasks: Task[];
   agents: Agent[];
@@ -82,7 +115,8 @@ interface TaskState {
   setFilter: (ids: string[] | null) => void;
   open: OpenTask;
   setOpen: (o: OpenTask) => void;
-  load: () => Promise<void>;
+  /** `quiet` keeps an error that is on screen: why a move was refused must outlive the reload that follows it. */
+  load: (opts?: { quiet?: boolean }) => Promise<void>;
   create: (workspaceId: string, b: TaskBody) => Promise<Task>;
   update: (id: string, b: TaskBody) => Promise<void>;
   /** Moves a card to `index` of a column as the board shows it (with the filter), right away, and asks the server;
@@ -94,6 +128,8 @@ interface TaskState {
 
 export const useTasks = create<TaskState>((set, get) => ({
   tasks: [],
+  todos: [],
+  todoAccess: null,
   agents: [],
   loaded: false,
   error: null,
@@ -110,10 +146,14 @@ export const useTasks = create<TaskState>((set, get) => ({
   open: null,
   setOpen: (open) => set({ open }),
 
-  load: async () => {
+  load: async (opts) => {
     try {
-      const [tasks, agents] = await Promise.all([api.allTasks(), api.agents()]);
-      set({ tasks, agents, error: null, loaded: true });
+      const [tasks, agents, todo] = await Promise.all([api.allTasks(), api.agents(), api.todos().catch(() => null)]);
+      set((s) => ({
+        tasks, agents, loaded: true, ...(opts?.quiet ? {} : { error: null }), ...(todo ? { todos: todo.todos, todoAccess: todo.access } : {}),
+        // A card whose row left TODO.md takes its panel with it.
+        open: stillOpen(s.open, s.tasks, tasks),
+      }));
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e), loaded: true });
     }
@@ -142,7 +182,7 @@ export const useTasks = create<TaskState>((set, get) => ({
       set((s) => ({ tasks: upsertTask(s.tasks, task), error: null }));
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e) });
-      await get().load();
+      await get().load({ quiet: true });
     }
   },
 
@@ -162,6 +202,10 @@ export const useTasks = create<TaskState>((set, get) => ({
         tasks: s.tasks.filter((t) => t.id !== e.taskId),
         open: s.open?.mode === 'edit' && s.open.id === e.taskId ? null : s.open,
       }));
+    } else if (e.type === 'todo.changed') {
+      // Several can come at once (a clean-up, then the save it caused): one reload covers them.
+      clearTimeout(todoReload);
+      if (get().loaded) todoReload = setTimeout(() => void get().load({ quiet: true }), 120);
     } else if (e.type === 'agents.changed') {
       // Assignee pickers and avatars on cards use this list.
       api.agents().then((agents) => set({ agents })).catch(() => { /* kept until the next load */ });

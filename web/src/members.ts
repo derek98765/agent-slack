@@ -1,14 +1,9 @@
 import type { Agent, ConversationWithMembers } from 'shared';
 
-export interface MemberMatch { agent: Agent; added: boolean }
-
-/** The Members modal's search: every agent whose name or description matches, in or out of the channel. Ones not
- *  added yet come first, since those have an Add button. */
-export function searchAgents(all: Agent[], conv: ConversationWithMembers, query: string): MemberMatch[] {
+/** Agents that can still be added, optionally filtered by name or description. */
+export function searchAgents(all: Agent[], conv: ConversationWithMembers, query: string): Agent[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [];
-  return all
-    .filter((a) => a.name.toLowerCase().includes(q) || (a.description ?? '').toLowerCase().includes(q))
-    .map((agent) => ({ agent, added: conv.members.some((m) => m.id === agent.id) }))
-    .sort((x, y) => Number(x.added) - Number(y.added));
+  const members = new Set(conv.members.map((agent) => agent.id));
+  return all.filter((agent) => !agent.admin && !members.has(agent.id) &&
+    (!q || agent.name.toLowerCase().includes(q) || (agent.description ?? '').toLowerCase().includes(q)));
 }

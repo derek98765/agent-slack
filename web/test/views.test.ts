@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActivityItem, Agent, ConversationWithMembers, Task, UsageOverview, UsagePeriod, WorkspaceInfo } from 'shared';
+import type { ActivityItem, Agent, ConversationWithMembers, Message, Task, UsageOverview, UsagePeriod, WorkspaceInfo } from 'shared';
 import { conversationToOpen, useStore } from '../src/store.ts';
 import { useActivity } from '../src/activity.ts';
 import { trackNav, useNav } from '../src/nav.ts';
@@ -11,6 +11,7 @@ import { openActivityItem } from '../src/notify.ts';
 import { useOnboarding } from '../src/onboarding.ts';
 import { useTasks } from '../src/tasks.ts';
 import UsageStats from '../src/components/UsageStats.tsx';
+import MessagePane from '../src/components/MessagePane.tsx';
 import { useUsage } from '../src/usage.ts';
 
 MotionGlobalConfig.skipAnimations = true; // happy-dom rejects a cancelled one
@@ -86,7 +87,7 @@ describe('where the app opens', () => {
     expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'dm-admin' });
   });
 
-  it('Chat reopens the last conversation, else the first starred channel, else the admin', async () => {
+  it('Chat reopens the last conversation, else the admin (a star no longer picks one)', async () => {
     await s().load();
     await s().select('a2');
     useStore.setState({ activeId: null, loaded: false });
@@ -96,9 +97,9 @@ describe('where the app opens', () => {
     const gone = CONVERSATIONS.map((c) => (c.id === 'a2' ? { ...c, archivedAt: 'x' } : c));
     expect(open(CONVERSATIONS)).toBe('a2'); // whichever project it is in
     expect(open(gone)).toBe('dm-admin');
-    // Only a channel with no project can be starred (stage 48): an old star on a project thread doesn't count.
+    // Starred is gone from the sidebar: a star left on a channel doesn't choose what opens.
     expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('dm-admin');
-    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true, workspaceId: null } : c)))).toBe('b1');
+    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true, workspaceId: null } : c)))).toBe('dm-admin');
     expect(open([])).toBeUndefined();
     useStore.setState({ activeId: null, view: 'task' });
     s().setView('chat');
@@ -114,7 +115,7 @@ describe('where the app opens', () => {
     expect(s()).toMatchObject({ view: 'task', activeId: 'dm-admin' });
   });
 
-  it('opens on the last list and conversation; the first time ever on HQ, on the Manager (stage 50)', async () => {
+  it('opens on the last list and conversation; the first time ever on Chat, on the Manager (stages 50 and 56)', async () => {
     await s().load();
     expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-admin' });
     expect(localStorage.getItem('agent-chat.chatMode')).toBe('general');
@@ -133,7 +134,7 @@ describe('where the app opens', () => {
 });
 
 describe('stage 50: the sidebar follows what opens', () => {
-  it('a project thread opens on Projects with its group open; a channel with no project or a DM on HQ', async () => {
+  it('a project channel opens on Work with its group open; a channel with no project or a DM on Chat', async () => {
     answers['/api/conversations'] = [...CONVERSATIONS, conv('ideas', null, { kind: 'group', taskId: null })];
     await s().load();
     s().toggleProject('A');
@@ -153,6 +154,18 @@ describe('stage 50: the sidebar follows what opens', () => {
     expect(s()).toMatchObject({ chatMode: 'projects', activeId: 'dm-bea' });
   });
 
+  it('a link to a deleted conversation says so and leaves everything as it was; one made just now still opens (stage 56)', async () => {
+    const { useMenu } = await import('../src/menu.tsx');
+    await s().load();
+    await s().openConversation('a1');
+    await s().jumpTo({ conversationTitle: 'gone', message: { id: 'm', conversationId: 'gone' } } as never);
+    expect(s()).toMatchObject({ activeId: 'a1', view: 'chat' });
+    expect(useMenu.getState().toast).toBe('That conversation no longer exists');
+    answers['/api/conversations'] = [...CONVERSATIONS, conv('fresh', 'A')];
+    await s().openConversation('fresh');
+    expect(s().activeId).toBe('fresh');
+  });
+
   it("Activity's own first pick keeps Chat's list; an item you pick switches it", async () => {
     const { showActivityItem } = await import('../src/notify.ts');
     await s().load();
@@ -166,12 +179,86 @@ describe('stage 50: the sidebar follows what opens', () => {
     expect(s()).toMatchObject({ chatMode: 'general' });
   });
 
-  it('a conversation the app picks for you follows its list', async () => {
+  it('stays in Projects and opens the same project after deleting its active channel', async () => {
     await s().load();
     await s().openConversation('a1');
     s().handle({ type: 'conversation.deleted', conversationId: 'a1' });
     await settle();
-    expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general' });
+    expect(s()).toMatchObject({ activeId: 'a2', chatMode: 'projects' });
+  });
+
+  it('stays in Projects after deleting the active channel when the event did not arrive before refresh', async () => {
+    await s().load();
+    await s().openConversation('a1');
+    answers['/api/conversations'] = [CONVERSATIONS[0], CONVERSATIONS[1], CONVERSATIONS[4]];
+    await s().refresh();
+    expect(s()).toMatchObject({ activeId: 'b1', chatMode: 'projects' });
+  });
+
+  it('opens only the first branch automatically and lets the user reopen either branch from the planning channel', async () => {
+    const source = conv('planning', 'A', { mode: 'discuss', taskId: null });
+    const first = conv('first', 'A', { branch: 'first' });
+    const second = conv('second', 'A', { branch: 'second' });
+    const note = (channel: ConversationWithMembers, firstForRequest: boolean): Message => ({
+      id: `note-${channel.id}`, conversationId: source.id, sender: 'system', agentId: null, kind: 'chat',
+      text: `Started [#${channel.title}](#/c/${channel.id}).`, costUsd: null, createdAt: '2026-01-01T10:00:00Z',
+      blocks: [{ type: 'work_link', sourceMessageId: 'request', conversationId: channel.id, firstForRequest, title: channel.title }],
+    });
+    const firstNote = note(first, true);
+    answers['/api/conversations'] = [source, first, second];
+    await s().load();
+    await s().openConversation(source.id);
+    s().handle({ type: 'message.created', message: firstNote });
+    await settle();
+    expect(s()).toMatchObject({ activeId: first.id, chatMode: 'projects' });
+
+    answers[`/api/conversations/${source.id}/messages`] = [firstNote];
+    await s().openConversation(source.id);
+    s().handle({ type: 'message.created', message: firstNote });
+    s().handle({ type: 'message.created', message: note(second, false) });
+    expect(s().activeId).toBe(source.id);
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    try {
+      await act(async () => root.render(createElement(MessagePane)));
+      const cards = [...box.querySelectorAll<HTMLButtonElement>('article[aria-label="Branch channel created"] button')];
+      expect(cards.map((button) => button.textContent)).toEqual(['Open channel', 'Open channel']);
+      await act(async () => cards[1].click());
+      expect(s().activeId).toBe(second.id);
+    } finally {
+      await act(async () => root.unmount());
+      box.remove();
+    }
+  });
+
+  it('shows the real branch separately from the channel name and exposes its worktree path', async () => {
+    const work = conv('work', 'A', { title: 'New login', branch: 'feature/auth-session' });
+    const planning = conv('planning', 'A', { mode: 'discuss', title: 'Planning', taskId: null });
+    answers['/api/conversations'] = [work, planning];
+    const target = later();
+    answers[`/api/conversations/${work.id}/target`] = async () => {
+      await target.p;
+      return { mode: 'worktree', branch: work.branch, cwd: '/worktrees/A/feature-auth-session', workspaceId: 'A', warning: null };
+    };
+    await s().load();
+    await s().openConversation(work.id);
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    try {
+      await act(async () => root.render(createElement(MessagePane)));
+      const branch = () => box.querySelector<HTMLElement>('.composer-bar [aria-label="Current branch"]');
+      expect(branch()?.textContent).toBe('Branchfeature/auth-session');
+      expect(branch()?.previousElementSibling?.getAttribute('aria-label')).toBe('Mention an agent');
+      expect(box.querySelector('header')?.textContent).toContain('New login');
+      await act(async () => { target.go(); await settle(); });
+      expect(branch()?.getAttribute('data-tip')).toBe('Branch: feature/auth-session\nWorktree: /worktrees/A/feature-auth-session');
+      await act(async () => s().openConversation(planning.id));
+      expect(branch()).toBeNull();
+    } finally {
+      target.go();
+      await act(async () => root.unmount());
+      box.remove();
+    }
   });
 
   it('Back lands on the list of the conversation it shows, with its group opened (stage 50)', async () => {

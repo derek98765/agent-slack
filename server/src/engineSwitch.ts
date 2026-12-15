@@ -207,8 +207,10 @@ export class EngineSwitcher {
       const session = await db.getSession(conversationId, agent.id, scope);
       if (!session?.claudeSessionId) {
         // It has just summarized the conversation and was to start fresh from that anyway.
-        const last = session?.lastSeenMessageId ? await db.getMessage(session.lastSeenMessageId) : null;
-        return last?.kind === 'summary' ? { kind: 'summary' } : { kind: 'history', why: 'it had only just started' };
+        const messages = await db.listMessages(conversationId);
+        const divider = messages.map((m) => m.kind).lastIndexOf('summary');
+        const since = messages.slice(divider + 1).some((m) => m.sender === 'agent' && m.agentId === agent.id);
+        return divider >= 0 && !since && (await db.summaries.get(conversationId))?.agentId === agent.id ? { kind: 'summary' } : { kind: 'history', why: 'it had only just started' };
       }
       if (w.over) return { kind: 'history', why: null };
       const { done } = turns.startTurn(conversationId, agent.id, buildHandoverPrompt(conv.title, conv.kind === 'group'), { handover: true, scope });

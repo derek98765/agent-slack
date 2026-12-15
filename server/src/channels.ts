@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { MAIN_CHANNEL_TITLE, STARTER_AGENTS, TASK_AGENT_TURNS, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
+import { LEGACY_STARTER_PORTRAITS, MAIN_CHANNEL_TITLE, STARTER_AGENTS, TASK_AGENT_TURNS, isProjectPlanningChannel, sameAgentName, type Agent, type ConversationMode, type ConversationWithMembers, type Task, type Workspace } from 'shared';
 import type { Db } from './db.ts';
 import { chooseWorkChannelName } from './workChannelNames.ts';
 import type { EventBus } from './events.ts';
@@ -18,7 +18,7 @@ export async function projectStarterIds(db: Db): Promise<string[]> {
       if (Array.isArray(ids)) return ids.filter((id): id is string => typeof id === 'string' && !!db.getAgent(id));
     } catch { /* Old installs have no starter ids. Fall back to the original starter names. */ }
   }
-  const names = [...STARTER_AGENTS.map(({ agent }) => agent.name), 'UX UI Designer'];
+  const names = [...STARTER_AGENTS.map(({ agent }) => agent.name), ...Object.keys(LEGACY_STARTER_PORTRAITS), 'UX UI Designer'];
   return agents.filter((agent) => names.some((name) => sameAgentName(name, agent.name))).map((agent) => agent.id);
 }
 
@@ -103,7 +103,7 @@ export interface ChannelDeps {
 }
 
 /** A manually opened work channel gets a card. A task-driven work channel already has a card. */
-export type ChannelKind = 'work' | 'task';
+export type ChannelKind = 'work' | 'task' | 'discuss';
 
 export interface NewChannel {
   kind: ChannelKind;
@@ -111,8 +111,7 @@ export interface NewChannel {
   /** A short readable name for the task card ("Launch page for Hello Minds"), written by the Manager. The channel and
    *  branch keep `title` (the slug). Blank or missing: the card is named like the channel, as before. */
   taskTitle?: string;
-  /** null: a channel with no project (stage 48). It has no branch and no card, whatever `kind` says, and stays in
-   *  Discuss mode like every channel without a card. */
+  /** Every channel belongs to a project (stage 56): null is refused. Ones with none, from before, still work. */
   workspaceId: string | null;
   /** Unchecked input; blank uses the default work branch. */
   branch?: unknown;
@@ -122,10 +121,12 @@ export interface NewChannel {
   mode?: ConversationMode;
   /** A lane channel (stage 49): the work channel it is opened from, and its branch, where the lane's branch starts. */
   lane?: { of: string; baseBranch: string };
+  /** Where its branch starts when that isn't the project's main folder (a TODO run that carries on from the last one). */
+  baseBranch?: string;
 }
 
-/** The one way a channel is made (stage 39): the new channel modal, team packs, the admin's create_channel and use_team
- *  tools, and task channels. The admin always joins (and orchestrates); a work channel gets its card. Everything is
+/** The one way a channel is made (stage 39): the new channel modal, the admin's create_channel tool, and task
+ *  channels. The admin always joins (and orchestrates); a work channel gets its card. Everything is
  *  checked before anything is created. */
 const channelQueues = new WeakMap<Db, Map<string, Promise<unknown>>>();
 
@@ -148,32 +149,33 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   const requested = input.title.trim().replace(/^#/, '');
   if (!requested) throw new ChannelError('title is required');
   if (requested.toLowerCase() === MAIN_CHANNEL_TITLE) throw new ChannelError('#general is the project’s main channel');
-  if (input.workspaceId === null) return createChannelWithoutProject(d, requested, input.memberIds);
+  if (input.workspaceId === null) throw new ChannelError('a channel belongs to a project: pick one, or create one from a name');
   const ws = await db.getWorkspace(input.workspaceId);
   if (!ws) throw new ChannelError('workspaceId must be an existing project');
   const admin = db.admin();
   if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
   const ids = [...new Set(input.memberIds)].filter((id) => id !== admin.id);
   if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
-  if (input.kind !== 'task' && !ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Manager`);
+  const discussion = input.kind === 'discuss';
   const parsed = parseBranch(input.branch, ws.path, join(d.dataDir, 'worktrees'));
   if ('error' in parsed) throw new ChannelError(parsed.error);
+  if (discussion && parsed.value) throw new ChannelError('a planning channel has no work branch');
   const channels = await db.conversationsInWorkspace(ws.id);
   const git = !!ws.path && isGitRepo(ws.path);
   const title = chooseWorkChannelName({
     desired: input.kind === 'task' ? parsed.value ?? requested : requested,
-    repoPath: ws.path,
+    repoPath: discussion ? null : ws.path,
     reservedTitles: channels.map((channel) => channel.title),
-    reservedBranches: channels.flatMap((channel) => channel.branch ? [channel.branch] : []),
+    reservedBranches: discussion ? [] : channels.flatMap((channel) => channel.branch ? [channel.branch] : []),
   });
   // Both labels share the allocated name. Previously linked channels never come through this path.
-  const branch = git ? title : null;
+  const branch = git && !discussion ? title : null;
   if (branch && git && isProtectedBranch(ws.path!, branch)) throw new ChannelError(`agents never work on ${branch}; pick another branch`);
-  const mode = input.mode ?? 'work';
+  const mode = discussion ? 'discuss' : input.mode ?? 'work';
 
   const created = await db.createConversation({
     kind: 'group', title, workspaceId: ws.id, branch, mode, maxAgentTurns: TASK_AGENT_TURNS,
-    ...(input.lane && branch ? { laneOf: input.lane.of, baseBranch: input.lane.baseBranch } : {}),
+    ...(input.lane && branch ? { laneOf: input.lane.of, baseBranch: input.lane.baseBranch } : input.baseBranch && branch ? { baseBranch: input.baseBranch } : {}),
   });
   for (const id of [admin.id, ...ids]) await db.addMember(created.id, id);
   let task: Task | null = null;
@@ -188,26 +190,6 @@ async function createNextChannel(d: ChannelDeps, input: NewChannel): Promise<{ c
   return { conversation, task };
 }
 
-/** A channel with no project (stage 48): a discussion with the Manager and the agents picked, in its own empty folder.
- *  No branch, no worktree and no task card, so it never reaches the board or a project's usage. */
-async function createChannelWithoutProject(d: ChannelDeps, requested: string, memberIds: string[]): Promise<{ conversation: ConversationWithMembers; task: null }> {
-  const { db, bus } = d;
-  const admin = db.admin();
-  if (!admin) throw new ChannelError('there is no Manager; restart the app to set one up', 409);
-  const ids = [...new Set(memberIds)].filter((id) => id !== admin.id);
-  if (ids.some((id) => !db.getAgent(id))) throw new ChannelError('unknown agent id');
-  if (!ids.length) throw new ChannelError(`a channel needs at least 1 agent besides ${admin.name}, the Manager`);
-  const title = chooseWorkChannelName({
-    desired: requested, repoPath: null,
-    reservedTitles: (await db.channelsWithoutProject()).map((channel) => channel.title), reservedBranches: [],
-  });
-  const created = await db.createConversation({ kind: 'group', title, workspaceId: null, branch: null, mode: 'discuss', maxAgentTurns: TASK_AGENT_TURNS });
-  for (const id of [admin.id, ...ids]) await db.addMember(created.id, id);
-  const conversation = (await db.getConversation(created.id))!;
-  bus.emit({ type: 'conversation.created', conversation });
-  return { conversation, task: null };
-}
-
 /** Where a channel's branch stands: whether removing its worktree would lose work. `merged` is null outside git. */
 export interface BranchState { git: boolean; branch: string | null; merged: boolean | null; worktree: string | null; dirty: boolean }
 
@@ -216,9 +198,15 @@ export interface ChannelOpsDeps extends ChannelDeps {
   busy: (conversationId: string) => boolean;
   /** Stops everything in the conversation and waits until it's idle. */
   stop: (conversationId: string) => Promise<void>;
+  /** Ends what else runs for the conversation (its preview), before its folder may go. */
+  closing?: (conversationId: string) => Promise<void>;
   /** Drops activity items pointing at deleted things. */
   prune: () => Promise<unknown>;
+  /** The channel is the work channel or a lane of a TODO run that is going (stage 54): it stays until the run is stopped. */
+  inRun?: (conversationId: string) => Promise<boolean>;
 }
+
+const IN_RUN = 'Stop the TODO run first: this channel is part of it, and the run keeps its limit and its Stop button only while the channel is there.';
 
 /** A work channel and its card: whichever side the user started from, both are found. */
 interface Pair { conv: ConversationWithMembers | null; task: Task | null }
@@ -241,7 +229,7 @@ export class ChannelOps {
 
   async branchState(conv: ConversationWithMembers | null): Promise<BranchState> {
     const none: BranchState = { git: false, branch: null, merged: null, worktree: null, dirty: false };
-    if (!conv || conv.kind !== 'group' || !conv.workspaceId || conv.isMain) return none;
+    if (!conv || conv.kind !== 'group' || !conv.workspaceId || isProjectPlanningChannel(conv)) return none;
     const ws = await this.d.db.getWorkspace(conv.workspaceId);
     if (!ws?.path || !isGitRepo(ws.path)) return none;
     const branch = this.d.workspaces.branchFor(conv);
@@ -266,6 +254,7 @@ export class ChannelOps {
     if (p.conv?.kind === 'direct') throw new ChannelError('a DM cannot be archived');
     if (p.conv?.isMain) throw new ChannelError('#general cannot be archived');
     if ((p.conv?.archivedAt ?? p.task?.archivedAt)) throw new ChannelError('already archived', 409);
+    if (p.conv && await this.d.inRun?.(p.conv.id)) throw new ChannelError(IN_RUN, 409);
     if (p.conv && this.d.busy(p.conv.id)) {
       if (!opts.stop) throw new ChannelError(`agents are working in #${p.conv.title}`, 409, { busy: true });
       await this.d.stop(p.conv.id);
@@ -274,6 +263,7 @@ export class ChannelOps {
     let keptWorktree: string | null = null;
     let warning: string | null = null;
     if (p.conv) {
+      await this.d.closing?.(p.conv.id);
       const state = await this.branchState(p.conv);
       if (state.worktree && state.merged && !state.dirty) {
         const ws = (await db.getWorkspace(p.conv.workspaceId!))!;
@@ -315,13 +305,16 @@ export class ChannelOps {
     const { db, bus, tasks } = this.d;
     if (p.conv?.kind === 'direct' && p.conv.members.length) throw new ChannelError('delete the agent to remove a direct chat');
     if (p.conv?.isMain) throw new ChannelError('#general is removed only when the project is removed');
+    if (p.conv && await this.d.inRun?.(p.conv.id)) throw new ChannelError(IN_RUN, 409);
     if (p.conv && this.d.busy(p.conv.id)) throw new ChannelError('agents are still replying', 409, { busy: true });
+    // The card first: when its row in TODO.md can't be removed, this throws and nothing is deleted.
+    if (p.task) await tasks.delete(p.task.id);
     if (p.conv) {
+      await this.d.closing?.(p.conv.id);
       await db.deleteConversation(p.conv.id);
       bus.emit({ type: 'conversation.deleted', conversationId: p.conv.id });
     }
     if (p.task) {
-      await tasks.delete(p.task.id);
       bus.emit({ type: 'task.deleted', taskId: p.task.id, workspaceId: p.task.workspaceId });
     }
     await this.d.prune();
@@ -347,7 +340,7 @@ export class ChannelOps {
     return { conv, task: p.task };
   }
 
-  /** "Make this a task": a discussion channel gets its card (In progress) and a branch, and switches to Work mode. */
+  /** "Make this a task": a discussion channel gets its card (In progress) and a branch, and switches to Build mode. */
   async makeTask(conv: ConversationWithMembers, title?: string): Promise<Pair> {
     const { db, bus, tasks, workspaces } = this.d;
     if (conv.kind !== 'group') throw new ChannelError('only a channel can become a task');

@@ -76,6 +76,19 @@ const LABEL = /^([^:]{1,24}):\s*/;
 /** "Frontend: builds UI…" routes well for the PM; cards show the part after the label. */
 export const blurb = (d: string) => { const s = d.replace(LABEL, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 
+/** One line on what an agent is, for a DM's header and intro: its description, else the first sentence of its persona as
+ *  plain text. Never the whole persona, which can be pages of markdown (the opstack templates'). */
+export function agentIntro(a: { description: string; persona: string }): string {
+  if (a.description.trim()) return a.description.trim();
+  const plain = a.persona
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s?)/gm, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~]+/g, '')
+    .replace(/\s+/g, ' ').trim();
+  return /^.*?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
+}
+
 /** The role at the front of a description ("Project manager: routes work…" → "Project manager"), or null. */
 export function roleOf(d: string): string | null {
   const m = LABEL.exec(d.trim());

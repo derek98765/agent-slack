@@ -5,7 +5,7 @@ import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AGENT_ENGINES, CLAUDE_MODELS, ENGINE_FIELDS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, CLAUDE_MODELS, ENGINE_FIELDS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, CODEX_EFFORTS, effortOptions, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CliModel, type CodexEffort, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, ReplyingError, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
@@ -60,6 +60,18 @@ function ModelSelect({ value, models, onChange }: { value: string; models: Reado
   );
 }
 
+/** The reasoning effort picker (Codex): Auto first, then the levels the picked model takes, plus the stored one when it
+ *  isn't among them. */
+function EffortSelect({ value, model, models, onChange }: { value: CodexEffort | ''; model: string; models: CliModel[]; onChange: (e: CodexEffort | '') => void }) {
+  const offered = effortOptions(models, model);
+  return (
+    <Select aria-label="Reasoning effort" className="mt-1" value={value} onChange={(v) => onChange(v as CodexEffort | '')} options={[
+      { value: '', label: 'Auto' },
+      ...CODEX_EFFORTS.filter((x) => x.id === value || offered.includes(x)).map((x) => ({ value: x.id, label: x.label })),
+    ]} />
+  );
+}
+
 /** Instructions in a big box, for long text. Edits the same value as the form's field. */
 function ExpandedText({ title, value, placeholder, readOnly, onChange, onClose }: {
   title: string; value: string; placeholder: string; readOnly?: boolean; onChange: (v: string) => void; onClose: () => void;
@@ -95,17 +107,18 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** The engine's settings as the form holds them. With a switch waiting, what the user picked is where the agent is going. */
 const engineOf = (a: Agent) => {
   const e = a.switching?.to ?? a;
-  return { engine: e.engine, model: e.model ?? '', sandbox: e.sandbox, networkAccess: e.networkAccess, mindId: e.mindId ?? '' };
+  return { engine: e.engine, model: e.model ?? '', reasoningEffort: (e.reasoningEffort ?? '') as CodexEffort | '', sandbox: e.sandbox, networkAccess: e.networkAccess, mindId: e.mindId ?? '' };
 };
 
 /** Edits `agent`, or makes a new one, starting from `template` when one was picked. `portrait`: the page's pick,
  *  which it shows beside the form and this form saves. */
-export default function AgentForm({ agent, template, onTyped, portrait, actionsIn }: {
+export default function AgentForm({ agent, template, onTyped, onCreated, portrait, actionsIn }: {
   agent?: Agent; template?: AgentTemplate; portrait?: string | null;
   /** Where the Create button goes (under the page's portrait); rendered nowhere until it exists. Omitted: under the form. */
   actionsIn?: HTMLElement | null;
   /** New agent only: told whether the user has typed or picked anything since the form opened. */
   onTyped?: (typed: boolean) => void;
+  onCreated?: (agents: Agent[]) => Promise<void>;
 }) {
   const { closePanel, refresh, select } = useStore();
   // The Manager uses app tools and coordinates every channel.
@@ -127,8 +140,10 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
     replyLength: src?.replyLength ?? ('medium' as ReplyLength),
     askPatterns: (src?.askPatterns ?? ['Bash(rm *)', 'Bash(git push *)']).join('\n'),
     disallowedTools: (src?.disallowedTools ?? []).join('\n'), maxBudgetUsd: src?.maxBudgetUsd?.toString() ?? '',
-    engine: src?.engine ?? ('claude' as AgentEngine), sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
-    mindId: agent?.mindId ?? '', ...(agent ? engineOf(agent) : {}), skills: agent?.skills ?? ([] as string[]), useChrome: agent?.useChrome ?? false,
+    engine: src?.engine ?? ('claude' as AgentEngine), reasoningEffort: '' as CodexEffort | '', sandbox: src?.sandbox ?? ('workspace-write' as CodexSandbox), networkAccess: src?.networkAccess ?? false,
+    // A template's skills and Chrome come with it (stage 51); the agent keeps its own copy of the list.
+    mindId: agent?.mindId ?? '', ...(agent ? engineOf(agent) : {}), skills: agent?.skills ?? template?.skills ?? ([] as string[]),
+    useChrome: agent?.useChrome ?? template?.useChrome ?? false,
   });
   const [expanded, setExpanded] = useState(false);
   /** The portrait to save and to crop the photo from: the create modal's pick, or the agent's own. */
@@ -143,9 +158,13 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
   useEffect(() => {
     if (agent || !engines || f.engine === 'claude') return;
     if (engineStatus(engines, f.engine).available) return;
-    setF((cur) => ({ ...cur, engine: 'claude', model: '' }));
+    setF((cur) => ({ ...cur, engine: 'claude', model: '', reasoningEffort: '' }));
     setFellBack(true);
   }, [engines]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Another model keeps the effort only when it takes that level; otherwise it goes back to Auto. */
+  const pickModel = (model: string) => setF((cur) => ({
+    ...cur, model, reasoningEffort: effortOptions(cli?.models ?? [], model).some((x) => x.id === cur.reasoningEffort) ? cur.reasoningEffort : '',
+  }));
   /** The Mind picked by default when switching to Minds: the first one that's turned on. */
   const firstMind = () => (minds?.minds.find((m) => m.isEnabled) ?? minds?.minds[0])?.mindId ?? '';
   const mind = minds?.minds.find((m) => m.mindId === f.mindId);
@@ -197,7 +216,7 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
     ...(upload ? {} : { avatar: f.avatar }), portrait: shownPortrait,
     language: joinPreset(f.language, f.languageCustom), replyLength: f.replyLength, tone: joinPreset(f.tone, f.toneCustom),
     askPatterns: lines(f.askPatterns), disallowedTools: lines(f.disallowedTools), maxBudgetUsd: (parseBudget(f.maxBudgetUsd) as { value: number | null }).value,
-    engine: f.engine, sandbox: f.sandbox, networkAccess: f.networkAccess,
+    engine: f.engine, reasoningEffort: f.reasoningEffort || null, sandbox: f.sandbox, networkAccess: f.networkAccess,
     ...(f.engine === 'minds' ? { mindId: f.mindId || null } : {}),
     // Saving something else never touches the engine, so it can't cancel a switch that started meanwhile.
     ...(agent && !engineTouched ? Object.fromEntries(ENGINE_FIELDS.map((k) => [k, undefined])) : {}),
@@ -241,10 +260,11 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
         const { agent: created, conversation } = await api.createAgent(body());
         // The agent exists either way; a failed upload is reported but doesn't undo the create.
         if (upload) await api.uploadAgentAvatar(created.id, upload).catch((e) => tell(`The agent was created, but its image could not be saved: ${errText(e)}`, "Couldn't save the image"));
+        if (onCreated) { await onCreated([created]); return; }
         // Once created, a failed refresh must not leave the form open inviting a second, duplicate create.
         closePanel();
         await refresh().catch(() => { /* the agents.changed event refreshes other tabs; this one shows it on the next load */ });
-        await select(conversation.id, true).catch(() => {}); // the new DM shows, beside HQ, Home closed (stage 50)
+        await select(conversation.id, true).catch(() => {}); // the new DM shows, beside the Chat list (stage 50)
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSaving(false); }
@@ -298,10 +318,11 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
               return (
                 <Card as="button" pickable key={e} type="button" role="radio" aria-checked={f.engine === e} disabled={blocked} data-tip={blocked ? why : undefined} aria-description={blocked ? why : undefined}
                   className="engine-card" data-off={blocked || undefined}
-                  // The model names differ per engine, so a switch starts from that engine's default.
+                  // The model names (and effort) differ per engine, so a switch starts from that engine's default.
                   onClick={() => {
                     if (f.engine === e) return;
-                    setF({ ...f, engine: e, model: e === saved.engine ? saved.model : e === agent?.engine ? agent.model ?? '' : '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
+                    const was = e === saved.engine ? saved : e === agent?.engine ? agent : null;
+                    setF({ ...f, engine: e, model: was?.model ?? '', reasoningEffort: was?.reasoningEffort ?? '', mindId: e === 'minds' ? f.mindId || firstMind() : f.mindId });
                   }}>
                   <span className="engine-radio" aria-hidden />
                   <ProviderLogo engine={e} size={18} />
@@ -433,9 +454,16 @@ export default function AgentForm({ agent, template, onTyped, portrait, actionsI
       </Section>
       ) : facts.sandbox ? (
       <Section title="Model">
-        <label className="block text-ui font-bold">Model
-          <ModelSelect value={f.model} models={cli?.models ?? []} onChange={(model) => setF((cur) => ({ ...cur, model }))} />
-          <span className="hint">Auto: {facts.defaultModel.replace(/^Default \((.*)\)$/, '$1')}. Usage is billed to {cli?.authMode === 'api-key' ? `your ${facts.provider} API key` : facts.billing}, so no $ limit applies.</span></label>
+        <div className="flex flex-wrap gap-x-6 gap-y-3 items-start">
+          <label className={`block text-ui font-bold${facts.effort ? ' w-[252px]' : ''}`}>Model
+            <ModelSelect value={f.model} models={cli?.models ?? []} onChange={pickModel} />
+            <span className="hint">Auto: {facts.defaultModel.replace(/^Default \((.*)\)$/, '$1')}. Usage is billed to {cli?.authMode === 'api-key' ? `your ${facts.provider} API key` : facts.billing}, so no $ limit applies.</span></label>
+          {facts.effort && (
+            <label className="block w-[252px] text-ui font-bold">Reasoning effort
+              <EffortSelect value={f.reasoningEffort} model={f.model} models={cli?.models ?? []} onChange={(reasoningEffort) => setF((cur) => ({ ...cur, reasoningEffort }))} />
+              <span className="hint">{CODEX_EFFORTS.find((x) => x.id === f.reasoningEffort)?.hint ?? `Auto: from ~/.codex/config.toml, else the model's own default.`}</span></label>
+          )}
+        </div>
       </Section>
       ) : (
       <Section title="Model & budget">

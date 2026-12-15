@@ -1,0 +1,127 @@
+import { taskOfferOf, taskOfferText, taskReportOf, type Message, type MessageBlock, type TaskOfferBlock, type TaskOfferStatus } from 'shared';
+import type { Db } from './db.ts';
+import type { EventBus } from './events.ts';
+
+/** Stage 52: an agent suggests a task by ending its reply with "TASK: <title>" and a brief. This file reads
+ *  that block and tells the agent later what became of it; chatTasks.ts starts the task and reports back. */
+
+// Capitals only: "Task: …" is an ordinary way to start a line.
+const TASK_START = /^\s*(?:#+\s*)?\**TASK\**\s*:\s*\**\s*(\S.*?)\s*\**\s*$/;
+const FENCE = /^\s*(?:```|~~~)/;
+const MAX_TITLE = 80;
+
+export interface ParsedTask { prose: string; title: string; brief: string }
+
+const blank = (lines: string[]) => lines.every((l) => !l.trim());
+
+/** The Manager writes "SAY: …" lines in a channel: each is a short message of its own, without the keyword. */
+export const spoken = (text: string): string => text.replace(/^[ \t]*\**(?:SAY|ASK|QUEUE)\**:\**[ \t]*/gm, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+/** A reply's suggested task: the title on its "TASK:" line and everything under it as the brief. What comes before is
+ *  the prose. Null without a TASK line, a title or a brief. A TASK line inside a code block is an example, unless the
+ *  code block holds the whole suggestion and ends the reply (some models wrap it). */
+export function parseTaskBlock(text: string): ParsedTask | null {
+  const lines = text.split('\n');
+  let fence = -1; // the line an open code block started on
+  for (let i = 0; i < lines.length; i++) {
+    if (FENCE.test(lines[i])) { fence = fence < 0 ? i : -1; continue; }
+    const m = TASK_START.exec(lines[i]);
+    if (!m) continue;
+    let end = lines.length;
+    if (fence >= 0) {
+      while (end > i && !FENCE.test(lines[end - 1])) end--;
+      end -= 1;
+      if (end <= i || !blank(lines.slice(fence + 1, i)) || !blank(lines.slice(end + 1))) continue;
+    }
+    const brief = lines.slice(i + 1, end).join('\n').trim();
+    if (!brief) return null;
+    const title = m[1].length > MAX_TITLE ? `${m[1].slice(0, MAX_TITLE - 1).trimEnd()}…` : m[1];
+    return { prose: spoken(lines.slice(0, fence >= 0 ? fence : i).join('\n')), title, brief };
+  }
+  return null;
+}
+
+/** The message a reply that suggests a task is stored as: its own blocks, with the TASK block taken out of the text and
+ *  the card's block at the end. Null when the reply suggests none. `sourceMessageId`: see TaskOfferBlock. */
+export function taskOfferMessage(blocks: MessageBlock[], text: string, sourceMessageId?: string): { text: string; blocks: MessageBlock[] } | null {
+  const whole = parseTaskBlock(text);
+  let at = -1;
+  blocks.forEach((b, i) => { if (b.type === 'text' && parseTaskBlock(b.text)) at = i; });
+  const own = blocks[at];
+  const parsed = own?.type === 'text' ? parseTaskBlock(own.text) : whole;
+  if (!parsed) return null;
+  const offer: TaskOfferBlock = { type: 'task_offer', title: parsed.title, brief: parsed.brief, status: 'open', ...(sourceMessageId ? { sourceMessageId } : {}) };
+  const prose = (b: MessageBlock | null): MessageBlock[] => (parsed.prose ? [{ ...b, type: 'text', text: parsed.prose }] : []);
+  const rest = own
+    ? blocks.flatMap((b, i) => (i === at ? prose(b) : [b]))
+    : [...blocks.filter((b) => b.type !== 'text'), ...prose(null)]; // the title and the brief came in separate blocks
+  return { text: taskOfferText(whole?.prose ?? parsed.prose, offer), blocks: [...rest, offer] };
+}
+
+/** Writes what became of a suggested task into its message. Null when it was already decided (or the message is gone). */
+export async function settleTaskOffer(db: Db, bus: EventBus, messageId: string, patch: Partial<TaskOfferBlock> & Pick<TaskOfferBlock, 'status'>, from: TaskOfferStatus[] = ['open']): Promise<Message | null> {
+  const cur = await db.getMessage(messageId);
+  const offer = cur && taskOfferOf(cur);
+  if (!offer || !from.includes(offer.status)) return null;
+  const next: TaskOfferBlock = { ...offer, ...patch, decidedAt: new Date().toISOString() };
+  const prose = cur.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n\n');
+  const message = await db.updateMessage(cur.id, { text: taskOfferText(prose, next), blocks: cur.blocks.map((b) => (b.type === 'task_offer' ? next : b)) }, cur.blocks);
+  if (message) bus.emit({ type: 'message.updated', message });
+  return message;
+}
+
+/** The same task suggested again (after "also do X", say): only the newest card can be started. */
+export async function replaceOlderOffers(db: Db, bus: EventBus, newest: Message): Promise<void> {
+  const title = taskOfferOf(newest)?.title.toLowerCase();
+  const rows = await db.sql.many<{ id: string }>(`SELECT id FROM messages WHERE conversation_id = $1 AND id <> $2
+    AND blocks LIKE '%"type":"task_offer"%' AND blocks LIKE '%"status":"open"%'`, [newest.conversationId, newest.id]);
+  for (const { id } of rows) {
+    const m = await db.getMessage(id);
+    if (m && taskOfferOf(m)?.title.toLowerCase() === title) await settleTaskOffer(db, bus, id, { status: 'replaced' });
+  }
+}
+
+/** What happened to the tasks suggested in a DM since the agent's session last read it, for a session that is resumed:
+ *  it only gets the user's new message otherwise. `lastSeenId`: the last message that session saw. Empty when nothing. */
+export function taskNews(messages: Message[], lastSeenId: string | null): string {
+  const seen = messages.find((m) => m.id === lastSeenId);
+  if (!seen && lastSeenId) return '';
+  // A session that only answered beside the agents (beside.ts) has read nothing yet.
+  const since = seen ? Date.parse(seen.createdAt) : 0;
+  const reports = messages.filter((m) => Date.parse(m.createdAt) > since).flatMap((m) => taskReportOf(m) ?? []);
+  const decided = messages.flatMap((m) => taskOfferOf(m) ?? []).filter((o) => o.decidedAt && Date.parse(o.decidedAt) >= since);
+  const started = decided.filter((o) => o.status === 'started' && !reports.some((r) => r.conversationId === o.conversationId));
+  return [
+    ...started.map((o) => `- "${o.title}" was started and runs in its own channel, #${o.channel}.`),
+    ...decided.filter((o) => o.status === 'todo').map((o) => `- "${o.title}" was added to the project's TODO.md, to be built later.`),
+    ...reports.map((r) => `- "${r.title}" ${r.outcome === 'done' ? 'finished' : r.outcome === 'failed' ? 'failed' : 'was stopped'} in #${r.channel}: ${r.result.replace(/\s+/g, ' ')}`),
+  ].join('\n');
+}
+
+const MAX_RESULT = 500;
+
+/** An agent's final words in a reply: the text after its last tool call, else the whole text. */
+export function finalText(m: Pick<Message, 'text' | 'blocks'>): string {
+  const lastCall = m.blocks.reduce((at, b, i) => (b.type === 'tool_use' || b.type === 'tool_result' ? i : at), -1);
+  return m.blocks.slice(lastCall + 1).flatMap((b) => (b.type === 'text' ? [b.text.trim()] : [])).filter(Boolean).join('\n\n') || m.text.trim();
+}
+
+/** A result short enough for the chat it is posted in: whole lines up to about 500 characters. The channel has the rest. */
+export function shortResult(text: string, userName: string): string {
+  // "@Derek The page is done": the greeting is for the channel.
+  const body = text.trim().replace(new RegExp(`^@${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s,:]+(.)`, 'i'), (_m, first: string) => first.toUpperCase());
+  if (body.length <= MAX_RESULT) return body;
+  const lines: string[] = [];
+  let size = 0;
+  for (const line of body.split('\n')) {
+    if (size + line.length > MAX_RESULT) break;
+    lines.push(line);
+    size += line.length + 1;
+  }
+  // One long first line: cut at a word.
+  if (!lines.some((l) => l.trim())) return `${body.slice(0, MAX_RESULT).replace(/\s+\S*$/, '')}…`;
+  // Never end inside a code block, which would swallow what follows it.
+  const fences = lines.flatMap((l, i) => (FENCE.test(l) ? [i] : []));
+  if (fences.length % 2) lines.length = fences.at(-1)!;
+  return `${lines.join('\n').trimEnd()}\n\n…`;
+}

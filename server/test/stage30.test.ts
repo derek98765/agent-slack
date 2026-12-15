@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BUILT_IN_TEMPLATES, TEAM_PACKS, TEMPLATE_CATEGORIES, type AgentTemplate } from 'shared';
+import { BUILT_IN_TEMPLATES, OPSTACK_TEMPLATES, TEMPLATE_CATEGORIES, type AgentTemplate } from 'shared';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { TurnCoordinator } from '../src/turns.ts';
@@ -37,32 +37,45 @@ async function setup(opts: { codex?: boolean; codexDir?: string } = {}) {
 }
 
 describe('stage 30: templates and teams', () => {
-  it('ships 11 built-in templates, each in a category, with unique ids and names', () => {
-    expect(BUILT_IN_TEMPLATES).toHaveLength(11);
-    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.id)).size).toBe(11);
-    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(11);
+  it('ships the six stage 51 templates, each in a category, with unique ids and names', () => {
+    expect(BUILT_IN_TEMPLATES.map((t) => t.id)).toEqual(['design-engineer', 'qa-reviewer', 'visual-designer', '2d-artist', '3d-artist', 'video-animator']);
+    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(6);
+    expect(TEMPLATE_CATEGORIES).toEqual(['Build', 'Design', 'Creative', 'QA']);
     for (const t of BUILT_IN_TEMPLATES) expect(TEMPLATE_CATEGORIES).toContain(t.category);
     for (const c of TEMPLATE_CATEGORIES) expect(BUILT_IN_TEMPLATES.some((t) => t.category === c)).toBe(true);
     expect(BUILT_IN_TEMPLATES.filter((t) => t.engine === 'codex').map((t) => t.id)).toEqual(['2d-artist']);
-    expect(BUILT_IN_TEMPLATES.find((t) => t.id === 'project-manager')?.disallowedTools).toContain('Edit');
+    expect(Object.fromEntries(BUILT_IN_TEMPLATES.map((t) => [t.id, t.portrait]))).toEqual({
+      'design-engineer': 'derek-fung.webp', 'qa-reviewer': 'tung-gor.webp', 'visual-designer': 'keung-mak.webp',
+      '2d-artist': 'venus-lau-1.webp', '3d-artist': 'chris-wong.webp', 'video-animator': 'felix-wong.webp',
+    });
   });
 
-  it("builds every team from real template ids", () => {
-    expect(TEAM_PACKS.map((p) => p.id)).toEqual(['web-app', 'landing', 'launch', 'studio']);
-    for (const p of TEAM_PACKS) {
-      expect(p.templateIds.length).toBeGreaterThan(1);
-      for (const id of p.templateIds) expect(BUILT_IN_TEMPLATES.some((t) => t.id === id)).toBe(true);
+  it("takes the opstack templates' instructions, skills and limits from opstack, as portable references", () => {
+    const byId = (id: string) => BUILT_IN_TEMPLATES.find((t) => t.id === id)!;
+    for (const id of ['design-engineer', 'qa-reviewer', 'visual-designer']) {
+      const t = byId(id);
+      expect(t.persona).toBe(OPSTACK_TEMPLATES[id as keyof typeof OPSTACK_TEMPLATES].persona);
+      expect(t.skills.length).toBeGreaterThan(0);
+      // Stored so they work on both laptops: the global skill's name, never a machine's own path.
+      for (const s of t.skills) expect(s).toMatch(/^~\/\.claude\/skills\/[\w.-]+$/);
+      expect(t.useChrome).toBe(true);
+      // opstack's shared-memory section stays there: the app keeps each agent's notes itself.
+      expect(t.persona).not.toMatch(/agent-memory|~\/Projects|\/Users\//);
     }
+    expect(byId('qa-reviewer').disallowedTools).toEqual(['Edit', 'NotebookEdit']);
+    for (const id of ['2d-artist', '3d-artist', 'video-animator']) expect(byId(id)).toMatchObject({ skills: [], useChrome: false });
   });
 
   it('lists only the built-in templates, even with old files in data/templates', async () => {
     const { dataDir, call } = await setup();
     mkdirSync(join(dataDir, 'templates', 'bard'), { recursive: true });
     writeFileSync(join(dataDir, 'templates', 'bard', 'AGENT.md'), '---\nname: Bard\ndescription: sings\n---\nSing.\n');
-    const list = (await (await call('GET', '/api/templates')).json()) as { templates: AgentTemplate[]; packs: unknown[] };
+    const list = (await (await call('GET', '/api/templates')).json()) as { templates: AgentTemplate[]; packs?: unknown };
     expect(list.templates.map((t) => t.id)).toEqual(BUILT_IN_TEMPLATES.map((t) => t.id));
-    expect(list.packs).toHaveLength(4);
+    expect(list.packs).toBeUndefined();
     expect((await call('POST', '/api/templates', { agentId: 'pm' })).status).toBe(404);
+    // Team packs are gone (stage 51).
+    expect((await call('POST', '/api/packs/web-app', { title: 'x', workspaceId: 'w' })).status).toBe(404);
   });
 
   it("reports each agent's latest reply in any conversation", async () => {
@@ -85,7 +98,7 @@ describe('stage 30: templates and teams', () => {
 describe('stage 30: import from Codex and Minds', () => {
   const codexDir = () => {
     const dir = mkdtempSync(join(tmpdir(), 'codex-agents-'));
-    writeFileSync(join(dir, 'explorer.toml'), 'name = "explorer"\ndescription = "Read-only exploration"\nmodel = "gpt-6"\nsandbox_mode = "read-only"\ndeveloper_instructions = """\nFind evidence.\n"""\n');
+    writeFileSync(join(dir, 'explorer.toml'), 'name = "explorer"\ndescription = "Read-only exploration"\nmodel = "gpt-6"\nmodel_reasoning_effort = "high"\nsandbox_mode = "read-only"\ndeveloper_instructions = """\nFind evidence.\n"""\n');
     writeFileSync(join(dir, 'plain.toml'), 'description = "No name"\n');
     writeFileSync(join(dir, 'broken.toml'), 'name = ');
     writeFileSync(join(dir, 'notes.md'), '# not an agent');
@@ -100,7 +113,7 @@ describe('stage 30: import from Codex and Minds', () => {
     const res = await call('POST', '/api/import/agents', { source: 'codex', files: ['explorer.toml'] });
     expect(res.status).toBe(201);
     const agent = db.listAgents().find((a) => a.name === 'explorer')!;
-    expect(agent).toMatchObject({ engine: 'codex', model: 'gpt-6', sandbox: 'read-only', persona: 'Find evidence.', description: 'Read-only exploration' });
+    expect(agent).toMatchObject({ engine: 'codex', model: 'gpt-6', reasoningEffort: 'high', sandbox: 'read-only', persona: 'Find evidence.', description: 'Read-only exploration' });
     expect((await call('POST', '/api/import/agents', { source: 'codex', files: ['broken.toml'] })).status).toBe(400);
     expect((await call('POST', '/api/import/agents', { source: 'codex', files: ['../x.toml'] })).status).toBe(400);
   });

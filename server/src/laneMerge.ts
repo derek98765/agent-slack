@@ -62,6 +62,8 @@ export interface LaneMergeDeps {
 export class LaneMerger {
   /** What happens once every lane has been merged or skipped: the report (set by the app). */
   onMerged: ((originalId: string) => Promise<void>) | null = null;
+  /** A TODO run that was stopped (stage 54): a lane that conflicts is skipped, nobody works on it any more. */
+  stopped: ((originalId: string) => Promise<boolean>) | null = null;
 
   constructor(private readonly d: LaneMergeDeps) {
     d.runner.onAllFinished = (id) => this.merge(id);
@@ -89,7 +91,7 @@ export class LaneMerger {
     if (plan.phase === 'running') {
       plan.phase = 'merging';
       await db.setLanePlan(originalId, plan);
-      await this.note(originalId, `Every lane has finished: merging the verified lanes into \`${original.branch}\`, one at a time.`);
+      if (plan.laneIds.length > 1) await this.note(originalId, `Every lane has finished: merging the verified lanes into \`${original.branch}\`, one at a time.`);
     }
     const save = async (r: LaneMergeResult) => {
       plan.merges = [...plan.merges.filter((m) => m.laneId !== r.laneId), r];
@@ -121,6 +123,7 @@ export class LaneMerger {
       const outcome = await this.mergeOne(dir, original, lane, state!, done ?? null);
       if (outcome.kind === 'conflict') {
         const rounds = (done?.conflictRounds ?? 0) + 1;
+        if (await this.stopped?.(originalId)) { await skip(`it conflicts with the other work in ${outcome.files.join(', ')}, and the run was stopped`); continue; }
         if (rounds > MAX_FIX_ROUNDS) { await skip(`its merge still conflicts after ${MAX_FIX_ROUNDS} rounds (${outcome.files.join(', ')})`, { conflictRounds: rounds - 1 }); continue; }
         await save({ laneId, result: 'conflict', note: outcome.files.join(', '), conflictRounds: rounds, before: outcome.before });
         await this.handToBuilder(original, lane, state!, outcome.files, rounds);
@@ -157,12 +160,17 @@ export class LaneMerger {
       if (existsSync(join(gitDir(dir), 'MERGE_HEAD'))) tryGit(dir, ['merge', '--abort']);
       tryGit(dir, ['reset', '--hard', before]);
     };
+    // Never undo anything in a folder that held unsaved work when we started: `back()` resets it. Only a merge the builder
+    // left unfinished in a conflict round (MERGE_HEAD) is ours to undo. Anything else uncommitted stays exactly as it is,
+    // so nothing is merged or built here either (a failed build would have to be undone).
+    const status = tryGit(dir, ['status', '--porcelain', '--untracked-files=no']);
+    const halfMerge = !!earlier && existsSync(join(gitDir(dir), 'MERGE_HEAD'));
+    if ((!status.ok || status.out) && !halfMerge) {
+      return { kind: 'skip', note: `#${original.title}'s folder has uncommitted changes, so nothing was merged into it, no build was run, and its files were left as they are` };
+    }
     const merged = tryGit(dir, ['merge-base', '--is-ancestor', branch, 'HEAD']).ok;
     if (!merged) {
       if (earlier) back(); // the builder's round didn't land the merge: start again from where it began
-      else if (git(dir, ['status', '--porcelain', '--untracked-files=no'])) {
-        return { kind: 'skip', note: `#${original.title}'s folder has uncommitted changes, so nothing was merged into it` };
-      }
       const email = tryGit(dir, ['config', 'user.email']);
       const who = email.ok && email.out ? [] : ['-c', 'user.name=Agent Chat', '-c', 'user.email=agent-chat@localhost'];
       const res = tryGit(dir, [...who, 'merge', '--no-ff', '--no-edit', '-m', `Merge lane ${state.n} (${branch}) into ${original.branch}`, branch]);

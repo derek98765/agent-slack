@@ -52,7 +52,7 @@ export default function ActivityPage() {
   const selected = shown.find((i) => i.id === selectedId) ?? null;
   const first = shown[0];
   useEffect(() => {
-    if (!selected && first) void showActivityItem(first, false); // not your pick: Chat's list stays (stage 50)
+    if (!selected && first) void showActivityItem(first, false); // not your pick: Home's list stays (stage 50)
   }, [selected, first]);
 
   // A tab row: ← → (and Home / End) move between the tabs and pick, Tab leaves the row from the picked one.
@@ -138,20 +138,11 @@ function ActivitySkeleton() {
   );
 }
 
-/** What the feed is for, before anything has landed in it: one example per tab's kind of item. */
-const EXAMPLES = [
-  { icon: 'chat', text: 'An agent replied in your DM or mentioned you' },
-  { icon: 'code', text: 'An agent asks before running a command' },
-  { icon: 'warning', text: 'A reply or a task ran into a problem' },
-  { icon: 'check-circle', text: 'Agents finished work, opened a PR or created files' },
-];
+/** What the feed is for, before anything has landed in it: one quiet line. */
 function ActivityExamples() {
   return (
     <div className="act-empty">
-      <p className="text-ui">When an agent needs you or finishes work, it shows up here. For example:</p>
-      <ul className="act-empty-list">
-        {EXAMPLES.map((x) => <li key={x.text}><Icon name={x.icon} size={18} />{x.text}</li>)}
-      </ul>
+      <p className="text-ui">When an agent needs you or finishes work, it shows up here.</p>
     </div>
   );
 }

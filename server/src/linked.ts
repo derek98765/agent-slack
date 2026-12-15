@@ -24,11 +24,17 @@ export function agentRepoOf(path: string): string | null {
   }
 }
 
-const strList = (v: unknown): string[] => {
+/** A frontmatter list: a YAML list or a comma-separated line. */
+export const strList = (v: unknown): string[] => {
   if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string').map((s) => s.trim()).filter(Boolean);
   return typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [];
 };
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/** Whether an agent file counts on the user's Chrome: it names the Chrome skill, or its instructions mention Chrome.
+ *  The Chrome skill isn't a folder: it turns on Chrome instead. */
+export const CHROME_SKILL = 'anthropic-skills:chrome-browser';
+export const wantsChrome = (skillNames: readonly string[], body: string): boolean => skillNames.includes(CHROME_SKILL) || /\bChrome\b/.test(body);
 
 export interface SourceFile {
   name: string; description: string; persona: string; model: string | null; codexModel: string | null;
@@ -52,7 +58,7 @@ export function readSource(path: string, home = homedir()): SourceFile {
     model: model && model !== 'inherit' ? model : null, codexModel: text(f.codex_model) || null,
     skills: names.filter((n) => /^[\w.-]+$/.test(n) && existsSync(join(home, '.claude', 'skills', n, 'SKILL.md'))).map((n) => `~/.claude/skills/${n}`),
     disallowedTools: strList(f.disallowedTools), tools,
-    wantsChrome: names.includes('anthropic-skills:chrome-browser') || /\bChrome\b/.test(body),
+    wantsChrome: wantsChrome(names, body),
   };
 }
 

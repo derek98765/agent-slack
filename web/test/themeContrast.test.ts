@@ -11,7 +11,7 @@ const PAGE = ['--surface', '--surface-muted', '--surface-hover', '--surface-rais
 const TINTS = ['--accent-soft', '--info-soft', '--success-soft', '--success-faint', '--danger-soft', '--warn-soft', '--warn-faint',
   '--grad-picked', '--grad-surface', '--highlight', '--highlight-flash', '--purple-50', '--purple-200'];
 const each = (text: string, on: string[]) => on.map((bg): [string, string[]] => [text, [bg]]);
-/** The sidebar's HQ | Projects switch (.seg.frame): its track, a hovered half on it, and the picked half. */
+/** The sidebar's Chat | Work switch (.seg.frame): its track, a hovered half on it, and the picked half. */
 const SWITCH = [['--sb-grad', '--switch-track'], ['--sb-grad', '--switch-track', 'color-mix(in srgb, var(--switch-ink) 12%, transparent)']];
 const SWITCH_PICKED = ['--sb-grad', '--switch-track', '--switch-pick'];
 
@@ -39,7 +39,7 @@ const TEXT: [string, string[]][] = [
   ['--sb-text-strong', ['--sb-grad', 'rgb(var(--frame) / .18)']], ['--sb-text-strong', ['--sb-grad', '--sb-bg-hover', 'rgb(var(--frame) / .18)']], // the badge on the other rows
   ['--item-ink', ['--surface-muted', '--item-bg']],
   ['--sb-text-strong', ['--app-grad', '--rail-active']],
-  // The HQ | Projects switch: the other half, hovered, and the picked one
+  // The Chat | Work switch: the other half, hovered, and the picked one
   ...SWITCH.map((on): [string, string[]] => ['--switch-ink', on]), ['--switch-pick-ink', SWITCH_PICKED],
   // Code and diffs
   ...each('--code-ink', ['--code-bg']), ...['keyword', 'title', 'constant', 'string', 'builtin', 'comment', 'tag', 'bullet'].map((c): [string, string[]] => [`--code-${c}`, ['--code-bg']]),
@@ -59,7 +59,7 @@ const MARKS: [string, string[]][] = [
   ['--sb-live', ['--sb-grad']], ['--sb-live', ['--sb-grad', '--sb-bg-hover']], ['--item-live', ['--sb-grad', '--item-bg']],
   ['--item-ink', ['--sb-grad', '--item-bg', 'rgb(var(--frame) / .2)']], ['--item-ring', ['--sb-grad', '--item-bg']], // the picked row's ⋯, hovered, and its focus ring
   ['--sb-ring', ['--app-grad']], ['--sb-ring', ['--sb-grad']], ['--sb-ring', ['--sb-grad', '--sb-bg-hover']],
-  // The HQ | Projects switch: Projects' working dot and the focus ring on the track, hovered or not, and on the picked half
+  // The Chat | Work switch: Work's working dot and the focus ring on the track, hovered or not, and on the picked half
   ...SWITCH.flatMap((on): [string, string[]][] => [['--switch-live', on], ['--sb-text-strong', on]]), ['--switch-pick-ink', SWITCH_PICKED],
   // Activity's status icons and unread filter use these paired colors on the frame.
   ['--danger-ink', ['--danger-soft']], ['--warn-ink', ['--warn-soft']],
@@ -67,6 +67,8 @@ const MARKS: [string, string[]][] = [
   // The checkbox (ui/Checkbox.tsx): an unticked box's border on the page, the tick on the ticked box (its --accent fill
   // on the page is the first line of this list)
   ...each('--line-check', PAGE), ['--surface', ['--accent']],
+  // A stressed word in setup's speech bubble: the text on its marker swipe
+  ['--ink', ['--surface-raised', '--marker']],
 ];
 const css = (t: string) => (t.startsWith('--') ? `var(${t})` : t);
 const fails = (id: string, pairs: [string, string[]][], min: number) => {
@@ -96,7 +98,7 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
     ['--ink', ['--surface'], 3], ['--ink', ['--surface-muted'], 3]],
   'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
-  '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there', '.member-item.added > :not(.btn)': 'already added: nothing to do there',
+  '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened",
   '.agent-first-faces > :is(:nth-child(2), :nth-child(4))': 'decorative portraits', '.agent-first-faces > :is(:first-child, :last-child)': 'decorative portraits',
   '.task-work': 'avatars: its text only shows with .live, at full strength', '.cost-row:hover .cost-bar': 'a bar',

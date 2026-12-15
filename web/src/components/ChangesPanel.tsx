@@ -1,5 +1,4 @@
 import { Button, Card } from './ui/Controls.tsx';
-import { Checkbox } from './ui/Checkbox.tsx';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BranchChanges, ConversationWithMembers } from 'shared';
@@ -9,7 +8,7 @@ import { formatWhen } from '../tasks.ts';
 import Icon from './Icon.tsx';
 import Diff from './Diff.tsx';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
-import Modal, { ModalHead } from './Modal.tsx';
+import MergeDialog, { Confirm } from './MergeDialog.tsx';
 import { ask } from '../dialog.tsx';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -24,26 +23,6 @@ export function splitPatch(patch: string): Map<string, string> {
   return out;
 }
 
-/** A confirm dialog above Details. */
-function Confirm({ title, children, confirmLabel, busy, error, onConfirm, onClose }: {
-  title: string; children: React.ReactNode; confirmLabel: string; busy: boolean; error: string | null;
-  onConfirm: () => void; onClose: () => void;
-}) {
-  return (
-    <Modal label={title} onClose={onClose} busy={busy} top className="w-[432px]">
-      <ModalHead title={title} onClose={onClose} small />
-      <div className="px-5 pb-5 space-y-4">
-        <div className="text-sm space-y-3">{children}</div>
-        {error && <div className="text-ui text-danger" role="alert">{error}</div>}
-        <div className="flex justify-end gap-2">
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button appearance="primary" onClick={onConfirm} disabled={busy} autoFocus>{busy ? 'Working…' : confirmLabel}</Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 /** The Changes tab: what the channel's branch has against the base branch, and the buttons to merge it or open a PR. */
 export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }) {
   const [data, setData] = useState<BranchChanges | null>(null);
@@ -52,8 +31,6 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
   const [dialog, setDialog] = useState<'merge' | 'pr' | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const [moveToDone, setMoveToDone] = useState(true);
-  const [removeWorktree, setRemoveWorktree] = useState(true);
   const [notice, setNotice] = useState<React.ReactNode>(null);
   const working = useStore((s) => liveTurnsFor(s.liveTurns, conv.id).length > 0);
   const workspace = useStore((s) => s.workspaces.find((w) => w.id === conv.workspaceId));
@@ -68,14 +45,10 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
   useEffect(() => { if (wasWorking.current && !working) void load(); wasWorking.current = working; }, [working, load]);
 
   const closeDialog = useCallback(() => { setDialog(null); setDialogError(null); }, []);
-  const merge = async () => {
-    setBusy(true); setDialogError(null);
-    try {
-      const r = await api.merge(conv.id, { moveToDone: moveToDone && !!conv.taskId, removeWorktree: removeWorktree && !!data?.worktreePath });
-      setDialog(null);
-      setNotice(<>Merged <b>{data?.branch}</b> into <b>{data?.base}</b> ({r.commit.slice(0, 7)}).{r.worktreeError ? ` ${r.worktreeError}` : ''}</>);
-      await load();
-    } catch (e) { setDialogError(errText(e)); } finally { setBusy(false); }
+  const merged = (r: { commit: string; worktreeError: string | null }) => {
+    setDialog(null);
+    setNotice(<>Merged <b>{data?.branch}</b> into <b>{data?.base}</b> ({r.commit.slice(0, 7)}).{r.worktreeError ? ` ${r.worktreeError}` : ''}</>);
+    void load();
   };
   const openPr = async () => {
     setBusy(true); setDialogError(null);
@@ -163,7 +136,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
 
       <div className="flex items-center gap-2 flex-wrap">
         <Button appearance="primary" disabled={data.merged || working} data-tip={whyNot} aria-description={whyNot}
-          onClick={() => { setMoveToDone(true); setRemoveWorktree(true); setDialog('merge'); }}>Merge into {data.base}</Button>
+          onClick={() => setDialog('merge')}>Merge into {data.base}</Button>
         {data.canPr && <Button disabled={data.merged || working} onClick={() => setDialog('pr')}>Open PR</Button>}
         {data.merged && data.worktreePath && <Button disabled={working} onClick={() => void dropWorktree()}>Remove worktree</Button>}
       </div>
@@ -209,14 +182,7 @@ export default function ChangesPanel({ conv }: { conv: ConversationWithMembers }
       )}
 
       <AnimatePresence>
-      {dialog === 'merge' && (
-        <Confirm key="merge" title={`Merge into ${data.base}`} confirmLabel="Merge" busy={busy} error={dialogError} onConfirm={() => void merge()} onClose={closeDialog}>
-          <p>Merges <b>{data.branch}</b> into <b>{data.base}</b> in <span className="font-mono text-xs">{data.repoPath}</span>, with a merge commit.</p>
-          <p className="text-ui text-ink-muted">Your checkout must be on {data.base} with no uncommitted changes. On a conflict nothing is changed.</p>
-          {conv.taskId && <label className="flex items-center gap-2"><Checkbox checked={moveToDone} onChange={(e) => setMoveToDone(e.target.checked)} />Move the task to Done</label>}
-          {data.worktreePath && <label className="flex items-center gap-2"><Checkbox checked={removeWorktree} onChange={(e) => setRemoveWorktree(e.target.checked)} />Remove the worktree (the branch is kept)</label>}
-        </Confirm>
-      )}
+      {dialog === 'merge' && <MergeDialog key="merge" conv={conv} data={data} onMerged={merged} onClose={closeDialog} />}
       {dialog === 'pr' && (
         <Confirm key="pr" title="Open a pull request" confirmLabel="Push and open PR" busy={busy} error={dialogError} onConfirm={() => void openPr()} onClose={closeDialog}>
           <p>Pushes <b>{data.branch}</b> to origin and opens a pull request into <b>{data.base}</b> with the gh CLI.</p>

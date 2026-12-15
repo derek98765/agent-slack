@@ -14,15 +14,16 @@ import MessagePane from './components/MessagePane.tsx';
 import NewAgentPage from './components/NewAgentPage.tsx';
 import EditAgentPage from './components/EditAgentPage.tsx';
 import NewChannelModal from './components/NewChannelModal.tsx';
+import HqChannelsModal from './components/HqChannelsModal.tsx';
 import Rail from './components/Rail.tsx';
 import AccountSettingsModal from './components/AccountSettingsModal.tsx';
 import NotificationBanner from './components/NotificationBanner.tsx';
 import LaptopBanners from './components/LaptopBanners.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TaskPage from './components/TaskPage.tsx';
-import TeamModal from './components/TeamModal.tsx';
 import TopBar from './components/TopBar.tsx';
 import WorkspaceSettingsModal from './components/WorkspaceSettingsModal.tsx';
+import { SidePaneSlot } from './components/SidePane.tsx';
 import { agentEditor, connectWebSocket, useStore } from './store.ts';
 import { followHash, trackNav } from './nav.ts';
 import { ContextMenu } from './menu.tsx';
@@ -64,7 +65,8 @@ function AgentChat() {
   };
   const load = useStore((s) => s.load);
   const detailsOpen = useStore((s) => s.details.open);
-  const membersConv = useStore((s) => s.conversations.find((c) => c.id === s.membersFor));
+  const membersDialog = useStore((s) => s.membersDialog);
+  const membersConv = useStore((s) => s.conversations.find((c) => c.id === s.membersDialog?.channelId));
   const closeMembers = useStore((s) => s.closeMembers);
   const agentPage = useStore((s) => s.agentPage);
   const panel = useStore((s) => s.panel);
@@ -95,14 +97,16 @@ function AgentChat() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
   const chat = view === 'chat' && !editor;
-  // Which page fills the stage beside the rail. A full page (Create / Edit agent) swipes in from the right over the
-  // view it came from and swipes back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
+  // Which page fills the stage beside the rail. A full page (Create / Edit agent) comes forward over the view it came
+  // from and sinks back out; the side-by-side views (Chat, Tasks, Activity, Agents) fade into each other.
   const pageKey = editor ?? view;
   const move = useStageMove(pageKey, editor !== null);
+  const [paneSlot, setPaneSlot] = useState<HTMLDivElement | null>(null);
   const resetSb = () => { setSbWidth(260); try { localStorage.setItem(SB_KEY, '260'); } catch { /* ignore */ } };
   return (
     <MotionConfig reducedMotion="user">
-    <div className="h-screen grid grid-rows-[41px_1fr] grid-cols-[65px_minmax(0,1fr)] overflow-hidden bg-(image:--app-grad)">
+    <SidePaneSlot.Provider value={paneSlot}>
+    <div className="h-screen grid grid-rows-[41px_1fr] grid-cols-[65px_minmax(0,1fr)_auto] overflow-hidden bg-(image:--app-grad)">
       <TopBar />
       <Rail />
       <div className="app-stage">
@@ -123,16 +127,19 @@ function AgentChat() {
           </motion.div>
         </AnimatePresence>
       </div>
+      {/* A chat's Status or Activity panel: its own card beside the stage (SidePane.tsx). */}
+      <div ref={setPaneSlot} className="side-pane-slot" />
       <AnimatePresence>
         {panel?.kind === 'newChannel' && <NewChannelModal key="newChannel" />}
-        {panel?.kind === 'team' && <TeamModal key="team" />}
+        {panel?.kind === 'hqChannels' && <HqChannelsModal key="hqChannels" />}
         {panel?.kind === 'addWorkspace' && <AddWorkspaceModal key="addWorkspace" />}
         {panel?.kind === 'workspaceSettings' && <WorkspaceSettingsModal key="workspaceSettings" workspaceId={panel.workspaceId} initial={panel.section} />}
         {account && <AccountSettingsModal key="account" initial={account} />}
         {panel?.kind === 'admin' && <AdminModal key={`admin:${panel.agentId}`} agentId={panel.agentId} />}
         {panel?.kind === 'cleanup' && <CleanupModal key="cleanup" messageId={panel.messageId} />}
         {detailsOpen && !editor && <DetailsModal key="details" />}
-        {membersConv && <MembersModal key="members" conv={membersConv} onClose={closeMembers} />}
+        {membersDialog && membersConv && <MembersModal key={`members:${membersConv.id}:${membersDialog.screen}`}
+          conv={membersConv} initialScreen={membersDialog.screen} onClose={closeMembers} />}
       </AnimatePresence>
       <div className="banner-stack"><LaptopBanners /><NotificationBanner /></div>
       <Viewer />
@@ -140,6 +147,7 @@ function AgentChat() {
       <DialogHost />
       <TooltipHost />
     </div>
+    </SidePaneSlot.Provider>
     </MotionConfig>
   );
 }
@@ -156,13 +164,13 @@ function ChatMain({ agentPage }: { agentPage: string | null }) {
   );
 }
 
-/** How the stage moves to a new page: a swipe into or out of a full page, else a fade. Worked out once per change of
+/** How the stage moves to a new page: a full page coming forward or going back, else a fade. Worked out once per change of
  *  page (during render, so the new page and the one leaving both get it). */
 function useStageMove(key: string, full: boolean): StageMove {
   const last = useRef({ key, full, move: { kind: 'fade', dir: 0 } as StageMove });
   if (last.current.key !== key) {
     const was = last.current.full;
-    const move: StageMove = full ? { kind: 'swipe', dir: 1 } : was ? { kind: 'swipe', dir: -1 } : { kind: 'fade', dir: 0 };
+    const move: StageMove = full ? { kind: 'page', dir: 1 } : was ? { kind: 'page', dir: -1 } : { kind: 'fade', dir: 0 };
     last.current = { key, full, move };
   }
   return last.current.move;

@@ -1,6 +1,8 @@
 import { knownEquipped } from './minds.ts';
 import { MAX_FIX_ROUNDS, type Agent, type MessageKind } from 'shared';
 import { parseQuestionBlocks, type ParsedQuestions } from './questions.ts';
+import { pickBy } from './prompt.ts';
+import { gitNamesRule, wrapUpRule } from './wrapUp.ts';
 
 /** One "@Name: task" line from the orchestrator. */
 export interface Assignment { agent: Agent; task: string }
@@ -28,7 +30,7 @@ function findMember(name: string, members: Agent[], self: Agent): Agent | null {
 
 export function parseRoutingReply(text: string, members: Agent[], self: Agent): ParsedReply {
   const out: ParsedReply = { assignments: [], steps: [], ask: null, say: null, done: false, other: [] };
-  const join = (cur: string | null, add: string) => (cur ? `${cur}\n${add}` : add);
+  const join = (cur: string | null, add: string) => (cur ? `${cur}\n\n${add}` : add);
   let group: Assignment[] = [];
   for (const raw of text.split('\n')) {
     if (!raw.trim()) continue;
@@ -56,15 +58,13 @@ export function parseRoutingReply(text: string, members: Agent[], self: Agent): 
 export function shapeReply(parsed: ParsedReply, text: string): { kind: MessageKind; text: string; questions?: ParsedQuestions } | 'drop' {
   if (parsed.assignments.length) return { kind: 'routing', text: text.trim() };
   if (parsed.done && !parsed.ask && !parsed.say && !parsed.other.length) return 'drop';
-  const kept = text.split('\n').filter((l) => !DONE.test(l) && !THEN.test(l));
+  // Each SAY or ASK line is a paragraph of its own, which the chat shows as a separate short message (stage 57).
+  const kept = text.split('\n').filter((l) => !DONE.test(l) && !THEN.test(l))
+    .flatMap((l, i, all) => (i > 0 && all[i - 1].trim() && (SAY.test(l) || ASK.test(l)) ? ['', l] : [l]));
   // "ASK: …" followed by "- option" lines is a question card; an ASK without options stays the free-text question.
   const withOptions = parsed.ask ? parseQuestionBlocks(kept.map((l) => SAY.exec(l)?.[1] ?? l).join('\n'), 'ASK') : null;
   if (withOptions) return { kind: 'ask', text: withOptions.prose, questions: withOptions };
-  const lines = kept.map((l) => {
-    const a = ASK.exec(l); if (a) return a[1];
-    const s = SAY.exec(l); if (s) return s[1];
-    return l;
-  });
+  const lines = kept.map((l) => (ASK.exec(l) ?? SAY.exec(l))?.[1] ?? l);
   return { kind: parsed.ask ? 'ask' : 'chat', text: lines.join('\n').trim() };
 }
 
@@ -81,11 +81,26 @@ const reviewLoop = (userName: string): string[] => [
   `When the work changes code or screens and an agent here reviews or tests: assign the builder, THEN the reviewer. If the`,
   `review fails, give the same builder only the listed issues, THEN the same reviewer, saying which fix round it is.`,
   `At most ${MAX_FIX_ROUNDS} fix rounds after the first build: if it still fails, stop and SAY what is still wrong. When it passes, SAY so, with`,
-  `anything the reviewer could not check, and that the branch is ready for ${userName} to push. Agents commit; they never push.`,
+  `anything the reviewer could not check, and that the work is ready for ${userName} to push. Agents commit; they never push.`,
 ];
 
+/** Ways to say who is doing what, each with its own shape (stage 57). A model copies the one it sees, so each turn shows
+ *  another two: one agent on it, and two, so neither is suggested. The names are nobody's. */
+const ONE_AGENT = [
+  "Good idea. I've asked Leo to sort out the checkout first.", "That page is Mia's, so it's with her now.",
+  "Let's start with the sign-up form, which Leo is taking.", 'Happy to. Mia starts with the menu.',
+];
+const TWO_AGENTS = [
+  "This is one for Mia. Leo has a look once it's in.", 'Two people on this: Leo writes the text while Mia builds the page.',
+  'First Mia builds it, then Leo tries it out on a phone.',
+];
+const examplesFor = (seed: string): string => `"SAY: ${pickBy(seed, ONE_AGENT)}" or "SAY: ${pickBy(`${seed}+`, TWO_AGENTS)}"`;
+
 /** The PM's prompt for one orchestrating turn: who it can assign, the reply format, then the new messages. */
-export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean }): string {
+export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; self: Agent; userName: string; bundle: string; anyAgent?: boolean; staffedTask?: boolean;
+  /** It ends with a wrap-up for the user (stage 57); not in a lane run, which has its own report. */ wrapsUp?: boolean;
+  /** What the app knows isn't finished (wrapUp.ts). */ note?: string;
+  /** It may end with a TASK block (stage 52): a planning channel. */ suggestsTask?: boolean }): string {
   const others = a.members.filter((m) => m.id !== a.self.id);
   return [
     a.anyAgent
@@ -93,14 +108,17 @@ export function buildOrchestratorPrompt(a: { title: string; members: Agent[]; se
       : `(You are the orchestrator of #${a.title}. Members you can assign:`,
     ...others.map((m) => `- ${m.name}: ${describeMember(m)}`),
     `Reply with one line per assignment, "@Name: what to do". Assignments in one block run AT THE SAME TIME.`,
-    `Put a line with just "THEN" between blocks that must run one after another, e.g. when an agent needs another's result.`,
-    `Run agents together when their tasks are independent or when ${a.userName} asks for it; use THEN only for real dependencies.`,
+    `Put a line with just "THEN" between blocks only when an agent needs another's result, not when ${a.userName} wants them together.`,
     `When ${a.userName} wants the same thing from several agents, give each the identical task text.`,
     `"[System]: Name was stopped." means ${a.userName} stopped that agent on purpose: don't assign it again unless ${a.userName} asks; carry on with the rest, or say what is left.`,
-    ...(a.anyAgent ? reviewLoop(a.userName) : []),
-    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message everyone should read, or "DONE" if nothing needs doing. No other text.`,
+    ...(a.anyAgent || a.staffedTask ? reviewLoop(a.userName) : []),
+    `Use "ASK: ..." to ask ${a.userName} a question, "SAY: ..." for a message to ${a.userName}, or "DONE" if nothing needs doing. No other text${a.suggestsTask ? ', except a TASK block at the end' : ''}.`,
+    `Before the assignments, tell ${a.userName} in one or two SAY lines who is doing what. Open differently each time, not with a name or the request again, like ${examplesFor(a.title + a.bundle)} (made-up names).`,
+    `SAY and ASK lines sound like a colleague: full sentences, no file names or commands. ${gitNamesRule(a.userName)}. Each SAY line is a message of its own, one or two sentences. The assignments stay precise.`,
+    ...(a.wrapsUp ? [`When agents have done work and nothing is left to assign, don't reply DONE: wrap up in two to four SAY lines, as plain as the others: ${wrapUpRule(a.userName)}. Never call failed, stopped or unchecked work done. ASK only if the work can't go on without the answer. When an agent only answered a question, reply just DONE.`] : []),
     `To offer choices, put 2 to 4 lines "- label: what it means" right under the ASK line, your pick first with "(Recommended)"`,
     `at the end of its label; ${a.userName} answers on a card. Ask only when the choice really matters.)`,
+    ...(a.note ? [a.note] : []),
     ``,
     a.bundle,
   ].join('\n');
@@ -138,8 +156,8 @@ export function buildPickSpeakersPrompt(a: { title: string; members: Agent[]; se
 export function buildWrapUpPrompt(a: { title: string; userName: string; bundle: string }): string {
   return [
     `(You are the orchestrator of #${a.title}. The agents have finished discussing. Sum it up for ${a.userName}: where they`,
-    `agree, where they differ, and your recommendation. Reply with "SAY: ..." for the summary, or "ASK: ..." if`,
-    `${a.userName} needs to decide something. Don't assign work. No other text.)`,
+    `agree, where they differ, and your recommendation. Sound like a colleague: a few short "SAY: ..." lines, each shown as a`,
+    `message of its own, or "ASK: ..." if ${a.userName} needs to decide something. Don't assign work. No other text.)`,
     ``,
     a.bundle,
   ].join('\n');

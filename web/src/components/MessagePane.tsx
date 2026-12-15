@@ -1,7 +1,7 @@
 import { api } from '../api.ts';
 import GuidedSetup from './GuidedSetup.tsx';
 import { useSetup } from '../setup.ts';
-import { Button, Pill } from './ui/Controls.tsx';
+import { Button, Card, Pill } from './ui/Controls.tsx';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { fade, slideUp, variants } from '../motion.ts';
@@ -13,11 +13,12 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, planOf, questionOf, type ConversationWithMembers, type TeamRoundJob } from 'shared';
+import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, taskReportOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
 import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
 import TeamMap from './TeamMap.tsx';
+import { SidePane } from './SidePane.tsx';
 import SwitchNotice from './SwitchNotice.tsx';
 import { composer } from '../composer.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -26,8 +27,14 @@ import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
 import TipCard, { ContextTip } from './TipCard.tsx';
 import ProjectChip from './ProjectChip.tsx';
+import TodoBars from './TodoBar.tsx';
 import { replyProjects } from '../dmProject.ts';
+import { agentIntro } from '../agentsPage.ts';
+import { editedByAgent } from '../agentChanges.ts';
+import { useStatusPanel } from '../statusPanel.ts';
 import { archiveItem } from '../menus.ts';
+import ProjectOfferCard from './ProjectOfferCard.tsx';
+import TaskReportCard from './TaskReportCard.tsx';
 
 /** Chat opens the last conversation, so this is only for when there is none at all. */
 function NothingOpen() {
@@ -140,10 +147,23 @@ export default function MessagePane() {
     if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
   }, [list.length, typingReplyId, liveKey, pending.length, activeId, switching, msgsLoaded, guidedStep]);
 
+  // The top bar's Status button opens and closes this chat's panel.
+  const statusToggle = useRef<((source: HTMLElement) => void) | null>(null);
+  const hasConv = !!conv;
+  useEffect(() => {
+    if (!hasConv) return;
+    useStatusPanel.setState({ toggle: (source) => statusToggle.current?.(source) });
+    return () => useStatusPanel.setState({ toggle: null, open: false });
+  }, [hasConv]);
+  // Open while Status or an agent's Activity shows: the button then closes the pane.
+  const paneOpen = useRef(false);
+  useEffect(() => { if (useStatusPanel.getState().open !== paneOpen.current) useStatusPanel.setState({ open: paneOpen.current }); });
   if (!conv) return loaded ? <NothingOpen /> : <ChatSkeleton />;
   // A former member (an old admin, say) keeps its name and face on what it wrote here.
   const agentById = new Map([...conversations.flatMap((c) => c.members), ...conv.members].map((a) => [a.id, a]));
   const archived = !!conv.archivedAt;
+  const planning = isProjectPlanningChannel(conv);
+  const projectTeam = planning ? currentTeamProposal(list) : null;
   const starterMain = !archived && starterWorkspaceId
     ? conversations.find((conversation) => conversation.isMain && conversation.workspaceId === starterWorkspaceId)
     : undefined;
@@ -155,23 +175,29 @@ export default function MessagePane() {
     : undefined;
   const talk = isDiscussionChannel(conv);
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
-  const subtitle = primary ? primary.persona.split('\n')[0] : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
+  const subtitle = primary ? agentIntro(primary) : `Members: ${conv.members.map((m) => m.name).join(', ')}`;
   const wsName = target?.workspaceId ? workspaces.find((w) => w.id === target.workspaceId)?.name : undefined;
   // A Mind runs on HelloMinds: no folder or branch here.
   const onMinds = primary?.engine === 'minds';
+  const branch = !onMinds && !planning && (!target || target.mode === 'worktree' || target.needsPath)
+    ? conv.branch ?? target?.branch
+    : null;
+  const worktreePath = branch && target?.mode === 'worktree' && target.branch === branch ? target.cwd : null;
   const where = !target || onMinds ? null
     : target.mode === 'scratch' ? 'No project'
-    : target.mode === 'worktree' ? `${wsName ? `${wsName} · ` : ''}${target.branch}`
+    : target.mode === 'worktree' ? wsName
     : target.mode === 'dir' ? (wsName ?? shorten(target.cwd))
     : shorten(target.cwd);
-  const whereIcon = target?.warning ? 'warning' : target?.mode === 'worktree' ? 'branch' : 'folder';
+  const whereIcon = target?.warning ? 'warning' : 'folder';
   const memberNames = conv.members.map((m) => m.name);
   const groups = groupMessages(list, lives);
   // In a DM each reply says which project it ran in, after the chat first moved (stage 47).
   const projectOf = conv.kind === 'direct' ? replyProjects(list) : null;
-  const waitingAsks = waitingAskIds(list);
+  const previewed = new Set(list.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'preview' && b.conversationId === conv.id ? b.pages.map((p) => p.path) : []))));
+  const scopeMessages = projectTeam ? list.filter((message) => !message.blocks.some((block) => block.type === 'team_decision')) : list;
+  const waitingAsks = waitingAskIds(scopeMessages);
   // Open questions stay in the list and are also pinned above the message box until answered.
-  const pinnedIds = new Set(pinnedQuestionIds(list));
+  const pinnedIds = new Set(pinnedQuestionIds(scopeMessages));
   const pinnedMessages = list.filter((m) => pinnedIds.has(m.id));
   const pinned = pinnedMessages.map((m) => ({ id: m.id, block: (questionOf(m) ?? planOf(m))!, agent: m.agentId ? agentById.get(m.agentId) : undefined }));
   const waitingFor = new Map<string, 'question' | 'plan'>();
@@ -182,9 +208,21 @@ export default function MessagePane() {
   const tracedMessages = new Map(list.filter((m) => m.sender === 'agent' && m.agentId && hasWorkTrace(m.blocks)).map((m) => [m.id, m]));
   const savedTrace = trace?.phase === 'unavailable' ? list.find((m) => m.agentId === trace.agentId && m.createdAt === trace.startedAt && m.sender === 'agent') : undefined;
   const shownTrace = savedTrace && trace ? traceForReply(savedTrace, undefined, trace) : trace;
-  const mapRound = conv.kind === 'group' && teamRound?.jobs.length ? teamRound : undefined;
-  const teamOpen = !!mapRound && teamOpenFor === conv.id;
+  // A DM has no rounds: its Status is you and the agent, working while a turn of its runs.
+  const dmTurn = conv.kind === 'direct' && primary ? lives.find((turn) => turn.agentId === primary.id) : undefined;
+  const dmLast = conv.kind === 'direct' ? [...list].reverse().find((message) => message.sender === 'agent') : undefined;
+  const mapRound = conv.kind === 'group'
+    ? teamRound?.jobs.length ? teamRound : undefined
+    : primary && dmTurn ? { id: -2, conversationId: conv.id, coordinatorId: null, jobs: [{
+      id: `dm:${dmTurn.turnId}`, agentId: primary.id, fromAgentId: null, waitingFor: [], phase: 'working' as const, turnId: dmTurn.turnId, messageId: dmLast?.id,
+    }] } : undefined;
+  // Status opens in any channel or DM, even before any work.
+  const teamOpen = teamOpenFor === conv.id;
+
+  const replyBlocks = list.filter((m) => m.sender === 'agent').reverse().flatMap((m) => m.blocks);
   const liveStatuses = new Map(lives.map((turn) => [turn.turnId, liveAgentStatus(turn, pending, waitingFor.get(turn.agentId), conv.kind === 'group' && conv.orchestratorId === turn.agentId)]));
+  paneOpen.current = teamOpen || !!shownTrace;
+  statusToggle.current = (source) => paneOpen.current ? closeActivity() : openTeam(source);
   const selectedStatus = shownTrace?.phase === 'live' ? liveStatuses.get(shownTrace.id)?.label : undefined;
   const openTeamJob = (job: TeamRoundJob) => {
     trigger.current = null;
@@ -233,7 +271,7 @@ export default function MessagePane() {
         <div className="flex items-center gap-2 shrink-0">
           {(spent > 0 || conv.maxCostUsd != null) && (
             <Button appearance="plain" className={`pill framed num ${level === 'near' ? 'warn' : level === 'over' ? 'danger' : ''}`} onClick={() => openDetails('about')}
-              data-tip={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Details.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Details.`}>
+              data-tip={conv.maxCostUsd != null ? `Spent $${spent.toFixed(3)} of the $${conv.maxCostUsd.toFixed(2)} cost cap. Change the cap in Settings.` : `Spent so far: $${spent.toFixed(3)}. Set a cost cap in Settings.`}>
               ${spent.toFixed(2)}{conv.maxCostUsd != null && <span className="cap">&nbsp;/ ${conv.maxCostUsd.toFixed(2)}</span>}
             </Button>
           )}
@@ -249,7 +287,7 @@ export default function MessagePane() {
                 { icon: 'list-ul', label: 'Learn from this session', onSelect: () => learnFromSession(conv.id) },
               ])}>More<Icon name="chevron-down" size={14} /></Button>
           ) : (
-            <Button onClick={() => openDetails('about')} className="inline-flex items-center gap-1">Details<Icon name="chevron-right" size={14} /></Button>
+            <Button onClick={() => openDetails('about')} className="inline-flex items-center" aria-label="Settings" data-tip="Settings"><Icon name="gear" size={14} /></Button>
           )}
         </div>
       </header>
@@ -265,8 +303,8 @@ export default function MessagePane() {
               {primary?.admin ? (
                 <>This is your Manager. Tell it what you're building and it can set up a project, a team of agents and a channel. It also runs every channel, and asks you here when it's time to clean up old ones.</>
               ) : conv.kind === 'direct' ? (
-                <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary?.persona && <> {primary.persona}</>}</>
-              ) : conv.isMain ? (
+                <>This is the very beginning of your conversation with <b>{conv.title}</b>.{primary && agentIntro(primary) && <> {agentIntro(primary)}</>}</>
+              ) : planning ? (
                 <>Ask a question, discuss an idea, or tell the Manager what work you need.</>
               ) : conv.mode === 'discuss' ? (
                 <>This is the very beginning of <b>#{conv.title}</b>. It is in Discuss mode: say what's on your mind and every agent takes a turn on it, reading what the others said. Mention agents with @ to hear from just them.</>
@@ -281,28 +319,40 @@ export default function MessagePane() {
         {groups.map((g) =>
           g.sender === 'system' ? (
             <div key={g.key}>
-              {g.items.map((i) => i.kind === 'summary' ? (
-                <div key={i.id} id={`msg-${i.id}`} className="summary-divider" role="separator">
-                  <span className="summary-line" />
-                  <Button appearance="plain" className="summary-label" onClick={() => openDetails('summary')} data-tip={i.text}>Summarized up to here · View summary</Button>
-                  <span className="summary-line" />
-                </div>
-              ) : i.kind === 'handover' ? (
-                <div key={i.id} id={`msg-${i.id}`} className="text-center text-ui py-2 text-ink-muted">
-                  {i.text} <Button appearance="link" onClick={() => openDetails('summary')}>View summary</Button>
-                </div>
-              ) : (
-                <div key={i.id} className="text-center text-ui py-2 text-ink-muted"><SystemNote text={i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')} /></div>
-              ))}
+              {g.items.map((i) => {
+                const offer = projectOfferOf(i);
+                if (offer) return <ProjectOfferCard key={i.id} messageId={i.id} block={offer}
+                  question={i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ').trim()} />;
+                const report = taskReportOf(i);
+                if (report) return <TaskReportCard key={i.id} messageId={i.id} block={report} />;
+                const work = i.blocks.find((block) => block.type === 'work_link');
+                if (work) return <WorkChannelCard key={i.id} messageId={i.id} link={work} text={i.text}
+                  channel={conversations.find((c) => c.id === work.conversationId)} />;
+                if (i.kind === 'summary') return (
+                  <div key={i.id} id={`msg-${i.id}`} className="summary-divider" role="separator">
+                    <span className="summary-line" />
+                    <Button appearance="plain" className="summary-label" onClick={() => openDetails('summary')} data-tip={i.text}>Summarized up to here · View summary</Button>
+                    <span className="summary-line" />
+                  </div>
+                );
+                if (i.kind === 'handover') return (
+                  <div key={i.id} id={`msg-${i.id}`} className="text-center text-ui py-2 text-ink-muted">
+                    {i.text} <Button appearance="link" onClick={() => openDetails('summary')}>View summary</Button>
+                  </div>
+                );
+                return <div key={i.id} className="text-center text-ui py-2 text-ink-muted"><SystemNote text={i.blocks.map((b) => (b.type === 'text' ? b.text : '')).join(' ')} /></div>;
+              })}
             </div>
           ) : (
             g.items.map((item, idx) => {
               const finished = item.more ? undefined : tracedMessages.get(item.messageId ?? item.id);
               const row = <MessageRow key={item.id} group={g} item={item} first={idx === 0} agent={g.agentId ? agentById.get(g.agentId) : undefined} highlighted={item.id === highlightId} memberNames={memberNames} waiting={waitingAsks.has(item.id)} pinned={pinnedIds.has(item.id)}
-                continues={idx < g.items.length - 1}
+                continues={idx < g.items.length - 1} previewed={previewed}
                 project={projectOf?.has(item.messageId ?? item.id) ? { id: projectOf.get(item.messageId ?? item.id) ?? null } : undefined}
                 teamSetupId={item.id === teamOfferId && guidedStep === 'team' ? conv.id : undefined}
                 starterMembers={item.id === teamOfferId ? starterMain?.members : undefined}
+                activeTeamProposalId={!projectTeam?.opened && !projectTeam?.decision ? projectTeam?.id : undefined}
+                chosenProjectTeam={item.id === projectTeam?.id ? projectTeam?.decision?.agentIds : undefined}
                 onActivity={finished ? (button) => openActivity(traceForReply(finished, undefined), button) : undefined} />;
               if (item.id === taskPromptId) return <Fragment key={item.id}>
                 {fresh(item.id) ? <motion.div {...variants(slideUp)}>{row}</motion.div> : row}
@@ -339,25 +389,28 @@ export default function MessagePane() {
         )} />
         <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
         <AgentStatusBar key={conv.id} conversationId={conv.id} direct={conv.kind === 'direct'} orchestratorId={conv.orchestratorId}
-          turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={mapRound ? openTeam : undefined} />
+          turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={openTeam} />
         {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}
-        {/* Legacy discussion channels stay in Discuss mode. Main and work channels have the full mode picker. */}
-        <Composer name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
+        {planning && conv.workspaceId && <TodoBars projects={[{ id: conv.workspaceId, name: workspaces.find((w) => w.id === conv.workspaceId)?.name ?? 'this project' }]} />}
+        {/* A channel with no project stays in Discuss mode, with no picker. A planning channel (#general or a created one) shows
+            Discuss and Plan, with Build greyed out (it is read-only). Work channels and DMs have their own set. */}
+        <Composer key={`composer-${conv.id}`} conversationId={conv.id} name={conv.kind === 'group' ? `#${conv.title}` : conv.title} members={conv.members} isGroup={conv.kind === 'group'}
+          branch={branch ? { name: branch, worktreePath } : undefined}
           projects={primary && ENGINES[primary.engine].localFiles ? workspaces : undefined}
-          mode={!talk ? conv.mode : undefined}
+          mode={!talk || planning ? effectiveMode(conv) : undefined} planning={planning}
           onMode={(mode) => updateLimits(conv.id, { mode }).catch((e: unknown) => useStore.setState({ error: e instanceof Error ? e.message : String(e) }))} />
       </>}
     </main>
-    {teamOpen && mapRound ? (
-      <TeamMap round={mapRound} profile={profile} agents={agentById} liveStatuses={liveStatuses}
+    <SidePane>{teamOpen ? (
+      <TeamMap round={mapRound} conversationId={conv.id} cwd={target?.cwd ?? null} replyBlocks={replyBlocks} members={conv.members} managerId={conv.kind === 'group' ? conv.orchestratorId ?? null : null} profile={profile} agents={agentById} liveStatuses={liveStatuses} edited={editedByAgent(list)}
         returnTo={returnTo} onActivity={openTeamJob} onClose={closeActivity} />
     ) : shownTrace && (
       <AgentActivityPanel key={teamJobId ?? shownTrace.id} trace={shownTrace} agent={agentById.get(shownTrace.agentId)} liveStatus={selectedStatus}
         canStop={conv.kind === 'direct' || shownTrace.agentId !== conv.orchestratorId}
-        onClose={closeActivity} onBackToTeam={mapRound ? () => openTeam(undefined, shownTrace.agentId) : undefined}
+        onClose={closeActivity} onBackToTeam={() => openTeam(undefined, shownTrace.agentId)}
         onOpenChannelChanges={conv.kind === 'group' && !conv.isMain && workspaces.some((workspace) => workspace.id === conv.workspaceId && workspace.isGit)
           ? () => openDetails('changes', conv.id) : undefined} />
-    )}
+    )}</SidePane>
     </div>
   );
 }
@@ -375,6 +428,35 @@ function ChatSkeleton() {
       <div className="composer" aria-hidden><div className="p-3 flex flex-col gap-3"><Skeleton h={13} w="30%" /><Skeleton h={18} w="100%" /></div></div>
     </main>
   );
+}
+
+function WorkChannelCard({ messageId, link, text, channel }: {
+  messageId: string; link: Extract<MessageBlock, { type: 'work_link' }>; text: string; channel?: ConversationWithMembers;
+}) {
+  const [error, setError] = useState(false);
+  const title = channel?.title ?? link.title ?? /\[#([^\]\n]+)\]\(#\/c\//.exec(text)?.[1];
+  const heading = channel?.branch ? 'Branch channel created' : 'Work channel created';
+  // In the message column, under the Manager's reply, so the card lines up with its text (`.guided-row`'s grid).
+  return <div id={`msg-${messageId}`} className="guided-row">
+    <Card as="article" large aria-label={heading} className="col-start-2 max-w-md p-4 shadow-[var(--shadow-card)]">
+      <div className="flex items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
+          <Icon name="branch" size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-ui font-bold text-ink-muted">{heading}</p>
+          {title && <h3 className="break-words text-lead font-black">#{title}</h3>}
+          <div className="mt-3">
+            {channel ? <Button appearance="primary" type="button" onClick={() => {
+              setError(false);
+              void useStore.getState().showInChat(channel.id, null).catch(() => setError(true));
+            }}>Open channel</Button> : <p className="text-ui text-ink-muted">Channel unavailable</p>}
+            {error && <p className="mt-2 text-ui text-danger" role="alert">Could not open the channel. Try again.</p>}
+          </div>
+        </div>
+      </div>
+    </Card>
+  </div>;
 }
 
 /** System notes remain plain text except for the app’s own channel links. */

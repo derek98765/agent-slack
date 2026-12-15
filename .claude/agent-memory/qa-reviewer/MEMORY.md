@@ -1,2 +1,12 @@
 - [Worktree test commands](worktree-test-commands.md) — vitest --root / tsc -p against a sibling worktree, since cwd resets to main
 - [Lane live check](lane-live-check.md) — stage lanes over REST on a scratch server; $0 with a maxCostUsd:0 cap on the original
+- [Scratch server live tricks](scratch-server-live-tricks.md) — $0 cap shows held turns; native folder picker workaround
+- [Codex and real lane runs](codex-and-real-lane-runs.md) — Manager model vs lanes, cost per turn, free Codex sandbox and context probes
+- [Parallel Chrome and Codex checks](parallel-chrome-and-codex-checks.md) — navigate can hijack another reviewer's tab; prove a turn's effort from its rollout file
+- [Real failure states](real-failure-states.md) — fail a run or a card action for real at $0; Claude API errors end without turn.error
+- [Agent reply live checks](agent-reply-live-checks.md) — tone, wrap-ups and settings with real turns; look at what is posted after a wrap-up
+- [Deletion and sync checks](deletion-and-sync-checks.md) — compare the database with a backup, SIGKILL mid-way, two laptops through a bare repo
+- [TODO run checks](todo-run-checks.md) — free probes with fake agents; which cases broke a run; Solution-only edits on disk
+- [Known failures and base checks](known-failures-and-base-checks.md) — stage53 dangling-link failure is Node 23 rmSync; prove a failure on base without stash
+- [Node fs and flake checks](node-fs-and-flake-checks.md) — rmSync leaves broken symlinks; A/B worktree loops to blame a flake
+- [Preview live checks](preview-live-checks.md) — Allow card over REST, failed state, planning = #general, iframe clicks

@@ -13,6 +13,7 @@
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "smoke": "npm run smoke --workspace=server",
-    "sync": "npm run sync --workspace=server --"
+    "sync": "npm run sync --workspace=server --",
+    "bundle-opstack": "npm run bundle-opstack --workspace=server --"
   }
 }

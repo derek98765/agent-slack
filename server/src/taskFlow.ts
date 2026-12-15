@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { TASK_PRIORITIES, TASK_STATUSES, type ConversationWithMembers, type Task, type TaskStatus } from 'shared';
+import { TASK_PRIORITIES, TASK_STATUSES, type ConversationWithMembers, type Task, type TaskStatus, type TodoDetail } from 'shared';
 import { quietly, type ActivityStore } from './activity.ts';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -25,8 +25,8 @@ export function taskSlug(task: Pick<Task, 'id' | 'title'>): string {
   return s || task.id.slice(0, 8);
 }
 
-/** The task card shows the admin's latest SAY: line, so every brief asks for one when the round is over. */
-const WRAP_UP = 'When the work is done, reply with one "SAY: ..." line summing up the result for the task card.';
+/** The task card shows the first SAY: line of the admin's latest wrap-up, so every brief says what it is for. */
+const WRAP_UP = 'When the work is done, wrap it up with "SAY: ..." lines. The task card shows the first one, so start with the result.';
 
 const statusLabel = (s: TaskStatus) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
 const priorityLabel = (t: Task) => TASK_PRIORITIES.find((p) => p.id === t.priority)?.label ?? t.priority;
@@ -47,29 +47,39 @@ export interface TaskFlowDeps {
   /** The app's data folder (a task's branch may be checked out in its worktrees). */
   dataDir: string;
   userName: () => string;
+  /** What the project's TODO.md says about the card beyond its title and details (stage 53). */
+  todoDetail?: (task: Task) => Promise<TodoDetail | null>;
 }
 
 /** Turns task card moves into agent work in the task's own channel, and carries the channel's news back to the card. */
 export class TaskFlow {
+  /** A TODO run (stage 54) reports once, at its end, and builds its own items: its channels post no updates and its cards
+   *  start nobody. */
+  inRun: { channel: (conversationId: string) => Promise<boolean>; task: (task: Task) => Promise<boolean> } | null = null;
+
   constructor(private readonly d: TaskFlowDeps) {
     const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('task flow:', err)); };
     d.orchestrator.onPmReply((conversationId, parsed, followingAssignment) => {
       const say = parsed.say;
-      if (!say) return;
+      // Said along with assignments, it tells the user who is doing what (stage 57): no result yet.
+      if (!say || parsed.assignments.length) return;
       later(async () => {
         const task = await d.tasks.forConversation(conversationId);
         if (!task) return;
         this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
+        if (await this.inRun?.channel(conversationId)) return;
         // In progress, the "ready for review" item (onIdle) already says so; any other status gets the report as news.
         if (task.status !== 'in_progress') await d.activity.workDone(conversationId, say.split('\n')[0]);
-        if (!followingAssignment || parsed.assignments.length || parsed.ask) return;
+        if (!followingAssignment || parsed.ask) return;
         const channel = await d.db.getConversation(conversationId);
         if (!channel?.workspaceId || channel.isMain) return;
         const main = (await d.db.conversationsInWorkspace(channel.workspaceId)).find((item) => item.isMain);
-        if (main) await this.post(main.id, 'system', `Update from [#${channel.title}](#/c/${channel.id}):\n\n${say}`);
+        // The Manager's own reply in the planning channel, not a system line: it reports what its work channel did.
+        if (main) await this.reply(main.id, `Update from [#${channel.title}](#/c/${channel.id}):\n\n${say}`);
       });
     });
     d.orchestrator.onIdle((conversationId, ran) => later(async () => {
+      if (await this.inRun?.channel(conversationId)) return;
       const task = await d.tasks.forConversation(conversationId);
       if (task?.status === 'in_progress' && ran.length) await d.activity.taskReady(task);
       else if (!task && ran.length) await d.activity.workDone(conversationId);
@@ -92,6 +102,7 @@ export class TaskFlow {
 
   /** Called after a task's status changed. Returns the task as it is afterwards (its channel or start error may be new). */
   async onMove(prev: Task, next: Task): Promise<Task> {
+    if (await this.inRun?.task(next)) return next;
     const kind = startKindFor(prev.status, next.status);
     if (kind) return this.start(next, kind);
     const conv = next.conversationId ? await this.d.db.getConversation(next.conversationId) : null;
@@ -152,6 +163,14 @@ export class TaskFlow {
     this.d.bus.emit({ type: 'message.created', message });
   }
 
+  /** A message from the Manager (a system note when there is none). */
+  private async reply(conversationId: string, text: string): Promise<void> {
+    const admin = this.d.db.admin();
+    if (!admin) return this.post(conversationId, 'system', text);
+    const message = await this.d.db.insertMessage({ conversationId, sender: 'agent', agentId: admin.id, kind: 'chat', text, blocks: [{ type: 'text', text }] });
+    this.d.bus.emit({ type: 'message.created', message });
+  }
+
   /** What the admin reads. The first line is what the channel shows on the task card. */
   private async brief(task: Task, conv: ConversationWithMembers, kind: StartKind): Promise<string> {
     const ws = await this.d.db.getWorkspace(task.workspaceId);
@@ -160,6 +179,7 @@ export class TaskFlow {
     const base = git ? defaultBranch(repo) : null;
     const branch = this.d.workspaces.branchFor(conv);
     if (kind === 'staff') {
+      const todo = await this.d.todoDetail?.(task).catch(() => null) ?? null;
       return [
         `Moved to In progress: ${task.title}`,
         ``,
@@ -167,6 +187,8 @@ export class TaskFlow {
         ``,
         task.description.trim() || '(no description)',
         ``,
+        ...(todo?.solution ? [`Approved solution: ${todo.solution}`, ``] : []),
+        ...(todo?.notes ?? []).flatMap((n) => [`From TODO.md, "${n.heading}":`, n.text.slice(0, 6000), ``]),
         git
           ? `Pick the agents for this and assign the work. Agents: you work on the branch \`${branch}\`; commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`
           : `Pick the agents for this and assign the work.`,

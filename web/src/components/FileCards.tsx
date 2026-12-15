@@ -17,10 +17,22 @@ const KIND_LABEL: Record<FileKind, string> = {
   markdown: 'Markdown', text: 'Text', html: 'HTML', pdf: 'PDF', csv: 'Table', json: 'JSON', code: 'Code', image: 'Image', other: 'File',
 };
 
+/** The address an HTML file has in a preview: "<cwd>/site/index.html" → "/site/". '' for any other file. */
+const pageOf = (path: string, cwd: string | null): string =>
+  (cwd && path.startsWith(`${cwd}/`) && fileKind(path) === 'html' ? encodeURI(path.slice(cwd.length)).replace(/\/index\.html?$/i, '/') : '');
+
 /** Cards for the files an agent wrote or named in a message. Written files that are gone say so; a named path that
  *  doesn't exist (or is outside the conversation's folder) shows nothing. */
-export default function FileCards({ blocks, cwd, conversationId }: { blocks: MessageBlock[]; cwd: string | null; conversationId: string }) {
-  const files = agentFiles(blocks, cwd);
+export default function FileCards({ blocks, cwd, conversationId, limit = SHOWN, writtenOnly = false, pages }: {
+  blocks: MessageBlock[]; cwd: string | null; conversationId: string;
+  /** How many show before "Show N more". */
+  limit?: number;
+  /** Only the files the agents wrote, not ones their text names (the Status panel's Files tab). */
+  writtenOnly?: boolean;
+  /** Addresses of the pages a preview card in this chat opens ("/about.html"): those files get no card of their own. */
+  pages?: ReadonlySet<string>;
+}) {
+  const files = agentFiles(blocks, cwd).filter((file) => (!writtenOnly || file.written) && !pages?.has(pageOf(file.path, cwd)));
   const key = files.map((f) => f.path).join('\n');
   const [infos, setInfos] = useState<AgentFileInfo[] | null>(null);
   const [all, setAll] = useState(false);
@@ -35,7 +47,7 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
 
   if (!infos) {
     // Files the agent wrote almost always exist: hold their places so the message doesn't grow when they load.
-    const n = Math.min(files.filter((f) => f.written).length, SHOWN);
+    const n = Math.min(files.filter((f) => f.written).length, limit);
     if (!n) return null;
     return (
       <SkelBox label="Loading files…" className="file-cards">
@@ -50,7 +62,7 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
   const written = new Set(files.filter((f) => f.written).map((f) => f.path));
   const cards = infos.filter((i) => i.exists || written.has(i.path));
   if (!cards.length) return null;
-  const visible = all ? cards : cards.slice(0, SHOWN);
+  const visible = all ? cards : cards.slice(0, limit);
 
   return (
     <div className="file-cards">
@@ -72,8 +84,8 @@ export default function FileCards({ blocks, cwd, conversationId }: { blocks: Mes
           </div>
         );
       })}
-      {cards.length > SHOWN && (
-        <Button appearance="plain" className="file-cards-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${cards.length - SHOWN} more`}</Button>
+      {cards.length > limit && (
+        <Button appearance="plain" className="file-cards-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${cards.length - limit} more`}</Button>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { CODEX_SANDBOXES, type CliEngineInfo, type CodexSandbox, type EnginesInfo } from './index.ts';
+import { CODEX_EFFORTS, CODEX_SANDBOXES, type CliEngineInfo, type CliModel, type CodexEffort, type CodexSandbox, type EnginesInfo } from './index.ts';
 
 /** What runs an agent's turns: a Claude Code session, a coding CLI on this Mac (OpenAI Codex, Google's Gemini CLI,
  *  xAI's Grok CLI, Meta's Muse Code), or a HelloMinds Mind (through the minds CLI). */
@@ -27,6 +27,8 @@ export interface EngineFacts {
   sessionPrefix: string;
   /** Offered in the agent form's engine switch. A Mind is added from the import tab instead. */
   pickable: boolean;
+  /** Not ready for use yet: setup shows "Coming soon" with no install button, and the agent form doesn't offer it. */
+  comingSoon?: boolean;
   /** Sends regular tool approval callbacks to the app. Codex app-tool approvals are handled in their own server. */
   approvals: boolean;
   /** Asks the user with a tool and waits in the same turn. The others end the reply with QUESTION blocks. */
@@ -47,6 +49,8 @@ export interface EngineFacts {
   sandbox: boolean;
   /** Has the "network inside the sandbox" switch (agent.networkAccess). */
   networkToggle: boolean;
+  /** Has a reasoning effort setting (agent.reasoningEffort). */
+  effort: boolean;
   /** Who pays when there is no $ figure ("your ChatGPT plan"), or null when it reports $ (or is a Mind). */
   billing: string | null;
   /** Works in a folder on this Mac (the worktree). A Mind runs on HelloMinds and never touches files here. */
@@ -61,32 +65,32 @@ export const ENGINES: Record<AgentEngine, EngineFacts> = {
   claude: {
     id: 'claude', label: 'Claude Code', short: 'Claude', provider: 'Anthropic', sessionPrefix: '', pickable: true,
     approvals: true, askTool: true, updateTool: true, orchestrate: true, assistant: true, browserTools: true, chrome: true, costUsd: true, sandbox: false,
-    networkToggle: false, billing: null, localFiles: true, install: null, defaultModel: 'Default (Claude Code\'s model)',
+    networkToggle: false, effort: false, billing: null, localFiles: true, install: null, defaultModel: 'Default (Claude Code\'s model)',
   },
   codex: {
     id: 'codex', label: 'OpenAI Codex', short: 'Codex', provider: 'OpenAI', sessionPrefix: 'codex:', pickable: true,
     approvals: false, askTool: false, updateTool: false, orchestrate: true, assistant: true, browserTools: false, chrome: false, costUsd: false, sandbox: true,
-    networkToggle: true, billing: 'your ChatGPT plan', localFiles: true, install: 'brew install codex', defaultModel: 'Default (from ~/.codex/config.toml)',
+    networkToggle: true, effort: true, billing: 'your ChatGPT plan', localFiles: true, install: 'brew install codex', defaultModel: 'Default (from ~/.codex/config.toml)',
   },
   gemini: {
-    id: 'gemini', label: 'Gemini', short: 'Gemini', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
+    id: 'gemini', label: 'Antigravity', short: 'Antigravity', provider: 'Google', sessionPrefix: 'gemini:', pickable: true,
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
-    networkToggle: false, billing: 'your Google plan or API key', localFiles: true, install: 'npm install -g @google/gemini-cli', defaultModel: 'Default (auto)',
+    networkToggle: false, effort: false, billing: 'your Google plan or API key', localFiles: true, install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', defaultModel: 'Default (auto)',
   },
   grok: {
     id: 'grok', label: 'Grok', short: 'Grok', provider: 'xAI', sessionPrefix: 'grok:', pickable: true,
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
-    networkToggle: false, billing: 'your xAI plan or API key', localFiles: true, install: 'npm install -g @xai-official/grok', defaultModel: 'Default (from ~/.grok/config.toml)',
+    networkToggle: false, effort: false, billing: 'your xAI plan or API key', localFiles: true, install: 'npm install -g @xai-official/grok', defaultModel: 'Default (from ~/.grok/config.toml)',
   },
   muse: {
-    id: 'muse', label: 'Muse', short: 'Muse', provider: 'Meta', sessionPrefix: 'muse:', pickable: true,
+    id: 'muse', label: 'Muse Code', short: 'Muse Code', provider: 'Meta', sessionPrefix: 'muse:', pickable: false, comingSoon: true,
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: true,
-    networkToggle: false, billing: 'your Muse Code plan or Meta API key', localFiles: true, install: MUSE_INSTALL.unix, defaultModel: 'Default (from Muse Code)',
+    networkToggle: false, effort: false, billing: 'your Muse Code plan or Meta API key', localFiles: true, install: MUSE_INSTALL.unix, defaultModel: 'Default (from Muse Code)',
   },
   minds: {
     id: 'minds', label: 'Minds', short: 'Minds', provider: 'HelloMinds', sessionPrefix: 'minds:', pickable: false,
     approvals: false, askTool: false, updateTool: false, orchestrate: false, assistant: false, browserTools: false, chrome: false, costUsd: false, sandbox: false,
-    networkToggle: false, billing: null, localFiles: false, install: null, defaultModel: 'The Mind\'s own model',
+    networkToggle: false, effort: false, billing: null, localFiles: false, install: null, defaultModel: 'The Mind\'s own model',
   },
 };
 
@@ -129,6 +133,15 @@ export const keepsNotes = (a: { engine: AgentEngine; sandbox: string }): boolean
 /** The engine a template runs on here: its own when this Mac has it, else Claude (with Claude's default model). */
 export function templateEngine(t: { engine: AgentEngine; model: string | null }, info: EnginesInfo | null | undefined): { engine: AgentEngine; model: string | null } {
   return engineStatus(info, t.engine).available ? { engine: t.engine, model: t.model } : { engine: 'claude', model: null };
+}
+
+/** The effort levels to offer for a Codex model ('' or null = Auto). A listed model has its own; with Auto, or a model the
+ *  CLI doesn't list, the ones every listed model takes; with no list at all, the three that every reasoning model has. */
+export function effortOptions(models: readonly CliModel[], model: string | null): typeof CODEX_EFFORTS {
+  const lists = models.flatMap((m) => (m.efforts ? [m.efforts] : []));
+  const own = models.find((m) => m.id === model)?.efforts;
+  const ok = (id: CodexEffort) => (own ? own.includes(id) : lists.length ? lists.every((l) => l.includes(id)) : ['low', 'medium', 'high'].includes(id));
+  return CODEX_EFFORTS.filter((x) => ok(x.id));
 }
 
 /** The sandbox choices for a coding CLI, in its own words. Every CLI takes the same three levels (agent.sandbox). */

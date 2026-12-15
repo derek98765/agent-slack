@@ -24,6 +24,8 @@ export interface MenuAction {
   box?: boolean;
   /** A small picture before the label, such as a project's logo. */
   media?: React.ReactNode;
+  /** A short pill at the row's end, such as "Recommended". */
+  tag?: string;
   /** Picking it leaves the menu open: `onSelect` reopens it with the rows' new state. */
   keepOpen?: boolean;
 }
@@ -53,6 +55,11 @@ interface OpenMenu {
   roomy?: boolean;
   /** What it was opened from: a scroll moves the menu off it only when the scrolled box holds it. */
   anchor?: Element | null;
+  /** Opened under a control: where its bottom goes when it flips up for lack of room, above the control rather than
+   *  over it. */
+  flipY?: number;
+  /** The tallest it gets before it scrolls, in px. */
+  maxHeight?: number;
 }
 interface MenuState {
   menu: OpenMenu | null;
@@ -94,7 +101,7 @@ export function openMenuUnder(el: HTMLElement, spec: MenuSpec): void {
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, items, fromButton: true, anchor: el } });
+  useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, flipY: r.top - 4, items, fromButton: true, anchor: el } });
 }
 
 /** Opens a `Select`'s dropdown under its trigger, left-aligned and at least as wide as it (unlike a ⋯ menu, which
@@ -103,7 +110,8 @@ export function openSelectMenu(el: HTMLElement, spec: MenuSpec, roomy = false): 
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, items, fromButton: false, minWidth: roomy ? 240 : r.width, roomy, anchor: el } });
+  // A roomy list shows 8½ of its 36px rows, the half one saying there's more to scroll to.
+  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, flipY: r.top - 4, items, fromButton: false, minWidth: roomy ? Math.max(240, r.width) : r.width, roomy, anchor: el, maxHeight: roomy ? 36 * 8.5 + 6 : undefined } });
 }
 
 /** Opens a dropdown above its trigger, left-aligned and at least as wide as it: for a control near the window's bottom,
@@ -145,18 +153,23 @@ export async function copyText(text: string, what = 'Copied'): Promise<void> {
 const actionable = (it: MenuItem): it is MenuAction => it !== 'sep' && !it.disabled;
 
 /** Keeps a box inside the window, 7px from the edges. `flipX` is where to go instead when the box doesn't fit on the right.
- *  It grows from the corner it opened at: `right` when its right edge is the fixed one. */
-function place(el: HTMLElement, x: number, y: number, flipX: number, right = false): React.CSSProperties {
+ *  It grows from the corner it opened at: `right` when its right edge is the fixed one. Downward from `y` if it fits,
+ *  else upward to end at `flipY` (the top of the control it was opened from, so it doesn't cover it); if it fits
+ *  neither way, it takes the roomier side and scrolls. `cap` is the tallest it may be before it scrolls anyway. */
+function place(el: HTMLElement, x: number, y: number, flipX: number, right = false, flipY = y, cap = Infinity): React.CSSProperties {
   // Not getBoundingClientRect: the box is already at the first, smaller frame of its opening animation.
-  const w = el.offsetWidth, h = el.offsetHeight;
+  const w = el.offsetWidth, h = Math.min(el.scrollHeight, cap);
   if (right) x -= w;
   const W = window.innerWidth, H = window.innerHeight;
   let left = x + w > W - 7 ? flipX - w : x;
   left = Math.max(7, Math.min(left, W - w - 7));
-  let top = y + h > H - 7 ? y - h : y;
-  top = Math.max(7, Math.min(top, H - h - 7));
-  const transformOrigin = `${y + h > H - 7 ? 'bottom' : 'top'} ${right || x + w > W - 7 ? 'right' : 'left'}`;
-  return { left, top, transformOrigin };
+  const below = H - 7 - y, above = flipY - 7;
+  const down = h <= below || (h > above && below >= above);
+  const room = down ? below : above;
+  const top = down ? y : Math.max(7, flipY - h);
+  const transformOrigin = `${down ? 'top' : 'bottom'} ${right || x + w > W - 7 ? 'right' : 'left'}`;
+  const most = Math.min(room, cap);
+  return el.scrollHeight > most ? { left, top, transformOrigin, maxHeight: most, overflowY: 'auto' } : { left, top, transformOrigin };
 }
 
 /** Like `place`, but upward from `y`; down from `below` when it doesn't fit above. */
@@ -193,6 +206,7 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
             {it.hint
               ? <span className="ctx-text"><span className="truncate">{it.label}</span><span className="ctx-hint">{it.hint}</span></span>
               : <span className="truncate">{it.label}</span>}
+            {it.tag && <span className="ctx-tag">{it.tag}</span>}
             {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={12} /></span>}
           </Button>
         ))}
@@ -241,9 +255,13 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     const el = rootRef.current;
     if (!el) return;
     // A ⋯ menu lines up its right edge with the button; a right-click menu opens to the right of the pointer.
-    setPos(menu.above ? placeAbove(el, menu.x, menu.y, menu.above.below) : place(el, menu.x, menu.y, menu.x, menu.fromButton));
+    setPos(menu.above ? placeAbove(el, menu.x, menu.y, menu.above.below) : place(el, menu.x, menu.y, menu.x, menu.fromButton, menu.flipY, menu.maxHeight));
     el.focus();
   }, [menu]);
+  // In a list that scrolls, the row the arrow keys reach comes into view.
+  useEffect(() => {
+    if (active >= 0) rootRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
 
   useLayoutEffect(() => {
     if (subOpen < 0) { setSubPos(null); return; }

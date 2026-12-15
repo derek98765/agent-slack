@@ -118,20 +118,21 @@ describe('stage 39: the admin badge', () => {
 });
 
 describe('stage 39: one way to make a channel', () => {
-  it('every path adds the admin and needs 1+ other agents; a task channel starts with just the admin', async () => {
+  it('every path adds the Manager, including channels created without additional agents', async () => {
     const s = await setup();
-    expect((await s.call('POST', '/api/conversations', { title: 'x', memberIds: [], workspaceId: s.ws.id })).status).toBe(400);
+    const solo = await s.call('POST', '/api/conversations', { title: 'solo', memberIds: [], workspaceId: s.ws.id });
+    expect(solo.status).toBe(201);
+    expect((solo.body as ConversationWithMembers).members.map((m) => m.id)).toEqual([s.admin.id]);
     const modal = await s.channel('modal');
     expect(modal.members.map((m) => m.id).sort()).toEqual([s.admin.id, s.builder.id].sort());
-    const pack = (await s.call('POST', '/api/packs/launch', { title: 'launch', workspaceId: s.ws.id })).body.conversation as ConversationWithMembers;
-    expect(pack.members.some((m) => m.id === s.admin.id)).toBe(true);
-    expect(pack.orchestratorId).toBe(s.admin.id);
     const tools = createAppTools({ fetch: (url, init) => s.app.request(url, init) });
     const tool = (name: string, args: object) => tools.definitions.find((t) => t.name === name)!.handler(args as never, {});
     await tool('create_channel', { name: 'tooled', members: ['Builder'] });
     const tooled = (await s.db.listConversations()).find((c) => c.title === 'tooled')!;
     expect(tooled.orchestratorId).toBe(s.admin.id);
-    expect(((await tool('create_channel', { name: 'empty', members: [] })) as { isError?: boolean }).isError).toBe(true);
+    expect(await tool('create_channel', { name: 'empty', members: [] })).not.toMatchObject({ isError: true });
+    const empty = (await s.db.listConversations()).find((c) => c.title === 'empty')!;
+    expect(empty.members.map((m) => m.id)).toEqual([s.admin.id]);
     // A task's channel: just the admin.
     const t = (await s.call('POST', `/api/workspaces/${s.ws.id}/tasks`, { title: 'Fix it' })).body as Task;
     const moved = (await s.call('PUT', `/api/tasks/${t.id}`, { status: 'in_progress' })).body as Task;
@@ -140,14 +141,15 @@ describe('stage 39: one way to make a channel', () => {
     await s.idle(tc.id);
   });
 
-  it('a work channel gets its card on a pinned branch; new discussion channels are refused', async () => {
+  it('a work channel gets its card on a pinned branch, while a planning channel gets neither', async () => {
     const s = await setup();
     const work = await s.channel('launch');
     expect(work.mode).toBe('work');
     expect(work.branch).toBeTruthy();
     expect(await s.tasks.get(work.taskId!)).toMatchObject({ title: 'launch', status: 'in_progress', branch: work.branch, conversationId: work.id });
     const talk = await s.call('POST', '/api/conversations', { title: 'ideas', workspaceId: s.ws.id, memberIds: [s.builder.id], kind: 'discuss' });
-    expect(talk.status).toBe(400);
+    expect(talk.status).toBe(201);
+    expect(talk.body).toMatchObject({ title: 'ideas', mode: 'discuss', branch: null, taskId: null, orchestratorId: s.admin.id });
   });
 
   it('existing work channels without a card each get one in In progress on their branch, once', async () => {

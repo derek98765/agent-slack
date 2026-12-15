@@ -9,6 +9,7 @@ import { openTestDb, type Db } from '../src/db.ts';
 import { EngineSwitcher } from '../src/engineSwitch.ts';
 import { EventBus } from '../src/events.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
+import { taskReminder } from '../src/prompt.ts';
 import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { runTurn, type QueryFn, type RunTurnInput, type RunTurnResult } from '../src/runner.ts';
@@ -150,8 +151,8 @@ describe('the new engine always gets the history', () => {
     t.finish(t.dm.id);
     await t.orchestrator.whenIdle(t.dm.id);
     const [, two, three] = t.calls;
-    expect(two.prompt).toBe('(Earlier in this conversation, before this session started:)\n[Derek]: one\n[Builder]: claude reply 1\n\n(Now:)\ntwo');
-    expect(three.prompt).toBe('three');
+    expect(two.prompt).toBe(`${taskReminder(false)}\n\n(Earlier in this conversation, before this session started:)\n[Derek]: one\n[Builder]: claude reply 1\n\n(Now:)\ntwo`);
+    expect(three.prompt).toBe(`${taskReminder(false)}\n\nthree`);
   });
 });
 
@@ -622,7 +623,7 @@ describe('while a switch waits', () => {
     t.finish(t.dm.id);
     await t.orchestrator.whenIdle(t.dm.id);
     expect(t.calls.map((c) => [c.agent.engine, c.sessionId])).toEqual([['claude', null], ['claude', 's1']]);
-    expect(t.calls[1].prompt).toBe('b');
+    expect(t.calls[1].prompt).toBe(`${taskReminder(false)}\n\nb`);
     expect(await t.notes(t.dm.id)).toEqual([]);
     expect(await t.db.sql.many('SELECT * FROM engine_switches')).toEqual([]);
   });
