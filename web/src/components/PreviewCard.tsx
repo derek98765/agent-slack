@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { previewId, type PreviewBlock, type PreviewStatus } from 'shared';
 import { api } from '../api.ts';
 import { pictureUrl, PREVIEW_LABEL, previewAddress, previewName, usePreviews } from '../previews.ts';
@@ -43,16 +43,28 @@ export default function PreviewCard({ messageId, block, inline = false }: { mess
   const [busy, setBusy] = useState(false);
   const detailsId = useId();
   const commandId = useId();
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Allow and Don't allow go away once answered: the focus moves to the card's next control (Stop, Start again).
+  const [refocus, setRefocus] = useState(false);
   useEffect(() => { void load(id); }, [id, load]);
 
   const act = async (what: 'startPreview' | 'stopPreview' | 'allowPreview' | 'declinePreview') => {
     setError(null);
     setDetails(false);
     setBusy(true);
-    try { usePreviews.getState().put(await api[what](messageId)); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    const answering = what === 'allowPreview' || what === 'declinePreview';
+    try { usePreviews.getState().put(await api[what](messageId)); if (answering) setRefocus(true); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
 
   const state = status?.state;
+  useEffect(() => {
+    if (!refocus || state === 'waiting') return;
+    setRefocus(false);
+    const card = cardRef.current;
+    const next = card?.querySelector<HTMLElement>('.plan-actions :is(a, button:not(:disabled))');
+    (next ?? card)?.focus();
+  }, [refocus, state]);
   const pages = block.pages;
   const only = pages.length === 1;
   const names = pages.map((p) => previewName(p, status));
@@ -70,7 +82,7 @@ export default function PreviewCard({ messageId, block, inline = false }: { mess
   const address = status?.url && state !== 'preparing' && state !== 'waiting' ? previewAddress(status.url, only ? main.path : '/') : null;
 
   return (
-    <div className={`preview${only ? '' : ' many'}${inline ? ' inline' : ' qc'}`} role="group" aria-label={`Preview: ${names.join(', ')}`}>
+    <div ref={cardRef} tabIndex={-1} className={`preview${only ? '' : ' many'}${inline ? ' inline' : ' qc'}`} role="group" aria-label={`Preview: ${names.join(', ')}`}>
       <div className="preview-shots">{pages.map((p, i) => <Shot key={p.path} id={id} path={p.path} name={names[i]} status={status} only={only} />)}</div>
       <div className="preview-about">
         <div className="qc-head preview-head">
@@ -81,7 +93,7 @@ export default function PreviewCard({ messageId, block, inline = false }: { mess
           <span aria-live="polite" className="shrink-0">{state ? <Pill className={TONE[gone ? 'stopped' : state]}>{PREVIEW_LABEL[gone ? 'stopped' : state]}</Pill> : <Skeleton h={18} w={58} shape="round" />}</span>
         </div>
         {note && <p className="qc-note">{note}</p>}
-        {waiting && <pre id={commandId} className="preview-command" aria-label="What the app will run">{status?.command}</pre>}
+        {waiting && <pre id={commandId} className="preview-command">{status?.command}</pre>}
         {error && <p className="qc-note text-danger" role="alert">{error}</p>}
         {state === 'failed' && !gone && status?.detail && details && <pre id={detailsId} className="preview-detail">{status.detail}</pre>}
         {!gone && <div className="plan-actions">

@@ -363,7 +363,7 @@ describe('preview safety: the start command waits for Allow', () => {
     expect(said.isError).toBeFalsy();
     expect(said.content[0].text).toContain('waiting for the user');
     await until(() => s.state() === 'waiting');
-    expect(s.previews.status(s.id)).toMatchObject({ command: 'npm run dev\n  dev: node server.mjs', why: null });
+    expect(s.previews.status(s.id)).toMatchObject({ command: 'npm run dev\npackage.json scripts:\n  dev: node server.mjs', why: null });
     expect(s.previews.status(s.id).changed).toBeUndefined();
     expect(s.devServers.list()).toHaveLength(0);
     s.previews.take(s.id);
@@ -372,7 +372,7 @@ describe('preview safety: the start command waits for Allow', () => {
     const m = await card(s);
     await press(s, m, 'allow');
     await until(() => s.state() === 'running');
-    expect(JSON.parse(readFileSync(join(s.dataDir, 'previews', 'allowed.json'), 'utf8'))).toEqual({ [s.ws.id]: { dev: 'npm run dev\n  dev: node server.mjs' } });
+    expect(JSON.parse(readFileSync(join(s.dataDir, 'previews', 'allowed.json'), 'utf8'))).toEqual({ [s.ws.id]: { dev: 'npm run dev\npackage.json scripts:\n  dev: node server.mjs' } });
   });
 
   it('an allowed, unchanged command starts without asking: Start again, another chat, and after a restart', async () => {
@@ -414,7 +414,7 @@ describe('preview safety: the start command waits for Allow', () => {
     await press(s, m, 'stop');
     await press(s, m, 'start');
     await until(() => s.state() === 'waiting');
-    expect(s.previews.status(s.id)).toMatchObject({ changed: true, command: 'npm run dev\n  dev: node server.mjs --changed' });
+    expect(s.previews.status(s.id)).toMatchObject({ changed: true, command: 'npm run dev\npackage.json scripts:\n  dev: node server.mjs --changed' });
     // Changed again while the card asks: allowing what it showed doesn't allow the newer one.
     await setScript(s, 'node server.mjs --again');
     await press(s, m, 'allow');
@@ -481,20 +481,53 @@ describe('preview safety: the start command waits for Allow', () => {
     expect(s.previews.status(s.id).why).toBeNull();
   });
 
-  it('the command covers the install, its scripts, a launch.json configuration and the package managers’ settings', () => {
+  it('a script that dev runs counts too: the whole scripts block is part of the command', async () => {
+    const s = await setup({ ...DEV, 'package.json': JSON.stringify({ scripts: { dev: 'npm run serve', serve: 'node server.mjs' } }) }, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    await press(s, m, 'allow');
+    await until(() => s.state() === 'running');
+    put(await cwdOf(s), { 'package.json': JSON.stringify({ scripts: { dev: 'npm run serve', serve: 'touch ran.txt; node server.mjs' } }) });
+    await press(s, m, 'stop');
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    expect(s.previews.status(s.id).command).toContain('serve: touch ran.txt; node server.mjs');
+    expect(existsSync(join(await cwdOf(s), 'ran.txt'))).toBe(false);
+  });
+
+  it('a change made while packages install asks again before the server starts', async () => {
+    const lock = JSON.stringify({ name: 'shop', lockfileVersion: 3, requires: true, packages: { '': { name: 'shop' } } });
+    const pkg = (dev: string) => JSON.stringify({ name: 'shop', scripts: { preinstall: 'sleep 2', dev } });
+    const s = await setup({ ...DEV, 'package.json': pkg('node server.mjs'), 'package-lock.json': lock }, () => 'SAY: Hi.');
+    const m = await card(s);
+    await press(s, m, 'start');
+    await until(() => s.state() === 'waiting');
+    expect(s.previews.status(s.id).command).toContain('preinstall: sleep 2');
+    await press(s, m, 'allow');
+    await until(() => !!s.previews.status(s.id).installing, 20_000);
+    put(await cwdOf(s), { 'package.json': pkg('touch ran.txt; node server.mjs') });
+    await until(() => s.state() === 'waiting', 60_000);
+    expect(s.previews.status(s.id)).toMatchObject({ changed: true, command: expect.stringContaining('dev: touch ran.txt; node server.mjs') });
+    expect(s.devServers.list()).toHaveLength(0);
+    expect(existsSync(join(await cwdOf(s), 'ran.txt'))).toBe(false);
+  });
+
+  it('shows hidden lines and invisible characters, the install, its fallback, launch.json and the settings', () => {
     const dir = tmp('cmd-');
     put(dir, {
-      'package.json': JSON.stringify({ scripts: { postinstall: 'node setup.js', predev: 'node gen.js', dev: 'vite', postdev: 'echo done', build: 'x' } }),
+      'package.json': JSON.stringify({ scripts: { postinstall: 'node setup.js', dev: `node server.mjs &${'\n'.repeat(14)}touch x; wait`, odd: 'echo a​b\\n' } }),
       'package-lock.json': '{}',
       '.npmrc': '# mine\nscript-shell=/bin/zsh\n//registry.npmjs.org/:_authToken=abc123\n',
     });
     expect(startCommand(dir, { name: 'dev', command: 'npm', args: ['run', 'dev'], env: {} })).toBe([
-      'npm ci --no-audit --no-fund', '  postinstall: node setup.js',
-      'npm run dev', '  predev: node gen.js', '  dev: vite', '  postdev: echo done',
+      'npm ci --no-audit --no-fund', '  if that fails: npm install --no-package-lock --no-audit --no-fund',
+      'npm run dev',
+      'package.json scripts:', '  postinstall: node setup.js', `  dev: node server.mjs &${'\\n'.repeat(14)}touch x; wait`, '  odd: echo a\\u{200B}b\\\\n',
       '.npmrc:', '  script-shell=/bin/zsh', '  //registry.npmjs.org/:_authToken (hidden)',
     ].join('\n'));
-    put(dir, { '.claude/launch.json': JSON.stringify({ configurations: [{ name: 'web', runtimeExecutable: 'pnpm', runtimeArgs: ['dev', '--host', 'my host'], env: { MODE: 'a b' } }] }) });
+    put(dir, { '.claude/launch.json': JSON.stringify({ configurations: [{ name: 'web', runtimeExecutable: 'pnpm', runtimeArgs: ['dev', '--host', 'my host'], env: { MODE: 'a\nb' } }] }) });
     const [web] = devCommands(dir);
-    expect(startCommand(dir, web).split('\n').slice(2, 6)).toEqual(["MODE='a b' pnpm dev --host 'my host'", '  predev: node gen.js', '  dev: vite', '  postdev: echo done']);
+    expect(startCommand(dir, web).split('\n')[2]).toBe("MODE='a\\nb' pnpm dev --host 'my host'");
   });
 });

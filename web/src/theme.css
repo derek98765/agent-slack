@@ -1343,8 +1343,8 @@ a.preview-shot:hover { border-color:var(--accent-bright); box-shadow:var(--shado
 .preview-address { font-size:var(--text-ui); color:var(--ink-muted); }
 .preview-link { font-size:var(--text-ui); }
 .preview-detail, .preview-command { max-height:180px; overflow:auto; margin:0 0 var(--space-8); padding:var(--space-8) var(--space-10); border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-xs); white-space:pre-wrap; overflow-wrap:anywhere; }
-/* Preview safety: the start command waiting for Allow, exactly as it will run. */
-.preview-command { font-family:var(--font-mono); line-height:1.5; color:var(--ink); }
+/* Preview safety: the start command waiting for Allow, exactly as it will run, all of it in view (never a scroll box). */
+.preview-command { max-height:none; overflow:visible; font-family:var(--font-mono); line-height:1.5; color:var(--ink); }
 @media (max-width: 540px) { .preview { gap:var(--space-12); } .preview > .preview-shots { flex-basis:100%; } }
 .queue-strip { display:flex; align-items:center; gap:var(--space-8); margin:0 var(--space-20) var(--space-6); padding:var(--space-4) var(--space-10); border-radius:var(--r-md); background:var(--surface-hover); font-size:var(--text-ui); color: var(--ink-muted); min-width:0; }
 .queue-strip b { color: var(--ink); font-weight:700; }

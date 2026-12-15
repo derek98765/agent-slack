@@ -9,7 +9,7 @@ import {
 } from 'shared';
 import { ChannelError } from './channels.ts';
 import type { Db } from './db.ts';
-import { devCommands, DevServerError, needsInstall, type DevServers } from './devServers.ts';
+import { devCommands, DevServerError, needsInstall, type DevCommand, type DevServers } from './devServers.ts';
 import type { EventBus } from './events.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { PreviewAllowances, startCommand } from './previewAllow.ts';
@@ -264,22 +264,27 @@ export class Previews {
     // The work has got a dev server since its files were first shown.
     if (cmd && e.files && !e.beside) { const { files } = e; e.files = null; await files.close(); live(); }
     if (cmd && !e.files) {
-      // Nothing runs outside the sandbox before the user allowed this exact command for this project.
-      const command = startCommand(cwd, cmd);
-      const allowed = this.allowances.get(conv.workspaceId!, cmd.name);
-      if (allowed !== command) {
+      // Nothing runs outside the sandbox before the user allowed this exact command for this project. Checked again right
+      // before every program starts (the install, its fallback and the server), so a change made meanwhile asks again.
+      // The configuration as it is now (or as the server is about to run it), not as it was read above.
+      const allowed = (running?: DevCommand) => {
+        live();
+        const command = startCommand(cwd, running ?? devCommands(cwd).find((c) => !c.url && c.name === cmd.name) ?? cmd);
+        const ok = this.allowances.get(conv.workspaceId!, cmd.name);
+        if (ok === command) return;
         e.asked = { projectId: conv.workspaceId!, name: cmd.name, command };
-        this.set(e, { state: 'waiting', installing: undefined, command, changed: allowed !== undefined || undefined });
+        this.set(e, { state: 'waiting', installing: undefined, command, changed: ok !== undefined || undefined });
         throw new Waiting();
-      }
+      };
+      allowed();
       if (needsInstall(cwd)) {
         this.set(e, { installing: true });
-        await this.d.devServers.install(cwd);
+        await this.d.devServers.install(cwd, { beforeSpawn: () => allowed() });
         live();
         this.set(e, { installing: undefined });
       }
       try {
-        const up = await this.d.devServers.start(cwd, cmd.name, { port: e.port });
+        const up = await this.d.devServers.start(cwd, cmd.name, { port: e.port, beforeSpawn: allowed });
         if (e.gen !== gen) { if (!up.reused) await this.d.devServers.stop(up.key); throw new Outdated(); }
         e.devKey = up.key;
         base = up.url;

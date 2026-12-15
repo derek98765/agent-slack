@@ -1,56 +1,53 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { installCommand, type DevCommand } from './devServers.ts';
 
 /** Preview safety: a preview runs the project's start command outside the agents' sandbox, and agents can edit it. So
  *  the user allows it first, per project and for the exact command: any change to it asks again. */
 
-const RUNNERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
-/** What npm, pnpm, yarn and bun run of the project's own during an install. */
-const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepare'];
 /** Settings the package managers read from the project folder, which can make them run other programs. */
 const SETTINGS = ['.npmrc', '.yarnrc', '.yarnrc.yml', 'bunfig.toml'];
 const SECRET = /auth|token|password|secret|key/i;
 
-const quote = (a: string) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
+/** Line breaks, tabs, control and invisible characters (zero-width, bidi, line separators) as visible escapes: a shell
+ *  runs every line of a script, so a second line pushed out of sight must still be seen. A backslash is doubled, so a
+ *  real `\n` in a script never looks like a line break. */
+// eslint-disable-next-line no-control-regex
+const HIDDEN = /[\\\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+const NAMED: Record<string, string> = { '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t' };
+export const visible = (text: string): string =>
+  text.replace(HIDDEN, (c) => NAMED[c] ?? `\\u{${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}}`);
 
-function scriptsOf(cwd: string): Record<string, string> {
+const quote = (a: string) => { const v = visible(a); return /^[\w@%+=:,./-]+$/.test(v) ? v : `'${v.replace(/'/g, `'\\''`)}'`; };
+
+/** The whole `scripts` block: a script can run any other (`dev: npm run serve`), so all of them count. */
+function scriptsOf(cwd: string): [string, string][] {
   try {
     const scripts = (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: unknown }).scripts;
-    return scripts && typeof scripts === 'object' ? Object.fromEntries(Object.entries(scripts).filter(([, v]) => typeof v === 'string')) as Record<string, string> : {};
-  } catch { return {}; }
-}
-
-/** The script a package manager command runs: `npm run dev`, `pnpm dev`, `yarn run dev`. */
-function scriptName(cmd: DevCommand, scripts: Record<string, string>): string | null {
-  const runner = basename(cmd.command);
-  if (!RUNNERS.has(runner)) return null;
-  const [first, second] = cmd.args;
-  if (first === 'run' || first === 'run-script') return second ?? null;
-  if (first === 'start' && runner === 'npm') return 'start';
-  return runner !== 'npm' && first && scripts[first] !== undefined ? first : null;
+    return scripts && typeof scripts === 'object' ? Object.entries(scripts).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]) : [];
+  } catch { return []; }
 }
 
 /** Everything the app would run to show a project's page, as the user reads it before allowing it: the install (when
- *  the project has a lockfile) with the project's own install scripts, the start command, the script text it runs with
- *  its pre and post scripts, and the package managers' settings in the folder (secrets hidden). Port numbers the app adds
- *  are left out, so a new port doesn't ask again. */
+ *  the project has a lockfile) and the install it falls back to, the start command (a launch.json configuration's
+ *  program, arguments and environment), every script in package.json, and the package managers' settings in the folder
+ *  (secrets hidden). Hidden characters are shown as escapes. Port numbers the app adds are left out, so a new port
+ *  doesn't ask again. */
 export function startCommand(cwd: string, cmd: DevCommand): string {
-  const scripts = scriptsOf(cwd);
   const lines: string[] = [];
   const how = installCommand(cwd);
   if (how) {
     lines.push([how.command, ...how.args].map(quote).join(' '));
-    for (const s of INSTALL_SCRIPTS) if (scripts[s]) lines.push(`  ${s}: ${scripts[s]}`);
+    if (how.fallback) lines.push(`  if that fails: ${[how.command, ...how.fallback].map(quote).join(' ')}`);
   }
-  lines.push([...Object.entries(cmd.env).map(([k, v]) => `${k}=${quote(v)}`), quote(cmd.command), ...cmd.args.map(quote)].join(' '));
-  const script = scriptName(cmd, scripts);
-  if (script) for (const s of [`pre${script}`, script, `post${script}`]) if (scripts[s]) lines.push(`  ${s}: ${scripts[s]}`);
+  lines.push([...Object.entries(cmd.env).map(([k, v]) => `${visible(k)}=${quote(v)}`), quote(cmd.command), ...cmd.args.map(quote)].join(' '));
+  const scripts = scriptsOf(cwd);
+  if (scripts.length) lines.push('package.json scripts:', ...scripts.map(([k, v]) => `  ${visible(k)}: ${visible(v)}`));
   for (const f of SETTINGS) {
     let text: string;
     try { text = readFileSync(join(cwd, f), 'utf8'); } catch { continue; }
     const kept = text.split('\n').map((l) => l.trim()).filter((l) => l && !/^[#;]/.test(l))
-      .map((l) => { const key = l.split(/=|:\s/)[0].trim(); return SECRET.test(key) ? `${key} (hidden)` : l; });
+      .map((l) => { const key = l.split(/=|:\s/)[0].trim(); return visible(SECRET.test(key) ? `${key} (hidden)` : l); });
     if (kept.length) lines.push(`${f}:`, ...kept.map((l) => `  ${l}`));
   }
   return lines.join('\n');
