@@ -4,3 +4,6 @@ dist/
 .env
 .superpowers/
 .DS_Store
+
+# The backlog stays on each laptop, not in git
+/TODO.md
