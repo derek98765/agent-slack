@@ -8,7 +8,7 @@ import { useActivity, waitingByConversation } from '../activity.ts';
 import { ago, useNow } from '../agentStatus.ts';
 import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
-import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, useDrag, useGrow, useLayoutKey } from './GroupBits.tsx';
+import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, useDrag, useLayoutKey } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
@@ -34,29 +34,11 @@ function SectionActions({ actions }: { actions: SectionAction[] }) {
   );
 }
 
-/** A collapsible sidebar section. It glides (`layout`) when a row comes or goes in a section above it (stage 36). One that comes and goes itself
- *  (Starred) sits in a `RowPresence` with `appears`: it grows in like a row arriving in a removed row's place. */
-function Section({ ref, title, icon, open, onToggle, appears = false, children }: { ref?: React.Ref<HTMLDivElement>; title: string; icon: string; open: boolean; onToggle: () => void; appears?: boolean; children: React.ReactNode }) {
+/** The direct messages: no header, since they are the list (stage 56). They glide like a section when something over
+ *  them comes or goes. */
+function DmList({ children }: { children: React.ReactNode }) {
   const layoutDependency = useLayoutKey();
-  const grow = useGrow(true);
-  return (
-    <motion.div ref={ref} layout="position" layoutDependency={layoutDependency} transition={spring} {...(appears ? grow : {})}>
-      <div className="sb-section">
-        <Button appearance="plain" className="sb-section-toggle" onClick={onToggle} aria-expanded={open}>
-          <FoldMark icon={<Icon name={icon} size={14} />} open={open} />
-          <span>{title}</span>
-        </Button>
-      </div>
-      <Fold open={open}>{children}</Fold>
-    </motion.div>
-  );
-}
-
-/** The direct messages: no header, since they are the list (stage 56). `divided` draws a line over them, under Starred.
- *  They glide like a section when something over them comes or goes. */
-function DmList({ divided, children }: { divided: boolean; children: React.ReactNode }) {
-  const layoutDependency = useLayoutKey();
-  return <motion.div className={divided ? 'sb-dms divided' : 'sb-dms'} layout="position" layoutDependency={layoutDependency} transition={spring}>{children}</motion.div>;
+  return <motion.div className="sb-dms" layout="position" layoutDependency={layoutDependency} transition={spring}>{children}</motion.div>;
 }
 
 /** An explanation in place of an empty section, with the one button that fills it. */
@@ -82,29 +64,9 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
   );
 }
 
-/** The groups of the Chat list that fold. The direct messages were one, with a header, until stage 56. */
-type SectionId = 'starred';
-const SECTIONS_KEY = 'agent-chat.closedSections';
 const SIDEBAR_AVATAR_SIZE = 22;
 /** The folder of a project with no logo: smaller than a logo, in the same box so names stay in line. */
 const SIDEBAR_FOLDER_SIZE = 14;
-function readClosedSections(): SectionId[] {
-  try { const v: unknown = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is SectionId => x === 'starred') : []; }
-  catch { return []; }
-}
-
-/** Which of the Chat list's groups are closed, remembered in this browser. One saved as closed that no longer folds
- *  (the direct messages) shows open. */
-function useClosedSections() {
-  const [closed, setClosed] = useState<SectionId[]>(readClosedSections);
-  const toggle = (id: SectionId) => setClosed((list) => {
-    const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-    try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(next)); } catch { /* open again next time */ }
-    return next;
-  });
-  return { isOpen: (id: SectionId) => !closed.includes(id), toggle };
-}
-
 /** In place of an empty list of projects. A channel needs a project, so its form makes one from just a name (stage 56). */
 const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
 
@@ -178,13 +140,13 @@ function useProjectThreads(ws: WorkspaceInfo) {
   };
 }
 
-/** The channels with no project that have no row in their notice: "Also #council (starred) and 2 archived." */
+/** The channels with no project that have no row in their notice: "2 archived." */
 export function oldElsewhere(old: ConversationWithMembers[]): string | null {
   const name = (c: ConversationWithMembers) => `#${c.title}`;
-  const archived = old.filter((c) => c.archivedAt), starred = old.filter((c) => !c.archivedAt && c.starred);
-  const bits = [...starred.map((c) => `${name(c)} (starred)`), ...(archived.length > 2 ? [`${archived.length} archived`] : archived.map((c) => `${name(c)} (archived)`))];
+  const archived = old.filter((c) => c.archivedAt);
+  const bits = archived.length > 2 ? [`${archived.length} archived`] : archived.map((c) => `${name(c)} (archived)`);
   if (!bits.length) return null;
-  return `${archived.length + starred.length < old.length ? 'Also ' : ''}${new Intl.ListFormat('en').format(bits)}.`;
+  return `${archived.length < old.length ? 'Also ' : ''}${new Intl.ListFormat('en').format(bits)}.`;
 }
 
 /** The sidebar (stages 48, 50 and 56): the Chat | Work switch, then one list. Chat: the direct messages, and while there
@@ -193,15 +155,13 @@ export default function Sidebar() {
   const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, chatMode } = useStore();
   const convDrag = useDrag<ConversationWithMembers>('convId', sidebarColumn, moveConversation);
   const items = useActivity((s) => s.items);
-  const sections = useClosedSections();
   const nav = useRef<HTMLElement>(null);
   const visible = visibleConversations(conversations);
   // Channels with no project, from before stage 56: no new ones are made, and they stay in a notice until the user deletes
-  // them. A starred one is in Starred, and an archived one has no row: the notice names those (`elsewhere`).
+  // them. An archived one has no row: the notice names those (`elsewhere`).
   const old = conversations.filter(isHqChannel);
   const loose = old.filter((c) => !c.archivedAt);
   const elsewhere = oldElsewhere(old);
-  const starred = sidebarColumnOf(loose, 'starred');
   // The Manager's DM is always the first row and doesn't move.
   const assistantDm = findAdminDm(visible);
   const movableDms = sidebarColumnOf(visible, 'dm');
@@ -212,7 +172,7 @@ export default function Sidebar() {
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
   // The busy ones first, then each by newest message, like a project's threads.
-  const channels = orderProjectChannels(loose.filter((c) => !sidebarColumn(c)), busy);
+  const channels = orderProjectChannels(loose, busy);
   // They also glide when their activity order changes (`ListItem`'s `order`).
   const channelOrder = channels.map((c) => c.id).join(' ');
   // What makes the rows, groups and sections glide, all together (`LayoutKey`): which conversations and projects there
@@ -237,9 +197,8 @@ export default function Sidebar() {
     return () => clearTimeout(t);
   }, [activeId, loaded, chatMode]);
 
-  const channelRow = (c: ConversationWithMembers, inStarred = false) => (
-    <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}
-      {...(inStarred ? convDrag.row(c) : {})}>
+  const channelRow = (c: ConversationWithMembers) => (
+    <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => openMenuAt(e, channelMenu(c))}>
       <Button appearance="plain" className={rowClass(c)} onClick={() => void trySelect(c.id)}>
         <ChannelIcon c={c} />
         <span className="truncate">{c.title}</span>
@@ -276,7 +235,7 @@ export default function Sidebar() {
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Work' : 'Chat'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton mode={chatMode} /> : chatMode === 'projects' ? <ProjectsList /> : <>
-        {/* Both come and go with their channels: they grow in over the others (`nav` is `relative`). */}
+        {/* It comes and goes with its channels: it grows in over the others (`nav` is `relative`). */}
         <RowPresence>
           {old.length > 0 && (
             <ListItem key="old" late className="sb-old" role="group" aria-label="Channels with no project">
@@ -292,13 +251,8 @@ export default function Sidebar() {
               </div>
             </ListItem>
           )}
-          {starred.length > 0 && (
-            <Section key="starred" appears title="Starred" icon="star" open={sections.isOpen('starred')} onToggle={() => sections.toggle('starred')}>
-              <div className="relative" {...convDrag.zone('starred')}>{convDrag.rows(starred, 'starred', (c) => channelRow(c, true))}</div>
-            </Section>
-          )}
         </RowPresence>
-        <DmList divided={starred.length > 0}>
+        <DmList>
           <div className="relative" {...convDrag.zone('dm')}>
             {assistantDm && dmRow(assistantDm)}
             {convDrag.rows(movableDms, 'dm', dmRow)}

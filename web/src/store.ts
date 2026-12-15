@@ -737,12 +737,12 @@ export function visibleConversations(conversations: ConversationWithMembers[]): 
 const LAST_KEY = 'agent-chat.lastConversation';
 
 /** What Chat opens when no conversation is: the last one open in this browser, if the sidebar still shows it, else the
- *  first starred channel, else the Manager's DM, else anything the sidebar shows. */
+ *  Manager's DM, else anything the sidebar shows. */
 export function conversationToOpen({ conversations }: Pick<State, 'conversations'>): ConversationWithMembers | undefined {
   const visible = visibleConversations(conversations);
   let last: string | null = null;
   try { last = localStorage.getItem(LAST_KEY); } catch { /* not remembered */ }
-  return visible.find((c) => c.id === last) ?? sidebarColumnOf(visible, 'starred')[0] ?? adminDm(visible) ?? visible[0];
+  return visible.find((c) => c.id === last) ?? adminDm(visible) ?? visible[0];
 }
 
 function conversationAfterRemoval({ conversations, chatMode }: Pick<State, 'conversations' | 'chatMode'>, workspaceId?: string | null) {

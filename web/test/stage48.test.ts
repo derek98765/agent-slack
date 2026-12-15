@@ -93,7 +93,7 @@ describe('stage 56: a channel is created in a project', () => {
 });
 
 describe('stage 48: the sidebar is for chats', () => {
-  it('a notice lists the channels with no project, a starred one is in Starred, and no project shows', () => {
+  it('a notice lists the channels with no project (a starred one is a plain row), there is no Starred group, and no project shows', () => {
     const admin = agent('pm', true);
     ssrSet({
       loaded: true, workspaces: [ws('A', 1)],
@@ -107,19 +107,21 @@ describe('stage 48: the sidebar is for chats', () => {
     const html = renderToStaticMarkup(createElement(Sidebar));
     const at = (s: string) => html.indexOf(s);
     expect(at('2 channels have no project.')).toBeLessThan(at('>ideas<'));
-    expect(at('>ideas<')).toBeLessThan(at('>Starred<'));
-    expect(at('>Starred<')).toBeLessThan(at('>Council<'));
+    expect(at('>ideas<')).toBeLessThan(at('>Council<'));
+    expect(html).not.toContain('>Starred<');
+    expect(html).not.toContain('sb-dms divided');
     expect(at('>Council<')).toBeLessThan(at('>PM<'));
     expect(at('>PM<')).toBeLessThan(at('>Create agent<')); // no agents yet: the hint has the button
     expect(html).not.toContain('>launch<');
     expect(html).not.toContain('>Home<'); // Home is the rail's name for this screen (stage 56), not a row
   });
 
-  it('names the starred and archived ones, which have no row in the notice', () => {
+  it('names only the archived ones, which have no row in the notice; a star is not mentioned', () => {
     const none = { workspaceId: null, taskId: null };
     const ideas = conv('ideas', none), council = conv('council', { ...none, starred: true }), old = (id: string) => conv(id, { ...none, archivedAt: 'x' });
     expect(oldElsewhere([ideas])).toBeNull();
-    expect(oldElsewhere([ideas, council, old('names')])).toBe('Also #council (starred) and #names (archived).');
+    expect(oldElsewhere([ideas, council])).toBeNull();
+    expect(oldElsewhere([ideas, council, old('names')])).toBe('Also #names (archived).');
     expect(oldElsewhere([ideas, old('a'), old('b'), old('c')])).toBe('Also 3 archived.');
     expect(oldElsewhere([old('a')])).toBe('#a (archived).');
   });
@@ -155,11 +157,11 @@ describe('stage 48: the sidebar is for chats', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows no notice, no way to create one and no Starred while there is none', () => {
+  it('shows no notice, no way to create one and no Starred', () => {
     const dm = (id: string, admin = false) => conv(`dm-${id}`, { kind: 'direct', workspaceId: null, title: id, members: [agent(id, admin)], taskId: null });
     ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch'), dm('PM', true), dm('Dana')] });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    // Create agent heads the list, and with nothing starred no line is drawn (stage 56).
+    // Create agent heads the list, and no line is drawn over the messages.
     expect(html.match(/>Create agent</g)).toHaveLength(1);
     expect(html.indexOf('>Create agent<')).toBeLessThan(html.indexOf('<nav'));
     expect(html).toContain('class="sb-dms"');
@@ -169,15 +171,17 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(html).not.toContain('>Starred<');
   });
 
-  it("a no-project channel's menu has star, rename and archive, but no Make this a task; a project's thread can't be starred", () => {
+  it("no channel's menu has Star or Unstar; a no-project channel's has rename and archive, but no Make this a task", () => {
     const loose = labels(conv('ideas', { workspaceId: null, taskId: null, mode: 'discuss' }));
-    expect(loose).toEqual(expect.arrayContaining(['Star this channel', 'Rename', 'Archive', 'Delete channel']));
+    expect(loose).toEqual(expect.arrayContaining(['Rename', 'Archive', 'Delete channel']));
     expect(loose).not.toContain('Make this a task');
     expect(loose).not.toContain('Open task');
     const inProject = labels(conv('talk', { taskId: null, mode: 'discuss' }));
     expect(inProject).toContain('Make this a task');
-    expect(inProject).not.toContain('Star this channel');
-    expect(labels(conv('old', { starred: true }))).not.toContain('Unstar this channel');
+    for (const c of [conv('ideas', { workspaceId: null, taskId: null }), conv('talk', { taskId: null }), conv('old', { workspaceId: null, starred: true })]) {
+      expect(labels(c)).not.toContain('Star this channel');
+      expect(labels(c)).not.toContain('Unstar this channel');
+    }
   });
 
   it('only a channel with no project is in Starred', async () => {

@@ -48,7 +48,6 @@ export default function HqChannelsModal() {
             {channels.map((c) => (
               <li key={c.id}>
                 <span className="min-w-0 truncate font-bold">#{c.title}</span>
-                {c.starred && <Pill>Starred</Pill>}
                 {c.archived && <Pill>Archived</Pill>}
                 <span className="ml-auto shrink-0 text-ink-muted">{count(c.messages, 'message')}</span>
               </li>

@@ -87,7 +87,7 @@ describe('where the app opens', () => {
     expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'dm-admin' });
   });
 
-  it('Chat reopens the last conversation, else the first starred channel, else the admin', async () => {
+  it('Chat reopens the last conversation, else the admin (a star no longer picks one)', async () => {
     await s().load();
     await s().select('a2');
     useStore.setState({ activeId: null, loaded: false });
@@ -97,9 +97,9 @@ describe('where the app opens', () => {
     const gone = CONVERSATIONS.map((c) => (c.id === 'a2' ? { ...c, archivedAt: 'x' } : c));
     expect(open(CONVERSATIONS)).toBe('a2'); // whichever project it is in
     expect(open(gone)).toBe('dm-admin');
-    // Only a channel with no project can be starred (stage 48): an old star on a project thread doesn't count.
+    // Starred is gone from the sidebar: a star left on a channel doesn't choose what opens.
     expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true } : c)))).toBe('dm-admin');
-    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true, workspaceId: null } : c)))).toBe('b1');
+    expect(open(gone.map((c) => (c.id === 'b1' ? { ...c, starred: true, workspaceId: null } : c)))).toBe('dm-admin');
     expect(open([])).toBeUndefined();
     useStore.setState({ activeId: null, view: 'task' });
     s().setView('chat');
