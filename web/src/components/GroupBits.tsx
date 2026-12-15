@@ -18,7 +18,7 @@ const rowGrow: Variants = {
   animate: { scaleY: 1, transition: { scaleY: growing } },
   exit: { scaleY: 0, transition: { scaleY: spring } },
 };
-/** For what takes a removed row's place (an empty list's hint, the Starred group): it grows the same way, and goes
+/** For what takes a removed row's place (an empty list's hint): it grows the same way, and goes
  *  at once, so the row arriving in its place never shows over it. */
 const rowGrowLate: Variants = { ...rowGrow, exit: { scaleY: 0, transition: { duration: 0 } } };
 
@@ -67,8 +67,8 @@ function handFocusOn(el: HTMLElement) {
   (peer?.querySelector<HTMLElement>('button') ?? above())?.focus();
 }
 
-/** What makes the sidebar's rows, groups and sections glide (stage 36): which conversations and projects there are,
- *  and which channels are starred. Every one of them measures when it changes, all together: one that didn't would be
+/** What makes the sidebar's rows, groups and sections glide (stage 36): which conversations and projects there are
+ *  and which list each is in. Every one of them measures when it changes, all together: one that didn't would be
  *  drawn at its old place while a section around it glides. A drag's drop line and a drop change none of it, so they
  *  set nothing moving (a drop lands at once). */
 export const LayoutKey = createContext('');
@@ -215,7 +215,7 @@ function dropIndex(e: DragEvent<HTMLElement>, attr: 'convId' | 'wsId', dragId: s
   return i === -1 ? rows.length : i;
 }
 
-/** Drag-to-reorder with the task board's native drag events: the sidebar's Starred and DMs (stage 37), and the
+/** Drag-to-reorder with the task board's native drag events: the sidebar's DMs (stage 37), and the
  *  projects (stage 47, in the Work list). A row only drops into its own list; the drop line shows
  *  where it lands (`onDark` on the purple sidebar). Mouse only for now. */
 export function useDrag<T extends { id: string }>(attr: 'convId' | 'wsId', keyOf: (item: T) => string | null, move: (id: string, index: number) => Promise<void>, onDark = true) {
