@@ -152,6 +152,8 @@ export async function loadDb(sql: Sql, dir: string): Promise<void> {
 
 // ---- files
 
+const BY_CONTENT = new Set<string>(['agents', 'team', 'todos']);
+
 /** Mirrors the synced folders from `from` into `to` (`<data>` ↔ `<sync>/files`). `keepExtra` leaves files that exist
  *  only in `to` alone (the first join, so a laptop's own agents aren't deleted). */
 export async function copyFiles(from: string, to: string, opts: { keepExtra?: boolean } = {}): Promise<void> {
@@ -163,8 +165,10 @@ export async function copyFiles(from: string, to: string, opts: { keepExtra?: bo
       continue;
     }
     mkdirSync(dst, { recursive: true });
-    // By content for TODO.md: rsync skips a file of the same size and second, and "Open" is as long as "Done".
-    await run('rsync', ['-a', ...(name === 'todos' ? ['--checksum'] : []), ...(opts.keepExtra ? [] : ['--delete']), '--exclude', '.DS_Store', `${src}/`, `${dst}/`]);
+    // By content for text people and agents edit (TODO.md, agent files, team notes): rsync skips a file of the same size and
+    // second, and "Open" is as long as "Done". It only reads files whose sizes match, so small files stay cheap.
+    // Uploads and images stay by size and time.
+    await run('rsync', ['-a', ...(BY_CONTENT.has(name) ? ['--checksum'] : []), ...(opts.keepExtra ? [] : ['--delete']), '--exclude', '.DS_Store', `${src}/`, `${dst}/`]);
   }
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { appToolName, type ServerEvent, type Task, type TodoInfo } from 'shared';
 import { createApp } from '../src/app.ts';
 import { createAppTools } from '../src/appTool.ts';
@@ -610,5 +610,28 @@ describe('where the file is', () => {
     rmSync(inProject);
     symlinkSync('/gone/elsewhere.md', inProject);
     expect(locateTodo(dataDir, ws)).toMatchObject({ foreign: true });
+  });
+});
+
+describe('the data sync compares by content', () => {
+  it('copies an agent file and a team note saved within the same second at the same size, both ways; uploads stay by size and time', async () => {
+    const a = mkdtempSync(join(tmpdir(), 'sync-a-')); const b = mkdtempSync(join(tmpdir(), 'sync-b-'));
+    const at = new Date(1_800_000_000_000);
+    const files = ['agents/a1/AGENT.md', 'team/notes.md', 'uploads/pic.txt'];
+    for (const f of files) { mkdirSync(dirname(join(a, f)), { recursive: true }); writeFileSync(join(a, f), 'Open one'); }
+    await copyFiles(a, b);
+    const same = (root: string, text: string) => files.forEach((f) => { writeFileSync(join(root, f), text); utimesSync(join(root, f), at, at); });
+    same(a, 'Open one'); same(b, 'Open one');
+    same(a, 'Done one!'.slice(0, 8)); // 8 bytes, as long as 'Open one'
+    utimesSync(join(b, files[0]), at, at);
+    await copyFiles(a, b);
+    expect(readFileSync(join(b, 'agents/a1/AGENT.md'), 'utf8')).toBe('Done one');
+    expect(readFileSync(join(b, 'team/notes.md'), 'utf8')).toBe('Done one');
+    expect(readFileSync(join(b, 'uploads/pic.txt'), 'utf8')).toBe('Open one'); // rsync's quick check
+    // And back: the other laptop's same-second, same-size edit comes over.
+    same(b, 'Back one');
+    await copyFiles(b, a);
+    expect(readFileSync(join(a, 'agents/a1/AGENT.md'), 'utf8')).toBe('Back one');
+    expect(readFileSync(join(a, 'team/notes.md'), 'utf8')).toBe('Back one');
   });
 });
