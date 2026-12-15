@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { TodoAccess, Workspace } from 'shared';
@@ -115,12 +115,17 @@ export function backupTodo(dataDir: string, ws: Pick<Workspace, 'id' | 'name'>, 
   }
 }
 
+/** Removes a link, a broken one too, and nothing if it is not there. (`rmSync` leaves a broken link on Node 23.) */
+function dropLink(path: string): void {
+  try { unlinkSync(path); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+}
+
 /** Makes the link in the project's folder where there is no TODO.md, or where our own link points at an old place. */
 export function linkTodo(loc: TodoLocation): boolean {
   if (loc.place !== 'unlinked' || !loc.inProject || !loc.file) return false;
   // A TODO.md that git knows but is gone from the folder was deleted on purpose, or belongs to another branch.
   if (isTracked(dirname(loc.inProject))) return false;
-  if (lstat(loc.inProject)?.isSymbolicLink()) rmSync(loc.inProject);
+  if (lstat(loc.inProject)?.isSymbolicLink()) dropLink(loc.inProject);
   symlinkSync(loc.file, loc.inProject);
   return true;
 }
@@ -140,12 +145,12 @@ export function moveTodo(dataDir: string, ws: Workspace): { backups: string[]; m
     const text = theirs === null ? mine : mergeTodos(theirs, mine);
     replaceFile(data, text);
     if (readFileSync(data, 'utf8') !== text) throw new TodoError('The copy in the app\'s data could not be checked.');
-    rmSync(link, { force: true });
+    dropLink(link);
     symlinkSync(data, link);
     if (readFileSync(loc.inProject, 'utf8') !== mine) throw new TodoError('TODO.md changed while it was being moved. Nothing was moved: try again.');
     renameSync(link, loc.inProject); // replaces the file with the link in one step
   } catch (e) {
-    rmSync(link, { force: true });
+    dropLink(link);
     if (theirs === null) rmSync(data, { force: true });
     else replaceFile(data, theirs);
     throw e;
