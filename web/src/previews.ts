@@ -30,7 +30,7 @@ serverEventListeners.add((e) => {
   else if (e.type === 'turn.snapshot') for (const id of Object.keys(usePreviews.getState().byId)) void usePreviews.getState().load(id);
 });
 
-export const PREVIEW_LABEL: Record<PreviewState, string> = { preparing: 'Getting ready', running: 'Running', stopped: 'Stopped', failed: "Didn't open" };
+export const PREVIEW_LABEL: Record<PreviewState, string> = { preparing: 'Getting ready', running: 'Running', stopped: 'Stopped', failed: "Didn't open", waiting: 'Waiting for you' };
 
 const readable = (path: string) => { try { return decodeURI(path); } catch { return path; } };
 

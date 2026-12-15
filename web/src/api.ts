@@ -165,6 +165,9 @@ export const api = {
   preview: (id: string) => fetch(`/api/previews/${encodeURIComponent(id)}`).then((r) => json<PreviewStatus>(r)),
   startPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/start`, 'POST').then((r) => json<PreviewStatus>(r)),
   stopPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/stop`, 'POST').then((r) => json<PreviewStatus>(r)),
+  /** The answer to a start command the card shows, waiting for the user (preview safety). */
+  allowPreview: (messageId: string) => post(`/api/messages/${messageId}/preview/allow`, 'POST').then((r) => json<PreviewStatus>(r)),
+  declinePreview: (messageId: string) => post(`/api/messages/${messageId}/preview/decline`, 'POST').then((r) => json<PreviewStatus>(r)),
   taskResult: (conversationId: string) => fetch(`/api/conversations/${conversationId}/task-result`).then((r) => json<TaskResultState>(r)),
   search: (q: string) => fetch(`/api/search?q=${encodeURIComponent(q)}`).then((r) => json<SearchHit[]>(r)),
   createAgent: (b: AgentBody) => post('/api/agents', 'POST', b).then((r) => json<{ agent: Agent; conversation: ConversationWithMembers }>(r)),

@@ -12,6 +12,7 @@ import type { Db } from './db.ts';
 import { devCommands, DevServerError, needsInstall, type DevServers } from './devServers.ts';
 import type { EventBus } from './events.ts';
 import type { Orchestrator } from './orchestrator.ts';
+import { PreviewAllowances, startCommand } from './previewAllow.ts';
 import { pageAddress, visiblePages } from './previewPages.ts';
 import { lookAtPage, type PageLook } from './previewPicture.ts';
 import { resolveStatic, serveFolder, type StaticServer } from './staticServer.ts';
@@ -44,6 +45,10 @@ interface Entry {
   /** The files are served although there is a dev server: it doesn't know these pages. */
   beside?: boolean;
   devKey: string | null;
+  /** While waiting: what the user is asked to allow, and for which project and server. */
+  asked?: { projectId: string; name: string; command: string };
+  /** The user said no to the start command: nothing runs until they start it again. */
+  declined?: boolean;
   /** Bumped by every start and stop: work of an older one stops where it is. */
   gen: number;
   work: Promise<void>;
@@ -55,6 +60,8 @@ class PreviewProblem extends Error {
 }
 /** The preview was stopped, or started again, while this one was being made ready. */
 class Outdated extends Error {}
+/** The start command waits for the user to allow it. */
+class Waiting extends Error {}
 
 /** What a channel's folder was like when a round of work began. */
 interface Before { at: string; head: string | null; dirty: Map<string, number>; touched: Set<string> }
@@ -85,9 +92,12 @@ export class Previews {
   private readonly finishing = new Map<string, Promise<void>>();
   private readonly dir: string;
   private readonly look: (url: string) => Promise<PageLook>;
+  /** The start commands the user allowed: this laptop's own, like everything here. */
+  private readonly allowances: PreviewAllowances;
 
   constructor(private readonly d: PreviewDeps) {
     this.dir = join(d.dataDir, 'previews');
+    this.allowances = new PreviewAllowances(this.dir);
     this.look = d.look ?? lookAtPage;
     this.load();
     d.devServers.onExit((key) => {
@@ -104,7 +114,7 @@ export class Previews {
       const saved = JSON.parse(readFileSync(join(this.dir, 'previews.json'), 'utf8')) as { conversationId: string; server?: string; port: number | null; status: PreviewStatus }[];
       for (const s of saved) {
         // Nothing the app started outlives it.
-        const status: PreviewStatus = { ...s.status, installing: undefined, state: s.status.state === 'failed' ? 'failed' : 'stopped' };
+        const status: PreviewStatus = { ...s.status, installing: undefined, command: undefined, changed: undefined, state: s.status.state === 'failed' ? 'failed' : 'stopped' };
         this.entries.set(status.id, { status, conversationId: s.conversationId, server: s.server, port: s.port, cwd: null, files: null, devKey: null, gen: 0, work: Promise.resolve() });
       }
     } catch { /* none yet */ }
@@ -143,10 +153,11 @@ export class Previews {
   }
 
   /** The Manager's request. The card goes under its next message in `showIn`; meanwhile the page is made ready. */
-  async offer(conversationId: string, wanted: { name: string; page?: string }[], opts: { server?: string; showIn?: string } = {}): Promise<PreviewBlock> {
+  async offer(conversationId: string, wanted: { name: string; page?: string }[], opts: { server?: string; showIn?: string } = {}): Promise<PreviewBlock & { waitingForUser: boolean }> {
     const conv = this.channelOf(await this.d.db.getConversation(conversationId));
     const cwd = await this.d.workspaces.ensureCwd(conv);
-    const names = devCommands(cwd).filter((c) => !c.url).map((c) => c.name);
+    const servers = devCommands(cwd).filter((c) => !c.url);
+    const names = servers.map((c) => c.name);
     if (opts.server && !names.includes(opts.server)) throw new ChannelError(`No server named "${opts.server}" in this project. ${names.length ? `Available: ${names.join(', ')}.` : 'It has none, so leave it out.'}`);
     let pages: PreviewPage[];
     try { pages = wanted.map((p) => ({ name: p.name.trim().slice(0, 80), path: pageAddress(p.page, cwd) })); }
@@ -154,7 +165,10 @@ export class Previews {
     const block = this.block(conv.id, pages, opts.server === names[0] ? undefined : opts.server);
     this.pending.set(opts.showIn ?? conv.id, block);
     void this.start(block);
-    return block;
+    // The card will ask the user first, so the Manager doesn't promise a page that is loading.
+    const cmd = servers.find((c) => !opts.server || c.name === opts.server);
+    const waitingForUser = !!cmd && this.allowances.get(conv.workspaceId!, cmd.name) !== startCommand(cwd, cmd);
+    return { ...block, waitingForUser };
   }
 
   private block(conversationId: string, pages: PreviewPage[], server?: string): PreviewBlock {
@@ -178,6 +192,32 @@ export class Previews {
     return this.status(previewId(block));
   }
 
+  /** The card's Allow: the user allows the command the card showed (not whatever is there now), then it starts. A command
+   *  changed in between asks again. */
+  async allowFrom(message: Message | null): Promise<PreviewStatus> {
+    const block = message && previewOf(message);
+    if (!block) throw new ChannelError('not found', 404);
+    this.channelOf(await this.d.db.getConversation(block.conversationId));
+    const e = this.entries.get(previewId(block));
+    if (!e || e.status.state !== 'waiting' || !e.asked) throw new ChannelError('Nothing is waiting to be allowed here any more.', 409);
+    this.allowances.allow(e.asked.projectId, e.asked.name, e.asked.command);
+    void this.start(block);
+    return this.status(previewId(block));
+  }
+
+  /** The card's Don't allow: nothing runs, and the card says why until it is started again. */
+  async declineFrom(message: Message | null): Promise<PreviewStatus> {
+    const block = message && previewOf(message);
+    if (!block) throw new ChannelError('not found', 404);
+    const e = this.entries.get(previewId(block));
+    if (!e || e.status.state !== 'waiting') throw new ChannelError('Nothing is waiting to be allowed here any more.', 409);
+    e.gen += 1;
+    e.asked = undefined;
+    e.declined = true;
+    this.set(e, { state: 'stopped', command: null, changed: undefined, why: "You didn't allow its start command, so nothing was run.", detail: null });
+    return e.status;
+  }
+
   async stopFrom(message: Message | null): Promise<PreviewStatus> {
     const block = message && previewOf(message);
     if (!block) throw new ChannelError('not found', 404);
@@ -196,10 +236,12 @@ export class Previews {
     }
     const entry = e;
     const gen = ++entry.gen;
-    this.set(entry, { state: 'preparing', installing: undefined, why: null, detail: null });
+    entry.asked = undefined;
+    entry.declined = undefined;
+    this.set(entry, { state: 'preparing', installing: undefined, why: null, detail: null, command: null, changed: undefined });
     const before = entry.work;
     entry.work = before.then(() => this.prepare(entry, gen, block.pages)).catch((err: unknown) => {
-      if (entry.gen !== gen || err instanceof Outdated) return;
+      if (entry.gen !== gen || err instanceof Outdated || err instanceof Waiting) return;
       const problem = err instanceof PreviewProblem ? err
         : err instanceof ChannelError ? new PreviewProblem(err.message)
         : err instanceof DevServerError ? new PreviewProblem(err.kind === 'manager' && err.program ? `This project needs ${err.program}, which isn't on this Mac.` : WHY[err.kind], err.message)
@@ -222,6 +264,14 @@ export class Previews {
     // The work has got a dev server since its files were first shown.
     if (cmd && e.files && !e.beside) { const { files } = e; e.files = null; await files.close(); live(); }
     if (cmd && !e.files) {
+      // Nothing runs outside the sandbox before the user allowed this exact command for this project.
+      const command = startCommand(cwd, cmd);
+      const allowed = this.allowances.get(conv.workspaceId!, cmd.name);
+      if (allowed !== command) {
+        e.asked = { projectId: conv.workspaceId!, name: cmd.name, command };
+        this.set(e, { state: 'waiting', installing: undefined, command, changed: allowed !== undefined || undefined });
+        throw new Waiting();
+      }
       if (needsInstall(cwd)) {
         this.set(e, { installing: true });
         await this.d.devServers.install(cwd);
@@ -313,7 +363,8 @@ export class Previews {
     e.files = null;
     e.beside = undefined;
     e.devKey = null;
-    if (e.status.state !== 'stopped') this.set(e, { state: 'stopped', installing: undefined, why: null, detail: null });
+    e.asked = undefined;
+    if (e.status.state !== 'stopped') this.set(e, { state: 'stopped', installing: undefined, why: null, detail: null, command: null, changed: undefined });
     const shared = (x: Entry) => x !== e && x.cwd === cwd && (x.devKey || x.status.state === 'preparing');
     if (cwd && ![...this.entries.values()].some(shared)) {
       this.d.devServers.cancelInstall(cwd);
@@ -351,6 +402,9 @@ export class Previews {
     }
     this.save();
   }
+
+  /** The project was removed from the app: what the user allowed for it goes too. */
+  forgetProject(projectId: string): void { this.allowances.forget(projectId); }
 
   /** The app is stopping. */
   stopAll(): void {
@@ -439,7 +493,13 @@ export class Previews {
         `like "Here's your page, have a look." No addresses, and no talk of servers or ports.)`,
       );
     }
-    const failed = [...this.entries.values()].find((e) => e.conversationId === id && e.status.state === 'failed')?.status;
+    const mine = [...this.entries.values()].filter((e) => e.conversationId === id);
+    if (mine.some((e) => e.status.state === 'waiting')) {
+      lines.push("(From the app: the preview is waiting for the user to allow the project's start command on its card. Nothing runs until they do.)");
+    } else if (mine.some((e) => e.declined && e.status.state === 'stopped')) {
+      lines.push("(From the app: the user didn't allow the project's start command, so there is no preview. Don't ask for one again unless they want it.)");
+    }
+    const failed = mine.find((e) => e.status.state === 'failed')?.status;
     if (failed) {
       lines.push(`(From the app: the last preview didn't open. ${failed.why ?? ''} ${(failed.detail ?? '').replace(/\s+/g, ' ').slice(-700)}`,
         `If an agent can fix that, assign it. Tell the user only what it means for them.)`);

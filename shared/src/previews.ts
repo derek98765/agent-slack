@@ -12,8 +12,9 @@ export interface PreviewPage { name: string; path: string }
 export interface PreviewBlock { type: 'preview'; conversationId: string; pages: PreviewPage[]; server?: string }
 
 /** preparing: being started or checked, the page can't be opened yet. running: it was loaded and can be opened. stopped:
- *  nothing runs (also after the app restarted). failed: it didn't open; `why` says so. */
-export type PreviewState = 'preparing' | 'running' | 'stopped' | 'failed';
+ *  nothing runs (also after the app restarted). failed: it didn't open; `why` says so. waiting: the project's start command
+ *  runs outside the agents' sandbox and agents can change it, so it waits for the user to allow it (`command`). */
+export type PreviewState = 'preparing' | 'running' | 'stopped' | 'failed' | 'waiting';
 
 export interface PreviewStatus {
   id: string;
@@ -27,6 +28,10 @@ export interface PreviewStatus {
   detail: string | null;
   /** Per page address: the page's title, when its picture was taken (ms, null without one), or that it didn't open. */
   pages: Record<string, { title: string; picture: number | null; broken?: boolean }>;
+  /** While waiting: exactly what the app would run, as the user is asked to allow it. */
+  command?: string | null;
+  /** While waiting: the project's command was allowed before, and has changed since. */
+  changed?: boolean;
 }
 
 /** A channel has one preview per server, whichever message shows it. */

@@ -1321,8 +1321,12 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-result-link { margin-left:auto; font-size:var(--text-ui); }
 /* The work, to open in the browser (stage 58): the page's picture beside its name, address, state and Open preview; with
    two or three pages the pictures are a row above them. In a task's result it has no frame of its own. */
-.preview { display:grid; grid-template-columns:234px minmax(0,1fr); gap:var(--space-16); }
-.preview.many { grid-template-columns:minmax(0,1fr); gap:var(--space-12); }
+/* Wraps by its own width, not the window's: in a narrow chat column the text goes under the picture. */
+.preview { display:flex; flex-wrap:wrap; gap:var(--space-16); }
+.preview > .preview-shots { flex:0 0 234px; min-width:0; }
+.preview > .preview-about { flex:1 1 260px; }
+.preview.many { gap:var(--space-12); }
+.preview.many > .preview-shots { flex-basis:100%; }
 .preview.qc { padding:var(--space-12); margin-top:var(--space-6); }
 .preview.inline { margin-bottom:var(--space-12); }
 .preview-shots { display:grid; gap:var(--space-12); align-self:start; }
@@ -1338,8 +1342,10 @@ a.preview-shot:hover { border-color:var(--accent-bright); box-shadow:var(--shado
 .preview-head { margin-bottom:var(--space-4); }
 .preview-address { font-size:var(--text-ui); color:var(--ink-muted); }
 .preview-link { font-size:var(--text-ui); }
-.preview-detail { max-height:180px; overflow:auto; margin:0 0 var(--space-8); padding:var(--space-8) var(--space-10); border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-xs); white-space:pre-wrap; overflow-wrap:anywhere; }
-@media (max-width: 540px) { .preview { grid-template-columns:minmax(0,1fr); gap:var(--space-12); } }
+.preview-detail, .preview-command { max-height:180px; overflow:auto; margin:0 0 var(--space-8); padding:var(--space-8) var(--space-10); border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-muted); font-size:var(--text-xs); white-space:pre-wrap; overflow-wrap:anywhere; }
+/* Preview safety: the start command waiting for Allow, exactly as it will run. */
+.preview-command { font-family:var(--font-mono); line-height:1.5; color:var(--ink); }
+@media (max-width: 540px) { .preview { gap:var(--space-12); } .preview > .preview-shots { flex-basis:100%; } }
 .queue-strip { display:flex; align-items:center; gap:var(--space-8); margin:0 var(--space-20) var(--space-6); padding:var(--space-4) var(--space-10); border-radius:var(--r-md); background:var(--surface-hover); font-size:var(--text-ui); color: var(--ink-muted); min-width:0; }
 .queue-strip b { color: var(--ink); font-weight:700; }
 .queue-strip .btn { margin-left:auto; flex-shrink:0; }
