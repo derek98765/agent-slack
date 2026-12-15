@@ -158,7 +158,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   const providers = (): SetupProviders => {
     const provider = (install: string, signIn: string, models: { id: string; label: string }[] = [], recommended: string | null = null) => ({
       state: ran.has(signIn) ? 'ready' as const : ran.has(install) ? 'sign-in-needed' as const : 'not-installed' as const,
-      models, recommended, install, signIn, shell: windows ? 'PowerShell' as const : 'Terminal' as const,
+      models, recommended, install, signIn, shell: windows ? 'PowerShell' as const : 'Terminal' as const, automatic: !windows,
     });
     return {
       claude: provider(windows ? 'irm https://claude.ai/install.ps1 | iex' : 'brew install --cask claude-code', 'claude auth login', [...CLAUDE_MODELS], 'opus'),
@@ -182,6 +182,13 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
 
     if (is('GET', 'setup')) return ok(setupState());
     if (is('GET', 'setup/providers')) return ok(providers());
+    if (method === 'POST' && root === 'setup' && key === 'providers' && extra === 'connect') {
+      const info = Object.entries(providers()).find(([engine]) => engine === sub)?.[1];
+      if (!info?.automatic) return no(409, 'Open the manual steps to set up this provider.');
+      ran.add(info.install);
+      if (sub !== 'minds') ran.add(info.signIn);
+      return ok({ ok: true });
+    }
     if (is('POST', 'demo/copied')) { ran.add(String(body.text)); return ok(); }
     if (is('POST', 'setup/start')) { page = 'provider'; return ok(setupState()); }
     if (is('POST', 'setup/complete')) { provision(body as SetupDraft); return ok(setupState()); }

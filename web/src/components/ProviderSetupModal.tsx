@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { ENGINES, type AgentEngine, type ProviderSetup } from 'shared';
+import { api } from '../api.ts';
 import { CopyCode } from './CodexSetupModal.tsx';
 import Icon from './Icon.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
@@ -11,10 +13,13 @@ const AFTER: Partial<Record<AgentEngine, string>> = {
   minds: 'Replace YOUR_KEY with your Builder API key before you press Return.',
 };
 
-/** The steps to connect one provider. The user runs every command themselves, in their own terminal. */
-export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
-  engine: AgentEngine; info: ProviderSetup; onCheck: () => void; onClose: () => void;
+/** Opens Terminal for automatic setup and keeps the commands available to copy. */
+export default function ProviderSetupModal({ engine, info, onClose }: {
+  engine: AgentEngine; info: ProviderSetup; onClose: () => void;
 }) {
+  const [launching, setLaunching] = useState(false);
+  const [launched, setLaunched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const { shell } = info;
   const enter = shell === 'Terminal' ? 'Return' : 'Enter';
   const installed = info.state !== 'not-installed';
@@ -29,12 +34,25 @@ export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
   // The install command needs a tool this machine lacks (npm without Node.js): that comes first.
   const needs = !installed ? info.prerequisite ?? null : null;
   const at = needs ? 1 : 0;
+  const automatic = info.automatic && !ready && !needs && !(keyed && installed);
+
+  const connect = async () => {
+    setError(null);
+    setLaunching(true);
+    try {
+      await api.connectSetupProvider(engine);
+      setLaunched(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start setup in Terminal.');
+    } finally {
+      setLaunching(false);
+    }
+  };
 
   return (
-    <Modal label={title} onClose={onClose} className="w-[504px]">
-      <ModalHead title={title} onClose={onClose} className="px-7 pt-7 pb-2" />
-      <div className="px-7 text-sm text-ink-muted overflow-y-auto">
-        <p>Run these commands in {shell}.</p>
+    <Modal label={title} onClose={onClose} busy={launching} className="w-[504px]">
+      <ModalHead title={title} onClose={() => { if (!launching) onClose(); }} className="px-7 pt-7 pb-2" />
+      <div className={`px-7 text-sm text-ink-muted overflow-y-auto${automatic ? '' : ' pb-7'}`}>
         <ol className="codex-steps provider-steps">
           {needs && <li className="current">
             {mark(1, false)}
@@ -48,7 +66,7 @@ export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
             {mark(1 + at, installed)}
             <div>
               <strong>Install</strong>
-              <p>Paste this and press {enter}. Wait for it to finish.</p>
+              <p>{installed ? 'Already installed.' : `Paste this into ${shell} and press ${enter}. Wait for it to finish.`}</p>
               <div className="first-run-code"><CopyCode text={info.install} /></div>
             </div>
           </li>
@@ -56,17 +74,20 @@ export default function ProviderSetupModal({ engine, info, onCheck, onClose }: {
             {mark(2 + at, ready)}
             <div>
               <strong>{keyed ? 'Add your API key' : 'Sign in'}</strong>
-              <p>Then paste this and press {enter}.</p>
+              <p>Paste this into {shell} and press {enter}.</p>
               <div className="first-run-code"><CopyCode text={info.signIn} /></div>
               <p>{AFTER[engine] ?? 'Your browser opens. Approve the sign-in there.'}</p>
             </div>
           </li>
         </ol>
       </div>
-      <div className="flex justify-end px-7 pt-6 pb-7">
-        {/* Done also checks again, so the card shows what changed. */}
-        <Button type="button" appearance="primary" className="first-run-done" onClick={() => { onCheck(); onClose(); }}>Done</Button>
-      </div>
+      {automatic && <div className="flex flex-col items-end gap-3 px-7 pt-6 pb-7">
+        {launched && <p className="self-stretch text-sm text-ink-muted" role="status">{keyed ? 'When the installer finishes, use the manual command above to add your API key.' : 'Finish signing in, then close this window to refresh your connection.'}</p>}
+        {error && <p className="self-stretch text-sm text-danger" role="alert">{error}</p>}
+        <Button type="button" appearance="primary" className="first-run-connect" disabled={launching || launched} onClick={() => void connect()}>
+          {launching ? 'Opening Terminal…' : launched ? 'Terminal opened' : installed ? 'Sign in' : 'Install now'}
+        </Button>
+      </div>}
     </Modal>
   );
 }

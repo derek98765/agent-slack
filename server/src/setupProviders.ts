@@ -74,7 +74,7 @@ export function hasNpm(): boolean {
 }
 
 /** What the user runs to install and sign in to a provider, on the machine the server (and so the CLI) runs on. */
-export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform = process.platform, hasBrew = !!cliBinary('brew', 'BREW_BIN'), npmReady = hasNpm()): Pick<ProviderSetup, 'install' | 'signIn' | 'shell' | 'prerequisite'> {
+export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform = process.platform, hasBrew = !!cliBinary('brew', 'BREW_BIN'), npmReady = hasNpm()): Pick<ProviderSetup, 'install' | 'signIn' | 'shell' | 'prerequisite' | 'automatic'> {
   const windows = platform === 'win32';
   const install: Record<AgentEngine, string> = {
     claude: windows ? 'irm https://claude.ai/install.ps1 | iex' : hasBrew ? 'brew install --cask claude-code' : 'curl -fsSL https://claude.ai/install.sh | bash',
@@ -94,7 +94,36 @@ export function providerCommands(engine: AgentEngine, platform: NodeJS.Platform 
     minds: windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv",
   };
   const prerequisite = install[engine].startsWith('npm ') && !npmReady ? { name: 'Node.js', url: 'https://nodejs.org/en/download' } : null;
-  return { install: install[engine], signIn: signIn[engine], shell: windows ? 'PowerShell' : 'Terminal', prerequisite };
+  return { install: install[engine], signIn: signIn[engine], shell: windows ? 'PowerShell' : 'Terminal', prerequisite, automatic: platform === 'darwin' };
+}
+
+const OPEN_SETUP_TERMINAL = [
+  'on run argv',
+  'tell application "Terminal"',
+  'do script (item 1 of argv)',
+  'activate',
+  'end tell',
+  'end run',
+];
+
+export async function startProviderSetup(engine: AgentEngine): Promise<{ ok: true } | { error: string }> {
+  if (process.platform !== 'darwin') return { error: 'Open the manual steps to set up this provider.' };
+
+  const info = (await setupProviders(true))[engine];
+  if (info.state === 'ready') return { error: 'This provider is already connected.' };
+  const needsInstall = info.state === 'not-installed';
+  if (needsInstall && info.prerequisite) return { error: `Install ${info.prerequisite.name} first, then check again.` };
+
+  const commands = [];
+  if (needsInstall) commands.push(info.install);
+  // The Minds command contains a placeholder. The user supplies the key through the manual steps.
+  if (engine !== 'minds') commands.push(info.signIn);
+  if (!commands.length) return { error: 'Open the manual steps to add your API key.' };
+
+  const script = `export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"\n${commands.join(' && ')}`;
+  const quoted = `'${script.replaceAll("'", "'\\''")}'`;
+  await execute('/usr/bin/osascript', [...OPEN_SETUP_TERMINAL.flatMap((line) => ['-e', line]), `/bin/bash -o pipefail -c ${quoted}`], { timeout: 15_000 });
+  return { ok: true };
 }
 
 /** An isolated, one-line real prompt. It discards sessions and loads no user-configured tools or skills. */

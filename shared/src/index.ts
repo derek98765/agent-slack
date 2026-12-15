@@ -1005,10 +1005,12 @@ export interface ProviderSetup {
   state: 'ready' | 'sign-in-needed' | 'not-installed';
   models: { id: string; label: string }[];
   recommended: string | null;
-  /** The commands the user runs themselves, for the server's machine; `shell` is where they paste them. */
+  /** The provider's setup commands for the server's machine. */
   install: string;
   signIn: string;
   shell: 'Terminal' | 'PowerShell';
+  /** Whether the app can open an interactive terminal and run the setup commands. */
+  automatic?: boolean;
   /** Something to install first, when the install command needs a tool this machine doesn't have (npm without Node.js). */
   prerequisite?: { name: string; url: string } | null;
 }

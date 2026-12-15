@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
 import {
-  FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAX_DISPLAY_NAME, PM_ID, STARTER_AGENTS,
+  AGENT_ENGINES, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAX_DISPLAY_NAME, PM_ID, STARTER_AGENTS,
   firstChatStarterSelection, firstChatTaskPrompt, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, sameAgentName, setupNameAnswer, setupTeamAnswer,
   type Agent, type SetupDraft, type SetupState, type Workspace,
 } from 'shared';
@@ -11,7 +11,7 @@ import type { EventBus } from './events.ts';
 import { ensureMainChannel, projectStarterIds } from './channels.ts';
 import { isPortraitName, slugify } from './agents.ts';
 import { createPm, createStarterAgents, ensureDm } from './seed.ts';
-import { isSetupEngine, setupProviders, verifySetupProvider } from './setupProviders.ts';
+import { isSetupEngine, setupProviders, startProviderSetup, verifySetupProvider } from './setupProviders.ts';
 import { projectLocation } from './workspaces.ts';
 
 const title = 'My Workspace';
@@ -61,6 +61,16 @@ export function addFirstRunRoutes(app: Hono, db: Db, bus: EventBus, opts: {
       return c.json(await setupProviders(c.req.query('fresh') === 'true'));
     } catch {
       return c.json({ error: 'Could not check the providers. Check again.' }, 503);
+    }
+  });
+  app.post('/api/setup/providers/:engine/connect', async (c) => {
+    const engine = AGENT_ENGINES.find((id) => id === c.req.param('engine'));
+    if (!engine) return c.json({ error: 'Unknown provider.' }, 400);
+    try {
+      const result = await startProviderSetup(engine);
+      return 'error' in result ? c.json(result, 409) : c.json(result);
+    } catch {
+      return c.json({ error: 'Could not start setup in Terminal. Try again or use the manual steps.' }, 503);
     }
   });
   app.post('/api/setup/start', async (c) => {
