@@ -290,7 +290,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
 
   const modal = <AnimatePresence>
     {connecting && setting && providers && <ProviderSetupModal key={setting} engine={setting} info={providers[setting]}
-      onCheck={() => void check(true)} onClose={() => setSetting(null)} />}
+      onClose={() => { setSetting(null); void check(true); }} />}
   </AnimatePresence>;
 
   if (!state || repair) return (
@@ -345,7 +345,7 @@ export default function FirstRun({ children }: { children: ReactNode }) {
     </motion.div>
     <p id="first-run-need" className="first-run-note">{ready.length ? '' : 'Connect Claude or Codex to continue.'}</p>
   </> : <>
-    <motion.h1 variants={setupRow}>Which model should I use?</motion.h1>
+    <motion.h1 variants={setupRow}>Which model should {draft.name.trim()} use?</motion.h1>
     <motion.div variants={setupRow}>
       <b id="first-run-model">Model</b>
       <Select large aria-label="Model" className="mt-1 max-w-[432px]" value={`${draft.engine}|${draft.model}`} options={modelChoices}

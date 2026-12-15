@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import ChatBubblesIcon from './ChatBubblesIcon.tsx';
 
 /** Flat line icons (24px grid, 2px stroke). `filled` is the selected state; only icons that have one honour it. */
 const OUTLINE: Record<string, ReactNode> = {
@@ -124,6 +125,7 @@ const FILLED: Record<string, ReactNode> = {
 
 /** `stroke` is the line width on the 24px grid (2 by default; the rail's big icons use a lighter line). */
 export default function Icon({ name, size = 14, filled = false, stroke = 2, className }: { name: string; size?: number; filled?: boolean; stroke?: number; className?: string }) {
+  if (name === 'chats') return <ChatBubblesIcon size={size} filled={filled} className={className} />;
   const body = (filled ? FILLED[name] : undefined) ?? OUTLINE[name];
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className ?? ''}`} aria-hidden focusable="false">

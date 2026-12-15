@@ -131,20 +131,20 @@
 .btn.first-run-refresh { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); min-width: 119px; height: 43px; font-size: var(--text-sm); border-radius: var(--r-lg); }
 .first-run.connect { padding-top: calc(var(--space-32) + var(--space-32) + var(--space-16)); }
 .btn.first-run-act { height: 34px; min-width: 79px; padding-inline: var(--space-16); font-size: var(--text-sm); }
-.btn.first-run-done { height: 36px; min-width: 108px; padding-inline: var(--space-24); font-size: var(--text-sm); }
+.btn.first-run-connect { height: 36px; min-width: 108px; padding-inline: var(--space-24); font-size: var(--text-sm); }
 /* Claude and Codex: one of them is needed to go on. Black on a light theme. */
 .btn.first-run-act.strong { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .btn.first-run-act.strong:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); opacity: .85; }
 /* Done with: the same button, greyed out. */
 .btn.first-run-act.connected:disabled { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); background: var(--surface-hover); border-color: var(--line); color: var(--ink-muted); box-shadow: none; opacity: 1; cursor: default; }
 .first-run-note { font-size: var(--text-xs); color: var(--ink-muted); }
-/* A terminal command: a dark block (light in a dark theme). */
-.first-run-code { align-self: stretch; margin-block: var(--space-6); padding: var(--space-8) var(--space-12); border-radius: var(--r-md); background: var(--ink); color: var(--surface); }
+.codex-steps.provider-steps { margin-top: var(--space-8); }
+.first-run-code { align-self: stretch; margin-block: var(--space-6); padding: var(--space-8) var(--space-12); border-radius: var(--r-md); background: #f2f2f2; color: #242424; }
 .first-run-code .copy-code { display: flex; align-items: flex-start; gap: var(--space-8); }
 /* The first line is as tall as the copy button, so the two line up. */
 .first-run-code .copy-code code { flex: 1; line-height: 20px; padding: 0; background: transparent; color: inherit; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .first-run-code .icon-btn { flex: none; color: inherit; }
-.first-run-code .icon-btn:is(:hover, :active) { background: color-mix(in srgb, var(--surface) 14%, transparent); color: inherit; }
+.first-run-code .icon-btn:is(:hover, :active) { background: #e2e2e2; color: inherit; }
 @media (max-width: 576px) { .first-run-providers { grid-template-columns: minmax(0, 1fr); } }
 .codex-steps.provider-steps .codex-step-mark { width: 29px; height: 29px; font-size: var(--text-sm); }
 .codex-steps.provider-steps strong { font-size: var(--text-lead); line-height: 29px; }

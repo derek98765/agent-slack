@@ -235,6 +235,7 @@ export const api = {
   deleteAgent: (id: string) => post(`/api/agents/${id}`, 'DELETE').then(noBody),
   setup: () => fetch('/api/setup').then((r) => json<SetupState>(r)),
   setupProviders: (fresh = false) => fetch(`/api/setup/providers?fresh=${fresh}`).then((r) => json<SetupProviders>(r)),
+  connectSetupProvider: (engine: AgentEngine) => post(`/api/setup/providers/${engine}/connect`, 'POST', {}).then((r) => json<{ ok: true }>(r)),
   startSetup: () => post('/api/setup/start', 'POST', {}).then((r) => json<SetupState>(r)),
   completeSetup: (draft: SetupDraft) => post('/api/setup/complete', 'POST', draft).then((r) => json<SetupState>(r)),
   advanceSetup: (step: 'name' | 'team' | 'dismiss-team' | 'finish-task', starterNames?: string[]) =>

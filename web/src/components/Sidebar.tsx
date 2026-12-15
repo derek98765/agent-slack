@@ -73,7 +73,7 @@ const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on thi
 /** The two lists. Their ids are from before they were called Chat and Work (stage 56), so the list saved in a browser
  *  (`agent-chat.chatMode`) keeps working. */
 const MODES: { id: ChatMode; label: string; icon: string }[] = [
-  { id: 'general', label: 'Chat', icon: 'chat' },
+  { id: 'general', label: 'Chat', icon: 'chats' },
   { id: 'projects', label: 'Work', icon: 'folder-open' },
 ];
 
