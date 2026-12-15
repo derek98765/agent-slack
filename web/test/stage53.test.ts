@@ -83,3 +83,24 @@ describe('cards with no row', () => {
     expect(notInTodo(card(null), [todo('a', { error: 'no' })])).toBe(false);
   });
 });
+
+describe('the open task panel when its task changes on disk', () => {
+  it('takes a new value only for a field that is still what it started from', async () => {
+    const { takesNew } = await import('../src/tasks.ts');
+    expect(takesNew('Fix it', 'Fix it')).toBe(true);
+    expect(takesNew(' Fix it ', 'Fix it')).toBe(true);
+    expect(takesNew('Fix it now', 'Fix it')).toBe(false);
+    expect(takesNew('', 'Fix it')).toBe(false);
+  });
+
+  it('gives the Solution a new list of TODO files to reload from on every board load', async () => {
+    const { useTasks } = await import('../src/tasks.ts');
+    vi.spyOn(api, 'allTasks').mockResolvedValue([]);
+    vi.spyOn(api, 'agents').mockResolvedValue([]);
+    vi.spyOn(api, 'todos').mockImplementation(async () => ({ todos: [], access: null as never }));
+    await useTasks.getState().load({ quiet: true });
+    const before = useTasks.getState().todos;
+    await useTasks.getState().load({ quiet: true });
+    expect(useTasks.getState().todos).not.toBe(before);
+  });
+});

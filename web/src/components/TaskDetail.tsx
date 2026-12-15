@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskPriority, type TaskStatus } from 'shared';
 import { TodoChangedError, type TaskBody } from '../api.ts';
 import { useStore } from '../store.ts';
-import { formatWhen, unsavedTask, useTasks } from '../tasks.ts';
+import { formatWhen, takesNew, unsavedTask, useTasks } from '../tasks.ts';
 import { archiveItem, deleteChannelAndTask } from '../menus.ts';
 import Icon from './Icon.tsx';
 import { CornerClose } from './Modal.tsx';
@@ -58,15 +58,16 @@ function Panel({ task, gone = false, initialStatus }: { task?: Task; gone?: bool
   const [saving, setSaving] = useState(false);
 
   // What the title and description fields started from, sent with a save: newer text in TODO.md is never overwritten unseen.
-  const base = useRef({ title: task?.title ?? '', description: task?.description ?? '' });
+  const base = useRef({ title: task?.title ?? '', description: task?.description ?? '', branch: task?.branch ?? '' });
   /** The newer text a save of the description ran into. */
   const [newer, setNewer] = useState<string | null>(null);
 
   // Another tab (or a move on the board) changed the task: show the new values, but never over text being typed.
   useEffect(() => {
     if (!task) return;
-    if (title.trim() === base.current.title) { setTitle(task.title); base.current.title = task.title; }
-    setBranch(task.branch ?? ''); setStatus(task.status); setPriority(task.priority);
+    if (takesNew(title, base.current.title)) { setTitle(task.title); base.current.title = task.title; }
+    if (takesNew(branch, base.current.branch)) { setBranch(task.branch ?? ''); base.current.branch = task.branch ?? ''; }
+    setStatus(task.status); setPriority(task.priority);
     setAssignee(task.assignee);
     if (!editingDesc) { setDescription(task.description); base.current.description = task.description; }
   }, [task?.updatedAt]);
@@ -106,7 +107,7 @@ function Panel({ task, gone = false, initialStatus }: { task?: Task; gone?: bool
       setError(`${e.message} The title there is now “${e.current.title}”. Yours is still in the field: press Enter in it to save it anyway.`);
     });
   };
-  const saveBranch = () => { if (task && branch.trim() !== (task.branch ?? '')) void save({ branch: branch.trim() || null }); };
+  const saveBranch = () => { if (task && branch.trim() !== (task.branch ?? '')) { base.current.branch = branch.trim(); void save({ branch: branch.trim() || null }); } };
   const saveDescription = async () => {
     if (task && description !== base.current.description) {
       setError(null);

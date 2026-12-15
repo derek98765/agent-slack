@@ -152,12 +152,14 @@ export const TodoMarkdown = ({ children }: { children: string }) => <ReactMarkdo
 /** In the task panel: what TODO.md holds about the card that the form doesn't edit. */
 export function TodoNotes({ task }: { task: Task }) {
   const [detail, setDetail] = useState<TodoDetail | null>(null);
+  // The Solution and notes can change in the file without the card changing; every reload of the board gives a new list.
+  const todos = useTasks((s) => s.todos);
   useEffect(() => {
     let on = true;
     if (task.todoId) api.todoDetail(task.id).then((d) => { if (on) setDetail(d); }).catch(() => { /* the card itself still shows */ });
     else setDetail(null);
     return () => { on = false; };
-  }, [task.id, task.todoId, task.updatedAt]);
+  }, [task.id, task.todoId, task.updatedAt, todos]);
   if (!detail) return null;
   const block = (label: string, text: string, key: string): ReactNode => (
     <div key={key}>

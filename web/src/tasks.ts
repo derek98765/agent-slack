@@ -89,6 +89,10 @@ export function stillOpen(open: OpenTask, before: Task[], after: Task[]): OpenTa
   return before.some((t) => t.id === open.id) && !after.some((t) => t.id === open.id) ? null : open;
 }
 
+/** Whether a field of the open panel may take the card's new value: only when its text is still what it started from,
+ *  so what is being typed is never overwritten. */
+export const takesNew = (typed: string, started: string) => typed.trim() === started.trim();
+
 /** A card the project's TODO.md has no row for. Nothing to say in a project without the file. */
 export const notInTodo = (task: Task, todos: TodoInfo[]) => !task.todoId && todos.some((t) => t.workspaceId === task.workspaceId && !t.error);
 
