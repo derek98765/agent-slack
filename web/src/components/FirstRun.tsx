@@ -8,6 +8,7 @@ import { useSetup } from '../setup.ts';
 import { ContextMenu } from '../menu.tsx';
 import { TooltipHost } from '../tooltip.tsx';
 import Icon from './Icon.tsx';
+import OpeningScreen from './OpeningScreen.tsx';
 import ManagerStage, { MANAGER_PORTRAITS, type Line } from './ManagerPortrait.tsx';
 import ProviderLogo from './ProviderLogo.tsx';
 import ProviderSetupModal from './ProviderSetupModal.tsx';
@@ -113,7 +114,7 @@ function WelcomeGrid({ entry }: { entry: WelcomeEntry }) {
 }
 
 export default function FirstRun({ children }: { children: ReactNode }) {
-  const { state, error: loadError, load, setState, step } = useSetup();
+  const { state, load, setState, step } = useSetup();
   const [providers, setProviders] = useState<SetupProviders | null>(null);
   const [checking, setChecking] = useState(false);
   const [draft, setDraft] = useState(initial);
@@ -293,24 +294,21 @@ export default function FirstRun({ children }: { children: ReactNode }) {
       onClose={() => { setSetting(null); void check(true); }} />}
   </AnimatePresence>;
 
-  if (!state || repair) return (
-    <main className={!state ? 'first-run' : 'first-run connect'}>
+  if (!state) return <OpeningScreen />;
+
+  if (repair) return (
+    <main className="first-run connect">
       <div className="first-run-inner">
-        {!state ? <>
-          <h1>Opening Headquartr</h1>
-          {loadError ? <><p role="alert">{loadError}</p><Button onClick={() => void load()}>Try again</Button></> : <p>Loading…</p>}
-        </> : <>
-          <h1>Choose a provider</h1>
-          <p>The provider for your Manager is unavailable on this Mac. Sign in or choose another provider.</p>
-          {providerList(false)}
-          <form className="first-run-form" onSubmit={(e) => { e.preventDefault(); if (usable && !busy) void create(); }}>
-            {runsOn}
-            <div className="first-run-actions">
-              {refresh}
-              <Button type="submit" appearance="primary" disabled={busy || !usable || !draft.model.trim()}>{busy ? 'Checking your provider…' : 'Save provider'}</Button>
-            </div>
-          </form>
-        </>}
+        <h1>Choose a provider</h1>
+        <p>The provider for your Manager is unavailable on this Mac. Sign in or choose another provider.</p>
+        {providerList(false)}
+        <form className="first-run-form" onSubmit={(e) => { e.preventDefault(); if (usable && !busy) void create(); }}>
+          {runsOn}
+          <div className="first-run-actions">
+            {refresh}
+            <Button type="submit" appearance="primary" disabled={busy || !usable || !draft.model.trim()}>{busy ? 'Checking your provider…' : 'Save provider'}</Button>
+          </div>
+        </form>
         {error && <p role="alert" className="text-danger">{error}</p>}
       </div>
       <ContextMenu />

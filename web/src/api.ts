@@ -8,12 +8,18 @@ export class TodoChangedError extends Error {
   constructor(message: string, readonly current: { title: string; description: string }) { super(message); }
 }
 
-/** Throws what a failed response says: a FolderMissingError for a moved folder, else an Error with the server's message. */
+/** A failed response: its status, and whether the server sent a message of its own (`said`). Without one the reply
+ *  likely came from the dev proxy because the API server isn't answering. */
+export class HttpError extends Error {
+  constructor(message: string, readonly status: number, readonly said: boolean) { super(message); }
+}
+
+/** Throws what a failed response says: a FolderMissingError for a moved folder, else an HttpError with the server's message. */
 async function fail(res: Response): Promise<never> {
   const b = await res.json().catch(() => ({}));
   if (b.folderMissing) throw new FolderMissingError(b.error);
   if (b.current) throw new TodoChangedError(b.error, b.current);
-  throw new Error(b.error ?? res.statusText);
+  throw new HttpError(b.error ?? res.statusText, res.status, typeof b.error === 'string');
 }
 
 async function json<T>(res: Response): Promise<T> {
