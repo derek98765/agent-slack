@@ -3,6 +3,8 @@ name: animate-web
 description: Build web animations and transitions. Decide when motion helps, then implement it with CSS, the Web Animations API, or Motion. Covers hover and press feedback, menus, drawers, easing, interruption, and reduced motion. For React Native and Expo, use animate-native-app. For timed videos rendered to MP4, use direct-motion-video. For a decorative effect on a marketing page (text reveals, typewriter, particles, parallax), pick it from web-effects-catalog and build it with this skill's rules.
 ---
 
+> Adapted from emilkowalski/skills (`animate`), MIT (see `LICENSE`): renamed, with links to sibling skills added.
+
 # Building Web Animations
 
 ## Initial Response

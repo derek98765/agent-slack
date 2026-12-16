@@ -3,6 +3,8 @@ name: animate-native-app
 description: Build motion in React Native and Expo apps with Reanimated, Gesture Handler, Expo Router, and Expo Haptics. Use for gestures, sheets, screen transitions, press feedback, haptics, reduced motion, and native animation performance. For browser projects, use animate-web.
 ---
 
+> Adapted from emilkowalski/skills (`animate-expo`), MIT (see `LICENSE`): renamed, with links to sibling skills added.
+
 # Building Native App Animations in React Native and Expo
 
 ## Initial Response

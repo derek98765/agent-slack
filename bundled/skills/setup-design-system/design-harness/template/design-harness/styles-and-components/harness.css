@@ -1,0 +1,7 @@
+/* ==========================================================================
+   Harness-owned styles — NOT synced. Load after tokens.css.
+   --------------------------------------------------------------------------
+   Put here only what pages outside the main repo need and tokens.css doesn't
+   have, e.g. marketing buttons that live in a page stylesheet in the main
+   repo. Use tokens for every value. Say where each rule came from.
+   ========================================================================== */

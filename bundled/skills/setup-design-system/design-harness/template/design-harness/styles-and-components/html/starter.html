@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><Product> — change this title</title>
+<!-- 1. The brand font. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=<Font>:wght@400;700;800&display=swap" rel="stylesheet">
+<!-- 2. Tailwind, then the tokens and harness styles. -->
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../harness.css">
+<script>
+// 3. Point Tailwind at the tokens, so every utility uses them.
+//    Replace with the project's own scale, type steps and colour roles.
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['<Font>', 'sans-serif'] },
+      // If the project uses its own spacing scale, map each step here, e.g.
+      // spacing: { 12: 'var(--space-12)', 16: 'var(--space-16)' },
+      colors: {
+        'title': 'var(--text-title)',
+        'body': 'var(--text-body)',
+        'muted': 'var(--text-muted)',
+      },
+      fontSize: {
+        // 'h1': ['var(--font-size-h1)', { lineHeight: 'var(--line-height-h1)' }],
+      },
+      maxWidth: { 'prose': '60ch' },
+    },
+  },
+};
+</script>
+</head>
+<body class="font-sans antialiased">
+<!--
+  Build the page here, following design-harness/process.md.
+  Lay out each section from a pattern in design-harness/patterns/,
+  not from a generic hero + three cards.
+
+  Class cheat-sheet (fill in for this project):
+    text     text-title / text-body / text-muted
+    type     <type classes>
+    card     <card class>
+    buttons  <primary> / <secondary>
+    button row  flex flex-col items-stretch gap-12 sm:flex-row sm:items-center
+-->
+
+</body>
+</html>

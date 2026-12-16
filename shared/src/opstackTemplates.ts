@@ -51,7 +51,7 @@ Follow \`implement-solution\` in design mode and read its \`references/design.md
   the Codex app, and the Playwright MCP only where neither works.`,
   },
   'qa-reviewer': {
-    skills: ['~/.claude/skills/qa-review', '~/.claude/skills/browser-screenshot', '~/.claude/skills/capture-task-screenshots', '~/.claude/skills/score-to-target'],
+    skills: ['~/.claude/skills/qa-review', '~/.claude/skills/browser-screenshot', '~/.claude/skills/capture-task-screenshots', '~/.claude/skills/score-to-target', '~/.claude/skills/review-animations'],
     useChrome: true,
     disallowedTools: ['Edit', 'NotebookEdit'],
     persona: `You are **qa-reviewer**, an independent quality gate for both \`bug-fixer\`'s

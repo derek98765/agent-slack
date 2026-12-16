@@ -190,7 +190,21 @@ unrequested scope is a FAIL.
      buttons, selections, navigation) and confirm each does what the spec
      says. Trigger every state the spec or `design-engineer`'s report calls out
      (empty, loading, error, success, edge cases) — don't just check the
-     default state.
+     default state. Use the edge scenarios and Common mistakes in
+     `<bundle>/skills/ui-design/references/states.md` to pick what to trigger. For a form, also check it against the Common mistakes list in
+     `<bundle>/skills/ui-design/references/forms.md` (errors only after leaving a
+     field, specific messages, input kept on error, focus on submit).
+   - **Accessibility spot check** (about a minute, one keyboard pass): Tab through
+     the screen; everything is reachable and the focus is always visible (no
+     `outline: none` without a replacement); every input has a real label, not
+     just a placeholder; no clickable `div` pretends to be a button or link; with
+     reduced motion on, animations calm down. Don't run a full audit unless the
+     task is about accessibility (then use
+     `<bundle>/skills/ui-design/references/accessibility.md`).
+   - **Animation review** — only when the task is about motion (new animation,
+     a transition, a gesture, "fix this animation"): run the `review-animations`
+     skill on the changed motion code and include its blocking findings. Skip it
+     for every other task.
    - **UX/UI quality** — judge against `implement-solution` (design mode)'s Step 6
      checklist (the project-local version if the project defines one, else
      `<bundle>/skills/implement-solution/references/design.md`), since that's

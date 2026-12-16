@@ -7,12 +7,15 @@ system is built on glass or gradient buttons, those are the system, not slop.
 ## Start from the content
 
 - Know the screen's one job and its primary action before you lay anything out.
+  For how many choices to show, where the main action goes and what people
+  must remember, see `<bundle>/references/ux-laws.md`.
 - Use real content from the brief or the product, at realistic lengths. Long
   names, empty fields, 0 items, 500 items.
 - Never make things up: no lorem ipsum, invented stats, fake logos, fake
   testimonials, fake user counts or ratings. If content is missing, ask.
 - Design every state the screen can be in: empty, loading, error, partial,
-  very long content, disabled, success.
+  very long content, disabled, success. When the screen shows, loads or saves
+  data, read [states.md](states.md) for what each state must contain.
 
 ## Hierarchy
 
@@ -79,6 +82,12 @@ system is built on glass or gradient buttons, those are the system, not slop.
 - Every interactive element has hover, focus-visible, active and disabled states.
 - Use real `<button>` and `<a>` elements. Every input has a visible label, not
   just placeholder text. Show errors next to the field, in plain words.
+- When the screen has a form a person fills in (sign-up, login, checkout,
+  settings), read [forms.md](forms.md): when errors show, what they say, and
+  what happens on submit.
+- For accessibility (contrast, focus, labels, keyboard, touch targets, ARIA,
+  reduced motion), follow [accessibility.md](accessibility.md). QA only
+  spot-checks it, so get it right while building.
 - Touch targets are at least 44px. Keep secondary filters and chips visually
   compact by growing the hit area rather than the painted box. Inputs are at
   least 16px on mobile so iOS doesn't zoom.
