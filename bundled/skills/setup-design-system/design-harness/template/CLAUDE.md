@@ -63,8 +63,13 @@ Run these on the files you changed and fix what they report:
 node design-harness/checks/check-hardcoded.mjs <changed> --tokens <tokens file>
 node design-harness/checks/check-spacing.mjs <changed> --tokens <tokens file>
 node design-harness/checks/check-button-text.mjs <changed>
+node design-harness/checks/check-brand.mjs <changed>
 node design-harness/checks/check-doc-refs.mjs <changed> --css <tokens file> [<other css>] --class-pattern '<your class suffix, e.g. -v2$>'
 ```
+
+`check-brand` catches breaks of DESIGN.md's rules that a token check can't see (the
+accent on a headline, all-caps headlines, two primary actions, deprecated tokens, AI-default
+indigo). Errors fail; warnings mean "look at this".
 
 Then walk [design-harness/checks/review-checklist.md](design-harness/checks/review-checklist.md).
 For anything the full process covers, finish steps 7–9: screenshots saved as

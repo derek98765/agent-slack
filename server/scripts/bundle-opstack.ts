@@ -34,6 +34,9 @@ const KEEP_PATHS = new Set(['skills/taste-skill/references/gate.md', 'skills/hyp
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.github', '.agents', '.claude-plugin', '.codex-plugin', '.taste-skill', '__pycache__']);
 // Machine state, OS litter and anything that may hold a secret.
 const SKIP_FILES = /^(\.DS_Store|Thumbs\.db|\.gitignore|\.gitattributes|\.gitmodules|installed-clis\.json|\.env.*|.*\.(pem|key|p12)|id_rsa.*|(credentials|secrets?|tokens?)(\..*)?)$/i;
+// Design-token docs and stylesheets share a name with secret token files; keep them.
+const DESIGN_TOKEN_FILE = /^tokens\.(md|css)$/;
+const secretLike = (name: string) => SKIP_FILES.test(name) && !DESIGN_TOKEN_FILE.test(name);
 // A skill's own repo files (install notes, history), which its SKILL.md never needs.
 const SKIP_TOP = new Set(['README.md', 'CHANGELOG.md', 'install.sh']);
 // taste-skill is ~40 MB: its tests, examples and README art are left out; its kit (assets, scripts, references,
@@ -71,7 +74,7 @@ const scanned = new Set<string>();
 function skipped(skill: string, inSkill: string): boolean {
   const parts = inSkill.split('/');
   if (parts.some((p) => SKIP_DIRS.has(p))) return true;
-  if (SKIP_FILES.test(parts[parts.length - 1])) return true;
+  if (secretLike(parts[parts.length - 1])) return true;
   if (parts.length === 1 && SKIP_TOP.has(parts[0])) return true;
   return SKIP_IN[skill]?.test(inSkill) ?? false;
 }
@@ -99,7 +102,7 @@ function need(rel: string, from: string): void {
   rel = posix.normalize(rel).replace(/\/+$/, '');
   if (!/^(skills|references)\//.test(rel) || rel.includes('..')) return;
   // A file a skill writes for itself (image-gen's installed-clis.json) is never bundled.
-  if (SKIP_FILES.test(posix.basename(rel))) return;
+  if (secretLike(posix.basename(rel))) return;
   const [, skill, ...rest] = rel.split('/');
   if (rel.startsWith('skills/') && (rest.length === 0 || (rest.length === 1 && rest[0] === 'SKILL.md'))) {
     if (addSkill(skill)) return;

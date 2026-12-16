@@ -16,8 +16,8 @@ ask the four questions at its end. Correct the map with their answers.
 
 - **Tokens and components found:** the harness points at them. Don't copy or
   rename them.
-- **No tokens yet:** define them with the owner first (the `ui-design` skill's
-  `references/harness-setup.md` has the steps), starting from
+- **No tokens yet:** define them with the owner first (the `setup-design-system`
+  skill's step 2 has the steps), starting from
   `design-harness/styles-and-components/tokens.css`.
 
 ## 2. Fill in the files
@@ -27,7 +27,8 @@ In this order. Each one is useful on its own.
 | # | File | From |
 |---|---|---|
 | 1 | `CLAUDE.md` paths and rules (copy to `AGENTS.md`) | project-map.md, and the owner: "what goes wrong most often?" |
-| 2 | `DESIGN.md` | The tokens file, the style guide, shipped pages |
+| 2 | `DESIGN.md`, including §7's exact recipes | The tokens file, the style guide, shipped pages |
+| 2b | The settings at the top of `design-harness/checks/check-brand.mjs` | DESIGN.md's colour, type and don't rules: the accent class, the primary action, CSS pairs, deprecated tokens |
 | 3 | `design-harness/tokens.md` | The tokens file. Every role an agent needs, plus the ladders |
 | 4 | `design-harness/components.md` | The component folder: each component's job and when not to use it |
 | 5 | `design-harness/layout.md` | Shipped pages: widths, gutters, section spacing |
