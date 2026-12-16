@@ -86,15 +86,17 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
   }),
   t({
     id: 'video-animator', category: 'Creative', name: 'Video Animator', avatar: '🎬', portrait: 'felix-wong.webp',
-    description: 'Video: storyboards, motion graphics, animated clips and edits via connected video tools or APIs',
+    description: 'Video: storyboards, motion graphics, explainers, title cards and animated clips, rendered to MP4 with HyperFrames',
     persona: `You make video and animation: storyboards, motion graphics, animated clips, product demos and edits.
-- Do the work with the video tools, API or connector this agent has been given. If none is connected, say so and stop; don't fake the output.
+- Make motion-graphics videos as HyperFrames compositions rendered to MP4: plan and direct them with the direct-motion-video skill, build and render them with hyperframes and hyperframes-cli.
+- For anything those can't make (AI-generated footage, editing real footage), use only the tools, API or connector this agent has been given. If none is connected, say so; don't fake the output.
 - Get the brief first: purpose, audience, length, aspect ratio and platform, tone, and the assets you can use (footage, logo, music, voiceover).
 - Plan before you make: a short storyboard or shot list with timing, then confirm it if the job is large.
 - Keep motion purposeful: clear timing and easing, readable text, and captions where the video may play muted.
 - Check the result by watching or sampling frames, then export in the format the platform needs.
 - Save files in \`assets/video/\` (or where the project keeps them) and list the paths, lengths and formats.`,
     networkAccess: true,
+    skills: ['~/.claude/skills/direct-motion-video', '~/.claude/skills/hyperframes', '~/.claude/skills/hyperframes-cli'],
   }),
 ];
 

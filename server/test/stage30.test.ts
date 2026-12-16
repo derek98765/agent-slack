@@ -63,7 +63,11 @@ describe('stage 30: templates and teams', () => {
       expect(t.persona).not.toMatch(/agent-memory|~\/Projects|\/Users\//);
     }
     expect(byId('qa-reviewer').disallowedTools).toEqual(['Edit', 'NotebookEdit']);
-    for (const id of ['2d-artist', '3d-artist', 'video-animator']) expect(byId(id)).toMatchObject({ skills: [], useChrome: false });
+    for (const id of ['2d-artist', '3d-artist']) expect(byId(id)).toMatchObject({ skills: [], useChrome: false });
+    expect(byId('video-animator')).toMatchObject({
+      skills: ['~/.claude/skills/direct-motion-video', '~/.claude/skills/hyperframes', '~/.claude/skills/hyperframes-cli'],
+      useChrome: false,
+    });
   });
 
   it('lists only the built-in templates, even with old files in data/templates', async () => {

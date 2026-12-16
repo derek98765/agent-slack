@@ -1,7 +1,8 @@
 # Bundled skills
 
-The skills the Design Engineer, QA Reviewer and Visual Designer templates use, so they work for someone without
-opstack or `~/.claude/skills`.
+The skills the Design Engineer, QA Reviewer, Visual Designer and Video Animator templates use, so they work for someone
+without opstack or `~/.claude/skills`. The first three come from opstack's agent files; Video Animator's skill list is
+in `shared/src/templates.ts`.
 
 - A template agent stores each skill as `~/.claude/skills/<name>`. On a laptop that has that skill, the agent uses it;
   otherwise it uses the copy in `skills/<name>` here (server/src/skills.ts, `resolveSkillDir`).

@@ -1,6 +1,7 @@
 // Stage 51: refreshes Agent Slack's three opstack templates (design-engineer, qa-reviewer, visual-designer) from opstack.
 // - Their instructions, skill lists, Chrome use and tool limits go to shared/src/opstackTemplates.ts.
-// - The skills they name are copied to bundled/skills, with what those skills point to: conventions.md, files in
+// - The skills they name, and those the app's own templates name in shared/src/templates.ts (Video Animator), are
+//   copied to bundled/skills, with what those skills point to: conventions.md, files in
 //   ~/.claude/references and files of sibling skills. In the copies only, `~/.claude/skills/…` and
 //   `~/.claude/references/…` become `<bundle>/skills/…` and `<bundle>/references/…`; the app tells each agent where
 //   <bundle> is on that laptop.
@@ -13,6 +14,7 @@ import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { parseAgentFront, splitFrontmatter } from '../src/frontmatter.ts';
 import { CHROME_SKILL, skillNames, strList, wantsChrome } from '../src/linked.ts';
 import { expandHome } from '../src/paths.ts';
+import { BUILT_IN_TEMPLATES } from '../../shared/src/templates.ts';
 
 const args = process.argv.slice(2);
 const dry = args.includes('--dry-run');
@@ -28,7 +30,7 @@ const TEMPLATES = ['design-engineer', 'qa-reviewer', 'visual-designer'] as const
 const OWNED = ['skills', 'references'];
 
 /** Files that document where things are installed rather than point to files to read: copied as they are. */
-const KEEP_PATHS = new Set(['skills/taste-skill/references/gate.md']);
+const KEEP_PATHS = new Set(['skills/taste-skill/references/gate.md', 'skills/hyperframes/references/plugin-installation.md']);
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.github', '.agents', '.claude-plugin', '.codex-plugin', '.taste-skill', '__pycache__']);
 // Machine state, OS litter and anything that may hold a secret.
 const SKIP_FILES = /^(\.DS_Store|Thumbs\.db|\.gitignore|\.gitattributes|\.gitmodules|installed-clis\.json|\.env.*|.*\.(pem|key|p12)|id_rsa.*|(credentials|secrets?|tokens?)(\..*)?)$/i;
@@ -40,6 +42,8 @@ const SKIP_TOP = new Set(['README.md', 'CHANGELOG.md', 'install.sh']);
 const SKIP_IN: Record<string, RegExp> = {
   'taste-skill': /^(tests|examples)\/|^assets\/(sponsors\/|readme-|taste-skill-wordmark|vercel-oss-program-badge)/,
   'mobbin-ui-ref': /^doc\//,
+  // hyperframes' own tests for its launcher scripts.
+  hyperframes: /\.test\.mjs$/,
 };
 
 const warnings: string[] = [];
@@ -141,6 +145,15 @@ for (const id of TEMPLATES) {
   const persona = rewrite(dropSection(body.trim(), 'Shared memory')).replace(/\n{3,}/g, '\n\n').trim();
   follow(body, null, `agents/${id}.md`);
   templates[id] = { persona, skills, useChrome: wantsChrome(names, body), disallowedTools: strList(f.disallowedTools) };
+}
+
+// The app's own templates (shared/src/templates.ts, e.g. Video Animator) name skills too: bundle those the same way.
+for (const t of BUILT_IN_TEMPLATES) {
+  if ((TEMPLATES as readonly string[]).includes(t.id)) continue;
+  for (const s of t.skills) {
+    const n = s.replace(/^~\/\.claude\/skills\//, '');
+    if (!/^[\w.-]+$/.test(n) || !addSkill(n)) warn(`shared/src/templates.ts: ${t.id}'s skill ${n} isn't a skill folder in opstack or ~/.claude/skills`);
+  }
 }
 
 function dropSection(md: string, heading: string): string {
