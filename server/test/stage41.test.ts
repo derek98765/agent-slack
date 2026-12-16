@@ -64,6 +64,14 @@ describe('stage 41: importing from an agent repo', () => {
     expect(readSource(p)).toMatchObject({ name: 'odd', description: 'Merges pages: one at a time. "Never" twice', model: 'sonnet', tools: ['Read', 'Write'], persona: 'Body.' });
   });
 
+  it('equips the on-demand skills too, after the preloaded ones and once each', () => {
+    const { repo } = agentRepo();
+    const home = mkdtempSync(join(tmpdir(), 'home-'));
+    for (const n of ['a', 'b']) put(join(home, '.claude', 'skills', n, 'SKILL.md'), `---\nname: ${n}\n---\n`);
+    const p = put(join(repo, 'agents', 'lean.md'), '---\nname: lean\ndescription: Loads some skills later.\nskills:\n  - a\non_demand_skills:\n  - b\n  - a\n  - missing\n---\nBody.\n');
+    expect(readSource(p, home).skills).toEqual(['~/.claude/skills/a', '~/.claude/skills/b']);
+  });
+
   it('links instead of copying: settings in AGENT.md, instructions in the repo', async () => {
     const { repo, db, agents } = await linked();
     const [fixer, qa] = agents;

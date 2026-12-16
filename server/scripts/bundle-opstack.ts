@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { homedir } from 'node:os';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { parseAgentFront, splitFrontmatter } from '../src/frontmatter.ts';
-import { CHROME_SKILL, strList, wantsChrome } from '../src/linked.ts';
+import { CHROME_SKILL, skillNames, strList, wantsChrome } from '../src/linked.ts';
 import { expandHome } from '../src/paths.ts';
 
 const args = process.argv.slice(2);
@@ -130,7 +130,7 @@ for (const id of TEMPLATES) {
   const file = join(OPSTACK, 'agents', `${id}.md`);
   const { front, body } = splitFrontmatter(readFileSync(file, 'utf8'));
   const f = parseAgentFront(front);
-  const names = strList(f.skills);
+  const names = skillNames(f);
   const skills: string[] = [];
   for (const n of names) {
     if (n === CHROME_SKILL) continue;

@@ -36,13 +36,23 @@ shared default is not a reason to request the same approval again.
 
 ## 🌐 Live-page inspection method
 
-Use Claude for Chrome for live checks, or another tool only if the owner asks
-for it. If it isn't available, skip the browser check, with no fallback. Report
-that it was skipped and why, and never claim it passed. Accept self-signed HTTPS
-warnings for the stated local dev server.
+Pick the browser by the tool you run in:
+
+- Claude Code, desktop app or CLI: always use the Claude for Chrome extension.
+- Codex app: always use the Codex Chrome extension.
+- Codex CLI, or another tool where no Chrome extension works: use the
+  Playwright MCP as the fallback, and say so in your report.
+
+Never use Playwright, a headless browser or a screenshot script while your
+tool's Chrome extension works. If it should work but isn't connected, retry
+once, then report the check as blocked. Don't switch to Playwright for that.
+If no browser works at all, skip the check, say why, and never claim it passed.
+
+With the Playwright fallback, set the viewport width directly. The window and
+tab rules below are for the owner's own Chrome.
 
 In Codex, "Claude for Chrome" in any skill or agent means Codex's Chrome
-extension.
+extension. Accept self-signed HTTPS warnings for the stated local dev server.
 
 Use the project's stated script. The main folder and each worktree may have
 their own dev server. Agents may start or restart it without asking.
