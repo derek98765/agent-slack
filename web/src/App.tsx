@@ -19,6 +19,7 @@ import Rail from './components/Rail.tsx';
 import AccountSettingsModal from './components/AccountSettingsModal.tsx';
 import NotificationBanner from './components/NotificationBanner.tsx';
 import LaptopBanners from './components/LaptopBanners.tsx';
+import OneBanner from './components/OneBanner.tsx';
 import Sidebar from './components/Sidebar.tsx';
 import TaskPage from './components/TaskPage.tsx';
 import TopBar from './components/TopBar.tsx';
@@ -141,7 +142,7 @@ function AgentChat() {
         {membersDialog && membersConv && <MembersModal key={`members:${membersConv.id}:${membersDialog.screen}`}
           conv={membersConv} initialScreen={membersDialog.screen} onClose={closeMembers} />}
       </AnimatePresence>
-      <div className="banner-stack"><LaptopBanners /><NotificationBanner /></div>
+      <OneBanner className="banner-stack"><LaptopBanners /><NotificationBanner /></OneBanner>
       <Viewer />
       <ContextMenu />
       <DialogHost />

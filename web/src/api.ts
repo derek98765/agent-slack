@@ -273,8 +273,9 @@ export const api = {
   /** Every project's TODO.md (stage 53), and whether Claude Code and Codex may write where moved ones are. */
   todos: () => fetch('/api/todos').then((r) => json<{ todos: TodoInfo[]; access: TodoAccess }>(r)),
   todoDetail: (taskId: string) => fetch(`/api/tasks/${taskId}/todo`).then((r) => json<TodoDetail | null>(r)),
+  answerTodoAccess: (allow: boolean) => post('/api/todos/access', 'POST', { allow }).then((r) => json<{ problems: string[] }>(r)),
   moveTodo: (workspaceId: string, allowAccess: boolean) => post(`/api/workspaces/${workspaceId}/todo/move`, 'POST', { allowAccess }).then((r) => json<{ backups: string[]; merged: boolean; problems: string[] }>(r)),
-  dismissTodoOffer: (workspaceId: string, offer: 'move' | 'cleanup') => post(`/api/workspaces/${workspaceId}/todo/dismiss`, 'POST', { offer }).then(noBody),
+  dismissTodoOffer: (workspaceId: string, offer: 'move' | 'cleanup' | 'elsewhere') => post(`/api/workspaces/${workspaceId}/todo/dismiss`, 'POST', { offer }).then(noBody),
   /** TODO.md is gone: its cards stay as cards of their own. */
   detachTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/detach`, 'POST', {}).then(noBody),
   askTodoCleanup: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo/ask-clean-up`, 'POST').then((r) => json<{ conversationId: string }>(r)),

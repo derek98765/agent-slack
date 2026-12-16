@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { appToolName, type ServerEvent, type Task, type TodoInfo } from 'shared';
+import { appToolName, type ServerEvent, type Task, type TodoAccess, type TodoInfo } from 'shared';
 import { createApp } from '../src/app.ts';
 import { createAppTools } from '../src/appTool.ts';
 import { Db, openTestDb } from '../src/db.ts';
@@ -214,6 +214,19 @@ describe('letting Claude Code and Codex write there', () => {
     expect(readdirSync(join(home, '.claude')).length).toBe(2); // the file and its backup
     allowTodoFolder(dataDir, access);
     expect(readdirSync(join(home, '.claude')).length).toBe(2);
+  });
+
+  it('asks once per laptop to let the two edit a synced file', async () => {
+    for (const answer of ['allow', 'not now', 'unticked'] as const) {
+      const { call, move, home } = await setup();
+      for (const d of ['.claude', '.codex']) mkdirSync(join(home, d), { recursive: true });
+      const access = async () => ((await call('GET', '/api/todos')).body as { access: TodoAccess }).access;
+      expect((await access()).suggest).toBe(false); // nothing synced yet
+      expect((await move(answer === 'unticked' ? { allowAccess: false } : {})).status).toBe(200);
+      expect((await access()).suggest).toBe(answer !== 'unticked');
+      if (answer !== 'unticked') expect((await call('POST', '/api/todos/access', { allow: answer === 'allow' })).body).toEqual({ problems: [] });
+      expect(await access()).toMatchObject(answer === 'allow' ? { suggest: false, claude: 'allowed', codex: 'allowed' } : { suggest: false, claude: 'missing', codex: 'missing' });
+    }
   });
 
   it('fits into settings that are already there, or says why not', () => {
@@ -464,13 +477,15 @@ describe('nothing the user wrote gets lost', () => {
       const before = await one.board();
       const two = await setup({ file: own, on: { db: one.db, machine: 'laptop-b' } });
       expect((await two.board()).map((t) => [t.id, t.title])).toEqual(before.map((t) => [t.id, t.title]));
-      expect(await two.info()).toMatchObject({ place: 'elsewhere', error: "Demo Shop's TODO.md is on your other laptop (Home Mac).", canDetach: false, moved: false, ownFile: own !== null, suggestMove: false });
+      expect(await two.info()).toMatchObject({ place: 'elsewhere', error: "Demo Shop's TODO.md is on your other laptop (Home Mac).", canDetach: false, moved: false, ownFile: own !== null, suggestMove: false, hidden: false });
+      expect((await two.call('POST', `/api/workspaces/${two.ws.id}/todo/dismiss`, { offer: 'elsewhere' })).status).toBe(204);
+      expect(await two.info()).toMatchObject({ place: 'elsewhere', hidden: true });
       const refused = [
         await two.call('PUT', `/api/tasks/${before[0].id}`, { status: 'done' }), await two.call('PUT', `/api/tasks/${before[0].id}`, { description: 'x' }),
         await two.call('DELETE', `/api/tasks/${before[0].id}`), await two.call('POST', `/api/workspaces/${two.ws.id}/tasks`, { title: 'New' }),
         await two.call('POST', `/api/workspaces/${two.ws.id}/todo/items`, { title: 'New' }), ...(own ? [await two.move()] : []),
       ];
-      for (const r of refused) expect([r.status, (r.body as { error: string }).error]).toEqual([409, expect.stringContaining("is on your other laptop (Home Mac), so nothing was saved here. To use it on both, move it into the app's data on that laptop.")]);
+      for (const r of refused) expect([r.status, (r.body as { error: string }).error]).toEqual([409, expect.stringContaining("is on your other laptop (Home Mac), so nothing was saved here. To use it on both, sync it from that laptop.")]);
       expect((await two.call('POST', `/api/workspaces/${two.ws.id}/todo/detach`)).status).toBe(409);
       expect(existsSync(two.inProject) ? readFileSync(two.inProject, 'utf8') : null).toBe(own);
       // The first laptop goes on as before, and its cards are the same.

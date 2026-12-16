@@ -960,7 +960,8 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-head { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-12) var(--space-16); padding-block:var(--space-24) var(--space-16); }
 .task-head .agents-title { margin-bottom:0; }
 /* An offer about a project's TODO.md (TodoBits.tsx), in line with the lanes. */
-.todo-offer { flex-shrink:0; margin:0 var(--task-gutter) var(--space-16); }
+.one-banner.board { flex-shrink:0; margin:0 var(--task-gutter) var(--space-16); }
+.one-banner.board .one-banner-items { flex:1; }
 .todo-offer .btn { flex-shrink:0; }
 /* The TODO bar (TodoBar.tsx): above the message box, and above the board (.board). */
 .todo-bars { display:flex; flex-direction:column; gap:var(--space-6); flex-shrink:0; margin:0 var(--space-20) var(--space-8); }
@@ -1246,8 +1247,14 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .chg-note { font-size:var(--text-ui); background:var(--warn-faint); border:1px solid var(--warn-line); color:var(--warn-ink); border-radius:var(--r-md); padding:var(--space-8) var(--space-10); }
 
 /* Stage 17: the one-time notifications question, the ASK card, the queue strip, the cost chip. */
-.banner-stack { position:fixed; top:49px; left:50%; transform:translateX(-50%); z-index:28; display:flex; flex-direction:column; gap:var(--space-8); width:min(774px, calc(100vw - 29px)); pointer-events:none; }
-.banner-stack > * { pointer-events:auto; }
+.one-banner { display:flex; align-items:center; justify-content:center; gap:var(--space-8); }
+.one-banner[hidden], .one-banner-items > [data-off] { display:none !important; }
+.one-banner-items { display:flex; flex-direction:column; min-width:0; }
+.one-banner-pager { display:flex; align-items:center; flex-shrink:0; padding:var(--space-4); background:var(--surface-raised); border:1px solid var(--line); border-radius:var(--r-md); font-size:var(--text-xs); color:var(--ink-muted); }
+.one-banner-pager > span { min-width:3ch; text-align:center; }
+.banner-stack { position:fixed; top:49px; left:50%; transform:translateX(-50%); z-index:28; width:min(774px, calc(100vw - 29px)); pointer-events:none; }
+.banner-stack .one-banner-items > *, .banner-stack .one-banner-pager { pointer-events:auto; }
+.banner-stack .one-banner-pager { box-shadow:var(--shadow-pop); }
 .wrap-any { overflow-wrap:anywhere; }
 .dialog-body { color:var(--ink-muted); overflow-wrap:anywhere; }
 .dialog-body p + p { margin-top:var(--space-12); }

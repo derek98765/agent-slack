@@ -617,6 +617,8 @@ export interface TaskChannelInfo { memberIds: string[]; costUsd: number }
 
 /** Whether Claude Code and Codex may write where the moved TODO.md files are. `unused`: not set up on this laptop. */
 export interface TodoAccess {
+  /** Ask to allow the folder: this laptop has a synced TODO.md that one of the two can't edit, and it wasn't turned down here. */
+  suggest?: boolean;
   folder: string;
   claude: 'allowed' | 'missing' | 'unused'; codex: 'allowed' | 'missing' | 'unused';
   claudeFile: string; codexFile: string;
@@ -635,6 +637,8 @@ export interface TodoInfo {
   moved?: boolean;
   /** For `elsewhere`: this laptop's project folder has a TODO.md of its own, with other items. */
   ownFile?: boolean;
+  /** For `elsewhere`: its notice was dismissed on this laptop. */
+  hidden?: boolean;
   file: string;
   /** Committed to the project's git. */
   tracked: boolean;

@@ -78,7 +78,7 @@ export function todoOffer(todos: TodoInfo[], shown: string[]): { kind: 'move' | 
 }
 
 /** The shown projects whose TODO.md can't be found or read: their cards can't be changed. */
-export const todoProblems = (todos: TodoInfo[], shown: string[]) => todos.filter((t) => t.error && shown.includes(t.workspaceId));
+export const todoProblems = (todos: TodoInfo[], shown: string[]) => todos.filter((t) => t.error && !t.hidden && shown.includes(t.workspaceId));
 
 /** Text typed in the task panel and not saved: the panel then stays open when its card leaves the board. */
 export const unsavedTask = { id: null as string | null };

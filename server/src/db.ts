@@ -40,6 +40,7 @@ export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar
   | 'todo_prefs'
   /** Where each laptop last read each project's TODO.md (JSON, by machine id). */
   | `todo_files:${string}`
+  | `todo_access_hidden:${string}`
   /** Stage 54: each project's latest TODO run (JSON, todoRun.ts). */
   | `todo_run:${string}`;
 
