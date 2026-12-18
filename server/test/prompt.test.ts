@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFirstTurnPrompt, buildPersonaAppend, buildStyleSection } from '../src/prompt.ts';
+import { buildFirstTurnPrompt, buildPersonaAppend, buildStyleSection, taskLines, taskReminder } from '../src/prompt.ts';
 import type { Agent } from 'shared';
 
 const agent: Agent = {
@@ -61,5 +61,23 @@ describe('buildFirstTurnPrompt', () => {
   it('returns the user prompt untouched when memory is empty', async () => {
     expect(buildFirstTurnPrompt(null, 'hello')).toBe('hello');
     expect(buildFirstTurnPrompt('   ', 'hello')).toBe('hello');
+  });
+});
+
+describe('DM task choices', () => {
+  const NEVER = 'Never ask a question and write a TASK block in the same reply.';
+  it('teaches the Manager OPTION lines and not PICK', () => {
+    const t = taskLines(true).join('\n');
+    for (const s of ['OPTION: Quick fix | ', 'list_agents', 'one question at a time', 'Never yourself', NEVER]) expect(t).toContain(s);
+    expect(t).not.toContain('PICK:');
+  });
+  it('teaches other agents PICK lines and not OPTION', () => {
+    const t = taskLines(false).join('\n');
+    for (const s of ['PICK: here', 'PICK: channel', 'one question at a time', NEVER]) expect(t).toContain(s);
+    expect(t).not.toContain('OPTION:');
+  });
+  it('reminds both to ask one question at a time', () => {
+    expect(taskReminder(true)).toContain('one question at a time');
+    expect(taskReminder(false)).toContain('one question at a time');
   });
 });
