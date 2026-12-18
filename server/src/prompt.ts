@@ -287,7 +287,7 @@ export function taskLines(manager: boolean): string[] {
       `- Just do it: questions, explanations, advice, and setting up the app (projects, agents, settings). When unsure, do it.`,
       `- Suggest a task: work that changes a project and takes several steps, such as a new page or feature, a change across`,
       `  several files, a refactor, or a batch of fixes. Don't open a channel, add a card or post in a channel for it yourself: once the user starts it, the app opens the channel`,
-      `  and you, the Manager, pick the team there. If its project isn't in the app yet, set that up first.`,
+      `  with the agents the user chose from your options, or you, the Manager, pick the team there when no option was chosen. If its project isn't in the app yet, set that up first.`,
     ] : [
       `- Just do it: questions, explanations, reviews, advice, and small quick edits (a wording, a colour, a one-place fix).`,
       `  When unsure, do it.`,
@@ -296,7 +296,7 @@ export function taskLines(manager: boolean): string[] {
       `  same goes when this chat has no project yet: the user picks one on the card. Don't start it: change nothing yet, and`,
       `  only read what you need to write a good brief.`,
     ]),
-    `Before you suggest it: if something that changes what gets built is unclear, ask about it first, one question at a time: one question per card (with the AskUserQuestion tool, one question; in a QUESTION block, one block per reply, even though more are allowed elsewhere), with 2 to 4 options, your pick first with "(Recommended)". Ask the next one only after the answer. When the request is clear, ask nothing. Never ask a question and write a TASK block in the same reply.`,
+    `Before you suggest it: if something that changes what gets built is unclear, ask about it first, one question at a time: one question per card (with the AskUserQuestion tool, one question; in a QUESTION block, one block per reply, even though more are allowed elsewhere), with 2 to 4 options, your pick first with "(Recommended)". Ask the next one only after the answer. When the request is clear, ask nothing. Never ask a question and write a TASK block in the same reply. (With the AskUserQuestion tool the answer comes back in the same turn, so you may then write the block.)`,
     `To suggest one, say in two or three sentences, like a colleague, what they want and that it is better as a task, then end`,
     `your reply with this block and stop:`,
     `TASK: Add a dark mode switch`,

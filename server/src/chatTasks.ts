@@ -202,7 +202,8 @@ export class ChatTasks {
 
   /** "Keep chatting": the user isn't choosing yet. The card stays answerable, and the agent hears of it on its next turn. */
   keepChatting(messageId: string): Promise<Message> {
-    return this.answer(messageId, async () => {
+    return this.answer(messageId, async (_offer, chat) => {
+      if (chat.kind !== 'direct') throw new ChannelError('Keep chatting is only for a direct chat.', 400);
       const message = await settleTaskOffer(this.d.db, this.d.bus, messageId, { status: 'chatting' });
       if (!message) throw new ChannelError('This suggestion was already answered.', 409);
       return message;

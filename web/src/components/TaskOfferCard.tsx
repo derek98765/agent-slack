@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
@@ -17,6 +17,8 @@ import { Button, Pill } from './ui/Controls.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
 const ADD_PROJECT = 'add-project';
+/** How the server ends the error when a chosen roster is gone: asking again can't work. */
+const NO_OPTION = 'Ask the Manager for another option.';
 type Answer = 'start' | 'todo' | 'here' | 'chat' | `option-${number}`;
 /** A brief longer than this shows its first lines, with the rest behind "Show the whole brief". */
 const isLong = (brief: string) => brief.length > 420 || brief.split('\n').length > 7;
@@ -34,6 +36,8 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   const [whole, setWhole] = useState(false);
   // Kept chatting isn't final: Show options opens the card again.
   const [reopened, setReopened] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (reopened) card.current?.querySelector<HTMLElement>('.task-choice')?.focus(); }, [reopened]);
   const choices = workChoices(block, conv);
   // In an agent's DM, not the Manager's, which can't do the work itself.
   const agentDm = conv.kind === 'direct' && !conv.members[0]?.admin;
@@ -76,13 +80,13 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   const long = isLong(block.brief);
   const choose = (c: Choice) => (c.kind === 'here' ? void doHere() : project && void start(project, c.kind === 'option' ? c.index : undefined));
   return (
-    <div className="qc task-offer" role="group" aria-label="Suggested task">
+    <div ref={card} className="qc task-offer" role="group" aria-label="Suggested task">
       <div className="qc-kicker">{choices ? 'How should we work on this?' : 'Suggested task'}</div>
       <h3 className="qc-title wrap-any">{block.title}</h3>
       <Brief text={block.brief} clip={long && !whole} />
       {long && <Button appearance="link" className="quiet task-offer-more" aria-expanded={whole} onClick={() => setWhole((w) => !w)}>{whole ? 'Show less' : 'Show the whole brief'}</Button>}
       {own ? (
-        <p className="qc-note">{inWork ? 'Recommended as a new task: it runs' : 'Runs'} in <b>{own.name}</b>, in its own channel{own.isGit ? ' and branch' : ''}{inWork ? ', apart from the work here' : ''}.</p>
+        <p className="qc-note">{choices ? <>In <b>{own.name}</b>.</> : <>{inWork ? 'Recommended as a new task: it runs' : 'Runs'} in <b>{own.name}</b>, in its own channel{own.isGit ? ' and branch' : ''}{inWork ? ', apart from the work here' : ''}.</>}</p>
       ) : (
         <div className="task-offer-project">
           <span>{workspaces.length ? 'Run it in' : 'It needs a project to run in.'}</span>
@@ -106,9 +110,9 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
             const key: Answer = c.kind === 'option' ? `option-${c.index}` : c.kind === 'here' ? 'here' : 'start';
             const needsProject = c.kind !== 'here';
             return (
-              <ChoiceButton key={key} choice={c} disabled={!!busy || (needsProject && (!project || !!conv.archivedAt))}
+              <ChoiceButton key={key} choice={c} only={choices.length === 1} disabled={!!busy || (needsProject && (!project || !!conv.archivedAt))}
                 tip={needsProject && !project ? 'Pick a project first' : undefined}
-                label={key === 'here' ? c.label : busy === key ? 'Starting…' : error?.what === key ? 'Try again' : c.label}
+                label={key === 'here' ? c.label : busy === key ? 'Starting…' : error?.what === key && !error.text.endsWith(NO_OPTION) ? 'Try again' : c.label}
                 onClick={() => choose(c)} />
             );
           })}
@@ -136,7 +140,7 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
 
 /** One way to work on the task, full width: its label, a Recommended pill on the first, a roster's avatars and names,
  *  and a muted line saying why or what it means. */
-function ChoiceButton({ choice, label, disabled, tip, onClick }: { choice: Choice; label: string; disabled: boolean; tip?: string; onClick: () => void }) {
+function ChoiceButton({ choice, only, label, disabled, tip, onClick }: { choice: Choice; only: boolean; label: string; disabled: boolean; tip?: string; onClick: () => void }) {
   const agents = useStore((s) => s.agents);
   const team = choice.kind === 'option' ? choice.agentIds.flatMap((id) => agents.find((a) => a.id === id) ?? []) : [];
   const note = choice.kind === 'option' ? choice.reason : choice.note;
@@ -144,7 +148,7 @@ function ChoiceButton({ choice, label, disabled, tip, onClick }: { choice: Choic
     <Button appearance={choice.recommended ? 'primary' : 'neutral'} className="task-choice" disabled={disabled} data-tip={tip} onClick={onClick}>
       <span className="task-choice-head">
         {label}
-        {choice.recommended && <Pill className="success">Recommended</Pill>}
+        {choice.recommended && !only && <Pill className="success">Recommended</Pill>}
       </span>
       {team.length > 0 && (
         <span className="task-choice-team">

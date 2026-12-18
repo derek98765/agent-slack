@@ -183,7 +183,7 @@ describe('starting an option, and keeping chatting', () => {
   };
 
   it('starts a one-agent option with that agent alone', async () => {
-    const { s, id, status, start } = await withCard();
+    const { s, status, start } = await withCard();
     const r = await start({ option: 0 });
     expect(r.status).toBe(201);
     const chan = r.body.conversation.id as string;
@@ -192,7 +192,6 @@ describe('starting an option, and keeping chatting', () => {
     expect((await s.db.listMessages(chan))[0].text).toContain('@Dana, this is yours to do:');
     expect(s.calls.map((c) => c.agent.name)).toEqual(['Dana']);
     expect(await status()).toMatchObject({ status: 'started', chosen: 0 });
-    expect(id).toBeTruthy();
   });
   it('starts a team option with the Manager assigning the work', async () => {
     const { s, status, start } = await withCard();
@@ -224,15 +223,16 @@ describe('starting an option, and keeping chatting', () => {
     expect(await start({ option: 'x' })).toMatchObject({ status: 400, body: { error: 'option must be a number' } });
     expect(await start({ option: 1.5 })).toMatchObject({ status: 400, body: { error: 'option must be a number' } });
     expect(await start({ option: 5 })).toMatchObject({ status: 400, body: { error: 'That option no longer exists.' } });
+    expect(await start({ option: -1 })).toMatchObject({ status: 400, body: { error: 'That option no longer exists.' } });
     expect((await status()).status).toBe('open');
   });
   it('two options at once open one channel', async () => {
     const { s, id } = await withCard();
     const url = `/api/messages/${id}/task/start`;
     const both = await Promise.all([s.call('POST', url, { workspaceId: s.shop.id, option: 0 }), s.call('POST', url, { workspaceId: s.shop.id, option: 1 })]);
-    expect(both.map((r) => r.status)).toEqual([201, 409]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     expect((await s.db.conversationsInWorkspace(s.shop.id)).filter((c) => !c.isMain)).toHaveLength(1);
-    await s.idle(both[0].body.conversation.id);
+    await s.idle(both.find((r) => r.status === 201)!.body.conversation.id);
   });
   it('an old-style Manager card still starts with the Manager picking the team', async () => {
     const { s, start, status } = await withCard('TASK: Add dark mode\nGoal: a dark theme.');
@@ -252,6 +252,14 @@ describe('starting an option, and keeping chatting', () => {
     expect(r.status).toBe(201);
     await s.idle(r.body.conversation.id);
     expect((await s.call('POST', `/api/messages/${id}/task/chat`)).status).toBe(409);
+  });
+  it('refuses Keep chatting outside a DM', async () => {
+    const s = await setup({ PM: 'SAY: ok\n\nTASK: Add dark mode\nGoal: a dark theme.' });
+    const ideas = (await s.call('POST', '/api/conversations', { title: 'ideas', memberIds: [], workspaceId: s.shop.id, kind: 'discuss' })).body.id as string;
+    await s.say(ideas, 'add dark mode');
+    const { id } = (await s.offer(ideas))!;
+    expect(await s.call('POST', `/api/messages/${id}/task/chat`)).toMatchObject({ status: 400, body: { error: 'Keep chatting is only for a direct chat.' } });
+    expect(taskOfferOf((await s.offer(ideas))!)!.status).toBe('open');
   });
   it('lets a chatting card go to the TODO, or be done here', async () => {
     const a = await withCard();
