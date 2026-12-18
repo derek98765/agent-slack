@@ -1246,13 +1246,15 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ message: settled });
   });
 
-  /** Starts a task an agent suggested (stage 52): `{ workspaceId }` when the chat has no project. Answers with
+  /** Starts a task an agent suggested (stage 52): `{ workspaceId }` when the chat has no project, `{ option }` for the
+   *  Manager's option the user chose. Answers with
    *  the new work channel; the card links to it. */
   app.post('/api/messages/:id/task/start', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown; option?: unknown };
     if (body.workspaceId !== undefined && typeof body.workspaceId !== 'string') return c.json({ error: 'workspaceId must be a project id' }, 400);
+    if (body.option !== undefined && !Number.isInteger(body.option)) return c.json({ error: 'option must be a number' }, 400);
     try {
-      const started = await chatTasks.start(c.req.param('id'), body.workspaceId);
+      const started = await chatTasks.start(c.req.param('id'), body.workspaceId, body.option as number | undefined);
       // The card's tip has done its job, and so has first run's "what would you like to begin with?".
       await markTipSeen('start_task');
       const chat = await db.getConversation(started.message?.conversationId ?? '');
@@ -1271,6 +1273,10 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
       return c.json({ message }, 201);
     } catch (e) { return refused(c, e); }
+  });
+  /** "Keep chatting" on a suggested task: no choice yet. */
+  app.post('/api/messages/:id/task/chat', async (c) => {
+    try { return c.json({ message: await chatTasks.keepChatting(c.req.param('id')) }, 201); } catch (e) { return refused(c, e); }
   });
   /** "Do it here" on a suggested task: the agent does it in the DM. */
   app.post('/api/messages/:id/task/here', async (c) => {

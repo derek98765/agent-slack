@@ -3,8 +3,11 @@ import type { PreviewBlock } from './previews.ts';
 
 /** open: waiting for the user. started: it runs in its own work channel. here: the agent does it in this chat.
  *  todo: it is an item in the project's TODO.md (stage 53). replaced: the agent suggested the same task again, so only
- *  the newer card can be started. */
-export type TaskOfferStatus = 'open' | 'started' | 'here' | 'todo' | 'replaced';
+ *  the newer card can be started. chatting: the user wants to keep talking about it before choosing. */
+export type TaskOfferStatus = 'open' | 'started' | 'here' | 'todo' | 'replaced' | 'chatting';
+
+/** One way to staff a suggested task: a label, the agents who would work on it, and why. */
+export interface TaskOption { label: string; agentIds: string[]; reason?: string }
 
 /** On the agent's reply that suggests a task (a TASK block in its text). */
 export interface TaskOfferBlock {
@@ -22,6 +25,12 @@ export interface TaskOfferBlock {
   channel?: string;
   /** Once added to a TODO: the project it belongs to. */
   workspaceId?: string;
+  /** Staffing choices the agent offered, at most three. */
+  options?: TaskOption[];
+  /** Where the agents recommend doing it. */
+  pick?: 'here' | 'channel';
+  /** Once started: the index of the option the user chose. */
+  chosen?: number;
 }
 
 /** done: the agents finished. failed: the run ended in an error. stopped: the user, or a limit, stopped it. */
@@ -59,6 +68,7 @@ function offerOutcome(b: TaskOfferBlock): string {
   if (b.status === 'started') return `The user started it as its own task${b.channel ? ` in #${b.channel}` : ''}.`;
   if (b.status === 'here') return 'The user asked for it to be done in this chat.';
   if (b.status === 'todo') return "The user added it to the project's TODO.md, to be built later.";
+  if (b.status === 'chatting') return 'The user wanted to keep talking about it before choosing.';
   if (b.status === 'replaced') return 'Replaced by a newer suggestion.';
   return b.sourceMessageId ? 'Not started, and not part of the work here unless the user says so.' : '';
 }

@@ -22,7 +22,7 @@ import type { UsageKind } from './usage.ts';
 const NO_TOKENS = { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, contextTokens: 0 };
 import { changedFiles, snapshotDir, teamRef } from './memoryIndex.ts';
 import { planModeNote, type LaneInfo, type RunAgent, type TeamMemoryRef } from './prompt.ts';
-import { replaceOlderOffers, taskOfferMessage } from './taskOffers.ts';
+import { replaceOlderOffers, resolveOptions, taskOfferMessage } from './taskOffers.ts';
 import type { AgentTools } from './browserTool.ts';
 import { parsePlanBlock, parseQuestionBlocks, planMessage, questionMessage, type ParsedQuestions, type QuestionBroker } from './questions.ts';
 import type { AppTools } from './appTool.ts';
@@ -411,7 +411,8 @@ export class TurnCoordinator {
           const q = planned ? planMessage(planned, 'open', others) : asked ? questionMessage(asked, 'open', others) : null;
           // A reply that suggests a task: the block becomes a card, on every engine. Not from a reply that was cut short.
           const offer = opts.taskOffers && !shaped && !q && !result.error && !result.stopped && !this.wasStopped(conversationId, turnId)
-            ? taskOfferMessage(result.blocks, text, opts.taskOffers.sourceMessageId) : null;
+            ? taskOfferMessage(result.blocks, text, opts.taskOffers.sourceMessageId, conv.kind === 'direct'
+              ? (p) => (agent.admin ? { options: resolveOptions(db.listAgents(), p.options) } : { pick: p.pick ?? 'channel' }) : undefined) : null;
           const blocks = shaped ? [...result.blocks.filter((b) => b.type !== 'text'), { type: 'text' as const, text }] : offer?.blocks ?? result.blocks;
           // A DM reply keeps the project its turn ran in (stage 47): the DM may have moved on while it ran.
           const ranHere = conv.kind === 'direct' && facts.localFiles ? [{ type: 'ran_in' as const, workspaceId: scope || null }] : [];

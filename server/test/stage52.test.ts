@@ -23,7 +23,7 @@ const SUGGESTION = 'This touches a few files, so I suggest a task.\n\nTASK: Add 
 
 describe('the TASK block', () => {
   it('takes the title, the brief under it and the prose before it', () => {
-    expect(parseTaskBlock(SUGGESTION)).toEqual({ prose: 'This touches a few files, so I suggest a task.', title: 'Add dark mode', brief: 'Goal: a dark theme.\n- Tell @PM when done' });
+    expect(parseTaskBlock(SUGGESTION)).toEqual({ prose: 'This touches a few files, so I suggest a task.', title: 'Add dark mode', brief: 'Goal: a dark theme.\n- Tell @PM when done', options: [], pick: null });
     for (const line of ['**TASK: Add dark mode**', '**TASK:** Add dark mode', '## TASK: Add dark mode', 'TASK: **Add dark mode**']) {
       expect(parseTaskBlock(`${line}\n\nbrief`)).toMatchObject({ prose: '', title: 'Add dark mode', brief: 'brief' });
     }
@@ -36,7 +36,7 @@ describe('the TASK block', () => {
     expect(parseTaskBlock('Agents write:\n```\nTASK: Title\nbrief\n```\nand the app shows a card.')).toBeNull();
   });
   it('is read when the whole suggestion is wrapped in a code block, and keeps code blocks in the brief', () => {
-    expect(parseTaskBlock('Here:\n```\nTASK: Title\nbrief\n```\n')).toEqual({ prose: 'Here:', title: 'Title', brief: 'brief' });
+    expect(parseTaskBlock('Here:\n```\nTASK: Title\nbrief\n```\n')).toEqual({ prose: 'Here:', title: 'Title', brief: 'brief', options: [], pick: null });
     expect(parseTaskBlock('TASK: Title\nRun:\n```\nnpm test\n```')?.brief).toBe('Run:\n```\nnpm test\n```');
   });
   it('becomes a card at the end of the reply, with the tool calls and earlier text kept', () => {
