@@ -296,7 +296,7 @@ export function taskLines(manager: boolean): string[] {
       `  same goes when this chat has no project yet: the user picks one on the card. Don't start it: change nothing yet, and`,
       `  only read what you need to write a good brief.`,
     ]),
-    `Before you suggest it: if something that changes what gets built is unclear, ask about it first, one question at a time, on a question card with 2 to 4 options, your pick first with "(Recommended)". Ask the next one only after the answer. When the request is clear, ask nothing. Never ask a question and write a TASK block in the same reply.`,
+    `Before you suggest it: if something that changes what gets built is unclear, ask about it first, one question at a time: one question per card (with the AskUserQuestion tool, one question; in a QUESTION block, one block per reply, even though more are allowed elsewhere), with 2 to 4 options, your pick first with "(Recommended)". Ask the next one only after the answer. When the request is clear, ask nothing. Never ask a question and write a TASK block in the same reply.`,
     `To suggest one, say in two or three sentences, like a colleague, what they want and that it is better as a task, then end`,
     `your reply with this block and stop:`,
     `TASK: Add a dark mode switch`,

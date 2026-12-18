@@ -76,6 +76,9 @@ describe('DM task choices', () => {
     for (const s of ['PICK: here', 'PICK: channel', 'one question at a time', NEVER]) expect(t).toContain(s);
     expect(t).not.toContain('OPTION:');
   });
+  it('asks for one question per card, for both roles', () => {
+    for (const m of [true, false]) expect(taskLines(m).join('\n')).toContain('one question per card');
+  });
   it('reminds both to ask one question at a time', () => {
     expect(taskReminder(true)).toContain('one question at a time');
     expect(taskReminder(false)).toContain('one question at a time');
