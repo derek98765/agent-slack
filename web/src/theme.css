@@ -558,6 +558,12 @@ button { cursor: pointer; }
 }
 .sb-item { display:flex; align-items:center; gap:var(--space-8); padding:0 var(--space-12) 0 var(--space-20); height:25px; border-radius:var(--r-md); margin:0 var(--space-8) var(--space-4); color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 14px); text-align:left; }
 .sb-item.tall { height:29px; }
+/* A DM row: a 32px face with its provider badge, then the name (15px) over the agent's role (12px, quieter). */
+.sb-item.sb-dm { height:42px; padding-left:var(--space-12); gap:var(--space-10); }
+.sb-dm-text { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:var(--space-tight); }
+.sb-dm-title { display:flex; align-items:center; gap:var(--space-6); min-width:0; }
+.sb-dm-name { font-size:var(--text-lead); line-height:1.25; }
+.sb-dm-role { font-size:var(--text-xs); line-height:1.25; opacity:max(75%, var(--fade-min)); }
 .sb-item:hover { background: var(--sb-bg-hover); color: var(--sb-text-strong); }
 .sb-count { opacity:max(70%, var(--fade-min)); }
 .sb-live { width:7px; height:7px; border-radius:var(--r-pill); background:var(--sb-live); }

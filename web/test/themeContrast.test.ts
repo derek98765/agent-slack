@@ -87,6 +87,7 @@ const PARTS: Record<string, string | [string, string[], 3?][]> = {
   '.mention-pop .quiet': [['', ['--accent']]],
   '.pill.num > .cap': [['--ink-muted', ['--surface-muted']], ['--warn-ink', ['--warn-soft']], ['--danger-ink', ['--danger-soft']]],
   '.sb-count': [['--sb-text', ROW], ['--sb-text-strong', HOVERED]],
+  '.sb-dm-role': [['--sb-text', ROW], ['--sb-text-strong', HOVERED], ['--item-ink', PICKED]], // the role under a DM's name
   '.imp-cog[data-level="out"] .imp-cog-label': [['--danger-ink', ['--surface']], ['--danger-ink', ['--grad-picked']]],
   '.rail-item': [['', BAR]],
   '.search-wrap': [['', [...BAR, '--top-search'], 3]],

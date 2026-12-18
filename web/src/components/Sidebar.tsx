@@ -16,6 +16,7 @@ import { agentMenu, channelMenu, projectMenu, resolveMissingFolder } from '../me
 import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
 import { railMarks } from './Rail.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import { roleOf } from '../agentsPage.ts';
 
 interface SectionAction { icon: string; label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; menu?: boolean }
 
@@ -65,6 +66,13 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
 }
 
 const SIDEBAR_AVATAR_SIZE = 22;
+/** A DM row's face: larger than a project logo, beside two lines (name, then role). */
+const DM_AVATAR_SIZE = 32;
+/** The role under a DM's name: the agent's Role setting, else the label in its description, else nothing. */
+const dmRole = (c: ConversationWithMembers): string | null => {
+  const a = c.members[0];
+  return a ? (a.role || roleOf(a.description ?? '')) : null;
+};
 /** The folder of a project with no logo: smaller than a logo, in the same box so names stay in line. */
 const SIDEBAR_FOLDER_SIZE = 14;
 /** In place of an empty list of projects. A channel needs a project, so its form makes one from just a name (stage 56). */
@@ -210,11 +218,16 @@ export default function Sidebar() {
   const dmRow = (c: ConversationWithMembers) => (
     <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
       {...(c.id === assistantDm?.id ? {} : convDrag.row(c))}>
-      <Button appearance="plain" className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
-        <AgentAvatar agent={c.members[0]} size={SIDEBAR_AVATAR_SIZE} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
-        <span className="truncate">{c.title}</span>
-        {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-        {c.members[0]?.admin && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
+      <Button appearance="plain" className={`${rowClass(c)} sb-dm`} onClick={() => void trySelect(c.id)}>
+        <AgentAvatar agent={c.members[0]} size={DM_AVATAR_SIZE} className="rounded-md bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+        <span className="sb-dm-text">
+          <span className="sb-dm-title">
+            <span className="sb-dm-name truncate">{c.title}</span>
+            {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
+            {c.members[0]?.admin && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
+          </span>
+          {dmRole(c) && <span className="sb-dm-role truncate">{dmRole(c)}</span>}
+        </span>
         <DmEnd live={live(c)} badge={needs(c)} />
       </Button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
@@ -352,10 +365,20 @@ function SidebarSkeleton({ mode }: { mode: ChatMode }) {
     <>
       {title && <div className="sb-section" aria-hidden><span className="px-3 flex"><Skeleton dark h={11} w={63 + seed * 6} /></span></div>}
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="sb-item tall pointer-events-none" aria-hidden>
-          {avatar ? <Skeleton dark w={18} h={18} shape="md" /> : <Skeleton dark w={13} h={13} />}
-          <Skeleton dark h={10} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
-        </div>
+        avatar ? (
+          <div key={i} className="sb-item sb-dm pointer-events-none" aria-hidden>
+            <Skeleton dark w={DM_AVATAR_SIZE} h={DM_AVATAR_SIZE} shape="md" />
+            <span className="sb-dm-text">
+              <Skeleton dark h={11} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
+              <Skeleton dark h={9} w={`${30 + ((i * 17 + seed * 7) % 30)}%`} />
+            </span>
+          </div>
+        ) : (
+          <div key={i} className="sb-item tall pointer-events-none" aria-hidden>
+            <Skeleton dark w={13} h={13} />
+            <Skeleton dark h={10} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
+          </div>
+        )
       ))}
     </>
   );
