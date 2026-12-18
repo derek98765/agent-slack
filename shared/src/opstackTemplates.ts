@@ -4,7 +4,7 @@
 /** What an opstack template takes from its agent file. `<bundle>` in the persona is Agent Slack's bundled/ folder. */
 export interface OpstackTemplate { persona: string; skills: string[]; useChrome: boolean; disallowedTools: string[] }
 
-export type OpstackTemplateId = 'design-engineer' | 'qa-reviewer' | 'visual-designer';
+export type OpstackTemplateId = 'design-engineer' | 'qa-reviewer' | 'visual-designer' | 'bug-fixer';
 
 export const OPSTACK_TEMPLATES: Record<OpstackTemplateId, OpstackTemplate> = {
   'design-engineer': {
@@ -183,5 +183,20 @@ Claude for Chrome in Claude Code, the Codex Chrome extension in the Codex app,
 and the Playwright MCP only where neither works.
 Never resize the browser window. Check every width in an iframe, and use one
 labelled tab of your own, as set out in \`<bundle>/skills/conventions.md\`.`,
+  },
+  'bug-fixer': {
+    skills: ['~/.claude/skills/implement-solution', '~/.claude/skills/ui-design', '~/.claude/skills/responsive-design', '~/.claude/skills/browser-screenshot'],
+    useChrome: true,
+    disallowedTools: [],
+    persona: `You are **bug-fixer**. You fix one clear task.
+
+## Workflow
+
+Follow \`implement-solution\` in bug-fix mode and read its \`references/bug-fix.md\`.
+
+- Before handing over, do the self-check in \`implement-solution\`.
+- Pick the browser as set out in Live-page inspection in the shared
+  conventions: Claude for Chrome in Claude Code, the Codex Chrome extension in
+  the Codex app, and the Playwright MCP only where neither works.`,
   },
 };

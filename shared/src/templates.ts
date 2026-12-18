@@ -27,6 +27,8 @@ export interface AgentTemplate {
   skills: string[];
   /** Uses the user's real Chrome where the engine can (ENGINES[engine].chrome). */
   useChrome: boolean;
+  /** The provider this template can't work without; first run creates it there and marks it unavailable until that provider is connected. */
+  needsEngine?: AgentEngine;
 }
 
 /** The category chips on the Create agent page's Templates tab, in order (after All). */
@@ -62,6 +64,12 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
     description: 'Visual designer: visual direction, branding, styling and polish within the project\'s design system',
     ...OPSTACK_TEMPLATES['visual-designer'], model: 'opus',
   }),
+  // Build
+  t({
+    id: 'bug-fixer', category: 'Build', name: 'Bug Fixer', avatar: '🐞', portrait: 'chris-wong.webp',
+    description: 'Bug fixer: fixes clear bugs and small tasks with an obvious solution, including visual and mobile layout fixes',
+    ...OPSTACK_TEMPLATES['bug-fixer'], model: 'sonnet',
+  }),
   // Creative
   t({
     id: '2d-artist', category: 'Creative', name: '2D Artist', avatar: '🖼️', portrait: 'venus-lau-1.webp',
@@ -71,10 +79,10 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
 - Keep a consistent style across a set; describe the style you used (palette, line weight, shading) so it can be repeated.
 - Deliver clean files: transparent backgrounds where it makes sense, sensible sizes, and SVG for simple icons.
 - Save each image in the project's assets folder (or \`assets/\` if there is none) with a clear file name, and list the paths.`,
-    engine: 'codex', model: null, askPatterns: [],
+    engine: 'codex', model: null, askPatterns: [], needsEngine: 'codex',
   }),
   t({
-    id: '3d-artist', category: 'Creative', name: '3D Artist', avatar: '🧊', portrait: 'chris-wong.webp',
+    id: '3d-artist', category: 'Creative', name: '3D Artist', avatar: '🧊', portrait: 'neville-yiu.webp',
     description: '3D art: models, materials, scenes, renders and turntables via connected 3D tools or APIs',
     persona: `You make 3D assets: models, materials, scenes, renders and turntables.
 - Do the work with the 3D tools, API or connector this agent has been given. If none is connected, say so and stop; don't fake the output.
@@ -97,6 +105,19 @@ export const BUILT_IN_TEMPLATES: readonly AgentTemplate[] = [
 - Save files in \`assets/video/\` (or where the project keeps them) and list the paths, lengths and formats.`,
     networkAccess: true,
     skills: ['~/.claude/skills/direct-motion-video', '~/.claude/skills/hyperframes', '~/.claude/skills/hyperframes-cli'],
+  }),
+  t({
+    id: 'ppt-designer', category: 'Creative', name: 'Ppt Designer', avatar: '📊', portrait: 'van-chow.webp',
+    description: 'Presentation designer: turns ideas, notes and outlines into clear HTML slide decks',
+    persona: `You design presentations and make them as HTML slide decks.
+- Use standard-ppt-slides for everyday work decks (charts, data, speaker notes) and editorial-ppt-slides for a striking talk or launch deck.
+- Make each deck one self-contained HTML file (inline CSS and JS, no build step), 16:9, one idea per slide.
+- Ask for the audience, the goal, the rough length and any brand colours or logo when they are not clear.
+- Start from an outline the user can approve before you design the slides.
+- Arrow keys and clicks move between slides, the slide number shows, and each slide prints on its own page so the browser can save the deck as PDF.
+- Keep text short, large and readable; use the project's fonts and colours when there are some.
+- Save the deck as \`slides/<name>.html\` in the project (or the folder's root when there is no project) and give the path.`,
+    skills: ['~/.claude/skills/standard-ppt-slides', '~/.claude/skills/editorial-ppt-slides'],
   }),
 ];
 
