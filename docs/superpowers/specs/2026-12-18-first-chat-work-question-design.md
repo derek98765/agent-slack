@@ -1,6 +1,6 @@
 # First chat: ask about the user's work before suggesting a team
 
-Date: 2026-12-18. Status: draft for approval.
+Date: 2026-12-18. Status: approved by the owner.
 
 ## Why
 
@@ -17,7 +17,7 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 ## Goals
 
 - After the name step, Oscar asks what the user works on, on a pick-any card:
-  1. Build websites or apps → Design Engineer, Visual Designer, QA Reviewer
+  1. Build websites or apps → Design Engineer, Visual Designer, Bug Fixer, QA Reviewer
   2. Make presentation slides → Ppt Designer, 2D Artist
   3. Generate images and videos → 2D Artist, Video Animator
   4. I'll decide later → no team suggested
@@ -86,10 +86,11 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 
 ### The team offer
 
-- The pool of first-run agents (`STARTER_AGENTS` in `shared/src/firstChat.ts`) grows to six, each with a one-line
+- The pool of first-run agents (`STARTER_AGENTS` in `shared/src/firstChat.ts`) grows to seven, each with a one-line
   overview for the card:
   - Design Engineer: "Designs and builds screens and flows in code."
   - Visual Designer: "Shapes the visual style and polishes the interface."
+  - Bug Fixer: "Fixes bugs and small, clear tasks."
   - QA Reviewer: "Tests changes and reviews code."
   - Ppt Designer: "Turns your ideas into clear HTML slide decks."
   - 2D Artist: "Makes illustrations, icons and images."
@@ -159,7 +160,7 @@ only removes the card and ends the guided flow; it adds no new project behaviour
   re-run `npm run bundle-opstack`, which refreshes `shared/src/opstackTemplates.ts` and copies its skills
   (implement-solution, ui-design, responsive-design, browser-screenshot) into `bundled/skills`.
   Description: "Bug fixer: fixes clear bugs and small tasks with an obvious solution, including visual and mobile
-  layout fixes". Not in any first-run team.
+  layout fixes". In the first-run "Build websites or apps" team.
 - Pull opstack before bundling (this laptop's copy failed to pull: the active GitHub account can't see the repo).
 
 ### Demo
@@ -171,7 +172,7 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 ### DESIGN.md
 
 - Update the first-run paragraph (line 337): it still describes the four-agent team and the old wording. Describe the
-  work card, the option-to-team mapping, the six-agent pool, unavailable agents, and the closing message.
+  work card, the option-to-team mapping, the seven-agent pool, unavailable agents, and the closing message.
 
 ## Left to the builder
 
