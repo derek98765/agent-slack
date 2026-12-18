@@ -53,9 +53,13 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     id: PM_ID, name: DEFAULT_MANAGER_NAME, role: 'Manager', admin: true, portrait: 'oscar-yip.webp',
     description: 'Coordinates your agents and keeps you up to date on their work.',
   });
-  const starterIds = ['design', 'visual', 'qa'] as const;
-  // Onboarding gives the starters their portraits, not the templates' emoji.
-  const [design, visual, qa] = STARTER_AGENTS.map(({ agent: a }, i) => agent({ ...a, id: starterIds[i], avatar: PORTRAIT_AVATAR }));
+  // The scripted round's three starters, by name (the first-run pool has more). Onboarding gives the starters their
+  // portraits, not the templates' emoji.
+  const starter = (id: string, name: string) => {
+    const { agent: a } = STARTER_AGENTS.find(({ agent: candidate }) => candidate.name === name)!;
+    return agent({ ...a, id, avatar: PORTRAIT_AVATAR });
+  };
+  const design = starter('design', 'Design Engineer'), visual = starter('visual', 'Visual Designer'), qa = starter('qa', 'QA Reviewer');
   // The Design Engineer maps the flow and then builds it (stage 51's team has no separate developer).
   const ux = design, dev = design;
   const agents: Agent[] = [oscar, design, visual, qa];

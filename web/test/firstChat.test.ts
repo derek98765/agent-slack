@@ -1,12 +1,101 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationWithMembers, Message, SetupState } from 'shared';
 import MessagePane from '../src/components/MessagePane.tsx';
 import { createBackend } from '../src/demo/backend.ts';
 import { useStore } from '../src/store.ts';
 import { useSetup } from '../src/setup.ts';
+import { createTeamBackend } from '../src/demo/teamBackend.ts';
+import { firstChatClosing, firstChatTeamOffer, firstChatWorkPrompt, type Agent, type SetupProviders } from 'shared';
+
+const base = new URL('http://localhost/api/');
+/** The demo backend at the guided step, with helpers to call it and read the Manager's DM. */
+function guidedDemo() {
+  const backend = createBackend('guided', () => {});
+  const call = (method: string, path: string, body: Record<string, unknown> = {}) => backend(method, new URL(path, base), body);
+  const dm = (call('GET', 'conversations').data as ConversationWithMembers[]).find((c) => c.kind === 'direct')!;
+  const texts = () => (call('GET', `conversations/${dm.id}/messages`).data as Message[]).map(({ sender, text }) => `${sender}: ${text}`);
+  const state = () => call('GET', 'setup').data as SetupState & { guidedStep?: string | null };
+  return { call, dm, texts, state };
+}
+
+describe('demo backend: the work question', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('asks about work after the name, then offers the team for the picks', () => {
+    const { call, dm, texts, state } = guidedDemo();
+    expect(call('POST', `conversations/${dm.id}/messages`, { text: 'My name is Avery' }).status).toBe(200);
+    expect(texts().slice(-2)).toEqual(['user: My name is Avery', `agent: ${firstChatWorkPrompt('Avery')}`]);
+    expect(state().guidedStep).toBe('work');
+    expect(call('POST', 'setup/advance', { step: 'work', work: ['media'] }).data).toMatchObject({ guidedStep: 'team' });
+    expect(texts().slice(-2)).toEqual(['user: I generate images and videos.', `agent: ${firstChatTeamOffer(['2D Artist', 'Video Animator'])}`]);
+  });
+
+  it('asks about work after a skipped name', () => {
+    const { call, texts, state } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    expect(texts().slice(-2)).toEqual(['user: I’ll share my name later.', `agent: ${firstChatWorkPrompt()}`]);
+    expect(state().guidedStep).toBe('work');
+  });
+
+  it('ends setup with the closing message for "I’ll decide later"', () => {
+    const { call, texts } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    expect(call('POST', 'setup/advance', { step: 'work', work: ['later', 'build'] }).status).toBe(400);
+    expect(call('POST', 'setup/advance', { step: 'work', work: ['later'] }).data).toMatchObject({ guidedStep: null });
+    expect(texts().slice(-2)).toEqual(['user: I’ll decide later.', `agent: ${firstChatClosing(false, [])}`]);
+  });
+
+  it('takes a typed work answer and a typed team answer, leaving out agents that need Codex', () => {
+    const { call, dm, texts, state } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', `conversations/${dm.id}/messages`, { text: 'slides and videos' });
+    expect(texts().slice(-2)).toEqual(['user: slides and videos', `agent: ${firstChatTeamOffer(['Ppt Designer', '2D Artist', 'Video Animator'])}`]);
+    expect(state().guidedStep).toBe('team');
+    call('POST', `conversations/${dm.id}/messages`, { text: 'add all' });
+    expect(texts().slice(-2)).toEqual(['user: add all', `agent: ${firstChatClosing(true, ['2D Artist'])}`]);
+    expect(state().guidedStep).toBe(null);
+    const agents = (call('GET', 'agents').data as Agent[]).map(({ name }) => name);
+    expect(agents).toEqual(['Oscar', 'Ppt Designer', 'Video Animator']);
+  });
+
+  it('refuses agents that need Codex until it is connected, then makes them on Codex', () => {
+    vi.useFakeTimers();
+    const { call } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['slides'] });
+    expect((call('GET', 'setup/providers').data as SetupProviders).codex.state).toBe('not-installed');
+    expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Ppt Designer', '2D Artist'] })).toEqual({ status: 409, data: { error: 'Connect Codex first.' } });
+    expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Video Animator'] }).status).toBe(400);
+    expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Ppt Designer'] }).data).toMatchObject({ guidedStep: null });
+    expect(call('POST', 'setup/starter-agent', { name: '2D Artist' })).toEqual({ status: 409, data: { error: 'Connect Codex first.' } });
+    expect(call('POST', 'setup/starter-agent', { name: 'Video Animator' }).status).toBe(400);
+
+    expect(call('POST', 'setup/providers/codex/connect').status).toBe(200);
+    vi.advanceTimersByTime(1_499);
+    expect((call('GET', 'setup/providers?fresh=true').data as SetupProviders).codex.state).not.toBe('ready');
+    vi.advanceTimersByTime(1);
+    expect((call('GET', 'setup/providers?fresh=true').data as SetupProviders).codex.state).toBe('ready');
+    expect(call('POST', 'setup/starter-agent', { name: '2D Artist' }).status).toBe(200);
+    expect((call('GET', 'agents').data as Agent[]).find(({ name }) => name === '2D Artist')).toMatchObject({ engine: 'codex' });
+  });
+
+  it('has no task step any more', () => {
+    const { call } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['later'] });
+    expect(call('POST', 'setup/advance', { step: 'finish-task' }).status).toBe(400);
+  });
+});
+
+it('team demo: the three starters are Design Engineer, Visual Designer and QA Reviewer', () => {
+  const { handle } = createTeamBackend(() => {}, 1);
+  const agents = handle('GET', new URL('agents', base), {}).data as Agent[];
+  expect(agents.filter((agent) => !agent.admin).map(({ id, name }) => [id, name]))
+    .toEqual([['design', 'Design Engineer'], ['visual', 'Visual Designer'], ['qa', 'QA Reviewer']]);
+});
 
 it.each([
   { action: 'sending a name', userReply: 'My name is Avery' },
