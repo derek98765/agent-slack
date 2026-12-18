@@ -48,9 +48,14 @@ window.WebSocket = new Proxy(RealSocket, {
     new URL(url, location.href).pathname === '/ws' ? new DemoSocket() : new target(url, protocols),
 });
 
+// ?speed=2 plays the team round twice as fast.
+const speed = Math.min(4, Math.max(0.5, Number(new URLSearchParams(location.search).get('speed')) || 1));
 const backend = createBackend(step, (event) => {
   for (const s of sockets) s.onmessage?.({ data: JSON.stringify(event) });
-});
+}, (conversationId) => {
+  // The app is loaded by the time the Manager opens the work channel.
+  void import('../store.ts').then(({ useStore }) => useStore.getState().openConversation(conversationId));
+}, speed);
 
 // A copied command counts as run (see backend.ts).
 const copy = navigator.clipboard.writeText.bind(navigator.clipboard);
@@ -65,9 +70,11 @@ window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input, location.href);
   if (url.protocol === 'data:' || url.protocol === 'blob:') return realFetch(input, init);
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
-  const { status, data } = backend(init?.method ?? 'GET', url, body);
+  const { status, data, raw } = backend(init?.method ?? 'GET', url, body);
   await new Promise((done) => setTimeout(done, 120));
-  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+  return raw !== undefined
+    ? new Response(raw, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+    : new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 };
 
 const url = new URL(location.href);

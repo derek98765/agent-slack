@@ -96,6 +96,49 @@ describe('demo backend: the work question', () => {
   });
 });
 
+describe('demo backend: after the guided chat', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('starts the team round from anything said to Oscar, adding the agents the user didn’t pick', async () => {
+    vi.useFakeTimers();
+    const opened: string[] = [];
+    const backend = createBackend('guided', () => {}, (id) => opened.push(id), 4);
+    const call = (method: string, path: string, body: Record<string, unknown> = {}) => backend(method, new URL(path, base), body);
+    const dm = (call('GET', 'conversations').data as ConversationWithMembers[]).find((c) => c.kind === 'direct')!;
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['build'] });
+    call('POST', 'setup/advance', { step: 'team', starterNames: ['Design Engineer', 'Bug Fixer'] });
+    vi.advanceTimersByTime(10_000);
+
+    expect(call('POST', `conversations/${dm.id}/messages`, { text: 'I want to build something' }).status).toBe(200);
+    const names = (call('GET', 'agents').data as Agent[]).map(({ name }) => name);
+    expect(names).toEqual(['Oscar', 'Design Engineer', 'Bug Fixer', 'Visual Designer', 'QA Reviewer']);
+    const channel = (call('GET', 'conversations').data as ConversationWithMembers[]).find((c) => c.title === 'newsletter-signup')!;
+    expect(channel).toMatchObject({ kind: 'group', branch: 'chat/newsletter-signup' });
+    const kickoff = (call('GET', `conversations/${channel.id}/messages`).data as Message[])[0];
+    expect(kickoff).toMatchObject({ sender: 'user', kind: 'task' });
+    expect(kickoff.text).toContain('I want to build something');
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    const dmTexts = (call('GET', `conversations/${dm.id}/messages`).data as Message[]).map(({ text }) => text);
+    expect(dmTexts.at(-2)).toContain('I’m adding Visual Designer and QA Reviewer to the team for it.');
+    expect(dmTexts.at(-1)).toBe(`Started [#newsletter-signup](#/c/${channel.id}).`);
+    expect(opened).toEqual([channel.id]);
+
+    // Said again while the team works: Oscar points to the channel, and no second round starts.
+    call('POST', `conversations/${dm.id}/messages`, { text: 'how is it going?' });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((call('GET', `conversations/${dm.id}/messages`).data as Message[]).at(-1)!.text).toContain('The team is still on the newsletter signup');
+    expect((call('GET', 'conversations').data as ConversationWithMembers[]).filter((c) => c.title === 'newsletter-signup')).toHaveLength(1);
+
+    // The round plays to the end, and Oscar reports back in the DM.
+    await vi.advanceTimersByTimeAsync(120_000);
+    const changes = call('GET', `conversations/${channel.id}/changes`).data as { commits: unknown[] };
+    expect(changes.commits).toHaveLength(3);
+    expect((call('GET', `conversations/${dm.id}/messages`).data as Message[]).at(-1)!.text).toContain('Newsletter signup built and tested');
+  });
+});
+
 it('team demo: the three starters are Design Engineer, Visual Designer and QA Reviewer', () => {
   const { handle } = createTeamBackend(() => {}, 1);
   const agents = handle('GET', new URL('agents', base), {}).data as Agent[];
