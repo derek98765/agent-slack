@@ -149,6 +149,19 @@ only removes the card and ends the guided flow; it adds no new project behaviour
   - Keeps text short, large and readable; uses the project's fonts and colours when there are some.
   - Saves to `slides/<name>.html` in the project (or the folder's root when there's no project) and gives the path.
 
+### Other template changes
+
+- **3D Artist:** portrait changes from `chris-wong.webp` to `neville-yiu.webp`. Agents already made from it keep their
+  portrait (templates are copies).
+- **Bug Fixer** (new): id `bug-fixer`, category Build, name "Bug Fixer", avatar 🐞, portrait `chris-wong.webp`, model
+  `sonnet` (as in opstack). Like the other three opstack agents, its instructions, skills, Chrome use and tool limits
+  come from opstack's `agents/bug-fixer.md`: add `bug-fixer` to `TEMPLATES` in `server/scripts/bundle-opstack.ts` and
+  re-run `npm run bundle-opstack`, which refreshes `shared/src/opstackTemplates.ts` and copies its skills
+  (implement-solution, ui-design, responsive-design, browser-screenshot) into `bundled/skills`.
+  Description: "Bug fixer: fixes clear bugs and small tasks with an obvious solution, including visual and mobile
+  layout fixes". Not in any first-run team.
+- Pull opstack before bundling (this laptop's copy failed to pull: the active GitHub account can't see the repo).
+
 ### Demo
 
 - The demo backend follows the same steps, cards and wording as the server, and drops the task step. Codex counts as
