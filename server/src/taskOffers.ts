@@ -1,4 +1,4 @@
-import { taskOfferOf, taskOfferText, taskReportOf, type Message, type MessageBlock, type TaskOfferBlock, type TaskOfferStatus } from 'shared';
+import { canWrite, onVacation, taskOfferOf, taskOfferText, taskReportOf, type Agent, type Message, type MessageBlock, type TaskOption, type TaskOfferBlock, type TaskOfferStatus } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
 
@@ -100,14 +100,41 @@ export async function settleTaskOffer(db: Db, bus: EventBus, messageId: string, 
   return message;
 }
 
+/** Who can be on a roster: not the Manager, not a Mind, not an agent on vacation. */
+const rosterable = (a: Agent) => !a.admin && a.engine !== 'minds' && !onVacation(a);
+
+/** The Manager's options as agents: names or slugs matched, anyone who can't take part dropped, an option left empty
+ *  (or with one agent who can't write) dropped. */
+export function resolveOptions(agents: Agent[], raw: RawOption[]): TaskOption[] {
+  const out: TaskOption[] = [];
+  for (const o of raw) {
+    const ids: string[] = [];
+    for (const n of o.names) {
+      const a = agents.find((x) => x.name.toLowerCase() === n.toLowerCase() || x.slug.toLowerCase() === n.toLowerCase());
+      if (a && rosterable(a) && !ids.includes(a.id)) ids.push(a.id);
+    }
+    const only = ids.length === 1 ? agents.find((x) => x.id === ids[0]) : null;
+    if (!ids.length || (only && !canWrite(only))) continue;
+    out.push({ label: o.label, agentIds: ids, ...(o.reason ? { reason: o.reason } : {}) });
+  }
+  return out;
+}
+
+/** Null when the roster still holds under the same rules, else the text to refuse with. */
+export function rosterProblem(agents: Agent[], agentIds: string[]): string | null {
+  const found = agentIds.map((id) => ({ id, a: agents.find((x) => x.id === id) }));
+  const bad = found.find(({ a }) => !a || !rosterable(a)) ?? (agentIds.length === 1 && !canWrite(found[0]!.a!) ? found[0] : undefined);
+  return bad ? `${bad.a?.name ?? 'An agent'} is no longer available. Ask the Manager for another option.` : null;
+}
+
 /** The same task suggested again (after "also do X", say): only the newest card can be started. */
 export async function replaceOlderOffers(db: Db, bus: EventBus, newest: Message): Promise<void> {
   const title = taskOfferOf(newest)?.title.toLowerCase();
   const rows = await db.sql.many<{ id: string }>(`SELECT id FROM messages WHERE conversation_id = $1 AND id <> $2
-    AND blocks LIKE '%"type":"task_offer"%' AND blocks LIKE '%"status":"open"%'`, [newest.conversationId, newest.id]);
+    AND blocks LIKE '%"type":"task_offer"%' AND (blocks LIKE '%"status":"open"%' OR blocks LIKE '%"status":"chatting"%')`, [newest.conversationId, newest.id]);
   for (const { id } of rows) {
     const m = await db.getMessage(id);
-    if (m && taskOfferOf(m)?.title.toLowerCase() === title) await settleTaskOffer(db, bus, id, { status: 'replaced' });
+    if (m && taskOfferOf(m)?.title.toLowerCase() === title) await settleTaskOffer(db, bus, id, { status: 'replaced' }, ['open', 'chatting']);
   }
 }
 
