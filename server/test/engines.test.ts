@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENT_ENGINES, CLI_ENGINES, effortOptions, ENGINES, engineStatus, sessionEngine, templateEngine } from 'shared';
-import { codexModels, enginesInfo, museAuth, probeMuse } from '../src/engines.ts';
+import { codexModels } from '../src/codexModels.ts';
+import { enginesInfo, museAuth, probeMuse } from '../src/engines.ts';
 
 describe('engines', () => {
   it('lists the models Codex shows in its picker', async () => {

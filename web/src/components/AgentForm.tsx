@@ -5,7 +5,7 @@ import { AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import ProviderLogo from './ProviderLogo.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AGENT_ENGINES, CLAUDE_MODELS, ENGINE_FIELDS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, CODEX_EFFORTS, effortOptions, engineStatus, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CliModel, type CodexEffort, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
+import { AGENT_ENGINES, CLAUDE_MODELS, ENGINE_FIELDS, PORTRAIT_AVATAR, ENGINES, LANGUAGE_PRESETS, CODEX_EFFORTS, CODEX_MODEL_FAMILIES, effortOptions, engineStatus, latestCodexModel, sandboxOptions, REPLY_LENGTHS, TONE_PRESETS, type Agent, type AgentEngine, type AgentTemplate, type CliModel, type CodexEffort, type CodexSandbox, type EnginesInfo, type ReplyLength } from 'shared';
 import { api, ReplyingError, type AgentBody } from '../api.ts';
 import { toSquareDataUrl } from '../image.ts';
 import { useSaver } from '../saveGroup.tsx';
@@ -50,12 +50,14 @@ function splitPreset(value: string | null, presets: string[]): { choice: string;
 const joinPreset = (choice: string, custom: string): string | null => (choice === CUSTOM ? custom.trim() || null : choice || null);
 
 /** The model picker: Auto (the engine's own default) first, then `models`, plus the stored model when it isn't one of them. */
-function ModelSelect({ value, models, onChange }: { value: string; models: ReadonlyArray<{ id: string; label: string }>; onChange: (m: string) => void }) {
+function ModelSelect({ value, models, onChange, codex }: { value: string; models: readonly CliModel[]; onChange: (m: string) => void; codex?: boolean }) {
+  const families = codex ? CODEX_MODEL_FAMILIES.filter((family) => family.id === value || latestCodexModel(models, family.id)) : [];
+  const choices = [...families, ...models];
   return (
     <Select aria-label="Model" className="mt-1 max-w-[252px]" value={value} onChange={onChange} options={[
       { value: '', label: 'Auto' },
-      ...models.map((m) => ({ value: m.id, label: m.label })),
-      ...(value && !models.some((m) => m.id === value) ? [{ value, label: value }] : []),
+      ...choices.map((m) => ({ value: m.id, label: m.label })),
+      ...(value && !choices.some((m) => m.id === value) ? [{ value, label: value }] : []),
     ]} />
   );
 }
@@ -127,7 +129,30 @@ export default function AgentForm({ agent, template, onTyped, onCreated, portrai
   const source = agent?.source;
   const orchestrates = isAssistant;
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
-  useEffect(() => { api.engines().then(setEngines).catch(() => setEngines(null)); }, []);
+  useEffect(() => {
+    let active = true;
+    let loading = false;
+    const load = async () => {
+      if (loading || document.hidden) return;
+      loading = true;
+      try {
+        const info = await api.engines();
+        if (active) setEngines((previous) => previous ? {
+          ...previous,
+          codex: { ...previous.codex, models: info.codex.available ? info.codex.models : previous.codex.models },
+        } : info);
+      } catch { /* Keep the last catalog during a temporary failure. */ }
+      finally { loading = false; }
+    };
+    void load();
+    window.addEventListener('focus', load);
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', load);
+      window.clearInterval(timer);
+    };
+  }, []);
   const toneIds = TONE_PRESETS.map((t) => t.id);
   const src = agent ?? template;
   const lang0 = splitPreset(src?.language ?? null, [...LANGUAGE_PRESETS]);
@@ -153,10 +178,13 @@ export default function AgentForm({ agent, template, onTyped, onCreated, portrai
   const minds = engines?.minds;
   // A template whose engine this Mac lacks (a CLI, or Minds) starts on Claude, with Claude's default model.
   const [fellBack, setFellBack] = useState(false);
+  const checkedInitialEngine = useRef(false);
   const facts = ENGINES[f.engine];
   const cli = facts.sandbox ? engines?.[f.engine as CliEngine] : undefined;
   useEffect(() => {
-    if (agent || !engines || f.engine === 'claude') return;
+    if (agent || !engines || checkedInitialEngine.current) return;
+    checkedInitialEngine.current = true;
+    if (f.engine === 'claude') return;
     if (engineStatus(engines, f.engine).available) return;
     setF((cur) => ({ ...cur, engine: 'claude', model: '', reasoningEffort: '' }));
     setFellBack(true);
@@ -456,7 +484,7 @@ export default function AgentForm({ agent, template, onTyped, onCreated, portrai
       <Section title="Model">
         <div className="flex flex-wrap gap-x-6 gap-y-3 items-start">
           <label className={`block text-ui font-bold${facts.effort ? ' w-[252px]' : ''}`}>Model
-            <ModelSelect value={f.model} models={cli?.models ?? []} onChange={pickModel} />
+            <ModelSelect value={f.model} models={cli?.models ?? []} onChange={pickModel} codex={f.engine === 'codex'} />
             <span className="hint">Auto: {facts.defaultModel.replace(/^Default \((.*)\)$/, '$1')}. Usage is billed to {cli?.authMode === 'api-key' ? `your ${facts.provider} API key` : facts.billing}, so no $ limit applies.</span></label>
           {facts.effort && (
             <label className="block w-[252px] text-ui font-bold">Reasoning effort

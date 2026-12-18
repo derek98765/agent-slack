@@ -4,8 +4,9 @@ import { homedir } from 'node:os';
 import { zstdDecompressSync } from 'node:zlib';
 import { isAbsolute, join, resolve } from 'node:path';
 import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
-import { APP_SERVER, splitAttachments, type MessageBlock, type TokenUsage } from 'shared';
+import { APP_SERVER, CODEX_MODEL_FAMILIES, latestCodexModel, splitAttachments, type MessageBlock, type TokenUsage } from 'shared';
 import { parse as parseToml } from 'smol-toml';
+import { codexModels } from './codexModels.ts';
 import { cliBinary, clipOutput, guardAgentFile } from './cliProcess.ts';
 import { memoryPath, readMemory } from './memory.ts';
 import { readTeamIndex } from './memoryIndex.ts';
@@ -213,7 +214,17 @@ const MISSING_THREAD = /no (?:rollout|session|thread|conversation) found|(?:thre
 
 export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: CreateCodex; logWaitMs?: number } = { createCodex: (o) => new Codex(o) }): Promise<RunTurnResult> {
   const { agent } = input;
-  const pricingModel = agent.model || configuredModel();
+  const family = CODEX_MODEL_FAMILIES.find((choice) => choice.id === agent.model);
+  const latest = family && latestCodexModel(codexModels(), family.id);
+  if (family && !latest) {
+    return {
+      text: '', blocks: [], sessionId: input.sessionId, costUsd: null,
+      error: `The Codex model list has no model for ${family.label}. Refresh the Codex model list or choose another model.`,
+    };
+  }
+  const model = latest?.id ?? agent.model;
+  const effort = agent.reasoningEffort;
+  const pricingModel = model || configuredModel();
   const resumeId = input.sessionId?.startsWith(CODEX_PREFIX) ? input.sessionId.slice(CODEX_PREFIX.length) : null;
   const text = resumeId ? input.prompt : buildFirstTurnPrompt(readMemory(input.memoryDir) || null, input.prompt, readTeamIndex(input.team));
   // Attachment lines stay in the text (they say which message an image belongs to); the images also go in as images.
@@ -230,9 +241,9 @@ export async function runCodexTurn(input: RunTurnInput, deps: { createCodex: Cre
     approvalPolicy: 'never',
     additionalDirectories: [input.memoryDir, ...(input.team ? [input.team.dir] : []), ...git],
     ...(writable ? { networkAccessEnabled: agent.networkAccess } : {}),
-    ...(agent.model ? { model: agent.model } : {}),
+    ...(model ? { model } : {}),
     // Unset: nothing is passed, so the user's Codex config decides.
-    ...(agent.reasoningEffort ? { modelReasoningEffort: agent.reasoningEffort } : {}),
+    ...(effort && (!latest?.efforts || latest.efforts.includes(effort)) ? { modelReasoningEffort: effort } : {}),
   };
   const restoreAgentFile = guardAgentFile(input.agentDir ?? input.memoryDir, `${agent.name} (Codex)`);
 

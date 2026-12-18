@@ -135,11 +135,35 @@ export function templateEngine(t: { engine: AgentEngine; model: string | null },
   return engineStatus(info, t.engine).available ? { engine: t.engine, model: t.model } : { engine: 'claude', model: null };
 }
 
+export const CODEX_MODEL_FAMILIES = [
+  { id: 'latest-sol', label: 'Latest Sol', family: 'sol' },
+  { id: 'latest-astra', label: 'Latest Astra', family: 'astra' },
+  { id: 'latest-luna', label: 'Latest Luna', family: 'luna' },
+] as const;
+
+/** Resolve a family to the newest stable model in the signed-in Codex catalog. */
+export function latestCodexModel(models: readonly CliModel[], alias: string | null): CliModel | undefined {
+  const family = CODEX_MODEL_FAMILIES.find((choice) => choice.id === alias)?.family;
+  if (!family) return undefined;
+
+  let latest: { model: CliModel; major: number; minor: number } | undefined;
+  for (const model of models) {
+    const version = /^gpt-(\d+)(?:\.(\d+))?-(sol|astra|luna)$/.exec(model.id);
+    if (version?.[3] !== family) continue;
+    const major = Number(version[1]);
+    const minor = Number(version[2] ?? 0);
+    if (!latest || major > latest.major || (major === latest.major && minor > latest.minor)) {
+      latest = { model, major, minor };
+    }
+  }
+  return latest?.model;
+}
+
 /** The effort levels to offer for a Codex model ('' or null = Auto). A listed model has its own; with Auto, or a model the
  *  CLI doesn't list, the ones every listed model takes; with no list at all, the three that every reasoning model has. */
 export function effortOptions(models: readonly CliModel[], model: string | null): typeof CODEX_EFFORTS {
   const lists = models.flatMap((m) => (m.efforts ? [m.efforts] : []));
-  const own = models.find((m) => m.id === model)?.efforts;
+  const own = (latestCodexModel(models, model) ?? models.find((m) => m.id === model))?.efforts;
   const ok = (id: CodexEffort) => (own ? own.includes(id) : lists.length ? lists.every((l) => l.includes(id)) : ['low', 'medium', 'high'].includes(id));
   return CODEX_EFFORTS.filter((x) => ok(x.id));
 }

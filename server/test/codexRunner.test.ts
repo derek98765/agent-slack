@@ -141,6 +141,27 @@ describe('runCodexTurn', () => {
     expect(calls.input).toEqual([{ type: 'text', text: `Look\n\n[Attached image: ${img}]` }, { type: 'local_image', path: img }]);
   });
 
+  it('resolves the latest model family again on resume and excludes hidden models', async () => {
+    const file = join(codexHome, 'models_cache.json');
+    const model = (slug: string, visibility = 'list') => ({ slug, visibility, supported_reasoning_levels: [{ effort: 'high' }] });
+    const setCatalog = (...models: ReturnType<typeof model>[]) => writeFileSync(file, JSON.stringify({ models }));
+    const familyAgent = { ...agent, model: 'latest-sol', reasoningEffort: 'ultra' as const };
+    const { input } = setup({ agent: familyAgent });
+    const deps = fakeCodex([started('t-family')]);
+    setCatalog(model('gpt-6.10-sol'), model('gpt-6.2-sol'), model('gpt-7-sol', 'hide'), model('gpt-8-sol-healthcare'));
+    await runCodexTurn(input, deps);
+    expect(deps.calls.start?.model).toBe('gpt-6.10-sol');
+    expect(deps.calls.start?.modelReasoningEffort).toBeUndefined();
+    setCatalog(model('gpt-6.11-sol'), model('gpt-6.10-sol'));
+    await runCodexTurn({ ...input, sessionId: 'codex:t-family' }, deps);
+    expect(deps.calls.resume?.options?.model).toBe('gpt-6.11-sol');
+
+    setCatalog(model('gpt-7-astra'));
+    const unavailable = fakeCodex([]);
+    expect(await runCodexTurn(input, unavailable)).toMatchObject({ error: expect.stringContaining('Latest Sol') });
+    expect(unavailable.calls.codex).toBeUndefined();
+  });
+
   it('passes the reasoning effort to new and resumed threads, and nothing when it is unset', async () => {
     const { input } = setup();
     const high = { ...input, agent: { ...agent, reasoningEffort: 'high' as const } };
