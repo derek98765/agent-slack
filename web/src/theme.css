@@ -558,6 +558,12 @@ button { cursor: pointer; }
 }
 .sb-item { display:flex; align-items:center; gap:var(--space-8); padding:0 var(--space-12) 0 var(--space-20); height:25px; border-radius:var(--r-md); margin:0 var(--space-8) var(--space-4); color:var(--sb-text); cursor:pointer; white-space:nowrap; overflow:hidden; width: calc(100% - 14px); text-align:left; }
 .sb-item.tall { height:29px; }
+/* A DM row: a 32px face with its provider badge, then the name (15px) over the agent's role (12px, quieter). */
+.sb-item.sb-dm { height:42px; padding-left:var(--space-12); gap:var(--space-10); }
+.sb-dm-text { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:var(--space-tight); }
+.sb-dm-title { display:flex; align-items:center; gap:var(--space-6); min-width:0; }
+.sb-dm-name { font-size:var(--text-lead); line-height:1.25; }
+.sb-dm-role { font-size:var(--text-xs); line-height:1.25; opacity:max(75%, var(--fade-min)); }
 .sb-item:hover { background: var(--sb-bg-hover); color: var(--sb-text-strong); }
 .sb-count { opacity:max(70%, var(--fade-min)); }
 .sb-live { width:7px; height:7px; border-radius:var(--r-pill); background:var(--sb-live); }
@@ -1323,7 +1329,17 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-offer-project { display:flex; align-items:center; gap:var(--space-8); flex-wrap:wrap; margin-bottom:var(--space-10); font-size:var(--text-ui); color:var(--ink-muted); }
 .task-offer-project .select-field { width:234px; }
 .task-offer-error { margin-bottom:var(--space-8); font-size:var(--text-ui); color:var(--danger); }
-.task-offer-here { align-self:flex-start; margin-top:var(--space-8); font-size:var(--text-ui); }
+/* In a DM: the ways to work on it, stacked full width, the recommended one first and primary. */
+.task-choices { display:flex; flex-direction:column; gap:var(--space-8); }
+.btn.task-choice { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-4); width:100%; height:auto; padding:var(--space-10) var(--space-12); text-align:left; }
+.task-choice-head { display:flex; align-items:center; gap:var(--space-8); }
+.task-choice-team { display:flex; align-items:center; gap:var(--space-8); min-width:0; font-size:var(--text-xs); font-weight:400; }
+.task-choice-team .avatar-stack { min-width:0; }
+.task-choice-team .avatar-stack > * { width:20px; height:20px; }
+.task-choice-team .avatar-stack > * + * { margin-left:calc(-1 * var(--space-6)); }
+.task-choice-note { font-size:var(--text-xs); font-weight:400; color:var(--ink-muted); }
+.btn.primary .task-choice-note { color:inherit; }
+.task-offer-links { display:flex; align-items:center; gap:var(--space-16); margin-top:var(--space-10); font-size:var(--text-ui); }
 .task-result { margin-bottom:var(--space-10); font-size:var(--text-sm); }
 .task-result-link { margin-left:auto; font-size:var(--text-ui); }
 /* The work, to open in the browser (stage 58): the page's picture beside its name, address, state and Open preview; with

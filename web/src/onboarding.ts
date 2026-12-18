@@ -37,7 +37,7 @@ export const TIP_TEXT: Record<TipKind, string> = {
   memory: 'Agents can save useful notes between conversations. Open the agent settings to review or edit its memory.',
   channel: 'Say what you need and the Manager assigns it. @mention an agent to talk to just it. Switch to Discuss to hear every agent\'s view.',
   dm: 'This agent works in {folder}. It asks before running risky commands.',
-  start_task: "Start it as a task and we can keep planning here while it runs. If I do it here, this chat has to wait until I'm done.",
+  start_task: "Work in a channel and we can keep planning here while it runs. If I do it here, this chat has to wait until I'm done.",
   add_todo: 'Got multiple items to work on? Add them to your TODO so your team builds them all in one go.',
   approval: 'Allow runs it this once. Always allow runs it and stops asking for this kind of action. Deny stops it, and the agent is told you said no.',
 };

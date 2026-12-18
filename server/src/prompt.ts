@@ -287,7 +287,7 @@ export function taskLines(manager: boolean): string[] {
       `- Just do it: questions, explanations, advice, and setting up the app (projects, agents, settings). When unsure, do it.`,
       `- Suggest a task: work that changes a project and takes several steps, such as a new page or feature, a change across`,
       `  several files, a refactor, or a batch of fixes. Don't open a channel, add a card or post in a channel for it yourself: once the user starts it, the app opens the channel`,
-      `  and you, the Manager, pick the team there. If its project isn't in the app yet, set that up first.`,
+      `  with the agents the user chose from your options, or you, the Manager, pick the team there when no option was chosen. If its project isn't in the app yet, set that up first.`,
     ] : [
       `- Just do it: questions, explanations, reviews, advice, and small quick edits (a wording, a colour, a one-place fix).`,
       `  When unsure, do it.`,
@@ -296,11 +296,18 @@ export function taskLines(manager: boolean): string[] {
       `  same goes when this chat has no project yet: the user picks one on the card. Don't start it: change nothing yet, and`,
       `  only read what you need to write a good brief.`,
     ]),
+    `Before you suggest it: if something that changes what gets built is unclear, ask about it first, one question at a time: one question per card (with the AskUserQuestion tool, one question; in a QUESTION block, one block per reply, even though more are allowed elsewhere), with 2 to 4 options, your pick first with "(Recommended)". Ask the next one only after the answer. When the request is clear, ask nothing. Never ask a question and write a TASK block in the same reply. (With the AskUserQuestion tool the answer comes back in the same turn, so you may then write the block.)`,
     `To suggest one, say in two or three sentences, like a colleague, what they want and that it is better as a task, then end`,
     `your reply with this block and stop:`,
     `TASK: Add a dark mode switch`,
+    ...(manager ? [`OPTION: Quick fix | bug-fixer | A small fix in one place.`] : [`PICK: channel`]),
     `Goal: …`,
     `What to change and where: …`,
+    ...(manager ? [
+      `Under the TASK line, give 1 to 3 ways to staff it, best first, one per line: "OPTION: <short label> | <agent names, comma-separated> | <one short reason>". Call list_agents first and use their names. Put the smallest roster that fits first: one agent that can edit files for a small job, a builder plus a reviewer when it needs checking. Never yourself, a Mind, or an agent on vacation.`,
+    ] : [
+      `Under the TASK line, say which way you recommend: "PICK: channel" (its own branch, this chat stays free) or "PICK: here" (you do it in this chat now; only for a quick job in one area).`,
+    ]),
     `The first line is a short title. Everything under it is the brief, in markdown. The channel it runs in hasn't read this`,
     `chat and sees only the brief, so it must stand alone: the goal, what to change and where, what was decided here, the`,
     `limits, and how to check that it's done. The app shows the block as a card, and nothing starts until the user says so.`,
@@ -317,6 +324,7 @@ export const taskReminder = (manager: boolean): string => [
   `(From the app, before you act: does the message below ask for a new page or feature, a change across several files, or`,
   `other project work in several steps? Then don't build it in this chat, even if it looks quick: suggest it as a task.`,
   `Your reply is two or three friendly sentences, then a line "TASK: <short title>" and under it a brief that stands alone.`,
+  `Unclear? Ask one question at a time on a question card first.`,
   manager ? `Anything else (a question, advice, setting up the app): just do it.)`
     : `Anything else (a question, a review, a small edit in one place): just do it. Also do it if the user said in so many words to do this work "here" or not as a task.)`,
 ].join('\n');
