@@ -163,8 +163,8 @@ describe('stage 48: the sidebar is for chats', () => {
     ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch'), dm('PM', true), dm('Dana')] });
     const html = renderToStaticMarkup(createElement(Sidebar));
     // + Agent sits on the head's row, beside DMs, and no line is drawn over the messages.
-    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>DMs<\/h2><button[^>]+aria-label="Create agent"[^>]*>.*?>Agent<\/button><\/div>/);
-    expect(html.match(/aria-label="Create agent"/g)).toHaveLength(1);
+    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>DMs<\/h2><\/div>/); // DMs has no create button
+    expect(html).not.toContain('Create agent');
     expect(html).toContain('class="sb-dms"');
     expect(html).not.toContain('no project');
     expect(html).not.toContain('>Channels<');
@@ -265,8 +265,8 @@ describe('stage 50: the Work list in the sidebar', () => {
     const html = renderToStaticMarkup(createElement(Sidebar));
     const at = (s: string) => html.indexOf(s);
     expect(html).not.toContain('>Home<');
-    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>Projects<\/h2><button[^>]+aria-label="Create project" class="sb-hint-btn [^>]+>.*?>Project<\/button><\/div>/);
-    expect(at('aria-label="Create project"')).toBeLessThan(at('<nav'));
+    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>Projects<\/h2><button[^>]+aria-label="Add project" class="sb-hint-btn [^>]+>.*?>Add<\/button><\/div>/);
+    expect(at('aria-label="Add project"')).toBeLessThan(at('<nav'));
     expect(html).not.toContain('>Work<');
     expect(html).toContain('>Projects</h2>'); // the list's name, picked on the rail
     expect(at('>Project A<')).toBeLessThan(at('>general<'));
@@ -292,7 +292,7 @@ describe('stage 50: the Work list in the sidebar', () => {
     ssrSet({ loaded: true, chatMode: 'projects', workspaces: [], conversations: [] });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('No projects yet. A project is a folder on this laptop');
-    expect(html.match(/aria-label="Create project"/g)).toHaveLength(1);
+    expect(html.match(/aria-label="Add project"/g)).toHaveLength(1);
     expect(html).toContain('>Create channel<'); // its form makes the project from a name (stage 56)
     ssrSet({ chatMode: 'general' });
   });

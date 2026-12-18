@@ -499,7 +499,7 @@
 .ws-menu-item:hover { background: var(--surface-muted); }
 
 /* The Chat | Work switch fills the sidebar header inside its usual side padding. */
-.sb-head { display:flex; align-items:center; gap:var(--space-8); flex-shrink:0; padding:var(--space-16) var(--space-16) var(--space-8); }
+.sb-head { display:flex; align-items:center; gap:var(--space-8); flex-shrink:0; min-height:calc(24px + var(--space-16) + var(--space-8)); padding:var(--space-16) var(--space-16) var(--space-8); } /* + Add's height on both lists, so the list doesn't move between them */
 .seg.frame { display:flex; flex:1; min-width:0; padding:calc(var(--space-tight) + var(--space-hairline)); gap:var(--space-tight); border-color:var(--switch-line); border-radius:var(--r-md); background:var(--switch-track); }
 /* The 4px inner radius follows the 8px track radius inside its 1px border and 3px padding. */
 .seg.frame button { flex:1 1 0; min-width:max-content; height:25px; display:inline-flex; align-items:center; justify-content:center; gap:var(--space-8); padding:0 var(--space-8); border-radius:var(--r-sm); background:transparent; color:var(--switch-ink); }

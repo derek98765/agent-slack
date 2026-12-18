@@ -8,10 +8,11 @@ import Icon from './Icon.tsx';
 
 /** The rail's places. DMs and Projects are the two lists of the 'chat' view (the store's `chatMode`, whose ids are older
  *  than their names); the rest are views of their own. */
-type RailItem = { id: string; view: View; mode?: ChatMode; icon: string; label: string };
+type RailItem = { id: string; view: View; mode?: ChatMode; icon: string; label: string; size?: number };
 const ITEMS: RailItem[] = [
-  { id: 'dms', view: 'chat', mode: 'general', icon: 'chats', label: 'DMs' },
-  { id: 'projects', view: 'chat', mode: 'projects', icon: 'folder-open', label: 'Projects' },
+  // A little smaller than the others: these two shapes fill more of their box.
+  { id: 'dms', view: 'chat', mode: 'general', icon: 'chats', label: 'DMs', size: 20 },
+  { id: 'projects', view: 'chat', mode: 'projects', icon: 'folder-open', label: 'Projects', size: 20 },
   { id: 'agents', view: 'agents', icon: 'users', label: 'Agents' },
   { id: 'task', view: 'task', icon: 'task', label: 'Task' },
   { id: 'activity', view: 'activity', icon: 'bell', label: 'Activity' },
@@ -64,7 +65,7 @@ export default function Rail() {
             onClick={() => leaveEditor(() => { if (it.mode) { void showList(it.mode); return; } if (it.view === 'agents') useStore.setState({ agentsProfile: null }); setView(it.view); })}
             aria-label={label} aria-current={active ? 'page' : undefined}>
             <span className="rail-icon">
-              <Icon name={it.icon} size={22} filled={active} stroke={1.6} />
+              <Icon name={it.icon} size={it.size ?? 22} filled={active} stroke={1.6} />
               {n > 0 && <span key={n} className="rail-badge" aria-hidden>{n > 99 ? '99+' : n}</span>}
               {dot && <span className="rail-dot" aria-hidden />}
             </span>
