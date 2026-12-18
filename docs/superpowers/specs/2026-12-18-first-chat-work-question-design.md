@@ -19,7 +19,7 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 - After the name step, Oscar asks what the user works on, on a pick-any card:
   1. Build websites or apps → Design Engineer, Visual Designer, QA Reviewer
   2. Make presentation slides → Ppt Designer, 2D Artist
-  3. Generate images and videos → 2D Artist, 3D Artist, Video Animator
+  3. Generate images and videos → 2D Artist, Video Animator
   4. I'll decide later → no team suggested
 - Options 1–3 combine: the team is their agents in the order above, each once. Option 4 is exclusive.
 - A new built-in template, **Ppt Designer**, that makes HTML slides.
@@ -86,14 +86,13 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 
 ### The team offer
 
-- The pool of first-run agents (`STARTER_AGENTS` in `shared/src/firstChat.ts`) grows to seven, each with a one-line
+- The pool of first-run agents (`STARTER_AGENTS` in `shared/src/firstChat.ts`) grows to six, each with a one-line
   overview for the card:
   - Design Engineer: "Designs and builds screens and flows in code."
   - Visual Designer: "Shapes the visual style and polishes the interface."
   - QA Reviewer: "Tests changes and reviews code."
   - Ppt Designer: "Turns your ideas into clear HTML slide decks."
   - 2D Artist: "Makes illustrations, icons and images."
-  - 3D Artist: "Makes 3D models, scenes and renders."
   - Video Animator: "Makes motion graphics and short videos."
 - The offer lists only the agents the picked options imply. `firstChatStarterSelection`, `setupTeamAnswer`,
   `createStarterAgents` and the compact card's Add buttons work over the pool, but accept only names the offer showed.
@@ -159,7 +158,7 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 ### DESIGN.md
 
 - Update the first-run paragraph (line 337): it still describes the four-agent team and the old wording. Describe the
-  work card, the option-to-team mapping, the seven-agent pool, unavailable agents, and the closing message.
+  work card, the option-to-team mapping, the six-agent pool, unavailable agents, and the closing message.
 
 ## Left to the builder
 
