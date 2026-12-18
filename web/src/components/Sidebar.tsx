@@ -186,16 +186,17 @@ export default function Sidebar() {
 
   return (
     <aside className="sb on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
-      {/* Which list this is: the rail's DMs or Projects picks it (`chatMode`). */}
+      {/* Which list this is (the rail's DMs or Projects picks it, `chatMode`), and + Agent or + Project on its right. */}
       <div className="sb-head">
-        <h2 className="text-lead font-black truncate text-(--sb-text-strong)">{chatMode === 'projects' ? 'Projects' : 'DMs'}</h2>
+        <h2 className="min-w-0 flex-1 text-lead font-black truncate text-(--sb-text-strong)">{chatMode === 'projects' ? 'Projects' : 'DMs'}</h2>
+        {/* With no agents yet, the hint in the list has its own Create agent button instead. */}
+        {(chatMode === 'projects' || !loaded || !hints.agents) && (
+          <Button type="button" appearance="plain" className="sb-hint-btn sb-create shrink-0" aria-label={chatMode === 'projects' ? 'Create project' : 'Create agent'}
+            onClick={() => openPanel({ kind: chatMode === 'projects' ? 'addWorkspace' : 'new' })}>
+            <Icon name="plus" size={13} />{chatMode === 'projects' ? 'Project' : 'Agent'}
+          </Button>
+        )}
       </div>
-      {/* With no agents yet, the hint in the list has its own Create agent button instead. */}
-      {(chatMode === 'projects' || !loaded || !hints.agents) && (
-        <Button type="button" appearance="plain" className="sb-hint-btn sb-create mx-4 shrink-0 self-stretch justify-center" onClick={() => openPanel({ kind: chatMode === 'projects' ? 'addWorkspace' : 'new' })}>
-          <Icon name="plus" size={13} />{chatMode === 'projects' ? 'Create project' : 'Create agent'}
-        </Button>
-      )}
       <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'DMs'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton mode={chatMode} /> : chatMode === 'projects' ? <ProjectsList /> : <>

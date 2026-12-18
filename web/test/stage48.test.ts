@@ -162,9 +162,9 @@ describe('stage 48: the sidebar is for chats', () => {
     const dm = (id: string, admin = false) => conv(`dm-${id}`, { kind: 'direct', workspaceId: null, title: id, members: [agent(id, admin)], taskId: null });
     ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch'), dm('PM', true), dm('Dana')] });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    // Create agent heads the list, and no line is drawn over the messages.
-    expect(html.match(/>Create agent</g)).toHaveLength(1);
-    expect(html.indexOf('>Create agent<')).toBeLessThan(html.indexOf('<nav'));
+    // + Agent sits on the head's row, beside DMs, and no line is drawn over the messages.
+    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>DMs<\/h2><button[^>]+aria-label="Create agent"[^>]*>.*?>Agent<\/button><\/div>/);
+    expect(html.match(/aria-label="Create agent"/g)).toHaveLength(1);
     expect(html).toContain('class="sb-dms"');
     expect(html).not.toContain('no project');
     expect(html).not.toContain('>Channels<');
@@ -265,8 +265,8 @@ describe('stage 50: the Work list in the sidebar', () => {
     const html = renderToStaticMarkup(createElement(Sidebar));
     const at = (s: string) => html.indexOf(s);
     expect(html).not.toContain('>Home<');
-    expect(html).toMatch(/<button[^>]+class="sb-hint-btn [^>]+>.*?>Create project<\/button>/);
-    expect(at('>Create project<')).toBeLessThan(at('<nav'));
+    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>Projects<\/h2><button[^>]+aria-label="Create project" class="sb-hint-btn [^>]+>.*?>Project<\/button><\/div>/);
+    expect(at('aria-label="Create project"')).toBeLessThan(at('<nav'));
     expect(html).not.toContain('>Work<');
     expect(html).toContain('>Projects</h2>'); // the list's name, picked on the rail
     expect(at('>Project A<')).toBeLessThan(at('>general<'));
@@ -289,7 +289,7 @@ describe('stage 50: the Work list in the sidebar', () => {
     ssrSet({ loaded: true, chatMode: 'projects', workspaces: [], conversations: [] });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('No projects yet. A project is a folder on this laptop');
-    expect(html.match(/>Create project</g)).toHaveLength(1);
+    expect(html.match(/aria-label="Create project"/g)).toHaveLength(1);
     expect(html).toContain('>Create channel<'); // its form makes the project from a name (stage 56)
     ssrSet({ chatMode: 'general' });
   });
