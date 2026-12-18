@@ -1,11 +1,12 @@
 import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { motion } from 'motion/react';
 import { DUR, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { isHqChannel, onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
-import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
+import { adminDm as findAdminDm, badgeFor, useLiveConversationIds, useStore, visibleConversations, type ChatMode } from '../store.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, useDrag, useLayoutKey } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
@@ -80,12 +81,12 @@ const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on thi
  *  list (stage 50). */
 function useProjectThreads(ws: WorkspaceInfo) {
   const conversations = useStore((s) => s.conversations);
-  const liveTurns = useStore((s) => s.liveTurns);
+  const liveIds = useLiveConversationIds();
   const unread = useStore((s) => s.unread);
   const closedProjects = useStore((s) => s.closedProjects);
   const items = useActivity((s) => s.items);
   const waiting = waitingByConversation(items);
-  const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
+  const live = (c: ConversationWithMembers) => liveIds.has(c.id);
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
   const own = orderProjectChannels(visibleConversations(conversations).filter((c) => c.kind === 'group' && c.workspaceId === ws.id), busy);
@@ -109,7 +110,11 @@ export function oldElsewhere(old: ConversationWithMembers[]): string | null {
 /** The sidebar (stages 48, 50 and 56): the Chat | Work switch, then one list. Chat: the direct messages, and while there
  *  are any, the channels with no project. Work: every project's group with its channels. */
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, chatMode } = useStore();
+  const { conversations, activeId, trySelect, openPanel, unread, moveConversation, loaded, chatMode } = useStore(useShallow((s) => ({
+    conversations: s.conversations, activeId: s.activeId, trySelect: s.trySelect, openPanel: s.openPanel, unread: s.unread,
+    moveConversation: s.moveConversation, loaded: s.loaded, chatMode: s.chatMode,
+  })));
+  const liveIds = useLiveConversationIds();
   const convDrag = useDrag<ConversationWithMembers>('convId', sidebarColumn, moveConversation);
   const items = useActivity((s) => s.items);
   const nav = useRef<HTMLElement>(null);
@@ -125,7 +130,7 @@ export default function Sidebar() {
   const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
   const hints = sidebarHints({ ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
-  const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
+  const live = (c: ConversationWithMembers) => liveIds.has(c.id);
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
   // The busy ones first, then each by newest message, like a project's threads.
