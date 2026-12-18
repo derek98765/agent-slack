@@ -138,7 +138,7 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 ### Ppt Designer template
 
 - `shared/src/templates.ts`: id `ppt-designer`, category Creative, name "Ppt Designer", avatar 📊, portrait
-  `gwen-ho.webp`, `t()` defaults, no skills.
+  `van-chow.webp`, `t()` defaults, no skills.
 - Description: "Presentation designer: turns ideas, notes and outlines into clear HTML slide decks".
 - Persona (instructions), short:
   - Makes slide decks as one self-contained HTML file (inline CSS and JS, no build step), 16:9, one idea per slide.
