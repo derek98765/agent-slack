@@ -24,7 +24,7 @@ const isLong = (brief: string) => brief.length > 600 || brief.split('\n').length
 type Answer = 'start' | 'todo' | 'here' | 'chat' | `option-${number}`;
 /** The last way in a DM's card: not yet, talk it over first. */
 type Row = Choice | { kind: 'chat'; label: string; note: string; recommended: false };
-const KEEP_CHATTING: Row = { kind: 'chat', label: 'Keep chatting', note: 'Not ready yet. We keep talking it over here first.', recommended: false };
+const KEEP_CHATTING: Row = { kind: 'chat', label: "Let's keep chatting", note: 'Not ready yet. We keep talking it over here first.', recommended: false };
 
 /** A task an agent suggests instead of starting it (stage 52): the brief its channel would get, Start as task, Add to TODO
  *  (stage 53) and, in a work channel, Queue it here next to them. In a DM it asks how to work on it instead: the Manager's
@@ -72,7 +72,20 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
     if (useStore.getState().activeId === conv.id) composer.focus?.();
   });
 
-  if (block.status !== 'open' && !(block.status === 'chatting' && reopened)) return <Answered block={block} inWork={inWork} onShowOptions={() => setReopened(true)} />;
+  const long = isLong(block.brief);
+  // The plan is part of the message: it stays after the card is answered (a replaced one gives way to the newer card).
+  const plan = (
+    <div className="task-offer-plan">
+      <h3 className="task-offer-plan-title wrap-any">{block.title}</h3>
+      <Brief text={block.brief} clip={long && !whole} />
+      {long && <Button appearance="link" className="quiet task-offer-more" aria-expanded={whole} onClick={() => setWhole((w) => !w)}>{whole ? 'Show less' : 'Show more'}</Button>}
+    </div>
+  );
+  if (block.status !== 'open' && !(block.status === 'chatting' && reopened)) {
+    // The way the user started it, by the name its row had: a roster, Work in a channel, or Start as task.
+    const startedAs = choices?.find((c) => c.kind === 'channel' || (c.kind === 'option' && c.index === block.chosen))?.label ?? startLabel;
+    return <>{block.status !== 'replaced' && plan}<Answered block={block} inWork={inWork} startedAs={startedAs} onShowOptions={() => setReopened(true)} /></>;
+  }
 
   const rows: Row[] | null = choices && [...choices, KEEP_CHATTING];
   const choose = (c: Row) => (c.kind === 'chat' ? void keepChatting() : c.kind === 'here' ? void doHere() : project && void start(project, c.kind === 'option' ? c.index : undefined));
@@ -80,14 +93,8 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   const pickedKey: Answer | null = !way ? null : way.kind === 'option' ? `option-${way.index}` : way.kind === 'here' || way.kind === 'chat' ? way.kind : 'start';
   const needsProject = way ? way.kind !== 'here' && way.kind !== 'chat' : true;
   const noProject = needsProject && !project;
-  const long = isLong(block.brief);
   return (<>
-    {/* The plan: part of the message, not the card. */}
-    <div className="task-offer-plan">
-      <h3 className="task-offer-plan-title wrap-any">{block.title}</h3>
-      <Brief text={block.brief} clip={long && !whole} />
-      {long && <Button appearance="link" className="quiet task-offer-more" aria-expanded={whole} onClick={() => setWhole((w) => !w)}>{whole ? 'Show less' : 'Show more'}</Button>}
-    </div>
+    {plan}
     <div ref={card} className="qc task-offer" role="group" aria-label="Suggested task">
       <h3 className="qc-title">{choices ? 'How should we work on this?' : inWork ? 'Start this as a new task?' : 'Start this as a task?'}</h3>
       {own && (
@@ -115,7 +122,7 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
           </Button>
           <Button appearance="primary" className="task-offer-start" disabled={!!busy || (needsProject && (noProject || !!conv.archivedAt))}
             data-tip={noProject ? 'Pick a project first' : undefined} onClick={() => choose(way)}>
-            {way.kind === 'chat' ? 'Keep chatting' : busy === pickedKey && pickedKey !== 'here' ? 'Starting…' : error?.what === pickedKey && pickedKey !== 'here' && !error.text.endsWith(NO_OPTION) ? 'Try again' : way.kind === 'here' ? 'Do it here' : 'Start'}
+            {way.kind === 'chat' ? way.label : busy === pickedKey && pickedKey !== 'here' ? 'Starting…' : error?.what === pickedKey && pickedKey !== 'here' && !error.text.endsWith(NO_OPTION) ? 'Try again' : way.kind === 'here' ? 'Do it here' : 'Start'}
           </Button>
         </div>
       </>) : (
@@ -191,28 +198,47 @@ function useWaiting(channelId: string | undefined): boolean {
   return waiting;
 }
 
-function Answered({ block, inWork, onShowOptions }: { block: TaskOfferBlock; inWork: boolean; onShowOptions: () => void }) {
+function Answered({ block, inWork, startedAs, onShowOptions }: { block: TaskOfferBlock; inWork: boolean; startedAs: string; onShowOptions: () => void }) {
   const [shown, setShown] = useState(false);
   const channel = useStore((s) => s.conversations.find((c) => c.id === block.conversationId));
   const todoProject = useStore((s) => (block.status === 'todo' ? s.workspaces.find((w) => w.id === block.workspaceId) : undefined));
   const waiting = useWaiting(channel && !channel.archivedAt ? channel.id : undefined);
   const working = useStore((s) => !waiting && !!block.conversationId && isWorking(s, block.conversationId));
   const status = block.status as Exclude<TaskOfferBlock['status'], 'open'>;
-  return (
-    <div className="qc qc-compact done" role="group" aria-label="Suggested task">
-      <div className="qc-meta">
-        <Icon name="task" size={13} />
-        <span className="min-w-0 flex-1 wrap-any">{block.title}</span>
-        <Pill className={waiting ? 'accent' : working ? 'success' : undefined}>
-          {(status === 'todo' || (status === 'started' && !working && !waiting)) && <Icon name="check" size={11} />}{waiting ? 'Waiting for you' : working ? 'Working' : inWork && status === 'here' ? 'In this channel' : STATE[status]}
-        </Pill>
-        {channel && <Button appearance="link" onClick={() => void useStore.getState().showInChat(channel.id, null)}>#{channel.title}</Button>}
-        {todoProject && <Button appearance="link" onClick={() => useStore.getState().leaveEditor(() => openProjectBoard(todoProject.id))}>Open Tasks</Button>}
-        {status === 'started' && !channel && <span className="font-normal text-ink-muted">Its channel was deleted</span>}
-        {status === 'chatting' && <Button appearance="link" onClick={onShowOptions}>Show options</Button>}
-        <Button appearance="link" className="quiet" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide brief' : 'Show brief'}</Button>
+  const openChannel = () => channel && void useStore.getState().showInChat(channel.id, null);
+
+  if (status === 'replaced') {
+    return (
+      <div className="qc qc-compact done" role="group" aria-label="Suggested task">
+        <div className="qc-meta">
+          <Icon name="task" size={13} />
+          <span className="min-w-0 flex-1 wrap-any">{block.title}</span>
+          <Pill>{STATE.replaced}</Pill>
+          <Button appearance="link" className="quiet" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide brief' : 'Show brief'}</Button>
+        </div>
+        {shown && <Brief text={block.brief} boxed />}
       </div>
-      {shown && <Brief text={block.brief} boxed />}
+    );
+  }
+
+  // "You chose X", a line saying what that means now, and the next step at the right.
+  const chose = status === 'chatting' ? 'Keep chatting' : status === 'todo' ? 'Add to TODO' : status === 'here' ? (inWork ? 'Queue it here' : 'Do it here') : startedAs;
+  const sub = status === 'chatting' ? 'We keep talking it over here first.'
+    : status === 'todo' ? <>Added to {todoProject ? <b>{todoProject.name}</b> : 'the project'}'s TODO. Nothing has started.</>
+    : status === 'here' ? (inWork ? 'Done in this channel, after the current work.' : 'Being done in this chat.')
+    : channel ? <>Runs in <Button appearance="link" onClick={openChannel}>#{channel.title}</Button></> : 'Its channel was deleted.';
+  const pill = status === 'started' && channel ? (waiting ? <Pill className="accent">Waiting for you</Pill> : working ? <Pill className="success">Working</Pill> : <Pill>Started</Pill>) : null;
+  return (
+    <div className="qc task-offer-answered" role="group" aria-label="Suggested task">
+      <span className="task-offer-answered-icon"><Icon name={status === 'chatting' ? 'chat' : status === 'todo' ? 'list-ul' : 'code'} size={14} /></span>
+      <div className="min-w-0 flex-1">
+        <p className="task-offer-answered-title">You chose <b>{chose}</b></p>
+        <p className="task-offer-answered-sub">{sub}</p>
+      </div>
+      {pill}
+      {status === 'chatting' && <Button compact onClick={onShowOptions}>Show options</Button>}
+      {status === 'todo' && todoProject && <Button compact onClick={() => useStore.getState().leaveEditor(() => openProjectBoard(todoProject.id))}>Open Tasks</Button>}
+      {status === 'started' && channel && <Button compact onClick={openChannel}>Open channel</Button>}
     </div>
   );
 }

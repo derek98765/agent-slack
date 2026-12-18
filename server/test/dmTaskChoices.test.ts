@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { taskOfferOf, type Agent, type MessageBlock } from 'shared';
 import { createApp } from '../src/app.ts';
+import { KEEP_CHATTING_REPLY } from '../src/chatTasks.ts';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
@@ -278,5 +279,11 @@ describe('starting an option, and keeping chatting', () => {
     const { s, id } = await withCard();
     await s.call('POST', `/api/messages/${id}/task/chat`);
     expect(taskNews(await s.db.listMessages(s.pmDm), null)).toContain('"Add dark mode": the user wants to keep talking about it before choosing. Once they seem ready, suggest it again with the same title.');
+  });
+  it('answers Keep chatting with a short reply from the agent', async () => {
+    const { s, id } = await withCard();
+    await s.call('POST', `/api/messages/${id}/task/chat`);
+    const last = (await s.db.listMessages(s.pmDm)).at(-1)!;
+    expect(last).toMatchObject({ sender: 'agent', text: KEEP_CHATTING_REPLY });
   });
 });

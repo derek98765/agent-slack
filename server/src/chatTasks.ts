@@ -38,6 +38,9 @@ function asksUser(messages: Message[]): boolean {
 
 /** Stage 52: what the card on a suggested task does (taskOffers.ts makes it), and the result it gets back. A task
  *  started from a chat runs in a work channel of its own; when that run ends, its result is posted in the chat once. */
+/** What the agent says when the user picks Keep chatting on its suggested task. */
+export const KEEP_CHATTING_REPLY = "Sure, let's keep talking. What would you like to change or ask before we start? When you're ready, I'll suggest it again.";
+
 export class ChatTasks {
   /** Cards being answered now, so a double click can't open two channels or add two items. */
   private readonly answering = new Set<string>();
@@ -200,12 +203,16 @@ export class ChatTasks {
     });
   }
 
-  /** "Keep chatting": the user isn't choosing yet. The card stays answerable, and the agent hears of it on its next turn. */
+  /** "Keep chatting": the user isn't choosing yet. The card stays answerable, and the agent hears of it on its next turn.
+   *  The agent says so at once, so the chat doesn't just stop. */
   keepChatting(messageId: string): Promise<Message> {
-    return this.answer(messageId, async (_offer, chat) => {
+    return this.answer(messageId, async (_offer, chat, agent) => {
       if (chat.kind !== 'direct') throw new ChannelError('Keep chatting is only for a direct chat.', 400);
       const message = await settleTaskOffer(this.d.db, this.d.bus, messageId, { status: 'chatting' });
       if (!message) throw new ChannelError('This suggestion was already answered.', 409);
+      const text = KEEP_CHATTING_REPLY;
+      const reply = await this.d.db.insertMessage({ conversationId: chat.id, sender: 'agent', agentId: agent.id, kind: 'chat', text, blocks: [{ type: 'text', text }] });
+      this.d.bus.emit({ type: 'message.created', message: reply });
       return message;
     }, true);
   }

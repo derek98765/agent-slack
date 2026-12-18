@@ -1342,6 +1342,12 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-offer > .task-choice-note { margin-top:var(--space-10); }
 .task-choice-team { flex-shrink:0; gap:var(--space-4); }
 .task-choice-team > * { width:36px; height:36px; }
+/* Answered: a row card under the plan, "You chose X", what that means now, and the next step at the right. */
+.task-offer-answered { display:flex; align-items:center; gap:var(--space-12); margin-top:var(--space-10); padding:var(--space-10) var(--space-12); }
+.task-offer-answered-icon { flex-shrink:0; width:29px; height:29px; display:grid; place-items:center; border-radius:var(--r-pill); background:var(--surface-hover); color:var(--ink-muted); }
+.task-offer-answered-title { font-size:var(--text-sm); color:var(--ink); }
+.task-offer-answered-sub { font-size:var(--text-xs); color:var(--ink-muted); }
+.task-offer-answered-sub .link-btn { font-size:inherit; }
 .task-offer-actions { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-8); flex-wrap:wrap; margin-top:var(--space-12); }
 .task-offer-actions > .link-btn { margin-right:var(--space-8); }
 .task-result { margin-bottom:var(--space-10); font-size:var(--text-sm); }
