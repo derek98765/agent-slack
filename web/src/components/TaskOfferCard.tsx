@@ -4,23 +4,27 @@ import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import { isProjectPlanningChannel, type ConversationWithMembers, type ServerEvent, type TaskOfferBlock, type TipKind, type WorkspaceInfo } from 'shared';
 import { api } from '../api.ts';
+import { composer } from '../composer.ts';
 import { ensureProjectFolder } from '../dmProject.ts';
 import { openProjectBoard } from '../menus.ts';
 import { TIP_TEXT, useOnboarding } from '../onboarding.ts';
 import { isWorking, serverEventListeners, useStore } from '../store.ts';
+import { type Choice, workChoices } from '../taskChoices.ts';
+import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
 import { Button, Pill } from './ui/Controls.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 
 const ADD_PROJECT = 'add-project';
-type Answer = 'start' | 'todo' | 'here';
+type Answer = 'start' | 'todo' | 'here' | 'chat' | `option-${number}`;
 /** A brief longer than this shows its first lines, with the rest behind "Show the whole brief". */
 const isLong = (brief: string) => brief.length > 420 || brief.split('\n').length > 7;
 
 /** A task an agent suggests instead of starting it (stage 52): the brief its channel would get, Start as task, Add to TODO
- *  (stage 53) and, in an agent's DM, Do it here under them; in a work channel, Queue it here next to them. With No project
- *  it asks for one first. Answered, it collapses to one line with the link to its channel or to the Tasks page. */
+ *  (stage 53) and, in a work channel, Queue it here next to them. In a DM it asks how to work on it instead: the Manager's
+ *  rosters, or an agent's channel or here, then Add to TODO and Keep chatting. With No project it asks for one first.
+ *  Answered, it collapses to one line with the link to its channel or to the Tasks page. */
 export default function TaskOfferCard({ messageId, block, conv }: { messageId: string; block: TaskOfferBlock; conv: ConversationWithMembers }) {
   const workspaces = useStore((s) => s.workspaces);
   const tipsSeen = useOnboarding((s) => s.tipsSeen);
@@ -28,8 +32,11 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   const [busy, setBusy] = useState<Answer | null>(null);
   const [error, setError] = useState<{ what: Answer; text: string } | null>(null);
   const [whole, setWhole] = useState(false);
-  // The Manager can't do the work itself, so only an agent's DM has Do it here.
-  const canDoHere = conv.kind === 'direct' && !conv.members[0]?.admin;
+  // Kept chatting isn't final: Show options opens the card again.
+  const [reopened, setReopened] = useState(false);
+  const choices = workChoices(block, conv);
+  // In an agent's DM, not the Manager's, which can't do the work itself.
+  const agentDm = conv.kind === 'direct' && !conv.members[0]?.admin;
   // In a work channel the suggestion is work that doesn't belong to it: a new task, or queued behind the work here.
   const inWork = conv.kind === 'group' && !isProjectPlanningChannel(conv);
   const startLabel = inWork ? 'Start as new task' : 'Start as task';
@@ -39,7 +46,7 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
 
   // One tip at a time: the one about starting a task first, where the card has it.
   const unseen = (tip: TipKind) => tipsSeen !== null && !tipsSeen.includes(tip);
-  const tip = canDoHere && unseen('start_task') ? 'start_task' : unseen('add_todo') ? 'add_todo' : null;
+  const tip = agentDm && unseen('start_task') ? 'start_task' : unseen('add_todo') ? 'add_todo' : null;
 
   const run = async (what: Answer, work: () => Promise<unknown>) => {
     if (busy) return;
@@ -47,9 +54,9 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
     try { await work(); } catch (e) { setError({ what, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(null); }
   };
   // The card turns into its one-line form on the server's message.updated event.
-  const start = (ws: WorkspaceInfo) => run('start', async () => {
+  const start = (ws: WorkspaceInfo, option?: number) => run(option === undefined ? 'start' : `option-${option}`, async () => {
     if (!(await ensureProjectFolder(ws.id))) return;
-    await api.startSuggestedTask(messageId, ws.id);
+    await api.startSuggestedTask(messageId, ws.id, option);
     useOnboarding.getState().tipUsed('start_task');
   });
   const addToTodo = (ws: WorkspaceInfo) => run('todo', async () => {
@@ -57,12 +64,20 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
     useOnboarding.getState().tipUsed('add_todo');
   });
 
-  if (block.status !== 'open') return <Answered block={block} inWork={inWork} />;
+  const doHere = () => run('here', () => api.doSuggestedTaskHere(messageId));
+  const keepChatting = () => run('chat', async () => {
+    if (block.status === 'open') await api.keepChattingAboutTask(messageId);
+    setReopened(false);
+    if (useStore.getState().activeId === conv.id) composer.focus?.();
+  });
+
+  if (block.status !== 'open' && !(block.status === 'chatting' && reopened)) return <Answered block={block} inWork={inWork} onShowOptions={() => setReopened(true)} />;
 
   const long = isLong(block.brief);
+  const choose = (c: Choice) => (c.kind === 'here' ? void doHere() : project && void start(project, c.kind === 'option' ? c.index : undefined));
   return (
     <div className="qc task-offer" role="group" aria-label="Suggested task">
-      <div className="qc-kicker">Suggested task</div>
+      <div className="qc-kicker">{choices ? 'How should we work on this?' : 'Suggested task'}</div>
       <h3 className="qc-title wrap-any">{block.title}</h3>
       <Brief text={block.brief} clip={long && !whole} />
       {long && <Button appearance="link" className="quiet task-offer-more" aria-expanded={whole} onClick={() => setWhole((w) => !w)}>{whole ? 'Show less' : 'Show the whole brief'}</Button>}
@@ -85,6 +100,26 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
         </div>
       )}
       {error && <p className="task-offer-error" role="alert">{error.text}</p>}
+      {choices ? (<>
+        <div className="task-choices">
+          {choices.map((c) => {
+            const key: Answer = c.kind === 'option' ? `option-${c.index}` : c.kind === 'here' ? 'here' : 'start';
+            const needsProject = c.kind !== 'here';
+            return (
+              <ChoiceButton key={key} choice={c} disabled={!!busy || (needsProject && (!project || !!conv.archivedAt))}
+                tip={needsProject && !project ? 'Pick a project first' : undefined}
+                label={key === 'here' ? c.label : busy === key ? 'Starting…' : error?.what === key ? 'Try again' : c.label}
+                onClick={() => choose(c)} />
+            );
+          })}
+        </div>
+        <div className="task-offer-links">
+          <Button appearance="link" disabled={!!busy || !project || !!conv.archivedAt} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void addToTodo(project)}>
+            {busy === 'todo' ? 'Adding…' : 'Add to TODO'}
+          </Button>
+          <Button appearance="link" disabled={!!busy} onClick={() => void keepChatting()}>Keep chatting</Button>
+        </div>
+      </>) : (<>
       <div className="plan-actions">
         <Button appearance="primary" disabled={!!busy || !project || !!conv.archivedAt} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void start(project)}>
           <Icon name="task" size={13} />{busy === 'start' ? 'Starting…' : error?.what === 'start' ? 'Try again' : startLabel}
@@ -92,10 +127,35 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
         <Button disabled={!!busy || !project || !!conv.archivedAt} data-tip={project ? undefined : 'Pick a project first'} onClick={() => project && void addToTodo(project)}>
           <Icon name="list-ul" size={13} />{busy === 'todo' ? 'Adding…' : 'Add to TODO'}
         </Button>
-        {inWork && <Button disabled={!!busy || !!conv.archivedAt} onClick={() => void run('here', () => api.doSuggestedTaskHere(messageId))}>Queue it here</Button>}
+        {inWork && <Button disabled={!!busy || !!conv.archivedAt} onClick={() => void doHere()}>Queue it here</Button>}
       </div>
-      {canDoHere && <Button appearance="link" className="task-offer-here" disabled={!!busy} onClick={() => void run('here', () => api.doSuggestedTaskHere(messageId))}>Do it here</Button>}
+      </>)}
     </div>
+  );
+}
+
+/** One way to work on the task, full width: its label, a Recommended pill on the first, a roster's avatars and names,
+ *  and a muted line saying why or what it means. */
+function ChoiceButton({ choice, label, disabled, tip, onClick }: { choice: Choice; label: string; disabled: boolean; tip?: string; onClick: () => void }) {
+  const agents = useStore((s) => s.agents);
+  const team = choice.kind === 'option' ? choice.agentIds.flatMap((id) => agents.find((a) => a.id === id) ?? []) : [];
+  const note = choice.kind === 'option' ? choice.reason : choice.note;
+  return (
+    <Button appearance={choice.recommended ? 'primary' : 'neutral'} className="task-choice" disabled={disabled} data-tip={tip} onClick={onClick}>
+      <span className="task-choice-head">
+        {label}
+        {choice.recommended && <Pill className="success">Recommended</Pill>}
+      </span>
+      {team.length > 0 && (
+        <span className="task-choice-team">
+          <span className="avatar-stack" aria-hidden>
+            {team.map((a, i) => <span key={a.id} style={{ zIndex: team.length - i }}><AgentAvatar agent={a} size={20} badge={false} /></span>)}
+          </span>
+          <span className="min-w-0 wrap-any">{team.map((a) => a.name).join(', ')}</span>
+        </span>
+      )}
+      {note && <span className="task-choice-note">{note}</span>}
+    </Button>
   );
 }
 
@@ -105,7 +165,7 @@ function addProject(dmId: string) {
   leaveEditor(() => openPanel({ kind: 'addWorkspace', moveDm: dmId }));
 }
 
-const STATE: Record<Exclude<TaskOfferBlock['status'], 'open'>, string> = { started: 'Started', here: 'In this chat', todo: 'Added to TODO', replaced: 'Replaced by a newer one' };
+const STATE: Record<Exclude<TaskOfferBlock['status'], 'open'>, string> = { started: 'Started', here: 'In this chat', todo: 'Added to TODO', replaced: 'Replaced by a newer one', chatting: 'Kept chatting' };
 
 /** Whether the task's channel waits for the user. The chat doesn't hold that channel's messages, so the server says;
  *  asked again whenever something happens there, and after a reconnect. */
@@ -132,7 +192,7 @@ function useWaiting(channelId: string | undefined): boolean {
   return waiting;
 }
 
-function Answered({ block, inWork }: { block: TaskOfferBlock; inWork: boolean }) {
+function Answered({ block, inWork, onShowOptions }: { block: TaskOfferBlock; inWork: boolean; onShowOptions: () => void }) {
   const [shown, setShown] = useState(false);
   const channel = useStore((s) => s.conversations.find((c) => c.id === block.conversationId));
   const todoProject = useStore((s) => (block.status === 'todo' ? s.workspaces.find((w) => w.id === block.workspaceId) : undefined));
@@ -150,6 +210,7 @@ function Answered({ block, inWork }: { block: TaskOfferBlock; inWork: boolean })
         {channel && <Button appearance="link" onClick={() => void useStore.getState().showInChat(channel.id, null)}>#{channel.title}</Button>}
         {todoProject && <Button appearance="link" onClick={() => useStore.getState().leaveEditor(() => openProjectBoard(todoProject.id))}>Open Tasks</Button>}
         {status === 'started' && !channel && <span className="font-normal text-ink-muted">Its channel was deleted</span>}
+        {status === 'chatting' && <Button appearance="link" onClick={onShowOptions}>Show options</Button>}
         <Button appearance="link" className="quiet" aria-expanded={shown} onClick={() => setShown((s) => !s)}>{shown ? 'Hide brief' : 'Show brief'}</Button>
       </div>
       {shown && <Brief text={block.brief} />}
