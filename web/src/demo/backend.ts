@@ -1,7 +1,7 @@
 /** The demo's pretend server: just enough of the API, kept in memory, to walk through first run. It copies what
  *  server/src/firstRun.ts creates. Anything it doesn't know answers 501. */
 import {
-  BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAIN_CHANNEL_TITLE, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
+  BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
   STARTER_AGENTS, WORK_OPTIONS, firstChatClosing, firstChatRoster, firstChatStarterSelection, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome,
   firstChatWorkPrompt, firstChatWorkReply, sameAgentName, setupNameAnswer, setupTeamAnswer, setupWorkAnswer, workTeam,
   type Agent, type AgentEngine, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
@@ -133,13 +133,19 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     return { available: names.filter(ready), leftOut: names.filter((name) => !ready(name)) };
   };
 
+  /** The Manager's replies, each after its own typing: the next one comes once the one before has shown. */
+  const managerSays = (conversationId: string, texts: string[]) => texts.forEach((text, i) => {
+    const send = () => post(conversationId, 'agent', text, PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
+    if (i === 0) send(); else setTimeout(send, i * FIRST_CHAT_REPLY_TYPING_MS);
+  });
+
   /** Answers the work question, from the card or a typed reply: the team offer, or the closing message for "later". */
   const resolveWork = (choices: WorkChoice[], said: string) => {
     const team = workTeam(choices);
     guided = team.length ? 'team' : null;
     const conversationId = dmOf(PM_ID)!.id;
     const message = post(conversationId, 'user', said);
-    post(conversationId, 'agent', team.length ? firstChatTeamOffer(team) : firstChatClosing(false, []), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
+    managerSays(conversationId, team.length ? [firstChatTeamOffer(team)] : firstChatClosing(false, []));
     emit({ type: 'setup.changed' });
     return message;
   };
@@ -152,7 +158,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     guided = null;
     const conversationId = dmOf(PM_ID)!.id;
     const message = post(conversationId, 'user', said);
-    post(conversationId, 'agent', firstChatClosing(available.length > 0, leftOut), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
+    managerSays(conversationId, firstChatClosing(available.length > 0, leftOut));
     emit({ type: 'setup.changed' });
     return message;
   };
@@ -162,7 +168,6 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     const manager = addAgent({ ...draft, id: PM_ID, role: 'Manager', admin: true });
     addConversation({ kind: 'direct', title: manager.name, members: [manager] });
     if (!bare) {
-      addConversation({ kind: 'group', title: MAIN_CHANNEL_TITLE, mode: 'discuss', members: [manager], orchestratorId: manager.id });
       firstMain = addProject('My Workspace', `${projectPath}/My Workspace`, []).main;
       guided = 'name';
       post(dmOf(PM_ID)!.id, 'agent', firstChatWelcome(manager.name), PM_ID);

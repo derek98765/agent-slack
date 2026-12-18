@@ -182,6 +182,8 @@
 .guided-team-option:has(:checked) { background: var(--accent-soft); }
 .guided-team-option:has(:disabled) { cursor: default; }
 .guided-team-option .checkbox { --check-size: var(--space-16); }
+/* An agent whose provider isn't connected here: its face and words at half strength; the Needs pill and Connect stay full. */
+.team-dim { opacity: .5; }
 .guided-team .btn.starter-added:disabled {
   background: var(--surface-pressed);
   border-color: transparent;

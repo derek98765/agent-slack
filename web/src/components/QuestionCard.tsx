@@ -15,12 +15,19 @@ const STATE: Record<QuestionBlock['status'], { label: string; done: boolean }> =
   answered: { label: 'Answered', done: true },
 };
 
-/** A numbered answer row (`.qc-row`), shared with onboarding's last question. `on`: picked, ticked in place of the
- *  number when several can be picked (`multi`) and at the end of the row otherwise. */
+/** An answer row (`.qc-row`), shared with onboarding's work question. One pick: a numbered key, ticked at the end of
+ *  the row when `on`. Several picks (`multi`): a checkbox, then the number like a numbered list ("1."), then the text. */
 export function OptionRow({ index, on = false, multi = false, children, ...props }: Omit<ComponentProps<typeof Button>, 'appearance' | 'className'> & { index: number; on?: boolean; multi?: boolean }) {
   return (
     <Button appearance="plain" type="button" data-row className={`qc-row ${on ? 'on' : ''}`} {...props}>
-      <span className="qc-key" aria-hidden>{on && multi ? <Icon name="check" size={13} /> : index + 1}</span>
+      {multi ? (
+        <span className="checkbox qc-box" aria-hidden>
+          <span className={`checkbox-box ${on ? 'on' : ''}`}>
+            <svg className="checkbox-tick" viewBox="0 0 12 12" focusable="false"><path d="M2.6 6.4 5 8.8 9.6 3.6" pathLength={1} /></svg>
+          </span>
+        </span>
+      ) : <span className="qc-key" aria-hidden>{index + 1}</span>}
+      {multi && <span className="qc-num" aria-hidden>{index + 1}.</span>}
       <span className="qc-text">{children}</span>
       {on && !multi && <Icon name="check" size={14} className="qc-check" />}
     </Button>

@@ -96,8 +96,10 @@ describe('first-run provisioning', () => {
     expect(isFirstChatWorkPrompt(firstChatWorkPrompt())).toBe(true);
     expect(firstChatWorkPrompt('Avery')).toBe('Nice to meet you, Avery! What do you mostly work on?');
     expect(isFirstChatTaskPrompt('Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.')).toBe(true);
-    expect(firstChatClosing(true, ['2D Artist'])).toMatch(/2D Artist needs Codex/);
-    expect(firstChatClosing(true, ['A', 'B'])).toMatch(/A and B need Codex: connect it and add them from the templates\.$/);
+    expect(firstChatClosing(true, [])).toEqual(['Great, we’re ready to start whenever you are.',
+      'Tell me what you’d like to get done and I’ll bring in the right person, or message any agent directly in the sidebar.']);
+    expect(firstChatClosing(true, ['2D Artist'])[1]).toMatch(/2D Artist needs Codex/);
+    expect(firstChatClosing(true, ['A', 'B'])[1]).toMatch(/A and B need Codex: connect it and add them from the templates\.$/);
   });
 
   it.each([['claude', 'sonnet'], ['codex', 'gpt-6.2-sol']] as const)('uses the verified %s provider and advances the saved chat steps', async (engine, model) => {
@@ -152,7 +154,7 @@ describe('first-run provisioning', () => {
     ]);
     for (const confirmation of confirmations) expect(await confirmation.json()).toMatchObject({ guidedStep: null, starterWorkspaceId: workspace.id });
     expect((await db.listMessages(state.conversationId)).map((message) => message.text)).toEqual([
-      ...messages.map((message) => message.text), 'Add 4 agents to my team.', firstChatClosing(true, []),
+      ...messages.map((message) => message.text), 'Add 4 agents to my team.', ...firstChatClosing(true, []),
     ]);
     const updated = (await db.getConversation(main.id))!;
     expect(updated.members.map((agent) => agent.name).sort()).toEqual(['Alex', 'Bug Fixer', 'Design Engineer', 'QA Reviewer', 'Visual Designer']);
@@ -221,7 +223,7 @@ describe('first-run provisioning', () => {
     expect(await (await request('/api/setup/advance', { step: 'work', work: ['later'] })).json()).toMatchObject({ guidedStep: null });
     expect((await db.listMessages(state.conversationId)).slice(3).map(({ sender, text }) => [sender, text])).toEqual([
       ['user', 'I’ll decide later.'],
-      ['agent', firstChatClosing(false, [])],
+      ...firstChatClosing(false, []).map((text) => ['agent', text]),
     ]);
     expect(await db.getSetting('guided_setup_step')).toBe('done');
     expect(db.listAgents().map(({ name }) => name)).toEqual(['Alex']);
@@ -256,7 +258,7 @@ describe('first-run provisioning', () => {
     const chief = db.admin()!;
     expect(await postFirstChatTeam(db, bus, state.conversationId, chief, 'add all', providerReady)).toMatchObject({ text: 'add all' });
     expect(db.listAgents().map(({ name }) => name).sort()).toEqual(['Alex', 'Ppt Designer']);
-    expect((await db.listMessages(state.conversationId)).at(-1)?.text).toBe(firstChatClosing(true, ['2D Artist']));
+    expect((await db.listMessages(state.conversationId)).at(-1)?.text).toBe(firstChatClosing(true, ['2D Artist'])[1]);
     expect(await (await request('/api/setup')).json()).toMatchObject({ guidedStep: null });
 
     const later = await request('/api/setup/starter-agent', { name: '2D Artist' });
@@ -324,7 +326,7 @@ describe('first-run provisioning', () => {
     expect(await (await request('/api/setup')).json()).toMatchObject({ guidedStep: null });
     expect(db.listAgents().map(({ name }) => name)).toEqual(['Alex']);
     const messages = await db.listMessages(state.conversationId);
-    expect(messages).toHaveLength(7);
+    expect(messages).toHaveLength(8);
     expect(firstChatRoster(messages[4].text)).toMatchObject({ suggested: true, question: 'Select to add agent(s) to team.' });
     const legacyOffer = 'Nice to meet you, Alex! Here are four agents I’d suggest starting with.\n\n- **Design Engineer** · Designs and builds screens and flows in code.\n\nWant to add them to your team now?';
     expect(firstChatRoster(legacyOffer)?.suggested).toBe(true);
@@ -337,7 +339,7 @@ describe('first-run provisioning', () => {
     expect(old?.agents.map((a) => starterPortrait(a.name))).toEqual(['derek-fung.webp', 'keung-mak.webp', 'chris-wong.webp', 'tung-gor.webp']);
     expect(messages.slice(5)).toMatchObject([
       { sender: 'user', text: 'I’ll skip for now.' },
-      { sender: 'agent', text: firstChatClosing(false, []) },
+      ...firstChatClosing(false, []).map((text) => ({ sender: 'agent', text })),
     ]);
     expect(await db.listWorkspaces()).toHaveLength(1);
   });

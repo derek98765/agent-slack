@@ -5,7 +5,7 @@ import {
   AGENT_ENGINES, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAX_DISPLAY_NAME, PM_ID, STARTER_AGENTS, WORK_OPTIONS,
   firstChatClosing, firstChatRoster, firstChatStarterSelection, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, firstChatWorkPrompt,
   firstChatWorkReply, sameAgentName, setupNameAnswer, setupTeamAnswer, setupWorkAnswer, workTeam,
-  type Agent, type AgentEngine, type SetupDraft, type SetupState, type WorkChoice, type Workspace,
+  type Agent, type AgentEngine, type Message, type SetupDraft, type SetupState, type WorkChoice, type Workspace,
 } from 'shared';
 import type { Db } from './db.ts';
 import type { EventBus } from './events.ts';
@@ -261,14 +261,14 @@ async function resolveWork(db: Db, bus: EventBus, chief: Agent, dmId: string, ch
   const resolved = await db.sql.tx(async () => {
     if (await db.getSetting('guided_setup_step', true) !== 'work') return;
     const reply = await db.insertMessage({ conversationId: dmId, sender: 'user', text: said });
-    const text = team.length ? firstChatTeamOffer(team) : firstChatClosing(false, []);
-    const prompt = await db.insertMessage({ conversationId: dmId, agentId: chief.id, sender: 'agent', text });
+    const texts = team.length ? [firstChatTeamOffer(team)] : firstChatClosing(false, []);
+    const prompts = await insertAgentMessages(db, chief, dmId, texts);
     await db.setSetting('guided_setup_step', team.length ? 'team' : 'done');
-    return { reply, prompt };
+    return { reply, prompts };
   });
   if (!resolved) return;
   bus.emit({ type: 'message.created', message: resolved.reply });
-  bus.emit({ type: 'message.created', message: resolved.prompt, typingMs: FIRST_CHAT_REPLY_TYPING_MS });
+  emitTyped(bus, resolved.prompts);
   bus.emit({ type: 'setup.changed' });
   return resolved.reply;
 }
@@ -290,17 +290,31 @@ async function resolveTeamOffer(db: Db, bus: EventBus, chief: Agent, dmId: strin
     if (await db.getSetting('guided_setup_step', true) !== 'team') return;
     const main = added.length ? await addTeamToWorkspace(db, chief, added, await starterWorkspace(db)) : null;
     const reply = await db.insertMessage({ conversationId: dmId, sender: 'user', text: said });
-    const prompt = await db.insertMessage({ conversationId: dmId, agentId: chief.id, sender: 'agent', text: firstChatClosing(added.length > 0, leftOut) });
+    const prompts = await insertAgentMessages(db, chief, dmId, firstChatClosing(added.length > 0, leftOut));
     await db.setSetting('guided_setup_step', 'done');
-    return { main, reply, prompt };
+    return { main, reply, prompts };
   });
   if (!resolved) return;
   if (resolved.main) bus.emit({ type: 'conversation.changed', conversation: resolved.main });
   if (added.length) bus.emit({ type: 'agents.changed' });
   bus.emit({ type: 'message.created', message: resolved.reply });
-  bus.emit({ type: 'message.created', message: resolved.prompt, typingMs: FIRST_CHAT_REPLY_TYPING_MS });
+  emitTyped(bus, resolved.prompts);
   bus.emit({ type: 'setup.changed' });
   return resolved.reply;
+}
+
+async function insertAgentMessages(db: Db, chief: Agent, dmId: string, texts: string[]) {
+  const messages = [];
+  for (const text of texts) messages.push(await db.insertMessage({ conversationId: dmId, agentId: chief.id, sender: 'agent', text }));
+  return messages;
+}
+
+/** The Manager's replies, each after its own typing: the next one is announced once the one before has shown. */
+function emitTyped(bus: EventBus, messages: Message[]) {
+  messages.forEach((message, i) => {
+    const send = () => bus.emit({ type: 'message.created', message, typingMs: FIRST_CHAT_REPLY_TYPING_MS });
+    if (i === 0) send(); else setTimeout(send, i * FIRST_CHAT_REPLY_TYPING_MS).unref?.();
+  });
 }
 
 /** A typed "add all", a list of offered names or "skip" in the Manager chat while the team offer waits. Agents whose

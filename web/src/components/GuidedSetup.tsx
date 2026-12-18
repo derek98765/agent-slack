@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   ENGINES, FIRST_CHAT_TEAM_TITLE, FIRST_CHAT_WORK_TITLE, MAX_DISPLAY_NAME, PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, starterPortrait, WORK_OPTIONS,
   type Agent, type AgentEngine, type firstChatRoster, type TeamProposalBlock, type WorkChoice,
@@ -11,7 +11,7 @@ import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { OptionRow } from './QuestionCard.tsx';
 import { Checkbox } from './ui/Checkbox.tsx';
-import { Button, Card, TextField } from './ui/Controls.tsx';
+import { Button, Card, Pill, TextField } from './ui/Controls.tsx';
 
 /** How long the team card keeps checking a provider after Connect, while the user signs in in Terminal. */
 const CONNECT_POLL_MS = 2_500;
@@ -31,12 +31,17 @@ function rowKeys(event: KeyboardEvent<HTMLDivElement>, pick: (index: number) => 
   }
 }
 
-function TeamAgent({ agent, name, description }: {
-  agent?: Parameters<typeof AgentAvatar>[0]['agent']; name: string; description: string;
+/** `tag`: a pill right after the name (Needs Codex). `dim`: unavailable here, so the face and words fade, not the tag. */
+function TeamAgent({ agent, name, description, tag, dim = false }: {
+  agent?: Parameters<typeof AgentAvatar>[0]['agent']; name: string; description: string; tag?: ReactNode; dim?: boolean;
 }) {
+  const fade = dim ? 'team-dim' : '';
   return <>
-    <AgentAvatar agent={agent} size={43} badge={false} />
-    <span className="min-w-0 break-words"><strong>{name}</strong><span className="block text-ui text-ink-muted">{description}</span></span>
+    <span className={`flex shrink-0 ${fade}`}><AgentAvatar agent={agent} size={43} badge={false} /></span>
+    <span className="min-w-0 break-words">
+      <span className="flex flex-wrap items-center gap-x-2"><strong className={fade}>{name}</strong>{tag}</span>
+      <span className={`block text-ui text-ink-muted ${fade}`}>{description}</span>
+    </span>
   </>;
 }
 
@@ -95,7 +100,6 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
   const setState = useSetup((s) => s.setState);
   const providers = useSetup((s) => s.providers);
   const loadProviders = useSetup((s) => s.loadProviders);
-  const openPanel = useStore((s) => s.openPanel);
   // Every agent starts ticked; one whose provider isn't connected can't be picked until it is, then ticks itself.
   const [selected, setSelected] = useState(() => agents.map(({ name }) => name));
   const [busy, setBusy] = useState(false);
@@ -124,13 +128,6 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
     }, CONNECT_POLL_MS);
     return () => clearInterval(timer);
   }, [waitingFor, waitingReady, loadProviders]);
-  /** The providers still to connect, each with the agents waiting on it (not yet added). */
-  const missing = new Map<AgentEngine, string[]>();
-  for (const { name } of agents) {
-    const engine = needsOf(name);
-    const added = starterMembers?.some((member) => sameAgentName(member.name, name));
-    if (engine && ready(name) === false && !added) missing.set(engine, [...missing.get(engine) ?? [], name]);
-  }
   const connect = async (engine: AgentEngine) => {
     if (connecting) return;
     setConnecting(engine);
@@ -183,14 +180,19 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
         const added = starterMembers?.some((member) => sameAgentName(member.name, name));
         const available = ready(name);
         const needs = needsOf(name);
-        const details = <TeamAgent agent={face} name={name} description={role} />;
-        const needsPill = needs && available === false && <span className="pill ml-auto shrink-0">Needs {ENGINES[needs].short}</span>;
+        // Its provider isn't connected here: a warning pill by the name, and Connect in the row (once added, neither).
+        const blocked = needs && available === false && !added ? needs : null;
+        const details = <TeamAgent agent={face} name={name} description={role} dim={!!blocked}
+          tag={blocked && <Pill className="warn shrink-0"><Icon name="warning" size={11} />Needs {ENGINES[blocked].short}</Pill>} />;
+        const connectButton = blocked && <Button type="button" compact className="ml-auto shrink-0" disabled={!!connecting} onClick={() => void connect(blocked)}>
+          {connecting === blocked ? 'Opening Terminal…' : `Connect ${ENGINES[blocked].short}`}
+        </Button>;
         return <li key={name}>{conversationId ? (
           <label className="guided-team-option">
             <Checkbox checked={picked.includes(name)} disabled={busy || available !== true} aria-label={name}
               onChange={() => setSelected((names) => names.includes(name) ? names.filter((item) => item !== name) : [...names, name])} />
             {details}
-            {needsPill}
+            {connectButton}
           </label>
         ) : <>
           {details}
@@ -198,10 +200,8 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
             ? <Button type="button" compact className="starter-added ml-auto inline-flex min-w-20 shrink-0 items-center justify-center gap-1" disabled>
               <Icon name="check" size={13} />Added
             </Button>
-            : needs && available === false
-            ? <Button type="button" compact className="starter-added ml-auto inline-flex min-w-20 shrink-0 items-center justify-center gap-1" aria-label={`Add ${name}`} disabled>
-              Needs {ENGINES[needs].short}
-            </Button>
+            : blocked
+            ? connectButton
             : <Button type="button" compact appearance="primary" className="ml-auto inline-flex min-w-20 shrink-0 items-center justify-center gap-1" aria-label={`Add ${name}`}
               disabled={!!adding} onClick={() => void addAgent(starter.name)}>
               <Icon name="plus" size={13} />{adding === name ? 'Adding…' : 'Add'}
@@ -209,46 +209,35 @@ export function StarterTeamCard({ agents, conversationId, starterMembers }: {
         </>}</li>;
       })}
     </ul>
-    {[...missing].map(([engine, names]) => <div key={engine} className="hint-box">
-      <span className="min-w-0 flex-1">Connect {ENGINES[engine].short} to add {new Intl.ListFormat('en').format(names)}.</span>
-      <Button type="button" compact className="shrink-0" disabled={!!connecting} onClick={() => void connect(engine)}>
-        {connecting === engine ? 'Opening Terminal…' : `Connect ${ENGINES[engine].short}`}
-      </Button>
-    </div>)}
     {conversationId && <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" appearance="underlined" className="quiet text-ui font-bold" disabled={busy} onClick={() => void advance('dismiss-team')}>
-          Skip for now
+      <div className="guided-actions justify-end">
+        <Button type="button" disabled={busy} onClick={() => void advance('dismiss-team')}>Skip for now</Button>
+        <Button type="button" appearance="primary" disabled={busy || !picked.length} onClick={() => void advance('team')}>
+          Add {picked.length} {picked.length === 1 ? 'agent' : 'agents'}
         </Button>
-        <div className="guided-actions ml-auto justify-end">
-          <Button type="button" disabled={busy} onClick={() => openPanel({ kind: 'new', tab: 'templates' })}>View other agents</Button>
-          <Button type="button" appearance="primary" disabled={busy || !picked.length} onClick={() => void advance('team')}>
-            Add {picked.length} {picked.length === 1 ? 'agent' : 'agents'}
-          </Button>
-        </div>
       </div>
     </>}
     {error && <p role="alert" className="text-ui text-danger">{error}</p>}
   </Card>;
 }
 
-/** The first chat's work question (`guidedStep: 'work'`): pick any of the first three, or "I'll decide later" alone. */
+/** The work card's rows: "I'll decide later" is its Skip button instead. */
+const CARD_OPTIONS = WORK_OPTIONS.filter(({ id }) => id !== 'later');
+
+/** The first chat's work question (`guidedStep: 'work'`): pick any of the three, or Skip (sent as "I'll decide later"). */
 export function WorkCard({ conversationId }: { conversationId: string }) {
   const setState = useSetup((s) => s.setState);
   const [work, setWork] = useState<WorkChoice[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
-  // "I'll decide later" clears the others, and any other clears it.
-  const toggle = (id: WorkChoice) => setWork((current) => current.includes(id)
-    ? current.filter((item) => item !== id)
-    : id === 'later' ? ['later'] : [...current.filter((item) => item !== 'later'), id]);
-  const submit = async () => {
-    if (busy || !work.length) return;
+  const toggle = (id: WorkChoice) => setWork((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  const submit = async (picks: WorkChoice[]) => {
+    if (busy || !picks.length) return;
     setBusy(true);
     setError(null);
     try {
-      setState(await api.advanceSetup('work', { work }));
+      setState(await api.advanceSetup('work', { work: picks }));
       if (useStore.getState().activeId === conversationId) composer.focus?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not continue. Try again.');
@@ -259,15 +248,16 @@ export function WorkCard({ conversationId }: { conversationId: string }) {
   return <Card className="guided-setup" large>
     <h2 className="text-lead font-black" id={titleId}>{FIRST_CHAT_WORK_TITLE}</h2>
     <div className="qc-list" role="group" aria-labelledby={titleId}
-      onKeyDown={(event) => rowKeys(event, (index) => { if (!busy) toggle(WORK_OPTIONS[index].id); })}>
-      {WORK_OPTIONS.map(({ id, label }, index) => (
+      onKeyDown={(event) => rowKeys(event, (index) => { if (!busy) toggle(CARD_OPTIONS[index].id); })}>
+      {CARD_OPTIONS.map(({ id, label }, index) => (
         <OptionRow key={id} index={index} multi on={work.includes(id)} role="checkbox" aria-checked={work.includes(id)} disabled={busy} onClick={() => toggle(id)}>
           <span className="qc-label">{label}</span>
         </OptionRow>
       ))}
     </div>
     <div className="guided-actions justify-end">
-      <Button type="button" appearance="primary" disabled={busy || !work.length} onClick={() => void submit()}>Continue</Button>
+      <Button type="button" disabled={busy} onClick={() => void submit(['later'])}>Skip</Button>
+      <Button type="button" appearance="primary" disabled={busy || !work.length} onClick={() => void submit(work)}>Continue</Button>
     </div>
     {error && <p role="alert" className="text-ui text-danger">{error}</p>}
   </Card>;

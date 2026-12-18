@@ -114,11 +114,13 @@ export function firstChatTeamOffer(names: string[]): string {
 }
 
 /** Oscar's last scripted message. leftOut names agents that need a provider that isn't connected. */
-export function firstChatClosing(added: boolean, leftOut: string[]): string {
-  const base = added
-    ? 'Great, we’re ready to start whenever you are. Tell me what you’d like to get done and I’ll bring in the right person, or message any agent directly in the sidebar.'
-    : 'No problem, you can add agents anytime. Tell me what you’d like to get done and I’ll bring in the right person.';
-  return leftOut.length ? `${base} ${joinNames(leftOut)} ${leftOut.length === 1 ? 'needs' : 'need'} Codex: connect it and add them from the templates.` : base;
+/** The Manager's last words in the guided chat, as two messages sent one after the other. */
+export function firstChatClosing(added: boolean, leftOut: string[]): [string, string] {
+  const first = added ? 'Great, we’re ready to start whenever you are.' : 'No problem, you can add agents anytime.';
+  const next = added
+    ? 'Tell me what you’d like to get done and I’ll bring in the right person, or message any agent directly in the sidebar.'
+    : 'Tell me what you’d like to get done and I’ll bring in the right person.';
+  return [first, leftOut.length ? `${next} ${joinNames(leftOut)} ${leftOut.length === 1 ? 'needs' : 'need'} Codex: connect it and add them from the templates.` : next];
 }
 
 export function firstChatTeamReply(count: number): string {

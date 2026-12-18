@@ -40,22 +40,28 @@ describe('demo backend: the work question', () => {
     expect(state().guidedStep).toBe('work');
   });
 
-  it('ends setup with the closing message for "I’ll decide later"', () => {
+  it('ends setup with the closing messages for "I’ll decide later", the second after the first has shown', () => {
+    vi.useFakeTimers();
     const { call, texts } = guidedDemo();
     call('POST', 'setup/advance', { step: 'name' });
     expect(call('POST', 'setup/advance', { step: 'work', work: ['later', 'build'] }).status).toBe(400);
     expect(call('POST', 'setup/advance', { step: 'work', work: ['later'] }).data).toMatchObject({ guidedStep: null });
-    expect(texts().slice(-2)).toEqual(['user: I’ll decide later.', `agent: ${firstChatClosing(false, [])}`]);
+    const [first, next] = firstChatClosing(false, []);
+    expect(texts().slice(-2)).toEqual(['user: I’ll decide later.', `agent: ${first}`]);
+    vi.advanceTimersByTime(2_000);
+    expect(texts().slice(-3)).toEqual(['user: I’ll decide later.', `agent: ${first}`, `agent: ${next}`]);
   });
 
   it('takes a typed work answer and a typed team answer, leaving out agents that need Codex', () => {
+    vi.useFakeTimers();
     const { call, dm, texts, state } = guidedDemo();
     call('POST', 'setup/advance', { step: 'name' });
     call('POST', `conversations/${dm.id}/messages`, { text: 'slides and videos' });
     expect(texts().slice(-2)).toEqual(['user: slides and videos', `agent: ${firstChatTeamOffer(['Ppt Designer', '2D Artist', 'Video Animator'])}`]);
     expect(state().guidedStep).toBe('team');
     call('POST', `conversations/${dm.id}/messages`, { text: 'add all' });
-    expect(texts().slice(-2)).toEqual(['user: add all', `agent: ${firstChatClosing(true, ['2D Artist'])}`]);
+    vi.advanceTimersByTime(2_000);
+    expect(texts().slice(-3)).toEqual(['user: add all', ...firstChatClosing(true, ['2D Artist']).map((text) => `agent: ${text}`)]);
     expect(state().guidedStep).toBe(null);
     const agents = (call('GET', 'agents').data as Agent[]).map(({ name }) => name);
     expect(agents).toEqual(['Oscar', 'Ppt Designer', 'Video Animator']);
@@ -164,7 +170,7 @@ it.each([
   });
 });
 
-it('shows one work card under the work prompt, with the four options and Continue off until one is picked', () => {
+it('shows one work card under the work prompt, with three options, Skip, and Continue off until one is picked', () => {
   withDemoPane(({ call, render, sync }) => {
     call('POST', 'setup/advance', { step: 'name' });
     sync();
@@ -174,8 +180,9 @@ it('shows one work card under the work prompt, with the four options and Continu
     expect(html.indexOf('No problem. What do you mostly work on?')).toBeLessThan(html.indexOf('>What do you mostly work on?</h2>'));
     const card = html.slice(html.indexOf('>What do you mostly work on?</h2>'));
     expect([...card.matchAll(/class="qc-label">([^<]+)</g)].map(([, label]) => label))
-      .toEqual(['Build websites or apps', 'Make presentation slides', 'Generate images and videos', 'I’ll decide later']);
-    expect(card.match(/class="[^"]*qc-row/g)).toHaveLength(4);
+      .toEqual(['Build websites or apps', 'Make presentation slides', 'Generate images and videos']);
+    expect(card.match(/class="[^"]*qc-row/g)).toHaveLength(3);
+    expect(card).toMatch(/<button[^>]*>Skip<\/button>/);
     expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Continue<\/button>/);
     // As after a reload: still one card.
     sync();
@@ -199,10 +206,12 @@ it('offers the team for slides, marking 2D Artist as needing Codex', () => {
     expect(html).toMatch(/<input(?=[^>]*checked="")[^>]*aria-label="Ppt Designer"/);
     const artist = html.slice(html.indexOf('aria-label="2D Artist"') - 300, html.indexOf('</li>', html.indexOf('aria-label="2D Artist"')));
     expect(artist).toMatch(/<input(?![^>]*checked)(?=[^>]*disabled="")[^>]*aria-label="2D Artist"/);
-    expect(artist).toContain('Needs Codex');
+    // A warning pill by the name, the row faded, and Connect in the row itself.
+    expect(artist).toMatch(/class="pill warn[^"]*">.*Needs Codex<\/span>/);
+    expect(artist).toContain('team-dim');
+    expect(artist).toMatch(/<button[^>]*>Connect Codex<\/button>/);
     expect(html.match(/Needs Codex/g)).toHaveLength(1);
-    expect(html).toContain('Connect Codex to add 2D Artist.');
-    expect(html).toMatch(/<button[^>]*>Connect Codex<\/button>/);
+    expect(html).not.toContain('hint-box');
     expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Add 1 agent<\/button>/);
 
     // Once Codex is connected, 2D Artist turns on and ticks itself.
@@ -224,16 +233,22 @@ it('ends the guided chat with the closing message and no card after the team ans
     expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Ppt Designer'] }).status).toBe(200);
     sync();
     vi.advanceTimersByTime(2_000);
+    sync();
+    vi.advanceTimersByTime(2_000);
     const html = render();
+    const [first, next] = firstChatClosing(true, []);
     expect(html).toContain('Add 1 agent to my team.');
-    expect(html.lastIndexOf('Add 1 agent to my team.')).toBeLessThan(html.indexOf(firstChatClosing(true, [])));
+    expect(html.lastIndexOf('Add 1 agent to my team.')).toBeLessThan(html.indexOf(first));
+    expect(html.indexOf(first)).toBeLessThan(html.indexOf(next));
     expect(workCards(html)).toHaveLength(0);
     expect(html).not.toContain('How should I call you?');
     expect(html).not.toContain('Select an option');
     expect(html).not.toContain('type="checkbox"');
-    // The compact team card: Ppt Designer added, 2D Artist's Add waits for Codex.
+    // The compact team card: Ppt Designer added, 2D Artist offers Connect Codex in its row instead of Add.
     expect(html.match(/>Added<\/button>/g)).toHaveLength(1);
-    expect(html).toMatch(/<button(?=[^>]*disabled="")[^>]*aria-label="Add 2D Artist"[^>]*>Needs Codex<\/button>/);
+    expect(html).toContain('Needs Codex');
+    expect(html).toMatch(/<button[^>]*>Connect Codex<\/button>/);
+    expect(html).not.toContain('aria-label="Add 2D Artist"');
     const messages = call('GET', 'conversations').data as ConversationWithMembers[];
     expect(messages.find((c) => c.isMain)?.members.map(({ name }) => name)).toEqual(['Oscar', 'Ppt Designer']);
   });

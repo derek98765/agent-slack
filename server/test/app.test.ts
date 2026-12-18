@@ -120,7 +120,7 @@ describe('first chat', () => {
 
     expect((await call('POST', url, { text: 'add the design engineer' })).status).toBe(201);
     expect(db.listAgents().map(({ name }) => name)).toContain('Design Engineer');
-    expect((await texts()).slice(-2)).toEqual(['add the design engineer', firstChatClosing(true, [])]);
+    expect((await texts()).slice(-3)).toEqual(['add the design engineer', ...firstChatClosing(true, [])]);
     expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: null });
 
     expect((await call('POST', url, { text: 'what is a project?' })).status).toBe(201);
