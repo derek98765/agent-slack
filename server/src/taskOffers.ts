@@ -10,12 +10,41 @@ const TASK_START = /^\s*(?:#+\s*)?\**TASK\**\s*:\s*\**\s*(\S.*?)\s*\**\s*$/;
 const FENCE = /^\s*(?:```|~~~)/;
 const MAX_TITLE = 80;
 
-export interface ParsedTask { prose: string; title: string; brief: string }
+const MAX_OPTIONS = 3;
+const KEYED_LINE = /^\s*\**(OPTION|PICK)\**\s*:\s*\**\s*(.*?)\s*\**\s*$/;
+
+/** An OPTION line as written: agent names, not yet matched to agents. */
+export interface RawOption { label: string; names: string[]; reason?: string }
+
+export interface ParsedTask { prose: string; title: string; brief: string; options: RawOption[]; pick: 'here' | 'channel' | null }
 
 const blank = (lines: string[]) => lines.every((l) => !l.trim());
 
 /** The Manager writes "SAY: …" lines in a channel: each is a short message of its own, without the keyword. */
 export const spoken = (text: string): string => text.replace(/^[ \t]*\**(?:SAY|ASK|QUEUE)\**:\**[ \t]*/gm, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+/** Takes the OPTION and PICK lines out of a brief (not those in a code block). */
+function takeChoices(brief: string): { brief: string; options: RawOption[]; pick: 'here' | 'channel' | null } {
+  const options: RawOption[] = [];
+  let pick: 'here' | 'channel' | null = null;
+  let fenced = false;
+  const kept = brief.split('\n').filter((line) => {
+    if (FENCE.test(line)) { fenced = !fenced; return true; }
+    const m = fenced ? null : KEYED_LINE.exec(line);
+    if (!m) return true;
+    if (m[1] === 'PICK') {
+      const v = m[2].toLowerCase();
+      if (v === 'here' || v === 'channel') pick = v;
+      return false;
+    }
+    const [label = '', who = '', ...why] = m[2].split('|').map((s) => s.trim());
+    const names = who.split(',').map((n) => n.trim()).filter(Boolean);
+    const reason = why.join(' | ');
+    if (label && names.length && options.length < MAX_OPTIONS) options.push({ label, names, ...(reason ? { reason } : {}) });
+    return false;
+  });
+  return { brief: kept.join('\n').trim(), options, pick };
+}
 
 /** A reply's suggested task: the title on its "TASK:" line and everything under it as the brief. What comes before is
  *  the prose. Null without a TASK line, a title or a brief. A TASK line inside a code block is an example, unless the
@@ -33,24 +62,25 @@ export function parseTaskBlock(text: string): ParsedTask | null {
       end -= 1;
       if (end <= i || !blank(lines.slice(fence + 1, i)) || !blank(lines.slice(end + 1))) continue;
     }
-    const brief = lines.slice(i + 1, end).join('\n').trim();
+    const { brief, options, pick } = takeChoices(lines.slice(i + 1, end).join('\n'));
     if (!brief) return null;
     const title = m[1].length > MAX_TITLE ? `${m[1].slice(0, MAX_TITLE - 1).trimEnd()}…` : m[1];
-    return { prose: spoken(lines.slice(0, fence >= 0 ? fence : i).join('\n')), title, brief };
+    return { prose: spoken(lines.slice(0, fence >= 0 ? fence : i).join('\n')), title, brief, options, pick };
   }
   return null;
 }
 
 /** The message a reply that suggests a task is stored as: its own blocks, with the TASK block taken out of the text and
- *  the card's block at the end. Null when the reply suggests none. `sourceMessageId`: see TaskOfferBlock. */
-export function taskOfferMessage(blocks: MessageBlock[], text: string, sourceMessageId?: string): { text: string; blocks: MessageBlock[] } | null {
+ *  the card's block at the end. Null when the reply suggests none. `sourceMessageId`: see TaskOfferBlock. `extras`: the
+ *  card's options and pick, once the names are matched to agents. */
+export function taskOfferMessage(blocks: MessageBlock[], text: string, sourceMessageId?: string, extras?: (p: ParsedTask) => Pick<TaskOfferBlock, 'options' | 'pick'>): { text: string; blocks: MessageBlock[] } | null {
   const whole = parseTaskBlock(text);
   let at = -1;
   blocks.forEach((b, i) => { if (b.type === 'text' && parseTaskBlock(b.text)) at = i; });
   const own = blocks[at];
   const parsed = own?.type === 'text' ? parseTaskBlock(own.text) : whole;
   if (!parsed) return null;
-  const offer: TaskOfferBlock = { type: 'task_offer', title: parsed.title, brief: parsed.brief, status: 'open', ...(sourceMessageId ? { sourceMessageId } : {}) };
+  const offer: TaskOfferBlock = { type: 'task_offer', title: parsed.title, brief: parsed.brief, status: 'open', ...(sourceMessageId ? { sourceMessageId } : {}), ...extras?.(parsed) };
   const prose = (b: MessageBlock | null): MessageBlock[] => (parsed.prose ? [{ ...b, type: 'text', text: parsed.prose }] : []);
   const rest = own
     ? blocks.flatMap((b, i) => (i === at ? prose(b) : [b]))
