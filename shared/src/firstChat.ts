@@ -77,7 +77,7 @@ const TASK_READY = 'Ready to start working anytime.\n\nJust let me know what tas
 const TASK_PROMPT_AFTER_ADD = `Great! ${TASK_READY}`;
 const TASK_PROMPT_AFTER_SKIP = `Sure, you can decide later.\n\n${TASK_READY}`;
 
-/** Still used by the server and demo until they drop the task step. */
+/** Still used by the demo until it drops the task step. */
 export function firstChatTaskPrompt(addedAgents: boolean): string {
   return addedAgents ? TASK_PROMPT_AFTER_ADD : TASK_PROMPT_AFTER_SKIP;
 }
@@ -182,25 +182,23 @@ export function setupTeamAnswer(text: string, offered: string[]): string[] | und
   return picked?.every((name) => name !== undefined) ? offered.filter((name) => picked.includes(name)) : undefined;
 }
 
-const WORK_WORDS: Record<string, WorkChoice[]> = {
-  websites: ['build'], website: ['build'], apps: ['build'], app: ['build'], build: ['build'],
-  slides: ['slides'], presentations: ['slides'],
-  images: ['media'], videos: ['media'],
-};
+const WORK_WORDS = new Map<string, WorkChoice>([
+  ['websites', 'build'], ['website', 'build'], ['apps', 'build'], ['app', 'build'], ['build', 'build'],
+  ['slides', 'slides'], ['slide', 'slides'], ['presentations', 'slides'], ['presentation', 'slides'],
+  ['images', 'media'], ['image', 'media'], ['videos', 'media'], ['video', 'media'],
+]);
 
-/** A typed answer to the work question: whole answers only, anything else is ordinary chat. */
+/** A typed answer to the work question: whole answers only, anything else (undefined) is ordinary chat. */
 export function setupWorkAnswer(text: string): WorkChoice[] | undefined {
   const value = typedAnswer(text).replace(/’/g, "'");
   if (/^(?:later|skip|not sure|i['’]?ll decide later)$/.test(value)) return ['later'];
   if (value === 'all') return ['build', 'slides', 'media'];
-  const parts = value.split(/\s*(?:,\s*and\b|,|&|\band\b)\s*/);
-  const picked = parts.map((part) => WORK_WORDS[part]);
-  if (picked.some((choices) => choices === undefined)) return undefined;
-  const ids = picked.flat();
-  return WORK_OPTIONS.map(({ id }) => id).filter((id) => ids.includes(id));
+  const picked = value.split(/\s*(?:,\s*and\b|,|&|\band\b)\s*/).map((part) => WORK_WORDS.get(part));
+  if (!picked.length || picked.some((choice) => choice === undefined)) return undefined;
+  return WORK_OPTIONS.map(({ id }) => id).filter((id) => picked.includes(id));
 }
 
-/** Whether a typed message picks "Just chatting" on the last card. Still used until the task step is removed. */
+/** Whether a typed message picks "Just chatting" on the last card. Still used by the demo until it drops the task step. */
 export function isSetupChatAnswer(text: string): boolean {
   return /^(?:just |keep )?(?:chat|chatting)$/.test(typedAnswer(text));
 }

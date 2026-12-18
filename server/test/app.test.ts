@@ -16,7 +16,7 @@ import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
 import { ensureAdmin } from '../src/admin.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { tempRepo } from './helpers.ts';
-import { MUSE_MODELS, type EnginesInfo, type ServerEvent } from 'shared';
+import { MUSE_MODELS, firstChatClosing, firstChatTeamOffer, firstChatWorkPrompt, type EnginesInfo, type ServerEvent } from 'shared';
 
 /** A real 1×1 PNG: uploads are decoded and re-encoded as WebP, so fake bytes are refused. */
 const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -80,18 +80,18 @@ describe('first chat', () => {
     expect(await (await call('GET', '/api/profile')).json()).toEqual({ displayName: 'Avery J. Lee', avatar: 'tpl:initials' });
     expect((await db.listMessages(conv.id)).map(({ sender, text }) => [sender, text])).toEqual([
       ['user', 'My name is Avery J. Lee'],
-      ['agent', expect.stringContaining('Nice to meet you, Avery J. Lee! Here are 3 agents I’d suggest starting with.')],
+      ['agent', firstChatWorkPrompt('Avery J. Lee')],
     ]);
-    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'work' });
     expect(prompts).toEqual([]);
 
     expect((await call('POST', url, { text: 'Help me outline a talk' })).status).toBe(201);
-    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'work' });
     expect(db.listAgents()).toHaveLength(1);
     await vi.waitFor(() => expect(prompts[0]).toContain('Help me outline a talk'));
   });
 
-  it('takes a typed team answer like the card, and keeps the last card until it is answered', async () => {
+  it('takes typed work and team answers like the cards, then leaves the Manager chat to ordinary chat', async () => {
     const prompts: string[] = [];
     const { call, db, agent, conv } = await setup(async (input) => {
       prompts.push(input.prompt);
@@ -100,20 +100,32 @@ describe('first chat', () => {
     await db.setSetting('admin_id', agent.id);
     await db.loadAdmin();
     await db.setSetting('seeded', '1');
-    await db.setSetting('guided_setup_step', 'team');
+    await db.setSetting('guided_setup_step', 'work');
     const url = `/api/conversations/${conv.id}/messages`;
+    const texts = async () => (await db.listMessages(conv.id)).map(({ text }) => text);
+
+    expect((await call('POST', url, { text: 'what is this app?' })).status).toBe(201);
+    await vi.waitFor(() => expect(prompts[0]).toContain('asking what the user mostly works on'));
+    await vi.waitFor(async () => expect(await texts()).toContain('I can help.'));
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'work' });
+
+    expect((await call('POST', url, { text: 'websites' })).status).toBe(201);
+    expect((await texts()).slice(-2)).toEqual(['websites', firstChatTeamOffer(['Design Engineer', 'Visual Designer', 'Bug Fixer', 'QA Reviewer'])]);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'team' });
+    expect(prompts).toHaveLength(1);
+
+    expect((await call('POST', url, { text: 'what does a QA reviewer do?' })).status).toBe(201);
+    await vi.waitFor(() => expect(prompts[1]).toContain('these agents to the user’s team: Design Engineer, Visual Designer, Bug Fixer, QA Reviewer.'));
+    await vi.waitFor(async () => expect((await texts()).filter((text) => text === 'I can help.')).toHaveLength(2));
 
     expect((await call('POST', url, { text: 'add the design engineer' })).status).toBe(201);
     expect(db.listAgents().map(({ name }) => name)).toContain('Design Engineer');
-    expect((await db.listMessages(conv.id)).map(({ text }) => text)).toEqual(['add the design engineer','Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.']);
-    expect(prompts).toEqual([]);
+    expect((await texts()).slice(-2)).toEqual(['add the design engineer', firstChatClosing(true, [])]);
+    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: null });
 
     expect((await call('POST', url, { text: 'what is a project?' })).status).toBe(201);
-    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: 'task' });
-    await vi.waitFor(() => expect(prompts[0]).toContain('Continue on existing project'));
-
-    expect((await call('POST', url, { text: 'just chatting' })).status).toBe(201);
-    expect(await (await call('GET', '/api/setup')).json()).toMatchObject({ guidedStep: null });
+    await vi.waitFor(() => expect(prompts[2]).toContain('what is a project?'));
+    expect(prompts[2]).not.toContain('The app is showing');
   });
 
   it('keeps the suggested team optional when the Manager chat moves into a project', async () => {
