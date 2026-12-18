@@ -3,7 +3,8 @@
 
 export const PROJECT = { name: 'Demo Project', path: '/Users/you/Projects/demo-project' };
 export const BRANCH = 'chat/newsletter-signup';
-export const WORKTREE = `${PROJECT.path}/.worktrees/newsletter-signup`;
+/** Where the round works: a worktree of the project it runs in. */
+export const worktreeOf = (projectPath: string) => `${projectPath}/.worktrees/newsletter-signup`;
 export const CHANNEL = 'newsletter-signup';
 export const TASK_TITLE = 'Newsletter signup on the landing page';
 
@@ -319,7 +320,7 @@ export const OSCAR_DONE = `The newsletter signup is on the landing page, with em
 
 export const OSCAR_SAY = 'Newsletter signup built and tested: QA passed after 1 fix round. Ready for you to review.';
 
-export const TEST_FAIL = ` RUN  v3.2.4 ${WORKTREE}
+export const testFail = (worktree: string) => ` RUN  v3.2.4 ${worktree}
 
  ✗ src/components/NewsletterSignup.test.tsx > asks for an email when the field is empty
    TestingLibraryElementError: Unable to find an accessible element with the role "alert"
@@ -333,7 +334,7 @@ export const TEST_FAIL = ` RUN  v3.2.4 ${WORKTREE}
       Tests  3 failed | 1 passed (4)
    Duration  1.84s`;
 
-export const TEST_PASS = ` RUN  v3.2.4 ${WORKTREE}
+export const testPass = (worktree: string) => ` RUN  v3.2.4 ${worktree}
 
  ✓ src/components/NewsletterSignup.test.tsx > asks for an email when the field is empty
  ✓ src/components/NewsletterSignup.test.tsx > rejects a malformed address
