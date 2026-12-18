@@ -63,14 +63,17 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     const working = !!conversationId && isWorking(st(), conversationId);
     const withCard = !!conversation?.taskId || !!target.taskId || !!task;
     const list = conversation?.workspaceId ? 'Work list' : 'Chat list';
-    const effect = conversationId
-      ? `This archives the channel${withCard ? ' and its task card' : ''}. ${withCard ? `They leave the ${list} and the board for good; the channel's` : `It leaves the ${list} for good; its`} history is kept, read-only.`
-      : 'This archives the task card. It leaves the board for good.';
+    // A channel and its card are one thing: archiving either archives both, so the question says so plainly.
+    const effect = conversationId && withCard
+      ? `This channel and its task card go together: archiving one archives the other. Both leave the ${list} and the board; the channel's history is kept, read-only.`
+      : conversationId
+        ? `It leaves the ${list}; its history is kept, read-only.`
+        : 'It leaves the board.';
     const reviewNote = review?.status === 'reviewed' ? 'This session has already been reviewed.'
       : review?.status === 'running' ? 'A session review is already in progress.' : '';
     const caution = working ? 'Agents are still working. Archiving stops their turns and cancels queued work.' : '';
     const answer = await askWithCheckbox({
-      title: `Archive ${name}?`,
+      title: conversationId && withCard ? `Archive ${name} and its ${target.conversationId ? 'task card' : 'channel'}?` : `Archive ${name}?`,
       body: [effect, unmerged.trim(), caution, reviewNote].filter(Boolean).join('\n\n'),
       confirmLabel: working ? 'Stop and archive' : 'Archive',
       danger: working,
@@ -78,7 +81,12 @@ export async function archiveItem(target: ArchiveTarget, name: string): Promise<
     });
     if (!answer) return;
     const r = await st().archive(target, working);
-    useMenu.getState().showToast(r.warning ? `Archived ${name}. ${r.warning}` : `Archived ${name}`);
+    const undoTarget = r.conversation?.id ? { conversationId: r.conversation.id } : target;
+    const undo = { label: 'Undo', run: async () => {
+      await st().unarchive(undoTarget);
+      useMenu.getState().showToast(`Unarchived ${name}`);
+    } };
+    useMenu.getState().showToast(r.warning ? `Archived ${name}. ${r.warning}` : `Archived ${name}`, undo);
     if (answer.checked && r.conversation?.id) await queueSessionReviews([r.conversation.id]);
   } catch (e) { void tell(errText(e), 'Could not archive'); }
 }

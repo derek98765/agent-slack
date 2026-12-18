@@ -61,22 +61,33 @@ interface OpenMenu {
   /** The tallest it gets before it scrolls, in px. */
   maxHeight?: number;
 }
+/** A button in a toast, such as Undo. A toast with one stays up longer, and the pointer pausing on it keeps it up. */
+export interface ToastAction { label: string; run: () => void | Promise<void> }
 interface MenuState {
   menu: OpenMenu | null;
   toast: string | null;
+  toastAction: ToastAction | null;
   close: () => void;
-  showToast: (text: string) => void;
+  showToast: (text: string, action?: ToastAction) => void;
+  holdToast: (held: boolean) => void;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export const useMenu = create<MenuState>((set) => ({
+const TOAST_MS = 1600;
+const ACTION_TOAST_MS = 6000;
+export const useMenu = create<MenuState>((set, get) => ({
   menu: null,
   toast: null,
+  toastAction: null,
   close: () => set({ menu: null }),
-  showToast: (toast) => {
-    set({ toast });
+  showToast: (toast, action) => {
+    set({ toast, toastAction: action ?? null });
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => set({ toast: null }), 1600);
+    toastTimer = setTimeout(() => set({ toast: null, toastAction: null }), action ? ACTION_TOAST_MS : TOAST_MS);
+  },
+  holdToast: (held) => {
+    clearTimeout(toastTimer);
+    if (!held && get().toast) toastTimer = setTimeout(() => set({ toast: null, toastAction: null }), TOAST_MS);
   },
 }));
 
@@ -219,11 +230,25 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
 export function ContextMenu() {
   const menu = useMenu((s) => s.menu);
   const toast = useMenu((s) => s.toast);
+  const action = useMenu((s) => s.toastAction);
+  const hold = useMenu((s) => s.holdToast);
+  const run = () => {
+    if (!action) return;
+    useMenu.setState({ toast: null, toastAction: null });
+    void Promise.resolve(action.run()).catch((e) => tell(errText(e)));
+  };
   return (
     <>
       {menu && <OpenContextMenu key={`${menu.x}:${menu.y}:${menu.items.length}`} menu={menu} />}
       <AnimatePresence>
-        {toast && <motion.div key="toast" className="ctx-toast" role="status" style={{ x: '-50%' }} {...variants(toastMotion)}>{toast}</motion.div>}
+        {toast && (
+          <motion.div key="toast" className={`ctx-toast ${action ? 'has-action' : ''}`} role="status" style={{ x: '-50%' }} {...variants(toastMotion)}
+            onPointerEnter={action ? () => hold(true) : undefined} onPointerLeave={action ? () => hold(false) : undefined}>
+            {toast}
+            {action && <Button appearance="plain" type="button" className="ctx-toast-action" onClick={run}
+              onFocus={() => hold(true)} onBlur={() => hold(false)}>{action.label}</Button>}
+          </motion.div>
+        )}
       </AnimatePresence>
     </>
   );

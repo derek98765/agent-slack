@@ -128,6 +128,8 @@ export const api = {
   /** Archives a channel and its card (`stop`: stop agents still working first; without it that's a BusyError). */
   archiveConversation: (id: string, stop = false) => post(`/api/conversations/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
   archiveTask: (id: string, stop = false) => post(`/api/tasks/${id}/archive`, 'POST', { stop }).then((r) => orBusy<ArchiveResult>(r)),
+  unarchiveConversation: (id: string) => post(`/api/conversations/${id}/unarchive`, 'POST', {}).then((r) => json<Pick<ArchiveResult, 'conversation' | 'task'>>(r)),
+  unarchiveTask: (id: string) => post(`/api/tasks/${id}/unarchive`, 'POST', {}).then((r) => json<Pick<ArchiveResult, 'conversation' | 'task'>>(r)),
   archiveOffer: (id: string, signal?: AbortSignal) => fetch(`/api/conversations/${id}/archive-offer`, { signal }).then((r) => json<{ ready: boolean }>(r)),
   branchState: (id: string) => fetch(`/api/conversations/${id}/branch-state`).then((r) => json<BranchState>(r)),
   /** "Make this a task": a discussion channel gets its card and a branch. */

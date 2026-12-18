@@ -56,7 +56,7 @@ const LINES: Record<Step, Line> = {
 const COLS = 7;
 const ROWS = 3;
 const WELCOME_FACES: Record<number, string> = {
-  1: 'chris-wong', 3: 'van-chow', 5: 'oscar-yip', 7: 'neville-yiu', 9: 'gwen-ho', 11: 'hip-hop-kid', 13: 'gloria-tsui', 15: 'venus-lau-1', 17: 'felix-wong', 19: 'keung-mak',
+  1: 'chris-wong', 3: 'van-chow', 5: 'oscar-yip', 7: 'neville-yiu', 9: 'gwen-ho', 11: 'derek-fung', 13: 'gloria-tsui', 15: 'venus-lau-1', 17: 'felix-wong', 19: 'keung-mak',
 };
 const HINTS = new Set([7, 13]);
 const at = (cell: number) => ({ col: cell % COLS, row: Math.floor(cell / COLS) });

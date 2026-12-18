@@ -5,14 +5,13 @@ import { DUR, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { isHqChannel, onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
-import { ago, useNow } from '../agentStatus.ts';
 import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, useDrag, useLayoutKey } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
-import { agentMenu, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
+import { agentMenu, archiveItem, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
 import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { roleOf } from '../agentsPage.ts';
@@ -247,13 +246,12 @@ function ProjectsList() {
 }
 
 /** One project in the sidebar: its head (logo and name; on hover Create channel and ⋯; a closed one ends with its marks)
- *  and its threads. A thread row keeps its name, lane tag and one mark; its time shows on hover. */
+ *  and its threads. A thread row keeps its name, lane tag and one mark; on hover Archive (not on #general) and ⋯. */
 function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; dragging: boolean; dragProps: object }) {
   const activeId = useStore((s) => s.activeId);
   const trySelect = useStore((s) => s.trySelect);
   const toggleProject = useStore((s) => s.toggleProject);
   const openPanel = useStore((s) => s.openPanel);
-  const now = useNow();
   const { own, live, needs, unread, open, needed, unreadIn } = useProjectThreads(ws);
   const createLabel = `Create channel in ${ws.name}`;
   const nothing: Hint = { text: 'Nothing here yet.', action: { label: 'Create channel', panel: { kind: 'newChannel', workspaceId: ws.id } } };
@@ -295,12 +293,21 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
                   <ChannelIcon c={c} />
                   <span className="truncate">{c.title}</span>
                   <LaneTag c={c} />
-                  {c.lastMessageAt && <span className="sb-when">{ago(c.lastMessageAt, now)}</span>}
                   <span className="sb-end">
                     <ChannelEnd live={live(c)} needs={needs(c)} unread={unread[c.id] ?? 0} />
                   </span>
                 </Button>
-                <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
+                <span className="sb-row-actions">
+                  {/* #general can't be archived: it is the project's home, so its row has only the ⋯. */}
+                  {!c.isMain && (
+                    <Button appearance="plain" type="button" className="more-btn" aria-label={`Archive #${c.title}`} data-tip="Archive"
+                      onClick={(e) => { e.stopPropagation(); void archiveItem({ conversationId: c.id }, `#${c.title}`); }}
+                      onMouseDown={(e) => e.stopPropagation()}>
+                      <Icon name="archive" size={14} />
+                    </Button>
+                  )}
+                  <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
+                </span>
               </ListItem>
             );
           })}

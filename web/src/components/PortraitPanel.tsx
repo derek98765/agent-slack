@@ -2,14 +2,15 @@ import { Button, IconButton, Tabs, TextArea, Card } from './ui/Controls.tsx';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, CodexSetupError, type CodexSetup } from '../api.ts';
-import { NONE_PORTRAIT_URL, portraitUrl, randomPortrait, useGeneratedPortraits, usePortraitList, type Portrait } from '../portraits.ts';
+import { NONE_PORTRAIT_URL, canonicalPortraitId, portraitUrl, randomPortrait, useGeneratedPortraits, usePortraitList, type Portrait } from '../portraits.ts';
 import CodexSetupModal from './CodexSetupModal.tsx';
 import Icon from './Icon.tsx';
 import Modal, { ModalHead } from './Modal.tsx';
 
 /** The agent pages' portrait card: the agent's full-body portrait, whole, with Customize (a new one drawn by Codex from a prompt you can edit) and
  *  Random in its top-right corner, and a pill under it to step through them or open the full list (Select). */
-export default function PortraitPanel({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
+export default function PortraitPanel({ value: savedPortrait, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
+  const value = canonicalPortraitId(savedPortrait);
   const list = usePortraitList();
   const n = list.length;
   const i = list.findIndex((p) => p.id === value);

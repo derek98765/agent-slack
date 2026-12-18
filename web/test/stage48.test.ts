@@ -272,7 +272,10 @@ describe('stage 50: the Work list in the sidebar', () => {
     expect(at('>Project A<')).toBeLessThan(at('>general<'));
     expect(at('>general<')).toBeLessThan(at('>fix<'));
     expect(html).toContain('>Lane 2 of 3<');
-    expect(html).toContain('sb-when'); // the time, shown on hover
+    expect(html).not.toContain('sb-when'); // no time on the row any more
+    expect(html).toContain('aria-label="Archive #fix"'); // hover shows Archive and ⋯
+    expect(html).not.toContain('aria-label="Archive #general"'); // #general can't be archived
+    expect(html).toContain('aria-label="#general: more actions"');
     expect(html).toMatch(/data-row-id="fix"[^>]*><button aria-current="true" class="sb-item sb-thread active/);
     // Stage 36: the projects and their threads fade in and out as they come and go, but nothing does on first load.
     expect(html.match(/data-list-item="true"/g)).toHaveLength(4);

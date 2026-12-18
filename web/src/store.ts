@@ -134,6 +134,8 @@ interface State {
   createChannel: (workspaceId: string, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
   /** Archives a channel and its card after confirmation. 'stop' is set only when the user agreed to stop active turns. */
   archive: (target: { conversationId?: string; taskId?: string }, stop?: boolean) => Promise<ArchiveResult>;
+  /** Brings an archived channel and its card back (the archive toast's Undo). */
+  unarchive: (target: { conversationId?: string; taskId?: string }) => Promise<void>;
   /** The data sync between laptops (null until loaded). */
   sync: SyncStatus | null;
   // ---- workspaces
@@ -570,6 +572,10 @@ export const useStore = create<State>((set, get) => ({
     const r = conversationId ? await api.archiveConversation(conversationId, stop) : await api.archiveTask(taskId!, stop);
     if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
     return r;
+  },
+  unarchive: async ({ conversationId, taskId }) => {
+    const r = conversationId ? await api.unarchiveConversation(conversationId) : await api.unarchiveTask(taskId!);
+    if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
   },
   deleteChannel: async (id) => {
     await api.deleteConversation(id);
