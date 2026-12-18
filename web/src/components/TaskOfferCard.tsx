@@ -57,8 +57,13 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   // The card turns into its one-line form on the server's message.updated event.
   const start = (ws: WorkspaceInfo, option?: number) => run(option === undefined ? 'start' : `option-${option}`, async () => {
     if (!(await ensureProjectFolder(ws.id))) return;
-    await api.startSuggestedTask(messageId, ws.id, option);
+    const { conversation } = await api.startSuggestedTask(messageId, ws.id, option);
     useOnboarding.getState().tipUsed('start_task');
+    const store = useStore.getState();
+    if (!store.conversations.some((c) => c.id === conversation.id)) {
+      store.handle({ type: 'conversation.created', conversation });
+    }
+    await store.showInChat(conversation.id, null);
   });
   const addToTodo = (ws: WorkspaceInfo) => run('todo', async () => {
     await api.addSuggestedTaskToTodo(messageId, ws.id);

@@ -1,6 +1,6 @@
 import { Button, Pill, TextField } from './ui/Controls.tsx';
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { answerParts, optionLabel, type Agent, type PlanBlock, type QuestionBlock } from 'shared';
+import { optionLabel, type Agent, type PlanBlock, type QuestionBlock, type QuestionItem, type QuestionReply } from 'shared';
 import { emptyDraft, isAnswered, pick, replyFrom, skip, typeOther, type DraftAnswer } from '../questions.ts';
 import { useStore } from '../store.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -34,11 +34,39 @@ export function OptionRow({ index, on = false, multi = false, children, ...props
   );
 }
 
+function AnsweredQuestions({ questions, reply }: { questions: QuestionItem[]; reply: QuestionReply }) {
+  return (
+    <ul className="q-summary qc-answers">
+      {questions.map((q, i) => {
+        const answer = 'answers' in reply ? reply.answers[i] : undefined;
+        const other = 'decide' in reply ? 'Let the agent decide' : answer?.other?.trim();
+        return (
+          <li key={i}>
+            <div className="qc-answered-prompt">{q.question}</div>
+            <ul className="qc-answer-list">
+              {answer?.selected.map((label, j) => {
+                const index = q.options.findIndex((option) => option.label === label);
+                return (
+                  <li key={j} className="qc-answer">
+                    {index >= 0 && <span className="qc-key">{index + 1}</span>}
+                    <span>{optionLabel(label).text}</span>
+                  </li>
+                );
+              })}
+              {other && <li className="qc-answer">{other}</li>}
+            </ul>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** An agent's question with options, like Claude's: one question at a time with "2 of 3" arrows, numbered options,
  *  and a "Something else" box with Skip. Picking an option (single choice) moves to the next question; the last one
  *  sends the answers. Pick-any questions toggle options and move on with Next. Keys: 1–9 pick, ↑↓ move, Enter
  *  selects, Esc skips, ←→ change question. "Let the agent decide" answers "use your best judgment".
- *  Once answered it collapses to one line per question.
+ *  Once answered it keeps each question and the selected options with their original numbers.
  *  `preview`: the card is pinned above the message box, so the copy in the message list only shows the questions.
  *  `top`: a line above the question (who is asking), for the pinned card. */
 export default function QuestionCard({ messageId, block, preview = false, top }: { messageId: string; block: QuestionBlock; preview?: boolean; top?: ReactNode }) {
@@ -84,16 +112,15 @@ export default function QuestionCard({ messageId, block, preview = false, top }:
   };
 
   if (!answerable || preview) {
-    const summary = !answerable && block.reply
-      ? answerParts(questions, block.reply).map((p, i) => <li key={i}><b>{p.label}:</b> {p.value}</li>)
-      : questions.map((q, i) => <li key={i}>{q.header && <b>{q.header}: </b>}{q.question}</li>);
     return (
       <div className={`qc qc-compact ${state.done ? 'done' : ''}`} role="group" aria-label="Question">
         <div className="qc-meta">
           <span>{questions.length === 1 ? 'Question for you' : `${questions.length} questions for you`}</span>
           <Pill>{state.done && status === 'answered' && <Icon name="check" size={11} />}{state.label}</Pill>
         </div>
-        <ul className="q-summary">{summary}</ul>
+        {!answerable && block.reply
+          ? <AnsweredQuestions questions={questions} reply={block.reply} />
+          : <ul className="q-summary">{questions.map((q, i) => <li key={i}>{q.header && <b>{q.header}: </b>}{q.question}</li>)}</ul>}
         {answerable && <div className="qc-note">Answer it above the message box.</div>}
       </div>
     );

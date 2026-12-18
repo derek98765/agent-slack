@@ -20,12 +20,16 @@ export interface MenuAction {
   toggle?: boolean;
   /** A short line under the label saying what the option does. */
   hint?: string;
+  /** Shows a warning icon and warning color on the hint. */
+  warningHint?: boolean;
   /** Draws a checkbox, empty or ticked, in place of the check mark. */
   box?: boolean;
   /** A small picture before the label, such as a project's logo. */
   media?: React.ReactNode;
   /** A short pill at the row's end, such as "Recommended". */
   tag?: string;
+  /** The row's action, shown as a text button on the right. */
+  actionLabel?: string;
   /** Picking it leaves the menu open: `onSelect` reopens it with the rows' new state. */
   keepOpen?: boolean;
 }
@@ -51,6 +55,8 @@ interface OpenMenu {
   minWidth?: number;
   /** Opens upward, its bottom at `y` (a control just above the message box), or down from `below` when there's no room. */
   above?: { below: number };
+  /** Aligns the project name, icon, and trailing controls on the first line. */
+  projectPicker?: boolean;
   /** A roomier menu, for a short list of things with pictures (the project filter). */
   roomy?: boolean;
   /** What it was opened from: a scroll moves the menu off it only when the scrolled box holds it. */
@@ -127,11 +133,11 @@ export function openSelectMenu(el: HTMLElement, spec: MenuSpec, roomy = false): 
 
 /** Opens a dropdown above its trigger, left-aligned and at least as wide as it: for a control near the window's bottom,
  *  such as a DM's project chip over the message box. */
-export function openMenuAbove(el: HTMLElement, spec: MenuSpec): void {
+export function openMenuAbove(el: HTMLElement, spec: MenuSpec, { projectPicker = false } = {}): void {
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.left, y: r.top - 4, items, fromButton: false, minWidth: r.width, above: { below: r.bottom + 4 }, anchor: el } });
+  useMenu.setState({ menu: { x: r.left, y: r.top - 4, items, fromButton: false, minWidth: r.width, above: { below: r.bottom + 4 }, anchor: el, projectPicker } });
 }
 
 /** The ⋯ that shows on hover. It never triggers the row it sits on. */
@@ -193,16 +199,16 @@ function placeAbove(el: HTMLElement, x: number, y: number, below: number): React
   return { left, top, transformOrigin: `${up ? 'bottom' : 'top'} left` };
 }
 
-function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter, roomy }: {
+function List({ items, active, onHover, onPick, subOpen, listRef, style, label, onEnter, roomy, projectPicker }: {
   items: MenuItem[]; active: number; onHover: (i: number) => void; onPick: (i: number) => void; subOpen: number;
-  listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string; onEnter?: () => void; roomy?: boolean;
+  listRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties; label: string; onEnter?: () => void; roomy?: boolean; projectPicker?: boolean;
 }) {
   const acts = items.filter((it): it is MenuAction => it !== 'sep');
   const hasIcons = acts.some((it) => it.icon);
   // The check column is only there for lists that mark a choice (or have no icons, to keep the text off the edge).
-  const hasChecks = !hasIcons || acts.some((it) => it.checked !== undefined);
+  const hasChecks = !projectPicker && (!hasIcons || acts.some((it) => it.checked !== undefined));
   return (
-    <div ref={listRef} className={`ctx-menu ${hasIcons ? 'with-icons' : ''} ${roomy ? 'roomy' : ''}`} role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()} onMouseEnter={onEnter}>
+    <div ref={listRef} className={`ctx-menu ${hasIcons ? 'with-icons' : ''} ${roomy ? 'roomy' : ''} ${projectPicker ? 'project-picker' : ''}`} role="menu" tabIndex={-1} aria-label={label} style={style} onContextMenu={(e) => e.preventDefault()} onMouseEnter={onEnter}>
       {items.map((it, i) => it === 'sep'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
@@ -215,9 +221,20 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
             {it.media}
             {hasIcons && <span className="ctx-icon">{it.icon ? <Icon name={it.icon} size={14} /> : null}</span>}
             {it.hint
-              ? <span className="ctx-text"><span className="truncate">{it.label}</span><span className="ctx-hint">{it.hint}</span></span>
+              ? <span className="ctx-text">
+                  <span className="truncate">{it.label}</span>
+                  <span className={it.warningHint ? 'ctx-warning' : 'ctx-hint'}>
+                    {it.warningHint && <Icon name="warning" size={12} />}{it.hint}
+                  </span>
+                </span>
               : <span className="truncate">{it.label}</span>}
             {it.tag && <span className="ctx-tag">{it.tag}</span>}
+            {((projectPicker && it.checked) || it.actionLabel) && (
+              <span className="ctx-row-actions">
+                {projectPicker && it.checked && <Icon name="check" size={14} className="ctx-selection" />}
+                {it.actionLabel && <span className="ctx-action-label">{it.actionLabel}</span>}
+              </span>
+            )}
             {it.submenu && <span className="ml-auto pl-3"><Icon name="chevron-right" size={12} /></span>}
           </Button>
         ))}
@@ -381,7 +398,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
   return (
     <>
       <List items={items} active={subOpen >= 0 && subActive < 0 ? subOpen : active} subOpen={subOpen} listRef={rootRef} label="Actions" roomy={menu.roomy}
-        style={rootStyle}
+        style={rootStyle} projectPicker={menu.projectPicker}
         onHover={hoverRoot}
         onPick={(i) => pick(items, i, true)} />
       {subOpen >= 0 && (

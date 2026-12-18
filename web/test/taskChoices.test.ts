@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import type { Agent, ConversationWithMembers, TaskOfferBlock } from 'shared';
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+import type { Agent, ConversationWithMembers, TaskOfferBlock, WorkspaceInfo } from 'shared';
+import { api } from '../src/api.ts';
+import TaskOfferCard from '../src/components/TaskOfferCard.tsx';
+import { useOnboarding } from '../src/onboarding.ts';
+import { useStore } from '../src/store.ts';
 import { workChoices } from '../src/taskChoices.ts';
 
 const block = (more: Partial<TaskOfferBlock> = {}): TaskOfferBlock => ({ type: 'task_offer', title: 'Add dark mode', brief: 'Do it.', status: 'open', ...more });
@@ -31,5 +38,41 @@ describe("the ways to work on a DM's suggested task", () => {
 
   it('keeps the old card in a channel', () => {
     expect(workChoices(block({ options: [{ label: 'Ada', agentIds: ['ada'] }] }), { kind: 'group', members: [] })).toBeNull();
+  });
+
+  it.each([true, false])('opens the chosen task channel when it is already in the channel list: %s', async (known) => {
+    const ws: WorkspaceInfo = { id: 'w1', name: 'Project', path: '/project', missing: false, color: '', logo: '', position: 0, createdAt: '', isGit: false, branch: null };
+    const source: ConversationWithMembers = {
+      ...dm(true), id: 'dm', title: 'Manager', workspaceId: ws.id, mode: 'work', maxAgentTurns: 5, maxCostUsd: null,
+      discussRounds: 1, orchestratorId: null, branch: null, starred: false, position: 0, archivedAt: null, createdAt: '', taskId: null, lastMessageAt: null,
+    };
+    const channel: ConversationWithMembers = { ...source, id: 'work', kind: 'group', title: 'add-dark-mode', taskId: 't1' };
+    const offer = block({ options: [{ label: 'Ada', agentIds: ['ada'] }, { label: 'Ada and Bo', agentIds: ['ada', 'bo'] }] });
+    const previous = useStore.getState();
+    const tipsSeen = useOnboarding.getState().tipsSeen;
+    const host = document.createElement('div');
+    const card = createRoot(host);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const start = vi.spyOn(api, 'startSuggestedTask').mockResolvedValue({ conversation: channel });
+    vi.spyOn(api, 'workspaces').mockResolvedValue({ workspaces: [ws], legacyWorktrees: [] });
+    const messages = vi.spyOn(api, 'messages').mockResolvedValue([]);
+    vi.spyOn(api, 'approvals').mockResolvedValue([]);
+    useStore.setState({ activeId: source.id, loaded: true, view: 'chat', workspaces: [ws], conversations: known ? [source, channel] : [source], loadTarget: vi.fn(), markRead: vi.fn() });
+
+    try {
+      await act(() => card.render(createElement(TaskOfferCard, { messageId: 'offer', block: offer, conv: source })));
+      await act(async () => { host.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1].click(); });
+      await act(async () => { host.querySelector<HTMLButtonElement>('.task-offer-start')!.click(); });
+      expect(start).toHaveBeenCalledWith('offer', ws.id, 1);
+      expect(useStore.getState().activeId).toBe(channel.id);
+      expect(useStore.getState().conversations.filter((c) => c.id === channel.id)).toEqual([channel]);
+      expect(messages).toHaveBeenCalledWith(channel.id);
+    } finally {
+      await act(() => card.unmount());
+      useStore.setState(previous);
+      useOnboarding.setState({ tipsSeen });
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 });

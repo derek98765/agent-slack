@@ -27,11 +27,17 @@ export async function ensureProjectFolder(workspaceId: string): Promise<boolean>
   catch (e) { await tell(e instanceof Error ? e.message : String(e), "Couldn't use that folder"); return false; }
 }
 
-/** Moves the DM to `ws` (null: No project). */
-export async function moveDm(conv: Pick<ConversationWithMembers, 'id' | 'workspaceId'>, ws: WorkspaceInfo | null): Promise<void> {
-  if ((conv.workspaceId ?? null) === (ws?.id ?? null)) return;
-  if (ws && !(await fixFolderBeforeMove(ws))) return;
-  await useStore.getState().moveDm(conv.id, ws?.id ?? null);
+/** Selecting an unavailable project reconnects its folder before changing the DM's project. */
+async function selectDmProject(conv: Pick<ConversationWithMembers, 'id' | 'workspaceId'>, ws: WorkspaceInfo | null): Promise<void> {
+  const needsFolder = ws && (ws.missing || ws.path === null);
+  if (needsFolder && !(await chooseWorkspaceFolder(ws))) return;
+
+  const store = useStore.getState();
+  if ((conv.workspaceId ?? null) !== (ws?.id ?? null)) {
+    await store.moveDm(conv.id, ws?.id ?? null);
+  } else if (needsFolder) {
+    await store.loadTarget(conv.id);
+  }
 }
 
 /** The chip's menu: every project (a check on the DM's), No project last, then Add project…, which creates one with its
@@ -39,12 +45,17 @@ export async function moveDm(conv: Pick<ConversationWithMembers, 'id' | 'workspa
 export function projectMenu(conv: Pick<ConversationWithMembers, 'id' | 'workspaceId'>): MenuSpec {
   const { workspaces, openPanel, leaveEditor } = useStore.getState();
   return [
-    ...workspaces.map((ws) => ({
-      icon: 'folder', label: ws.name, checked: conv.workspaceId === ws.id,
-      hint: ws.missing ? 'Folder missing on this laptop' : ws.path === null ? 'No folder on this laptop yet' : undefined,
-      onSelect: () => moveDm(conv, ws),
-    })),
-    { icon: 'folder', label: 'No project', checked: conv.workspaceId === null, hint: 'Its own empty scratch folder, outside every project', onSelect: () => moveDm(conv, null) },
+    ...workspaces.map((ws) => {
+      const needsFolder = ws.missing || ws.path === null;
+      return {
+        icon: 'folder', label: ws.name, checked: conv.workspaceId === ws.id,
+        hint: needsFolder ? 'Missing folder' : undefined,
+        warningHint: needsFolder,
+        actionLabel: needsFolder ? 'Update' : undefined,
+        onSelect: () => selectDmProject(conv, ws),
+      };
+    }),
+    { icon: 'folder', label: 'No project', checked: conv.workspaceId === null, hint: 'Its own empty scratch folder, outside every project', onSelect: () => selectDmProject(conv, null) },
     'sep',
     { icon: 'plus', label: 'Add project…', onSelect: () => leaveEditor(() => openPanel({ kind: 'addWorkspace', moveDm: conv.id })) },
   ];

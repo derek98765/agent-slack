@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { answerLines, checkReply, optionLabel, questionMessageText, type Message, type QuestionBlock, type QuestionItem } from 'shared';
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { answerLines, checkReply, optionLabel, questionMessageText, type Message, type QuestionBlock, type QuestionItem, type QuestionReply } from 'shared';
 import { emptyDraft, isAnswered, pick, pinnedQuestionIds, replyFrom, setOtherText } from '../src/questions.ts';
 import { headline } from '../src/activity.ts';
 import { summarizeCalls } from '../src/format.ts';
+import QuestionCard from '../src/components/QuestionCard.tsx';
+import { useStore } from '../src/store.ts';
 
 const single: QuestionItem = {
   question: 'Which date library?', header: 'Library', multiSelect: false,
@@ -60,6 +66,61 @@ describe('stage 32: the question card', () => {
     expect(checkReply([single], { answers: [{ selected: [], other: '  ' }] })).toMatch(/answer/);
     expect(checkReply([multi], { answers: [{ selected: ['Chat', 'Board'], other: 'x' }] })).toBeNull();
     expect(checkReply([single, multi], { decide: true })).toBeNull();
+  });
+
+  it('keeps the prompts and original numbers of saved choices, including multiple picks and custom text', () => {
+    const block: QuestionBlock = { type: 'question', status: 'answered', questions: [single, multi], reply: { answers: [
+      { selected: ['Moment'], other: null },
+      { selected: ['Settings', 'Board'], other: 'Login too' },
+    ] } };
+    const markup = renderToStaticMarkup(createElement(QuestionCard, { messageId: 'q1', block }));
+    expect(markup).toContain('Which date library?');
+    expect(markup).toContain('Which pages need dark mode?');
+    expect(markup).toContain('<span class="qc-key">2</span><span>Moment</span>');
+    expect(markup).toContain('<span class="qc-key">1</span><span>Settings</span>');
+    expect(markup).toContain('<span class="qc-key">3</span><span>Board</span>');
+    expect(markup).toContain('Login too');
+    expect(markup).not.toMatch(/date-fns|>Chat<|<button/);
+  });
+
+  it.each([
+    { role: 'radio', question: single, picks: [1], expected: ['2Moment'] },
+    { role: 'checkbox', question: multi, picks: [2, 0], expected: ['1Settings', '3Board'] },
+  ])('renders only the submitted $role choices', async ({ role, question, picks, expected }) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const previousAnswer = useStore.getState().answerQuestion;
+    const submit = vi.fn(async (_messageId: string, reply: QuestionReply) => {
+      render({ status: 'answered', reply });
+      return true;
+    });
+    const render = (state: Pick<QuestionBlock, 'status' | 'reply'>) => root.render(createElement(QuestionCard, {
+      messageId: 'q1', block: { type: 'question', questions: [question], ...state },
+    }));
+    const options = () => host.querySelectorAll<HTMLButtonElement>(`[role="${role}"]`);
+    useStore.setState({ answerQuestion: submit });
+
+    try {
+      await act(() => render({ status: 'open', reply: null }));
+      expect(options()).toHaveLength(question.options.length);
+      for (const index of picks) await act(async () => { options()[index].click(); });
+      if (question.multiSelect) {
+        expect(submit).not.toHaveBeenCalled();
+        expect(options()).toHaveLength(question.options.length);
+        expect([...options()].map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true']);
+        const submitButton = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Submit');
+        expect(submitButton).toBeDefined();
+        await act(async () => { submitButton!.click(); });
+      }
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(options()).toHaveLength(0);
+      expect([...host.querySelectorAll('.qc-answer')].map((item) => item.textContent)).toEqual(expected);
+    } finally {
+      await act(() => root.unmount());
+      useStore.setState({ answerQuestion: previousAnswer });
+      vi.unstubAllGlobals();
+    }
   });
 
   it('pins a waiting question, and an open one until the user posts after it', () => {
