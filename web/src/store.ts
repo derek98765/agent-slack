@@ -24,13 +24,14 @@ export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'proje
 export type NewAgentTab = 'custom' | 'templates' | 'import';
 export type MembersScreen = 'members' | 'add';
 
-/** The left rail: 'chat' is Home, the messaging UI (where the app opens; its sidebar holds Chat and Work, stage 56), Task
+/** The left rail: 'chat' is the messaging UI (where the app opens), shown by the rail's DMs and Projects (one per list,
+ *  `chatMode`), Task
  *  the board, Activity what needs the user, Agents your agents and the templates. Only the user moves between them:
  *  loading, another tab or a deletion may change the open conversation under a view, never the view. */
 export type View = 'chat' | 'task' | 'activity' | 'agents';
 
-/** Which list Home's sidebar shows (stages 50 and 56): Chat ('general': the DMs) or Work ('projects': every project's
- *  channels). The ids stay as they were before the rename, so the list saved in a browser still works. */
+/** Which list the sidebar shows, picked on the rail: DMs ('general') or Projects ('projects': every project's
+ *  channels). The ids stay as they were before the renames, so the list saved in a browser still works. */
 export type ChatMode = 'general' | 'projects';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
@@ -54,9 +55,14 @@ interface State {
    *  Forward record one place. When the app picks a conversation for you (the open one was deleted or is gone, Chat had
    *  nothing open) it reveals too, unless Home is on screen: then Home and the list stay. */
   select: (id: string, reveal?: boolean) => Promise<void>;
-  /** Which list Home's sidebar shows, remembered in this browser (stage 50). */
+  /** Which list the sidebar shows (the rail's DMs or Projects), remembered in this browser (stage 50). */
   chatMode: ChatMode;
   setChatMode: (mode: ChatMode) => void;
+  /** The conversation last open in each list, so picking a list on the rail brings it back. */
+  lastIn: Partial<Record<ChatMode, string>>;
+  /** The rail's DMs or Projects: shows that list, and when the open conversation is in the other one, opens the one
+   *  last open in this list (else its most recently active). With nothing in the list, the conversation stays. */
+  showList: (mode: ChatMode) => Promise<void>;
   /** Opens the closed project group holding a conversation, if any. */
   openGroupOf: (conversationId: string) => void;
   /** Every agent, with or without a DM (`GET /api/agents`), loaded with the conversations. */
@@ -185,7 +191,7 @@ interface State {
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** Where the closed project groups are saved in this browser. Above `create`, which reads it while the module loads. */
 const CLOSED_KEY = 'agent-chat.closedProjects';
-/** Where the sidebar's list (Chat or Work) is saved in this browser; above `create` too. */
+/** Where the sidebar's list (DMs or Projects) is saved in this browser; above `create` too. */
 const MODE_KEY = 'agent-chat.chatMode';
 
 /** Code outside the store that reacts to server events (notifications). */
@@ -228,7 +234,10 @@ export const useStore = create<State>((set, get) => ({
     ? { agentsProfile: agentId, ...withoutEditor(s) }
     : { agentPage: agentId, agentsProfile: null, view: 'chat', ...withoutEditor(s) })),
   select: async (id, reveal = false) => {
-    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(reveal ? revealIn(s, id) : {}) }));
+    set((s) => {
+      const list = modeOf(s.conversations, id);
+      return { activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(list ? { lastIn: { ...s.lastIn, [list]: id } } : {}), ...(reveal ? revealIn(s, id) : {}) };
+    });
     if (reveal) saveSidebar(get());
     try { localStorage.setItem(LAST_KEY, id); } catch { /* Chat starts on the first channel instead */ }
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
@@ -282,6 +291,18 @@ export const useStore = create<State>((set, get) => ({
   setChatMode: (chatMode) => {
     set({ chatMode });
     saveSidebar(get());
+  },
+  lastIn: {},
+  showList: async (mode) => {
+    const s = get();
+    s.setChatMode(mode);
+    s.setView('chat');
+    if (!s.activeId || modeOf(s.conversations, s.activeId) === mode) return;
+    const inList = visibleConversations(s.conversations).filter((c) => sidebarMode(c) === mode);
+    const last = inList.find((c) => c.id === s.lastIn[mode]);
+    const recent = [...inList].sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))[0];
+    const to = last ?? recent;
+    if (to) await get().select(to.id, true);
   },
   moveWorkspace: async (id, index) => {
     set((s) => ({ workspaces: applyWorkspaceMove(s.workspaces, id, index) }));

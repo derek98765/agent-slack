@@ -265,7 +265,7 @@ describe('stage 50: the sidebar follows what opens', () => {
     await s().load();
     const stop = trackNav();
     await s().openConversation('b1');
-    s().setChatMode('general'); // switching lists by hand is no new place
+    s().setChatMode('general'); // picking the other list on the rail is no new place
     await s().openConversation('dm-bea');
     expect(useNav.getState().places.map((p) => p.activeId)).toEqual(['dm-admin', 'b1', 'dm-bea']);
     s().toggleProject('B');
@@ -276,6 +276,20 @@ describe('stage 50: the sidebar follows what opens', () => {
     await settle();
     expect(s()).toMatchObject({ activeId: 'dm-admin', chatMode: 'general' });
     stop();
+  });
+});
+
+describe("the rail's DMs and Projects", () => {
+  it('bring back the conversation last open in that list, and keep one that is already in it', async () => {
+    await s().load();
+    await s().openConversation('b1');
+    await s().openConversation('dm-bea');
+    await s().showList('projects');
+    expect(s()).toMatchObject({ view: 'chat', chatMode: 'projects', activeId: 'b1' });
+    await s().showList('general');
+    expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-bea' });
+    await s().showList('general');
+    expect(s()).toMatchObject({ chatMode: 'general', activeId: 'dm-bea' });
   });
 });
 

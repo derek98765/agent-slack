@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceInfo } from 'shared';
 import { useStore } from '../src/store.ts';
 import Rail from '../src/components/Rail.tsx';
-import Sidebar from '../src/components/Sidebar.tsx';
 
 const ws = (id: string): WorkspaceInfo => ({ id, name: id, color: '', logo: '', path: `/${id}`, createdAt: '', isGit: true, branch: 'main', missing: false } as unknown as WorkspaceInfo);
 
@@ -37,22 +36,17 @@ describe('the sidebar switch and the profile menu, with the keyboard', () => {
     vi.unstubAllGlobals();
   });
 
-  it('moves focus and selection between Chat and Work', async () => {
-    useStore.setState({ chatMode: 'general', conversations: [] });
-    await show(Sidebar, '.sb-head [role="radio"][tabindex="0"]');
-    expect(document.querySelectorAll('.sb-head button')).toHaveLength(2);
-    expect(focused()).toBe('Chat');
-    expect(document.activeElement?.querySelector('svg [fill="currentColor"]')).not.toBeNull();
-    expect(document.querySelector('[role="radio"][aria-checked="false"] svg [fill="currentColor"]')).toBeNull();
-    await press('ArrowRight');
-    expect(focused()).toBe('Work');
-    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
-    expect(document.activeElement?.querySelector('svg [fill="currentColor"]')).not.toBeNull();
-    expect(document.querySelector('[role="radio"][aria-checked="false"] svg [fill="currentColor"]')).toBeNull();
-    expect(document.querySelector('nav')?.getAttribute('aria-label')).toBe('Work');
-    await press('Home');
-    expect(focused()).toBe('Chat');
-    expect(document.activeElement?.getAttribute('aria-checked')).toBe('true');
+  it("the rail's DMs and Projects pick the sidebar's list", async () => {
+    useStore.setState({ view: 'agents', chatMode: 'general', conversations: [] });
+    await show(Rail, '.rail-item');
+    const item = (name: string) => document.querySelector<HTMLButtonElement>(`.rail-item[aria-label^="${name}"]`)!;
+    await act(async () => item('Projects').click());
+    expect(useStore.getState()).toMatchObject({ view: 'chat', chatMode: 'projects' });
+    expect(item('Projects').getAttribute('aria-current')).toBe('page');
+    expect(item('DMs').getAttribute('aria-current')).toBeNull();
+    await act(async () => item('DMs').click());
+    expect(useStore.getState()).toMatchObject({ view: 'chat', chatMode: 'general' });
+    expect(item('DMs').getAttribute('aria-current')).toBe('page');
   });
 
   it('↓, ↑, Enter and Space open the profile menu on its first row', async () => {

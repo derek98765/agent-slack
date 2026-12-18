@@ -15,8 +15,8 @@
   --sb-live: var(--green); --item-live: var(--green); /* the working dot on a sidebar row, and on the picked one */
   --sb-ring: var(--accent); /* the focus ring of what sits on the frame (.on-frame) */
   --item-ring: var(--accent); --item-badge: rgb(var(--frame) / .18); /* on the picked row: the ⋯ button's focus ring, the ADMIN badge's fill */
-  /* The Chat | Work switch at the top of the sidebar (.seg.frame): a tinted track, its border, the other half's text and
-     working dot, and the picked half (its working dot is --item-live) */
+  /* A framed segmented control (.seg.frame), such as the team map's tabs: a tinted track, its border, the other half's
+     text and working dot, and the picked half (its working dot is --item-live) */
   --switch-track: var(--sb-bg-hover); --switch-line: var(--sb-border); --switch-ink: var(--sb-text); --switch-live: var(--sb-live);
   --switch-pick: var(--purple-200); --switch-pick-ink: var(--purple-900);
 

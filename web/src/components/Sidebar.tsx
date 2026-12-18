@@ -1,4 +1,4 @@
-import { Button, Tabs } from './ui/Controls.tsx';
+import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { DUR, spring } from '../motion.ts';
@@ -14,7 +14,6 @@ import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
 import { agentMenu, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
 import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
-import { railMarks } from './Rail.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
 import { roleOf } from '../agentsPage.ts';
 
@@ -77,55 +76,6 @@ const dmRole = (c: ConversationWithMembers): string | null => {
 const SIDEBAR_FOLDER_SIZE = 14;
 /** In place of an empty list of projects. A channel needs a project, so its form makes one from just a name (stage 56). */
 const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
-
-/** The two lists. Their ids are from before they were called Chat and Work (stage 56), so the list saved in a browser
- *  (`agent-chat.chatMode`) keeps working. */
-const MODES: { id: ChatMode; label: string; icon: string }[] = [
-  { id: 'general', label: 'Chat', icon: 'chats' },
-  { id: 'projects', label: 'Work', icon: 'folder-open' },
-];
-
-/** Chat | Work at the top of the sidebar (stages 50 and 56): which list shows. A radio group: Tab reaches the picked one,
- *  the arrow keys, Home and End pick the other. Work carries what needs you in a project's threads (the red badge),
- *  else the working dot while an agent works in one. */
-function ChatModeSwitch() {
-  const mode = useStore((s) => s.chatMode);
-  const setChatMode = useStore((s) => s.setChatMode);
-  const conversations = useStore((s) => s.conversations);
-  const unread = useStore((s) => s.unread);
-  const liveTurns = useStore((s) => s.liveTurns);
-  const items = useActivity((s) => s.items);
-  const marks = railMarks(conversations, unread, waitingByConversation(items), liveTurns);
-  const group = useRef<HTMLDivElement>(null);
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const at = MODES.findIndex((m) => m.id === mode), n = MODES.length;
-    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (at + 1) % n
-      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (at + n - 1) % n
-      : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    setChatMode(MODES[to].id);
-    group.current?.querySelectorAll('button')[to].focus();
-  };
-  const mark = marks.projects > 0 ? 'needs' : marks.projectsLive ? 'live' : null;
-  return (
-    <Tabs appearance="segmented" ref={group} className="frame" role="radiogroup" aria-label="Sidebar list" onKeyDown={onKeyDown}>
-      {MODES.map((m) => {
-        const marked = m.id === 'projects' ? mark : null;
-        const label = marked === 'needs' ? `${m.label}, ${marks.projects} need you` : marked === 'live' ? `${m.label}, an agent is working` : undefined;
-        return (
-          <Button appearance="plain" key={m.id} type="button" role="radio" aria-checked={mode === m.id} tabIndex={mode === m.id ? 0 : -1}
-            aria-label={label} onClick={() => setChatMode(m.id)}>
-            <Icon name={m.icon} size={13} filled={mode === m.id} />
-            <span className="truncate">{m.label}</span>
-            {marked === 'needs' && <span key={marks.projects} className="sb-badge" aria-hidden>{count(marks.projects)}</span>}
-            {marked === 'live' && <span className="sb-live shrink-0" aria-hidden />}
-          </Button>
-        );
-      })}
-    </Tabs>
-  );
-}
 
 /** A project's threads in their order (`orderProjectChannels`) and what marks them: used by the sidebar's Projects
  *  list (stage 50). */
@@ -236,8 +186,9 @@ export default function Sidebar() {
 
   return (
     <aside className="sb on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
+      {/* Which list this is: the rail's DMs or Projects picks it (`chatMode`). */}
       <div className="sb-head">
-        <ChatModeSwitch />
+        <h2 className="text-lead font-black truncate text-(--sb-text-strong)">{chatMode === 'projects' ? 'Projects' : 'DMs'}</h2>
       </div>
       {/* With no agents yet, the hint in the list has its own Create agent button instead. */}
       {(chatMode === 'projects' || !loaded || !hints.agents) && (
@@ -245,7 +196,7 @@ export default function Sidebar() {
           <Icon name="plus" size={13} />{chatMode === 'projects' ? 'Create project' : 'Create agent'}
         </Button>
       )}
-      <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Work' : 'Chat'}>
+      <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'DMs'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton mode={chatMode} /> : chatMode === 'projects' ? <ProjectsList /> : <>
         {/* It comes and goes with its channels: it grows in over the others (`nav` is `relative`). */}
