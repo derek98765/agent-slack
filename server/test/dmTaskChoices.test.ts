@@ -11,7 +11,7 @@ import { ApprovalBroker } from '../src/permissions.ts';
 import { ProfileStore } from '../src/profile.ts';
 import { ensureAdmin } from '../src/admin.ts';
 import type { RunTurnInput, RunTurnResult } from '../src/runner.ts';
-import { parseTaskBlock, replaceOlderOffers, resolveOptions, rosterProblem, taskOfferMessage } from '../src/taskOffers.ts';
+import { parseTaskBlock, replaceOlderOffers, resolveOptions, rosterProblem, settleTaskOffer, taskNews, taskOfferMessage } from '../src/taskOffers.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 
 describe('OPTION and PICK lines', () => {
@@ -104,7 +104,9 @@ async function setup(replies: Record<string, string>) {
   };
   const dm = await directChat('Dana', dana.id);
   const pmDm = await directChat('PM', 'pm');
+  const calls: RunTurnInput[] = [];
   const run = async (i: RunTurnInput): Promise<RunTurnResult> => {
+    calls.push(i);
     const text = replies[i.agent.name] ?? 'Done.';
     return { text, blocks: [{ type: 'text', text }], sessionId: i.sessionId ?? 's-1', costUsd: 0, error: null };
   };
@@ -121,7 +123,7 @@ async function setup(replies: Record<string, string>) {
   const settle = () => new Promise((r) => setTimeout(r, 40));
   const say = async (id: string, text: string) => { await call('POST', `/api/conversations/${id}/messages`, { text }); await settle(); await orchestrator.whenIdle(id); await settle(); };
   const offer = async (id: string) => (await db.listMessages(id)).filter((x) => taskOfferOf(x)).at(-1);
-  return { db, bus, shop, dana, dm, pmDm, call, say, offer };
+  return { db, bus, shop, dana, dm, pmDm, call, say, offer, calls, settle, idle: async (id: string) => { await settle(); await orchestrator.whenIdle(id); await settle(); } };
 }
 
 describe('the card a reply makes', () => {
@@ -161,10 +163,112 @@ describe('replaceOlderOffers', () => {
     const s = await setup({ Dana: 'TASK: Add dark mode\nGoal: a dark theme.' });
     await s.say(s.dm, 'add dark mode');
     const first = (await s.offer(s.dm))!;
-    const { settleTaskOffer } = await import('../src/taskOffers.ts');
     await settleTaskOffer(s.db, s.bus, first.id, { status: 'chatting' });
     await s.say(s.dm, 'also the sidebar');
     expect(taskOfferOf((await s.db.getMessage(first.id))!)!.status).toBe('replaced');
-    expect(replaceOlderOffers).toBeTypeOf('function');
+  });
+});
+
+describe('starting an option, and keeping chatting', () => {
+  const CARD = 'TASK: Add dark mode\nOPTION: Quick fix | Dana\nOPTION: Team | Dana, Ann\nGoal: a dark theme.';
+  const withCard = async (reply = CARD) => {
+    const s = await setup({ PM: reply });
+    const ann = s.db.createAgent({ name: 'Ann', description: 'Backend', engine: 'claude' });
+    await s.say(s.pmDm, 'add dark mode');
+    const id = (await s.offer(s.pmDm))!.id;
+    const status = async () => taskOfferOf((await s.db.getMessage(id))!)!;
+    const start = (body: object) => s.call('POST', `/api/messages/${id}/task/start`, { workspaceId: s.shop.id, ...body });
+    s.calls.length = 0;
+    return { s, ann, id, status, start };
+  };
+
+  it('starts a one-agent option with that agent alone', async () => {
+    const { s, id, status, start } = await withCard();
+    const r = await start({ option: 0 });
+    expect(r.status).toBe(201);
+    const chan = r.body.conversation.id as string;
+    await s.idle(chan);
+    expect(r.body.conversation.members.map((m: { name: string }) => m.name).sort()).toEqual(['Dana', 'PM']);
+    expect((await s.db.listMessages(chan))[0].text).toContain('@Dana, this is yours to do:');
+    expect(s.calls.map((c) => c.agent.name)).toEqual(['Dana']);
+    expect(await status()).toMatchObject({ status: 'started', chosen: 0 });
+    expect(id).toBeTruthy();
+  });
+  it('starts a team option with the Manager assigning the work', async () => {
+    const { s, status, start } = await withCard();
+    const r = await start({ option: 1 });
+    expect(r.status).toBe(201);
+    const chan = r.body.conversation.id as string;
+    await s.idle(chan);
+    expect(r.body.conversation.members.map((m: { name: string }) => m.name).sort()).toEqual(['Ann', 'Dana', 'PM']);
+    const [kickoff] = await s.db.listMessages(chan);
+    expect(kickoff.text).toContain('The agents for this are in the channel. Assign the work:');
+    expect(kickoff.blocks.some((b) => b.type === 'work_kickoff')).toBe(true);
+    expect(s.calls[0].agent.name).toBe('PM');
+    expect(await status()).toMatchObject({ status: 'started', chosen: 1 });
+  });
+  it('refuses an option whose agent went on vacation or became read-only, and leaves the card open', async () => {
+    const away = 'Dana is no longer available. Ask the Manager for another option.';
+    const a = await withCard();
+    a.s.db.updateAgent(a.s.dana.id, { status: 'vacation' });
+    const r = await a.start({ option: 0 });
+    expect(r).toMatchObject({ status: 409, body: { error: away } });
+    expect((await a.status()).status).toBe('open');
+    const b = await withCard();
+    b.s.db.updateAgent(b.s.dana.id, { disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'] });
+    expect(await b.start({ option: 0 })).toMatchObject({ status: 409, body: { error: away } });
+    expect((await b.status()).status).toBe('open');
+  });
+  it('checks the option number', async () => {
+    const { start, status } = await withCard();
+    expect(await start({ option: 'x' })).toMatchObject({ status: 400, body: { error: 'option must be a number' } });
+    expect(await start({ option: 1.5 })).toMatchObject({ status: 400, body: { error: 'option must be a number' } });
+    expect(await start({ option: 5 })).toMatchObject({ status: 400, body: { error: 'That option no longer exists.' } });
+    expect((await status()).status).toBe('open');
+  });
+  it('two options at once open one channel', async () => {
+    const { s, id } = await withCard();
+    const url = `/api/messages/${id}/task/start`;
+    const both = await Promise.all([s.call('POST', url, { workspaceId: s.shop.id, option: 0 }), s.call('POST', url, { workspaceId: s.shop.id, option: 1 })]);
+    expect(both.map((r) => r.status)).toEqual([201, 409]);
+    expect((await s.db.conversationsInWorkspace(s.shop.id)).filter((c) => !c.isMain)).toHaveLength(1);
+    await s.idle(both[0].body.conversation.id);
+  });
+  it('an old-style Manager card still starts with the Manager picking the team', async () => {
+    const { s, start, status } = await withCard('TASK: Add dark mode\nGoal: a dark theme.');
+    const r = await start({});
+    expect(r.status).toBe(201);
+    expect(r.body.conversation.members.map((m: { name: string }) => m.name)).toEqual(['PM']);
+    expect((await status()).chosen).toBeUndefined();
+    await s.idle(r.body.conversation.id);
+  });
+  it('keeps chatting, then starts, and cannot keep chatting on a started card', async () => {
+    const { s, id, status, start } = await withCard();
+    const chat = await s.call('POST', `/api/messages/${id}/task/chat`);
+    expect(chat.status).toBe(201);
+    expect((await status()).status).toBe('chatting');
+    expect((await s.call('POST', `/api/messages/${id}/task/chat`)).status).toBe(409);
+    const r = await start({ option: 0 });
+    expect(r.status).toBe(201);
+    await s.idle(r.body.conversation.id);
+    expect((await s.call('POST', `/api/messages/${id}/task/chat`)).status).toBe(409);
+  });
+  it('lets a chatting card go to the TODO, or be done here', async () => {
+    const a = await withCard();
+    await a.s.call('POST', `/api/messages/${a.id}/task/chat`);
+    expect((await a.s.call('POST', `/api/messages/${a.id}/task/todo`, { workspaceId: a.s.shop.id })).status).toBe(201);
+    expect((await a.status()).status).toBe('todo');
+    const s = await setup({ Dana: 'TASK: Add dark mode\nPICK: here\nGoal: a dark theme.' });
+    await s.say(s.dm, 'add dark mode');
+    const m = (await s.offer(s.dm))!;
+    await s.call('POST', `/api/messages/${m.id}/task/chat`);
+    expect((await s.call('POST', `/api/messages/${m.id}/task/here`)).status).toBe(201);
+    expect(taskOfferOf((await s.db.getMessage(m.id))!)!.status).toBe('here');
+    await s.settle();
+  });
+  it('tells the Manager the user wants to keep talking', async () => {
+    const { s, id } = await withCard();
+    await s.call('POST', `/api/messages/${id}/task/chat`);
+    expect(taskNews(await s.db.listMessages(s.pmDm), null)).toContain('"Add dark mode": the user wants to keep talking about it before choosing. Once they seem ready, suggest it again with the same title.');
   });
 });

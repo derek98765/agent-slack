@@ -151,6 +151,7 @@ export function taskNews(messages: Message[], lastSeenId: string | null): string
   return [
     ...started.map((o) => `- "${o.title}" was started and runs in its own channel, #${o.channel}.`),
     ...decided.filter((o) => o.status === 'todo').map((o) => `- "${o.title}" was added to the project's TODO.md, to be built later.`),
+    ...decided.filter((o) => o.status === 'chatting').map((o) => `- "${o.title}": the user wants to keep talking about it before choosing. Once they seem ready, suggest it again with the same title.`),
     ...reports.map((r) => `- "${r.title}" ${r.outcome === 'done' ? 'finished' : r.outcome === 'failed' ? 'failed' : 'was stopped'} in #${r.channel}: ${r.result.replace(/\s+/g, ' ')}`),
   ].join('\n');
 }
