@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { firstChatRoster, isSetupChatAnswer, setupNameAnswer, setupTeamAnswer, STARTER_AGENTS, starterPortrait, type SetupDraft } from 'shared';
+import {
+  firstChatClosing, firstChatRoster, firstChatTeamOffer, firstChatWorkPrompt, firstChatWorkReply, isFirstChatTaskPrompt, isFirstChatWorkPrompt,
+  setupNameAnswer, setupTeamAnswer, setupWorkAnswer, starterPortrait, workTeam, type SetupDraft,
+} from 'shared';
 import { openTestDb } from '../src/db.ts';
 import { EventBus } from '../src/events.ts';
 import { addFirstRunRoutes } from '../src/firstRun.ts';
@@ -46,18 +49,48 @@ describe('first-run provisioning', () => {
     expect(setupNameAnswer('My name is Hope')).toBe('Hope');
   });
 
-  it('reads only whole, clear typed answers to the onboarding cards', () => {
-    const all = STARTER_AGENTS.map(({ agent }) => agent.name);
-    expect(all).toEqual(['Design Engineer', 'Visual Designer', 'QA Reviewer']);
-    for (const text of ['add all', 'Yes', 'yes please', 'Yes, add them all!', 'add them', 'Add 3 agents', 'add all three']) expect(setupTeamAnswer(text), text).toEqual(all);
-    for (const text of ['skip', 'Skip for now', 'no thanks', 'I’ll skip for now.', 'not now']) expect(setupTeamAnswer(text), text).toEqual([]);
-    expect(setupTeamAnswer('add the design engineer and QA reviewer')).toEqual(['Design Engineer', 'QA Reviewer']);
-    expect(setupTeamAnswer('QA Reviewer, Visual Designer')).toEqual(['Visual Designer', 'QA Reviewer']);
-    for (const text of ['ok', 'add a data analyst', 'no, what can a developer do?', 'yes but not the developer', 'help me add all my files', 'Developer']) {
-      expect(setupTeamAnswer(text), text).toBeUndefined();
+  it('maps work answers to teams', () => {
+    expect(workTeam(['build'])).toEqual(['Design Engineer', 'Visual Designer', 'Bug Fixer', 'QA Reviewer']);
+    expect(workTeam(['slides'])).toEqual(['Ppt Designer', '2D Artist']);
+    expect(workTeam(['media'])).toEqual(['2D Artist', 'Video Animator']);
+    expect(workTeam(['slides', 'media'])).toEqual(['Ppt Designer', '2D Artist', 'Video Animator']);
+    expect(workTeam(['later'])).toEqual([]);
+    expect(firstChatWorkReply(['build', 'slides'])).toBe('I build websites or apps and make presentation slides.');
+    expect(firstChatWorkReply(['later'])).toBe('I’ll decide later.');
+  });
+
+  it('reads only whole, clear typed work answers', () => {
+    expect(setupWorkAnswer('slides')).toEqual(['slides']);
+    expect(setupWorkAnswer('Slides and videos')).toEqual(['slides', 'media']);
+    expect(setupWorkAnswer('websites, slides')).toEqual(['build', 'slides']);
+    expect(setupWorkAnswer('all')).toEqual(['build', 'slides', 'media']);
+    for (const t of ['later', 'skip', 'not sure', 'I’ll decide later.']) expect(setupWorkAnswer(t), t).toEqual(['later']);
+    for (const t of ['hi', 'what can you do?', 'I make slides for my boss every week', 'help']) expect(setupWorkAnswer(t), t).toBeUndefined();
+  });
+
+  it('reads typed team answers against the offered agents', () => {
+    const offered = ['Ppt Designer', '2D Artist'];
+    expect(setupTeamAnswer('add all', offered)).toEqual(offered);
+    expect(setupTeamAnswer('add the ppt designer', offered)).toEqual(['Ppt Designer']);
+    expect(setupTeamAnswer('QA Reviewer', offered)).toBeUndefined();
+    expect(setupTeamAnswer('skip', offered)).toEqual([]);
+    for (const text of ['Yes', 'yes please', 'Yes, add them all!', 'add them', 'Add 2 agents', 'add all two']) expect(setupTeamAnswer(text, offered), text).toEqual(offered);
+    for (const text of ['ok', 'add a data analyst', 'no, what can a developer do?', 'yes but not the developer', 'help me add all my files']) {
+      expect(setupTeamAnswer(text, offered), text).toBeUndefined();
     }
-    expect(isSetupChatAnswer('Just chatting.')).toBe(true);
-    expect(isSetupChatAnswer('can we chat about the project?')).toBe(false);
+  });
+
+  it('round-trips the new team offer and still reads old ones', () => {
+    const roster = firstChatRoster(firstChatTeamOffer(['Ppt Designer', '2D Artist']))!;
+    expect(roster.suggested).toBe(true);
+    expect(roster.agents.map((a) => a.name)).toEqual(['Ppt Designer', '2D Artist']);
+    expect(firstChatRoster('Nice to meet you, Alex! Here are 3 agents I’d suggest starting with.\n\n- **Design Engineer** · Designs and builds screens and flows in code.\n\nSelect to add agent(s) to team.')?.suggested).toBe(true);
+    expect(isFirstChatWorkPrompt(firstChatWorkPrompt('Avery'))).toBe(true);
+    expect(isFirstChatWorkPrompt(firstChatWorkPrompt())).toBe(true);
+    expect(firstChatWorkPrompt('Avery')).toBe('Nice to meet you, Avery! What do you mostly work on?');
+    expect(isFirstChatTaskPrompt('Great! Ready to start working anytime.\n\nJust let me know what task you would like to begin with.')).toBe(true);
+    expect(firstChatClosing(true, ['2D Artist'])).toMatch(/2D Artist needs Codex/);
+    expect(firstChatClosing(true, ['A', 'B'])).toMatch(/A and B need Codex: connect it and add them from the templates\.$/);
   });
 
   it.each([['claude', 'sonnet'], ['codex', 'gpt-6.2-sol']] as const)('uses the verified %s provider and advances the saved chat steps', async (engine, model) => {
