@@ -51,7 +51,9 @@ function joinParagraphs(parts: Part[]): void {
  *  shows; text between calls is the agent thinking aloud and folds into the tools row next to it. A turn with no tool
  *  calls shows all its text. While a turn is live, `liveText` (still streaming) adds only its finished bubbles.
  *  `keepLead` false (a later piece of a split reply): text before the first call folds too. */
-export function messageParts(blocks: MessageBlock[], liveText?: string, keepLead = true): Part[] {
+export function messageParts(allBlocks: MessageBlock[], liveText?: string, keepLead = true): Part[] {
+  // The app's own tools (mcp__app__…) are housekeeping: never shown in the chat, not even as a tools row.
+  const blocks = allBlocks.filter((b) => !(b.type === 'tool_use' && isAppTool(b.name)));
   const results = new Map(blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => [b.toolUseId, b]));
   const callAt = blocks.flatMap((b, i) => (b.type === 'tool_use' ? [i] : []));
   const firstCall = callAt[0] ?? -1;
@@ -230,11 +232,15 @@ const VERBS: Record<string, [string, string]> = {
   mcp__browser__type: ['Typed in', 'field'], mcp__browser__dev_server: ['Started', 'dev server'], AskUserQuestion: ['Asked', 'question'],
 };
 
-/** "Ran 3 commands, read 2 files" for a collapsed run of tool calls, in the order the tools were first used. */
+/** The app's own tools, which agents use to read and change the app (list agents, tasks, notes…). */
+export const isAppTool = (name: string) => name.startsWith('mcp__app__');
+
+/** "Ran 3 commands, read 2 files" for a collapsed run of tool calls, in the order the tools were first used. Never a
+ *  raw tool name: one we have no words for is just "tool". */
 export function summarizeCalls(calls: ToolCall[]): string {
   const counts = new Map<string, { verb: string; noun: string; n: number }>();
   for (const c of calls) {
-    const [verb, noun] = VERBS[c.use.name] ?? (c.use.name.startsWith('mcp__claude-in-chrome__') ? ['Used your Chrome', 'time'] : [`Used ${c.use.name}`, 'time']);
+    const [verb, noun] = VERBS[c.use.name] ?? (c.use.name.startsWith('mcp__claude-in-chrome__') ? ['Used your Chrome', 'time'] : ['Used', 'tool']);
     const k = `${verb}|${noun}`;
     counts.set(k, { verb, noun, n: (counts.get(k)?.n ?? 0) + 1 });
   }

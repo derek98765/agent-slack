@@ -110,8 +110,15 @@ describe('tool call grouping', () => {
     const [first, , last] = parts as Extract<(typeof parts)[number], { kind: 'tools' }>[];
     expect(summarizeCalls(first.calls)).toBe('Ran 2 commands, read 1 file');
     expect(summarizeCalls(last.calls)).toBe('Edited 2 files');
-    expect(summarizeCalls([{ use: use('f', 'TodoWrite') }])).toBe('Used TodoWrite 1 time');
+    expect(summarizeCalls([{ use: use('f', 'TodoWrite') }, { use: use('f2', 'mcp__notion__search') }])).toBe('Used 2 tools');
     expect(summarizeCalls([{ use: use('g', 'mcp__claude-in-chrome__navigate') }, { use: use('h', 'mcp__claude-in-chrome__computer') }])).toBe('Used your Chrome 2 times');
+  });
+
+  it("hides the app's own tool calls from the chat", async () => {
+    const { messageParts } = await import('../src/format.ts');
+    const use = (id: string, name: string) => ({ type: 'tool_use' as const, id, name, input: {} });
+    const parts = messageParts([use('a', 'mcp__app__list_agents'), { type: 'tool_result', toolUseId: 'a', content: 'x' } as never, { type: 'text', text: 'Nice brief.' }]);
+    expect(parts.map((p) => p.kind)).toEqual(['text']);
   });
 });
 
