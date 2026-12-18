@@ -5,9 +5,8 @@ Date: 2026-12-18. Status: draft for approval.
 ## Why
 
 Today the first chat's step 2 suggests the same three agents (Design Engineer, Visual Designer, QA Reviewer) to
-everyone. People who don't build software get a team that doesn't fit them. Oscar should first ask what the user does
-day to day, then suggest agents for that work. It is also the first moment Oscar can show that he thinks: when the
-user describes their own work, Oscar answers with the model, not a script.
+everyone. People who don't build software get a team that doesn't fit them. Oscar should first ask what the user works
+on, then suggest agents for that work.
 
 The first chat's last step changes too: the "Start a new project / Continue on existing project / Just chatting"
 card goes. After the team step Oscar ends the guided chat with an open message, and the user types whatever they want.
@@ -17,46 +16,40 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 
 ## Goals
 
-- After the name step, Oscar asks about the user's daily work on a pick-any card:
-  1. Build websites or apps
-  2. Make presentation slides
-  3. Others, with a text field
-- The team Oscar suggests depends on the answer:
-  - Build websites or apps → Design Engineer, Visual Designer, QA Reviewer.
-  - Make presentation slides → 2D Artist, Ppt Designer.
-  - Both → all five, in that order, no repeats.
-- When Others is ticked **and** has text, Oscar's reply is a real model turn: he says a line or two about the user's
-  work and shows the team card with the agents from the templates that fit (including the fixed picks above, if
-  those were ticked too).
+- After the name step, Oscar asks what the user works on, on a pick-any card:
+  1. Build websites or apps → Design Engineer, Visual Designer, QA Reviewer
+  2. Make presentation slides → Ppt Designer, 2D Artist
+  3. Generate images and videos → 2D Artist, 3D Artist, Video Animator
+  4. I'll decide later → no team suggested
+- Options 1–3 combine: the team is their agents in the order above, each once. Option 4 is exclusive.
 - A new built-in template, **Ppt Designer**, that makes HTML slides.
 - An agent whose provider isn't connected is still suggested, labelled unavailable, with a way to connect it.
-- After the team step the guided chat ends with an open message; no task card.
-- The demo (`/demo.html?step=guided`) walks through the new step.
+- After the team step (or option 4) the guided chat ends with an open message; no task card.
+- First run stays fully scripted: no model call anywhere in it. The demo (`/demo.html?step=guided`) does exactly what
+  the app does.
 
 ## Non-goals
 
+- A free-text "Others" answer, or any AI in first run.
 - New project behaviour in the Manager's DM. What exists (and what the DM task-choices work adds) is what the user
   gets after the open message.
 - Skills for the Ppt Designer. It is a template with a description and instructions only.
 - PowerPoint, Keynote or Google Slides output. HTML slides only.
-- Changing the team card's look, or how adding agents works.
+- Changing the team card's look, or how adding agents works, beyond the availability labels.
 
 ## Anti-goals
 
-- Oscar creating agents himself during first run. He only suggests; the user adds them on the card, as today.
-- A model turn when the user only ticked the fixed options. Those stay instant and scripted.
-- First run getting stuck when the model fails. There is always a scripted fallback.
+- First run waiting on anything slow or failing. Every step answers at once.
+- Suggesting a team to someone who said they'll decide later.
 
 ## Approaches
 
-- **A. A real Oscar turn with a new tool that suggests templates (picked by the owner).** When Others has text, the
-  answer goes to Oscar as a normal turn. A new app tool, `suggest_starter_team`, lets him pick templates; the server
-  posts the team card from it. The existing `suggest_team` can't be reused: it picks agents that already exist, and in
-  first run none do.
-- B. A hidden one-shot model call maps the Others text to template ids, and Oscar's reply stays scripted. Faster and
-  cheaper, but Oscar says nothing about the user's work, so the AI is invisible.
-- C. Scripted suggestion at once, then an AI follow-up adding more agents. No wait, but two team messages for one
-  answer is clumsy.
+- **Scripted card with fixed options (picked by the owner).** Four fixed options, each mapping to a fixed set of
+  templates. Instant, predictable, works the same in the demo.
+- A free-text "Others" answered by a real Oscar turn with a `suggest_starter_team` tool (first picked, then dropped by
+  the owner): it needed a time limit, a fallback and a new tool, and made first run depend on the model.
+- A hidden one-shot model call mapping free text to templates: cheaper, but the AI is invisible and it still needs a
+  fallback. Dropped with the free-text answer.
 
 ## Decided
 
@@ -64,53 +57,56 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 
 `guided_setup_step` becomes: `name` → **`work`** → `team` → `done`. The `task` step goes.
 
-1. **Name answered** (card or typed): Oscar replies "Nice to meet you, {name}! What kind of work do you do day to
-   day?" with the work card. Step becomes `work`.
-2. **Name skipped:** the user's line becomes "I’ll share my name later." and Oscar replies "No problem. What kind of
-   work do you do day to day?" with the work card. *(My call: the old "Can you introduce me to the team first?" no
-   longer fits.)*
-3. **Work answered, fixed options only:** the user's message is sent (see wording below), Oscar's scripted team offer
-   follows after the usual typing delay, step becomes `team`.
-4. **Work answered with Others text:** the user's message is sent and goes to Oscar as a model turn. Step stays `work`
-   until the tool posts the card, then becomes `team`.
-5. Team step works as today (card or typed answer). Answering it (add or skip) posts the user's line, then Oscar's
-   closing message, and the step becomes `done`. Guided setup is over.
+1. **Name answered** (card or typed): Oscar replies "Nice to meet you, {name}! What do you mostly work on?" with the
+   work card. Step becomes `work`.
+2. **Name skipped:** the user's line becomes "I’ll share my name later." and Oscar replies "No problem. What do you
+   mostly work on?" with the work card. *(My call: the old "Can you introduce me to the team first?" no longer fits.)*
+3. **Work answered with options 1–3:** the user's message is sent (wording below), Oscar's team offer follows after the
+   usual typing delay, step becomes `team`.
+4. **Work answered with "I'll decide later":** the user's message is sent, Oscar's closing message (skipped wording)
+   follows, step becomes `done`.
+5. **Team answered** (card or typed, add or skip): the user's line, then Oscar's closing message, step becomes `done`.
+   Guided setup is over.
 
 ### The work card
 
-- Reuses the question card's pick-any look (`.qc`, `OptionRow` with `multi`, the inline "Something else" field),
-  inside the guided row like the other first-run cards.
-- Title: "What do you work on day to day?". Kicker: none. Rows: "Build websites or apps", "Make presentation slides",
-  then the text field with the placeholder "Others: describe your work". Typing in the field ticks Others.
-- Buttons: "Skip" (quiet, left) and primary "Continue" (right), enabled once at least one row is ticked or the field
-  has text.
-- **Skip** sends "I’ll tell you later." and Oscar shows the Build team (the current default). *(My call: same team as
-  today, so skipping behaves as first run does now.)*
-- **What the user's message says** (shown in the chat as theirs, and what Oscar reads):
-  - "I build websites or apps." / "I make presentation slides." / "I build websites or apps and make presentation
-    slides."
-  - With Others: the above (if any) plus "Also: {text}", or just "{text}" when only Others was filled.
-- **Typed answers** in the composer while the work card waits count as an Others answer (a model turn), except a
-  whole "skip" / "later", which acts as Skip. *(My call: anything typed there is the user describing their work.)*
+- Reuses the question card's pick-any look (`.qc`, `OptionRow` with `multi`: numbered rows, a check when on, ↑↓ and
+  1–4 keys), inside the guided row like the other first-run cards.
+- Title: "What do you mostly work on?". Rows: "Build websites or apps", "Make presentation slides", "Generate images
+  and videos", "I’ll decide later". Ticking "I’ll decide later" clears the others; ticking any other clears it.
+- One primary "Continue" button, enabled once a row is ticked. No separate Skip: "I’ll decide later" is the skip.
+- **What the user's message says:** the picked labels joined as a sentence: "I build websites or apps.", "I build
+  websites or apps and make presentation slides.", "I make presentation slides, and generate images and videos.";
+  "I’ll decide later." for option 4. *(Exact joining left to the builder.)*
+- **Typed answers** while the card waits count only when whole and unambiguous, as on the team card: "websites",
+  "apps", "slides", "images", "videos" and combinations ("slides and videos"), "all", "later" / "skip" / "not sure".
+  Anything else is ordinary chat; Oscar's setup note tells him the card is waiting. *(My call: same rule as the other
+  first-run cards.)*
 - Answered, the card collapses to a compact line listing what was picked, like the other first-run cards.
 
-### Scripted team offer
+### The team offer
 
-- The pool of first-run agents (`STARTER_AGENTS` in `shared/src/firstChat.ts`) grows to five: Design Engineer, Visual
-  Designer, QA Reviewer, 2D Artist, Ppt Designer, each with its one-line overview (2D Artist: "Makes illustrations,
-  icons and images for your slides."). The offer lists only the picked
-  ones; `firstChatStarterSelection`, `setupTeamAnswer`, `createStarterAgents` and the card's Add buttons work over the
-  pool, but only accept names that the offer showed.
+- The pool of first-run agents (`STARTER_AGENTS` in `shared/src/firstChat.ts`) grows to seven, each with a one-line
+  overview for the card:
+  - Design Engineer: "Designs and builds screens and flows in code."
+  - Visual Designer: "Shapes the visual style and polishes the interface."
+  - QA Reviewer: "Tests changes and reviews code."
+  - Ppt Designer: "Turns your ideas into clear HTML slide decks."
+  - 2D Artist: "Makes illustrations, icons and images."
+  - 3D Artist: "Makes 3D models, scenes and renders."
+  - Video Animator: "Makes motion graphics and short videos."
+- The offer lists only the agents the picked options imply. `firstChatStarterSelection`, `setupTeamAnswer`,
+  `createStarterAgents` and the compact card's Add buttons work over the pool, but accept only names the offer showed.
 - Intro line becomes "Here are the agents I’d suggest for your work." `firstChatRoster` keeps reading every older
   intro, so old transcripts still show their card.
-- The Manager's setup note (`setupCardContext`) for `team` names the agents on the offer, not a fixed list. For `work`
-  it says the work card is waiting and not to suggest a team in plain text.
+- The Manager's setup note (`setupCardContext`) for `work` says the work card is waiting; for `team` it names the
+  agents on the offer, not a fixed list. Both say not to create agents himself.
 
 ### Agents whose provider isn't connected
 
 - A template can name the provider it needs: a new optional `needsEngine` field on `AgentTemplate`. Set only on 2D
-  Artist (`codex`), which makes images through Codex. *(My call: every other template runs on any provider, and keeps
-  taking Oscar's provider and model at creation, as today.)*
+  Artist (`codex`), which makes images through Codex. *(My call: every other template, Video Animator included, runs on
+  any provider and keeps taking Oscar's provider and model at creation, as today.)*
 - An agent with `needsEngine` is created on that provider (its template's model), not Oscar's.
 - On the team card, such an agent shows whether it is **available** (that provider is ready on this laptop) or
   **unavailable**:
@@ -119,48 +115,31 @@ only removes the card and ends the guided flow; it adds no new project behaviour
     `.hint-box` line: "Connect Codex to add 2D Artist." with a "Connect Codex" button. That button uses the same
     connect flow as setup (`connectSetupProvider`: opens Terminal to sign in), then re-checks the providers; once
     ready, the row turns available and ticks itself.
-  - The same applies on the compact card's per-agent Add button after the step: disabled with "Needs Codex" until
-    connected.
+  - The compact card's per-agent Add button after the step: disabled with "Needs Codex" until connected.
 - Readiness comes from `GET /api/setup/providers`, read when the card shows and after Connect.
-- The server refuses to add an unavailable agent (409 "Connect Codex first."), so a typed "add all" adds only the
-  available ones, and Oscar's line says which were left out and why. *(My call.)*
-- Oscar's AI turn is told which templates' providers aren't connected, so his text doesn't promise them.
+- The server refuses to add an unavailable agent (409 "Connect Codex first."). A typed "add all" adds only the
+  available ones, and Oscar's closing message says which were left out and why. *(My call.)*
+- If every agent on the offer is unavailable, Add is disabled and only Skip for now and Connect remain.
 
 ### Closing message
 
-- After the team answer, Oscar posts (scripted, after the typing delay):
+- Oscar posts (scripted, after the typing delay):
   - Added: "Great, we’re ready to start whenever you are. Tell me what you’d like to get done and I’ll bring in the
     right person, or message any agent directly in the sidebar."
-  - Skipped: "No problem, you can add agents anytime. Tell me what you’d like to get done and I’ll bring in the right
-    person."
+  - Skipped (team skipped or "I'll decide later"): "No problem, you can add agents anytime. Tell me what you’d like to
+    get done and I’ll bring in the right person."
+  - Some left out for a provider: the added wording plus "{names} need{s} Codex: connect it and add them from the
+    templates."
 - No card under it. The composer gets focus. Every later message is ordinary Manager chat.
-- The task card (`GuidedSetup` step `task`), `finish-task`, `isSetupChatAnswer` handling and the `task` text in
-  `setupCardContext` go. Old installs saved at step `task` are treated as `done`. Old transcripts keep reading:
-  `isFirstChatTaskPrompt` still recognises the old wordings so their messages render as plain text, with no card.
-- The `starterWorkspaceId` / per-agent Add buttons after the step keep working for `done`, as today.
-
-### The AI path
-
-- The user's message runs as a normal Manager DM turn. `setupCardContext('work')` for this turn tells Oscar: the user
-  just described their work; reply in one or two sentences about it, then call `suggest_starter_team` with the
-  smallest set of templates that fits (at most 5), each with a short reason; never list the team in plain text; don't
-  create agents.
-- **`suggest_starter_team`** (app tool, Manager DM only, only while the step is `work`):
-  `{ templates: { id: string; reason: string }[] }`, 1 to 5 entries, ids from `list_templates`. The server checks the
-  ids, posts the team offer as an Oscar message right after his reply text (same roster format and card as the
-  scripted offer, with his reasons as the role lines), and sets the step to `team`. Called a second time, or after the
-  step moved on, it returns an error and posts nothing.
-- Any built-in template may be suggested, not only the five in the pool. *(My call: that is the point of asking.)* So
-  the pool used to validate and create agents becomes "the templates on this offer", stored with the offer.
-- **Fixed options ticked too:** the turn's note lists the agents those imply and tells Oscar to include them.
-- **Fallback:** if the turn ends (done, failed, stopped or timed out) and the step is still `work`, the server posts
-  the scripted offer for the fixed options ticked, or the Build team if only Others was filled, and moves to `team`.
-  Same if the provider isn't ready when the answer arrives (no turn is tried).
+- The task card (`GuidedSetup` step `task`), `finish-task`, the `isSetupChatAnswer` handling and the `task` text in
+  `setupCardContext` go. Installs saved at step `task` are treated as `done`. `isFirstChatTaskPrompt` keeps recognising
+  the old wordings so old transcripts render those messages as plain text, with no card.
+- The per-agent Add buttons on the compact team card after the step keep working for `done`, as today.
 
 ### Ppt Designer template
 
 - `shared/src/templates.ts`: id `ppt-designer`, category Creative, name "Ppt Designer", avatar 📊, portrait
-  `gwen-ho.webp`, default model settings (`t()` defaults), no skills.
+  `gwen-ho.webp`, `t()` defaults, no skills.
 - Description: "Presentation designer: turns ideas, notes and outlines into clear HTML slide decks".
 - Persona (instructions), short:
   - Makes slide decks as one self-contained HTML file (inline CSS and JS, no build step), 16:9, one idea per slide.
@@ -170,38 +149,23 @@ only removes the card and ends the guided flow; it adds no new project behaviour
     save it as PDF.
   - Keeps text short, large and readable; uses the project's fonts and colours when there are some.
   - Saves to `slides/<name>.html` in the project (or the folder's root when there's no project) and gives the path.
-- Overview line on the team card: "Turns your ideas into clear HTML slide decks."
-
-### Decided after review (my calls)
-
-- **Time limit:** if no team card has been posted 30 seconds after the user's answer, the scripted offer is posted and
-  the step moves to `team`. A tool call after that is refused.
-- **Order:** the tool records the pick; the card is posted when Oscar's turn ends, so it always comes after his text.
-  The fallback posts from the same place.
-- **Ticked options are guaranteed:** the server merges the agents implied by the ticked fixed options into Oscar's
-  pick (spec order, scripted overviews as their reasons), even past 5.
-- **No agent creation:** `create_agent` is blocked for the Manager while the step is `work`.
 
 ### Demo
 
-- The demo backend adds the `work` step, the scripted path and the closing message exactly as the server, and drops
-  the task step. In the demo Codex counts as not connected, so 2D Artist shows unavailable; Connect Codex makes it
-  available after a short pretend wait. *(My call.)*
-- Others in the demo can't call a model: after the typing delay Oscar posts "This is a demo, so I can’t read that
-  properly. In the real app I’d suggest agents for it." followed by the scripted offer for the fixed options ticked,
-  or the Build team. *(My call.)*
+- The demo backend follows the same steps, cards and wording as the server, and drops the task step. Codex counts as
+  not connected, so 2D Artist shows unavailable; Connect Codex makes it available after a short pretend wait.
+  *(My call.)*
 
 ### DESIGN.md
 
 - Update the first-run paragraph (line 337): it still describes the four-agent team and the old wording. Describe the
-  work card, the scripted and AI team offers, the five-agent pool, unavailable agents, and the closing message.
+  work card, the option-to-team mapping, the seven-agent pool, unavailable agents, and the closing message.
 
 ## Left to the builder
 
-- Where the work card's state lives (a `work` step in `SetupState` like `name` and `task`).
-- The exact text of the turn note for `work`, within what's above.
-- How the server notices "turn ended and step still `work`" (likely the orchestrator's turn-end hook for the Manager
-  DM).
-- Tests: shared parsing (`firstChatRoster` with the new intro and old ones, team answers over the pool), server step
-  transitions (scripted, AI with tool call, AI fallback, skip, typed answer), the tool's checks, demo backend steps.
-  The two `firstChat` web tests that fail today should be fixed or updated as part of this.
+- Where the work card's picks live (stored with the step, or read back from the user's message like the team roster).
+- The exact sentence joining for the user's message.
+- Tests: shared parsing (`firstChatRoster` with the new intro and old ones, typed work and team answers over the
+  pool), server step transitions (each option, combinations, decide later, typed answers, unavailable agents, old
+  `task` installs), demo backend steps. The two `firstChat` web tests that fail today should be fixed or updated as part
+  of this.
