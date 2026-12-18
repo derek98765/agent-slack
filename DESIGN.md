@@ -426,6 +426,8 @@ reducedMotion="user"` keeps only fades, and the CSS turns off shimmers, presses 
 - Modals: 432px (small), 468px (discard question), 576px (form), 864px (settings), 1008px (wide); never wider than the window minus 29px.
   The box has 20–22px padding; the footer with the buttons sticks to the bottom.
 - Only the list that overflows scrolls. Headers, toolbars and footers stay put.
+- The chat follows what comes in (messages, replies being written, approvals) only while it shows its end, within 80px.
+  Someone scrolled up to read stays where they are. Opening a conversation or sending a message still goes to the end.
 - Everything works at 922px wide. Check 1440px too.
 - Spacing steps: 4, 6, 8, 10, 12, 16, 20, 24, 29px.
 

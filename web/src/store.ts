@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type Agent, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
@@ -844,15 +845,43 @@ export function isWorking(s: { liveTurns: Record<string, LiveTurn>; queues: Reco
   return liveTurnsFor(s.liveTurns, conversationId).length > 0 || (s.queues[conversationId]?.length ?? 0) > 0;
 }
 
+/** The conversations with a turn running. Changes only when a turn starts or ends, not while its text streams in. */
+export function useLiveConversationIds(): ReadonlySet<string> {
+  const key = useStore((s) => [...new Set(Object.values(s.liveTurns).map((t) => t.conversationId))].sort().join('\n'));
+  return useMemo(() => new Set(key ? key.split('\n') : []), [key]);
+}
+
 /** The turns currently running in a conversation, in start order. */
 export function liveTurnsFor(turns: Record<string, LiveTurn>, conversationId: string): LiveTurn[] {
   return Object.values(turns).filter((t) => t.conversationId === conversationId);
 }
 
+/** Streamed text arrives in small pieces, dozens a second for each agent. They are held this long and passed on as one
+ *  piece per turn: with a render for every piece, the chat froze while several agents wrote at once. */
+const DELTA_FLUSH_MS = 50;
+
 export function connectWebSocket(): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
   let opened = false;
+  const deltas = new Map<string, string>();
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  const dispatch = (e: ServerEvent) => {
+    useStore.getState().handle(e);
+    useTasks.getState().handle(e);
+    useActivity.getState().handle(e);
+    for (const fn of serverEventListeners) {
+      try { fn(e); } catch (err) { console.error('server event listener failed:', err); }
+    }
+  };
+  const flush = () => {
+    clearTimeout(flushTimer);
+    flushTimer = undefined;
+    const held = [...deltas];
+    deltas.clear();
+    if (closed) return;
+    for (const [turnId, text] of held) dispatch({ type: 'turn.delta', turnId, text });
+  };
   const open = () => {
     if (closed) return;
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -871,15 +900,17 @@ export function connectWebSocket(): () => void {
     ws.onmessage = (ev) => {
       if (closed) return;
       const e = JSON.parse(ev.data) as ServerEvent;
-      useStore.getState().handle(e);
-      useTasks.getState().handle(e);
-      useActivity.getState().handle(e);
-      for (const fn of serverEventListeners) {
-        try { fn(e); } catch (err) { console.error('server event listener failed:', err); }
+      if (e.type === 'turn.delta') {
+        deltas.set(e.turnId, (deltas.get(e.turnId) ?? '') + e.text);
+        flushTimer ??= setTimeout(flush, DELTA_FLUSH_MS);
+        return;
       }
+      // Text held back comes first: a turn's next block or its end must not overtake it.
+      if (deltas.size) flush();
+      dispatch(e);
     };
     ws.onclose = () => { if (!closed) setTimeout(open, 1000); };
   };
   open();
-  return () => { closed = true; ws?.close(); };
+  return () => { closed = true; clearTimeout(flushTimer); ws?.close(); };
 }
