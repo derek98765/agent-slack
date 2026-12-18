@@ -1,5 +1,5 @@
 import { api } from '../api.ts';
-import GuidedSetup from './GuidedSetup.tsx';
+import GuidedSetup, { WorkCard } from './GuidedSetup.tsx';
 import { useSetup } from '../setup.ts';
 import { Button, Card, Pill } from './ui/Controls.tsx';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, taskReportOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
+import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatWorkPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, taskReportOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
 import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -170,8 +170,9 @@ export default function MessagePane() {
   const teamOfferId = !archived && (guidedStep === 'team' || starterMain)
     ? list.find((message) => message.sender === 'agent' && firstChatRoster(message.text)?.suggested)?.id
     : undefined;
-  const taskPromptId = !archived && guidedStep === 'task'
-    ? list.find((message) => message.sender === 'agent' && isFirstChatTaskPrompt(message.text))?.id
+  // The work card sits under the Manager's work question while it waits (one card, however often the list renders).
+  const workPromptId = !archived && guidedStep === 'work'
+    ? list.find((message) => message.sender === 'agent' && isFirstChatWorkPrompt(message.text))?.id
     : undefined;
   const talk = isDiscussionChannel(conv);
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
@@ -354,9 +355,9 @@ export default function MessagePane() {
                 activeTeamProposalId={!projectTeam?.opened && !projectTeam?.decision ? projectTeam?.id : undefined}
                 chosenProjectTeam={item.id === projectTeam?.id ? projectTeam?.decision?.agentIds : undefined}
                 onActivity={finished ? (button) => openActivity(traceForReply(finished, undefined), button) : undefined} />;
-              if (item.id === taskPromptId) return <Fragment key={item.id}>
+              if (item.id === workPromptId) return <Fragment key={item.id}>
                 {fresh(item.id) ? <motion.div {...variants(slideUp)}>{row}</motion.div> : row}
-                <div className="guided-row"><GuidedSetup conversationId={conv.id} step="task" /></div>
+                <div className="guided-row"><WorkCard key={conv.id} conversationId={conv.id} /></div>
               </Fragment>;
               return fresh(item.id) ? <motion.div key={item.id} {...variants(slideUp)}>{row}</motion.div> : row;
             })

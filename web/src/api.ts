@@ -1,4 +1,4 @@
-import type { HqChannels, AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoBarInfo, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, SessionReviewState, TaskResultState, PreviewStatus } from 'shared';
+import type { HqChannels, AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoBarInfo, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, WorkChoice, SessionReviewState, TaskResultState, PreviewStatus } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -244,8 +244,8 @@ export const api = {
   connectSetupProvider: (engine: AgentEngine) => post(`/api/setup/providers/${engine}/connect`, 'POST', {}).then((r) => json<{ ok: true }>(r)),
   startSetup: () => post('/api/setup/start', 'POST', {}).then((r) => json<SetupState>(r)),
   completeSetup: (draft: SetupDraft) => post('/api/setup/complete', 'POST', draft).then((r) => json<SetupState>(r)),
-  advanceSetup: (step: 'name' | 'team' | 'dismiss-team' | 'finish-task', starterNames?: string[]) =>
-    post('/api/setup/advance', 'POST', { step, starterNames }).then((r) => json<SetupState>(r)),
+  advanceSetup: (step: 'name' | 'work' | 'team' | 'dismiss-team', extra?: { starterNames?: string[]; work?: WorkChoice[] }) =>
+    post('/api/setup/advance', 'POST', { step, ...extra }).then((r) => json<SetupState>(r)),
   addSetupStarter: (name: string) => post('/api/setup/starter-agent', 'POST', { name }).then((r) => json<ConversationWithMembers>(r)),
   engines: () => fetch('/api/engines').then((r) => json<EnginesInfo>(r)),
   portraits: () => fetch('/api/portraits').then((r) => json<{ id: string; url: string }[]>(r)),
