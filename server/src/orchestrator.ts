@@ -1,4 +1,4 @@
-import { currentTeamProposal, effectiveMode, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, STARTER_AGENTS, taskOfferOf, taskReportOf, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
+import { currentTeamProposal, effectiveMode, isProjectPlanningChannel, movedTo, onVacation, runsReadOnly, sessionEngine, taskOfferOf, taskReportOf, type Agent, type AgentHandover, type AgentSession, type ConversationWithMembers, type EditsMode, type Message } from 'shared';
 import { buildBesidePrompt, channelTaskRule, droppedNote, isDroppedNote, parseBeside, queuedNote } from './beside.ts';
 import { addChannelMembers } from './channels.ts';
 import type { Db } from './db.ts';
@@ -7,6 +7,7 @@ import {
   buildDiscussNote, buildOrchestratorPrompt, buildPickSpeakersPrompt, buildWrapUpPrompt, isPass, parseRoutingReply, shapeReply,
   type ParsedReply,
 } from './routing.ts';
+import { offeredNames } from './firstRun.ts';
 import { readyAlternativeProviders } from './setupProviders.ts';
 import type { TurnCoordinator } from './turns.ts';
 import { agentMemory, memoryStatus } from './memoryIndex.ts';
@@ -97,14 +98,15 @@ export function saidElsewhere(messages: Message[], at: number, lastSeenId: strin
   return between.slice(left).filter((m) => m.sender !== 'system' || movedTo(m) !== undefined).map((m) => `[${nameOf(m)}]: ${m.text}`).join('\n');
 }
 
-/** What the Manager is told while an onboarding card waits in its chat. */
-function setupCardContext(step: string | null): string {
+/** What the Manager is told while an onboarding card waits in its chat. `offered`: the agents the team card shows. */
+function setupCardContext(step: string | null, offered: string[]): string {
   if (step === 'name') return 'The app is showing an optional name form. Answer the user’s message without asking for their name again.';
-  if (step === 'team') {
-    const team = STARTER_AGENTS.map(({ agent }) => agent.name).join(', ');
-    return `The app is showing a card that suggests adding these agents to the user’s team: ${team}. It is still waiting. Answer the user’s message. To add them the user picks on the card or replies “add all” or “skip”, so don’t create these agents yourself.`;
+  if (step === 'work') {
+    return 'The app is showing a card asking what the user mostly works on (Build websites or apps, Make presentation slides, Generate images and videos, I’ll decide later). It is still waiting. Answer the user’s message; don’t suggest a team in plain text or create agents yourself.';
   }
-  if (step === 'task') return 'You told the user you are ready to start and asked what task they would like to begin with, and the app is showing a card with: Start a new project, Continue on existing project, Just chatting. It is still waiting. Answer the user’s message; to start or open a project, point them to the card.';
+  if (step === 'team') {
+    return `The app is showing a card that suggests adding these agents to the user’s team: ${offered.join(', ')}. It is still waiting. Answer the user’s message. To add them the user picks on the card or replies “add all” or “skip”, so don’t create these agents yourself.`;
+  }
   return '';
 }
 
@@ -777,7 +779,7 @@ export class Orchestrator {
     const setupStep = conv.kind === 'direct' && agent.admin ? await db.getSetting('guided_setup_step') : null;
     const alternatives = agent.admin ? readyAlternativeProviders(agent.engine) : [];
     const setupContext = [
-      setupCardContext(setupStep),
+      setupCardContext(setupStep, setupStep === 'team' ? await offeredNames(db, conversationId) : []),
       alternatives.length ? `Other ready providers: ${alternatives.join(', ')}. If the user asks about providers or choosing a new agent, you can mention these options.` : '',
     ].filter(Boolean).join(' ');
     const text = setupContext ? `(${setupContext})\n\n${asked.text}` : asked.text;

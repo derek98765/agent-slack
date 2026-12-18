@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, taskOfferOf, type Agent } from 'shared';
+import { cleanupOf, firstChatRoster, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, taskOfferOf, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import SessionReviewCard from './SessionReviewCard.tsx';
 import { formatTime, imagePaths, isSpoken, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
@@ -199,7 +199,6 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const isLive = item.liveText !== undefined;
   const conv = conversations.find((c) => c.id === activeId);
   const inChannel = conv?.kind === 'group';
-  const taskPrompt = group.sender === 'agent' && !isLive && isFirstChatTaskPrompt(item.text);
   const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
   const proposedTeam = group.sender === 'agent' && !isLive ? item.blocks.find((block) => block.type === 'team_proposal') : undefined;
   const messageRows: Part[] = proposedTeam ? [{ kind: 'text', key: 'team', text: '' }] : attached
@@ -249,7 +248,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   };
 
   return (
-    <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap${highlighted ? ' highlight' : ''}${taskPrompt ? ' first-chat-task-message' : ''}`} onContextMenu={onContextMenu}>
+    <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap${highlighted ? ' highlight' : ''}`} onContextMenu={onContextMenu}>
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;

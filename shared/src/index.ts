@@ -1033,4 +1033,4 @@ export interface SetupDraft {
 
 export type SetupState =
   | { page: 'welcome' | 'provider' }
-  | { page: 'app'; guidedStep: 'name' | 'team' | 'task' | null; conversationId: string | null; chiefEngine: AgentEngine | null; starterWorkspaceId?: string };
+  | { page: 'app'; guidedStep: 'name' | 'work' | 'team' | null; conversationId: string | null; chiefEngine: AgentEngine | null; starterWorkspaceId?: string };

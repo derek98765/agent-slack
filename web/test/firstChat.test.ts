@@ -1,93 +1,242 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationWithMembers, Message, SetupState } from 'shared';
 import MessagePane from '../src/components/MessagePane.tsx';
 import { createBackend } from '../src/demo/backend.ts';
 import { useStore } from '../src/store.ts';
 import { useSetup } from '../src/setup.ts';
+import { createTeamBackend } from '../src/demo/teamBackend.ts';
+import { firstChatClosing, firstChatTeamOffer, firstChatWorkPrompt, type Agent, type SetupProviders } from 'shared';
 
-it.each([
-  { action: 'sending a name', userReply: 'My name is Avery' },
-  { action: 'skipping the name', userReply: 'I’ll share my name later. Can you introduce me to the team first?' },
-])('shows Oscar typing before suggesting agents after $action in demo onboarding', ({ action, userReply }) => {
+const base = new URL('http://localhost/api/');
+/** The demo backend at the guided step, with helpers to call it and read the Manager's DM. */
+function guidedDemo() {
+  const backend = createBackend('guided', () => {});
+  const call = (method: string, path: string, body: Record<string, unknown> = {}) => backend(method, new URL(path, base), body);
+  const dm = (call('GET', 'conversations').data as ConversationWithMembers[]).find((c) => c.kind === 'direct')!;
+  const texts = () => (call('GET', `conversations/${dm.id}/messages`).data as Message[]).map(({ sender, text }) => `${sender}: ${text}`);
+  const state = () => call('GET', 'setup').data as SetupState & { guidedStep?: string | null };
+  return { call, dm, texts, state };
+}
+
+describe('demo backend: the work question', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('asks about work after the name, then offers the team for the picks', () => {
+    const { call, dm, texts, state } = guidedDemo();
+    expect(call('POST', `conversations/${dm.id}/messages`, { text: 'My name is Avery' }).status).toBe(200);
+    expect(texts().slice(-2)).toEqual(['user: My name is Avery', `agent: ${firstChatWorkPrompt('Avery')}`]);
+    expect(state().guidedStep).toBe('work');
+    expect(call('POST', 'setup/advance', { step: 'work', work: ['media'] }).data).toMatchObject({ guidedStep: 'team' });
+    expect(texts().slice(-2)).toEqual(['user: I generate images and videos.', `agent: ${firstChatTeamOffer(['2D Artist', 'Video Animator'])}`]);
+  });
+
+  it('asks about work after a skipped name', () => {
+    const { call, texts, state } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    expect(texts().slice(-2)).toEqual(['user: I’ll share my name later.', `agent: ${firstChatWorkPrompt()}`]);
+    expect(state().guidedStep).toBe('work');
+  });
+
+  it('ends setup with the closing message for "I’ll decide later"', () => {
+    const { call, texts } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    expect(call('POST', 'setup/advance', { step: 'work', work: ['later', 'build'] }).status).toBe(400);
+    expect(call('POST', 'setup/advance', { step: 'work', work: ['later'] }).data).toMatchObject({ guidedStep: null });
+    expect(texts().slice(-2)).toEqual(['user: I’ll decide later.', `agent: ${firstChatClosing(false, [])}`]);
+  });
+
+  it('takes a typed work answer and a typed team answer, leaving out agents that need Codex', () => {
+    const { call, dm, texts, state } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', `conversations/${dm.id}/messages`, { text: 'slides and videos' });
+    expect(texts().slice(-2)).toEqual(['user: slides and videos', `agent: ${firstChatTeamOffer(['Ppt Designer', '2D Artist', 'Video Animator'])}`]);
+    expect(state().guidedStep).toBe('team');
+    call('POST', `conversations/${dm.id}/messages`, { text: 'add all' });
+    expect(texts().slice(-2)).toEqual(['user: add all', `agent: ${firstChatClosing(true, ['2D Artist'])}`]);
+    expect(state().guidedStep).toBe(null);
+    const agents = (call('GET', 'agents').data as Agent[]).map(({ name }) => name);
+    expect(agents).toEqual(['Oscar', 'Ppt Designer', 'Video Animator']);
+  });
+
+  it('refuses agents that need Codex until it is connected, then makes them on Codex', () => {
+    vi.useFakeTimers();
+    const { call } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['slides'] });
+    expect((call('GET', 'setup/providers').data as SetupProviders).codex.state).toBe('not-installed');
+    expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Ppt Designer', '2D Artist'] })).toEqual({ status: 409, data: { error: 'Connect Codex first.' } });
+    expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Video Animator'] }).status).toBe(400);
+    expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Ppt Designer'] }).data).toMatchObject({ guidedStep: null });
+    expect(call('POST', 'setup/starter-agent', { name: '2D Artist' })).toEqual({ status: 409, data: { error: 'Connect Codex first.' } });
+    expect(call('POST', 'setup/starter-agent', { name: 'Video Animator' }).status).toBe(400);
+
+    expect(call('POST', 'setup/providers/codex/connect').status).toBe(200);
+    vi.advanceTimersByTime(1_499);
+    expect((call('GET', 'setup/providers?fresh=true').data as SetupProviders).codex.state).not.toBe('ready');
+    vi.advanceTimersByTime(1);
+    expect((call('GET', 'setup/providers?fresh=true').data as SetupProviders).codex.state).toBe('ready');
+    expect(call('POST', 'setup/starter-agent', { name: '2D Artist' }).status).toBe(200);
+    expect((call('GET', 'agents').data as Agent[]).find(({ name }) => name === '2D Artist')).toMatchObject({ engine: 'codex' });
+  });
+
+  it('has no task step any more', () => {
+    const { call } = guidedDemo();
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['later'] });
+    expect(call('POST', 'setup/advance', { step: 'finish-task' }).status).toBe(400);
+  });
+});
+
+it('team demo: the three starters are Design Engineer, Visual Designer and QA Reviewer', () => {
+  const { handle } = createTeamBackend(() => {}, 1);
+  const agents = handle('GET', new URL('agents', base), {}).data as Agent[];
+  expect(agents.filter((agent) => !agent.admin).map(({ id, name }) => [id, name]))
+    .toEqual([['design', 'Design Engineer'], ['visual', 'Visual Designer'], ['qa', 'QA Reviewer']]);
+});
+
+/** Renders the Manager's DM in MessagePane against the demo backend, as the app would after each step. */
+function withDemoPane(run: (demo: {
+  call: (method: string, path: string, body?: Record<string, unknown>) => { status: number; data: unknown };
+  dm: ConversationWithMembers; render: () => string; sync: () => void;
+}) => void) {
   const initial = useStore.getInitialState();
   const original = { ...initial };
   const setup = useSetup.getInitialState();
   const originalSetup = { ...setup };
-
   vi.useFakeTimers();
   try {
     const { handle } = useStore.getState();
     const backend = createBackend('guided', (event) => {
       if (event.type === 'message.created' || event.type === 'conversation.changed') handle(event);
     });
-    const url = new URL('http://localhost/api/conversations');
-    const conversations = backend('GET', url, {}).data as ConversationWithMembers[];
+    const call = (method: string, path: string, body: Record<string, unknown> = {}) => backend(method, new URL(path, base), body);
+    const conversations = call('GET', 'conversations').data as ConversationWithMembers[];
     const dm = conversations.find((conversation) => conversation.kind === 'direct')!;
     useStore.setState({ conversations, loadedMsgs: { [dm.id]: true } });
+    /** What a reload or a setup.changed event reads: the step, the conversations and the providers. */
+    const sync = () => {
+      setup.state = call('GET', 'setup').data as SetupState;
+      setup.providers = call('GET', 'setup/providers').data as SetupProviders;
+      useStore.setState({ conversations: call('GET', 'conversations').data as ConversationWithMembers[] });
+    };
     const render = () => {
       Object.assign(initial, useStore.getState(), { activeId: dm.id });
       return renderToStaticMarkup(createElement(MessagePane));
     };
-    const reply = action === 'skipping the name'
-      ? backend('POST', new URL('/api/setup/advance', url), { step: 'name' })
-      : backend('POST', new URL(`/api/conversations/${dm.id}/messages`, url), { text: userReply });
-    expect(reply.status).toBe(200);
-    setup.state = { page: 'app', guidedStep: 'team', conversationId: dm.id, chiefEngine: 'claude' };
-
-    vi.advanceTimersByTime(1_999);
-    const typing = render();
-    expect(typing).toContain(userReply);
-    expect(typing).toContain('aria-label="Oscar is typing"');
-    expect(typing).not.toContain('Here are 3 agents');
-
-    vi.advanceTimersByTime(1);
-    const replied = render();
-    expect(replied).not.toContain('aria-label="Oscar is typing"');
-    expect(replied).toContain('Here are 3 agents I’d suggest starting with.');
-    expect(replied.indexOf('Select to add agent(s) to team.')).toBeLessThan(replied.indexOf('Design Engineer'));
-    expect(replied.match(/type="checkbox"/g)).toHaveLength(3);
-    expect(replied.match(/<input[^>]*checked=""[^>]*>/g)).toHaveLength(3);
-    expect(replied).not.toContain('Select all');
-    expect(replied.indexOf('Skip for now')).toBeLessThan(replied.indexOf('View other agents'));
-    expect(replied).toContain('View other agents');
-    expect(replied).toMatch(/<button(?![^>]*disabled)[^>]*>Add 3 agents/);
-    expect(replied).not.toContain('Not now');
-
-    const confirmation = backend('POST', new URL('/api/setup/advance', url), { step: 'team', starterNames: ['Design Engineer', 'QA Reviewer'] });
-    expect(confirmation.data).toMatchObject({ guidedStep: 'task' });
-    setup.state = confirmation.data as SetupState;
-    const beforePrompt = render();
-    expect(beforePrompt).toContain('Add 2 agents to my team.');
-    expect(beforePrompt).toContain('aria-label="Oscar is typing"');
-    expect(beforePrompt).not.toContain('Next, what would you like to begin with?');
-    expect(beforePrompt).toContain('aria-label="Add Visual Designer"');
-    expect(beforePrompt.match(/>Added<\/button>/g)).toHaveLength(2);
-    vi.advanceTimersByTime(2_000);
-    const afterPrompt = render();
-    expect(afterPrompt).toContain('Looks good.');
-    expect(afterPrompt).toContain('Next, what would you like to begin with?');
-    expect(afterPrompt).toContain('>Select an option</h2>');
-    expect(afterPrompt.indexOf('Next, what would you like to begin with?')).toBeLessThan(afterPrompt.indexOf('Select an option'));
-    expect(afterPrompt.match(/class="[^"]*qc-row/g)).toHaveLength(3);
-    expect(afterPrompt).toContain('Start a new project');
-    expect(afterPrompt).toContain('Continue on existing project');
-    expect(afterPrompt).toContain('Just chatting');
-    expect(afterPrompt).not.toContain('>Continue</button>');
-    const updated = backend('GET', url, {}).data as ConversationWithMembers[];
-    expect(updated.find((conversation) => conversation.isMain)?.members.map(({ name }) => name)).toEqual(['Oscar', 'Design Engineer', 'QA Reviewer']);
-    expect(backend('POST', new URL('/api/setup/starter-agent', url), { name: 'Visual Designer' }).status).toBe(200);
-    const afterAdd = render();
-    expect(afterAdd).not.toContain('aria-label="Add Visual Designer"');
-    expect(afterAdd.match(/>Added<\/button>/g)).toHaveLength(3);
+    sync();
+    run({ call, dm, render, sync });
   } finally {
     Object.assign(setup, originalSetup);
     Object.assign(initial, original);
     useStore.setState(original, true);
     vi.useRealTimers();
   }
+}
+
+const workCards = (html: string) => html.match(/>What do you mostly work on\?<\/h2>/g) ?? [];
+
+it.each([
+  { action: 'sending a name', userReply: 'My name is Avery', prompt: firstChatWorkPrompt('Avery') },
+  { action: 'skipping the name', userReply: 'I’ll share my name later.', prompt: firstChatWorkPrompt() },
+])('shows Oscar typing before asking about work after $action in demo onboarding', ({ action, userReply, prompt }) => {
+  withDemoPane(({ call, dm, render, sync }) => {
+    const reply = action === 'skipping the name'
+      ? call('POST', 'setup/advance', { step: 'name' })
+      : call('POST', `conversations/${dm.id}/messages`, { text: userReply });
+    expect(reply.status).toBe(200);
+    sync();
+
+    vi.advanceTimersByTime(1_999);
+    const typing = render();
+    expect(typing).toContain(userReply);
+    expect(typing).toContain('aria-label="Oscar is typing"');
+    expect(typing).not.toContain('What do you mostly work on?');
+    expect(workCards(typing)).toHaveLength(0);
+
+    vi.advanceTimersByTime(1);
+    const replied = render();
+    expect(replied).not.toContain('aria-label="Oscar is typing"');
+    expect(replied).toContain(prompt);
+    expect(replied).not.toContain('How should I call you?');
+  });
+});
+
+it('shows one work card under the work prompt, with the four options and Continue off until one is picked', () => {
+  withDemoPane(({ call, render, sync }) => {
+    call('POST', 'setup/advance', { step: 'name' });
+    sync();
+    vi.advanceTimersByTime(2_000);
+    const html = render();
+    expect(workCards(html)).toHaveLength(1);
+    expect(html.indexOf('No problem. What do you mostly work on?')).toBeLessThan(html.indexOf('>What do you mostly work on?</h2>'));
+    const card = html.slice(html.indexOf('>What do you mostly work on?</h2>'));
+    expect([...card.matchAll(/class="qc-label">([^<]+)</g)].map(([, label]) => label))
+      .toEqual(['Build websites or apps', 'Make presentation slides', 'Generate images and videos', 'I’ll decide later']);
+    expect(card.match(/class="[^"]*qc-row/g)).toHaveLength(4);
+    expect(card).toMatch(/<button[^>]*disabled=""[^>]*>Continue<\/button>/);
+    // As after a reload: still one card.
+    sync();
+    expect(workCards(render())).toHaveLength(1);
+  });
+});
+
+it('offers the team for slides, marking 2D Artist as needing Codex', () => {
+  withDemoPane(({ call, render, sync }) => {
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['slides'] });
+    sync();
+    vi.advanceTimersByTime(2_000);
+    const html = render();
+    expect(workCards(html)).toHaveLength(0);
+    expect(html).toContain('I make presentation slides.');
+    expect(html).toContain('Here are the agents I’d suggest for your work.');
+    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+    expect(html).toMatch(/<input[^>]*aria-label="Ppt Designer"[^>]*>/);
+    expect(html).not.toMatch(/<input(?=[^>]*disabled="")[^>]*aria-label="Ppt Designer"/);
+    expect(html).toMatch(/<input(?=[^>]*checked="")[^>]*aria-label="Ppt Designer"/);
+    const artist = html.slice(html.indexOf('aria-label="2D Artist"') - 300, html.indexOf('</li>', html.indexOf('aria-label="2D Artist"')));
+    expect(artist).toMatch(/<input(?![^>]*checked)(?=[^>]*disabled="")[^>]*aria-label="2D Artist"/);
+    expect(artist).toContain('Needs Codex');
+    expect(html.match(/Needs Codex/g)).toHaveLength(1);
+    expect(html).toContain('Connect Codex to add 2D Artist.');
+    expect(html).toMatch(/<button[^>]*>Connect Codex<\/button>/);
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Add 1 agent<\/button>/);
+
+    // Once Codex is connected, 2D Artist turns on and ticks itself.
+    call('POST', 'setup/providers/codex/connect');
+    vi.advanceTimersByTime(1_500);
+    sync();
+    const connected = render();
+    expect(connected).not.toContain('Needs Codex');
+    expect(connected).not.toContain('Connect Codex');
+    expect(connected).toMatch(/<input(?=[^>]*checked="")(?![^>]*disabled)[^>]*aria-label="2D Artist"/);
+    expect(connected).toMatch(/<button(?![^>]*disabled)[^>]*>Add 2 agents<\/button>/);
+  });
+});
+
+it('ends the guided chat with the closing message and no card after the team answer', () => {
+  withDemoPane(({ call, render, sync }) => {
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['slides'] });
+    expect(call('POST', 'setup/advance', { step: 'team', starterNames: ['Ppt Designer'] }).status).toBe(200);
+    sync();
+    vi.advanceTimersByTime(2_000);
+    const html = render();
+    expect(html).toContain('Add 1 agent to my team.');
+    expect(html.lastIndexOf('Add 1 agent to my team.')).toBeLessThan(html.indexOf(firstChatClosing(true, [])));
+    expect(workCards(html)).toHaveLength(0);
+    expect(html).not.toContain('How should I call you?');
+    expect(html).not.toContain('Select an option');
+    expect(html).not.toContain('type="checkbox"');
+    // The compact team card: Ppt Designer added, 2D Artist's Add waits for Codex.
+    expect(html.match(/>Added<\/button>/g)).toHaveLength(1);
+    expect(html).toMatch(/<button(?=[^>]*disabled="")[^>]*aria-label="Add 2D Artist"[^>]*>Needs Codex<\/button>/);
+    const messages = call('GET', 'conversations').data as ConversationWithMembers[];
+    expect(messages.find((c) => c.isMain)?.members.map(({ name }) => name)).toEqual(['Oscar', 'Ppt Designer']);
+  });
 });
 
 it('shows project team suggestions only inside the selectable chat card', () => {

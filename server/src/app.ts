@@ -8,7 +8,7 @@ import {
   isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, isSetupChatAnswer, PREVIEW_PAGES_MAX } from 'shared';
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, PREVIEW_PAGES_MAX } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
 import { ChatTasks } from './chatTasks.ts';
@@ -20,7 +20,7 @@ import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
 import { listHqChannels, removeHqChannels } from './hqChannels.ts';
-import { addFirstRunRoutes, finishFirstChatTask, postFirstChatName, postFirstChatTeam } from './firstRun.ts';
+import { addFirstRunRoutes, postFirstChatName, postFirstChatTeam, postFirstChatWork } from './firstRun.ts';
 import { EngineSwitcher } from './engineSwitch.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
 import { pickTraits, portraitPrompt } from './portraitTraits.ts';
@@ -987,10 +987,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
     if (patch.branch !== undefined && patch.branch !== conv.branch) (await db.resetSessions(conv.id));
     (await db.updateConversation(conv.id, patch));
-    if (body.workspaceId !== undefined) {
-      await moveDmProject(db, bus, conv, body.workspaceId as string | null);
-      if (body.workspaceId && conv.members[0]?.admin) await finishFirstChatTask(db, bus);
-    }
+    if (body.workspaceId !== undefined) await moveDmProject(db, bus, conv, body.workspaceId as string | null);
     if (patch.mode && patch.mode !== conv.mode) {
       const note = (await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${MODE_NAMES[patch.mode]} mode.` }));
       bus.emit({ type: 'message.created', message: note });
@@ -1178,7 +1175,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
         bus.emit({ type: 'setup.changed' });
         return c.json({ message: introduction.message }, 201);
       }
-      const answered = await postFirstChatTeam(db, bus, conv.id, manager, words);
+      const answered = await postFirstChatWork(db, bus, conv.id, manager, words) ?? await postFirstChatTeam(db, bus, conv.id, manager, words);
       if (answered) return c.json({ message: answered }, 201);
     }
     const paths: string[] = [];
@@ -1206,8 +1203,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     else if (inferred && 'move' in inferred) conv = await moveDmProject(db, bus, conv, inferred.move.id);
     const message = (await db.insertMessage(admin ? { conversationId: conv.id, sender: 'agent', agentId: admin.id, kind: 'relay', text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
-    // Other messages leave the last card waiting: only picking "Just chatting" or opening a project ends it.
-    if (manager && (named || isSetupChatAnswer(words))) await finishFirstChatTask(db, bus);
     if (inferred && 'ask' in inferred) await postProjectOffer(db, bus, conv.id, message, inferred.ask, home);
     else orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
@@ -1255,10 +1250,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.option !== undefined && !Number.isInteger(body.option)) return c.json({ error: 'option must be a number' }, 400);
     try {
       const started = await chatTasks.start(c.req.param('id'), body.workspaceId, body.option as number | undefined);
-      // The card's tip has done its job, and so has first run's "what would you like to begin with?".
+      // The card's tip has done its job.
       await markTipSeen('start_task');
-      const chat = await db.getConversation(started.message?.conversationId ?? '');
-      if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
       return c.json(started, 201);
     } catch (e) { return refused(c, e); }
   });
@@ -1269,8 +1262,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     try {
       const message = await chatTasks.addToTodo(c.req.param('id'), body.workspaceId);
       await markTipSeen('add_todo');
-      const chat = await db.getConversation(message?.conversationId ?? '');
-      if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
       return c.json({ message }, 201);
     } catch (e) { return refused(c, e); }
   });

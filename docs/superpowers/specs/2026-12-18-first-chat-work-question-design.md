@@ -33,7 +33,6 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 - A free-text "Others" answer, or any AI in first run.
 - New project behaviour in the Manager's DM. What exists (and what the DM task-choices work adds) is what the user
   gets after the open message.
-- Skills for the Ppt Designer. It is a template with a description and instructions only.
 - PowerPoint, Keynote or Google Slides output. HTML slides only.
 - Changing the team card's look, or how adding agents works, beyond the availability labels.
 
@@ -139,9 +138,13 @@ only removes the card and ends the guided flow; it adds no new project behaviour
 ### Ppt Designer template
 
 - `shared/src/templates.ts`: id `ppt-designer`, category Creative, name "Ppt Designer", avatar 📊, portrait
-  `van-chow.webp`, `t()` defaults, no skills.
+  `van-chow.webp`, `t()` defaults, skills `~/.claude/skills/standard-ppt-slides` and
+  `~/.claude/skills/editorial-ppt-slides` (from opstack; bundled like Video Animator's). *(Owner, after the opstack
+  pull showed these skills exist.)*
 - Description: "Presentation designer: turns ideas, notes and outlines into clear HTML slide decks".
 - Persona (instructions), short:
+  - Uses standard-ppt-slides for everyday work decks (charts, data, speaker notes) and editorial-ppt-slides for a
+    striking talk or launch deck.
   - Makes slide decks as one self-contained HTML file (inline CSS and JS, no build step), 16:9, one idea per slide.
   - Asks for the audience, the goal, rough length and any brand colours or logo when they aren't clear.
   - Starts from an outline the user can approve before designing slides.
