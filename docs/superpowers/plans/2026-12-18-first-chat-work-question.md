@@ -55,16 +55,14 @@ these files. Don't edit those.
   ```ts
   const byId = (id: string) => BUILT_IN_TEMPLATES.find((t) => t.id === id)!;
   expect(byId('3d-artist').portrait).toBe('neville-yiu.webp');
-  expect(byId('ppt-designer')).toMatchObject({ name: 'Ppt Designer', category: 'Creative', portrait: 'van-chow.webp', skills: [] });
+  expect(byId('ppt-designer')).toMatchObject({ name: 'Ppt Designer', category: 'Creative', portrait: 'van-chow.webp', skills: ['~/.claude/skills/standard-ppt-slides', '~/.claude/skills/editorial-ppt-slides'] });
   expect(byId('bug-fixer')).toMatchObject({ name: 'Bug Fixer', category: 'Build', portrait: 'chris-wong.webp', model: 'sonnet' });
   expect(byId('bug-fixer').skills.length).toBeGreaterThan(0);
   expect(BUILT_IN_TEMPLATES.filter((t) => t.needsEngine).map((t) => [t.id, t.needsEngine])).toEqual([['2d-artist', 'codex']]);
   ```
 - [ ] **Step 2: Run** `npm test --workspace=server -- stage30` → FAIL.
-- [ ] **Step 3: Pull opstack.** Ask the owner before switching GitHub accounts: `gh auth switch --user derek98765`,
-  `git -C ~/Projects/opstack pull`, `git -C ~/Projects/opstack submodule update --init --recursive`, then
-  `gh auth switch --user web3derek`. If the owner declines, bundle from the local copy and say so in the report.
-- [ ] **Step 4: Bundle Bug Fixer.** Add `'bug-fixer'` to `TEMPLATES` in `bundle-opstack.ts` (and its type union in the
+- [ ] **Step 3: opstack is already pulled** (aee86f3). Don't pull or switch GitHub accounts.
+- [ ] **Step 4: Bundle.** Do Step 5's `templates.ts` edits first (the bundler copies the skills `templates.ts` names), then: Add `'bug-fixer'` to `TEMPLATES` in `bundle-opstack.ts` (and its type union in the
   generated file follows), run `npm run bundle-opstack`. Check the diff: only `bug-fixer` added and its skills copied;
   if the other three templates' text changed because opstack moved on, keep it (that is what bundling is for) and
   mention it in the commit message.
@@ -75,7 +73,8 @@ these files. Don't edit those.
   `Bug fixer: fixes clear bugs and small tasks with an obvious solution, including visual and mobile layout fixes`,
   `...OPSTACK_TEMPLATES['bug-fixer'], model: 'sonnet'`. Add Ppt Designer last in Creative: avatar 📊, description
   `Presentation designer: turns ideas, notes and outlines into clear HTML slide decks`, persona from the spec's six
-  bullets ("Ppt Designer template"), written in the second person like the 2D Artist's.
+  bullets ("Ppt Designer template"), written in the second person like the 2D Artist's, with
+  skills `['~/.claude/skills/standard-ppt-slides', '~/.claude/skills/editorial-ppt-slides']`.
 - [ ] **Step 6: Run** `npm test --workspace=server -- stage30 skills` and `npm test --workspace=web -- stage30 portraits` → PASS.
 - [ ] **Step 7: Commit** `Add the Ppt Designer and Bug Fixer templates`.
 

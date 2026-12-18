@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SetupState } from 'shared';
+import type { SetupProviders, SetupState } from 'shared';
 import type { SetupView } from './motion.ts';
 import { api, HttpError } from './api.ts';
 
@@ -22,6 +22,10 @@ interface SetupStore {
   step: SetupView;
   setState: (state: SetupState) => void;
   load: () => Promise<void>;
+  /** The providers' status, for the first chat's team card (which agents need Codex). Null until first read. */
+  providers: SetupProviders | null;
+  /** Reads the providers again (`fresh` skips the server's one-minute cache). A failed read keeps the last one. */
+  loadProviders: (fresh?: boolean) => Promise<SetupProviders | null>;
 }
 
 function loadError(error: unknown): SetupLoadError {
@@ -36,7 +40,9 @@ function loadError(error: unknown): SetupLoadError {
   return { unreachable: error instanceof TypeError, message, detail: `GET /api/setup · ${message}` };
 }
 
-export const useSetup = create<SetupStore>((set) => ({
+let providersRead: Promise<SetupProviders | null> | null = null;
+
+export const useSetup = create<SetupStore>((set, get) => ({
   state: null,
   error: null,
   loading: false,
@@ -49,5 +55,16 @@ export const useSetup = create<SetupStore>((set) => ({
     } catch (error) {
       set({ error: loadError(error), loading: false });
     }
+  },
+  providers: null,
+  loadProviders: (fresh = false) => {
+    // Several cards may ask at once: they share one read, unless a fresh one is asked for.
+    if (providersRead && !fresh) return providersRead;
+    const read = api.setupProviders(fresh)
+      .then((providers) => { set({ providers }); return providers; })
+      .catch(() => get().providers)
+      .finally(() => { if (providersRead === read) providersRead = null; });
+    providersRead = read;
+    return read;
   },
 }));

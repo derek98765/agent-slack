@@ -25,7 +25,7 @@ const APP = resolve(import.meta.dirname, '..', '..');
 const BUNDLE = join(APP, 'bundled');
 const GENERATED = join(APP, 'shared', 'src', 'opstackTemplates.ts');
 /** The opstack agents that are templates, in the order they're written out. */
-const TEMPLATES = ['design-engineer', 'qa-reviewer', 'visual-designer'] as const;
+const TEMPLATES = ['design-engineer', 'qa-reviewer', 'visual-designer', 'bug-fixer'] as const;
 /** The folders of the bundle this script owns: everything in them is replaced on each run. */
 const OWNED = ['skills', 'references'];
 

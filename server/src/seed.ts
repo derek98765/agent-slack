@@ -1,18 +1,18 @@
-import { ASSISTANT_ID, PM_ID, PORTRAIT_AVATAR, STARTER_AGENTS, sameAgentName, type Agent } from 'shared';
+import { ASSISTANT_ID, PM_ID, PORTRAIT_AVATAR, STARTER_AGENTS, sameAgentName, workTeam, type Agent } from 'shared';
 import { slugify } from './agents.ts';
 import type { Db } from './db.ts';
 
 export { ASSISTANT_ID, PM_ID };
 
-/** First boot: a few starter agents from the templates, each with its direct chat, so the app isn't empty. Only ever
- *  once: a folder that looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring them back.
- *  An install that already has agents or conversations gets nothing new. The PM comes from ensureAdmin (admin.ts), so
+/** First boot: the first-run build team (workTeam(['build'])), each with its direct chat, so the app isn't empty. Only
+ *  ever once: a folder that looks empty later (a restart mid-edit, or the user deleted every agent) doesn't bring them
+ *  back. An install that already has agents or conversations gets nothing new. The PM comes from ensureAdmin (admin.ts), so
  *  run this first. */
 export async function ensureSeed(db: Db): Promise<void> {
   if (await db.getSetting('seeded')) return;
   await db.setSetting('seeded', '1');
   if (db.listAgents().some((a) => a.id !== PM_ID && a.id !== ASSISTANT_ID) || (await db.listConversations()).length) return;
-  await createStarterAgents(db);
+  await createStarterAgents(db, undefined, workTeam(['build']));
 }
 
 /** A first-run retry reuses the agents it already created. */
@@ -21,7 +21,9 @@ export async function createStarterAgents(db: Db, provider?: Pick<Agent, 'engine
   for (const { agent: starter } of STARTER_AGENTS) {
     if (names && !names.includes(starter.name)) continue;
     const existing = db.listAgents().find((agent) => sameAgentName(agent.name, starter.name));
-    const agent = existing ?? db.createAgent({ ...starter, ...provider, avatar: PORTRAIT_AVATAR });
+    // An agent that needs a provider (2D Artist: Codex) is made there, on its template's model, not the Manager's.
+    const on = starter.needsEngine ? { engine: starter.needsEngine, model: starter.model } : provider;
+    const agent = existing ?? db.createAgent({ ...starter, ...on, avatar: PORTRAIT_AVATAR });
     await ensureDm(db, agent);
     agents.push(agent);
   }

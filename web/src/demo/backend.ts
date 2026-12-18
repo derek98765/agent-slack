@@ -2,9 +2,10 @@
  *  server/src/firstRun.ts creates. Anything it doesn't know answers 501. */
 import {
   BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAIN_CHANNEL_TITLE, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
-  STARTER_AGENTS, firstChatStarterSelection, firstChatTaskPrompt, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome, sameAgentName, setupNameAnswer, setupTeamAnswer, isSetupChatAnswer,
-  type Agent, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
-  type Task, type TipKind, type UserProfile, type WorkspaceInfo,
+  STARTER_AGENTS, WORK_OPTIONS, firstChatClosing, firstChatRoster, firstChatStarterSelection, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome,
+  firstChatWorkPrompt, firstChatWorkReply, sameAgentName, setupNameAnswer, setupTeamAnswer, setupWorkAnswer, workTeam,
+  type Agent, type AgentEngine, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
+  type Task, type TipKind, type UserProfile, type WorkChoice, type WorkspaceInfo,
 } from 'shared';
 
 export const STEPS = [
@@ -25,12 +26,24 @@ const FOLDER = '/Users/you/Projects/my-app';
 
 type Body = Record<string, any>;
 type Reply = { status: number; data: unknown };
+const CONNECT_CODEX = 'Connect Codex first.';
+/** How long a demo provider takes to turn ready after Connect (signing in, pretended). */
+const CONNECT_MS = 1_500;
+
+/** The work card's picks: known options, at least one, and "I'll decide later" only on its own (as the server checks). */
+function workChoices(value: unknown): WorkChoice[] | null {
+  if (!Array.isArray(value) || !value.length) return null;
+  const ids = WORK_OPTIONS.map(({ id }) => id);
+  if (!value.every((choice) => ids.includes(choice))) return null;
+  if (value.includes('later') && value.length > 1) return null;
+  return ids.filter((id) => value.includes(id));
+}
 const ok = (data: unknown = {}): Reply => ({ status: 200, data });
 const no = (status: number, error: string): Reply => ({ status, data: { error } });
 
 export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   let page: 'welcome' | 'provider' | 'app' = step === 'welcome' ? 'welcome' : 'provider';
-  let guided: 'name' | 'team' | 'task' | null = null;
+  let guided: 'name' | 'work' | 'team' | null = null;
   let firstMain: ConversationWithMembers | undefined;
   let profile: UserProfile = { displayName: 'You', avatar: 'tpl:initials' };
   let tipsSeen: TipKind[] = [];
@@ -92,8 +105,10 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   const addStarters = (names: string[]) => {
     const manager = admin()!;
     const starters = STARTER_AGENTS.filter(({ agent }) => names.includes(agent.name)).map(({ agent: starter }) => {
+      // An agent that needs a provider (2D Artist: Codex) is made there, on its template's model, as the server does.
+      const on = starter.needsEngine ? { engine: starter.needsEngine, model: starter.model } : { engine: manager.engine, model: manager.model };
       const agent = agents.find((candidate) => sameAgentName(candidate.name, starter.name))
-        ?? addAgent({ ...starter, avatar: PORTRAIT_AVATAR, engine: manager.engine, model: manager.model });
+        ?? addAgent({ ...starter, avatar: PORTRAIT_AVATAR, ...on });
       if (!dmOf(agent.id)) addConversation({ kind: 'direct', title: agent.name, members: [agent] });
       return agent;
     });
@@ -105,13 +120,39 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     emit({ type: 'agents.changed' });
   };
 
-  /** Answers the team offer, from the card or a typed reply; none of `names` means skipped. */
-  const resolveTeam = (names: string[], said: string) => {
-    if (names.length) addStarters(names);
-    guided = 'task';
+  /** The agents the Manager's last team offer showed, in the pool's order (server/src/firstRun.ts `offeredNames`). */
+  const offeredNames = () => {
+    const offer = [...(messages[dmOf(PM_ID)?.id ?? ''] ?? [])].reverse().find((m) => m.sender === 'agent' && firstChatRoster(m.text)?.suggested);
+    const shown = offer ? firstChatRoster(offer.text)!.agents.map(({ name }) => name) : [];
+    return STARTER_AGENTS.map(({ agent }) => agent.name).filter((name) => shown.some((n) => sameAgentName(n, name)));
+  };
+  /** Splits `names` into the agents that can be made now and those whose provider isn't connected. */
+  const splitAvailable = (names: string[]) => {
+    const needs = (name: string) => STARTER_AGENTS.find(({ agent }) => agent.name === name)?.agent.needsEngine;
+    const ready = (name: string) => { const engine = needs(name); return !engine || providerReady(engine); };
+    return { available: names.filter(ready), leftOut: names.filter((name) => !ready(name)) };
+  };
+
+  /** Answers the work question, from the card or a typed reply: the team offer, or the closing message for "later". */
+  const resolveWork = (choices: WorkChoice[], said: string) => {
+    const team = workTeam(choices);
+    guided = team.length ? 'team' : null;
     const conversationId = dmOf(PM_ID)!.id;
     const message = post(conversationId, 'user', said);
-    post(conversationId, 'agent', firstChatTaskPrompt(names.length > 0), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
+    post(conversationId, 'agent', team.length ? firstChatTeamOffer(team) : firstChatClosing(false, []), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
+    emit({ type: 'setup.changed' });
+    return message;
+  };
+
+  /** Answers the team offer, from the card or a typed reply; none of `names` means skipped. Agents whose provider
+   *  isn't connected are left out and named in the closing message (the card can't pick them). */
+  const resolveTeam = (names: string[], said: string) => {
+    const { available, leftOut } = splitAvailable(names);
+    if (available.length) addStarters(available);
+    guided = null;
+    const conversationId = dmOf(PM_ID)!.id;
+    const message = post(conversationId, 'user', said);
+    post(conversationId, 'agent', firstChatClosing(available.length > 0, leftOut), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
     emit({ type: 'setup.changed' });
     return message;
   };
@@ -135,7 +176,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     tipsSeen = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory'];
   }
 
-  const starterWorkspaceId = () => guided === 'task' || guided === null ? firstMain?.workspaceId : null;
+  const starterWorkspaceId = () => guided === null ? firstMain?.workspaceId : null;
   const setupState = () => {
     const workspaceId = starterWorkspaceId();
     return page === 'app'
@@ -147,8 +188,9 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
   // The real server picks commands for its machine; the demo goes by the browser, or ?os=windows.
   const windows = new URLSearchParams(location.search).get('os') === 'windows' || /^Win/.test(navigator.platform);
   /** Commands the user has copied: the demo takes them as run, so the next check moves that provider on. */
-  // Claude Code starts connected, so setup can go on. Codex starts installed but signed out, to show a half-done one.
-  const ran = new Set<string>(['claude auth login', 'brew install codex', 'npm install -g @openai/codex']);
+  // Claude Code starts connected, so setup can go on. Codex starts not installed, so the first chat's 2D Artist shows
+  // Needs Codex and Connect Codex.
+  const ran = new Set<string>(['claude auth login']);
   // The models a real Codex lists from its own cache (~/.codex/models_cache.json), as it named them.
   const CODEX_MODELS = [
     { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }, { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }, { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
@@ -169,6 +211,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
       minds: provider('npm install -g @animocabrands/minds-cli', windows ? 'setx MINDS_BUILDER_API_KEY "YOUR_KEY"' : "echo 'export MINDS_BUILDER_API_KEY=YOUR_KEY' >> ~/.zshenv"),
     };
   };
+  const providerReady = (engine: AgentEngine) => providers()[engine as keyof SetupProviders]?.state === 'ready';
 
   const noUsage = { costUsd: 0, turns: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
   const noMemory = { indexChars: 0, indexLines: 0, topics: [], totalChars: 0, problems: [], limits: { indexLines: 200, indexChars: 25000, totalChars: 100000 } };
@@ -185,34 +228,43 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
     if (method === 'POST' && root === 'setup' && key === 'providers' && extra === 'connect') {
       const info = Object.entries(providers()).find(([engine]) => engine === sub)?.[1];
       if (!info?.automatic) return no(409, 'Open the manual steps to set up this provider.');
-      ran.add(info.install);
-      if (sub !== 'minds') ran.add(info.signIn);
+      // Signing in takes the user a moment in Terminal: the demo's provider turns ready after a short pretend wait.
+      setTimeout(() => {
+        ran.add(info.install);
+        if (sub !== 'minds') ran.add(info.signIn);
+      }, CONNECT_MS);
       return ok({ ok: true });
     }
     if (is('POST', 'demo/copied')) { ran.add(String(body.text)); return ok(); }
     if (is('POST', 'setup/start')) { page = 'provider'; return ok(setupState()); }
     if (is('POST', 'setup/complete')) { provision(body as SetupDraft); return ok(setupState()); }
     if (is('POST', 'setup/starter-agent')) {
-      const names = firstChatStarterSelection([body.name]);
+      const names = firstChatStarterSelection([body.name], offeredNames());
       if (!names) return no(400, 'Choose a suggested agent.');
+      if (splitAvailable(names).leftOut.length) return no(409, CONNECT_CODEX);
       if (!firstMain || !starterWorkspaceId()) return no(409, 'The starter team is unavailable.');
       addStarters(names);
       return ok(firstMain);
     }
     if (is('POST', 'setup/advance')) {
-      if (body.step === 'name' && guided === 'name') {
-        guided = 'team';
+      const step = body.step;
+      if (step !== 'name' && step !== 'work' && step !== 'team' && step !== 'dismiss-team') return no(400, 'Unknown setup step.');
+      // A repeated or stale answer changes nothing.
+      if (step === 'name' && guided === 'name') {
+        guided = 'work';
         const conversationId = dmOf(PM_ID)!.id;
         post(conversationId, 'user', FIRST_CHAT_NAME_SKIP_REPLY);
-        post(conversationId, 'agent', firstChatTeamOffer(), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
+        post(conversationId, 'agent', firstChatWorkPrompt(), PM_ID, FIRST_CHAT_REPLY_TYPING_MS);
         emit({ type: 'setup.changed' });
-      } else if ((body.step === 'team' || body.step === 'dismiss-team') && guided === 'team') {
-        const names = body.step === 'team' ? firstChatStarterSelection(body.starterNames) : [];
-        if (!names) return no(400, 'Select at least one suggested agent.');
+      } else if (step === 'work' && guided === 'work') {
+        const choices = workChoices(body.work);
+        if (!choices) return no(400, 'Choose what you mostly work on.');
+        resolveWork(choices, firstChatWorkReply(choices));
+      } else if ((step === 'team' || step === 'dismiss-team') && guided === 'team') {
+        const names = step === 'team' ? firstChatStarterSelection(body.starterNames, offeredNames()) : [];
+        if (!names || (step === 'team' && !names.length)) return no(400, 'Select at least one suggested agent.');
+        if (splitAvailable(names).leftOut.length) return no(409, CONNECT_CODEX);
         resolveTeam(names, firstChatTeamReply(names.length));
-      } else if (body.step === 'finish-task' && guided === 'task') {
-        guided = null;
-        emit({ type: 'setup.changed' });
       }
       return ok(setupState());
     }
@@ -312,20 +364,19 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
         if (name && (name.length > MAX_DISPLAY_NAME || name.startsWith('@'))) {
           return no(400, `Enter a name of up to ${MAX_DISPLAY_NAME} characters that doesn’t start with @.`);
         }
-        const team = manager && guided === 'team' && !body.images?.length ? setupTeamAnswer(text) : undefined;
+        const work = manager && guided === 'work' && !body.images?.length ? setupWorkAnswer(text) : undefined;
+        if (work) return ok({ message: resolveWork(work, text) });
+        const offered = manager && guided === 'team' && !body.images?.length ? offeredNames() : [];
+        const team = offered.length ? setupTeamAnswer(text, offered) : undefined;
         if (team) return ok({ message: resolveTeam(team, text) });
         const message = post(key, 'user', text);
         if (manager && name) {
           profile = { ...profile, displayName: name };
-          guided = 'team';
-          post(key, 'agent', firstChatTeamOffer(name), manager.id, FIRST_CHAT_REPLY_TYPING_MS);
+          guided = 'work';
+          post(key, 'agent', firstChatWorkPrompt(name), manager.id, FIRST_CHAT_REPLY_TYPING_MS);
           emit({ type: 'profile.changed', profile });
           emit({ type: 'setup.changed' });
         } else {
-          if (manager && guided === 'task' && isSetupChatAnswer(text)) {
-            guided = null;
-            emit({ type: 'setup.changed' });
-          }
           const replier = conv.members[0];
           if (replier) setTimeout(() => post(key, 'agent', 'This is a demo, so no agent is running. In the real app I’d reply here.', replier.id), 900);
         }
@@ -350,10 +401,6 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void) {
       }
       if (!sub && method === 'PUT') {
         Object.assign(conv, body);
-        if (guided === 'task' && conv.kind === 'direct' && conv.members[0]?.admin && body.workspaceId) {
-          guided = null;
-          emit({ type: 'setup.changed' });
-        }
         return ok(conv);
       }
       if (!sub && method === 'DELETE') {

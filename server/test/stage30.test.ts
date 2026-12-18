@@ -37,17 +37,24 @@ async function setup(opts: { codex?: boolean; codexDir?: string } = {}) {
 }
 
 describe('stage 30: templates and teams', () => {
-  it('ships the six stage 51 templates, each in a category, with unique ids and names', () => {
-    expect(BUILT_IN_TEMPLATES.map((t) => t.id)).toEqual(['design-engineer', 'qa-reviewer', 'visual-designer', '2d-artist', '3d-artist', 'video-animator']);
-    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(6);
+  it('ships the eight templates, each in a category, with unique ids and names', () => {
+    expect(BUILT_IN_TEMPLATES.map((t) => t.id)).toEqual(['design-engineer', 'qa-reviewer', 'visual-designer', 'bug-fixer', '2d-artist', '3d-artist', 'video-animator', 'ppt-designer']);
+    expect(new Set(BUILT_IN_TEMPLATES.map((t) => t.name.toLowerCase())).size).toBe(8);
     expect(TEMPLATE_CATEGORIES).toEqual(['Build', 'Design', 'Creative', 'QA']);
     for (const t of BUILT_IN_TEMPLATES) expect(TEMPLATE_CATEGORIES).toContain(t.category);
     for (const c of TEMPLATE_CATEGORIES) expect(BUILT_IN_TEMPLATES.some((t) => t.category === c)).toBe(true);
     expect(BUILT_IN_TEMPLATES.filter((t) => t.engine === 'codex').map((t) => t.id)).toEqual(['2d-artist']);
     expect(Object.fromEntries(BUILT_IN_TEMPLATES.map((t) => [t.id, t.portrait]))).toEqual({
       'design-engineer': 'derek-fung.webp', 'qa-reviewer': 'tung-gor.webp', 'visual-designer': 'keung-mak.webp',
-      '2d-artist': 'venus-lau-1.webp', '3d-artist': 'chris-wong.webp', 'video-animator': 'felix-wong.webp',
+      'bug-fixer': 'chris-wong.webp', '2d-artist': 'venus-lau-1.webp', '3d-artist': 'neville-yiu.webp', 'video-animator': 'felix-wong.webp',
+      'ppt-designer': 'van-chow.webp',
     });
+    const byId = (id: string) => BUILT_IN_TEMPLATES.find((t) => t.id === id)!;
+    expect(byId('3d-artist').portrait).toBe('neville-yiu.webp');
+    expect(byId('ppt-designer')).toMatchObject({ name: 'Ppt Designer', category: 'Creative', portrait: 'van-chow.webp', skills: ['~/.claude/skills/standard-ppt-slides', '~/.claude/skills/editorial-ppt-slides'] });
+    expect(byId('bug-fixer')).toMatchObject({ name: 'Bug Fixer', category: 'Build', portrait: 'chris-wong.webp', model: 'sonnet' });
+    expect(byId('bug-fixer').skills.length).toBeGreaterThan(0);
+    expect(BUILT_IN_TEMPLATES.filter((t) => t.needsEngine).map((t) => [t.id, t.needsEngine])).toEqual([['2d-artist', 'codex']]);
   });
 
   it("takes the opstack templates' instructions, skills and limits from opstack, as portable references", () => {
