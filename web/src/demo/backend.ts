@@ -11,15 +11,8 @@ import {
 import { createTeamRound, type Reply } from './teamRound.ts';
 import * as S from './teamScript.ts';
 
-export const STEPS = [
-  { id: 'welcome', label: 'Welcome' },
-  { id: 'name', label: 'Step 1' },
-  { id: 'connect', label: 'Step 2' },
-  { id: 'model', label: 'Step 3' },
-  { id: 'guided', label: 'First chat' },
-  { id: 'empty', label: 'Empty app' },
-] as const;
-export type Step = (typeof STEPS)[number]['id'];
+/** Where the demo starts: Welcome, the setup steps, the first chat, or an app with nothing in it yet. */
+export type Step = 'welcome' | 'connect' | 'guided' | 'empty';
 
 const DEFAULT_DRAFT: SetupDraft = {
   name: DEFAULT_MANAGER_NAME, description: 'Coordinates your agents and keeps you up to date on their work.',
@@ -171,7 +164,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     return message;
   };
 
-  /** What finishing setup creates. `bare` (the Empty app step) leaves out the starter agents and the first project. */
+  /** What finishing setup creates. `bare` (`empty`) leaves out the starter agents and the first project. */
   const provision = (draft: SetupDraft, bare = false) => {
     const manager = addAgent({ ...draft, id: PM_ID, role: 'Manager', admin: true });
     addConversation({ kind: 'direct', title: manager.name, members: [manager] });
@@ -325,7 +318,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
 
   // The real server picks commands for its machine; the demo goes by the browser, or ?os=windows.
   const windows = new URLSearchParams(location.search).get('os') === 'windows' || /^Win/.test(navigator.platform);
-  /** Commands the user has copied: the demo takes them as run, so the next check moves that provider on. */
+  /** Commands taken as run. */
   // Claude Code starts connected, so setup can go on. Codex starts not installed, so the first chat's 2D Artist shows
   // Needs Codex and Connect Codex.
   const ran = new Set<string>(['claude auth login']);
@@ -375,7 +368,6 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
       }, CONNECT_MS);
       return ok({ ok: true });
     }
-    if (is('POST', 'demo/copied')) { ran.add(String(body.text)); return ok(); }
     if (is('POST', 'setup/start')) { page = 'provider'; return ok(setupState()); }
     if (is('POST', 'setup/complete')) { provision(body as SetupDraft); return ok(setupState()); }
     if (is('POST', 'setup/starter-agent')) {

@@ -256,7 +256,7 @@ export const setupRow: Variants = {
   animate: { opacity: 1, y: 0, transition: t(SCENE.swap) },
 };
 
-/** The proposed first run (/demo-v2.html, demo/v2): the Manager greets you from the centre, then moves to the left as
+/** The proposed first run (/demo.html, demo/v2): the Manager greets you from the centre, then moves to the left as
  *  the first step fades in on the right. The camera keeps pulling back: the Manager is clearly smaller at every step,
  *  and the backdrop follows. */
 export type SetupViewV2 = 'welcome' | 'greeting' | 'connect' | 'customize';

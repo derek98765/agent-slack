@@ -1,4 +1,4 @@
-/* The proposed first run (/demo-v2.html), on top of first-run.css. */
+/* The proposed first run (/demo.html), on top of first-run.css. */
 
 /* The greeting's own backdrop, under the wall. */
 .v2-greeting-backdrop { position: absolute; inset: 0; background: var(--grad-greeting); pointer-events: none; }

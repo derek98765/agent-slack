@@ -1,5 +1,5 @@
 /** The team demo (/team-demo.html): the real app, with a pretend server in the page that plays one scripted round of
- *  the Manager handing work to the starter team. Like the first-run demo (boot.ts), the fakes go in before any app code
+ *  the Manager handing work to the starter team. Like the first-run demo (v2/boot.ts), the fakes go in before any app code
  *  loads, so nothing reaches the API, a model, or this browser's saved settings. Reload starts over.
  *  ?speed=2 plays twice as fast; ?autoplay=1 sends the request on its own. */
 import { createTeamBackend } from './teamBackend.ts';

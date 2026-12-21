@@ -43,7 +43,7 @@ const failure = (engine: ManagerEngine, reason: FailReason): string => ({
   model: `Your ${SHORT[engine]} plan doesn’t include a model your Manager can use.`,
 })[reason];
 
-/** The first run proposed for /demo-v2.html: Welcome, a greeting, then two steps (connect, customize). */
+/** The proposed first run, shown in /demo.html: Welcome, a greeting, then two steps (connect, customize). */
 export default function FirstRunV2({ children }: { children: ReactNode }) {
   const { state, load, setState } = useSetup();
   const [saved] = useState(readProgress);

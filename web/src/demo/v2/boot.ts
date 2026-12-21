@@ -1,8 +1,10 @@
-/** The proposed first run (/demo-v2.html): the new setup screens (FirstRunV2.tsx) in front of the real app, with a
- *  pretend server in the page. Like boot.ts, the fakes go in before any app code loads, so nothing reaches the API, a
- *  model, Terminal or this browser's saved settings.
+/** The first-run demo (/demo.html): the proposed setup screens (FirstRunV2.tsx) in front of the real app, with a
+ *  pretend server in the page. The fakes go in before any app code loads (hence the dynamic import), so nothing reaches
+ *  the API, a model, Terminal or this browser's saved settings.
  *  It always opens on Welcome. With ?resume a reload carries on where you were, as the real app would.
- *  Claude starts connected; ?state= picks another start (STATES in providers.ts; `new` has nothing connected); ?step= opens greeting, connect or customize. */
+ *  Claude starts connected; ?state= picks another start (STATES in providers.ts; `new` has nothing connected); ?step= opens greeting, connect
+ *  or customize, or skips setup: `guided` is the first chat and `empty` the empty app. ?speed=2 plays the team round
+ *  twice as fast. */
 import type { SetupProviders } from 'shared';
 import { createBackend } from '../backend.ts';
 import { clearProgress, readProgress, saveProgress } from './progress.ts';
@@ -13,6 +15,8 @@ if (!params.has('resume')) clearProgress();
 const state = STATES.find((s) => s === params.get('state')) ?? 'signed-in';
 const step = (['greeting', 'connect', 'customize'] as const).find((s) => s === params.get('step'));
 if (step) saveProgress({ view: step });
+const past = (['guided', 'empty'] as const).find((s) => s === params.get('step'));
+const speed = Math.min(4, Math.max(0.5, Number(params.get('speed')) || 1));
 const progress = readProgress();
 
 // Settings live in memory: the real app on this origin keeps its own.
@@ -53,11 +57,11 @@ window.WebSocket = new Proxy(RealSocket, {
     new URL(url, location.href).pathname === '/ws' ? new DemoSocket() : new target(url, protocols),
 });
 
-const backend = createBackend(!progress || progress.view === 'welcome' ? 'welcome' : 'connect', (event) => {
+const backend = createBackend(past ?? (!progress || progress.view === 'welcome' ? 'welcome' : 'connect'), (event) => {
   for (const s of sockets) s.onmessage?.({ data: JSON.stringify(event) });
 }, (conversationId) => {
   void import('../../store.ts').then(({ useStore }) => useStore.getState().openConversation(conversationId));
-});
+}, speed);
 const at = (path: string) => new URL(`/api/${path}`, location.href);
 // The guided chat's team offer asks the first demo's own server whether Codex is connected, so keep that in step.
 const tellBackend = (engine: string) => { backend('POST', at(`setup/providers/${engine}/connect`), {}); };

@@ -10,7 +10,7 @@ export interface Progress {
   signedIn?: string[];
 }
 
-const KEY = 'demo-v2.progress';
+const KEY = 'demo.progress';
 
 export function readProgress(): Progress | null {
   try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Progress | null; } catch { return null; }
