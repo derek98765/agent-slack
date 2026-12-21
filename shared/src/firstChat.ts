@@ -2,7 +2,7 @@ import { BUILT_IN_TEMPLATES, type AgentTemplate } from './templates.ts';
 
 function starter(templateId: string, overview: string, overrides: Partial<Omit<AgentTemplate, 'id' | 'category'>> = {}) {
   const { id, category, ...agent } = BUILT_IN_TEMPLATES.find((template) => template.id === templateId)!;
-  return { agent: { ...agent, ...overrides }, overview };
+  return { agent: { ...agent, templateId: id, ...overrides }, overview };
 }
 
 /** The team the Manager suggests on first run (stage 51): opstack's three agents, as standalone copies. */

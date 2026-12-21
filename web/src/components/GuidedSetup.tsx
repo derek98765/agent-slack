@@ -7,6 +7,7 @@ import { api } from '../api.ts';
 import { composer } from '../composer.ts';
 import { useSetup } from '../setup.ts';
 import { useStore } from '../store.ts';
+import { additionMark, newAgentFace } from '../taskChoices.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { OptionRow } from './QuestionCard.tsx';
@@ -69,8 +70,9 @@ export function ProjectTeamCard({ proposal, messageId, conversationId, picked }:
   return <Card className="guided-team" large>
     <h2 className="text-lead font-black">Suggested team</h2>
     <ul className="first-chat-team" role="list">
-      {proposal.agents.map(({ id, name, reason }) => {
-        const details = <TeamAgent agent={agents.find((agent) => agent.id === id)} name={name} description={reason} />;
+      {proposal.agents.map(({ id, name, reason, add }) => {
+        const details = <TeamAgent agent={agents.find((agent) => agent.id === id) ?? (add && newAgentFace(add))} name={name} description={reason}
+          tag={add && <Pill className="accent framed">{additionMark(add)}</Pill>} />;
         return <li key={id}>{conversationId ? (
           <label className="guided-team-option">
             <Checkbox checked={selected.includes(id)} aria-label={name} disabled={busy}
@@ -86,7 +88,7 @@ export function ProjectTeamCard({ proposal, messageId, conversationId, picked }:
     {conversationId ? <div className="flex flex-wrap items-center justify-between gap-2">
       <Button type="button" appearance="underlined" className="quiet text-ui font-bold" disabled={busy} onClick={() => void choose([])}>Skip</Button>
       <Button type="button" appearance="primary" className="ml-auto" disabled={busy || !selected.length}
-        onClick={() => void choose(selected)}>Use selected team</Button>
+        onClick={() => void choose(selected)}>{proposal.agents.some(({ id, add }) => add && selected.includes(id)) ? 'Add and use team' : 'Use selected team'}</Button>
     </div> : picked?.length === 0 ? <p className="text-ui text-ink-muted">Skipped</p> : null}
     {error && <p role="alert" className="text-ui text-danger">{error}</p>}
   </Card>;

@@ -1,4 +1,9 @@
 import type { Message, MessageBlock } from './index.ts';
+import type { TeamAddition } from './taskOffers.ts';
+
+/** One agent on the team card. `add`: choosing it adds someone to the team first; a new agent's `id` is `new:<template>`
+ *  until then. `skills`: what the agent could do when it was suggested. */
+export interface TeamProposalAgent { id: string; name: string; reason: string; add?: TeamAddition; skills?: string[] }
 
 export type TeamProposalBlock = Extract<MessageBlock, { type: 'team_proposal' }>;
 type TeamDecision = Extract<MessageBlock, { type: 'team_decision' }>;

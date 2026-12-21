@@ -4,6 +4,7 @@ import type { QuestionBlock } from './questions.ts';
 import type { PlanBlock } from './plans.ts';
 import type { SessionReviewBlock } from './sessionReview.ts';
 import type { TaskOfferBlock, TaskReportBlock } from './taskOffers.ts';
+import type { TeamProposalAgent } from './teamProposal.ts';
 import type { PreviewBlock, PreviewStatus } from './previews.ts';
 export * from './sessionReview.ts';
 
@@ -123,6 +124,9 @@ export interface Agent {
   /** Skill folders the agent is equipped with (`~/…` or absolute): a folder with a SKILL.md, or a folder of them.
    *  Every engine but Minds; on top of any skills the engine loads itself. */
   skills?: string[];
+  /** The built-in template it was made from (AgentTemplate.id), whatever it is called now. Missing: from scratch, imported,
+   *  or made before this was kept. */
+  templateId?: string;
   /** Stage 41: the agent file this agent is linked to (`~/Projects/opstack/agents/bug-fixer.md`). Its description and
    *  instructions are read live from there; AGENT.md keeps only the app's settings. Missing = made in the app. */
   source?: string;
@@ -329,7 +333,7 @@ export type MessageBlock = { at?: string } & (
   /** The task picked by the channel's coordinator, kept with a finished trace. */
   | { type: 'assignment'; task: string }
   | { type: 'work_link'; sourceMessageId: string; conversationId: string; title?: string; firstForRequest?: boolean; teamProposalId?: string }
-  | { type: 'team_proposal'; sourceMessageId: string; agents: { id: string; name: string; reason: string }[] }
+  | { type: 'team_proposal'; sourceMessageId: string; agents: TeamProposalAgent[] }
   | { type: 'team_decision'; proposalId: string; agentIds: string[] }
   | { type: 'work_kickoff' }
   /** A question for the user with options (stage 32); see questions.ts. */

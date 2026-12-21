@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_EFFORTS, CODEX_SANDBOXES, isCodexEffort, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
-  isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
+  isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, type TeamProposalAgent, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
   type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
   ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, PREVIEW_PAGES_MAX } from 'shared';
@@ -19,6 +19,7 @@ import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts
 import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
+import { addToTeam, resolveStaff, skillsNow, staffProblem, teamSkills, type SkillContext } from './teamSkills.ts';
 import { listHqChannels, removeHqChannels } from './hqChannels.ts';
 import { addFirstRunRoutes, postFirstChatName, postFirstChatTeam, postFirstChatWork } from './firstRun.ts';
 import { EngineSwitcher } from './engineSwitch.ts';
@@ -111,7 +112,7 @@ type AgentBody = {
   name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; role?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  engine?: unknown; reasoningEffort?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
+  engine?: unknown; reasoningEffort?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown; templateId?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 
@@ -206,6 +207,11 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     const l = b.skills === null ? [] : strList(b.skills)?.map((x) => tildify(x.trim()));
     if (!l || !l.every(isSkillPath)) return { error: 'skills must be a list of folder paths (absolute or ~/…)' };
     patch.skills = [...new Set(l)];
+  }
+  // Set once, when it is made: it says where the agent came from.
+  if (b.templateId !== undefined && !partial) {
+    if (!BUILT_IN_TEMPLATES.some((t) => t.id === b.templateId)) return { error: 'templateId must be a built-in template' };
+    patch.templateId = b.templateId;
   }
   if (b.status !== undefined) {
     if (!AGENT_STATUSES.some((x) => x.id === b.status)) return { error: `status must be one of ${AGENT_STATUSES.map((x) => x.id).join(', ')}` };
@@ -308,7 +314,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
   // Before the tasks: a round's preview is settled first, so its result card can show it.
   previews?.watch(orchestrator);
-  const chatTasks = new ChatTasks({ ...channelDeps, orchestrator, todos, preview: previews ? (id) => previews.latest(id) : undefined });
+  const skillContext: SkillContext = { engines, home };
+  const chatTasks = new ChatTasks({ ...channelDeps, skills: skillContext, orchestrator, todos, preview: previews ? (id) => previews.latest(id) : undefined });
   void chatTasks.recover().catch((err: unknown) => console.error('task reports:', err));
   const startsLanes = {
     startLane: (lane: ConversationWithMembers) => orchestrator.handleTaskBrief(lane),
@@ -602,6 +609,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     catch (e) { return refused(c, e); }
   });
 
+  /** What each agent can do now, and which templates would add what the team lacks (the Manager's list_agents). */
+  app.get('/api/team-skills', (c) => c.json(teamSkills(db.listAgents(), skillContext)));
   app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES }));
 
   const newChannelError = (b: { kind?: unknown; mode?: unknown }, allowDiscussion = false): { error: string } | null => {
@@ -732,14 +741,22 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!main || !isProjectPlanningChannel(main) || main.archivedAt || !manager) return c.json({ error: 'Suggest a team in a project planning channel.' }, 404);
     const input = await c.req.json().catch(() => ({})) as { sourceMessageId?: string; agents?: { id: string; reason: string }[] };
     if (!Array.isArray(input.agents) || !input.agents.length) return c.json({ error: 'Choose at least one available agent.' }, 400);
-    const agents = new Map<string, { id: string; name: string; reason: string }>();
+    const agents = new Map<string, TeamProposalAgent>();
+    const everyone = db.listAgents();
     for (const entry of input.agents) {
-      const agent = typeof entry?.id === 'string' ? db.getAgent(entry.id) : null;
+      const ref = typeof entry?.id === 'string' ? entry.id : '';
       const reason = typeof entry?.reason === 'string' ? entry.reason.trim() : '';
-      if (!agent || agent.admin || onVacation(agent) || !reason || reason.length > 180) {
-        return c.json({ error: 'Choose existing, available agents and give each a short reason.' }, 400);
+      if (!reason || reason.length > 180) return c.json({ error: 'Give each agent a short reason.' }, 400);
+      // "new:<template>": an expert the team lacks, or the one who has it after all.
+      const staff = ref.startsWith('new:') ? resolveStaff(everyone, [ref], skillContext) : null;
+      const add = staff?.adds[0];
+      const agent = db.getAgent(staff ? staff.agentIds[0] ?? '' : ref);
+      if (add && !add.agentId) { agents.set(`new:${add.templateId}`, { id: `new:${add.templateId}`, name: add.name, reason, add }); continue; }
+      if (!agent || agent.admin || onVacation(agent)) {
+        return c.json({ error: ref.startsWith('new:') ? `${ref} can't be added now: see list_agents.` : 'Choose existing, available agents, or new:<template id> for an expert the team lacks.' }, 400);
       }
-      agents.set(agent.id, { id: agent.id, name: agent.name, reason });
+      const skills = skillsNow(everyone, [agent.id], home)?.[agent.id];
+      agents.set(agent.id, { id: agent.id, name: agent.name, reason, ...(add ? { add } : {}), ...(skills ? { skills } : {}) });
     }
     if (promoting.has(main.id)) return c.json({ error: 'A team or work channel is already being updated.' }, 409);
     promoting.add(main.id);
@@ -781,17 +798,35 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (!current || current.id !== c.req.param('proposalId') || current.decision || current.opened) {
         return c.json({ error: 'This team card is no longer waiting for a response.' }, 409);
       }
-      const chosen = current.proposal.agents.filter((agent) => ids.includes(agent.id));
-      if (chosen.length !== ids.length || chosen.some(({ id }) => {
-        const agent = db.getAgent(id);
-        return !agent || agent.admin || onVacation(agent);
+      let chosen = current.proposal.agents.filter((agent) => ids.includes(agent.id));
+      const joins = (a: TeamProposalAgent) => !!a.add && !a.add.agentId;
+      if (chosen.length !== ids.length || chosen.some((a) => {
+        const agent = joins(a) ? null : db.getAgent(a.id);
+        return !joins(a) && (!agent || agent.admin || onVacation(agent));
       })) return c.json({ error: 'One of those agents is unavailable. Change the selection or ask for a revised team.' }, 409);
+      const adds = chosen.flatMap((a) => a.add ?? []);
+      const problem = staffProblem(db.listAgents(), { adds, skills: Object.fromEntries(chosen.flatMap((a) => (a.skills ? [[a.id, a.skills]] : []))) }, skillContext);
+      if (problem) return c.json({ error: problem }, 409);
+      if (adds.length) {
+        // The user agreed to them on the card, which from now on names the agents they became.
+        const added = await addToTeam({ db, bus }, adds, skillContext);
+        const became = new Map(adds.map((add, i) => [add, db.getAgent(added[i])!]));
+        const named = current.proposal.agents.map((a) => {
+          const agent = a.add && became.get(a.add);
+          return agent ? { id: agent.id, name: agent.name, reason: a.reason } : a;
+        });
+        const agreed = chosen.map((a) => current.proposal.agents.indexOf(a));
+        chosen = agreed.map((i) => named[i]);
+        const card = (await db.getMessage(current.id))!;
+        const updated = await db.updateMessage(card.id, { text: card.text, blocks: card.blocks.map((b) => (b.type === 'team_proposal' ? { ...b, agents: named } : b)) });
+        if (updated) bus.emit({ type: 'message.updated', message: updated });
+      }
       const text = chosen.length
         ? 'Use the selected team for this work. Ask me about any scope that still needs a decision, then start when the work is clear.'
         : 'Skip this team suggestion.';
       const message = await db.insertMessage({
         conversationId: main.id, sender: 'user', text,
-        blocks: [{ type: 'text', text }, { type: 'team_decision', proposalId: current.id, agentIds: chosen.map(({ id }) => id) }],
+        blocks: [{ type: 'text', text }, { type: 'team_decision', proposalId: current.id, agentIds: [...new Set(chosen.map(({ id }) => id))] }],
       });
       bus.emit({ type: 'message.created', message });
       if (chosen.length && !scopeQuestionPending(history, main.orchestratorId)) orchestrator.handleUserMessage(main, message);

@@ -6,7 +6,9 @@ import {
 import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { taskSlug } from './taskFlow.ts';
+import { enginesInfo } from './engines.ts';
 import { finalText, rosterProblem, settleTaskOffer, shortResult } from './taskOffers.ts';
+import { addToTeam, staffProblem, type SkillContext } from './teamSkills.ts';
 import type { TodoBoard } from './todoBoard.ts';
 import { defaultBranch, isGitRepo } from './worktrees.ts';
 
@@ -15,6 +17,8 @@ export interface ChatTaskDeps extends ChannelDeps {
   todos: TodoBoard;
   /** What a channel's work shows in the browser (previews.ts), for its result card. */
   preview?: (conversationId: string) => Promise<PreviewBlock | null>;
+  /** For the skills check on Start. Default: this Mac's engines and home folder. */
+  skills?: SkillContext;
 }
 
 /** How a channel's round ended, when it didn't simply finish. */
@@ -127,14 +131,20 @@ export class ChatTasks {
       if (!ws) throw new ChannelError('That project no longer exists. Pick another one.', 409);
       if (!ws.path || !isDir(ws.path)) throw new ChannelError(`${ws.name}'s folder isn't on this laptop. Fix its folder, then try again.`, 409);
 
-      // A chosen option names its agents: one does it alone, several are a team the Manager assigns.
+      // A chosen option names its agents: one does it alone, several are a team the Manager assigns. Whoever it adds joins
+      // the team only here, once everything else holds.
       let roster: string[] | null = null;
       if (option !== undefined && offer.options?.length) {
         const chosen = offer.options[option];
-        if (!chosen?.agentIds.length) throw new ChannelError('That option no longer exists.', 400);
-        const problem = rosterProblem(db.listAgents(), chosen.agentIds);
+        if (!chosen) throw new ChannelError('That option no longer exists.', 400);
+        const ctx = this.d.skills ?? { engines: enginesInfo };
+        const adds = chosen.adds ?? [];
+        const agents = db.listAgents();
+        const problem = rosterProblem(agents, chosen.agentIds, adds.filter((a) => !a.agentId).length) ?? staffProblem(agents, chosen, ctx);
         if (problem) throw new ChannelError(problem, 409);
-        roster = chosen.agentIds;
+        const ids = [...new Set([...chosen.agentIds, ...(await addToTeam({ db, bus }, adds, ctx))])];
+        // Nobody on it: the Manager picks from the team in the new channel.
+        roster = ids.length ? ids : null;
       }
       const worker = roster?.length === 1 ? db.getAgent(roster[0]!)! : agent;
       const team = roster && roster.length > 1 ? roster : worker.admin ? await this.acceptedTeam(chat) : null;
@@ -162,7 +172,7 @@ export class ChatTasks {
       ].join('\n');
       const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text, ...(team ? { blocks: [{ type: 'text', text }, { type: 'work_kickoff' }] } : {}) });
       bus.emit({ type: 'message.created', message: kickoff });
-      const message = await settleTaskOffer(db, bus, messageId, { status: 'started', conversationId: conversation.id, channel: conversation.title, ...(roster ? { chosen: option } : {}) }, ['open', 'replaced', 'chatting']);
+      const message = await settleTaskOffer(db, bus, messageId, { status: 'started', conversationId: conversation.id, channel: conversation.title, ...(option !== undefined && offer.options?.length ? { chosen: option } : {}) }, ['open', 'replaced', 'chatting']);
       const channel = (await db.getConversation(conversation.id))!;
       // Only the agent this came from is meant, whoever else the brief happens to @mention.
       if (alone) orchestrator.handleUserMessage(channel, { ...kickoff, text: `@${worker.name}` });

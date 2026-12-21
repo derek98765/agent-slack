@@ -33,6 +33,8 @@ export interface AgentBody {
   askPatterns?: string[]; disallowedTools?: string[]; maxBudgetUsd?: number | null;
   engine?: AgentEngine; reasoningEffort?: CodexEffort | null; sandbox?: CodexSandbox; networkAccess?: boolean; mindId?: string | null; skills?: string[];
   status?: AgentStatus; useChrome?: boolean;
+  /** Only when it is made: the template it starts from. */
+  templateId?: string;
   /** What to do about the replies an engine switch would interrupt (after a ReplyingError). */
   handover?: { when: SwitchWhen; conversationIds: string[] };
 }
