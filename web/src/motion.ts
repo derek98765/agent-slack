@@ -275,6 +275,12 @@ export const setupPanelAfterMove: Variants = {
   ...setupPanel,
   animate: { opacity: 1, y: 0, transition: { ...t(SCENE.swap), delay: SCENE.camera * 0.6, staggerChildren: SCENE.ripple * 2, delayChildren: SCENE.camera * 0.6 + DUR.fast } },
 };
+/** Step 1's Model field unfolds under the options once the selected one is connected. */
+export const fieldUnfold: Variants = {
+  initial: { height: 0, opacity: 0 },
+  animate: { height: 'auto', opacity: 1, transition: t(DUR.slow) },
+  exit: { height: 0, opacity: 0, transition: t(DUR.base, EASE_IN) },
+};
 /** The tile wall (demo/v2/TileWall.tsx): Welcome's grid grows and bends into an arc around the Manager. Sizes are px in
  *  a 1920 × 1080 window; `size` is a tile's scale there (of 150px). `agent` is a featured agent's. Once bent it turns around the
  *  Manager, a column every `turn` seconds, while a swell runs through it, slowly and without end. */
@@ -284,19 +290,21 @@ export const WALL = {
 } as const;
 export const wallBend: Transition = t(SCENE.zoom * 2, CINEMA);
 export const wallFade: Transition = t(SCENE.swap);
+/** Next: the wall sweeps on to the left with the Manager, by `columns`, and pulls back as it fades. Back is the reverse. */
+export const WALL_LEAVE = { columns: 3.4, scale: 0.88 } as const;
+export const wallLeave: Transition = t(SCENE.camera * 1.3, CINEMA);
 export const wallOpen: Transition = pullBack;
 export const WALL_RIPPLE = { step: SCENE.ripple, each: DUR.slow } as const;
-/** The wall's featured agents, in ms: the first one fades in as the bubble gets to "your team" (sooner coming back from
- *  step 1) and the others at random within `spread`. Each stays for a random time in `stay` (its fade in included), fades
+/** The wall's featured agents, in ms: the first one fades in as the bubble starts to show, also coming back from step 1,
+ *  and the others at random within `spread`. Each stays for a random time in `stay` (its fade in included), fades
  *  back, and after a random `gap` another takes its turn. No two leave within `apart` of each other, so they never
  *  change together. */
 export const AGENT_LOOP = {
-  arriving: (BUBBLE_LAG + SCENE.zoom) * 1000, returning: SCENE.camera * 1000, spread: 3600, stay: [2200, 5600], gap: [100, 900], apart: 420,
+  arriving: BUBBLE_LAG * 1000, returning: SCENE.camera * 0.55 * 1000, spread: 2800, stay: [2200, 5600], gap: [100, 900], apart: 420,
 } as const;
-/** Slow and soft on the way in, quicker on the way out. `agentLeave` is for leaving the greeting, when they get out of the way. */
+/** Slow and soft on the way in, quicker on the way out. */
 export const agentIn: Transition = t(1.1, [0.37, 0, 0.3, 1]);
 export const agentOut: Transition = t(0.4, [0.45, 0, 0.55, 1]);
-export const agentLeave: Transition = t(DUR.slow, EASE_IN);
 /** Welcome's opening close-up (`closeUp`), `k` of the way in. */
 export const WALL_CLOSE_UP = (k: number) =>
   `translateY(${100 * k}px) translateZ(${410 * k}px) rotateX(${24 * k}deg) rotateY(${-19 * k}deg) rotateZ(${-7 * k}deg)`;

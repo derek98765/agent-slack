@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { animate, motion, motionValue, useAnimationFrame, useMotionValue, useReducedMotion } from 'motion/react';
 import { BUILT_IN_TEMPLATES, ENGINES } from 'shared';
 import ProviderLogo from '../../components/ProviderLogo.tsx';
-import { AGENT_LOOP, GRID_HOVER, WALL, WALL_CLOSE_UP, WALL_RIPPLE, agentIn, agentLeave, agentOut, wallBend, wallFade, wallOpen, type SetupViewV2 } from '../../motion.ts';
+import { AGENT_LOOP, GRID_HOVER, WALL, WALL_CLOSE_UP, WALL_LEAVE, WALL_RIPPLE, agentIn, agentOut, wallBend, wallFade, wallLeave, wallOpen, type SetupViewV2 } from '../../motion.ts';
 import { portraitUrl } from '../../portraits.ts';
 import { buildTiles, cellId, perspective, PER_SIDE, freePlaces, placeAgent, placeTile, wrap, type Cell, type View } from './wall.ts';
 
@@ -44,6 +44,8 @@ export default function TileWall({ view, slot }: { view: SetupViewV2; slot: RefO
   const size = useRef<View>({ width: window.innerWidth, height: window.innerHeight, tile: 75, gap: 11, centre: -90 });
   const bend = useMotionValue(welcome ? 0 : 1);
   const open = useMotionValue(welcome && !reduced ? 0 : 1);
+  /** 0 on Welcome and the greeting, 1 once the wall has swept away for the steps. */
+  const left = useMotionValue(shown ? 0 : 1);
   /** How far each agent has popped out, and where. */
   const agents = useRef<(HTMLDivElement | null)[]>([]);
   const [pops] = useState(() => AGENTS.map(() => motionValue(0)));
@@ -98,6 +100,12 @@ export default function TileWall({ view, slot }: { view: SetupViewV2; slot: RefO
     const move = animate(bend, to, wallBend);
     return () => move.stop();
   }, [welcome, reduced, bend, open]);
+
+  useEffect(() => {
+    if (reduced) { left.jump(shown ? 0 : 1); return; }
+    const move = animate(left, shown ? 0 : 1, wallLeave);
+    return () => move.stop();
+  }, [shown, reduced, left]);
 
   // Each slot runs on its own: an agent fades in on the side with fewer of them, stays a while and fades back, then another one
   // does somewhere else, without end. Under reduced motion the first ones stay.
@@ -160,7 +168,7 @@ export default function TileWall({ view, slot }: { view: SetupViewV2; slot: RefO
     return () => {
       live = false;
       for (const timer of timers) window.clearTimeout(timer);
-      for (const pop of pops) if (reduced) pop.jump(0); else animate(pop, 0, agentLeave);
+      for (const pop of pops) if (reduced) pop.jump(0); else animate(pop, 0, agentOut);
     };
   }, [greeting, reduced, pops, arriving]);
 
@@ -171,15 +179,15 @@ export default function TileWall({ view, slot }: { view: SetupViewV2; slot: RefO
 
   useAnimationFrame((_, delta) => {
     if (!root.current || !camera.current) return;
-    const v = size.current, b = bend.get(), o = open.get(), c = clock.current;
+    const v = size.current, b = bend.get(), o = open.get(), c = clock.current, gone = left.get();
     c.since += delta / 1000;
-    if (!b) { c.time = 0; c.turn = 0; } else if (shown && !reduced) {
+    if (!b) { c.time = 0; c.turn = 0; } else if (gone < 1 && !reduced) {
       const seconds = Math.min(delta, 50) / 1000;
       c.time += seconds;
       if (!welcome) c.turn += seconds / WALL.turn;
     }
-    const drift = { time: c.time, turn: c.turn * b };
-    const now = [v.width, v.height, v.tile, v.centre, b, o, c.time, c.turn, Math.min(c.since, 1), ...pops.map((pop) => pop.get())].join();
+    const drift = { time: c.time, turn: c.turn * b + gone * WALL_LEAVE.columns };
+    const now = [v.width, v.height, v.tile, v.centre, b, o, c.time, c.turn, gone, Math.min(c.since, 1), ...pops.map((pop) => pop.get())].join();
     if (now === drawn.current) return;
     drawn.current = now;
     root.current.style.perspective = `${perspective(v, b)}px`;
@@ -196,7 +204,7 @@ export default function TileWall({ view, slot }: { view: SetupViewV2; slot: RefO
       el.style.transform = at.transform;
       el.style.opacity = at.opacity.toFixed(3);
       away.set(cellId(cell), Math.min(1, pop));
-      away.set(cellId([cell[0], cell[1] + 1]), Math.min(1, pop) * 0.8);
+      if (agent.portrait) away.set(cellId([cell[0], cell[1] + 1]), Math.min(1, pop) * 0.8);
     });
     plan.forEach(({ tile }, i) => {
       const el = tiles.current[i];
@@ -212,7 +220,7 @@ export default function TileWall({ view, slot }: { view: SetupViewV2; slot: RefO
   const enter = (cell: Cell) => (e: PointerEvent) => { if (e.pointerType === 'mouse') setLifted(cell); };
   // Under reduced motion the grid and the wall crossfade instead of one becoming the other.
   return <motion.div key={reduced ? String(welcome) : 'wall'} ref={root} className="v2-wall" aria-hidden data-view={view} data-hover={(welcome && settled) || undefined}
-    initial={{ opacity: reduced ? 0 : 1 }} animate={{ opacity: shown ? 1 : 0 }} transition={wallFade} onPointerLeave={() => setLifted(null)}>
+    initial={{ opacity: reduced || !shown ? 0 : 1 }} animate={{ opacity: shown ? 1 : 0, scale: shown ? 1 : WALL_LEAVE.scale }} transition={reduced ? wallFade : wallLeave} onPointerLeave={() => setLifted(null)}>
     <div ref={camera} className="v2-wall-camera">
       {plan.map(({ tile, face }, i) => <div key={tile.key} ref={(el) => { tiles.current[i] = el; }} className="v2-tile" data-tint={tile.tint}>
         <div className="v2-tile-body" data-face={!!face || undefined} data-lit={tile.lit || undefined} data-lifted={(welcome && lifted === tile.cell) || undefined} data-still={reduced || undefined}
@@ -226,7 +234,7 @@ export default function TileWall({ view, slot }: { view: SetupViewV2; slot: RefO
         <div className="v2-tile-body">
           {portrait ? <span className="v2-tile-face" style={{ backgroundImage: `url("${portraitUrl(portrait)}")` }} /> : <ProviderLogo engine={id} size={142} className={id} />}
         </div>
-        <span className="v2-agent-name">{name}</span>
+        {portrait && <span className="v2-agent-name">{name}</span>}
       </div>)}
     </div>
   </motion.div>;

@@ -61,6 +61,8 @@ interface OpenMenu {
   roomy?: boolean;
   /** What it was opened from: a scroll moves the menu off it only when the scrolled box holds it. */
   anchor?: Element | null;
+  /** The button that opened it: clicking that again closes it. Not set for a right-click menu. */
+  trigger?: Element | null;
   /** Opened under a control: where its bottom goes when it flips up for lack of room, above the control rather than
    *  over it. */
   flipY?: number;
@@ -110,7 +112,8 @@ export function openMenuAt(e: React.MouseEvent | MouseEvent, spec: MenuSpec): vo
   if (!items.length) return;
   e.preventDefault();
   e.stopPropagation();
-  useMenu.setState({ menu: { x: e.clientX, y: e.clientY, items, fromButton: false, anchor: e.target instanceof Element ? e.target : null } });
+  useMenu.setState({ menu: { x: e.clientX, y: e.clientY, items, fromButton: false, anchor: e.target instanceof Element ? e.target : null,
+    trigger: e.type === 'click' && e.currentTarget instanceof Element ? e.currentTarget : null } });
 }
 
 /** Opens a menu under a ⋯ button. */
@@ -118,7 +121,7 @@ export function openMenuUnder(el: HTMLElement, spec: MenuSpec): void {
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, flipY: r.top - 4, items, fromButton: true, anchor: el } });
+  useMenu.setState({ menu: { x: r.right, y: r.bottom + 4, flipY: r.top - 4, items, fromButton: true, anchor: el, trigger: el } });
 }
 
 /** Opens a `Select`'s dropdown under its trigger, left-aligned and at least as wide as it (unlike a ⋯ menu, which
@@ -128,7 +131,7 @@ export function openSelectMenu(el: HTMLElement, spec: MenuSpec, roomy = false): 
   if (!items.length) return;
   const r = el.getBoundingClientRect();
   // A roomy list shows 8½ of its 36px rows, the half one saying there's more to scroll to.
-  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, flipY: r.top - 4, items, fromButton: false, minWidth: roomy ? Math.max(240, r.width) : r.width, roomy, anchor: el, maxHeight: roomy ? 36 * 8.5 + 6 : undefined } });
+  useMenu.setState({ menu: { x: r.left, y: r.bottom + 4, flipY: r.top - 4, items, fromButton: false, minWidth: roomy ? Math.max(240, r.width) : r.width, roomy, anchor: el, trigger: el, maxHeight: roomy ? 36 * 8.5 + 6 : undefined } });
 }
 
 /** Opens a dropdown above its trigger, left-aligned and at least as wide as it: for a control near the window's bottom,
@@ -137,7 +140,7 @@ export function openMenuAbove(el: HTMLElement, spec: MenuSpec, { projectPicker =
   const items = cleanItems(spec);
   if (!items.length) return;
   const r = el.getBoundingClientRect();
-  useMenu.setState({ menu: { x: r.left, y: r.top - 4, items, fromButton: false, minWidth: r.width, above: { below: r.bottom + 4 }, anchor: el, projectPicker } });
+  useMenu.setState({ menu: { x: r.left, y: r.top - 4, items, fromButton: false, minWidth: r.width, above: { below: r.bottom + 4 }, anchor: el, trigger: el, projectPicker } });
 }
 
 /** The ⋯ that shows on hover. It never triggers the row it sits on. */
@@ -242,7 +245,7 @@ function List({ items, active, onHover, onPick, subOpen, listRef, style, label, 
   );
 }
 
-/** The one menu of the app, rendered once at the root. Esc, a click outside, scrolling or resizing closes it;
+/** The one menu of the app, rendered once at the root. Esc, a click outside or on the button that opened it, scrolling or resizing closes it;
  *  arrow keys move, → / ← open and close a submenu, Enter picks. */
 export function ContextMenu() {
   const menu = useMenu((s) => s.menu);
@@ -366,7 +369,10 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
       }
     };
     const inside = (t: EventTarget | null) => !!t && (rootRef.current?.contains(t as Node) || subRef.current?.contains(t as Node));
-    const onDown = (e: MouseEvent) => { if (!inside(e.target)) close(); };
+    // The button that opened it is left to the click: closing on the press would let that same click open it again.
+    const onTrigger = (t: EventTarget | null) => !!t && !!menu.trigger?.contains(t as Node);
+    const onDown = (e: MouseEvent) => { if (!inside(e.target) && !onTrigger(e.target)) close(); };
+    const onClick = (e: MouseEvent) => { if (onTrigger(e.target)) { e.preventDefault(); e.stopPropagation(); close(); } };
     // The user scrolling anywhere else closes it. A scroll nobody asked for (the chat following a reply as it streams)
     // closes it only when the box that scrolled holds what the menu was opened from, which has moved away under it.
     const onWheel = (e: Event) => { if (!inside(e.target)) close(); };
@@ -377,6 +383,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     };
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('click', onClick, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('wheel', onWheel, true);
     window.addEventListener('touchmove', onWheel, true);
@@ -385,6 +392,7 @@ function OpenContextMenu({ menu }: { menu: OpenMenu }) {
     return () => {
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('mousedown', onDown, true);
+      document.removeEventListener('click', onClick, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('wheel', onWheel, true);
       window.removeEventListener('touchmove', onWheel, true);

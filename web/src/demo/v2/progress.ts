@@ -1,7 +1,8 @@
 import type { SetupDraft } from 'shared';
 import type { SetupViewV2 } from '../../motion.ts';
 
-/** Where the user got to, kept for this tab so a reload carries on there. The real app would save it on the server. */
+/** Where the user got to, kept for this tab so a reload with ?resume carries on there. The real app would save it on
+ *  the server. */
 export interface Progress {
   view: SetupViewV2;
   draft?: SetupDraft;

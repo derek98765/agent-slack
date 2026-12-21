@@ -1,7 +1,7 @@
 /** The proposed first run (/demo-v2.html): the new setup screens (FirstRunV2.tsx) in front of the real app, with a
  *  pretend server in the page. Like boot.ts, the fakes go in before any app code loads, so nothing reaches the API, a
  *  model, Terminal or this browser's saved settings.
- *  A reload carries on where you were; after Start chatting, or with ?restart, it starts over.
+ *  It always opens on Welcome. With ?resume a reload carries on where you were, as the real app would.
  *  Claude starts connected; ?state= picks another start (STATES in providers.ts; `new` has nothing connected); ?step= opens greeting, connect or customize. */
 import type { SetupProviders } from 'shared';
 import { createBackend } from '../backend.ts';
@@ -9,8 +9,7 @@ import { clearProgress, readProgress, saveProgress } from './progress.ts';
 import { createProviders, STATES } from './providers.ts';
 
 const params = new URLSearchParams(location.search);
-if (params.has('restart') || params.has('state') || params.has('step')) clearProgress();
-if (params.has('restart')) history.replaceState(null, '', location.pathname);
+if (!params.has('resume')) clearProgress();
 const state = STATES.find((s) => s === params.get('state')) ?? 'signed-in';
 const step = (['greeting', 'connect', 'customize'] as const).find((s) => s === params.get('step'));
 if (step) saveProgress({ view: step });

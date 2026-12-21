@@ -9,7 +9,7 @@ import ProviderLogo from '../../components/ProviderLogo.tsx';
 import Select from '../../components/Select.tsx';
 import { Button, Card, TextField } from '../../components/ui/Controls.tsx';
 import { ContextMenu } from '../../menu.tsx';
-import { BACKDROP_V2, camera, fade, greetingScene, sceneFade, setupPanel, setupPanelAfterMove, setupRow, variants, welcomeCopy, type SetupViewV2, type WelcomeEntry } from '../../motion.ts';
+import { BACKDROP_V2, camera, fade, greetingScene, fieldUnfold, sceneFade, setupPanel, setupPanelAfterMove, setupRow, variants, welcomeCopy, type SetupViewV2, type WelcomeEntry } from '../../motion.ts';
 import { useSetup } from '../../setup.ts';
 import { TooltipHost } from '../../tooltip.tsx';
 import ConnectModalV2 from './ConnectModalV2.tsx';
@@ -27,7 +27,7 @@ const NAMES: Record<ManagerEngine, string> = { claude: 'Claude Code', codex: 'Ch
 const SHORT: Record<ManagerEngine, string> = { claude: 'Claude', codex: 'ChatGPT' };
 const LINES: Record<Exclude<SetupViewV2, 'welcome'>, Line> = {
   greeting: ['Hi, I’m your ', { mark: 'Manager.' }, ' I\u00a0help you run your team of AI\u00a0agents.'],
-  connect: ['Which ', { mark: 'AI' }, ' should I run on?'],
+  connect: ['Which ', { mark: 'AI model' }, ' should I run on?'],
   customize: ['Give me a ', { mark: 'name and a look' }, ' you like.'],
 };
 const initial = (): SetupDraft => ({
@@ -55,7 +55,7 @@ export default function FirstRunV2({ children }: { children: ReactNode }) {
   const [connecting, setConnecting] = useState<ManagerEngine | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The model picked in step 2, while and after it's tested; null while it's the one step 1 already tested. */
+  /** The model the user picked, while and after it's tested; null while it's the one that replied when connecting. */
   const [modelTest, setModelTest] = useState<{ key: string; result: 'testing' | 'ok' | FailReason } | null>(null);
   const reduced = useReducedMotion();
   const gridSlot = useRef<HTMLDivElement>(null);
@@ -63,14 +63,14 @@ export default function FirstRunV2({ children }: { children: ReactNode }) {
   const { providers, error: checkFailed, check, connection, waitFor, retry, sendTest } = useConnections(setup && view !== 'welcome', connecting);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (setup && view !== 'welcome') saveProgress({ view, draft }); }, [setup, view, draft]);
+  useEffect(() => { if (setup) saveProgress({ view, draft }); }, [setup, view, draft]);
 
   const passed = (engine: ManagerEngine) => { const c = connection(engine); return c.is === 'connected' ? c.model : null; };
   const engine = picked
     ?? MANAGER_ENGINES.find((id) => connection(id).is === 'connected')
     ?? MANAGER_ENGINES.find((id) => providers?.[id].state === 'ready') ?? null;
   const works = engine ? passed(engine) : null;
-  // Step 2 starts with the model that replied, until the user picks another.
+  // The model that replied, until the user picks another.
   const model = draft.model && draft.engine === engine ? draft.model : works ?? '';
 
   if (!setup) return children;
@@ -117,10 +117,11 @@ export default function FirstRunV2({ children }: { children: ReactNode }) {
 
   const name = draft.name.trim();
   const taken = STARTER_AGENTS.find(({ agent }) => sameAgentName(agent.name, name))?.agent.name;
-  const canCreate = !!name && !taken && !!works && (!modelTest || modelTest.result === 'ok') && !busy;
+  const ready = !!works && (!modelTest || modelTest.result === 'ok');
+  const canCreate = !!name && !taken && ready && !busy;
   const next = async (e: FormEvent) => {
     e.preventDefault();
-    if (view === 'connect') { if (works) go('customize'); return; }
+    if (view === 'connect') { if (ready) go('customize'); return; }
     if (view !== 'customize' || !canCreate || !engine) return;
     setBusy(true); setError(null);
     try {
@@ -161,14 +162,26 @@ export default function FirstRunV2({ children }: { children: ReactNode }) {
 
   const rows = view === 'connect' ? <>
     <motion.div variants={setupRow} className="v2-head">
-      <h1>Connect your AI</h1>
+      <h1>Connect your AI subscription</h1>
       <p>Choose what your Manager runs on.</p>
     </motion.div>
-    <motion.div variants={setupRow} className="v2-options" role="radiogroup" aria-label="What your Manager runs on">
-      {MANAGER_ENGINES.map(option)}
+    <motion.div variants={setupRow}>
+      <div className="v2-options" role="radiogroup" aria-label="What your Manager runs on">{MANAGER_ENGINES.map(option)}</div>
+      <AnimatePresence initial={false}>
+        {engine && works && <motion.div key="model" className="v2-model" {...variants(fieldUnfold)}>
+          <div className="setup-field">
+            <span>Model</span>
+            <Select large aria-label="Model" value={model} onChange={(m) => void chooseModel(engine, m)}
+              options={providers![engine].models.map((m) => ({ value: m.id, label: m.label, media: <ProviderLogo engine={engine} size={20} />,
+                tag: m.id === providers![engine].recommended ? 'Recommended' : undefined }))} />
+            {modelTest?.result === 'testing' && <p role="status" className="v2-option-state"><span className="agent-status-spinner" aria-hidden />Checking that it replies…</p>}
+            {modelProblem && <p role="alert" className="v2-field-error">{modelProblem} <Button type="button" appearance="link" onClick={() => void chooseModel(engine, works)}>Use {modelName(engine, works)}</Button></p>}
+          </div>
+        </motion.div>}
+      </AnimatePresence>
     </motion.div>
     <motion.div variants={setupRow} className="setup-actions">
-      <Button type="submit" appearance="primary" className="setup-cta" disabled={!works}>Next<Icon name="arrow-right" size={18} /></Button>
+      <Button type="submit" appearance="primary" className="setup-cta" disabled={!ready}>Next<Icon name="arrow-right" size={18} /></Button>
       {checkFailed && <p role="alert" className="text-danger">Couldn’t check your connections. <Button type="button" appearance="link" onClick={() => void check()}>Try again</Button></p>}
     </motion.div>
   </> : <>
@@ -179,17 +192,11 @@ export default function FirstRunV2({ children }: { children: ReactNode }) {
         aria-invalid={!!taken} aria-describedby={taken ? 'v2-name-error' : undefined} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
       {taken && <p id="v2-name-error" role="alert" className="v2-field-error">“{taken}” is the name of an agent you can add later. Choose another name.</p>}
     </motion.div>
-    <motion.div variants={setupRow} className="setup-field">
-      <span>Model</span>
-      <Select large aria-label="Model" className="v2-model" placeholder="Checking…" value={works ? `${engine}|${model}` : ''}
-        options={MANAGER_ENGINES.filter((id) => passed(id)).flatMap((id) => providers![id].models.map((m) => ({
-          value: `${id}|${m.id}`, label: modelName(id, m.id), media: <ProviderLogo engine={id} size={20} />,
-          tag: m.id === providers![id].recommended ? 'Recommended' : undefined,
-        })))}
-        onChange={(choice) => { const cut = choice.indexOf('|'); void chooseModel(choice.slice(0, cut) as ManagerEngine, choice.slice(cut + 1)); }} />
-      {modelTest?.result === 'testing' && <p role="status" className="v2-option-state"><span className="agent-status-spinner" aria-hidden />Checking that it replies…</p>}
-      {modelProblem && engine && works && <p role="alert" className="v2-field-error">{modelProblem} <Button type="button" appearance="link" onClick={() => void chooseModel(engine, works)}>Use {modelName(engine, works)}</Button></p>}
-    </motion.div>
+    {!works && <motion.div variants={setupRow}>
+      {!providers || (engine && connection(engine).is === 'checking')
+        ? <p role="status" className="v2-option-state"><span className="agent-status-spinner" aria-hidden />Checking your AI…</p>
+        : <p role="alert" className="v2-field-error">Your AI isn’t connected. <Button type="button" appearance="link" onClick={() => go('connect')}>Connect your AI subscription</Button></p>}
+    </motion.div>}
     <motion.div variants={setupRow} className="setup-actions setup-finish">
       <Button type="submit" appearance="primary" className="setup-cta" disabled={!canCreate}>{busy ? 'Opening your chat…' : 'Start chatting'}</Button>
       <p className="first-run-assure"><span aria-hidden><Icon name="check" size={12} stroke={4} /></span>You can change settings anytime later.</p>
