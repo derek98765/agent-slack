@@ -33,8 +33,8 @@
 /* The agents are flat: a layer of their own over the wall, outside its 3D. */
 .v2-wall-agents { position: absolute; left: 50%; top: 50%; }
 .v2-tile { position: absolute; width: 150px; height: 150px; opacity: 0; backface-visibility: hidden; }
-.v2-tile-body { --tile-r: calc(var(--r-lg) * 2); position: absolute; inset: 0; border-radius: var(--tile-r); background: var(--wall-mid); clip-path: none; transition: translate var(--dur-grid-hover) var(--ease-grid-hover), scale var(--dur-grid-hover) var(--ease-grid-hover), box-shadow var(--dur-grid-hover) var(--ease-grid-hover), background-color var(--dur-scene) var(--ease-scene), border-color var(--dur-scene) var(--ease-scene); }
-.v2-tile-body[data-lit] { background: var(--wall-lit); }
+.v2-tile-body { --tile-r: calc(var(--r-lg) * 2); position: absolute; inset: 0; border-radius: var(--tile-r); background: var(--wall-faint); clip-path: none; transition: translate var(--dur-grid-hover) var(--ease-grid-hover), scale var(--dur-grid-hover) var(--ease-grid-hover), box-shadow var(--dur-grid-hover) var(--ease-grid-hover), background-color var(--dur-scene) var(--ease-scene), border-color var(--dur-scene) var(--ease-scene); }
+.v2-tile-body[data-lit] { background: var(--wall-mid); }
 .v2-tile-body[data-face] { border: 2px solid var(--wall-lit); background: var(--surface); box-shadow: var(--shadow-rest); }
 .v2-tile-face { position: absolute; inset: 0; border-radius: inherit; background-repeat: no-repeat; background-size: 250% auto; background-position: 50% 0; mix-blend-mode: var(--setup-figure-blend); transition: opacity var(--dur-scene) var(--ease-scene); }
 /* A featured agent: a tile that pops out of the wall, so it has a shadow while it's out. Its portrait sits on plain

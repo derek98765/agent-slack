@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
-import { ENGINES, PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, type SetupDraft } from 'shared';
+import { PORTRAIT_AVATAR, sameAgentName, STARTER_AGENTS, type SetupDraft } from 'shared';
 import { api } from '../../api.ts';
 import Icon from '../../components/Icon.tsx';
 import { MANAGER_PORTRAITS, type Line } from '../../components/ManagerPortrait.tsx';
@@ -100,7 +100,7 @@ export default function FirstRunV2({ children }: { children: ReactNode }) {
     return { ...current, portrait: id, name: before && after && current.name === before.name ? after.name : current.name };
   });
 
-  const modelName = (id: ManagerEngine, m: string) => `${ENGINES[id].short} ${providers?.[id].models.find((x) => x.id === m)?.label ?? m}`;
+  const modelName = (id: ManagerEngine, m: string) => providers?.[id].models.find((x) => x.id === m)?.label ?? m;
   const chooseModel = async (id: ManagerEngine, m: string) => {
     setPicked(id);
     setDraft((current) => ({ ...current, engine: id, model: m }));

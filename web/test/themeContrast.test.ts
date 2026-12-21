@@ -82,22 +82,23 @@ const BAR = ['--app-grad'], ROW = ['--sb-grad'], HOVERED = ['--sb-grad', '--sb-b
  *  components, so a new one fails until it is here, with what it sits on or why it doesn't count. The strength is read
  *  from the source. Each is [its full colour, the layers under it, 3 for an icon]; `:disabled` rules are left out. */
 const PARTS: Record<string, string | [string, string[], 3?][]> = {
-  '.act-empty-list li > svg': [['--sb-text', HOVERED, 3]],
   '.ctx-item.active .ctx-hint': [['--accent-ink', ['--accent-soft']], ['--white', ['--danger-fill']]], // a marked menu row, and the red one (Delete)
   '.mention-pop .quiet': [['', ['--accent']]],
   '.pill.num > .cap': [['--ink-muted', ['--surface-muted']], ['--warn-ink', ['--warn-soft']], ['--danger-ink', ['--danger-soft']]],
   '.sb-count': [['--sb-text', ROW], ['--sb-text-strong', HOVERED]],
-  '.sb-dm-role': [['--sb-text', ROW], ['--sb-text-strong', HOVERED], ['--item-ink', PICKED]], // the role under a DM's name
+  '.sb-dm-role': [['--sb-text', ROW], ['--sb-text-strong', HOVERED]], // the role under a DM's name; at full strength on the picked row
   '.imp-cog[data-level="out"] .imp-cog-label': [['--danger-ink', ['--surface']], ['--danger-ink', ['--grad-picked']]],
   '.rail-item': [['', BAR]],
   '.search-wrap': [['', [...BAR, '--top-search'], 3]],
   '.search-input::placeholder': [['', [...BAR, '--top-search']]],
   '::placeholder': [['', ['--surface']]],
-  '.top-nav button': [['', BAR, 3]],
+  '.top-nav button': [['', BAR, 3]], '.top-status': [['', BAR, 3]],
   // a channel's # or branch: in the sidebar (a row, a hovered one and the open one), and on a surface (a row, a hovered one)
   'components/GroupBits.tsx opacity-70': [['--sb-text', ROW, 3], ['--sb-text-strong', HOVERED, 3], ['--item-ink', PICKED, 3],
     ['--ink', ['--surface'], 3], ['--ink', ['--surface-muted'], 3]],
   'button.btn[aria-disabled="true"]::after': 'the veil over a busy button that ignores presses: the same as :disabled, which is left out too',
+  '.mode-pop button[aria-disabled="true"]': "a mode this channel can't use: the same as :disabled, and its tip says why at full strength",
+  'components/ManagerPortrait.tsx style={{ transform, opacity, zIndex }}': 'decorative portraits',
   'components/Viewer.tsx opacity-70': 'white on the near-black lightbox, the same in every theme',
   '.imp-card[data-added="true"] > :not(.pill)': 'already added: nothing to do there',
   '.file-card.gone': "the file is gone: it can't be opened",
