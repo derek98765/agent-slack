@@ -1,5 +1,8 @@
 /* The proposed first run (/demo-v2.html), on top of first-run.css. */
 
+/* The greeting's own backdrop, under the wall. */
+.v2-greeting-backdrop { position: absolute; inset: 0; background: var(--grad-greeting); pointer-events: none; }
+
 /* Welcome: a larger description, and Get started the size of the steps' Next. */
 .first-run-welcome-copy.v2 > p { color: var(--ink-faint); font-size: var(--text-subtitle); }
 .first-run-welcome-copy.v2 > .first-run-cta { height: 52px; min-width: 216px; font-size: var(--text-heading); }
@@ -11,6 +14,9 @@
 .setup-stage.v2 .setup-bubble-anchor[data-step="greeting"] { left: 50%; bottom: 97%; max-width: 280px; translate: -50% 0; transform-origin: 50% 100%; }
 .setup-stage.v2 [data-step="greeting"] > .setup-bubble { text-align: center; transform-origin: 50% 100%; }
 .setup-stage.v2 [data-step="greeting"] .setup-bubble-tail { left: calc(50% - var(--space-12)); }
+
+/* The arrows keep their size as the camera pulls back. */
+.setup-stage.v2 .setup-look { scale: var(--unzoom, 1); }
 
 @media (min-width: 1101px) { .setup-stage.v2 .setup-bubble-anchor { max-width: 320px; } }
 
@@ -24,14 +30,21 @@
 .v2-grid-slot { width: calc(75px * 7 + var(--space-12) * 6); max-width: 100%; aspect-ratio: 7 / 3; margin-bottom: var(--space-32); column-gap: var(--space-12); }
 .v2-wall { position: absolute; inset: 0; overflow: clip; pointer-events: none; user-select: none; }
 .v2-wall-camera { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
+/* The agents are flat: a layer of their own over the wall, outside its 3D. */
+.v2-wall-agents { position: absolute; left: 50%; top: 50%; }
 .v2-tile { position: absolute; width: 150px; height: 150px; opacity: 0; backface-visibility: hidden; }
-.v2-tile-body { --tile-r: calc(var(--r-lg) * 2); position: absolute; inset: 0; border-radius: var(--tile-r); background: var(--surface-hover); clip-path: none; transition: translate var(--dur-grid-hover) var(--ease-grid-hover), scale var(--dur-grid-hover) var(--ease-grid-hover), box-shadow var(--dur-grid-hover) var(--ease-grid-hover), background-color var(--dur-scene) var(--ease-scene), border-color var(--dur-scene) var(--ease-scene); }
-.v2-tile-body[data-face] { border: 2px solid var(--line); background: var(--surface); box-shadow: var(--shadow-rest); }
+.v2-tile-body { --tile-r: calc(var(--r-lg) * 2); position: absolute; inset: 0; border-radius: var(--tile-r); background: var(--wall-mid); clip-path: none; transition: translate var(--dur-grid-hover) var(--ease-grid-hover), scale var(--dur-grid-hover) var(--ease-grid-hover), box-shadow var(--dur-grid-hover) var(--ease-grid-hover), background-color var(--dur-scene) var(--ease-scene), border-color var(--dur-scene) var(--ease-scene); }
+.v2-tile-body[data-lit] { background: var(--wall-lit); }
+.v2-tile-body[data-face] { border: 2px solid var(--wall-lit); background: var(--surface); box-shadow: var(--shadow-rest); }
 .v2-tile-face { position: absolute; inset: 0; border-radius: inherit; background-repeat: no-repeat; background-size: 250% auto; background-position: 50% 0; mix-blend-mode: var(--setup-figure-blend); transition: opacity var(--dur-scene) var(--ease-scene); }
-/* A featured agent: a tile that pops out of the wall, so it has a shadow while it's out. */
+/* A featured agent: a tile that pops out of the wall, so it has a shadow while it's out. Its portrait sits on plain
+   --surface, not blended: a tint under it would colour the face and clothes too. */
 .v2-agent { visibility: hidden; }
-.v2-agent > .v2-tile-body { border: 4px solid var(--surface); box-shadow: var(--shadow-card); }
-.v2-agent .v2-tile-face { background-size: 215% auto; }
+.v2-agent > .v2-tile-body { border: 4px solid var(--surface); background: var(--surface); box-shadow: var(--shadow-card); }
+.v2-agent .v2-tile-face { background-size: 215% auto; mix-blend-mode: normal; }
+/* An AI tool's logo fills its tile like an app icon. Antigravity's has no ground of its own, so it keeps off the edge. */
+.v2-agent .provider-logo { width: 100%; height: 100%; border-radius: inherit; }
+.v2-agent .provider-logo.gemini { padding: var(--space-16); }
 .v2-agent-name { position: absolute; top: calc(100% + var(--space-6)); left: 50%; translate: -50% 0; color: var(--ink); font-size: var(--text-title); white-space: nowrap; }
 
 .v2-wall[data-hover] .v2-tile-body { pointer-events: auto; }
@@ -43,16 +56,18 @@
   > .v2-tile-body { border-color: transparent; box-shadow: none; }
   .v2-tile-face { opacity: 0; }
 }
-:is(.v2-agent, .v2-wall:not([data-view="welcome"]) .v2-tile) {
-  > .v2-tile-body { background-color: var(--accent-bright-soft); }
-  &[data-tint="1"] > .v2-tile-body { background-color: var(--setup-sand); }
-  &[data-tint="2"] > .v2-tile-body { background-color: var(--setup-meadow); }
-  &[data-tint="3"] > .v2-tile-body { background-color: var(--surface-hover); }
+/* The wall: most tiles barely there or faint, some mid, a few lit. */
+.v2-wall:not([data-view="welcome"]) .v2-tile:not(.v2-agent) {
+  > .v2-tile-body { background-color: var(--wall-hint); }
+  &[data-tint="faint"] > .v2-tile-body { background-color: var(--wall-faint); }
+  &[data-tint="mid"] > .v2-tile-body { background-color: var(--wall-mid); }
+  &[data-tint="lit"] > .v2-tile-body { background-color: var(--wall-lit); }
 }
 /* No room beside the Manager: only the plain tiles. */
 @media (max-width: 760px) { .v2-agent { display: none; } }
 
-@media (min-width: 1101px) { .setup-stage.v2 .setup-bubble-anchor[data-step="customize"] { max-width: 360px; } }
+/* Two lines, so it stays clear of the panel. */
+.setup-stage.v2 .setup-bubble-anchor[data-step="customize"] { max-width: min(190px, calc(var(--stage-w) / 2)); }
 
 /* The greeting fades the Manager's legs out behind Next. The figure is scaled around 22% of its height (CAMERA_V2.greeting),
    so window positions are turned back into its own; the fade eases away with --shift as it moves to the left. Not on the

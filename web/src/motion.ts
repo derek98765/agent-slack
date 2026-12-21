@@ -257,15 +257,18 @@ export const setupRow: Variants = {
 };
 
 /** The proposed first run (/demo-v2.html, demo/v2): the Manager greets you from the centre, then moves to the left as
- *  the first step fades in on the right. */
+ *  the first step fades in on the right. The camera keeps pulling back: the Manager is clearly smaller at every step,
+ *  and the backdrop follows. */
 export type SetupViewV2 = 'welcome' | 'greeting' | 'connect' | 'customize';
 export const CAMERA_V2 = {
   greeting: { scale: 0.84, y: '0%' },
-  connect: { scale: 0.88, y: '0%' },
-  customize: { scale: 0.98, y: '0%' },
+  connect: { scale: 0.71, y: '0%' },
+  /** Small enough for the whole body: lifted so the shoes and the floor show, and the bubble clears the step meter. */
+  customize: { scale: 0.58, y: '-4%' },
 } as const;
-export const BACKDROP_V2: Record<SetupViewV2, { scale: number }> = {
-  welcome: { scale: 1 }, greeting: { scale: 1.02 }, connect: { scale: 1.04 }, customize: { scale: 1.06 },
+/** Welcome and the greeting are on the plain page; the steps' glow fades in on Next. */
+export const BACKDROP_V2: Record<SetupViewV2, { scale: number; opacity: number }> = {
+  welcome: { scale: 1.06, opacity: 0 }, greeting: { scale: 1.04, opacity: 0 }, connect: { scale: 1.02, opacity: 1 }, customize: { scale: 1, opacity: 1 },
 };
 /** The right column's first arrival waits until the Manager is most of the way to the left. */
 export const setupPanelAfterMove: Variants = {
@@ -273,20 +276,27 @@ export const setupPanelAfterMove: Variants = {
   animate: { opacity: 1, y: 0, transition: { ...t(SCENE.swap), delay: SCENE.camera * 0.6, staggerChildren: SCENE.ripple * 2, delayChildren: SCENE.camera * 0.6 + DUR.fast } },
 };
 /** The tile wall (demo/v2/TileWall.tsx): Welcome's grid grows and bends into an arc around the Manager. Sizes are px in
- *  a 1920 × 1080 window. Once bent it sways along its curve while a swell runs through it, slowly and without end. */
+ *  a 1920 × 1080 window; `size` is a tile's scale there (of 150px). `agent` is a featured agent's. Once bent it turns around the
+ *  Manager, a column every `turn` seconds, while a swell runs through it, slowly and without end. */
 export const WALL = {
-  eye: 900, radius: 960, back: 420, pitch: 166, drop: 10, pop: 150,
-  sway: { by: 36, every: 28 }, swell: { by: 30, every: 11 },
+  eye: 900, radius: 960, back: 420, pitch: 133, size: 0.8, drop: 10, agent: 0.85,
+  turn: 9, swell: { by: 30, every: 11 },
 } as const;
 export const wallBend: Transition = t(SCENE.zoom * 2, CINEMA);
 export const wallFade: Transition = t(SCENE.swap);
 export const wallOpen: Transition = pullBack;
 export const WALL_RIPPLE = { step: SCENE.ripple, each: DUR.slow } as const;
-/** The wall's featured agents, in ms: the first set pops up as the bubble gets to "your team" (sooner coming back from
- *  step 1), stays, then sinks back before the next one. Each pops like a bubble, one after another. */
-export const AGENT_SETS = { arriving: (BUBBLE_LAG + SCENE.zoom) * 1000, returning: SCENE.camera * 1000, stay: 5200, between: 620 } as const;
-export const agentPop = (k: number): Transition => ({ type: 'spring', visualDuration: 0.42, bounce: 0.5, delay: k * SCENE.ripple * 4 });
-export const agentSink = (k: number): Transition => ({ ...t(DUR.slow, EASE_IN), delay: k * SCENE.ripple * 1.5 });
+/** The wall's featured agents, in ms: the first one fades in as the bubble gets to "your team" (sooner coming back from
+ *  step 1) and the others at random within `spread`. Each stays for a random time in `stay` (its fade in included), fades
+ *  back, and after a random `gap` another takes its turn. No two leave within `apart` of each other, so they never
+ *  change together. */
+export const AGENT_LOOP = {
+  arriving: (BUBBLE_LAG + SCENE.zoom) * 1000, returning: SCENE.camera * 1000, spread: 3600, stay: [2200, 5600], gap: [100, 900], apart: 420,
+} as const;
+/** Slow and soft on the way in, quicker on the way out. `agentLeave` is for leaving the greeting, when they get out of the way. */
+export const agentIn: Transition = t(1.1, [0.37, 0, 0.3, 1]);
+export const agentOut: Transition = t(0.4, [0.45, 0, 0.55, 1]);
+export const agentLeave: Transition = t(DUR.slow, EASE_IN);
 /** Welcome's opening close-up (`closeUp`), `k` of the way in. */
 export const WALL_CLOSE_UP = (k: number) =>
   `translateY(${100 * k}px) translateZ(${410 * k}px) rotateX(${24 * k}deg) rotateY(${-19 * k}deg) rotateZ(${-7 * k}deg)`;

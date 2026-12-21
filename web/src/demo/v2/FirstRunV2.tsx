@@ -201,6 +201,7 @@ export default function FirstRunV2({ children }: { children: ReactNode }) {
     <MotionConfig reducedMotion="user">
       <main className="first-run scene">
         <motion.div className="setup-backdrop" aria-hidden initial={false} animate={BACKDROP_V2[view]} transition={camera} />
+        <motion.div className="v2-greeting-backdrop" aria-hidden initial={false} animate={{ opacity: view === 'greeting' ? 1 : 0 }} transition={camera} />
         <TileWall view={view} slot={gridSlot} />
         <AnimatePresence>
           {view === 'welcome' ? <motion.div key="welcome" className="first-run-welcome v2" initial="initial" animate="animate" exit="exit">

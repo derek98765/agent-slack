@@ -70,7 +70,7 @@ export default function ManagerStageV2({ step, portrait, line, onPortrait }: {
           </motion.div>
         </AnimatePresence>
         <AnimatePresence>
-          {step === 'customize' && <motion.div className="setup-looks" {...variants(fade)}>
+          {step === 'customize' && <motion.div className="setup-looks" {...variants(fade)} style={{ '--unzoom': bubbleScale } as Record<string, unknown>}>
             <IconButton appearance="plain" type="button" className="setup-look previous" aria-label="Previous look" data-tip="Previous look" onClick={() => go(-1)}><Icon name="chevron-left" size={18} /></IconButton>
             <IconButton appearance="plain" type="button" className="setup-look next" aria-label="Next look" data-tip="Next look" onClick={() => go(1)}><Icon name="chevron-right" size={18} /></IconButton>
           </motion.div>}

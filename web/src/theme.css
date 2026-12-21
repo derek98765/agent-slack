@@ -135,6 +135,12 @@
   --grad-setup: radial-gradient(55% 75% at 22% 62%, var(--accent-bright-soft), transparent 72%), radial-gradient(50% 45% at 50% 105%, var(--setup-sand), transparent 75%), radial-gradient(45% 55% at 100% 100%, var(--setup-meadow), transparent 75%), linear-gradient(160deg, var(--surface) 35%, var(--surface-muted));
   --mask-setup-figure: linear-gradient(to right, transparent, var(--ink) 20%, var(--ink) 80%, transparent);
   --mask-setup-video-top: linear-gradient(to bottom, transparent, var(--ink) 2%);
+  /* The greeting's tile wall (demo v2): most tiles are barely there or faint, some mid, a few lit. See-through, over the plain page. */
+  --wall-ink: var(--accent-bright);
+  --wall-hint: color-mix(in srgb, var(--wall-ink) 1.5%, transparent); --wall-faint: color-mix(in srgb, var(--wall-ink) 4%, transparent);
+  --wall-mid: color-mix(in srgb, var(--wall-ink) 9%, transparent); --wall-lit: color-mix(in srgb, var(--wall-ink) 18%, transparent);
+  /* The greeting's page: plain, with a breath of the same purple toward the bottom. */
+  --grad-greeting: linear-gradient(to bottom, transparent 45%, color-mix(in srgb, var(--wall-ink) 6%, transparent));
   /* A marker swipe behind a word the Manager stresses in its speech bubble: a subtle lime, dark in a dark theme. */
   --marker: #E4F5B5;
   --grad-highlight: linear-gradient(transparent 45%, var(--marker) 45%, var(--marker) 92%, transparent 92%);
@@ -191,6 +197,7 @@
 
 /* Dark: a dark grey frame with a fine grain, a charcoal-black chat. What floats is a step lighter than the page. */
 [data-theme="dark"] {
+  --wall-ink: var(--accent);
   --setup-sand: #2B2519; --setup-meadow: #1A2620;
   --marker: #3A4618;
   color-scheme: dark;
