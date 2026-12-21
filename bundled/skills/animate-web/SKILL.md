@@ -1,7 +1,9 @@
 ---
 name: animate-web
-description: Build web animations and transitions. Decide when motion helps, then implement it with CSS, the Web Animations API, or Motion. Covers hover and press feedback, menus, drawers, easing, interruption, and reduced motion. For React Native and Expo, use animate-native-app.
+description: Build web animations and transitions. Decide when motion helps, then implement it with CSS, the Web Animations API, or Motion. Covers hover and press feedback, menus, drawers, easing, interruption, and reduced motion. For React Native and Expo, use animate-native-app. For timed videos rendered to MP4, use direct-motion-video. For a decorative effect on a marketing page (text reveals, typewriter, particles, parallax), pick it from web-effects-catalog and build it with this skill's rules.
 ---
+
+> Adapted from emilkowalski/skills (`animate`), MIT (see `LICENSE`): renamed, with links to sibling skills added.
 
 # Building Web Animations
 
@@ -14,6 +16,8 @@ When this skill is first invoked without a specific question, respond only with:
 Do not provide any other information until the user asks a question.
 
 Use this skill to implement a specific web animation or transition. For native motion in React Native or Expo, use [animate-native-app](../animate-native-app/SKILL.md). For a broader motion pass or audit, use [polish-animations](../polish-animations/SKILL.md).
+
+For an expressive, decorative effect that passes the gate below (a landing-page hero, launch, onboarding or celebration: text reveals, typewriter, glitch, count-up, hover tilt, particle or WebGL backgrounds, parallax), find one in [web-effects-catalog](../web-effects-catalog/SKILL.md), then build it here: this skill's rules (easing, duration, properties, reduced motion) override the catalogue's example code. UI components stay with this skill and [RECIPES.md](RECIPES.md).
 
 ## Operating Posture
 

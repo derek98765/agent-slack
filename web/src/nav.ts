@@ -2,9 +2,9 @@ import { create } from 'zustand';
 import { modeOf, useStore, type ChatMode, type View } from './store.ts';
 import { useMenu } from './menu.tsx';
 
-/** `agentPage`: the profile on screen, in Chat (`agentPage`) or over the Agents grid (`agentsProfile`). 
- *  `mode`: the sidebar's list then (stage 50). Switching lists is no new place; going back, a
- *  conversation shows beside its own list, so Back never lands on the wrong one. */
+/** `agentPage`: the profile on screen, in DMs or Projects (`agentPage`) or over the Agents grid (`agentsProfile`).
+ *  `mode`: the sidebar's list then, DMs or Projects (stage 50). Picking the other one on the rail is no new place; going
+ *  back, a conversation shows beside its own list, so Back never lands on the wrong one. */
 interface Place { view: View; activeId: string | null; agentPage: string | null; mode: ChatMode }
 
 interface Nav {

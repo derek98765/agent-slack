@@ -6,7 +6,9 @@ import {
 import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { taskSlug } from './taskFlow.ts';
-import { finalText, settleTaskOffer, shortResult } from './taskOffers.ts';
+import { enginesInfo } from './engines.ts';
+import { finalText, rosterProblem, settleTaskOffer, shortResult } from './taskOffers.ts';
+import { addToTeam, staffProblem, type SkillContext } from './teamSkills.ts';
 import type { TodoBoard } from './todoBoard.ts';
 import { defaultBranch, isGitRepo } from './worktrees.ts';
 
@@ -15,6 +17,8 @@ export interface ChatTaskDeps extends ChannelDeps {
   todos: TodoBoard;
   /** What a channel's work shows in the browser (previews.ts), for its result card. */
   preview?: (conversationId: string) => Promise<PreviewBlock | null>;
+  /** For the skills check on Start. Default: this Mac's engines and home folder. */
+  skills?: SkillContext;
 }
 
 /** How a channel's round ended, when it didn't simply finish. */
@@ -38,6 +42,9 @@ function asksUser(messages: Message[]): boolean {
 
 /** Stage 52: what the card on a suggested task does (taskOffers.ts makes it), and the result it gets back. A task
  *  started from a chat runs in a work channel of its own; when that run ends, its result is posted in the chat once. */
+/** What the agent says when the user picks Keep chatting on its suggested task. */
+export const KEEP_CHATTING_REPLY = "Sure, let's keep talking. What would you like to change or ask before we start? When you're ready, I'll suggest it again.";
+
 export class ChatTasks {
   /** Cards being answered now, so a double click can't open two channels or add two items. */
   private readonly answering = new Set<string>();
@@ -92,7 +99,7 @@ export class ChatTasks {
       const agent = (chat?.kind === 'direct' ? chat.members[0] : this.d.db.getAgent(message?.agentId ?? '')) ?? undefined;
       if (!offer || !chat || !agent) throw new ChannelError('not found', 404);
       if (chat.archivedAt) throw new ChannelError(`#${chat.title} is archived: unarchive it first.`, 409);
-      if (offer.status !== 'open') throw new ChannelError(offer.status === 'started' ? 'This task was already started.' : offer.status === 'todo' ? 'This task is already in the TODO.' : 'This suggestion was already answered.', 409);
+      if (offer.status !== 'open' && offer.status !== 'chatting') throw new ChannelError(offer.status === 'started' ? 'This task was already started.' : offer.status === 'todo' ? 'This task is already in the TODO.' : 'This suggestion was already answered.', 409);
       if (!later && onVacation(agent)) throw new ChannelError(`${agent.name} is on vacation. Set their status back to At work first.`, 409);
       return await work(offer, chat, agent);
     } finally { this.answering.delete(messageId); }
@@ -113,8 +120,9 @@ export class ChatTasks {
 
   /** "Start as task": a work channel in the chat's project (or `workspaceId`, picked on the card), the brief in it, and
    *  the work under way. An agent that can edit files does it itself; the Manager, or a read-only agent's channel, picks
-   *  the team, unless the user already accepted one. Nothing is made, and the card stays open, when it can't start. */
-  start(messageId: string, workspaceId?: string): Promise<{ conversation: ConversationWithMembers; message: Message | null }> {
+   *  the team, unless the user already accepted one. `option`: the Manager's option the user chose, which sets who does it.
+   *  Nothing is made, and the card stays open, when it can't start. */
+  start(messageId: string, workspaceId?: string, option?: number): Promise<{ conversation: ConversationWithMembers; message: Message | null }> {
     return this.answer(messageId, async (offer, chat, agent) => {
       const { db, bus, tasks, orchestrator } = this.d;
       const projectId = chat.kind === 'group' ? chat.workspaceId : workspaceId ?? chat.workspaceId;
@@ -123,21 +131,37 @@ export class ChatTasks {
       if (!ws) throw new ChannelError('That project no longer exists. Pick another one.', 409);
       if (!ws.path || !isDir(ws.path)) throw new ChannelError(`${ws.name}'s folder isn't on this laptop. Fix its folder, then try again.`, 409);
 
-      const team = agent.admin ? await this.acceptedTeam(chat) : null;
+      // A chosen option names its agents: one does it alone, several are a team the Manager assigns. Whoever it adds joins
+      // the team only here, once everything else holds.
+      let roster: string[] | null = null;
+      if (option !== undefined && offer.options?.length) {
+        const chosen = offer.options[option];
+        if (!chosen) throw new ChannelError('That option no longer exists.', 400);
+        const ctx = this.d.skills ?? { engines: enginesInfo };
+        const adds = chosen.adds ?? [];
+        const agents = db.listAgents();
+        const problem = rosterProblem(agents, chosen.agentIds, adds.filter((a) => !a.agentId).length) ?? staffProblem(agents, chosen, ctx);
+        if (problem) throw new ChannelError(problem, 409);
+        const ids = [...new Set([...chosen.agentIds, ...(await addToTeam({ db, bus }, adds, ctx))])];
+        // Nobody on it: the Manager picks from the team in the new channel.
+        roster = ids.length ? ids : null;
+      }
+      const worker = roster?.length === 1 ? db.getAgent(roster[0]!)! : agent;
+      const team = roster && roster.length > 1 ? roster : worker.admin ? await this.acceptedTeam(chat) : null;
       const { conversation, task } = await createChannel(this.d, {
         kind: 'work', title: taskSlug({ id: messageId, title: offer.title }), taskTitle: offer.title, workspaceId: ws.id,
-        memberIds: team ?? (agent.admin ? [] : [agent.id]),
+        memberIds: team ?? (worker.admin ? [] : [worker.id]),
       });
       await db.setTaskOrigin(conversation.id, { conversationId: chat.id, messageId, title: offer.title, machineId: db.machineId, reported: false });
       const described = task && await tasks.update(task.id, { description: offer.brief });
       if (described) bus.emit({ type: 'task.changed', task: described });
 
-      const alone = !agent.admin && canWrite(agent);
+      const alone = !worker.admin && canWrite(worker);
       const base = isGitRepo(ws.path) ? defaultBranch(ws.path) : null;
       const text = [
         offer.title,
         '',
-        `Started from ${chat.kind === 'direct' ? 'the chat with [' : '[#'}${chat.title}](#/c/${chat.id}).${alone ? ` @${agent.name}, this is yours to do:`
+        `Started from ${chat.kind === 'direct' ? 'the chat with [' : '[#'}${chat.title}](#/c/${chat.id}).${alone ? ` @${worker.name}, this is yours to do:`
           : team ? ' The agents for this are in the channel. Assign the work:' : ' Pick the agents for this and assign the work:'}`,
         '',
         offer.brief,
@@ -148,10 +172,10 @@ export class ChatTasks {
       ].join('\n');
       const kickoff = await db.insertMessage({ conversationId: conversation.id, sender: 'user', kind: 'task', text, ...(team ? { blocks: [{ type: 'text', text }, { type: 'work_kickoff' }] } : {}) });
       bus.emit({ type: 'message.created', message: kickoff });
-      const message = await settleTaskOffer(db, bus, messageId, { status: 'started', conversationId: conversation.id, channel: conversation.title }, ['open', 'replaced']);
+      const message = await settleTaskOffer(db, bus, messageId, { status: 'started', conversationId: conversation.id, channel: conversation.title, ...(option !== undefined && offer.options?.length ? { chosen: option } : {}) }, ['open', 'replaced', 'chatting']);
       const channel = (await db.getConversation(conversation.id))!;
       // Only the agent this came from is meant, whoever else the brief happens to @mention.
-      if (alone) orchestrator.handleUserMessage(channel, { ...kickoff, text: `@${agent.name}` });
+      if (alone) orchestrator.handleUserMessage(channel, { ...kickoff, text: `@${worker.name}` });
       else orchestrator.handleTaskBrief(channel);
       return { conversation: channel, message };
     });
@@ -166,7 +190,7 @@ export class ChatTasks {
       if (!projectId) throw new ChannelError('Pick a project for this task first.');
       if (!await db.getWorkspace(projectId)) throw new ChannelError('That project no longer exists. Pick another one.', 409);
       await todos.addItem(projectId, { title: offer.title, details: offer.brief });
-      return settleTaskOffer(db, bus, messageId, { status: 'todo', workspaceId: projectId }, ['open', 'replaced']);
+      return settleTaskOffer(db, bus, messageId, { status: 'todo', workspaceId: projectId }, ['open', 'replaced', 'chatting']);
     }, true);
   }
 
@@ -179,7 +203,7 @@ export class ChatTasks {
       if (isProjectPlanningChannel(dm)) throw new ChannelError('Nothing is built in a planning channel. Start it as a task instead.');
       const inChannel = dm.kind === 'group';
       if (agent.admin && !inChannel) throw new ChannelError('The Manager hands work to agents. Start it as a task instead.');
-      if (!await settleTaskOffer(db, bus, messageId, { status: 'here' })) throw new ChannelError('This suggestion was already answered.', 409);
+      if (!await settleTaskOffer(db, bus, messageId, { status: 'here' }, ['open', 'chatting'])) throw new ChannelError('This suggestion was already answered.', 409);
       const text = !inChannel ? `Do it here, in this chat: ${offer.title}. Don't suggest a task for it again.`
         : agent.admin ? `Queue it here: ${offer.title}` : `@${agent.name} queue it here: ${offer.title}`;
       const message = await db.insertMessage({ conversationId: dm.id, sender: 'user', text, blocks: [{ type: 'text', text }, { type: 'task_here', sourceMessageId: messageId }] });
@@ -187,6 +211,20 @@ export class ChatTasks {
       orchestrator.handleUserMessage(dm, message);
       return message;
     });
+  }
+
+  /** "Keep chatting": the user isn't choosing yet. The card stays answerable, and the agent hears of it on its next turn.
+   *  The agent says so at once, so the chat doesn't just stop. */
+  keepChatting(messageId: string): Promise<Message> {
+    return this.answer(messageId, async (_offer, chat, agent) => {
+      if (chat.kind !== 'direct') throw new ChannelError('Keep chatting is only for a direct chat.', 400);
+      const message = await settleTaskOffer(this.d.db, this.d.bus, messageId, { status: 'chatting' });
+      if (!message) throw new ChannelError('This suggestion was already answered.', 409);
+      const text = KEEP_CHATTING_REPLY;
+      const reply = await this.d.db.insertMessage({ conversationId: chat.id, sender: 'agent', agentId: agent.id, kind: 'chat', text, blocks: [{ type: 'text', text }] });
+      this.d.bus.emit({ type: 'message.created', message: reply });
+      return message;
+    }, true);
   }
 
   /** Posts a finished run's result in the chat it was started from: once, for the run the card started. What is asked in

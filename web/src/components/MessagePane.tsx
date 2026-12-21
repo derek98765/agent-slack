@@ -1,8 +1,9 @@
 import { api } from '../api.ts';
-import GuidedSetup from './GuidedSetup.tsx';
+import GuidedSetup, { WorkCard } from './GuidedSetup.tsx';
 import { useSetup } from '../setup.ts';
 import { Button, Card, Pill } from './ui/Controls.tsx';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, motion } from 'motion/react';
 import { fade, slideUp, variants } from '../motion.ts';
 import { Skeleton, SkelMessages } from './Skeleton.tsx';
@@ -13,7 +14,7 @@ import { useTasks } from '../tasks.ts';
 import ApprovalCard from './ApprovalCard.tsx';
 import { PinnedQuestions } from './QuestionCard.tsx';
 import { pinnedQuestionIds } from '../questions.ts';
-import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatTaskPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, taskReportOf, type ConversationWithMembers, type MessageBlock, type TeamRoundJob } from 'shared';
+import { adminOf, currentTeamProposal, effectiveMode, ENGINES, firstChatRoster, isDiscussionChannel, isFirstChatWorkPrompt, isProjectPlanningChannel, planOf, projectOfferOf, questionOf, taskReportOf, type Approval, type ConversationWithMembers, type Message, type MessageBlock, type TeamRoundJob } from 'shared';
 import Composer from './Composer.tsx';
 import { AgentActivityPanel, AgentStatusBar, DirectTyping } from './AgentActivity.tsx';
 import MessageRow from './MessageRow.tsx';
@@ -25,7 +26,6 @@ import { AgentAvatar } from './Avatar.tsx';
 import { learnFromSession } from '../sessionReview.ts';
 import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
-import TipCard, { ContextTip } from './TipCard.tsx';
 import ProjectChip from './ProjectChip.tsx';
 import TodoBars from './TodoBar.tsx';
 import { replyProjects } from '../dmProject.ts';
@@ -46,8 +46,19 @@ function NothingOpen() {
 }
 
 
+const NO_MESSAGES: Message[] = [];
+const NO_APPROVALS: Approval[] = [];
+
 export default function MessagePane() {
-  const { activeId, conversations, messages, liveTurns, openDetails, openAgent, approvals, stopAll, updateLimits, openMembers } = useStore();
+  // Only what this chat shows: text streaming in another conversation must not render it again.
+  const activeId = useStore((s) => s.activeId);
+  const conversations = useStore((s) => s.conversations);
+  const { openDetails, openAgent, stopAll, updateLimits, openMembers } = useStore(useShallow((s) => ({
+    openDetails: s.openDetails, openAgent: s.openAgent, stopAll: s.stopAll, updateLimits: s.updateLimits, openMembers: s.openMembers,
+  })));
+  const history = useStore((s) => (s.activeId ? s.messages[s.activeId] : undefined)) ?? NO_MESSAGES;
+  const lives = useStore(useShallow((s) => (s.activeId ? liveTurnsFor(s.liveTurns, s.activeId) : [])));
+  const pending = useStore((s) => (s.activeId ? s.approvals[s.activeId] : undefined)) ?? NO_APPROVALS;
   const highlightId = useStore((s) => s.highlightId);
   const target = useStore((s) => (activeId ? s.targets[activeId] : undefined));
   const workspaces = useStore((s) => s.workspaces);
@@ -55,7 +66,6 @@ export default function MessagePane() {
   const task = useTasks((s) => s.tasks.find((t) => t.conversationId === activeId));
   const conv = conversations.find((c) => c.id === activeId);
   const typingReplyId = useStore((s) => activeId ? s.typingReplies[activeId] : undefined);
-  const history = activeId ? messages[activeId] ?? [] : [];
   const list = typingReplyId ? history.filter((message) => message.id !== typingReplyId) : history;
   const loaded = useStore((s) => s.loaded);
   const msgsLoaded = useStore((s) => (activeId ? !!s.loadedMsgs[activeId] : false));
@@ -70,11 +80,9 @@ export default function MessagePane() {
     initial.current = { id: activeId, ids: msgsLoaded ? new Set(list.map((m) => m.id)) : null, skeleton };
   }
   const fresh = (id: string) => !!initial.current.ids && !initial.current.ids.has(id);
-  const lives = activeId ? liveTurnsFor(liveTurns, activeId) : [];
   const live = lives.length > 0;
   // Changes only when something visible changes: a bubble finished, a tool started or ended, or the state flipped.
   const liveKey = lives.map((t) => { const p = livePhase(t); return `${t.turnId}:${t.blocks.length}:${messageParts(t.blocks, t.liveText).length}:${p.phase}:${p.tool}`; }).join('|');
-  const pending = activeId ? approvals[activeId] ?? [] : [];
   const waves = useStore((s) => activeId ? s.queues[activeId] : undefined) ?? [];
   const teamRound = useStore((s) => activeId ? s.teamRounds[activeId] : undefined);
   const profile = useStore((s) => s.profile);
@@ -141,15 +149,43 @@ export default function MessagePane() {
   useEffect(() => {
     if (highlightId) document.getElementById(`msg-${highlightId}`)?.scrollIntoView({ block: 'center' });
   }, [highlightId]);
+  // The list follows what comes in only while it shows its end: someone reading further up stays where they are. Opening
+  // a conversation, its messages loading, or the user's own message still takes it to the end.
+  const atEnd = useRef(true);
+  const followed = useRef<{ opened: string; userMessage: string | undefined }>({ opened: '', userMessage: undefined });
+  const lastUserMessage = [...list].reverse().find((message) => message.sender === 'user')?.id;
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
   useEffect(() => {
     // Scroll the list only: scrollIntoView would also scroll the app's own boxes and shift the page up.
     const el = scroller.current;
-    if (el && !useStore.getState().highlightId) el.scrollTop = el.scrollHeight;
-  }, [list.length, typingReplyId, liveKey, pending.length, activeId, switching, msgsLoaded, guidedStep]);
+    if (!el || useStore.getState().highlightId) return;
+    const opened = `${activeId}:${msgsLoaded}`;
+    const fresh = followed.current.opened !== opened;
+    const sent = !fresh && lastUserMessage !== followed.current.userMessage;
+    followed.current = { opened, userMessage: lastUserMessage };
+    if (fresh || sent || atEnd.current) {
+      el.scrollTop = el.scrollHeight;
+      atEnd.current = true;
+    }
+  }, [list.length, typingReplyId, liveKey, pending.length, activeId, switching, msgsLoaded, guidedStep, lastUserMessage]);
 
   // The top bar's Status button opens and closes this chat's panel.
   const statusToggle = useRef<((source: HTMLElement) => void) | null>(null);
   const hasConv = !!conv;
+  // Each reply's Activity button keeps one handler across renders, so a row whose message did not change is not rendered again.
+  const openReplyActivity = useRef<(id: string, button: HTMLElement) => void>(() => {});
+  const activityHandlers = useRef(new Map<string, (button: HTMLButtonElement) => void>());
+  const activityFor = (id: string) => {
+    let handler = activityHandlers.current.get(id);
+    if (!handler) {
+      handler = (button) => openReplyActivity.current(id, button);
+      activityHandlers.current.set(id, handler);
+    }
+    return handler;
+  };
   useEffect(() => {
     if (!hasConv) return;
     useStatusPanel.setState({ toggle: (source) => statusToggle.current?.(source) });
@@ -170,8 +206,9 @@ export default function MessagePane() {
   const teamOfferId = !archived && (guidedStep === 'team' || starterMain)
     ? list.find((message) => message.sender === 'agent' && firstChatRoster(message.text)?.suggested)?.id
     : undefined;
-  const taskPromptId = !archived && guidedStep === 'task'
-    ? list.find((message) => message.sender === 'agent' && isFirstChatTaskPrompt(message.text))?.id
+  // The work card sits under the Manager's work question while it waits (one card, however often the list renders).
+  const workPromptId = !archived && guidedStep === 'work'
+    ? list.find((message) => message.sender === 'agent' && isFirstChatWorkPrompt(message.text))?.id
     : undefined;
   const talk = isDiscussionChannel(conv);
   const primary = conv.kind === 'direct' ? conv.members[0] : undefined;
@@ -206,6 +243,10 @@ export default function MessagePane() {
     if (m.agentId && block?.status === 'waiting') waitingFor.set(m.agentId, block.type);
   }
   const tracedMessages = new Map(list.filter((m) => m.sender === 'agent' && m.agentId && hasWorkTrace(m.blocks)).map((m) => [m.id, m]));
+  openReplyActivity.current = (id, button) => {
+    const reply = tracedMessages.get(id);
+    if (reply) openActivity(traceForReply(reply, undefined), button);
+  };
   const savedTrace = trace?.phase === 'unavailable' ? list.find((m) => m.agentId === trace.agentId && m.createdAt === trace.startedAt && m.sender === 'agent') : undefined;
   const shownTrace = savedTrace && trace ? traceForReply(savedTrace, undefined, trace) : trace;
   // A DM has no rounds: its Status is you and the agent, working while a turn of its runs.
@@ -228,7 +269,7 @@ export default function MessagePane() {
     trigger.current = null;
     setTeamJobId(job.id);
     setTeamOpenFor(null);
-    setSelection(traceForTeamJob(job, conv.id, job.turnId ? liveTurns[job.turnId] : undefined,
+    setSelection(traceForTeamJob(job, conv.id, job.turnId ? useStore.getState().liveTurns[job.turnId] : undefined,
       list.find((message) => message.id === job.messageId)));
   };
   // The coding CLIs' turns bill the user's plan and carry no cost, so this is the Claude spend (the same sum the cost cap uses).
@@ -292,7 +333,7 @@ export default function MessagePane() {
         </div>
       </header>
 
-      <div ref={scroller} className="flex-1 overflow-y-auto pt-5 pb-7">
+      <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto pt-5 pb-7">
         {!msgsLoaded ? <SkelMessages /> : (
         <motion.div key={activeId} {...variants(initial.current.skeleton ? fade : slideUp)}>
         {groups.length === 0 && (
@@ -353,10 +394,10 @@ export default function MessagePane() {
                 starterMembers={item.id === teamOfferId ? starterMain?.members : undefined}
                 activeTeamProposalId={!projectTeam?.opened && !projectTeam?.decision ? projectTeam?.id : undefined}
                 chosenProjectTeam={item.id === projectTeam?.id ? projectTeam?.decision?.agentIds : undefined}
-                onActivity={finished ? (button) => openActivity(traceForReply(finished, undefined), button) : undefined} />;
-              if (item.id === taskPromptId) return <Fragment key={item.id}>
+                onActivity={finished ? activityFor(item.messageId ?? item.id) : undefined} />;
+              if (item.id === workPromptId) return <Fragment key={item.id}>
                 {fresh(item.id) ? <motion.div {...variants(slideUp)}>{row}</motion.div> : row}
-                <div className="guided-row"><GuidedSetup conversationId={conv.id} step="task" /></div>
+                <div className="guided-row"><WorkCard key={conv.id} conversationId={conv.id} /></div>
               </Fragment>;
               return fresh(item.id) ? <motion.div key={item.id} {...variants(slideUp)}>{row}</motion.div> : row;
             })
@@ -383,11 +424,6 @@ export default function MessagePane() {
         {conv.kind === 'group' && !conv.isMain && conv.taskId && <ChannelArchiveOffer channel={conv} taskStatus={task?.status} />}
         <PinnedQuestions items={pinned} askable={!primary || ENGINES[primary.engine].approvals} />
         {conv.members.map((m) => <SwitchNotice key={m.id} agent={m} here={conv.id} focusNext={() => composer.focus?.()} />)}
-        <ContextTip kind="memory" scope={conv.id} ready={list.some((message) =>
-          (message.sender === 'system' && /updated team memory:/.test(message.text)) ||
-          message.blocks.some((b) => b.type === 'file_changes' && b.files.some(({ path }) => /(?:^|\/)MEMORY\.md$/.test(path)))
-        )} />
-        <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
         <AgentStatusBar key={conv.id} conversationId={conv.id} direct={conv.kind === 'direct'} orchestratorId={conv.orchestratorId}
           turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={openTeam} />
         {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}

@@ -1,27 +1,34 @@
 ---
 name: image-to-code
-description: Build the frontend code from a provided reference UI image, using only the project's existing design tokens and components, then compare the result with the image and fix the differences. The reference can be a generated concept UI, a Mobbin screen, or a screenshot of an existing site. Use when the user says "code this design", "build this screen from the image", "turn this mockup into a page", "make it match the image", or hands over a UI image to implement. Never invents tokens, components or content. Illustrations and photos become placeholder boxes.
+description: Build a frontend from a UI reference, or generate a concept for approval first when the user wants a redesign and build. Use for requests like "code this design", "turn this mockup into a page", or "redesign this page and build it". Use existing project tokens and components, then verify the live result against the reference.
 ---
 
 # image-to-code
 
-Turn a reference UI image into code that looks like it, built from the project's
-own tokens and components. The image is the only source of what to build. The
-project is the only source of how to build it.
+Use the approved references for the visual design and the project's own tokens
+and components for implementation. Keep existing functionality within the
+redesign scope.
 
 **Never add things or make up information that is not in the image.** No extra
 sections, labels, badges, cards, copy, icons or states. If it is not in the
 image, it is not in the page.
 
-## Step 1 — Get the reference
+## Step 1 — Confirm or generate the reference
 
-- The user provides the image(s): a concept UI, a Mobbin reference, a screenshot
-  of an existing site, or anything similar.
-- No image → stop and ask. Do not draw one.
-- Several images (a flow or a long page) → treat each as one screen or section
-  and build them in the given order.
-- Note the target: web or mobile, and the width the image was captured at. Build
-  in the project's stack and routing. Ask only if the target is truly unclear.
+- If the user supplied an image to implement or already approved a concept,
+  start at Step 2. A screenshot supplied as redesign context is the starting
+  point for the concept.
+- If the user wants a redesign and build without an approved concept, use
+  `generate-concept-ui`. For an existing page, use a current screenshot as
+  context and carry forward the content and functionality in scope. On long
+  pages, generate an overview for section order and layout. If a section is
+  hard to read, generate a fresh standalone detail that matches the overview.
+  Show the overview and any details together. Wait for the user to approve
+  the references before changing frontend code.
+- For a request to implement an image with no image attached, ask for it.
+- Map each reference to its screen, section, or state and record the viewport
+  width. Use overview images for page order and detail images for their named
+  sections. Build in the project's stack and routing.
 
 ## Step 2 — Study the image
 
@@ -115,8 +122,15 @@ Once the whole page is built:
 3. List every visible difference, then fix them using the project's tokens and
    components. A difference that comes from a stand-in token is already on the
    flag list. Do not hack around it with a one-off value.
-4. Screenshot again and recheck. Stop after 3 rounds. Report what still differs
-   and why.
+4. After the first self-check, give `qa-reviewer` the build scope, routes, state
+   instructions, approved references, viewport widths, and flagged stand-ins.
+   Use New design mode. Ask it to compare matched live screenshots against the
+   approved images and score fidelity using `workflow-score-to-target`. Set the
+   rubric before the first score and use it for each recheck. Apply a passing
+   score if the user or project specified one.
+5. Fix the review findings and recapture at the same widths. Stop after 3
+   review rounds. Report the score and any remaining differences, or say which
+   checks were blocked if QA couldn't run.
 
 ## Step 6 — Report and ask
 

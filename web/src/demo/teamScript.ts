@@ -3,7 +3,8 @@
 
 export const PROJECT = { name: 'Demo Project', path: '/Users/you/Projects/demo-project' };
 export const BRANCH = 'chat/newsletter-signup';
-export const WORKTREE = `${PROJECT.path}/.worktrees/newsletter-signup`;
+/** Where the round works: a worktree of the project it runs in. */
+export const worktreeOf = (projectPath: string) => `${projectPath}/.worktrees/newsletter-signup`;
 export const CHANNEL = 'newsletter-signup';
 export const TASK_TITLE = 'Newsletter signup on the landing page';
 
@@ -188,14 +189,15 @@ describe('NewsletterSignup', () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // Patches, as git prints them.
 
-export interface FileChange { path: string; patch: string; added: number; removed: number }
+/** `content`: the whole file after the change, for the file cards and the viewer. */
+export interface FileChange { path: string; patch: string; added: number; removed: number; content: string }
 
 const lines = (text: string) => text.replace(/\n$/, '').split('\n');
 
 export function newFile(path: string, content: string): FileChange {
   const body = lines(content);
   return {
-    path, added: body.length, removed: 0,
+    path, content, added: body.length, removed: 0,
     patch: `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${body.length} @@\n${body.map((l) => `+${l}`).join('\n')}\n`,
   };
 }
@@ -235,7 +237,7 @@ export function editFile(path: string, before: string, after: string): FileChang
     return `@@ -${part[0].ai + 1},${oldLen} +${part[0].bi + 1},${newLen} @@\n${part.map((op) => `${op.t}${op.text}`).join('\n')}\n`;
   }).join('');
   return {
-    path, added: ops.filter((op) => op.t === '+').length, removed: ops.filter((op) => op.t === '-').length,
+    path, content: after, added: ops.filter((op) => op.t === '+').length, removed: ops.filter((op) => op.t === '-').length,
     patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n${body}`,
   };
 }
@@ -286,16 +288,6 @@ export const P = {
   fix: editFile('src/components/NewsletterSignup.tsx', SIGNUP_V1, SIGNUP_V2),
 };
 
-/** File contents by path, for the file cards and the viewer. */
-export const CONTENTS: Record<string, string> = {
-  'docs/newsletter-flow.md': FLOW_DOC,
-  'docs/newsletter-style.md': STYLE_DOC,
-  'src/lib/validateEmail.ts': VALIDATE_TS,
-  'src/components/NewsletterSignup.css': SIGNUP_CSS,
-  'src/pages/Landing.tsx': LANDING_AFTER,
-  'src/components/NewsletterSignup.test.tsx': TEST_TSX,
-};
-
 // ---------------------------------------------------------------------------------------------------------------------
 // What each agent says. Tool results are short, like a real terminal's.
 
@@ -319,7 +311,15 @@ export const OSCAR_DONE = `The newsletter signup is on the landing page, with em
 
 export const OSCAR_SAY = 'Newsletter signup built and tested: QA passed after 1 fix round. Ready for you to review.';
 
-export const TEST_FAIL = ` RUN  v3.2.4 ${WORKTREE}
+/** When the Design Engineer builds it alone. */
+export const SOLO_DONE = `The newsletter signup is on the landing page, after Menu highlights. It checks the email on submit, locks the button while sending, and swaps the form for a thank-you on success. The typecheck passes and it’s committed.
+
+- **Not checked:** I wrote no tests, and nobody else reviewed it.
+- **Branch:** \`${BRANCH}\` has 1 commit. Open **Code changes** to see the diff or merge it.`;
+
+export const SOLO_SAY = 'Newsletter signup built by Design Engineer: the typecheck passes, with no tests or QA. Ready for you to review.';
+
+export const testFail = (worktree: string) => ` RUN  v3.2.4 ${worktree}
 
  ✗ src/components/NewsletterSignup.test.tsx > asks for an email when the field is empty
    TestingLibraryElementError: Unable to find an accessible element with the role "alert"
@@ -333,7 +333,7 @@ export const TEST_FAIL = ` RUN  v3.2.4 ${WORKTREE}
       Tests  3 failed | 1 passed (4)
    Duration  1.84s`;
 
-export const TEST_PASS = ` RUN  v3.2.4 ${WORKTREE}
+export const testPass = (worktree: string) => ` RUN  v3.2.4 ${worktree}
 
  ✓ src/components/NewsletterSignup.test.tsx > asks for an email when the field is empty
  ✓ src/components/NewsletterSignup.test.tsx > rejects a malformed address

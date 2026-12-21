@@ -139,12 +139,12 @@
 .btn.first-run-act.connected:disabled { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-6); background: var(--surface-hover); border-color: var(--line); color: var(--ink-muted); box-shadow: none; opacity: 1; cursor: default; }
 .first-run-note { font-size: var(--text-xs); color: var(--ink-muted); }
 .codex-steps.provider-steps { margin-top: var(--space-8); }
-.first-run-code { align-self: stretch; margin-block: var(--space-6); padding: var(--space-8) var(--space-12); border-radius: var(--r-md); background: #f2f2f2; color: #242424; }
+.first-run-code { align-self: stretch; margin-block: var(--space-6); padding: var(--space-8) var(--space-12); border-radius: var(--r-md); background: var(--surface-lane); color: var(--ink); }
 .first-run-code .copy-code { display: flex; align-items: flex-start; gap: var(--space-8); }
 /* The first line is as tall as the copy button, so the two line up. */
 .first-run-code .copy-code code { flex: 1; line-height: 20px; padding: 0; background: transparent; color: inherit; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .first-run-code .icon-btn { flex: none; color: inherit; }
-.first-run-code .icon-btn:is(:hover, :active) { background: #e2e2e2; color: inherit; }
+.first-run-code .icon-btn:is(:hover, :active) { background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit; }
 @media (max-width: 576px) { .first-run-providers { grid-template-columns: minmax(0, 1fr); } }
 .codex-steps.provider-steps .codex-step-mark { width: 29px; height: 29px; font-size: var(--text-sm); }
 .codex-steps.provider-steps strong { font-size: var(--text-lead); line-height: 29px; }
@@ -182,6 +182,8 @@
 .guided-team-option:has(:checked) { background: var(--accent-soft); }
 .guided-team-option:has(:disabled) { cursor: default; }
 .guided-team-option .checkbox { --check-size: var(--space-16); }
+/* An agent whose provider isn't connected here: its face and words at half strength; the Needs pill and Connect stay full. */
+.team-dim { opacity: .5; }
 .guided-team .btn.starter-added:disabled {
   background: var(--surface-pressed);
   border-color: transparent;
@@ -189,7 +191,6 @@
   color: var(--ink-muted);
   opacity: 1;
 }
-.first-chat-task-message { margin-block-start: var(--space-16); }
 
 .guided-row { padding: var(--space-4) var(--space-20) var(--space-12); }
 .guided-setup {
@@ -212,3 +213,21 @@
   }
   .guided-first-chat .msg-row:has(.guided-team) > .hover-time { display: none; }
 }
+
+/* Opening: what shows before setup's state is in (`OpeningScreen.tsx`). Centred on the setup backdrop, so it flows
+   into Welcome; loading, then, if it fails, what went wrong and the way back. */
+.first-run.opening { position: relative; display: grid; place-items: center; height: 100dvh; padding: var(--space-32) var(--space-16); overflow: clip; background: var(--surface); }
+.opening-body { position: relative; display: grid; justify-items: center; gap: var(--space-24); width: min(100%, 432px); text-align: center; }
+.opening-mark { position: relative; display: grid; place-items: center; width: 72px; aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-card); }
+.opening-mark img { width: 44px; height: 44px; }
+.opening-mark[data-failed] img { filter: grayscale(1); opacity: .55; }
+.opening-mark-badge { position: absolute; right: calc(-1 * var(--space-8)); bottom: calc(-1 * var(--space-8)); display: grid; place-items: center; width: 26px; aspect-ratio: 1; border: 2px solid var(--surface); border-radius: var(--r-pill); background: var(--danger-fill); color: var(--white); }
+.opening-copy { display: grid; justify-items: center; gap: var(--space-12); }
+.opening-copy h1 { font-size: var(--text-title); font-weight: 900; }
+.opening-copy > p { max-width: 40ch; color: var(--ink-muted); }
+.opening-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-16); margin-top: var(--space-12); }
+.btn.opening-retry { display: inline-flex; align-items: center; gap: var(--space-8); height: 36px; min-width: 144px; justify-content: center; font-size: var(--text-sm); border-radius: var(--r-lg); }
+.opening-status { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--text-xs); color: var(--ink-muted); }
+.opening-detail { width: 100%; margin: 0; text-align: start; font-family: var(--font-mono); }
+.opening-hint { font-size: var(--text-xs); }
+.opening-hint code { white-space: nowrap; padding: 0 var(--space-4); border-radius: var(--r-sm); background: var(--surface-hover); color: var(--ink); font-family: var(--font-mono); }

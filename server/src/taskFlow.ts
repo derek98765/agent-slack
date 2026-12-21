@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { TASK_PRIORITIES, TASK_STATUSES, type ConversationWithMembers, type Task, type TaskStatus, type TodoDetail } from 'shared';
 import { quietly, type ActivityStore } from './activity.ts';
 import type { Db } from './db.ts';
@@ -9,15 +8,9 @@ import type { TaskStore } from './tasks.ts';
 import type { WorkspaceService } from './workspaces.ts';
 import { defaultBranch, isGitRepo, isProtectedBranch } from './worktrees.ts';
 
-export type StartKind = 'staff' | 'review';
-
-/** Which moves start agents: Backlog → In progress staffs the task (and so does reopening it from Done, in the same
- *  channel and branch), In progress → Review starts a review. */
-export function startKindFor(prev: TaskStatus, next: TaskStatus): StartKind | null {
-  if ((prev === 'backlog' || prev === 'done') && next === 'in_progress') return 'staff';
-  if (prev === 'in_progress' && next === 'review') return 'review';
-  return null;
-}
+/** Whether a move starts agents: any move into In progress does. From Blocked or Done the work goes on in the same channel
+ *  and branch. */
+export const startsWork = (prev: TaskStatus, next: TaskStatus): boolean => prev !== 'in_progress' && next === 'in_progress';
 
 /** A readable slug for channel and branch names; non-Latin titles fall back to the task id. */
 export function taskSlug(task: Pick<Task, 'id' | 'title'>): string {
@@ -30,12 +23,6 @@ const WRAP_UP = 'When the work is done, wrap it up with "SAY: ..." lines. The ta
 
 const statusLabel = (s: TaskStatus) => TASK_STATUSES.find((x) => x.id === s)?.label ?? s;
 const priorityLabel = (t: Task) => TASK_PRIORITIES.find((p) => p.id === t.priority)?.label ?? t.priority;
-
-/** `git diff --stat` of the branch against base, for sizing a review. Empty when there is nothing or git fails. */
-function diffStat(repo: string, base: string, branch: string): string {
-  try { return execFileSync('git', ['-C', repo, 'diff', '--stat', `${base}...${branch}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
-  catch { return ''; }
-}
 
 export interface TaskFlowDeps {
   db: Db;
@@ -53,9 +40,8 @@ export interface TaskFlowDeps {
 
 /** Turns task card moves into agent work in the task's own channel, and carries the channel's news back to the card. */
 export class TaskFlow {
-  /** A TODO run (stage 54) reports once, at its end, and builds its own items: its channels post no updates and its cards
-   *  start nobody. */
-  inRun: { channel: (conversationId: string) => Promise<boolean>; task: (task: Task) => Promise<boolean> } | null = null;
+  /** A TODO run (stage 54) reports once, at its end, and builds its own items: its channels post no updates. */
+  inRun: ((conversationId: string) => Promise<boolean>) | null = null;
 
   constructor(private readonly d: TaskFlowDeps) {
     const later = (work: () => Promise<unknown>) => { work().catch((err) => console.error('task flow:', err)); };
@@ -67,7 +53,7 @@ export class TaskFlow {
         const task = await d.tasks.forConversation(conversationId);
         if (!task) return;
         this.changed(await d.tasks.setMeta(task.id, { lastReport: say.split('\n')[0].trim() }));
-        if (await this.inRun?.channel(conversationId)) return;
+        if (await this.inRun?.(conversationId)) return;
         // In progress, the "ready for review" item (onIdle) already says so; any other status gets the report as news.
         if (task.status !== 'in_progress') await d.activity.workDone(conversationId, say.split('\n')[0]);
         if (!followingAssignment || parsed.ask) return;
@@ -79,7 +65,7 @@ export class TaskFlow {
       });
     });
     d.orchestrator.onIdle((conversationId, ran) => later(async () => {
-      if (await this.inRun?.channel(conversationId)) return;
+      if (await this.inRun?.(conversationId)) return;
       const task = await d.tasks.forConversation(conversationId);
       if (task?.status === 'in_progress' && ran.length) await d.activity.taskReady(task);
       else if (!task && ran.length) await d.activity.workDone(conversationId);
@@ -102,16 +88,16 @@ export class TaskFlow {
 
   /** Called after a task's status changed. Returns the task as it is afterwards (its channel or start error may be new). */
   async onMove(prev: Task, next: Task): Promise<Task> {
-    if (await this.inRun?.task(next)) return next;
-    const kind = startKindFor(prev.status, next.status);
-    if (kind) return this.start(next, kind);
+    // Agents already at work in its channel (the user wrote to them there) just go on: no second brief.
+    const working = !!next.conversationId && this.d.orchestrator.isActive(next.conversationId);
+    if (startsWork(prev.status, next.status) && !working) return this.start(next);
     const conv = next.conversationId ? await this.d.db.getConversation(next.conversationId) : null;
     if (conv) await this.post(conv.id, 'system', `${this.d.userName()} moved this to ${statusLabel(next.status)}.`);
     return next;
   }
 
   /** Makes sure the task has a channel and a worktree, then hands the admin a brief. A failure is saved on the task. */
-  async start(task: Task, kind: StartKind): Promise<Task> {
+  async start(task: Task): Promise<Task> {
     let conv: ConversationWithMembers;
     try {
       conv = await this.ensureChannel(task);
@@ -124,7 +110,7 @@ export class TaskFlow {
     }
     let t = (await this.d.tasks.get(task.id))!;
     if (t.startError) { t = (await this.d.tasks.setMeta(t.id, { startError: null }))!; this.changed(t); }
-    await this.post(conv.id, 'user', await this.brief(t, conv, kind), 'task');
+    await this.post(conv.id, 'user', await this.brief(t, conv), 'task');
     await this.d.orchestrator.handleTaskBrief((await this.d.db.getConversation(conv.id))!);
     return t;
   }
@@ -172,40 +158,27 @@ export class TaskFlow {
   }
 
   /** What the admin reads. The first line is what the channel shows on the task card. */
-  private async brief(task: Task, conv: ConversationWithMembers, kind: StartKind): Promise<string> {
+  private async brief(task: Task, conv: ConversationWithMembers): Promise<string> {
     const ws = await this.d.db.getWorkspace(task.workspaceId);
     const repo = ws?.path ?? null;
     const git = repo !== null && isGitRepo(repo);
     const base = git ? defaultBranch(repo) : null;
     const branch = this.d.workspaces.branchFor(conv);
-    if (kind === 'staff') {
-      const todo = await this.d.todoDetail?.(task).catch(() => null) ?? null;
-      return [
-        `Moved to In progress: ${task.title}`,
-        ``,
-        `Priority: ${priorityLabel(task)}`,
-        ``,
-        task.description.trim() || '(no description)',
-        ``,
-        ...(todo?.solution ? [`Approved solution: ${todo.solution}`, ``] : []),
-        ...(todo?.notes ?? []).flatMap((n) => [`From TODO.md, "${n.heading}":`, n.text.slice(0, 6000), ``]),
-        git
-          ? `Pick the agents for this and assign the work. Agents: you work on the branch \`${branch}\`; commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`
-          : `Pick the agents for this and assign the work.`,
-        ``,
-        WRAP_UP,
-      ].join('\n');
-    }
-    const stat = git ? diffStat(repo, base!, branch) : '';
+    const todo = await this.d.todoDetail?.(task).catch(() => null) ?? null;
     return [
-      `Moved to Review: ${task.title}`,
+      `Moved to In progress: ${task.title}`,
       ``,
+      `Priority: ${priorityLabel(task)}`,
+      ``,
+      task.description.trim() || '(no description)',
+      ``,
+      ...(todo?.solution ? [`Approved solution: ${todo.solution}`, ``] : []),
+      ...(todo?.notes ?? []).flatMap((n) => [`From TODO.md, "${n.heading}":`, n.text.slice(0, 6000), ``]),
       git
-        ? `This task is ready for review. Have a reviewer check the changes on this branch against \`${base}\` (\`git diff ${base}...HEAD\`) and report findings.`
-        : `This task is ready for review. Have a reviewer check the work in this folder and report findings.`,
+        ? `Pick the agents for this and assign the work. Agents: you work on the branch \`${branch}\`; commit your work there with clear messages when you finish, and never merge or push to \`${base}\`.`
+        : `Pick the agents for this and assign the work.`,
       ``,
       WRAP_UP,
-      ...(stat ? [``, `Changes so far:`, '```', stat, '```'] : git ? [``, `(No committed changes on \`${branch}\` yet.)`] : []),
     ].join('\n');
   }
 }

@@ -4,6 +4,7 @@ import type { QuestionBlock } from './questions.ts';
 import type { PlanBlock } from './plans.ts';
 import type { SessionReviewBlock } from './sessionReview.ts';
 import type { TaskOfferBlock, TaskReportBlock } from './taskOffers.ts';
+import type { TeamProposalAgent } from './teamProposal.ts';
 import type { PreviewBlock, PreviewStatus } from './previews.ts';
 export * from './sessionReview.ts';
 
@@ -123,6 +124,9 @@ export interface Agent {
   /** Skill folders the agent is equipped with (`~/…` or absolute): a folder with a SKILL.md, or a folder of them.
    *  Every engine but Minds; on top of any skills the engine loads itself. */
   skills?: string[];
+  /** The built-in template it was made from (AgentTemplate.id), whatever it is called now. Missing: from scratch, imported,
+   *  or made before this was kept. */
+  templateId?: string;
   /** Stage 41: the agent file this agent is linked to (`~/Projects/opstack/agents/bug-fixer.md`). Its description and
    *  instructions are read live from there; AGENT.md keeps only the app's settings. Missing = made in the app. */
   source?: string;
@@ -329,7 +333,7 @@ export type MessageBlock = { at?: string } & (
   /** The task picked by the channel's coordinator, kept with a finished trace. */
   | { type: 'assignment'; task: string }
   | { type: 'work_link'; sourceMessageId: string; conversationId: string; title?: string; firstForRequest?: boolean; teamProposalId?: string }
-  | { type: 'team_proposal'; sourceMessageId: string; agents: { id: string; name: string; reason: string }[] }
+  | { type: 'team_proposal'; sourceMessageId: string; agents: TeamProposalAgent[] }
   | { type: 'team_decision'; proposalId: string; agentIds: string[] }
   | { type: 'work_kickoff' }
   /** A question for the user with options (stage 32); see questions.ts. */
@@ -617,6 +621,8 @@ export interface TaskChannelInfo { memberIds: string[]; costUsd: number }
 
 /** Whether Claude Code and Codex may write where the moved TODO.md files are. `unused`: not set up on this laptop. */
 export interface TodoAccess {
+  /** Ask to allow the folder: this laptop has a synced TODO.md that one of the two can't edit, and it wasn't turned down here. */
+  suggest?: boolean;
   folder: string;
   claude: 'allowed' | 'missing' | 'unused'; codex: 'allowed' | 'missing' | 'unused';
   claudeFile: string; codexFile: string;
@@ -635,6 +641,8 @@ export interface TodoInfo {
   moved?: boolean;
   /** For `elsewhere`: this laptop's project folder has a TODO.md of its own, with other items. */
   ownFile?: boolean;
+  /** For `elsewhere`: its notice was dismissed on this laptop. */
+  hidden?: boolean;
   file: string;
   /** Committed to the project's git. */
   tracked: boolean;
@@ -992,12 +1000,6 @@ export * from './plans.ts';
 export * from './taskOffers.ts';
 export * from './previews.ts';
 
-/** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card.
- *  `start_task` is the line on a suggested task's card; it counts as seen once the user has started a task from one.
- *  `add_todo` is the next one there, until the user has added a task to a TODO from a card or started a TODO. */
-export type TipKind = 'channel' | 'dm' | 'approval' | 'tasks' | 'skills' | 'memory' | 'start_task' | 'add_todo';
-export const TIP_KINDS: readonly TipKind[] = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory', 'start_task', 'add_todo'];
-
 export * from './appTools.ts';
 
 /** Local provider checks used by the first-run setup. Ready still needs a real reply before setup is saved. */
@@ -1029,4 +1031,4 @@ export interface SetupDraft {
 
 export type SetupState =
   | { page: 'welcome' | 'provider' }
-  | { page: 'app'; guidedStep: 'name' | 'team' | 'task' | null; conversationId: string | null; chiefEngine: AgentEngine | null; starterWorkspaceId?: string };
+  | { page: 'app'; guidedStep: 'name' | 'work' | 'team' | null; conversationId: string | null; chiefEngine: AgentEngine | null; starterWorkspaceId?: string };

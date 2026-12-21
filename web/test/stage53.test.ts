@@ -25,6 +25,7 @@ describe('a TODO.md that has gone', () => {
     const gone = todo('a', { place: 'missing', error: "a's TODO.md can't be found on this laptop." });
     expect(todoProblems([gone, todo('b')], ['a', 'b'])).toEqual([gone]);
     expect(todoProblems([gone], ['b'])).toEqual([]);
+    expect(todoProblems([{ ...gone, hidden: true }], ['a'])).toEqual([]);
     expect(todoOffer([gone], ['a'])).toBeNull();
     expect(notInTodo({ workspaceId: 'a', todoId: null } as Task, [gone])).toBe(false);
   });

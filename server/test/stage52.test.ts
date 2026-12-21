@@ -23,7 +23,7 @@ const SUGGESTION = 'This touches a few files, so I suggest a task.\n\nTASK: Add 
 
 describe('the TASK block', () => {
   it('takes the title, the brief under it and the prose before it', () => {
-    expect(parseTaskBlock(SUGGESTION)).toEqual({ prose: 'This touches a few files, so I suggest a task.', title: 'Add dark mode', brief: 'Goal: a dark theme.\n- Tell @PM when done' });
+    expect(parseTaskBlock(SUGGESTION)).toEqual({ prose: 'This touches a few files, so I suggest a task.', title: 'Add dark mode', brief: 'Goal: a dark theme.\n- Tell @PM when done', options: [], pick: null });
     for (const line of ['**TASK: Add dark mode**', '**TASK:** Add dark mode', '## TASK: Add dark mode', 'TASK: **Add dark mode**']) {
       expect(parseTaskBlock(`${line}\n\nbrief`)).toMatchObject({ prose: '', title: 'Add dark mode', brief: 'brief' });
     }
@@ -36,7 +36,7 @@ describe('the TASK block', () => {
     expect(parseTaskBlock('Agents write:\n```\nTASK: Title\nbrief\n```\nand the app shows a card.')).toBeNull();
   });
   it('is read when the whole suggestion is wrapped in a code block, and keeps code blocks in the brief', () => {
-    expect(parseTaskBlock('Here:\n```\nTASK: Title\nbrief\n```\n')).toEqual({ prose: 'Here:', title: 'Title', brief: 'brief' });
+    expect(parseTaskBlock('Here:\n```\nTASK: Title\nbrief\n```\n')).toEqual({ prose: 'Here:', title: 'Title', brief: 'brief', options: [], pick: null });
     expect(parseTaskBlock('TASK: Title\nRun:\n```\nnpm test\n```')?.brief).toBe('Run:\n```\nnpm test\n```');
   });
   it('becomes a card at the end of the reply, with the tool calls and earlier text kept', () => {
@@ -178,7 +178,6 @@ describe('Start as task', () => {
     const s = await setup({ Dana: suggests(commit) });
     await s.say(s.dm, 'add dark mode');
     expect(await s.offer(s.dm)).toMatchObject({ title: 'Add dark mode', status: 'open' });
-    expect((await s.call('GET', '/api/settings')).body.tipsSeen).not.toContain('start_task');
     const r = await s.start(s.dm);
     expect(r.status).toBe(201);
     expect(r.channel).toMatchObject({ kind: 'group', title: 'add-dark-mode', branch: 'add-dark-mode', workspaceId: s.shop.id });
@@ -193,7 +192,6 @@ describe('Start as task', () => {
     // Dana was asked directly: the Manager took no turn, though the brief mentions it.
     expect(s.calls.map((c) => c.agent.name)).toEqual(['Dana', 'Dana']);
     expect(await s.offer(s.dm)).toMatchObject({ status: 'started', conversationId: r.channel.id, channel: 'add-dark-mode' });
-    expect((await s.call('GET', '/api/settings')).body.tipsSeen).toContain('start_task');
   });
   it('a double click opens one channel', async () => {
     const s = await setup({ Dana: suggests() });
@@ -271,7 +269,6 @@ describe('Add to TODO (stage 53)', () => {
     expect(rows).toEqual([expect.stringContaining('**Add dark mode.** Goal: light \\| dark.<br><br>- Use `a \\| b`<br>- Tell @PM <!-- id:')]);
     expect((await s.call('GET', '/api/tasks')).body).toEqual([expect.objectContaining({ title: 'Add dark mode', status: 'backlog', workspaceId: s.shop.id, description: 'Goal: light | dark.\n\n- Use `a | b`\n- Tell @PM' })]);
     for (const what of ['todo', 'start', 'here']) expect(await s.call('POST', `${url}/${what}`, {})).toMatchObject({ status: 409, body: { error: 'This task is already in the TODO.' } });
-    expect((await s.call('GET', '/api/settings')).body.tipsSeen).toEqual(['add_todo']);
     // Nobody was started, and the agent hears of it with the next message.
     expect(s.calls).toHaveLength(1);
     await s.say(s.dm, 'thanks');

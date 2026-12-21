@@ -113,7 +113,8 @@ describe('stage 48: the sidebar is for chats', () => {
     expect(at('>Council<')).toBeLessThan(at('>PM<'));
     expect(at('>PM<')).toBeLessThan(at('>Create agent<')); // no agents yet: the hint has the button
     expect(html).not.toContain('>launch<');
-    expect(html).not.toContain('>Home<'); // Home is the rail's name for this screen (stage 56), not a row
+    expect(html).not.toContain('>Home<');
+    expect(html).toContain('>DMs</h2>'); // the list's name, picked on the rail
   });
 
   it('names only the archived ones, which have no row in the notice; a star is not mentioned', () => {
@@ -161,9 +162,9 @@ describe('stage 48: the sidebar is for chats', () => {
     const dm = (id: string, admin = false) => conv(`dm-${id}`, { kind: 'direct', workspaceId: null, title: id, members: [agent(id, admin)], taskId: null });
     ssrSet({ loaded: true, workspaces: [ws('A', 1)], conversations: [conv('launch'), dm('PM', true), dm('Dana')] });
     const html = renderToStaticMarkup(createElement(Sidebar));
-    // Create agent heads the list, and no line is drawn over the messages.
-    expect(html.match(/>Create agent</g)).toHaveLength(1);
-    expect(html.indexOf('>Create agent<')).toBeLessThan(html.indexOf('<nav'));
+    // + Agent sits on the head's row, beside DMs, and no line is drawn over the messages.
+    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>DMs<\/h2><\/div>/); // DMs has no create button
+    expect(html).not.toContain('Create agent');
     expect(html).toContain('class="sb-dms"');
     expect(html).not.toContain('no project');
     expect(html).not.toContain('>Channels<');
@@ -192,13 +193,16 @@ describe('stage 48: the sidebar is for chats', () => {
 });
 
 describe('stage 50: the rail', () => {
-  it('starts with Home (stage 56) and has no Projects or Chat item', async () => {
+  it('starts with DMs and Projects, the two lists, and marks the one shown', async () => {
     const { default: Rail } = await import('../src/components/Rail.tsx');
+    ssrSet({ view: 'chat', chatMode: 'projects' });
     const html = renderToStaticMarkup(createElement(Rail));
-    expect(html).not.toContain('>Projects<');
-    expect([...html.matchAll(/class="rail-item/g)]).toHaveLength(4);
-    expect(html).not.toContain('>Chat<');
-    expect([...html.matchAll(/font-bold">([^<]+)</g)].map((m) => m[1])).toEqual(['Home', 'Agents', 'Task', 'Activity']);
+    expect([...html.matchAll(/class="rail-item/g)]).toHaveLength(5);
+    expect([...html.matchAll(/font-bold">([^<]+)</g)].map((m) => m[1])).toEqual(['DMs', 'Projects', 'Agents', 'Task', 'Activity']);
+    expect(html).not.toContain('>Home<');
+    expect(html).toMatch(/aria-label="Projects" aria-current="page"/);
+    expect(html).not.toMatch(/aria-label="DMs" aria-current/);
+    ssrSet({ chatMode: 'general' });
   });
 });
 
@@ -219,27 +223,21 @@ describe("stage 48: what needs you in a project's threads", () => {
     expect(railMarks(list, {}, {}, turn('fix'))).toMatchObject({ projects: 0, projectsLive: true });
   });
 
-  it("draws the red badge, else the working dot, on the switch's Work; the rail's Home adds it up (stages 50 and 56)", async () => {
-    const { default: Rail, chatMark } = await import('../src/components/Rail.tsx');
-    expect(chatMark({ chat: 2, projects: 3, projectsLive: true })).toEqual({ n: 5, dot: false });
-    expect(chatMark({ chat: 0, projects: 0, projectsLive: true })).toEqual({ n: 0, dot: true });
-    expect(chatMark({ chat: 0, projects: 0, projectsLive: false })).toEqual({ n: 0, dot: false });
+  it("draws Projects' red badge, else its working dot, and DMs' own badge on the rail (stages 50 and 56)", async () => {
+    const { default: Rail } = await import('../src/components/Rail.tsx');
     ssrSet({ loaded: true, chatMode: 'general', conversations: [conv('fix')], liveTurns: { t: { turnId: 't', conversationId: 'fix', agentId: 'x' } as never }, unread: {} });
     let rail = renderToStaticMarkup(createElement(Rail));
-    let side = renderToStaticMarkup(createElement(Sidebar));
-    expect(rail).toContain('aria-label="Home, an agent is working"');
+    expect(rail).toContain('aria-label="Projects, an agent is working"');
     expect(rail).toContain('rail-dot');
-    expect(side).toContain('aria-label="Work, an agent is working"');
-    expect(side).toContain('sb-live');
+    expect(rail).toContain('aria-label="DMs"');
     const { useActivity } = await import('../src/activity.ts');
     const item = { id: 'i', kind: 'ask', conversationId: 'fix', read: false } as never;
     Object.assign(useActivity.getInitialState(), { items: [item] });
     rail = renderToStaticMarkup(createElement(Rail));
-    side = renderToStaticMarkup(createElement(Sidebar));
     Object.assign(useActivity.getInitialState(), { items: [] });
-    expect(rail).toContain('aria-label="Home, 1 unread or need you"');
+    expect(rail).toContain('aria-label="Projects, 1 unread or need you"');
     expect(rail).not.toContain('rail-dot');
-    expect(side).toContain('aria-label="Work, 1 need you"');
+    expect(rail).toContain('aria-label="DMs"');
     ssrSet({ liveTurns: {} });
   });
 });
@@ -267,14 +265,17 @@ describe('stage 50: the Work list in the sidebar', () => {
     const html = renderToStaticMarkup(createElement(Sidebar));
     const at = (s: string) => html.indexOf(s);
     expect(html).not.toContain('>Home<');
-    expect(html).toMatch(/<button[^>]+class="sb-hint-btn [^>]+>.*?>Create project<\/button>/);
-    expect(at('>Create project<')).toBeLessThan(at('<nav'));
-    expect(html.match(/>Work</g)).toHaveLength(1); // only the switch
-    expect(html).not.toContain('>Projects<');
+    expect(html).toMatch(/<div class="sb-head"><h2[^>]*>Projects<\/h2><button[^>]+aria-label="Add project" class="sb-hint-btn [^>]+>.*?>Add<\/button><\/div>/);
+    expect(at('aria-label="Add project"')).toBeLessThan(at('<nav'));
+    expect(html).not.toContain('>Work<');
+    expect(html).toContain('>Projects</h2>'); // the list's name, picked on the rail
     expect(at('>Project A<')).toBeLessThan(at('>general<'));
     expect(at('>general<')).toBeLessThan(at('>fix<'));
     expect(html).toContain('>Lane 2 of 3<');
-    expect(html).toContain('sb-when'); // the time, shown on hover
+    expect(html).not.toContain('sb-when'); // no time on the row any more
+    expect(html).toContain('aria-label="Archive #fix"'); // hover shows Archive and ⋯
+    expect(html).not.toContain('aria-label="Archive #general"'); // #general can't be archived
+    expect(html).toContain('aria-label="#general: more actions"');
     expect(html).toMatch(/data-row-id="fix"[^>]*><button aria-current="true" class="sb-item sb-thread active/);
     // Stage 36: the projects and their threads fade in and out as they come and go, but nothing does on first load.
     expect(html.match(/data-list-item="true"/g)).toHaveLength(4);
@@ -291,7 +292,7 @@ describe('stage 50: the Work list in the sidebar', () => {
     ssrSet({ loaded: true, chatMode: 'projects', workspaces: [], conversations: [] });
     const html = renderToStaticMarkup(createElement(Sidebar));
     expect(html).toContain('No projects yet. A project is a folder on this laptop');
-    expect(html.match(/>Create project</g)).toHaveLength(1);
+    expect(html.match(/aria-label="Add project"/g)).toHaveLength(1);
     expect(html).toContain('>Create channel<'); // its form makes the project from a name (stage 56)
     ssrSet({ chatMode: 'general' });
   });

@@ -1,4 +1,4 @@
-import { ContextTip } from './TipCard.tsx';
+import OneBanner from './OneBanner.tsx';
 import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -10,7 +10,7 @@ import TaskBoard from './TaskBoard.tsx';
 import TaskDetail from './TaskDetail.tsx';
 import ProjectFilter from './ProjectFilter.tsx';
 import TodoBars from './TodoBar.tsx';
-import { TodoMenuButton, TodoOffer, TodoProblems } from './TodoBits.tsx';
+import { TodoAccessOffer, TodoMenuButton, TodoOffer, TodoProblems } from './TodoBits.tsx';
 
 /** The Task rail item: one board  with every project's tasks (stage 47), narrowed by the Project filter,
  *  and a detail panel on the right. */
@@ -50,7 +50,6 @@ export default function TaskPage() {
     <main className="task-page flex min-h-0 min-w-0">
       <div className="task-main flex flex-col flex-1 min-w-0 min-h-0"
         onFocusCapture={(event) => { lastTaskControl.current = event.target; }}>
-        <ContextTip kind="tasks" ready={tasks.length > 0 && loaded} scope="tasks" />
         <header className="task-header">
           <div className="task-head">
             <div className="min-w-0">
@@ -62,8 +61,11 @@ export default function TaskPage() {
             </div>
           </div>
         </header>
-        <TodoProblems shown={shown} />
-        <TodoOffer shown={shown} />
+        <OneBanner className="board">
+          <TodoProblems shown={shown} />
+          <TodoAccessOffer />
+          <TodoOffer shown={shown} />
+        </OneBanner>
         <TodoBars projects={shown} board />
         {error && <div className="px-5 py-2 text-ui text-danger" role="alert">{error}</div>}
         <div className="flex flex-col flex-1 min-h-0 min-w-0"><TaskBoard /></div>

@@ -32,7 +32,7 @@ describe('activity helpers', () => {
     expect(headline(item('1', { kind: 'ask' }), 'PM', '#launch')).toBe('PM has a question in #launch');
     expect(headline(item('1', { kind: 'approval' }), 'Bot', null)).toBe('Bot is waiting for an approval');
     expect(headline(item('1', { kind: 'task_assigned' }), '', null)).toBe('A task was assigned to you');
-    expect(headline(item('1', { kind: 'task_review' }), '', null)).toBe('A task moved to Review');
+    expect(headline(item('1', { kind: 'task_review' }), '', null)).toBe('A task moved to Blocked');
   });
 });
 

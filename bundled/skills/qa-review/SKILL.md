@@ -15,14 +15,33 @@ shape (verdict + itemized issues), but check fundamentally different things
 `New design` task is a multi-screen feature verified by using the live app
 the way a real user would.
 
+## Scope (both modes)
+
+- Check one theme, unless the task is about themes.
+- Check all four widths (1920, 1440, 768 and 390px) for design-heavy work,
+  such as a new page, section, modal or dialog, or a redesign of one, and for
+  layout or responsive tasks. Otherwise check the width the task is about,
+  else 1440px.
+- Fail only on what users would notice: broken behaviour, content unreadable
+  or clipped at rest, layout bugs at the checked widths, regressions, and
+  accessibility problems that block use, such as a control you can't reach or
+  use with the keyboard, or main text below AA contrast.
+- Everything else is a note, not a FAIL: motion timing or easing, a few
+  frames mid-animation, sub-pixel alignment, small contrast shortfalls on
+  secondary text or in rare states, and edge cases outside the checked
+  widths. List notes under the verdict.
+- On round 2 or later, re-check only the last round's issues, at the same
+  widths, plus a quick look that each fix didn't break the screen around it.
+  Don't redo the full review.
+
 ## Evidence and coverage (both modes)
 
 - For visual changes, inspect the rendered UI, not just navigation or geometry:
   check surfaces, opacity/contrast, row sizes, alignment, wrapping and dividers. For
   changed controls, test padding/icon/label hit areas and keyboard activation;
   for overlays, also check panel preservation, dismissal and focus restoration.
-- Below 1920 wide, use the iframe method in `browser-screenshot`. Don't shrink
-  the window.
+- At every width, desktop included, use the iframe method in
+  `browser-screenshot`. Never resize the window.
 - For nested scrolling, identify the actual scroll container and check sticky
   offsets against that container, not only the page header. Scroll real content
   through the pin threshold and both boundaries; confirm header clearance,
@@ -30,10 +49,12 @@ the way a real user would.
   Check computed scrollbar styles on both the document and inner panel: a class
   being present is not proof its styling won against global CSS. Confirm the
   intended bar is the one actually visible, without duplicate page/panel bars.
-- For animated surfaces, observe a full animation loop rather than relying on a still screenshot. Check intermediate colours, text contrast and border visibility throughout the loop, and verify the reduced-motion state remains readable. Report any unobserved motion states as unverified.
+- For animated surfaces, check the rest states and reduced motion. Motion
+  timing and mid-animation frames are notes.
 - Use representative item types and realistic lengths, plus affected empty,
-  loading and populated states. Check relevant themes and input capabilities;
-  a narrow viewport does not establish coarse-pointer coverage.
+  loading and populated states. Check input capabilities where relevant;
+  a narrow viewport does not establish coarse-pointer coverage. Themes and
+  widths follow Scope.
 - Name the tool, environment and checked states. Separate authenticated app,
   rendered fixture, automated-test and code-only evidence. Fixtures can verify
   actual component rendering, but do not prove unavailable account/service flows.
@@ -58,8 +79,8 @@ the way a real user would.
 1. **Check out the branch** — `git fetch origin`, `git checkout <branch>`.
    Don't create or push anything.
 2. **Read the diff** — `git diff origin/<source-branch>...<branch>` (or the
-   commit itself). Read every changed file in full, not just the diff hunks —
-   surrounding context matters for judging correctness.
+   commit itself). Open the surrounding code only where the diff alone doesn't
+   show the effect.
 3. **Reproduce-check, by reading code** — using `Description`'s reported bug,
    trace through the changed code and confirm the condition that caused it can
    no longer occur. If you can't tell from the diff alone, read the
@@ -78,9 +99,7 @@ the way a real user would.
    live-page inspection policy and the project's supplied `DEV_SERVER_URL`:
    - Navigate to the affected screen only, and follow the `Description`'s
      reproduction steps — confirm the reported behavior no longer occurs.
-   - Check only the viewport(s) the bug was reported at (e.g. mobile ~390px
-     for a mobile bug) — this is a targeted repro, **not** `New design`
-     mode's full 4-viewport, every-state sweep.
+   - Check the widths set out in Scope.
    - Use the dev server for this branch's folder (shared conventions). If the
      branch is already checked out, work in that folder. Remove a worktree only
      after its branch is successfully merged.
@@ -105,6 +124,9 @@ Evidence / unverified: <method, environment, states checked; remaining gaps>
 
 ### Issues (if FAIL)
 1. <concrete issue> — <where> — <still reproduces | doesn't match Solution | new regression>
+
+### Notes, not a reason to fail
+- <small polish or edge case, if any>
 
 ### Checks
 - [ ] Original issue's cause is gone (confirmed by reading the code)
@@ -133,7 +155,8 @@ Follow the shared conventions' live-page inspection policy (the project's
 `<bundle>/skills/conventions.md`), including browser selection, server
 startup authorization and reporting limits.
 
-If Chrome isn't available, review the code only and report `Coverage: partial`.
+If no browser works, as set out in the shared conventions, review the code only
+and report `Coverage: partial`.
 
 ### You're given
 - The task's `Title` and `Description`.
@@ -167,7 +190,21 @@ unrequested scope is a FAIL.
      buttons, selections, navigation) and confirm each does what the spec
      says. Trigger every state the spec or `design-engineer`'s report calls out
      (empty, loading, error, success, edge cases) — don't just check the
-     default state.
+     default state. Use the edge scenarios and Common mistakes in
+     `<bundle>/skills/ui-design/references/states.md` to pick what to trigger. For a form, also check it against the Common mistakes list in
+     `<bundle>/skills/ui-design/references/forms.md` (errors only after leaving a
+     field, specific messages, input kept on error, focus on submit).
+   - **Accessibility spot check** (about a minute, one keyboard pass): Tab through
+     the screen; everything is reachable and the focus is always visible (no
+     `outline: none` without a replacement); every input has a real label, not
+     just a placeholder; no clickable `div` pretends to be a button or link; with
+     reduced motion on, animations calm down. Don't run a full audit unless the
+     task is about accessibility (then use
+     `<bundle>/skills/ui-design/references/accessibility.md`).
+   - **Animation review** — only when the task is about motion (new animation,
+     a transition, a gesture, "fix this animation"): run the `review-animations`
+     skill on the changed motion code and include its blocking findings. Skip it
+     for every other task.
    - **UX/UI quality** — judge against `implement-solution` (design mode)'s Step 6
      checklist (the project-local version if the project defines one, else
      `<bundle>/skills/implement-solution/references/design.md`), since that's
@@ -211,6 +248,9 @@ Evidence / unverified: <method, environment, states checked; remaining gaps>
 ### Issues (if FAIL)
 1. [Screen: <name>] [<category>] <concrete issue> — expected <per spec/checklist>, got <what's live>
 2. ...
+
+### Notes, not a reason to fail
+- <small polish or edge case, if any>
 
 ### Checks
 - [ ] Every screen matches the task or product spec's requirements

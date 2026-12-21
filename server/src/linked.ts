@@ -31,6 +31,10 @@ export const strList = (v: unknown): string[] => {
 };
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
+/** Every skill an agent file names: `skills` (preloaded in Claude Code) and then `on_demand_skills` (loaded there only
+ *  when a task needs them), once each. The app reads each skill's SKILL.md when it fits, so it treats both alike. */
+export const skillNames = (f: Record<string, unknown>): string[] => [...new Set([...strList(f.skills), ...strList(f.on_demand_skills)])];
+
 /** Whether an agent file counts on the user's Chrome: it names the Chrome skill, or its instructions mention Chrome.
  *  The Chrome skill isn't a folder: it turns on Chrome instead. */
 export const CHROME_SKILL = 'anthropic-skills:chrome-browser';
@@ -50,7 +54,7 @@ export interface SourceFile {
 export function readSource(path: string, home = homedir()): SourceFile {
   const { front, body } = splitFrontmatter(readFileSync(path, 'utf8'));
   const f = parseAgentFront(front);
-  const names = strList(f.skills);
+  const names = skillNames(f);
   const tools = f.tools === undefined || f.tools === null ? null : strList(f.tools);
   const model = text(f.model);
   return {

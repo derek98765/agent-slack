@@ -26,8 +26,14 @@ export const MINDS_PORTRAIT_URL: string | null = all.find(isMinds)?.url ?? null;
 const GENERATED = /^gen-[0-9a-z-]+\.(png|webp)$/;
 const generatedUrl = (id: string) => `/api/portraits/${encodeURIComponent(id)}`;
 
-export const portraitUrl = (id: string | null | undefined): string | null =>
-  PORTRAITS.find((p) => p.id === id)?.url ?? (id && GENERATED.test(id) ? generatedUrl(id) : null);
+/** Saved agents can still refer to the duplicate portrait's old filename. */
+export const canonicalPortraitId = (id: string | null | undefined): string | null =>
+  id === 'hip-hop-kid.webp' ? 'derek-fung.webp' : id ?? null;
+
+export function portraitUrl(id: string | null | undefined): string | null {
+  const canonical = canonicalPortraitId(id);
+  return PORTRAITS.find((p) => p.id === canonical)?.url ?? (canonical && GENERATED.test(canonical) ? generatedUrl(canonical) : null);
+}
 
 /** The generated portraits, after the built-ins in the picker. Loaded once; Generate adds to it. */
 export const useGeneratedPortraits = create<{ list: Portrait[]; loaded: boolean; load: () => void; add: (id: string) => void }>((set, get) => ({

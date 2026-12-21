@@ -22,9 +22,6 @@ the caller before Step 1 — never guess a URL.
 
 - `DEV_SERVER_URL` — the live dev server. If this branch's server uses another
   port, use that URL instead.
-- `MAX_ITERATIONS` — fix attempts per screen before giving up. Default
-  **3**. A separate cap from the orchestrator's `MAX_QA_ROUNDS`, which governs
-  the review-fix loop.
 - `BRANCH_SOURCE` — `branch_source` from the fix-workflow config. Default `main`.
 - `REF_DIR` — `ref/<feature-slug>/`. Reference images downloaded by
   `plan-solution` in design mode at planning time, plus a `refs.md` index mapping each image →
@@ -74,7 +71,8 @@ won't start, say so and carry on.
 
 ---
 
-For each screen in the plan, repeat Steps 3–7 below, then do Step 8 once. Design the
+For each screen in the plan, do Steps 3, 4, 6 and 7. Then do Step 5 once for
+the whole task, then Step 8. Design the
 feature first in Step 3, then dedicate a separate pass to mobile
 responsiveness in Step 4 — don't merge them; Step 4 needs Step 3's finished
 desktop layout to check against.
@@ -92,7 +90,7 @@ was deemed commodity; check the plan's design-references block — build without
 references. That's normal, not an error.
 
 **Fallback search, at most one per screen:** only if a screen has *no*
-reference and a Step 6 iteration failed on layout-taste items, you may run
+reference and Step 6 found layout-taste failures, you may run
 one Mobbin `search_screens` query for it with a single intent, describing what the
 screen does, and `limit: 5-6`. See `plan-solution` design mode Step 1's query rules.
 If the call errors for any reason such as a tool error or auth/subscription lapse, skip
@@ -107,7 +105,7 @@ Write the screen's code:
 - Build it following `ui-design` steps 2–4: plan the screen from the existing
   tokens and components, fill gaps in its order, and design to its craft rules.
   No hardcoded values, magic numbers or inline styles. Note any value snapped
-  to the scale in the iteration log.
+  to the scale in your report.
 - A new token or component needs the owner's approval. Stop this screen and
   report the proposal in `ui-design`'s format.
 
@@ -136,11 +134,13 @@ its own — just point it at the new page component. It will:
 
 Treat this step's output as done only once `responsive-design`'s own
 anti-patterns list is clear for this screen — don't move to Step 6 with a known
-responsive issue still outstanding.
+responsive issue still outstanding. Apply its patterns in code. Skip its browser
+check; Step 5 covers it.
 
-### Step 5 — Quick browser look
+### Step 5 — Self-check
 
-Follow Quick browser look in `implement-solution/SKILL.md`.
+Follow Self-check in `implement-solution/SKILL.md`. Do it once, after the last
+screen, not per screen.
 
 ### Step 6 — Self-critique checklist
 
@@ -148,8 +148,8 @@ First run `ui-design`'s checks on this screen's files: the project's check
 scripts or `ui-design`'s `check-hardcoded.mjs`, the project's review
 checklist, and the "Final look" and AI-slop list in `ui-design`'s
 `references/craft.md`. Fix what they find. Then check the code against this
-checklist. Every item you can judge from code must pass before moving to the
-next screen. QA judges the rest on the live page.
+checklist. Judge each item from the code, once. Items that need the live page
+go to Step 5 and QA.
 
 #### Technical compliance
 - [ ] **No hardcoded values visible** — no colors, spacing, or radii that look
@@ -202,19 +202,12 @@ execution of it, don't silently redesign the information architecture —
 surface it in the final report in Step 9 instead, since the plan was already
 approved by the owner in `plan-solution` in design mode.
 
-### Step 7 — Iterate or advance
+### Step 7 — Fix and move on
 
-- If all checklist items pass → move to the next screen.
-- If any item fails and `iteration < MAX_ITERATIONS`:
-  - Note exactly what failed and why.
-  - Fix the code: go back to Step 3 for this screen, or Step 4 if it's specifically a
-    responsive-only issue.
-  - Increment the iteration counter and re-run the checklist in Step 6.
-- If any item still fails after `MAX_ITERATIONS` attempts:
-  - Note what failed and what was tried.
-  - Keep the best version so far and add a `[needs-review]` flag to the commit
-    message.
-  - Move to the next screen — the owner will address it in review.
+- Fix what failed in Step 6, then move to the next screen. Don't run the
+  checklist again.
+- If a fix needs more than a small change, keep the best version, add
+  `[needs-review]` to the commit message, and note what failed and why.
 
 ### Step 8 — Commit the task
 
@@ -237,10 +230,10 @@ Present a review summary to the owner in the Claude session:
 Branch: <feature-branch-name>
 
 ### Screens built
-| # | Screen | Route | Status | Iterations |
-|---|--------|-------|--------|------------|
-| 1 | ...    | ...   | ✅ Built | 1 |
-| 2 | ...    | ...   | ⚠️ Needs review | 3 |
+| # | Screen | Route | Status |
+|---|--------|-------|--------|
+| 1 | ...    | ...   | ✅ Built |
+| 2 | ...    | ...   | ⚠️ Needs review |
 
 ### Needs-review notes
 - Screen 2: <what failed and what was tried>

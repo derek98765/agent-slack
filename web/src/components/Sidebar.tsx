@@ -1,21 +1,21 @@
-import { Button, Tabs } from './ui/Controls.tsx';
+import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { motion } from 'motion/react';
 import { DUR, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { isHqChannel, onVacation, sidebarColumn, sidebarColumnOf, type ConversationWithMembers, type WorkspaceInfo } from 'shared';
 import { useActivity, waitingByConversation } from '../activity.ts';
-import { ago, useNow } from '../agentStatus.ts';
-import { adminDm as findAdminDm, badgeFor, liveTurnsFor, useStore, visibleConversations, type ChatMode } from '../store.ts';
+import { adminDm as findAdminDm, badgeFor, useLiveConversationIds, useStore, visibleConversations, type ChatMode } from '../store.ts';
 import { orderProjectChannels } from '../sidebarOrder.ts';
 import { ChannelEnd, ChannelIcon, count, Fold, FoldMark, LaneTag, LayoutKey, ListItem, ProjectEnd, RowPresence, useDrag, useLayoutKey } from './GroupBits.tsx';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import { MoreButton, openMenuAt, openMenuUnder } from '../menu.tsx';
-import { agentMenu, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
+import { agentMenu, archiveItem, channelMenu, projectMenu, resolveMissingFolder } from '../menus.ts';
 import { ownAgents, runAction, sidebarHints, type Hint } from '../onboarding.ts';
-import { railMarks } from './Rail.tsx';
 import WorkspaceAvatar from './WorkspaceAvatar.tsx';
+import { roleOf } from '../agentsPage.ts';
 
 interface SectionAction { icon: string; label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; menu?: boolean }
 
@@ -65,70 +65,30 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
 }
 
 const SIDEBAR_AVATAR_SIZE = 22;
+/** A DM row's face: larger than a project logo, beside two lines (name, then role). */
+const DM_AVATAR_SIZE = 32;
+/** The Manager's face, on its bigger row at the top of the DMs. */
+const MANAGER_AVATAR_SIZE = 44;
+/** The role under a DM's name: the agent's Role setting, else the label in its description, else nothing. */
+const dmRole = (c: ConversationWithMembers): string | null => {
+  const a = c.members[0];
+  return a ? (a.role || roleOf(a.description ?? '')) : null;
+};
 /** The folder of a project with no logo: smaller than a logo, in the same box so names stay in line. */
 const SIDEBAR_FOLDER_SIZE = 14;
 /** In place of an empty list of projects. A channel needs a project, so its form makes one from just a name (stage 56). */
 const NO_PROJECTS: Hint = { text: 'No projects yet. A project is a folder on this laptop that agents work in, with its own channels and board.', action: { label: 'Create channel', panel: { kind: 'newChannel' } } };
 
-/** The two lists. Their ids are from before they were called Chat and Work (stage 56), so the list saved in a browser
- *  (`agent-chat.chatMode`) keeps working. */
-const MODES: { id: ChatMode; label: string; icon: string }[] = [
-  { id: 'general', label: 'Chat', icon: 'chats' },
-  { id: 'projects', label: 'Work', icon: 'folder-open' },
-];
-
-/** Chat | Work at the top of the sidebar (stages 50 and 56): which list shows. A radio group: Tab reaches the picked one,
- *  the arrow keys, Home and End pick the other. Work carries what needs you in a project's threads (the red badge),
- *  else the working dot while an agent works in one. */
-function ChatModeSwitch() {
-  const mode = useStore((s) => s.chatMode);
-  const setChatMode = useStore((s) => s.setChatMode);
-  const conversations = useStore((s) => s.conversations);
-  const unread = useStore((s) => s.unread);
-  const liveTurns = useStore((s) => s.liveTurns);
-  const items = useActivity((s) => s.items);
-  const marks = railMarks(conversations, unread, waitingByConversation(items), liveTurns);
-  const group = useRef<HTMLDivElement>(null);
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const at = MODES.findIndex((m) => m.id === mode), n = MODES.length;
-    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (at + 1) % n
-      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (at + n - 1) % n
-      : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    setChatMode(MODES[to].id);
-    group.current?.querySelectorAll('button')[to].focus();
-  };
-  const mark = marks.projects > 0 ? 'needs' : marks.projectsLive ? 'live' : null;
-  return (
-    <Tabs appearance="segmented" ref={group} className="frame" role="radiogroup" aria-label="Sidebar list" onKeyDown={onKeyDown}>
-      {MODES.map((m) => {
-        const marked = m.id === 'projects' ? mark : null;
-        const label = marked === 'needs' ? `${m.label}, ${marks.projects} need you` : marked === 'live' ? `${m.label}, an agent is working` : undefined;
-        return (
-          <Button appearance="plain" key={m.id} type="button" role="radio" aria-checked={mode === m.id} tabIndex={mode === m.id ? 0 : -1}
-            aria-label={label} onClick={() => setChatMode(m.id)}>
-            <Icon name={m.icon} size={13} filled={mode === m.id} />
-            <span className="truncate">{m.label}</span>
-            {marked === 'needs' && <span key={marks.projects} className="sb-badge" aria-hidden>{count(marks.projects)}</span>}
-            {marked === 'live' && <span className="sb-live shrink-0" aria-hidden />}
-          </Button>
-        );
-      })}
-    </Tabs>
-  );
-}
-
 /** A project's threads in their order (`orderProjectChannels`) and what marks them: used by the sidebar's Projects
  *  list (stage 50). */
 function useProjectThreads(ws: WorkspaceInfo) {
   const conversations = useStore((s) => s.conversations);
-  const liveTurns = useStore((s) => s.liveTurns);
+  const liveIds = useLiveConversationIds();
   const unread = useStore((s) => s.unread);
   const closedProjects = useStore((s) => s.closedProjects);
   const items = useActivity((s) => s.items);
   const waiting = waitingByConversation(items);
-  const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
+  const live = (c: ConversationWithMembers) => liveIds.has(c.id);
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
   const own = orderProjectChannels(visibleConversations(conversations).filter((c) => c.kind === 'group' && c.workspaceId === ws.id), busy);
@@ -152,7 +112,11 @@ export function oldElsewhere(old: ConversationWithMembers[]): string | null {
 /** The sidebar (stages 48, 50 and 56): the Chat | Work switch, then one list. Chat: the direct messages, and while there
  *  are any, the channels with no project. Work: every project's group with its channels. */
 export default function Sidebar() {
-  const { conversations, activeId, trySelect, liveTurns, openPanel, unread, moveConversation, loaded, chatMode } = useStore();
+  const { conversations, activeId, trySelect, openPanel, unread, moveConversation, loaded, chatMode } = useStore(useShallow((s) => ({
+    conversations: s.conversations, activeId: s.activeId, trySelect: s.trySelect, openPanel: s.openPanel, unread: s.unread,
+    moveConversation: s.moveConversation, loaded: s.loaded, chatMode: s.chatMode,
+  })));
+  const liveIds = useLiveConversationIds();
   const convDrag = useDrag<ConversationWithMembers>('convId', sidebarColumn, moveConversation);
   const items = useActivity((s) => s.items);
   const nav = useRef<HTMLElement>(null);
@@ -168,7 +132,7 @@ export default function Sidebar() {
   const dms = assistantDm ? [assistantDm, ...movableDms] : movableDms;
   const hints = sidebarHints({ ownAgentCount: ownAgents(dms.flatMap((c) => c.members)).length });
   const waiting = waitingByConversation(items);
-  const live = (c: ConversationWithMembers) => liveTurnsFor(liveTurns, c.id).length > 0;
+  const live = (c: ConversationWithMembers) => liveIds.has(c.id);
   const needs = (c: ConversationWithMembers) => badgeFor(c, unread, waiting);
   const busy = (c: ConversationWithMembers) => needs(c) > 0 || live(c);
   // The busy ones first, then each by newest message, like a project's threads.
@@ -207,14 +171,20 @@ export default function Sidebar() {
       <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
     </div>
   );
-  const dmRow = (c: ConversationWithMembers) => (
-    <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
+  // The Manager is the one to talk to: a bigger row at the top, apart from the team.
+  const dmRow = (c: ConversationWithMembers, manager = false) => (
+    <div key={c.id} className={`sb-row ${manager ? 'sb-manager' : ''} ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
       {...(c.id === assistantDm?.id ? {} : convDrag.row(c))}>
-      <Button appearance="plain" className={`${rowClass(c)} tall`} onClick={() => void trySelect(c.id)}>
-        <AgentAvatar agent={c.members[0]} size={SIDEBAR_AVATAR_SIZE} badge={false} className="rounded-sm bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
-        <span className="truncate">{c.title}</span>
-        {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-        {c.members[0]?.admin && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
+      <Button appearance="plain" className={`${rowClass(c)} sb-dm`} onClick={() => void trySelect(c.id)}>
+        <AgentAvatar agent={c.members[0]} size={manager ? MANAGER_AVATAR_SIZE : DM_AVATAR_SIZE} className="rounded-md bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+        <span className="sb-dm-text">
+          <span className="sb-dm-title">
+            <span className="sb-dm-name truncate">{c.title}</span>
+            {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
+            {manager && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
+          </span>
+          {manager ? <span className="sb-dm-role truncate">Plans work and runs your team</span> : dmRole(c) && <span className="sb-dm-role truncate">{dmRole(c)}</span>}
+        </span>
         <DmEnd live={live(c)} badge={needs(c)} />
       </Button>
       {c.members[0] && <MoreButton items={() => agentMenu(c.members[0])} label={`${c.title}: more actions`} />}
@@ -223,16 +193,16 @@ export default function Sidebar() {
 
   return (
     <aside className="sb on-frame flex flex-col min-h-0 min-w-0 bg-(image:--sb-grad) text-(--sb-text)">
+      {/* Which list this is (the rail's DMs or Projects picks it, `chatMode`), and on Projects + Add on its right. */}
       <div className="sb-head">
-        <ChatModeSwitch />
+        <h2 className="min-w-0 flex-1 text-lead font-black truncate text-(--sb-text-strong)">{chatMode === 'projects' ? 'Projects' : 'DMs'}</h2>
+        {chatMode === 'projects' && (
+          <Button type="button" appearance="plain" className="sb-hint-btn sb-create shrink-0" aria-label="Add project" onClick={() => openPanel({ kind: 'addWorkspace' })}>
+            <Icon name="plus" size={13} />Add
+          </Button>
+        )}
       </div>
-      {/* With no agents yet, the hint in the list has its own Create agent button instead. */}
-      {(chatMode === 'projects' || !loaded || !hints.agents) && (
-        <Button type="button" appearance="plain" className="sb-hint-btn sb-create mx-4 shrink-0 self-stretch justify-center" onClick={() => openPanel({ kind: chatMode === 'projects' ? 'addWorkspace' : 'new' })}>
-          <Icon name="plus" size={13} />{chatMode === 'projects' ? 'Create project' : 'Create agent'}
-        </Button>
-      )}
-      <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Work' : 'Chat'}>
+      <nav ref={nav} className="relative flex-1 overflow-y-auto py-2 dark-scroll" aria-label={chatMode === 'projects' ? 'Projects' : 'DMs'}>
         <LayoutKey.Provider value={layoutKey}>
         {!loaded ? <SidebarSkeleton mode={chatMode} /> : chatMode === 'projects' ? <ProjectsList /> : <>
         {/* It comes and goes with its channels: it grows in over the others (`nav` is `relative`). */}
@@ -254,8 +224,9 @@ export default function Sidebar() {
         </RowPresence>
         <DmList>
           <div className="relative" {...convDrag.zone('dm')}>
-            {assistantDm && dmRow(assistantDm)}
-            {convDrag.rows(movableDms, 'dm', dmRow)}
+            {assistantDm && dmRow(assistantDm, true)}
+            {assistantDm && movableDms.length > 0 && <div className="sb-team-label">Your team</div>}
+            {convDrag.rows(movableDms, 'dm', (c) => dmRow(c))}
             {hints.agents && <SectionHint hint={hints.agents} />}
           </div>
         </DmList>
@@ -282,13 +253,12 @@ function ProjectsList() {
 }
 
 /** One project in the sidebar: its head (logo and name; on hover Create channel and ⋯; a closed one ends with its marks)
- *  and its threads. A thread row keeps its name, lane tag and one mark; its time shows on hover. */
+ *  and its threads. A thread row keeps its name, lane tag and one mark; on hover Archive (not on #general) and ⋯. */
 function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; dragging: boolean; dragProps: object }) {
   const activeId = useStore((s) => s.activeId);
   const trySelect = useStore((s) => s.trySelect);
   const toggleProject = useStore((s) => s.toggleProject);
   const openPanel = useStore((s) => s.openPanel);
-  const now = useNow();
   const { own, live, needs, unread, open, needed, unreadIn } = useProjectThreads(ws);
   const createLabel = `Create channel in ${ws.name}`;
   const nothing: Hint = { text: 'Nothing here yet.', action: { label: 'Create channel', panel: { kind: 'newChannel', workspaceId: ws.id } } };
@@ -330,12 +300,21 @@ function SidebarProject({ ws, dragging, dragProps }: { ws: WorkspaceInfo; draggi
                   <ChannelIcon c={c} />
                   <span className="truncate">{c.title}</span>
                   <LaneTag c={c} />
-                  {c.lastMessageAt && <span className="sb-when">{ago(c.lastMessageAt, now)}</span>}
                   <span className="sb-end">
                     <ChannelEnd live={live(c)} needs={needs(c)} unread={unread[c.id] ?? 0} />
                   </span>
                 </Button>
-                <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
+                <span className="sb-row-actions">
+                  {/* #general can't be archived: it is the project's home, so its row has only the ⋯. */}
+                  {!c.isMain && (
+                    <Button appearance="plain" type="button" className="more-btn" aria-label={`Archive #${c.title}`} data-tip="Archive"
+                      onClick={(e) => { e.stopPropagation(); void archiveItem({ conversationId: c.id }, `#${c.title}`); }}
+                      onMouseDown={(e) => e.stopPropagation()}>
+                      <Icon name="archive" size={14} />
+                    </Button>
+                  )}
+                  <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
+                </span>
               </ListItem>
             );
           })}
@@ -352,10 +331,20 @@ function SidebarSkeleton({ mode }: { mode: ChatMode }) {
     <>
       {title && <div className="sb-section" aria-hidden><span className="px-3 flex"><Skeleton dark h={11} w={63 + seed * 6} /></span></div>}
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="sb-item tall pointer-events-none" aria-hidden>
-          {avatar ? <Skeleton dark w={18} h={18} shape="md" /> : <Skeleton dark w={13} h={13} />}
-          <Skeleton dark h={10} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
-        </div>
+        avatar ? (
+          <div key={i} className="sb-item sb-dm pointer-events-none" aria-hidden>
+            <Skeleton dark w={DM_AVATAR_SIZE} h={DM_AVATAR_SIZE} shape="md" />
+            <span className="sb-dm-text">
+              <Skeleton dark h={11} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
+              <Skeleton dark h={9} w={`${30 + ((i * 17 + seed * 7) % 30)}%`} />
+            </span>
+          </div>
+        ) : (
+          <div key={i} className="sb-item tall pointer-events-none" aria-hidden>
+            <Skeleton dark w={13} h={13} />
+            <Skeleton dark h={10} w={`${40 + ((i * 23 + seed * 11) % 40)}%`} />
+          </div>
+        )
       ))}
     </>
   );

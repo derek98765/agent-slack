@@ -3,6 +3,9 @@ name: polish-animations
 description: Inspect, improve, and verify existing UI motion in the requested scope. Use to polish animations, transitions, gestures, and press or hover feedback. Return findings or implementation plans when the user asks for those.
 ---
 
+> Adapted from emilkowalski/skills (`improve-animations`), MIT (see `LICENSE`): renamed and SKILL.md rewritten; AUDIT.md
+> and PLAN-TEMPLATE.md are Emil's.
+
 # Polish Animations
 
 When asked to polish animations, inspect the current motion, implement the highest-impact fixes in scope, and verify the result. Return findings or plans when the user specifically asks for those.

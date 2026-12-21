@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Design and build UI that follows the project's own design harness — its DESIGN.md rules, design tokens (tokens.css or similar) and component library — and avoids the generic "AI slop" look. Use whenever creating or restyling a page, screen, section or component, including targeted changes to shadows and elevation, and whenever an agent such as design-engineer builds screens. When nothing existing fits, adds the new token or component to the design system instead of hardcoding a one-off. If the project has no design harness, or is new, guides the user through setting one up.
+description: Design and build UI that follows the project's own design harness — its DESIGN.md rules, design tokens (tokens.css or similar) and component library — and avoids the generic "AI slop" look. Use whenever creating or restyling a page, screen, section or component, including targeted changes to shadows and elevation, and whenever an agent such as design-engineer builds screens. When nothing existing fits, adds the new token or component to the design system instead of hardcoding a one-off. If the project has no design harness, hands over to setup-design-system.
 ---
 
 # UI design
@@ -24,7 +24,7 @@ look. Look for each part, in this order:
 
 - **Full harness found** → go to step 2.
 - **Only some of it** (say, tokens but no DESIGN.md) → use what exists. After
-  the task, offer to fill the gaps from the harness template (see [No harness yet](#no-harness-yet)).
+  the task, offer to fill the gaps with [setup-design-system](../setup-design-system/SKILL.md).
 - **Nothing found** → see [No harness yet](#no-harness-yet).
 
 ## 2. Plan the screen from what exists
@@ -95,17 +95,7 @@ the AI-slop list.
 
 ## No harness yet
 
-Don't make up a palette inside page code. Tell the user the project has no
-design harness, and offer three options:
-
-1. **Set one up now** (recommended). Copy the template at
-   `~/Projects/design-harness/template/` into the project and follow its
-   `SETUP.md`. If the project has no tokens yet, define them first with
-   [references/harness-setup.md](references/harness-setup.md).
-2. **Minimal now**: from the template, just `CLAUDE.md`, `DESIGN.md` and
-   `design-harness/tokens.md`. Add the rest later.
-3. **Skip for now**: build with craft.md's defaults, but still put every value
-   in one tokens file, so it can become the harness later.
-
-As a subagent, don't set one up yourself. Report that the project has no design
-harness and that the owner needs to decide.
+Don't make up a palette inside page code. Tell the user the project has no design harness and use
+[setup-design-system](../setup-design-system/SKILL.md), which offers to set one up, a minimal version, or skipping for
+now. As a subagent, don't set one up yourself: report that the project has no design harness and that the owner needs
+to decide.

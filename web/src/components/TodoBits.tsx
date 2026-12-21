@@ -18,33 +18,25 @@ const short = (path: string) => path.replace(/^\/Users\/[^/]+(?=\/)/, '~');
 export async function moveTodoFile(todo: TodoInfo, name: string): Promise<void> {
   const access = useTasks.getState().todoAccess;
   const merge = todo.place === 'both';
-  const blocked = access ? [
-    access.claude === 'missing' && { tool: 'Claude Code', where: `permissions.additionalDirectories in ${short(access.claudeFile)}` },
-    access.codex === 'missing' && { tool: 'Codex', where: `writable_roots under [sandbox_workspace_write] in ${short(access.codexFile)}` },
-  ].filter((x) => !!x) : [];
-  const tools = blocked.map((b) => b.tool).join(' and ');
+  const blocked = access ? [access.claude === 'missing' && 'Claude Code', access.codex === 'missing' && 'Codex'].filter((x) => !!x) : [];
+  const tools = blocked.join(' and ');
   const answer = await askWithCheckbox({
-    title: merge ? `Merge ${name}'s two TODO.md files?` : `Move ${name}'s TODO.md?`,
+    title: merge ? `Merge ${name}'s two to-do lists?` : `Sync ${name}'s to-do list to your other laptop?`,
     body: [
       merge
-        ? "This laptop's TODO.md and the one in the app's data become one list. Items in both stay once, everything else is kept, and both files are backed up first."
-        : "The file moves into the app's data, so it goes with you to your other laptop. A backup is kept.",
-      'A link named TODO.md stays in the project folder, so you open it as before.',
+        ? "This laptop's list and your other laptop's become one, with nothing lost. A shortcut stays in your project, and we'll back up both."
+        : "TODO.md moves into the app and a shortcut stays in your project. We'll keep a backup.",
       todo.tracked ? "It is committed to git, so git will show it as changed." : '',
-      ...(blocked.length ? [
-        `${tools} can read the moved file but can't edit it until its folder is allowed. Tick the box to add ${short(access!.folder)} to:`,
-        ...blocked.map((b) => `${b.tool}: ${b.where}`),
-      ] : []),
     ].filter(Boolean).join('\n\n'),
-    confirmLabel: merge ? 'Merge' : 'Move',
-    ...(blocked.length ? { checkbox: { label: `Let ${tools} edit it there` } } : {}),
+    confirmLabel: merge ? 'Merge' : 'Sync',
+    ...(blocked.length ? { checkbox: { label: `Let ${tools} keep updating it`, hint: `Adds one folder to ${blocked.length > 1 ? 'their' : 'its'} settings.`, checked: true } } : {}),
   });
   if (!answer) return;
   try {
     const { problems } = await api.moveTodo(todo.workspaceId, answer.checked);
     await useTasks.getState().load({ quiet: true });
-    if (problems.length) await tell(`TODO.md was moved, but a setting could not be changed.\n\n${problems.join('\n\n')}\n\nAdd ${access!.folder} there yourself.`);
-    else useMenu.getState().showToast(merge ? 'TODO.md files merged' : 'TODO.md moved');
+    if (problems.length) await tell(`TODO.md is syncing now, but a setting could not be changed.\n\n${problems.join('\n\n')}\n\nAdd ${access!.folder} there yourself.`);
+    else useMenu.getState().showToast(merge ? 'TODO.md files merged' : 'TODO.md will sync to your other laptop');
   } catch (e) { void tell(errText(e)); }
 }
 
@@ -78,10 +70,35 @@ export function TodoOffer({ shown }: { shown: WorkspaceInfo[] }) {
           ? <><b>{manager?.name ?? 'The Manager'}:</b> {name} has {todo.open} open items. I can merge the ones that ask for the same thing and put related work together. Nothing gets lost.</>
           : todo.place === 'both'
             ? <>This laptop&apos;s TODO.md for <b>{name}</b> isn&apos;t the one in the app. Merge them to keep one list.</>
-            : <><b>{name}</b> keeps its TODO.md in the project folder. Move it into the app&apos;s data to have it on your other laptop too. A link stays in the folder.</>}
+            : <><b>{name}</b> keeps its TODO.md in the project folder. Sync it to have it on your other laptop too.</>}
       </p>
       <Button onClick={dismiss}>Not now</Button>
-      <Button appearance="accent" disabled={busy} onClick={() => void act()}>{kind === 'cleanup' ? 'Clean up' : todo.place === 'both' ? 'Merge…' : 'Move…'}</Button>
+      <Button appearance="accent" disabled={busy} onClick={() => void act()}>{kind === 'cleanup' ? 'Clean up' : todo.place === 'both' ? 'Merge…' : 'Sync Now'}</Button>
+    </div>
+  );
+}
+
+/** Above the board, on a laptop where a synced TODO.md came over but Claude Code or Codex can't edit it yet. */
+export function TodoAccessOffer() {
+  const access = useTasks((s) => s.todoAccess);
+  const [busy, setBusy] = useState(false);
+  if (!access?.suggest) return null;
+  const tools = [access.claude === 'missing' && 'Claude Code', access.codex === 'missing' && 'Codex'].filter((x) => !!x);
+  const answer = async (allow: boolean) => {
+    setBusy(true);
+    try {
+      const { problems } = await api.answerTodoAccess(allow);
+      await useTasks.getState().load({ quiet: true });
+      if (problems.length) await tell(`A setting could not be changed.\n\n${problems.join('\n\n')}\n\nAdd ${access.folder} there yourself.`);
+      else if (allow) useMenu.getState().showToast(`${tools.join(' and ')} can edit your synced TODOs`);
+    } catch (e) { void tell(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="hint-box todo-offer" role="region" aria-label="Editing synced TODOs">
+      <Icon name="file-text" size={18} className="shrink-0" />
+      <p className="min-w-0 flex-1">Let <b>{tools.join(' and ')}</b> edit your synced TODOs on this laptop? This adds one folder to {tools.length > 1 ? 'their' : 'its'} settings.</p>
+      <Button disabled={busy} onClick={() => void answer(false)}>Not now</Button>
+      <Button appearance="accent" disabled={busy} onClick={() => void answer(true)}>Allow</Button>
     </div>
   );
 }
@@ -99,7 +116,9 @@ async function keepCards(todo: TodoInfo, name: string): Promise<void> {
 /** Above the board: a shown project's TODO.md can't be found or read, so its cards can't be changed. */
 export function TodoProblems({ shown }: { shown: WorkspaceInfo[] }) {
   const todos = useTasks((s) => s.todos);
-  return todoProblems(todos, shown.map((w) => w.id)).map((t) => {
+  // What blocks saving comes before what is only on the other laptop.
+  const problems = todoProblems(todos, shown.map((w) => w.id)).sort((a, b) => Number(a.place === 'elsewhere') - Number(b.place === 'elsewhere'));
+  return problems.map((t) => {
     const name = shown.find((w) => w.id === t.workspaceId)!.name;
     return (
       <div key={t.workspaceId} className="hint-box todo-offer" role={t.place === 'elsewhere' ? 'note' : 'alert'}>
@@ -108,11 +127,12 @@ export function TodoProblems({ shown }: { shown: WorkspaceInfo[] }) {
           <b>{t.error}</b> {t.place === 'elsewhere'
             ? t.moved
               ? <>You can read its cards here. The file comes with the next sync, and then you can change them too.</>
-              : <>You can read its cards here, but not change them. To use the list on both laptops, open Tasks on the other one, press TODO.md and choose “Move into the app&apos;s data…”. It comes over with the next sync.{t.ownFile && <> This laptop&apos;s own TODO.md stays as it is until then.</>}</>
+              : <>You can read its cards here, but not change them. To use the list on both laptops, open Tasks on the other one, press TODO.md and choose “Sync to your other laptop…”. It comes over with the next sync.{t.ownFile && <> This laptop&apos;s own TODO.md stays as it is until then.</>}</>
             : t.place === 'missing'
               ? <>Its cards stay on the board, but changes to them can&apos;t be saved. Put the file back at {short(t.file)}.</>
               : <>Changes to its cards can&apos;t be saved until the file is right again: {short(t.file)}.</>}
         </p>
+        {t.place === 'elsewhere' && <Button onClick={() => { api.dismissTodoOffer(t.workspaceId, 'elsewhere').catch((e) => tell(errText(e))); }}>Dismiss</Button>}
         {t.canDetach && <Button onClick={() => void keepCards(t, name)}>Keep cards without it…</Button>}
       </div>
     );
@@ -125,7 +145,7 @@ function todoItems(t: TodoInfo, name: string): MenuSpec {
   return [
     !t.error && { icon: 'list-ul', label: 'Clean up', hint: 'The Manager merges duplicates and puts the open items in order', disabled: !t.open, onSelect: () => cleanUpTodo(t) },
     !t.error && !t.foreign && t.place !== 'app' && {
-      icon: 'folder', label: t.place === 'both' ? "Merge with the app's…" : "Move into the app's data…", hint: t.tracked ? 'It is committed to git, so it stays here unless you move it' : 'A link stays in the project folder',
+      icon: 'folder', label: t.place === 'both' ? "Merge with the app's…" : 'Sync to your other laptop…', hint: t.tracked ? "It is committed to git, so it doesn't sync unless you choose this" : 'A shortcut stays in the project folder',
       onSelect: () => moveTodoFile(t, name),
     },
     { icon: 'copy', label: 'Copy path', hint: placeHint(t), onSelect: async () => { await navigator.clipboard.writeText(t.file); useMenu.getState().showToast('Path copied'); } },

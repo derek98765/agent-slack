@@ -74,17 +74,17 @@ describe('stage 31/39: the admin', () => {
     }
   });
 
-  it('a new install starts with the PM as admin and three starter agents, each with a DM, once', async () => {
+  it('a new install starts with the PM as admin and the build team, each with a DM, once', async () => {
     const { db } = await setup();
     const names = db.listAgents().map((a) => a.name).sort();
-    expect(names).toEqual(['Design Engineer', 'PM', 'QA Reviewer', 'Visual Designer']);
+    expect(names).toEqual(['Bug Fixer', 'Design Engineer', 'PM', 'QA Reviewer', 'Visual Designer']);
     expect(db.admin()?.id).toBe(PM_ID);
     for (const a of db.listAgents()) expect(await dmOf(db, a.id)).toBeTruthy();
     // Starting again (or after the user removed a starter) brings nothing back.
     await db.deleteAgent(db.listAgents().find((a) => a.name === 'QA Reviewer')!.id);
     await ensureSeed(db); await ensureAdmin(db);
-    expect(db.listAgents()).toHaveLength(3);
-    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(3);
+    expect(db.listAgents()).toHaveLength(4);
+    expect((await db.listConversations()).filter((c) => c.kind === 'direct')).toHaveLength(4);
   });
 
   it('an existing install gets no new agents; the Assistant stays an ordinary agent, and the PM gets the badge on Sonnet', async () => {
@@ -220,10 +220,8 @@ describe('stage 31: app tools', () => {
     expect((await db.listConversations()).some((c) => c.title === 'site')).toBe(false);
     expect(out(await tool('remove_workspace', { workspace: 'B' }))).toMatch(/Removed the project B/);
     expect((await db.listWorkspaces()).map((w) => w.name)).toEqual(['A']);
-    await call('PUT', '/api/settings', { tipSeen: 'channel' });
-    expect(out(await tool('change_settings', { displayName: 'Dee', showTipsAgain: true }))).toMatch(/display name is Dee/);
+    expect(out(await tool('change_settings', { displayName: 'Dee' }))).toMatch(/display name is Dee/);
     expect((await (await call('GET', '/api/profile')).json()).displayName).toBe('Dee');
-    expect((await (await call('GET', '/api/settings')).json()).tipsSeen).toEqual([]);
   });
 
   it('ask-first tools show an approval card and do nothing when denied', async () => {
@@ -285,20 +283,5 @@ describe('stage 31: app tools', () => {
     expect(buildCatchUp([m({})], bob, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[Derek]: do it');
     expect(buildCatchUp([m({})], pm, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[Derek]: do it');
     expect(buildCatchUp([m({ kind: 'chat' })], bob, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[PM]: do it');
-  });
-});
-
-describe('stage 31: one-time tips', () => {
-  it('remembers each tip once, and "Show tips again" brings them back', async () => {
-    const { call } = await setup();
-    const seen = async () => (await (await call('GET', '/api/settings')).json()).tipsSeen;
-    expect(await seen()).toEqual([]);
-    await call('PUT', '/api/settings', { tipSeen: 'channel' });
-    await call('PUT', '/api/settings', { tipSeen: 'channel' });
-    await call('PUT', '/api/settings', { tipSeen: 'approval' });
-    expect(await seen()).toEqual(['channel', 'approval']);
-    expect((await call('PUT', '/api/settings', { tipSeen: 'nope' })).status).toBe(400);
-    await call('PUT', '/api/settings', { tipsSeen: [] });
-    expect(await seen()).toEqual([]);
   });
 });

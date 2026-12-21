@@ -8,7 +8,7 @@ import { useStore } from '../store.ts';
 import WsTag from './WsTag.tsx';
 import { MoreButton, openMenuAt } from '../menu.tsx';
 import { archiveItem, taskMenu } from '../menus.ts';
-import { listItem, spring } from '../motion.ts';
+import { fade, LANE_RADIUS, listItem, spring } from '../motion.ts';
 import { Skeleton, SkelBox } from './Skeleton.tsx';
 import { ChannelLink, formatCost, PriorityBadge, StartError, TaskWork, WaitingFlag } from './TaskBits.tsx';
 import { LaneTag } from './GroupBits.tsx';
@@ -16,6 +16,11 @@ import { LaneTag } from './GroupBits.tsx';
 const DONE_SHOWN = 20;
 
 type Drop = { status: TaskStatus; index: number };
+
+/** Everything in a lane moves on the cards' spring, so when one comes or goes the rest makes room together. */
+const glide = { layout: 'position', transition: { layout: spring } } as const;
+/** A lane's coloured box, behind its content: it stretches on its own, so nothing in the lane is stretched with it. */
+const LaneBox = () => <motion.div layout transition={{ layout: spring }} className="task-col-box" style={{ borderRadius: LANE_RADIUS }} aria-hidden />;
 
 /** Where in a column the pointer is: the number of other cards whose middle is above it. */
 function dropIndex(e: DragEvent<HTMLElement>, dragId: string): number {
@@ -49,37 +54,41 @@ export default function TaskBoard() {
         const cards = col.id === 'done' && !allDone ? all.slice(0, DONE_SHOWN) : all;
         const shown = cards.filter((t) => t.id !== dragId);
         const indicatorAt = drop?.status === col.id ? drop.index : -1;
+        const line = <motion.div key="drop-line" {...glide} variants={fade} initial="initial" animate="animate" exit="exit" className="drop-line" />;
         return (
           <section key={col.id} className={`task-col s-${col.id} ${indicatorAt >= 0 ? 'drop-over' : ''}`} aria-label={col.label}
-            onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDrop({ status: col.id, index: dropIndex(e, dragId) }); }}
+            onDragOver={(e) => { if (!dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const index = dropIndex(e, dragId); setDrop((d) => (d?.status === col.id && d.index === index ? d : { status: col.id, index })); }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.status === col.id ? null : d)); }}
             onDrop={(e) => { e.preventDefault(); onDrop(col.id); }}>
-            <header className="task-col-head">
+            <LaneBox />
+            <motion.header {...glide} className="task-col-head">
               <h2><Pill className="lg task-col-title"><span className="status-dot" aria-hidden />{col.label}</Pill></h2>
               <span className="task-count" aria-label={`${all.length} ${all.length === 1 ? 'task' : 'tasks'}`}>{all.length}</span>
-            </header>
+            </motion.header>
             <div className="task-col-body">
-              <AnimatePresence initial={false}>
-              {cards.map((t, i) => {
+              <AnimatePresence initial={false} mode="popLayout">
+              {cards.flatMap((t, i) => {
                 const hidden = t.id === dragId;
                 const at = shown.indexOf(t);
                 // Cards glide to their new place when one moves (a drop, another tab's change), and fade in and out.
-                return (
+                return [
+                  !hidden && at === indicatorAt && line,
                   <motion.div key={t.id} layoutId={`task-${t.id}`} layout="position" transition={{ layout: spring }}
                     variants={listItem} custom={i} initial="initial" animate="animate" exit="exit">
-                    {!hidden && at === indicatorAt && <div className="drop-line" />}
                     <TaskCard task={t} active={open?.mode === 'edit' && open.id === t.id} dragging={hidden}
                       onOpen={() => setOpen({ mode: 'edit', id: t.id })}
                       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); setDragId(t.id); }}
                       onDragEnd={end} />
-                  </motion.div>
-                );
+                  </motion.div>,
+                ];
               })}
+              {indicatorAt === shown.length && line}
               </AnimatePresence>
-              {indicatorAt === shown.length && <div className="drop-line" />}
               {all.length > cards.length && <Button appearance="link" type="button" className="task-col-more" onClick={() => setAllDone(true)}>Show {all.length - cards.length} more</Button>}
-              <Button appearance="plain" type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={16} />New task</Button>
             </div>
+            <motion.div {...glide} className="shrink-0">
+              <Button appearance="plain" type="button" className="task-col-new" onClick={() => setOpen({ mode: 'new', status: col.id })}><Icon name="plus" size={16} />New task</Button>
+            </motion.div>
           </section>
         );
       })}
@@ -97,6 +106,7 @@ function BoardSkeleton() {
     <SkelBox label="Loading tasks…" className="task-board">
       {TASK_STATUSES.map((col, c) => (
         <section key={col.id} className={`task-col s-${col.id}`} aria-hidden>
+          <div className="task-col-box" />
           <header className="task-col-head">
             <Pill className="lg task-col-title"><span className="status-dot" />{col.label}</Pill>
           </header>

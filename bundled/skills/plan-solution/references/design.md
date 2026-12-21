@@ -91,6 +91,10 @@ that as the brief and ask for whatever you can't infer.
 
 ### Step 2 — Draft the plan for large work
 
+When deciding how many choices a step offers, where the main action sits, what
+people must remember between screens or how long a step should feel, use
+`<bundle>/references/ux-laws.md`.
+
 Per version, produce:
 
 **User flow** — a text diagram from entry to goal, with every screen/modal,

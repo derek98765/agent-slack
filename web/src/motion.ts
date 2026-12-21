@@ -12,6 +12,9 @@ const t = (duration: number, ease: readonly number[] = EASE_OUT): Transition => 
 /** For things that move to a new place (reordered rows, a sliding tab underline). */
 export const spring: Transition = { type: 'spring', stiffness: 500, damping: 40, mass: 1 };
 
+/** The task lanes' corners (`--r-lg`): given to the motion library as a number, so they stay round while a lane stretches. */
+export const LANE_RADIUS = 11;
+
 /** Fade only: content replacing a skeleton, a tab's body. */
 export const fade: Variants = {
   initial: { opacity: 0 },
@@ -255,3 +258,58 @@ export const setupRow: Variants = {
   initial: { opacity: 0, y: 10 },
   animate: { opacity: 1, y: 0, transition: t(SCENE.swap) },
 };
+
+/** The proposed first run (/demo.html, demo/v2): the Manager greets you from the centre, then moves to the left as
+ *  the first step fades in on the right. The camera keeps pulling back: the Manager is clearly smaller at every step,
+ *  and the backdrop follows. */
+export type SetupViewV2 = 'welcome' | 'greeting' | 'connect' | 'customize';
+export const CAMERA_V2 = {
+  greeting: { scale: 0.84, y: '0%' },
+  connect: { scale: 0.71, y: '0%' },
+  /** Small enough for the whole body: lifted so the shoes and the floor show, and the bubble clears the step meter. */
+  customize: { scale: 0.58, y: '-4%' },
+} as const;
+/** Welcome and the greeting are on the plain page; the steps' glow fades in on Next. */
+export const BACKDROP_V2: Record<SetupViewV2, { scale: number; opacity: number }> = {
+  welcome: { scale: 1.06, opacity: 0 }, greeting: { scale: 1.04, opacity: 0 }, connect: { scale: 1.02, opacity: 1 }, customize: { scale: 1, opacity: 1 },
+};
+/** The right column's first arrival waits until the Manager is most of the way to the left. */
+export const setupPanelAfterMove: Variants = {
+  ...setupPanel,
+  animate: { opacity: 1, y: 0, transition: { ...t(SCENE.swap), delay: SCENE.camera * 0.6, staggerChildren: SCENE.ripple * 2, delayChildren: SCENE.camera * 0.6 + DUR.fast } },
+};
+/** Step 1's Model field unfolds under the options once the selected one is connected. */
+export const fieldUnfold: Variants = {
+  initial: { height: 0, opacity: 0 },
+  animate: { height: 'auto', opacity: 1, transition: t(DUR.slow) },
+  exit: { height: 0, opacity: 0, transition: t(DUR.base, EASE_IN) },
+};
+/** The tile wall (demo/v2/TileWall.tsx): Welcome's grid grows and bends into an arc around the Manager. Sizes are px in
+ *  a 1920 × 1080 window; `size` is a tile's scale there (of 150px). `agent` is a featured agent's. Once bent it turns around the
+ *  Manager, a column every `turn` seconds, while a swell runs through it, slowly and without end. */
+export const WALL = {
+  eye: 900, radius: 960, back: 420, pitch: 133, size: 0.8, drop: 10, agent: 0.85,
+  turn: 9, swell: { by: 30, every: 11 },
+} as const;
+export const wallBend: Transition = t(SCENE.zoom * 2, CINEMA);
+export const wallFade: Transition = t(SCENE.swap);
+/** Next: the wall sweeps on to the left with the Manager, by `columns`, and pulls back as it fades. Back is the reverse. */
+export const WALL_LEAVE = { columns: 3.4, scale: 0.88 } as const;
+export const wallLeave: Transition = t(SCENE.camera * 1.3, CINEMA);
+export const wallOpen: Transition = pullBack;
+export const WALL_RIPPLE = { step: SCENE.ripple, each: DUR.slow } as const;
+/** The wall's featured agents, in ms: the first one fades in as the bubble starts to show, also coming back from step 1,
+ *  and the others at random within `spread`. Each stays for a random time in `stay` (its fade in included), fades
+ *  back, and after a random `gap` another takes its turn. No two leave within `apart` of each other, so they never
+ *  change together. */
+export const AGENT_LOOP = {
+  arriving: BUBBLE_LAG * 1000, returning: SCENE.camera * 0.55 * 1000, spread: 2800, stay: [2200, 5600], gap: [100, 900], apart: 420,
+} as const;
+/** Slow and soft on the way in, quicker on the way out. */
+export const agentIn: Transition = t(1.1, [0.37, 0, 0.3, 1]);
+export const agentOut: Transition = t(0.4, [0.45, 0, 0.55, 1]);
+/** Welcome's opening close-up (`closeUp`), `k` of the way in. */
+export const WALL_CLOSE_UP = (k: number) =>
+  `translateY(${100 * k}px) translateZ(${410 * k}px) rotateX(${24 * k}deg) rotateY(${-19 * k}deg) rotateZ(${-7 * k}deg)`;
+/** The greeting's screen has no fade of its own, so the wall shows through it: its parts arrive one by one. */
+export const greetingScene: Variants = { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 0, transition: t(SCENE.swap, EASE_IN) } };

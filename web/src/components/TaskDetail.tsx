@@ -87,11 +87,9 @@ function Panel({ task, gone = false, initialStatus }: { task?: Task; gone?: bool
   const save = async (b: TaskBody) => {
     if (!task) return;
     setError(null);
-    try { await update(task.id, b); } catch (e) {
-      // Not saved: the choices go back to what the card has.
-      setStatus(task.status); setPriority(task.priority); setAssignee(task.assignee);
-      setError(errText(e));
-    }
+    // Not saved: the choices go back to what the card has.
+    const back = () => { setStatus(task.status); setPriority(task.priority); setAssignee(task.assignee); };
+    try { if (!await update(task.id, b)) back(); } catch (e) { back(); setError(errText(e)); }
   };
   const saveTitle = () => {
     if (!task) return;

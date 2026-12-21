@@ -1,10 +1,10 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { positionAt, reduceLiveTurns, sidebarColumn, sidebarColumnOf, type Agent, type AgentTemplate, type Approval, type ConversationWithMembers, type LiveTurn, type Message, type PlanReply, type QuestionReply, type Reaction, type RunTarget, type SearchHit, type ServerEvent, type SyncStatus, type TeamRound, type UnreadCounts, type UserProfile, type WorkspaceInfo } from 'shared';
 import { useActivity } from './activity.ts';
 import { api, type ArchiveResult, type ChannelKind, type Decision, type DirListing, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
-import { useOnboarding } from './onboarding.ts';
 import { useMenu } from './menu.tsx';
 
 export type { LiveTurn } from 'shared';
@@ -18,19 +18,20 @@ export type Panel =
 export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
 
 /** Account settings' sections, in their order. */
-export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'projects' | 'usage' | 'tips';
+export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'projects' | 'usage';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
 export type MembersScreen = 'members' | 'add';
 
-/** The left rail: 'chat' is Home, the messaging UI (where the app opens; its sidebar holds Chat and Work, stage 56), Task
+/** The left rail: 'chat' is the messaging UI (where the app opens), shown by the rail's DMs and Projects (one per list,
+ *  `chatMode`), Task
  *  the board, Activity what needs the user, Agents your agents and the templates. Only the user moves between them:
  *  loading, another tab or a deletion may change the open conversation under a view, never the view. */
 export type View = 'chat' | 'task' | 'activity' | 'agents';
 
-/** Which list Home's sidebar shows (stages 50 and 56): Chat ('general': the DMs) or Work ('projects': every project's
- *  channels). The ids stay as they were before the rename, so the list saved in a browser still works. */
+/** Which list the sidebar shows, picked on the rail: DMs ('general') or Projects ('projects': every project's
+ *  channels). The ids stay as they were before the renames, so the list saved in a browser still works. */
 export type ChatMode = 'general' | 'projects';
 
 /** Details tabs: About and Memory for a DM's agent; About and Changes for a channel on a git branch. */
@@ -54,9 +55,14 @@ interface State {
    *  Forward record one place. When the app picks a conversation for you (the open one was deleted or is gone, Chat had
    *  nothing open) it reveals too, unless Home is on screen: then Home and the list stay. */
   select: (id: string, reveal?: boolean) => Promise<void>;
-  /** Which list Home's sidebar shows, remembered in this browser (stage 50). */
+  /** Which list the sidebar shows (the rail's DMs or Projects), remembered in this browser (stage 50). */
   chatMode: ChatMode;
   setChatMode: (mode: ChatMode) => void;
+  /** The conversation last open in each list, so picking a list on the rail brings it back. */
+  lastIn: Partial<Record<ChatMode, string>>;
+  /** The rail's DMs or Projects: shows that list, and when the open conversation is in the other one, opens the one
+   *  last open in this list (else its most recently active). With nothing in the list, the conversation stays. */
+  showList: (mode: ChatMode) => Promise<void>;
   /** Opens the closed project group holding a conversation, if any. */
   openGroupOf: (conversationId: string) => void;
   /** Every agent, with or without a DM (`GET /api/agents`), loaded with the conversations. */
@@ -128,6 +134,8 @@ interface State {
   createChannel: (workspaceId: string, title: string, memberIds: string[], branch: string | null, kind: ChannelKind) => Promise<void>;
   /** Archives a channel and its card after confirmation. 'stop' is set only when the user agreed to stop active turns. */
   archive: (target: { conversationId?: string; taskId?: string }, stop?: boolean) => Promise<ArchiveResult>;
+  /** Brings an archived channel and its card back (the archive toast's Undo). */
+  unarchive: (target: { conversationId?: string; taskId?: string }) => Promise<void>;
   /** The data sync between laptops (null until loaded). */
   sync: SyncStatus | null;
   // ---- workspaces
@@ -185,7 +193,7 @@ interface State {
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** Where the closed project groups are saved in this browser. Above `create`, which reads it while the module loads. */
 const CLOSED_KEY = 'agent-chat.closedProjects';
-/** Where the sidebar's list (Chat or Work) is saved in this browser; above `create` too. */
+/** Where the sidebar's list (DMs or Projects) is saved in this browser; above `create` too. */
 const MODE_KEY = 'agent-chat.chatMode';
 
 /** Code outside the store that reacts to server events (notifications). */
@@ -207,7 +215,6 @@ export const useStore = create<State>((set, get) => ({
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
     // The tips only show in places, so the app never waits for them: late, they still show.
-    void useOnboarding.getState().load().catch(() => { /* Tips may not be loaded yet. */ });
     const [conversations, profile, unread, agents] = await Promise.all([api.conversations(), api.profile(), api.unread(), api.agents().catch(() => [])]);
     set({ conversations, profile, unread, agents, loaded: true });
     void get().loadQueues();
@@ -228,7 +235,10 @@ export const useStore = create<State>((set, get) => ({
     ? { agentsProfile: agentId, ...withoutEditor(s) }
     : { agentPage: agentId, agentsProfile: null, view: 'chat', ...withoutEditor(s) })),
   select: async (id, reveal = false) => {
-    set((s) => ({ activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(reveal ? revealIn(s, id) : {}) }));
+    set((s) => {
+      const list = modeOf(s.conversations, id);
+      return { activeId: id, agentPage: null, holdUnread: s.holdUnread === id ? id : null, ...(list ? { lastIn: { ...s.lastIn, [list]: id } } : {}), ...(reveal ? revealIn(s, id) : {}) };
+    });
     if (reveal) saveSidebar(get());
     try { localStorage.setItem(LAST_KEY, id); } catch { /* Chat starts on the first channel instead */ }
     const [messages, approvals] = await Promise.all([api.messages(id), api.approvals(id)]);
@@ -282,6 +292,18 @@ export const useStore = create<State>((set, get) => ({
   setChatMode: (chatMode) => {
     set({ chatMode });
     saveSidebar(get());
+  },
+  lastIn: {},
+  showList: async (mode) => {
+    const s = get();
+    s.setChatMode(mode);
+    s.setView('chat');
+    if (!s.activeId || modeOf(s.conversations, s.activeId) === mode) return;
+    const inList = visibleConversations(s.conversations).filter((c) => sidebarMode(c) === mode);
+    const last = inList.find((c) => c.id === s.lastIn[mode]);
+    const recent = [...inList].sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))[0];
+    const to = last ?? recent;
+    if (to) await get().select(to.id, true);
   },
   moveWorkspace: async (id, index) => {
     set((s) => ({ workspaces: applyWorkspaceMove(s.workspaces, id, index) }));
@@ -550,6 +572,10 @@ export const useStore = create<State>((set, get) => ({
     if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
     return r;
   },
+  unarchive: async ({ conversationId, taskId }) => {
+    const r = conversationId ? await api.unarchiveConversation(conversationId) : await api.unarchiveTask(taskId!);
+    if (r.conversation) set((s) => ({ conversations: s.conversations.map((c) => (c.id === r.conversation!.id ? r.conversation! : c)) }));
+  },
   deleteChannel: async (id) => {
     await api.deleteConversation(id);
     get().closeDetails();
@@ -817,15 +843,43 @@ export function isWorking(s: { liveTurns: Record<string, LiveTurn>; queues: Reco
   return liveTurnsFor(s.liveTurns, conversationId).length > 0 || (s.queues[conversationId]?.length ?? 0) > 0;
 }
 
+/** The conversations with a turn running. Changes only when a turn starts or ends, not while its text streams in. */
+export function useLiveConversationIds(): ReadonlySet<string> {
+  const key = useStore((s) => [...new Set(Object.values(s.liveTurns).map((t) => t.conversationId))].sort().join('\n'));
+  return useMemo(() => new Set(key ? key.split('\n') : []), [key]);
+}
+
 /** The turns currently running in a conversation, in start order. */
 export function liveTurnsFor(turns: Record<string, LiveTurn>, conversationId: string): LiveTurn[] {
   return Object.values(turns).filter((t) => t.conversationId === conversationId);
 }
 
+/** Streamed text arrives in small pieces, dozens a second for each agent. They are held this long and passed on as one
+ *  piece per turn: with a render for every piece, the chat froze while several agents wrote at once. */
+const DELTA_FLUSH_MS = 50;
+
 export function connectWebSocket(): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
   let opened = false;
+  const deltas = new Map<string, string>();
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  const dispatch = (e: ServerEvent) => {
+    useStore.getState().handle(e);
+    useTasks.getState().handle(e);
+    useActivity.getState().handle(e);
+    for (const fn of serverEventListeners) {
+      try { fn(e); } catch (err) { console.error('server event listener failed:', err); }
+    }
+  };
+  const flush = () => {
+    clearTimeout(flushTimer);
+    flushTimer = undefined;
+    const held = [...deltas];
+    deltas.clear();
+    if (closed) return;
+    for (const [turnId, text] of held) dispatch({ type: 'turn.delta', turnId, text });
+  };
   const open = () => {
     if (closed) return;
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -844,15 +898,17 @@ export function connectWebSocket(): () => void {
     ws.onmessage = (ev) => {
       if (closed) return;
       const e = JSON.parse(ev.data) as ServerEvent;
-      useStore.getState().handle(e);
-      useTasks.getState().handle(e);
-      useActivity.getState().handle(e);
-      for (const fn of serverEventListeners) {
-        try { fn(e); } catch (err) { console.error('server event listener failed:', err); }
+      if (e.type === 'turn.delta') {
+        deltas.set(e.turnId, (deltas.get(e.turnId) ?? '') + e.text);
+        flushTimer ??= setTimeout(flush, DELTA_FLUSH_MS);
+        return;
       }
+      // Text held back comes first: a turn's next block or its end must not overtake it.
+      if (deltas.size) flush();
+      dispatch(e);
     };
     ws.onclose = () => { if (!closed) setTimeout(open, 1000); };
   };
   open();
-  return () => { closed = true; ws?.close(); };
+  return () => { closed = true; clearTimeout(flushTimer); ws?.close(); };
 }

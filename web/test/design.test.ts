@@ -295,8 +295,10 @@ describe('design system', () => {
     expect(found).toEqual([]);
   });
 
-  it('uses only the loaded font weights (400, 700, 900)', () => {
-    const found = code.flatMap((f) => readFileSync(f, 'utf8').split('\n')
+  it('uses only the loaded font weights (400, 700, 900; also 500 and 600 on the Status | Files tabs)', () => {
+    // 'Lato Tabs' loads 500 and 600 for those tabs only (agent-activity.css), so its @font-face and their rules may use them.
+    const withoutTabs = (text: string) => text.replace(/(?:@font-face|\.seg\.team-map-tabs button[^{}]*)\s*\{[^{}]*\}/g, (rule) => rule.replace(/font-weight:\s*(500|600)\b/g, ''));
+    const found = code.flatMap((f) => withoutTabs(readFileSync(f, 'utf8')).split('\n')
       .map((l, i) => /font-weight:\s*(100|200|300|500|600|800)\b|fontWeight:\s*(100|200|300|500|600|800)\b|\bfont-(thin|extralight|light|medium|semibold|extrabold)\b/.test(l) ? `${rel(f)}:${i + 1}` : '').filter(Boolean));
     expect(found).toEqual([]);
   });

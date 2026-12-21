@@ -106,8 +106,8 @@ describe('stage 47: project groups', () => {
     };
     Object.assign(useStore.getInitialState(), patch);
     const html = renderToStaticMarkup(createElement(Sidebar));
-    // The Chat | Work switch heads it (stages 50 and 56), on Chat.
-    const order = ['>Chat<', '>Work<', '2 channels have no project.', '>ideas<', '>council<', '>Delete…<', 'class="sb-dms"', '>PM<'].map((s) => html.indexOf(s));
+    // The list's name heads it (the rail picks DMs or Projects), on DMs.
+    const order = ['>DMs</h2>', '2 channels have no project.', '>ideas<', '>council<', '>Delete…<', 'class="sb-dms"', '>PM<'].map((s) => html.indexOf(s));
     expect(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1]))).toBe(true);
     expect(html.match(/>council</g)).toHaveLength(1); // a channel that still has a star is a plain row in the notice
     expect(html).not.toContain('>Starred<');

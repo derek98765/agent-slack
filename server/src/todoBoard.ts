@@ -12,7 +12,8 @@ import { accessFiles, allowTodoFolder, backupTodo, editTodoFile, linkTodo, locat
 export const CLEANUP_OVER = 10;
 
 /** The user's answers to the offers, per project, in the synced settings. */
-interface Prefs { moveHidden?: boolean; cleanupHidden?: boolean }
+/** `elsewhereHidden`: the laptops that dismissed the "on your other laptop" notice. */
+interface Prefs { moveHidden?: boolean; cleanupHidden?: boolean; elsewhereHidden?: string[] }
 
 /** Where each laptop last read each project's file, in the synced settings under its own key: the cards of a file that
  *  was never moved reach the other laptop, the file doesn't. `project`: in the project's folder; `app`: in the app's data. */
@@ -24,7 +25,7 @@ type Problem = { kind: 'missing' | 'empty' } | { kind: 'elsewhere'; laptop: stri
 const whereIs = (p: Problem, name: string) => (p.kind === 'elsewhere' ? `${name}'s TODO.md is on your other laptop${p.laptop ? ` (${p.laptop})` : ''}`
   : p.kind === 'empty' ? `${name}'s TODO.md is empty` : `${name}'s TODO.md can't be found on this laptop`);
 const refusal = (p: Problem, name: string) => `${whereIs(p, name)}${p.kind === 'empty' ? ', while the board still has its items' : ''}, so nothing was saved${
-  p.kind !== 'elsewhere' ? '.' : p.moved ? ' here. It comes with the next sync.' : " here. To use it on both, move it into the app's data on that laptop."}`;
+  p.kind !== 'elsewhere' ? '.' : p.moved ? ' here. It comes with the next sync.' : " here. To use it on both, sync it from that laptop."}`;
 /** A row's whole line without its id, to tell whether anything in it changed. */
 const rowText = (doc: TodoDoc, i: number) => doc.text.slice(doc.rows[i].line.start, doc.rows[i].line.end).replace(/\s*<!--\s*id:[\w-]+\s*-->/g, '').trim();
 
@@ -440,8 +441,8 @@ export class TodoBoard implements TaskRows {
   }
 
   /** The open items in the file's order, each with all the file says about it (stage 54). `stamp` writes the rows' fixed ids
-   *  into the file first, so an item stays the same one however its text changes. */
-  async openItems(workspaceId: string, opts: { stamp?: boolean } = {}): Promise<{ id: string; title: string; text: string }[]> {
+   *  into the file first, so an item stays the same one however its text changes. `started`: the ones in progress too. */
+  async openItems(workspaceId: string, opts: { stamp?: boolean; started?: boolean } = {}): Promise<{ id: string; title: string; text: string }[]> {
     return this.locked(workspaceId, async () => {
       let { doc, ids, loc } = await this.required(workspaceId);
       if (opts.stamp && doc.rows.some((r, i) => r.id !== ids[i])) {
@@ -449,7 +450,7 @@ export class TodoBoard implements TaskRows {
         editTodoFile(loc.file!, (now) => { const d = parseTodo(now); return stampIds(d, assignIds(d.rows, known)); });
         ({ doc, ids, loc } = await this.required(workspaceId));
       }
-      return doc.rows.flatMap((row, i) => (row.status !== 'backlog' ? [] : [{
+      return doc.rows.flatMap((row, i) => (row.status !== 'backlog' && !(opts.started && row.status === 'in_progress') ? [] : [{
         id: ids[i], title: row.title,
         text: [row.details, ...(row.solution ? [`Approved solution: ${row.solution}`] : []),
           ...linkedNotes(doc, row).map((n) => `From TODO.md, "${n.heading}":\n${n.text.slice(0, 6000)}`)].filter((s) => s.trim()).join('\n\n'),
@@ -531,6 +532,11 @@ export class TodoBoard implements TaskRows {
     this.d.bus.emit({ type: 'todo.changed', workspaceId });
   }
 
+  async hideElsewhere(workspaceId: string): Promise<void> {
+    const hidden = (await this.prefs())[workspaceId]?.elsewhereHidden ?? [];
+    await this.setPrefs(workspaceId, { elsewhereHidden: [...new Set([...hidden, this.d.db.machineId])] });
+  }
+
   /** The user started the TODO (stage 54): a clean-up may be suggested again. */
   started(workspaceId: string): Promise<void> { return this.setPrefs(workspaceId, { cleanupHidden: false }); }
 
@@ -545,7 +551,10 @@ export class TodoBoard implements TaskRows {
       return {
         workspaceId: ws.id, place: problem.kind, file, tracked: false, foreign: false, open: 0, total: known.length, suggestMove: false, suggestCleanup: false,
         error: `${whereIs(problem, ws.name)}.`, canDetach: problem.kind === 'missing' && await this.canDetach(ws.id),
-        ...(problem.kind === 'elsewhere' ? { moved: problem.moved, ownFile: problem.ownFile } : {}),
+        ...(problem.kind === 'elsewhere' ? {
+          moved: problem.moved, ownFile: problem.ownFile,
+          hidden: !!(prefs ?? (await this.prefs())[ws.id])?.elsewhereHidden?.includes(this.d.db.machineId),
+        } : {}),
       };
     }
     if (!loc.file) return null;
@@ -575,6 +584,22 @@ export class TodoBoard implements TaskRows {
 
   folderAccess() { return todoAccess(this.d.dataDir, this.access); }
 
+  private accessKey = () => `todo_access_hidden:${this.d.db.machineId}` as const;
+  private needsAccess(): boolean { const a = this.folderAccess(); return a.claude === 'missing' || a.codex === 'missing'; }
+
+  /** The folder's access, and whether to ask for it: the checkbox on the move only reaches the laptop it was ticked on. */
+  async accessFor(infos: TodoInfo[]) {
+    const synced = infos.some((t) => t.place === 'app' && !t.error);
+    return { ...this.folderAccess(), suggest: synced && this.needsAccess() && !await this.d.db.getSetting(this.accessKey()) };
+  }
+
+  /** The user's answer to that: allow the folder, or don't ask again on this laptop. Returns the settings that couldn't be changed. */
+  async answerAccess(allow: boolean): Promise<string[]> {
+    if (allow) return allowTodoFolder(this.d.dataDir, this.access);
+    await this.d.db.setSetting(this.accessKey(), '1');
+    return [];
+  }
+
   /** Moves or merges the project's file into the app's data, on the user's click. `allowAccess`: also let Claude Code and
    *  Codex write there. `problems` are settings that couldn't be changed (the move itself is done). */
   async move(workspaceId: string, opts: { allowAccess?: boolean } = {}): Promise<{ backups: string[]; merged: boolean; problems: string[] }> {
@@ -584,7 +609,8 @@ export class TodoBoard implements TaskRows {
       const problem = await this.problemOf(ws, locateTodo(this.d.dataDir, ws), await this.known(workspaceId));
       if (problem?.kind === 'elsewhere') throw new TodoError(refusal(problem, ws.name));
       const moved = moveTodo(this.d.dataDir, ws);
-      const problems = opts.allowAccess ? allowTodoFolder(this.d.dataDir, this.access) : [];
+      // An unticked box is an answer too.
+      const problems = opts.allowAccess === true || (opts.allowAccess === false && this.needsAccess()) ? await this.answerAccess(opts.allowAccess === true) : [];
       await this.read(workspaceId);
       this.d.bus.emit({ type: 'todo.changed', workspaceId });
       return { ...moved, problems };

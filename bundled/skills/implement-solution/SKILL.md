@@ -56,11 +56,20 @@ such as `qa-review` and the agents — don't renumber them.
 - **Commits.** One commit per task, then one per revision round. Use
   `fix: <summary>` in bug-fix mode and `feat: <summary>` in design mode, and add
   `[fix round N]` for revisions. Push unless local-only.
-- **Quick browser look.** For work that changes how a page looks, check the
-  affected screens before committing, at desktop and mobile widths. Use
-  `browser-screenshot`, with its iframe method for mobile. Check only what you
-  changed, fix what you see, then look once more. If Chrome isn't available, skip
-  it and say so. `qa-reviewer` still does the full check.
+- **Self-check before handing over.** Builders build; `qa-reviewer` does the
+  full review. Check once, when the work is done, not after each edit:
+  - Run the typecheck and the tests for the files you changed. Don't run the
+    full suite. Rerun only what failed.
+  - For work that changes how a page looks, take one browser look with
+    `browser-screenshot` at one width: the one the task is about, else 1440px.
+    For design-heavy work, such as a new page, section, modal or dialog, or a
+    redesign of one, check all four widths instead: 1920, 1440, 768 and 390px.
+    Use the iframe method for every width. Never resize the window, and use one
+    labelled tab of your own, as set out in the shared conventions.
+  - Fix what's clearly broken, then look once more at what you fixed. Leave
+    polish and edge cases to `qa-reviewer`.
+  - Use the browser the shared conventions set for your tool. If none works,
+    skip the look and say so.
 - **Local-only.** If the caller says local-only as an orchestrator that keeps versions local does,
   commit but don't push, and say so in your report.
 - **Worktrees.** You may be spawned in an isolated git worktree — work in the

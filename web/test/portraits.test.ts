@@ -10,6 +10,13 @@ describe('portraits', () => {
     expect(portraitUrl(null)).toBeNull();
   });
 
+  it('keeps the duplicate portrait id working without offering it in the picker', () => {
+    const portrait = PORTRAITS.find((p) => p.id === 'derek-fung.webp');
+    expect(portrait).toBeDefined();
+    expect(portraitUrl('hip-hop-kid.webp')).toBe(portrait?.url);
+    expect(PORTRAITS.some((p) => p.id === 'hip-hop-kid.webp')).toBe(false);
+  });
+
   it('randomize to a different portrait', () => {
     for (let i = 0; i < 20; i++) expect(randomPortrait(PORTRAITS, PORTRAITS[0].id)).not.toBe(PORTRAITS[0].id);
     expect(randomPortrait(PORTRAITS.slice(0, 1), PORTRAITS[0].id)).toBe(PORTRAITS[0].id);

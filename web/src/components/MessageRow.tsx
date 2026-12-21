@@ -1,9 +1,9 @@
 import { Button, Pill, TextArea } from './ui/Controls.tsx';
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { cleanupOf, firstChatRoster, isFirstChatTaskPrompt, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, taskOfferOf, type Agent } from 'shared';
+import { cleanupOf, firstChatRoster, planOf, questionOf, sameAgentName, sessionReviewOf, splitAttachments, taskOfferOf, type Agent } from 'shared';
 import CleanupCard from './CleanupCard.tsx';
 import SessionReviewCard from './SessionReviewCard.tsx';
 import { formatTime, imagePaths, isSpoken, messageParts, splitRoutingLines, type GroupItem, type MessageGroup, type Part } from '../format.ts';
@@ -126,14 +126,29 @@ export function RoutingLines({ text, memberNames }: { text: string; memberNames:
   );
 }
 
-/** One line of markdown (bold, code, links) without a wrapping paragraph, for routing chips and their notes. */
-function InlineMarkdown({ text }: { text: string }) {
-  return <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ p: ({ children }) => <>{children}</> }}>{text}</ReactMarkdown>;
-}
+// Made once: a new list each render would make react-markdown build its pipeline anew.
+const REMARK = [remarkGfm];
+const HIGHLIGHT = [rehypeHighlight];
+const NO_PLUGINS: never[] = [];
+const INLINE = { p: ({ children }: { children?: React.ReactNode }) => <>{children}</> };
+/** A fenced or indented code block. Only text with one gets the highlighter, which loads every language it knows each time it runs. */
+const CODE_BLOCK = /```|~~~|^(?: {4}|\t)\S/m;
 
-function Markdown({ text, memberNames }: { text: string; memberNames: string[] }) {
+/** One line of markdown (bold, code, links) without a wrapping paragraph, for routing chips and their notes. */
+const InlineMarkdown = memo(function InlineMarkdown({ text }: { text: string }) {
+  return <ReactMarkdown remarkPlugins={REMARK} components={INLINE}>{text}</ReactMarkdown>;
+});
+
+/** Parsed again only when its text or the names it bolds change: a chat re-renders while agents stream. */
+const Markdown = memo(function Markdown({ text, memberNames }: { text: string; memberNames: string[] }) {
   const me = useStore((s) => s.profile.displayName);
-  return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{boldMentions(text, [...memberNames, me, 'channel'])}</ReactMarkdown>;
+  return <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={CODE_BLOCK.test(text) ? HIGHLIGHT : NO_PLUGINS}>{boldMentions(text, [...memberNames, me, 'channel'])}</ReactMarkdown>;
+}, (a, b) => a.text === b.text && sameList(a.memberNames, b.memberNames));
+
+function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((x, i) => x === b[i]);
 }
 
 function PartView({ part, memberNames }: { part: Part; memberNames: string[] }) {
@@ -175,7 +190,7 @@ function ReplyProject({ id }: { id: string | null }) {
 /** One message as rows: a reply is one row per paragraph (tool calls between them), plain text like Slack's, with its
  *  sentences spaced as separate short messages; only the live thinking / typing indicator is a bubble. Name and time go on the first row of the group, the cost and the
  *  user's 👍 or 💩 on the last row of the message. */
-export default function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, activeTeamProposalId, chosenProjectTeam, continues, previewed }: Props) {
+function MessageRow({ group, item, first, agent, highlighted, memberNames = [], waiting = false, pinned = false, onActivity, project, teamSetupId, starterMembers, activeTeamProposalId, chosenProjectTeam, continues, previewed }: Props) {
   const profile = useStore((s) => s.profile);
   const openAgent = useStore((s) => s.openAgent);
   const activeId = useStore((s) => s.activeId);
@@ -199,7 +214,6 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   const isLive = item.liveText !== undefined;
   const conv = conversations.find((c) => c.id === activeId);
   const inChannel = conv?.kind === 'group';
-  const taskPrompt = group.sender === 'agent' && !isLive && isFirstChatTaskPrompt(item.text);
   const roster = !mine && !isLive ? firstChatRoster(item.text) : null;
   const proposedTeam = group.sender === 'agent' && !isLive ? item.blocks.find((block) => block.type === 'team_proposal') : undefined;
   const messageRows: Part[] = proposedTeam ? [{ kind: 'text', key: 'team', text: '' }] : attached
@@ -249,7 +263,7 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
   };
 
   return (
-    <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap${highlighted ? ' highlight' : ''}${taskPrompt ? ' first-chat-task-message' : ''}`} onContextMenu={onContextMenu}>
+    <div id={`msg-${item.id}`} ref={wrap} className={`msg-wrap${highlighted ? ' highlight' : ''}`} onContextMenu={onContextMenu}>
       {parts.map((part, i) => {
         const head = first && i === 0;
         const last = i === parts.length - 1;
@@ -309,3 +323,29 @@ export default function MessageRow({ group, item, first, agent, highlighted, mem
     </div>
   );
 }
+
+/** The chat rebuilds its groups and items on every render (`groupMessages`), so they are compared by what a row reads.
+ *  A prop with no rule here must be the same value: a new prop is safe until it gets one. */
+const SAME: { [K in keyof Props]?: (a: Props[K], b: Props[K]) => boolean } = {
+  group: (a, b) => a.sender === b.sender && a.agentId === b.agentId,
+  item: (a, b) => a === b || (a.id === b.id && a.kind === b.kind && a.text === b.text && sameList(a.blocks, b.blocks)
+    && a.createdAt === b.createdAt && a.costUsd === b.costUsd && a.liveText === b.liveText && a.reaction === b.reaction
+    && a.messageId === b.messageId && a.cont === b.cont && a.more === b.more),
+  memberNames: sameList,
+  starterMembers: sameList,
+  chosenProjectTeam: sameList,
+  previewed: (a, b) => a === b || (!!a && !!b && a.size === b.size && [...a].every((path) => b.has(path))),
+  project: (a, b) => a?.id === b?.id && !a === !b,
+};
+
+function sameRowProps(a: Props, b: Props): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof Props)[]);
+  for (const key of keys) {
+    const same = SAME[key] as ((x: unknown, y: unknown) => boolean) | undefined;
+    if (!(same ? same(a[key], b[key]) : Object.is(a[key], b[key]))) return false;
+  }
+  return true;
+}
+
+/** Only a row whose message changed renders again while agents stream. */
+export default memo(MessageRow, sameRowProps);

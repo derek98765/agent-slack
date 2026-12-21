@@ -1,0 +1,147 @@
+/* ==========================================================================
+   Design tokens — the only file where raw values live.
+
+   Two layers:
+   1. SCALE   raw values, named by step. Only this file uses them.
+   2. ALIASES named by role. Components and pages use these.
+
+   To change how something looks, point an alias at a different step.
+   Don't use a scale step directly in a component.
+   Replace every value below with the project's own.
+   ========================================================================== */
+
+:root {
+  /* ── Scale: neutrals ─────────────────────────────────────────────────── */
+  --gray-50:  #f8f9fb;
+  --gray-100: #eef0f4;
+  --gray-200: #dde1e8;
+  --gray-400: #9aa2b1;
+  --gray-600: #5b6474;
+  --gray-800: #2c3240;
+  --gray-950: #12151c;
+
+  /* ── Scale: brand ────────────────────────────────────────────────────── */
+  --brand-100: #e6edff;
+  --brand-500: #3d5bd9;
+  --brand-600: #2f49b8;
+
+  /* ── Scale: status ───────────────────────────────────────────────────── */
+  --green-100: #e3f6ea;
+  --green-600: #1f8a4c;
+  --amber-100: #fdf1d8;
+  --amber-600: #b7791f;
+  --red-100:   #fde5e5;
+  --red-600:   #c53030;
+
+  /* ── Aliases: surfaces ───────────────────────────────────────────────── */
+  --bg-page:    var(--gray-50);
+  --bg-surface: #ffffff;
+  --bg-raised:  #ffffff;
+  --bg-subtle:  var(--gray-100);
+
+  /* ── Aliases: text ───────────────────────────────────────────────────── */
+  --text-title:     var(--gray-950);
+  --text-body:      var(--gray-800);
+  --text-muted:     var(--gray-600);
+  --text-on-brand:  #ffffff;
+  --text-danger:    var(--red-600);
+
+  /* ── Aliases: borders ────────────────────────────────────────────────── */
+  --border:        var(--gray-200);
+  --border-strong: var(--gray-400);
+
+  /* ── Aliases: actions and state ──────────────────────────────────────── */
+  --action-primary-bg:       var(--brand-500);
+  --action-primary-bg-hover: var(--brand-600);
+  --action-primary-text:     var(--text-on-brand);
+  --action-secondary-bg:     var(--bg-surface);
+  --action-secondary-border: var(--border-strong);
+  --action-secondary-text:   var(--text-title);
+  --selected-bg:             var(--brand-100);
+  --selected-text:           var(--brand-600);
+  --focus-ring:              var(--brand-500);
+
+  --success: var(--green-600);  --success-soft: var(--green-100);
+  --warning: var(--amber-600);  --warning-soft: var(--amber-100);
+  --danger:  var(--red-600);    --danger-soft:  var(--red-100);
+
+  /* ── Type ────────────────────────────────────────────────────────────── */
+  --font-sans: "Inter", system-ui, sans-serif;   /* pick on purpose, not by default */
+  --font-mono: ui-monospace, "SF Mono", monospace;
+
+  --fw-regular: 400;
+  --fw-medium:  500;
+  --fw-bold:    700;
+
+  /* size / line-height pairs. Step down at breakpoints in the media queries below. */
+  --text-display: 56px;  --lh-display: 60px;
+  --text-h1:      40px;  --lh-h1:      46px;
+  --text-h2:      30px;  --lh-h2:      36px;
+  --text-h3:      22px;  --lh-h3:      28px;
+  --text-body-lg: 17px;  --lh-body-lg: 1.55;
+  --text-body:    15px;  --lh-body:    1.55;
+  --text-body-sm: 13px;  --lh-body-sm: 1.5;
+  --text-label:   12px;  --lh-label:   16px;
+
+  /* ── Spacing: the only allowed values ────────────────────────────────── */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  24px;
+  --space-6:  32px;
+  --space-7:  48px;
+  --space-8:  64px;
+  --space-9:  96px;
+  --space-10: 128px;
+
+  /* ── Radius ──────────────────────────────────────────────────────────── */
+  --r-sm:   6px;      /* small controls, icon buttons */
+  --r-md:   10px;     /* inputs, tiles, images */
+  --r-lg:   16px;     /* cards */
+  --r-pill: 999px;    /* pills, chips, avatars */
+
+  /* ── Elevation ───────────────────────────────────────────────────────── */
+  --elev-1: 0 1px 2px rgb(18 21 28 / 0.06), 0 1px 3px rgb(18 21 28 / 0.08);
+  --elev-2: 0 4px 12px rgb(18 21 28 / 0.10);
+  --elev-3: 0 16px 40px rgb(18 21 28 / 0.18);
+
+  /* ── Motion ──────────────────────────────────────────────────────────── */
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ── Layout ──────────────────────────────────────────────────────────── */
+  --max-w-content: 1200px;
+  --max-w-prose:   68ch;
+  /* Breakpoints can't be CSS variables inside media queries.
+     Document them in DESIGN.md and set them in the framework config. */
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --text-display: 46px;  --lh-display: 50px;
+    --text-h1:      34px;  --lh-h1:      40px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --text-display: 38px;  --lh-display: 42px;
+    --text-h1:      30px;  --lh-h1:      35px;
+    --text-h2:      24px;  --lh-h2:      30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; }
+}
+
+/* Dark mode, only if the system has one: point the ALIASES at other steps.
+   Never fork component styles for dark mode.
+[data-theme="dark"] {
+  --bg-page: var(--gray-950);
+  --text-title: var(--gray-50);
+  ...
+}
+*/

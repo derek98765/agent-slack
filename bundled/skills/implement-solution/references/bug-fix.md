@@ -7,7 +7,8 @@ come here — they go to design mode.
 Implement **one task**, then report back what you built. The task source is a local file by default, or a Notion task board, set
 by `task_source` in the project config.
 
-- **One task at a time.** No batching, no cross-task ordering. If an
+- **One task at a time**, unless the caller hands you a group of small changes
+  to build together. No cross-task ordering. If an
   orchestrator invokes you, it picks the task and may call you again for
   re-fix rounds.
 - **Read-only on the task file.** If the task came from a file, do not tick
@@ -102,7 +103,9 @@ pushed — then go to Step 3.
    - **Re-fix call** — fix *only* the itemized issues. Do not rebuild or touch
      anything outside what was flagged.
 4. For visual or layout work, follow `ui-design`, and `responsive-design` for
-   smaller widths. You may propose a new design token in `ui-design`'s format.
+   smaller widths. Apply their patterns in code. The browser look is the
+   self-check in `implement-solution/SKILL.md`. You may propose a new design
+   token in `ui-design`'s format.
    Create it only after the owner approves.
 5. Commit and push as set out under Commits in `implement-solution/SKILL.md`.
 6. In Notion mode, write the short commit hash to the row's `Commit` column.

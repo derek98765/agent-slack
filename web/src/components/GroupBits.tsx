@@ -178,9 +178,9 @@ export function ProjectEnd({ live, needs, unread }: { live: boolean; needs: numb
   );
 }
 
-/** The icon before a channel's name: # for a discussion (and a project's #general), a branch for a work channel. */
+/** The icon before a channel's name: # for a discussion (and a project's #general), a chat bubble for a work channel. */
 export function ChannelIcon({ c, size = 13 }: { c: ConversationWithMembers; size?: number }) {
-  return <span className="sb-icon opacity-70" aria-hidden><Icon name={c.taskId ? 'branch' : 'hash'} size={size} /></span>;
+  return <span className="sb-icon opacity-70" aria-hidden><Icon name={c.taskId ? 'chat' : 'hash'} size={size} /></span>;
 }
 
 /** A lane tag's look (stage 49): its words, an icon for where it stands, the pill's tone and the tooltip. */

@@ -27,19 +27,26 @@ export interface TodoRouteDeps {
   /** Posts as the user in the project's #general and hands it to the Manager. */
   ask: (conversationId: string, text: string) => Promise<void>;
   runs: TodoRuns;
-  /** The user started a TODO, so the tip about it has done its job. */
-  started: () => Promise<void>;
 }
 
 /** The TODO.md routes (stage 53). A refused change (TodoError) is answered as 409 by the app's error handler. */
-export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs, started }: TodoRouteDeps): void {
+export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs }: TodoRouteDeps): void {
   const body = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   /** Text an agent wrote for the file: row ids are for its tools, never for the words. */
   const str = (v: unknown) => { const s = plain(v); return s === undefined ? undefined : todos.hideIds(s); };
   const project = (c: Context) => db.getWorkspace(c.req.param('id') ?? '');
 
   /** Each project's TODO.md, and whether Claude Code and Codex may write where moved ones are. */
-  app.get('/api/todos', async (c) => c.json({ todos: await todos.infos(), access: todos.folderAccess() }));
+  app.get('/api/todos', async (c) => {
+    const infos = await todos.infos();
+    return c.json({ todos: infos, access: await todos.accessFor(infos) });
+  });
+  /** `{ allow }`: let Claude Code and Codex edit the moved files on this laptop, or don't ask again here. */
+  app.post('/api/todos/access', async (c) => {
+    const { allow } = await body(c);
+    if (typeof allow !== 'boolean') return c.json({ error: 'allow must be true or false' }, 400);
+    return c.json({ problems: await todos.answerAccess(allow) });
+  });
 
   /** The items as text, for the Manager's list_todo. */
   app.get('/api/workspaces/:id/todo', async (c) => {
@@ -84,7 +91,6 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs, st
     if (typeof limitUsd !== 'number' || !(limitUsd > 0) || limitUsd > 1000) return c.json({ error: 'The cost limit must be an amount above $0 and up to $1000.' }, 400);
     if (typeof items !== 'number') return c.json({ error: 'items must be the number of items shown' }, 400);
     const run = await runs.start(c.req.param('id'), limitUsd, items);
-    await started();
     return c.json(run, 201);
   });
   app.post('/api/workspaces/:id/todo-run/stop', async (c) => {
@@ -113,7 +119,7 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs, st
   /** Moves the file into the app's data, or merges it into the one there: `{ allowAccess? }`. */
   app.post('/api/workspaces/:id/todo/move', async (c) => {
     if (!await project(c)) return c.json({ error: 'not found' }, 404);
-    return c.json(await todos.move(c.req.param('id'), { allowAccess: (await body(c)).allowAccess === true }));
+    return c.json(await todos.move(c.req.param('id'), { allowAccess: (await body(c)).allowAccess as boolean | undefined }));
   });
 
   /** The file is gone for good: keep its cards without it. */
@@ -123,12 +129,13 @@ export function addTodoRoutes(app: Hono, { db, tasks, todos, busy, ask, runs, st
     return c.body(null, 204);
   });
 
-  /** "Not now" on an offer: `{ offer: 'move' | 'cleanup' }`. */
+  /** "Not now" on an offer: `{ offer: 'move' | 'cleanup' | 'elsewhere' }`, or Dismiss on the "on your other laptop" notice. */
   app.post('/api/workspaces/:id/todo/dismiss', async (c) => {
     if (!await project(c)) return c.json({ error: 'not found' }, 404);
     const { offer } = await body(c);
-    if (offer !== 'move' && offer !== 'cleanup') return c.json({ error: 'offer must be move or cleanup' }, 400);
-    await todos.setPrefs(c.req.param('id'), offer === 'move' ? { moveHidden: true } : { cleanupHidden: true });
+    if (offer !== 'move' && offer !== 'cleanup' && offer !== 'elsewhere') return c.json({ error: 'offer must be move, cleanup or elsewhere' }, 400);
+    if (offer === 'elsewhere') await todos.hideElsewhere(c.req.param('id'));
+    else await todos.setPrefs(c.req.param('id'), offer === 'move' ? { moveHidden: true } : { cleanupHidden: true });
     return c.body(null, 204);
   });
 

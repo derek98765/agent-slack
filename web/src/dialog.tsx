@@ -18,7 +18,7 @@ export interface AskOptions {
   danger?: boolean;
 }
 interface ConfirmOptions extends AskOptions {
-  checkbox?: { label: string; checked?: boolean };
+  checkbox?: { label: string; hint?: string; checked?: boolean };
 }
 interface ConfirmAnswer { checked: boolean }
 
@@ -95,9 +95,12 @@ function Dialog({ d }: { d: Open }) {
       <form className="px-6 pb-6" onSubmit={(e) => { e.preventDefault(); ok(); }}>
         {d.opts.body && <div className="dialog-body">{d.opts.body.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}
         {d.kind === 'ask' && d.opts.checkbox && (
-          <label className="mt-4 flex w-fit items-center gap-2 text-ui font-bold">
-            <Checkbox checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-            {d.opts.checkbox.label}
+          <label className="mt-4 flex w-fit items-start gap-2 text-ui">
+            <Checkbox className="mt-0.5" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+            <span>
+              <span className="font-bold">{d.opts.checkbox.label}</span>
+              {d.opts.checkbox.hint && <span className="block text-xs text-ink-muted">{d.opts.checkbox.hint}</span>}
+            </span>
           </label>
         )}
         {d.kind === 'prompt' && (

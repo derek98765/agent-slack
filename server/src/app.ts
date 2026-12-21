@@ -5,10 +5,10 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_EFFORTS, CODEX_SANDBOXES, isCodexEffort, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
-  isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
+  isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, type TeamProposalAgent, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
-  type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
-  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, isSetupChatAnswer, PREVIEW_PAGES_MAX } from 'shared';
+  type ConversationWithMembers, type Workspace,
+  ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, PREVIEW_PAGES_MAX } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
 import { ChatTasks } from './chatTasks.ts';
@@ -19,8 +19,9 @@ import { addSessionReviewRoutes, SessionReviewService } from './sessionReview.ts
 import { agentOverview, usageOverview } from './agentStats.ts';
 import { MAX_LANGUAGE, MAX_TONE, isPortraitName, slugify, tidyLines } from './agents.ts';
 import { enginesInfo } from './engines.ts';
+import { addToTeam, resolveStaff, skillsNow, staffProblem, teamSkills, type SkillContext } from './teamSkills.ts';
 import { listHqChannels, removeHqChannels } from './hqChannels.ts';
-import { addFirstRunRoutes, finishFirstChatTask, postFirstChatName, postFirstChatTeam } from './firstRun.ts';
+import { addFirstRunRoutes, postFirstChatName, postFirstChatTeam, postFirstChatWork } from './firstRun.ts';
 import { EngineSwitcher } from './engineSwitch.ts';
 import { codexSetup, GENERATED_FILE, installCodex, listGenerated, PortraitJobs, portraitsDir, startCodexLogin, type CodexSetup } from './portraitGen.ts';
 import { pickTraits, portraitPrompt } from './portraitTraits.ts';
@@ -111,7 +112,7 @@ type AgentBody = {
   name?: unknown; avatar?: unknown; portrait?: unknown; description?: unknown; role?: unknown; persona?: unknown; model?: unknown;
   language?: unknown; replyLength?: unknown; tone?: unknown;
   askPatterns?: unknown; disallowedTools?: unknown; maxBudgetUsd?: unknown;
-  engine?: unknown; reasoningEffort?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown;
+  engine?: unknown; reasoningEffort?: unknown; sandbox?: unknown; networkAccess?: unknown; mindId?: unknown; skills?: unknown; status?: unknown; useChrome?: unknown; templateId?: unknown;
 };
 const MAX_AVATAR_TEXT = 16;
 
@@ -207,6 +208,11 @@ function parseAgentBody(b: AgentBody, current?: Agent): { error: string } | { pa
     if (!l || !l.every(isSkillPath)) return { error: 'skills must be a list of folder paths (absolute or ~/…)' };
     patch.skills = [...new Set(l)];
   }
+  // Set once, when it is made: it says where the agent came from.
+  if (b.templateId !== undefined && !partial) {
+    if (!BUILT_IN_TEMPLATES.some((t) => t.id === b.templateId)) return { error: 'templateId must be a built-in template' };
+    patch.templateId = b.templateId;
+  }
   if (b.status !== undefined) {
     if (!AGENT_STATUSES.some((x) => x.id === b.status)) return { error: `status must be one of ${AGENT_STATUSES.map((x) => x.id).join(', ')}` };
     patch.status = b.status;
@@ -224,7 +230,7 @@ type TaskBody = {
   title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
   branch?: unknown; conversationId?: unknown; index?: unknown;
   /** With `index`: it counts every project's cards in the column, as the Tasks board shows them (stage 47). */
-  acrossProjects?: unknown;
+  acrossProjects?: unknown; stop?: unknown;
   /** The title and description the form started from (a card from TODO.md): a save over newer text is refused. */
   base?: unknown;
 };
@@ -308,23 +314,26 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   const channelDeps = { db, bus, tasks, workspaces: turns.workspaces, dataDir, userName };
   // Before the tasks: a round's preview is settled first, so its result card can show it.
   previews?.watch(orchestrator);
-  const chatTasks = new ChatTasks({ ...channelDeps, orchestrator, todos, preview: previews ? (id) => previews.latest(id) : undefined });
+  const skillContext: SkillContext = { engines, home };
+  const chatTasks = new ChatTasks({ ...channelDeps, skills: skillContext, orchestrator, todos, preview: previews ? (id) => previews.latest(id) : undefined });
   void chatTasks.recover().catch((err: unknown) => console.error('task reports:', err));
   const startsLanes = {
     startLane: (lane: ConversationWithMembers) => orchestrator.handleTaskBrief(lane),
     opened: (lane: ConversationWithMembers) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
   };
   const todoRuns = new TodoRuns({ ...channelDeps, todos, orchestrator, lanes: laneRuns, merger: laneMerges, openLanes: startsLanes });
-  flow.inRun = { channel: (id) => todoRuns.has(id), task: (t) => todoRuns.hasItem(t.workspaceId, t.todoId) };
+  flow.inRun = (id) => todoRuns.has(id);
   laneMerges.onMerged = async (id) => {
     // A TODO run posts its own report; other lane runs get the lanes' one.
     if (!await todoRuns.finish(id)) await postLaneReport({ db, bus, userName }, id);
     await previews?.finishLanes(id).catch((err: unknown) => console.error('previews:', err));
     await chatTasks.report(id);
   };
+  /** Stops everything in a conversation and waits until it's quiet. */
+  const stopAll = async (id: string) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); };
   const ops = new ChannelOps({
     ...channelDeps, busy, prune: () => activity.prune(), inRun: (id) => todoRuns.has(id), closing: async (id) => { await previews?.close(id); },
-    stop: async (id) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); },
+    stop: stopAll,
   });
   const cleanup = new CleanupReminder({ db, bus, ops, now });
   if (startCleanup) cleanup.start();
@@ -374,7 +383,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   addSessionReviewRoutes(app, sessionReviews);
   addTodoRoutes(app, {
-    db, bus, tasks, todos, busy, runs: todoRuns, started: () => markTipSeen('add_todo'),
+    db, bus, tasks, todos, busy, runs: todoRuns,
     ask: async (id, text) => {
       const message = await db.insertMessage({ conversationId: id, sender: 'user', text });
       bus.emit({ type: 'message.created', message });
@@ -602,6 +611,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     catch (e) { return refused(c, e); }
   });
 
+  /** What each agent can do now, and which templates would add what the team lacks (the Manager's list_agents). */
+  app.get('/api/team-skills', (c) => c.json(teamSkills(db.listAgents(), skillContext)));
   app.get('/api/templates', async (c) => c.json({ templates: BUILT_IN_TEMPLATES }));
 
   const newChannelError = (b: { kind?: unknown; mode?: unknown }, allowDiscussion = false): { error: string } | null => {
@@ -732,14 +743,22 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (!main || !isProjectPlanningChannel(main) || main.archivedAt || !manager) return c.json({ error: 'Suggest a team in a project planning channel.' }, 404);
     const input = await c.req.json().catch(() => ({})) as { sourceMessageId?: string; agents?: { id: string; reason: string }[] };
     if (!Array.isArray(input.agents) || !input.agents.length) return c.json({ error: 'Choose at least one available agent.' }, 400);
-    const agents = new Map<string, { id: string; name: string; reason: string }>();
+    const agents = new Map<string, TeamProposalAgent>();
+    const everyone = db.listAgents();
     for (const entry of input.agents) {
-      const agent = typeof entry?.id === 'string' ? db.getAgent(entry.id) : null;
+      const ref = typeof entry?.id === 'string' ? entry.id : '';
       const reason = typeof entry?.reason === 'string' ? entry.reason.trim() : '';
-      if (!agent || agent.admin || onVacation(agent) || !reason || reason.length > 180) {
-        return c.json({ error: 'Choose existing, available agents and give each a short reason.' }, 400);
+      if (!reason || reason.length > 180) return c.json({ error: 'Give each agent a short reason.' }, 400);
+      // "new:<template>": an expert the team lacks, or the one who has it after all.
+      const staff = ref.startsWith('new:') ? resolveStaff(everyone, [ref], skillContext) : null;
+      const add = staff?.adds[0];
+      const agent = db.getAgent(staff ? staff.agentIds[0] ?? '' : ref);
+      if (add && !add.agentId) { agents.set(`new:${add.templateId}`, { id: `new:${add.templateId}`, name: add.name, reason, add }); continue; }
+      if (!agent || agent.admin || onVacation(agent)) {
+        return c.json({ error: ref.startsWith('new:') ? `${ref} can't be added now: see list_agents.` : 'Choose existing, available agents, or new:<template id> for an expert the team lacks.' }, 400);
       }
-      agents.set(agent.id, { id: agent.id, name: agent.name, reason });
+      const skills = skillsNow(everyone, [agent.id], home)?.[agent.id];
+      agents.set(agent.id, { id: agent.id, name: agent.name, reason, ...(add ? { add } : {}), ...(skills ? { skills } : {}) });
     }
     if (promoting.has(main.id)) return c.json({ error: 'A team or work channel is already being updated.' }, 409);
     promoting.add(main.id);
@@ -781,17 +800,35 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       if (!current || current.id !== c.req.param('proposalId') || current.decision || current.opened) {
         return c.json({ error: 'This team card is no longer waiting for a response.' }, 409);
       }
-      const chosen = current.proposal.agents.filter((agent) => ids.includes(agent.id));
-      if (chosen.length !== ids.length || chosen.some(({ id }) => {
-        const agent = db.getAgent(id);
-        return !agent || agent.admin || onVacation(agent);
+      let chosen = current.proposal.agents.filter((agent) => ids.includes(agent.id));
+      const joins = (a: TeamProposalAgent) => !!a.add && !a.add.agentId;
+      if (chosen.length !== ids.length || chosen.some((a) => {
+        const agent = joins(a) ? null : db.getAgent(a.id);
+        return !joins(a) && (!agent || agent.admin || onVacation(agent));
       })) return c.json({ error: 'One of those agents is unavailable. Change the selection or ask for a revised team.' }, 409);
+      const adds = chosen.flatMap((a) => a.add ?? []);
+      const problem = staffProblem(db.listAgents(), { adds, skills: Object.fromEntries(chosen.flatMap((a) => (a.skills ? [[a.id, a.skills]] : []))) }, skillContext);
+      if (problem) return c.json({ error: problem }, 409);
+      if (adds.length) {
+        // The user agreed to them on the card, which from now on names the agents they became.
+        const added = await addToTeam({ db, bus }, adds, skillContext);
+        const became = new Map(adds.map((add, i) => [add, db.getAgent(added[i])!]));
+        const named = current.proposal.agents.map((a) => {
+          const agent = a.add && became.get(a.add);
+          return agent ? { id: agent.id, name: agent.name, reason: a.reason } : a;
+        });
+        const agreed = chosen.map((a) => current.proposal.agents.indexOf(a));
+        chosen = agreed.map((i) => named[i]);
+        const card = (await db.getMessage(current.id))!;
+        const updated = await db.updateMessage(card.id, { text: card.text, blocks: card.blocks.map((b) => (b.type === 'team_proposal' ? { ...b, agents: named } : b)) });
+        if (updated) bus.emit({ type: 'message.updated', message: updated });
+      }
       const text = chosen.length
         ? 'Use the selected team for this work. Ask me about any scope that still needs a decision, then start when the work is clear.'
         : 'Skip this team suggestion.';
       const message = await db.insertMessage({
         conversationId: main.id, sender: 'user', text,
-        blocks: [{ type: 'text', text }, { type: 'team_decision', proposalId: current.id, agentIds: chosen.map(({ id }) => id) }],
+        blocks: [{ type: 'text', text }, { type: 'team_decision', proposalId: current.id, agentIds: [...new Set(chosen.map(({ id }) => id))] }],
       });
       bus.emit({ type: 'message.created', message });
       if (chosen.length && !scopeQuestionPending(history, main.orchestratorId)) orchestrator.handleUserMessage(main, message);
@@ -987,10 +1024,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     // A new branch means a new cwd, and a Claude session can't be resumed from elsewhere: start fresh sessions.
     if (patch.branch !== undefined && patch.branch !== conv.branch) (await db.resetSessions(conv.id));
     (await db.updateConversation(conv.id, patch));
-    if (body.workspaceId !== undefined) {
-      await moveDmProject(db, bus, conv, body.workspaceId as string | null);
-      if (body.workspaceId && conv.members[0]?.admin) await finishFirstChatTask(db, bus);
-    }
+    if (body.workspaceId !== undefined) await moveDmProject(db, bus, conv, body.workspaceId as string | null);
     if (patch.mode && patch.mode !== conv.mode) {
       const note = (await db.insertMessage({ conversationId: conv.id, sender: 'system', text: `Switched to ${MODE_NAMES[patch.mode]} mode.` }));
       bus.emit({ type: 'message.created', message: note });
@@ -1178,7 +1212,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
         bus.emit({ type: 'setup.changed' });
         return c.json({ message: introduction.message }, 201);
       }
-      const answered = await postFirstChatTeam(db, bus, conv.id, manager, words);
+      const answered = await postFirstChatWork(db, bus, conv.id, manager, words) ?? await postFirstChatTeam(db, bus, conv.id, manager, words);
       if (answered) return c.json({ message: answered }, 201);
     }
     const paths: string[] = [];
@@ -1206,8 +1240,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     else if (inferred && 'move' in inferred) conv = await moveDmProject(db, bus, conv, inferred.move.id);
     const message = (await db.insertMessage(admin ? { conversationId: conv.id, sender: 'agent', agentId: admin.id, kind: 'relay', text, blocks: [{ type: 'text', text }] } : { conversationId: conv.id, sender: 'user', text }));
     bus.emit({ type: 'message.created', message });
-    // Other messages leave the last card waiting: only picking "Just chatting" or opening a project ends it.
-    if (manager && (named || isSetupChatAnswer(words))) await finishFirstChatTask(db, bus);
     if (inferred && 'ask' in inferred) await postProjectOffer(db, bus, conv.id, message, inferred.ask, home);
     else orchestrator.handleUserMessage(conv, message);
     return c.json({ message }, 201);
@@ -1246,18 +1278,15 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     return c.json({ message: settled });
   });
 
-  /** Starts a task an agent suggested (stage 52): `{ workspaceId }` when the chat has no project. Answers with
+  /** Starts a task an agent suggested (stage 52): `{ workspaceId }` when the chat has no project, `{ option }` for the
+   *  Manager's option the user chose. Answers with
    *  the new work channel; the card links to it. */
   app.post('/api/messages/:id/task/start', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown; option?: unknown };
     if (body.workspaceId !== undefined && typeof body.workspaceId !== 'string') return c.json({ error: 'workspaceId must be a project id' }, 400);
+    if (body.option !== undefined && !Number.isInteger(body.option)) return c.json({ error: 'option must be a number' }, 400);
     try {
-      const started = await chatTasks.start(c.req.param('id'), body.workspaceId);
-      // The card's tip has done its job, and so has first run's "what would you like to begin with?".
-      await markTipSeen('start_task');
-      const chat = await db.getConversation(started.message?.conversationId ?? '');
-      if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
-      return c.json(started, 201);
+      return c.json(await chatTasks.start(c.req.param('id'), body.workspaceId, body.option as number | undefined), 201);
     } catch (e) { return refused(c, e); }
   });
   /** "Add to TODO" on a suggested task (stage 53): `{ workspaceId }` when the chat has no project. */
@@ -1265,12 +1294,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown };
     if (body.workspaceId !== undefined && typeof body.workspaceId !== 'string') return c.json({ error: 'workspaceId must be a project id' }, 400);
     try {
-      const message = await chatTasks.addToTodo(c.req.param('id'), body.workspaceId);
-      await markTipSeen('add_todo');
-      const chat = await db.getConversation(message?.conversationId ?? '');
-      if (chat?.kind === 'direct' && chat.members[0]?.admin) await finishFirstChatTask(db, bus);
-      return c.json({ message }, 201);
+      return c.json({ message: await chatTasks.addToTodo(c.req.param('id'), body.workspaceId) }, 201);
     } catch (e) { return refused(c, e); }
+  });
+  /** "Keep chatting" on a suggested task: no choice yet. */
+  app.post('/api/messages/:id/task/chat', async (c) => {
+    try { return c.json({ message: await chatTasks.keepChatting(c.req.param('id')) }, 201); } catch (e) { return refused(c, e); }
   });
   /** "Do it here" on a suggested task: the agent does it in the DM. */
   app.post('/api/messages/:id/task/here', async (c) => {
@@ -1688,7 +1717,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       : (await tasks.create(ws.id, { ...item, description: parsed.patch.description ?? '', ...own }, parsed.index));
     bus.emit({ type: 'task.changed', task });
     (await activity.taskChanged(null, task));
-    return c.json(task, 201);
+    // A card added under In progress is handed over like one moved there. One made for a channel is already at work.
+    return c.json(task.status === 'in_progress' && !task.conversationId ? await flow.start(task) : task, 201);
   });
 
   /** Edits fields; `status` + `index` moves the card (index counts the target column without this card). */
@@ -1709,6 +1739,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     // A new title renames only the card: its channel keeps its name. A patch that includes `branch` can still move the branch (and the channel with it).
     const from = (body.base && typeof body.base === 'object' ? body.base : {}) as Record<string, unknown>;
     const base = Object.fromEntries((['title', 'description'] as const).filter((k) => typeof from[k] === 'string').map((k) => [k, from[k] as string]));
+    // A card at work only leaves its column when the user says to stop: nobody goes on working on a card that says otherwise.
+    const moves = parsed.patch.status !== undefined && parsed.patch.status !== cur.status;
+    const held = moves ? await todoRuns.holds(cur) : null;
+    if (held) return c.json({ error: held, inRun: true }, 409);
+    const stops = moves && parsed.patch.status !== 'in_progress' && !!cur.conversationId && busy(cur.conversationId);
+    if (stops && body.stop !== true) return c.json({ error: 'agents are still working on this task', busy: true }, 409);
     let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true, base))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
@@ -1717,19 +1753,20 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       bus.emit({ type: 'message.created', message: note });
       bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(moveChannel.id))! });
     }
+    // After the move, so the round that ends here isn't reported as ready for review.
+    if (stops) await stopAll(cur.conversationId!);
     (await activity.taskChanged(cur, task));
     // Moving the card is how work is handed over: the flow may make the channel and start the PM.
     if (task.status !== cur.status) task = (await flow.onMove(cur, task));
     return c.json(task);
   });
 
-  /** Runs the start step again (after a start error): staffing for In progress, a review for Review. */
+  /** Runs the start step again (after a start error). */
   app.post('/api/tasks/:id/start', async (c) => {
     const task = (await tasks.get(c.req.param('id')));
     if (!task) return c.json({ error: 'not found' }, 404);
-    const kind = task.status === 'in_progress' ? 'staff' : task.status === 'review' ? 'review' : null;
-    if (!kind) return c.json({ error: 'only a task in In progress or Review can be started' }, 400);
-    return c.json((await flow.start(task, kind)));
+    if (task.status !== 'in_progress') return c.json({ error: 'only a task in In progress can be started' }, 400);
+    return c.json(await flow.start(task));
   });
 
   // ---- a channel's branch: changes, merge, pull request
@@ -1842,16 +1879,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   // ---- settings
-  const tipsSeen = async (): Promise<TipKind[]> => {
-    try { const v = JSON.parse((await db.getSetting('tips_seen')) ?? '[]'); return Array.isArray(v) ? v.filter((k): k is TipKind => TIP_KINDS.includes(k)) : []; }
-    catch { return []; }
-  };
-  const markTipSeen = async (kind: TipKind) => {
-    const seen = await tipsSeen();
-    if (!seen.includes(kind)) await db.setSetting('tips_seen', JSON.stringify([...seen, kind]));
-  };
-  const settings = async () => ({ tipsSeen: await tipsSeen() });
-  app.get('/api/settings', async (c) => c.json(await settings()));
   app.get('/api/settings/project-location', async (c) => c.json(await projectLocation(db)));
   app.put('/api/settings/project-location', async (c) => {
     const { path: value } = (await c.req.json().catch(() => ({}))) as { path?: unknown };
@@ -1863,20 +1890,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     await setProjectLocation(db, path === null ? null : resolve(path));
     return c.json(await projectLocation(db));
   });
-  /** `tipSeen` marks one tip as shown; `tipsSeen: []` ("Show tips again") brings them all back. */
-  app.put('/api/settings', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { tipSeen?: unknown; tipsSeen?: unknown };
-    if (body.tipSeen !== undefined) {
-      if (!TIP_KINDS.includes(body.tipSeen as TipKind)) return c.json({ error: `tipSeen must be one of ${TIP_KINDS.join(', ')}` }, 400);
-      await markTipSeen(body.tipSeen as TipKind);
-    }
-    if (body.tipsSeen !== undefined) {
-      if (!Array.isArray(body.tipsSeen) || !body.tipsSeen.every((k) => TIP_KINDS.includes(k as TipKind))) return c.json({ error: `tipsSeen must be a list of ${TIP_KINDS.join(', ')}` }, 400);
-      await db.setSetting('tips_seen', body.tipsSeen.length ? JSON.stringify([...new Set(body.tipsSeen)]) : null);
-    }
-    return c.json(await settings());
-  });
-
   // ---- the user's display name and avatar
   // ---- data sync between laptops
   app.get('/api/sync', (c) => c.json(sync?.get() ?? SYNC_OFF));

@@ -51,7 +51,9 @@ function joinParagraphs(parts: Part[]): void {
  *  shows; text between calls is the agent thinking aloud and folds into the tools row next to it. A turn with no tool
  *  calls shows all its text. While a turn is live, `liveText` (still streaming) adds only its finished bubbles.
  *  `keepLead` false (a later piece of a split reply): text before the first call folds too. */
-export function messageParts(blocks: MessageBlock[], liveText?: string, keepLead = true): Part[] {
+export function messageParts(allBlocks: MessageBlock[], liveText?: string, keepLead = true): Part[] {
+  // The app's own tools (mcp__app__…) are housekeeping: never shown in the chat, not even as a tools row.
+  const blocks = allBlocks.filter((b) => !(b.type === 'tool_use' && isAppTool(b.name)));
   const results = new Map(blocks.filter((b): b is ToolResult => b.type === 'tool_result').map((b) => [b.toolUseId, b]));
   const callAt = blocks.flatMap((b, i) => (b.type === 'tool_use' ? [i] : []));
   const firstCall = callAt[0] ?? -1;
@@ -156,15 +158,25 @@ export function formatTime(iso: string): string {
  *  Everything is in time order. A saved reply is dated when its turn started (server turns.ts), and so is a running
  *  turn (a live item; it shows once it has a finished bubble or a tool call, until then only the indicator rows do).
  *  A reply the user wrote to while it was being written is split at each of their messages, by when each of its blocks
- *  arrived: the work done before the message stays above it, the rest (the answer) comes below, as it happened. */
+ *  arrived: the work done before the message stays above it, the rest (the answer) comes below, as it happened.
+ *  The same goes for a question or plan card the agent paused on: what it wrote after the user's pick comes below the card. */
 export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn = []): MessageGroup[] {
   const now = new Date().toISOString();
   const userTimes = messages.filter((m) => m.sender === 'user').map((m) => Date.parse(m.createdAt)).sort((a, b) => a - b);
+  // The cards each agent posted: one posted during a reply is a question or plan that reply paused on.
+  const cardTimes = new Map<string, number[]>();
+  for (const m of messages) {
+    if (m.sender === 'agent' && m.agentId && m.blocks.some(isAskCard)) cardTimes.set(m.agentId, [...cardTimes.get(m.agentId) ?? [], Date.parse(m.createdAt)]);
+  }
   type Entry = { sender: Sender; agentId: string | null; key: string; item: GroupItem; t: number; i: number };
   const entries: Entry[] = [];
   let order = 0;
   const add = (sender: Sender, agentId: string | null, item: GroupItem) => {
-    const pieces = sender === 'agent' && item.kind === 'chat' && !item.blocks.some((b) => b.type === 'question' || b.type === 'plan' || b.type === 'task_offer') ? splitAround(item, userTimes) : [item];
+    const cards = (sender === 'agent' && agentId && cardTimes.get(agentId)) || [];
+    const pieces = sender !== 'agent' ? [item]
+      : item.kind !== 'chat' || item.blocks.some(isAskCard) ? [placeAfter(item, cards)]
+      // A suggested task stays whole around the user's messages, but still comes after the questions it asked first.
+      : splitAround(item, item.blocks.some((b) => b.type === 'task_offer') ? cards : [...userTimes, ...cards].sort((a, b) => a - b));
     for (const p of pieces) entries.push({ sender, agentId, key: p.id, item: p, t: Date.parse(p.createdAt), i: order++ });
   };
   for (const msg of messages) add(msg.sender, msg.agentId, {
@@ -188,18 +200,38 @@ export function groupMessages(messages: Message[], lives: LiveTurn[] | LiveTurn 
   return groups;
 }
 
-/** An agent's reply cut at each user message sent after it started, by when its blocks arrived (`at`). Tool results go
+const isAskCard = (b: MessageBlock) => b.type === 'question' || b.type === 'plan';
+
+/** When a reply's last timed block arrived; one saved before blocks had times has no end, so nothing falls inside it. */
+function endOf(blocks: MessageBlock[]): number {
+  const times = blocks.flatMap((b) => (b.at ? [Date.parse(b.at)] : []));
+  return times.length ? Math.max(...times) : -Infinity;
+}
+
+/** A reply that shows as one text (the Manager's assignments or question) can't be cut: when the agent paused on a card
+ *  while writing it, all of it comes after the last one, dated by when the agent carried on. */
+function placeAfter(item: GroupItem, cardTimes: number[]): GroupItem {
+  const start = Date.parse(item.createdAt);
+  const end = endOf(item.blocks);
+  const card = Math.max(...cardTimes.filter((t) => t > start && t < end));
+  if (card === -Infinity) return item;
+  return { ...item, createdAt: item.blocks.find((b) => b.at && Date.parse(b.at) > card)!.at! };
+}
+
+/** Whether a piece of a reply has anything to show (a piece may hold only the app's notes, like `ran_in`). */
+const shows = (blocks: MessageBlock[]) => messageParts(blocks).length > 0 || blocks.some((b) => b.type === 'preview' || b.type === 'task_offer');
+
+/** An agent's reply cut at each of `cutTimes` after it started (the user's messages, and the cards it paused on), by
+ *  when its blocks arrived (`at`). Tool results go
  *  with every piece (a call and its result may land on either side); a block with no time counts as the end, and
  *  a reply with no times at all (saved before they existed) stays whole. Later
  *  pieces are dated by their first block, keep the message's id for its actions (`messageId`), and only the last one
  *  shows the cost. The still-streaming text of a live turn belongs to the last piece. */
-function splitAround(item: GroupItem, userTimes: number[]): GroupItem[] {
+function splitAround(item: GroupItem, cutTimes: number[]): GroupItem[] {
   const start = Date.parse(item.createdAt);
   const live = item.liveText !== undefined;
-  // A saved reply ends at its last timed block; one saved before blocks had times is never split.
-  const times = item.blocks.flatMap((b) => (b.at ? [Date.parse(b.at)] : []));
-  const end = live ? Infinity : times.length ? Math.max(...times) : -Infinity;
-  const cuts = userTimes.filter((t) => t > start && t < end);
+  const end = live ? Infinity : endOf(item.blocks);
+  const cuts = cutTimes.filter((t) => t > start && t < end);
   if (!cuts.length) return [item];
   const results = item.blocks.filter((b) => b.type === 'tool_result');
   const pieces: MessageBlock[][] = cuts.map(() => []).concat([[]]);
@@ -208,8 +240,9 @@ function splitAround(item: GroupItem, userTimes: number[]): GroupItem[] {
     const t = b.at ? Date.parse(b.at) : Infinity;
     pieces[cuts.filter((c) => c < t).length].push(b);
   }
-  const lastPiece = live ? cuts.length : pieces.reduce((last, p, k) => (p.length ? k : last), -1);
+  const lastPiece = live ? cuts.length : pieces.reduce((last, p, k) => (shows(p) ? k : last), -1);
   if (lastPiece <= 0) return [item];
+  pieces[lastPiece].push(...pieces.slice(lastPiece + 1).flat());
   const out: GroupItem[] = [];
   pieces.forEach((own, k) => {
     if (k > lastPiece || (!own.length && k !== lastPiece)) return;
@@ -230,11 +263,15 @@ const VERBS: Record<string, [string, string]> = {
   mcp__browser__type: ['Typed in', 'field'], mcp__browser__dev_server: ['Started', 'dev server'], AskUserQuestion: ['Asked', 'question'],
 };
 
-/** "Ran 3 commands, read 2 files" for a collapsed run of tool calls, in the order the tools were first used. */
+/** The app's own tools, which agents use to read and change the app (list agents, tasks, notes…). */
+export const isAppTool = (name: string) => name.startsWith('mcp__app__');
+
+/** "Ran 3 commands, read 2 files" for a collapsed run of tool calls, in the order the tools were first used. Never a
+ *  raw tool name: one we have no words for is just "tool". */
 export function summarizeCalls(calls: ToolCall[]): string {
   const counts = new Map<string, { verb: string; noun: string; n: number }>();
   for (const c of calls) {
-    const [verb, noun] = VERBS[c.use.name] ?? (c.use.name.startsWith('mcp__claude-in-chrome__') ? ['Used your Chrome', 'time'] : [`Used ${c.use.name}`, 'time']);
+    const [verb, noun] = VERBS[c.use.name] ?? (c.use.name.startsWith('mcp__claude-in-chrome__') ? ['Used your Chrome', 'time'] : ['Used', 'tool']);
     const k = `${verb}|${noun}`;
     counts.set(k, { verb, noun, n: (counts.get(k)?.n ?? 0) + 1 });
   }
