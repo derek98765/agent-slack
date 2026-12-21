@@ -42,7 +42,7 @@ describe('stage 31: empty states', () => {
     expect(useTasks.getState().open).toEqual({ mode: 'new', status: 'backlog' });
   });
 
-  it('renders the sidebar hints in place of greyed-out rows, and the admin first with its badge', () => {
+  it('renders the sidebar hints in place of greyed-out rows, and the admin first on its pinned card', () => {
     const other = agent('assistant', { name: 'Assistant', createdAt: '1' });
     const admin = agent(PM_ID, { name: 'PM', createdAt: '2', admin: true });
     ssrSet(useStore, { loaded: true, conversations: [conv('dm-a', 'direct', [other], { title: 'Assistant', position: 1 }), conv('dm-pm', 'direct', [admin], { title: 'PM' })] });
@@ -53,7 +53,10 @@ describe('stage 31: empty states', () => {
     expect(html).not.toContain('Add a project folder to start a channel.');
     expect(html).not.toContain('Create a project first');
     expect(html.indexOf('>PM<')).toBeLessThan(html.indexOf('>Assistant<'));
+    expect(html).toContain('sb-manager');
     expect(html).toContain('app-badge');
+    expect(html).toContain('Plans work and runs your team');
+    expect(html.indexOf('Your team')).toBeLessThan(html.indexOf('>Assistant<'));
   });
 
   it('nothing opens by itself while things change around it (another tab, the admin)', async () => {

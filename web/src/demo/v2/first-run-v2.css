@@ -1,0 +1,105 @@
+/* The proposed first run (/demo-v2.html), on top of first-run.css. */
+
+/* Welcome: a larger description, and Get started the size of the steps' Next. */
+.first-run-welcome-copy.v2 > p { color: var(--ink-faint); font-size: var(--text-subtitle); }
+.first-run-welcome-copy.v2 > .first-run-cta { height: 52px; min-width: 216px; font-size: var(--text-heading); }
+
+/* The Manager moves between the middle of the window (--shift: 1) and the left column (0). A variable on the stage, not
+   a transform, so the portrait still blends into the backdrop. */
+.setup-stage.v2 .setup-figure { translate: calc(-50% + var(--stage-w) / 2 * var(--shift, 0)) 0; }
+.setup-stage.v2 .setup-bubble { padding-block: var(--space-16); }
+.setup-stage.v2 .setup-bubble-anchor[data-step="greeting"] { left: 50%; bottom: 97%; max-width: 280px; translate: -50% 0; transform-origin: 50% 100%; }
+.setup-stage.v2 [data-step="greeting"] > .setup-bubble { text-align: center; transform-origin: 50% 100%; }
+.setup-stage.v2 [data-step="greeting"] .setup-bubble-tail { left: calc(50% - var(--space-12)); }
+
+@media (min-width: 1101px) { .setup-stage.v2 .setup-bubble-anchor { max-width: 320px; } }
+
+@media (min-width: 1101px) { .setup-stage.v2 .setup-bubble-anchor[data-step="greeting"] { max-width: 300px; } .setup-stage.v2 [data-step="greeting"] > .setup-bubble { padding-inline: var(--space-24); } }
+
+/* The tile wall: Welcome's grid and the greeting's background are the same tiles (TileWall.tsx moves them each frame).
+   Tiles are 150px here and scaled, so faces stay sharp when the wall grows. On the wall they are flat, with no border,
+   shadow or pointer, so none looks clickable. */
+.first-run-welcome.v2 { pointer-events: none; }
+.first-run-welcome.v2 > .first-run-welcome-copy { pointer-events: auto; }
+.v2-grid-slot { width: calc(75px * 7 + var(--space-12) * 6); max-width: 100%; aspect-ratio: 7 / 3; margin-bottom: var(--space-32); column-gap: var(--space-12); }
+.v2-wall { position: absolute; inset: 0; overflow: clip; pointer-events: none; user-select: none; }
+.v2-wall-camera { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
+.v2-tile { position: absolute; width: 150px; height: 150px; opacity: 0; backface-visibility: hidden; }
+.v2-tile-body { --tile-r: calc(var(--r-lg) * 2); position: absolute; inset: 0; border-radius: var(--tile-r); background: var(--surface-hover); clip-path: none; transition: translate var(--dur-grid-hover) var(--ease-grid-hover), scale var(--dur-grid-hover) var(--ease-grid-hover), box-shadow var(--dur-grid-hover) var(--ease-grid-hover), background-color var(--dur-scene) var(--ease-scene), border-color var(--dur-scene) var(--ease-scene); }
+.v2-tile-body[data-face] { border: 2px solid var(--line); background: var(--surface); box-shadow: var(--shadow-rest); }
+.v2-tile-face { position: absolute; inset: 0; border-radius: inherit; background-repeat: no-repeat; background-size: 250% auto; background-position: 50% 0; mix-blend-mode: var(--setup-figure-blend); transition: opacity var(--dur-scene) var(--ease-scene); }
+/* A featured agent: a tile that pops out of the wall, so it has a shadow while it's out. */
+.v2-agent { visibility: hidden; }
+.v2-agent > .v2-tile-body { border: 4px solid var(--surface); box-shadow: var(--shadow-card); }
+.v2-agent .v2-tile-face { background-size: 215% auto; }
+.v2-agent-name { position: absolute; top: calc(100% + var(--space-6)); left: 50%; translate: -50% 0; color: var(--ink); font-size: var(--text-title); white-space: nowrap; }
+
+.v2-wall[data-hover] .v2-tile-body { pointer-events: auto; }
+.v2-wall[data-hover] [data-lifted] { box-shadow: var(--shadow-card); }
+.v2-wall[data-hover] [data-face][data-lifted] { box-shadow: var(--shadow-pop); }
+.v2-wall[data-hover] [data-lifted]:not([data-still]) { translate: 0 -8%; scale: 1.12; }
+
+.v2-wall:not([data-view="welcome"]) .v2-tile:not(.v2-agent) {
+  > .v2-tile-body { border-color: transparent; box-shadow: none; }
+  .v2-tile-face { opacity: 0; }
+}
+:is(.v2-agent, .v2-wall:not([data-view="welcome"]) .v2-tile) {
+  > .v2-tile-body { background-color: var(--accent-bright-soft); }
+  &[data-tint="1"] > .v2-tile-body { background-color: var(--setup-sand); }
+  &[data-tint="2"] > .v2-tile-body { background-color: var(--setup-meadow); }
+  &[data-tint="3"] > .v2-tile-body { background-color: var(--surface-hover); }
+}
+/* No room beside the Manager: only the plain tiles. */
+@media (max-width: 760px) { .v2-agent { display: none; } }
+
+@media (min-width: 1101px) { .setup-stage.v2 .setup-bubble-anchor[data-step="customize"] { max-width: 360px; } }
+
+/* The greeting fades the Manager's legs out behind Next. The figure is scaled around 22% of its height (CAMERA_V2.greeting),
+   so window positions are turned back into its own; the fade eases away with --shift as it moves to the left. Not on the
+   last step: a mask would clip the other look, which stands outside the figure's box. */
+.setup-stage.v2:not([data-step="customize"]) .setup-art {
+  --fig-h: min(150dvh, calc(var(--stage-w) * 2.25));
+  --pivot: calc(var(--fig-h) * .22);
+  --fade-from: calc(var(--pivot) + (69dvh - var(--pivot)) / .84);
+  --fade-to: calc(var(--pivot) + (95dvh - var(--pivot)) / .84);
+  --legs-fade: linear-gradient(to bottom, var(--ink) var(--fade-from), color-mix(in srgb, var(--ink) calc((1 - var(--shift, 0) * .95) * 100%), transparent) var(--fade-to));
+  mask-image: var(--legs-fade);
+}
+
+/* The greeting's Next, where the Manager's legs have faded out. */
+.v2-greet { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; display: grid; justify-items: center; padding: calc(var(--space-32) * 3) var(--space-16) calc(var(--space-32) * 2); pointer-events: none; }
+.v2-greet > .btn { pointer-events: auto; }
+.setup-scene.v2 > .setup-panel { grid-column: 2; grid-row: 1; }
+
+.v2-head { display: grid; gap: var(--space-8); }
+.v2-head > p { color: var(--ink-muted); font-size: var(--text-heading); }
+.v2-options { display: grid; gap: var(--space-12); max-width: 504px; }
+.v2-option { display: grid; gap: var(--space-8); padding: var(--space-16); }
+.v2-option-row { display: flex; align-items: center; gap: var(--space-12); min-height: 36px; }
+.v2-option-row > label { display: flex; align-items: center; gap: var(--space-12); margin-inline-end: auto; font-size: var(--text-lead); cursor: inherit; }
+.v2-radio { flex: none; width: 18px; height: 18px; border: 2px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); transition: border var(--dur-fast) var(--ease-out); }
+.v2-option input:checked + .v2-radio { border: 6px solid var(--accent); }
+.v2-option-state { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--ink-muted); font-size: var(--text-sm); }
+.v2-option-state[data-state="connected"], .v2-connected { color: var(--success); font-weight: 700; }
+.v2-option-error, .v2-field-error { color: var(--danger); font-size: var(--text-sm); font-weight: 400; }
+.v2-option-error { display: flex; align-items: flex-start; gap: var(--space-8); }
+.v2-option-error > svg { flex: none; margin-top: var(--space-tight); }
+.v2-model { max-width: 432px; font-weight: 400; }
+.setup-field > .v2-option-state { font-weight: 400; }
+
+
+.v2-connect { display: grid; gap: var(--space-20); overflow-y: auto; font-size: var(--text-sm); }
+.v2-connect-status { display: grid; gap: var(--space-6); }
+.v2-connect-status > p { display: flex; align-items: center; gap: var(--space-8); }
+.v2-connect-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-20); }
+.btn.v2-connect-go { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); height: 36px; min-width: 144px; padding-inline: var(--space-20); font-size: var(--text-sm); }
+.v2-connect-manual { font-size: var(--text-sm); font-weight: 700; }
+
+/* No room beside the form: the Manager only greets, then fades as the panel takes the page. */
+@media (max-width: 760px) {
+  .setup-scene.v2 { --stage-w: 100vw; }
+  .setup-stage.v2 { display: block; position: absolute; inset: 0; transition: opacity var(--dur-slow) var(--ease-out), visibility var(--dur-slow); }
+  .setup-stage.v2:not([data-step="greeting"]) { opacity: 0; visibility: hidden; }
+  .setup-stage.v2 .setup-figure { translate: -50% 0; }
+  .setup-scene.v2 > .setup-panel { grid-column: 1; }
+}

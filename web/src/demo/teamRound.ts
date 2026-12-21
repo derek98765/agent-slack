@@ -326,6 +326,36 @@ export function createTeamRound({ emit, speed, id, store, channel, task, project
     for (const fn of finished) fn();
   };
 
+  /** The short round, when the user picks one agent: the Design Engineer builds it alone, in one turn. It plays once. */
+  const playSolo = async () => {
+    if (playing || played) return;
+    playing = true;
+    round = { id: round.id + 1, conversationId: channel.id, coordinatorId: oscar.id, jobs: [] };
+    const [job] = schedule([dev.id], null);
+    fixed = true;
+    await turn(dev, job, {
+      steps: [
+        { plan: '1. Read the landing page and our tokens\n2. Add `validateEmail()`\n3. Build `NewsletterSignup` and place it\n4. Typecheck and commit' },
+        { tool: 'Read', input: { file_path: wt('src/pages/Landing.tsx') }, result: S.LANDING_BEFORE, ms: 700 },
+        { tool: 'Write', input: { file_path: wt('src/lib/validateEmail.ts'), content: S.VALIDATE_TS }, result: 'File created successfully', ms: 800 },
+        { tool: 'Write', input: { file_path: wt('src/components/NewsletterSignup.tsx'), content: S.SIGNUP_V2 }, result: 'File created successfully', ms: 1500 },
+        { tool: 'Write', input: { file_path: wt('src/components/NewsletterSignup.css'), content: S.SIGNUP_CSS }, result: 'File created successfully', ms: 1000 },
+        { done: 'Built the section with its sending, success and failed states.' },
+        { tool: 'Edit', input: { file_path: wt('src/pages/Landing.tsx'), old_string: '      <MenuHighlights />\n', new_string: '      <MenuHighlights />\n      <NewsletterSignup />\n' }, result: 'The file has been updated.', ms: 700 },
+        { tool: 'Bash', input: { command: 'npm run typecheck', description: 'Typecheck the project' }, result: '> demo-project@0.1.0 typecheck\n> tsc --noEmit\n', ms: 1600 },
+        { tool: 'Bash', input: { command: 'git add -A && git commit -m "Add the newsletter signup to the landing page"', description: 'Commit the signup' }, result: `[${S.BRANCH} 4e1c9a2] Add the newsletter signup to the landing page\n 4 files changed`, ms: 700 },
+        { done: 'Typecheck passes; committed on the branch.' },
+      ],
+      reply: S.SOLO_DONE,
+      files: [S.P.validate, S.newFile(S.P.signup.path, S.SIGNUP_V2), S.P.css, S.P.landing], commit: 'Add the newsletter signup to the landing page', costUsd: 0.094,
+    });
+    waveEnds();
+    taskChanged({ lastReport: S.SOLO_SAY });
+    playing = false;
+    played = true;
+    for (const fn of finished) fn();
+  };
+
   const changes = (): BranchChanges => {
     const files = [...changed.values()];
     return {
@@ -374,7 +404,7 @@ export function createTeamRound({ emit, speed, id, store, channel, task, project
   };
 
   return {
-    play, handle,
+    play, playSolo, handle,
     isPlaying: () => playing,
     hasPlayed: () => played,
     /** The waves waiting behind the running one, for GET /queues. */

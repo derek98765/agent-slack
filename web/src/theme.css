@@ -564,6 +564,12 @@ button { cursor: pointer; }
 .sb-dm-title { display:flex; align-items:center; gap:var(--space-6); min-width:0; }
 .sb-dm-name { font-size:var(--text-lead); line-height:1.25; }
 .sb-dm-role { font-size:var(--text-xs); line-height:1.25; opacity:max(75%, var(--fade-min)); }
+/* The Manager's DM: a taller row at the top (larger face, bold name, its badge), then "Your team" over the rest. No fill until hovered or selected. */
+.sb-row.sb-manager { margin-bottom:var(--space-8); }
+.sb-manager .sb-item.sb-dm { height:64px; border-radius:var(--r-lg); }
+.sb-manager .sb-dm-name { font-weight:900; color:var(--sb-text-strong); }
+.sb-manager .sb-item.active .sb-dm-name { color:inherit; }
+.sb-team-label { margin:0 var(--space-20); padding:var(--space-10) 0 var(--space-6); border-top:1px solid rgb(var(--frame) / .1); font-size:var(--text-2xs); font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--sb-text); }
 .sb-item:hover { background: var(--sb-bg-hover); color: var(--sb-text-strong); }
 .sb-count { opacity:max(70%, var(--fade-min)); }
 .sb-live { width:7px; height:7px; border-radius:var(--r-pill); background:var(--sb-live); }

@@ -67,6 +67,8 @@ function DmEnd({ live, badge }: { live: boolean; badge: number }) {
 const SIDEBAR_AVATAR_SIZE = 22;
 /** A DM row's face: larger than a project logo, beside two lines (name, then role). */
 const DM_AVATAR_SIZE = 32;
+/** The Manager's face, on its bigger row at the top of the DMs. */
+const MANAGER_AVATAR_SIZE = 44;
 /** The role under a DM's name: the agent's Role setting, else the label in its description, else nothing. */
 const dmRole = (c: ConversationWithMembers): string | null => {
   const a = c.members[0];
@@ -169,18 +171,19 @@ export default function Sidebar() {
       <MoreButton items={() => channelMenu(c)} label={`#${c.title}: more actions`} />
     </div>
   );
-  const dmRow = (c: ConversationWithMembers) => (
-    <div key={c.id} className={`sb-row ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
+  // The Manager is the one to talk to: a bigger row at the top, apart from the team.
+  const dmRow = (c: ConversationWithMembers, manager = false) => (
+    <div key={c.id} className={`sb-row ${manager ? 'sb-manager' : ''} ${convDrag.dragId === c.id ? 'dragging' : ''}`} data-row-id={c.id} onContextMenu={(e) => c.members[0] && openMenuAt(e, agentMenu(c.members[0]))}
       {...(c.id === assistantDm?.id ? {} : convDrag.row(c))}>
       <Button appearance="plain" className={`${rowClass(c)} sb-dm`} onClick={() => void trySelect(c.id)}>
-        <AgentAvatar agent={c.members[0]} size={DM_AVATAR_SIZE} className="rounded-md bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
+        <AgentAvatar agent={c.members[0]} size={manager ? MANAGER_AVATAR_SIZE : DM_AVATAR_SIZE} className="rounded-md bg-white/90 grid place-items-center shrink-0 overflow-hidden" />
         <span className="sb-dm-text">
           <span className="sb-dm-title">
             <span className="sb-dm-name truncate">{c.title}</span>
             {onVacation(c.members[0]) && <span className="shrink-0" data-tip="On vacation: won't reply" aria-label="On vacation">🌴</span>}
-            {c.members[0]?.admin && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
+            {manager && <span className="app-badge" data-tip="The Manager: sets up the app for you and runs every channel">Manager</span>}
           </span>
-          {dmRole(c) && <span className="sb-dm-role truncate">{dmRole(c)}</span>}
+          {manager ? <span className="sb-dm-role truncate">Plans work and runs your team</span> : dmRole(c) && <span className="sb-dm-role truncate">{dmRole(c)}</span>}
         </span>
         <DmEnd live={live(c)} badge={needs(c)} />
       </Button>
@@ -221,8 +224,9 @@ export default function Sidebar() {
         </RowPresence>
         <DmList>
           <div className="relative" {...convDrag.zone('dm')}>
-            {assistantDm && dmRow(assistantDm)}
-            {convDrag.rows(movableDms, 'dm', dmRow)}
+            {assistantDm && dmRow(assistantDm, true)}
+            {assistantDm && movableDms.length > 0 && <div className="sb-team-label">Your team</div>}
+            {convDrag.rows(movableDms, 'dm', (c) => dmRow(c))}
             {hints.agents && <SectionHint hint={hints.agents} />}
           </div>
         </DmList>

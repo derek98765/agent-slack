@@ -40,15 +40,16 @@ function OnboardingIdleVideo({ clips }: { clips: readonly [string, string] }) {
 }
 
 /** Both figures ride the same turn, half a circle apart. Keep the artwork's size correction
- *  inside the moving layer so the taller and shorter portraits follow exactly the same path. */
-function ManagerFigure({ index, turn, zoom, active }: {
-  index: number; turn: MotionValue<number>; zoom: MotionValue<number>; active: boolean;
+ *  inside the moving layer so the taller and shorter portraits follow exactly the same path.
+ *  `rear` (0 to 1) can hide the one standing behind; without it both always show. */
+export function ManagerFigure({ index, turn, zoom, active, rear }: {
+  index: number; turn: MotionValue<number>; zoom: MotionValue<number>; active: boolean; rear?: MotionValue<number>;
 }) {
   const look = MANAGER_PORTRAITS[index];
   const url = portraitUrl(look.id);
   const pose = useTransform(() => managerPose(turn.get() - index, zoom.get()));
   const transform = useTransform(pose, (p) => p.transform);
-  const opacity = useTransform(pose, (p) => p.opacity);
+  const opacity = useTransform(() => { const p = pose.get(); return p.zIndex || !rear ? p.opacity : p.opacity * rear.get(); });
   const zIndex = useTransform(pose, (p) => p.zIndex);
   if (!url) return null;
   return <motion.div className="setup-orbit" style={{ transform, opacity, zIndex }} aria-hidden={!active}>
@@ -64,7 +65,7 @@ export type Line = (string | { mark: string })[];
 
 /** A line as the words that fade in one by one, in reading order: each plain word on its own, a stressed phrase as one
  *  piece. */
-function Words({ line }: { line: Line }) {
+export function Words({ line }: { line: Line }) {
   const tokens = line.flatMap((part) => (typeof part === 'string'
     ? part.split(/(\s+)/).filter(Boolean).map((text) => ({ text, mark: false }))
     : [{ text: part.mark, mark: true }]));

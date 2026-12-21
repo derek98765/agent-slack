@@ -320,6 +320,14 @@ export const OSCAR_DONE = `The newsletter signup is on the landing page, with em
 
 export const OSCAR_SAY = 'Newsletter signup built and tested: QA passed after 1 fix round. Ready for you to review.';
 
+/** When the Design Engineer builds it alone. */
+export const SOLO_DONE = `The newsletter signup is on the landing page, after Menu highlights. It checks the email on submit, locks the button while sending, and swaps the form for a thank-you on success. The typecheck passes and it’s committed.
+
+- **Not checked:** I wrote no tests, and nobody else reviewed it.
+- **Branch:** \`${BRANCH}\` has 1 commit. Open **Code changes** to see the diff or merge it.`;
+
+export const SOLO_SAY = 'Newsletter signup built by Design Engineer: the typecheck passes, with no tests or QA. Ready for you to review.';
+
 export const testFail = (worktree: string) => ` RUN  v3.2.4 ${worktree}
 
  ✗ src/components/NewsletterSignup.test.tsx > asks for an email when the field is empty

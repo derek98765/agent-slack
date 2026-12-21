@@ -8,7 +8,7 @@ import { createBackend } from '../src/demo/backend.ts';
 import { useStore } from '../src/store.ts';
 import { useSetup } from '../src/setup.ts';
 import { createTeamBackend } from '../src/demo/teamBackend.ts';
-import { firstChatClosing, firstChatTeamOffer, firstChatWorkPrompt, type Agent, type SetupProviders } from 'shared';
+import { firstChatClosing, firstChatTeamOffer, firstChatWorkPrompt, taskOfferOf, type Agent, type SetupProviders } from 'shared';
 
 const base = new URL('http://localhost/api/');
 /** The demo backend at the guided step, with helpers to call it and read the Manager's DM. */
@@ -99,7 +99,7 @@ describe('demo backend: the work question', () => {
 describe('demo backend: after the guided chat', () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  it('starts the team round from anything said to Oscar, adding the agents the user didn’t pick', async () => {
+  it('answers the first request with a card showing the team, and starts the round once the user confirms it', async () => {
     vi.useFakeTimers();
     const opened: string[] = [];
     const backend = createBackend('guided', () => {}, (id) => opened.push(id), 4);
@@ -113,16 +113,32 @@ describe('demo backend: after the guided chat', () => {
     expect(call('POST', `conversations/${dm.id}/messages`, { text: 'I want to build something' }).status).toBe(200);
     const names = (call('GET', 'agents').data as Agent[]).map(({ name }) => name);
     expect(names).toEqual(['Oscar', 'Design Engineer', 'Bug Fixer', 'Visual Designer', 'QA Reviewer']);
-    const channel = (call('GET', 'conversations').data as ConversationWithMembers[]).find((c) => c.title === 'newsletter-signup')!;
+    const dmMessages = () => call('GET', `conversations/${dm.id}/messages`).data as Message[];
+    const channels = () => (call('GET', 'conversations').data as ConversationWithMembers[]).filter((c) => c.title === 'newsletter-signup');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(channels()).toHaveLength(0);
+    expect(opened).toEqual([]);
+    const first = dmMessages().at(-1)!;
+    expect(first.text).toContain('I’ve added Visual Designer and QA Reviewer to your agents for it.');
+    const ids = (call('GET', 'agents').data as Agent[]).filter(({ name }) => ['Design Engineer', 'Visual Designer', 'QA Reviewer'].includes(name)).map((a) => a.id);
+    expect(taskOfferOf(first)).toMatchObject({ status: 'open', options: [{ agentIds: ids }, { agentIds: [ids[0]] }] });
+
+    // Keep chatting leaves it open; the next message brings a new card in its place.
+    expect(call('POST', `messages/${first.id}/task/chat`).status).toBe(200);
+    call('POST', `conversations/${dm.id}/messages`, { text: 'OK, go on' });
+    expect(taskOfferOf(dmMessages().find((m) => m.id === first.id)!)!.status).toBe('replaced');
+    const card = dmMessages().at(-1)!;
+    const workspaceId = (call('GET', 'workspaces').data as { workspaces: { id: string }[] }).workspaces[0]!.id;
+    expect(call('POST', `messages/${card.id}/task/start`, { workspaceId, option: 0 }).status).toBe(200);
+    expect(call('POST', `messages/${card.id}/task/start`, { workspaceId, option: 0 }).status).toBe(409);
+    const channel = channels()[0]!;
+    expect(taskOfferOf(dmMessages().find((m) => m.id === card.id)!)).toMatchObject({ status: 'started', chosen: 0, conversationId: channel.id });
     expect(channel).toMatchObject({ kind: 'group', branch: 'chat/newsletter-signup' });
     const kickoff = (call('GET', `conversations/${channel.id}/messages`).data as Message[])[0];
     expect(kickoff).toMatchObject({ sender: 'user', kind: 'task' });
-    expect(kickoff.text).toContain('I want to build something');
+    expect(kickoff.text).toContain('OK, go on');
 
     await vi.advanceTimersByTimeAsync(5_000);
-    const dmTexts = (call('GET', `conversations/${dm.id}/messages`).data as Message[]).map(({ text }) => text);
-    expect(dmTexts.at(-2)).toContain('I’m adding Visual Designer and QA Reviewer to the team for it.');
-    expect(dmTexts.at(-1)).toBe(`Started [#newsletter-signup](#/c/${channel.id}).`);
     expect(opened).toEqual([channel.id]);
 
     // Said again while the team works: Oscar points to the channel, and no second round starts.
@@ -136,6 +152,26 @@ describe('demo backend: after the guided chat', () => {
     const changes = call('GET', `conversations/${channel.id}/changes`).data as { commits: unknown[] };
     expect(changes.commits).toHaveLength(3);
     expect((call('GET', `conversations/${dm.id}/messages`).data as Message[]).at(-1)!.text).toContain('Newsletter signup built and tested');
+  });
+
+  it('plays a short round with Design Engineer alone when the smaller option is picked', async () => {
+    vi.useFakeTimers();
+    const backend = createBackend('guided', () => {}, () => {}, 4);
+    const call = (method: string, path: string, body: Record<string, unknown> = {}) => backend(method, new URL(path, base), body);
+    const dm = (call('GET', 'conversations').data as ConversationWithMembers[]).find((c) => c.kind === 'direct')!;
+    const last = () => (call('GET', `conversations/${dm.id}/messages`).data as Message[]).at(-1)!;
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['build'] });
+    call('POST', 'setup/advance', { step: 'dismiss-team' });
+    vi.advanceTimersByTime(10_000);
+    call('POST', `conversations/${dm.id}/messages`, { text: 'I want to build something' });
+    const workspaceId = (call('GET', 'workspaces').data as { workspaces: { id: string }[] }).workspaces[0]!.id;
+    const { conversation } = call('POST', `messages/${last().id}/task/start`, { workspaceId, option: 1 }).data as { conversation: ConversationWithMembers };
+    expect(conversation.members.map(({ name }) => name)).toEqual(['Oscar', 'Design Engineer']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((call('GET', `conversations/${conversation.id}/changes`).data as { commits: unknown[] }).commits).toHaveLength(1);
+    expect((call('GET', `conversations/${conversation.id}/messages`).data as Message[]).filter((m) => m.sender === 'agent')).toHaveLength(1);
+    expect(last().text).toContain('with no tests or QA');
   });
 });
 

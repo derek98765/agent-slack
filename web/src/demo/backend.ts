@@ -1,12 +1,12 @@
 /** The demo's pretend server: just enough of the API, kept in memory, to walk through first run. It copies what
- *  server/src/firstRun.ts creates. Once the guided chat is over, anything you tell the Manager starts the team demo's
- *  scripted round (teamRound.ts) in a new work channel. Anything it doesn't know answers 501. */
+ *  server/src/firstRun.ts creates. Once the guided chat is over, anything you tell the Manager gets a suggested task card
+ *  with the team for it; Start plays the team demo's scripted round (teamRound.ts) in a new work channel. Anything it doesn't know answers 501. */
 import {
   BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
   STARTER_AGENTS, WORK_OPTIONS, firstChatClosing, firstChatRoster, firstChatStarterSelection, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome,
-  firstChatWorkPrompt, firstChatWorkReply, sameAgentName, setupNameAnswer, setupTeamAnswer, setupWorkAnswer, workTeam,
+  firstChatWorkPrompt, firstChatWorkReply, sameAgentName, setupNameAnswer, setupTeamAnswer, setupWorkAnswer, taskOfferOf, taskOfferText, workTeam,
   type Agent, type AgentEngine, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
-  type Task, type TipKind, type UserProfile, type WorkChoice, type WorkspaceInfo,
+  type Task, type TaskOfferBlock, type TipKind, type UserProfile, type WorkChoice, type WorkspaceInfo,
 } from 'shared';
 import { createTeamRound, type Reply } from './teamRound.ts';
 import * as S from './teamScript.ts';
@@ -45,6 +45,8 @@ const no = (status: number, error: string): Reply => ({ status, data: { error } 
 
 /** The agents the scripted round needs. The Manager adds any the user didn't pick in the guided chat. */
 const ROUND_TEAM = ['Design Engineer', 'Visual Designer', 'QA Reviewer'] as const;
+/** What the Manager says to Keep chatting (server/src/chatTasks.ts). */
+const KEEP_CHATTING_REPLY = "Sure, let's keep talking. What would you like to change or ask before we start? When you're ready, I'll suggest it again.";
 
 /** `open` shows a conversation in the app, as clicking it in the sidebar does. `speed` 2 plays the round twice as fast. */
 export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: (conversationId: string) => void = () => {}, speed = 1) {
@@ -94,10 +96,10 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     const main = addConversation({ kind: 'group', title: 'general', workspaceId: ws.id, isMain: true, members, orchestratorId: agents.find((a) => a.admin)?.id ?? null });
     return { ws, main };
   };
-  const post = (conversationId: string, sender: 'user' | 'agent', text: string, agentId: string | null = null, typingMs?: number) => {
+  const post = (conversationId: string, sender: 'user' | 'agent', text: string, agentId: string | null = null, typingMs?: number, blocks: Message['blocks'] = [{ type: 'text', text }]) => {
     const message: Message = {
       id: id('message'), conversationId, sender, agentId, kind: 'chat' as Message['kind'], text,
-      blocks: [{ type: 'text', text }], costUsd: null, createdAt: now(),
+      blocks, costUsd: null, createdAt: now(),
     };
     (messages[conversationId] ??= []).push(message);
     const conv = conversations.find((c) => c.id === conversationId);
@@ -181,37 +183,77 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     page = 'app';
   };
 
-  /** The work channel's round: none until the user first tells the Manager something after the guided chat. */
+  /** The work channel's round: none until the user starts the Manager's suggested task. */
   let round: ReturnType<typeof createTeamRound> | null = null;
   let roundChannelId: string | null = null;
   const channelLink = () => `[#${S.CHANNEL}](#/c/${roundChannelId})`;
+  const member = (name: string) => agents.find((a) => sameAgentName(a.name, name))!;
 
-  /** Starts the scripted round from the user's message to the Manager, as the server's start-work does: the missing
-   *  agents, a task in progress with its own channel, the brief there and a link back here. Then the app opens it. */
-  const startWork = (dm: ConversationWithMembers, request: Message) => {
+  const findMessage = (messageId: string) => Object.values(messages).flat().find((m) => m.id === messageId);
+  /** Records the user's answer on a suggested task's card. */
+  const settleOffer = (message: Message, patch: Partial<TaskOfferBlock>) => {
+    const offer: TaskOfferBlock = { ...taskOfferOf(message)!, ...patch, decidedAt: now() };
+    const prose = message.blocks.flatMap((b) => (b.type === 'text' ? b.text : [])).join('\n\n');
+    const next: Message = { ...message, text: taskOfferText(prose, offer), blocks: message.blocks.map((b) => (b.type === 'task_offer' ? offer : b)) };
+    const list = messages[message.conversationId]!;
+    list[list.indexOf(message)] = next;
+    emit({ type: 'message.updated', message: next });
+    return next;
+  };
+
+  /** The Manager's reply to the first request: the task, and the team to confirm on the card. Agents the user didn't pick
+   *  in the guided chat are added first, so the card can show them. A newer card replaces the one before. */
+  const offerWork = (dm: ConversationWithMembers) => {
     const manager = admin()!;
+    for (const m of [...messages[dm.id] ?? []]) {
+      const status = taskOfferOf(m)?.status;
+      if (status === 'open' || status === 'chatting') settleOffer(m, { status: 'replaced' });
+    }
     const missing = ROUND_TEAM.filter((name) => !agents.some((a) => sameAgentName(a.name, name)));
     if (missing.length) addStarters([...missing]);
-    const member = (name: string) => agents.find((a) => sameAgentName(a.name, name))!;
+    const names = missing.length < 2 ? missing.join('') : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
+    const adding = missing.length ? ` I’ve added ${names} to your agents for it.` : '';
     const ws = workspaces.find((w) => w.id === firstMain!.workspaceId)!;
+    const prose = `Let’s start with something small so you can watch the team work: a newsletter signup on the landing page of ${ws.name}.${adding}`;
+    const offer: TaskOfferBlock = {
+      type: 'task_offer', title: S.TASK_TITLE, brief: S.REQUEST, status: 'open',
+      options: [
+        { label: 'Design, build and test', agentIds: ROUND_TEAM.map((name) => member(name).id), reason: 'Designed first, then built and tested. The most careful way.' },
+        { label: 'Just build it', agentIds: [member('Design Engineer').id], reason: 'Design Engineer does it alone. Faster, with no separate design or QA.' },
+      ],
+    };
+    post(dm.id, 'agent', taskOfferText(prose, offer), manager.id, FIRST_CHAT_REPLY_TYPING_MS, [{ type: 'text', text: prose }, offer]);
+  };
+
+  /** Start on the card, as the server's chatTasks.ts does it: a task in progress with its own channel and the team in it,
+   *  the brief there, and the card pointing to it. The app opens the channel and the round starts there. */
+  const startWork = (message: Message, workspaceId: string, option?: number) => {
+    const manager = admin()!;
+    const dm = conversations.find((c) => c.id === message.conversationId)!;
+    const ws = workspaces.find((w) => w.id === workspaceId)!;
     // The round works on a branch, so the project is a git repo from here on.
     Object.assign(ws, { isGit: true, branch: 'main' });
     emit({ type: 'workspaces.changed' });
 
+    const ids = taskOfferOf(message)!.options![option ?? 0]!.agentIds;
+    const team = agents.filter((a) => ids.includes(a.id));
+    const solo = team.length === 1;
     const taskId = id('task');
     const channel = addConversation({
-      kind: 'group', title: S.CHANNEL, workspaceId: ws.id, branch: S.BRANCH, members: [manager], orchestratorId: manager.id, taskId,
+      kind: 'group', title: S.CHANNEL, workspaceId: ws.id, branch: S.BRANCH, members: [manager, ...team], orchestratorId: manager.id, taskId,
     });
     roundChannelId = channel.id;
     const task: Task = {
       id: taskId, workspaceId: ws.id, title: S.TASK_TITLE, description: S.REQUEST, status: 'in_progress', assignee: null,
       priority: 'high', branch: S.BRANCH, conversationId: channel.id, position: serial, prUrl: null, lastReport: null,
-      startError: null, archivedAt: null, channel: { memberIds: [manager.id], costUsd: 0 }, createdAt: now(), updatedAt: now(),
+      startError: null, archivedAt: null, channel: { memberIds: channel.members.map((a) => a.id), costUsd: 0 }, createdAt: now(), updatedAt: now(),
     };
     tasks.push(task);
     emit({ type: 'conversation.created', conversation: channel });
     emit({ type: 'task.changed', task });
 
+    const list = messages[dm.id]!;
+    const request = list.slice(0, list.indexOf(message)).reverse().find((m) => m.sender === 'user')!;
     const brief = `Request from your chat with ${manager.name}:\n\n${request.text}\n\nWork brief:\n${S.REQUEST}`;
     const kickoff: Message = {
       id: id('message'), conversationId: channel.id, sender: 'user', agentId: null, kind: 'task', text: brief,
@@ -220,34 +262,51 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     (messages[channel.id] ??= []).push(kickoff);
     channel.lastMessageAt = kickoff.createdAt;
     emit({ type: 'message.created', message: kickoff });
-
-    const names = missing.length < 2 ? missing.join('') : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
-    const adding = missing.length ? ` I’m adding ${names} to the team for it.` : '';
-    post(dm.id, 'agent', `Let’s start with something small so you can watch the team work: a newsletter signup on the landing page of ${ws.name}.${adding}`, manager.id, FIRST_CHAT_REPLY_TYPING_MS);
-    setTimeout(() => {
-      const text = `Started ${channelLink()}.`;
-      const link: Message = {
-        id: id('message'), conversationId: dm.id, sender: 'system', agentId: null, kind: 'chat', text, costUsd: null, createdAt: now(),
-        blocks: [{ type: 'text', text }, { type: 'work_link', sourceMessageId: request.id, conversationId: channel.id, title: channel.title, firstForRequest: true }],
-      };
-      (messages[dm.id] ??= []).push(link);
-      emit({ type: 'message.created', message: link });
-    }, FIRST_CHAT_REPLY_TYPING_MS);
+    const settled = settleOffer(message, { status: 'started', conversationId: channel.id, channel: channel.title, chosen: option });
 
     round = createTeamRound({
       emit, speed, id, channel, task, projectPath: ws.path!,
-      store: (message) => { (messages[message.conversationId] ??= []).push(message); channel.lastMessageAt = message.createdAt; },
+      store: (m) => { (messages[m.conversationId] ??= []).push(m); channel.lastMessageAt = m.createdAt; },
       team: { oscar: manager, design: member('Design Engineer'), visual: member('Visual Designer'), qa: member('QA Reviewer') },
     });
-    round.onFinished(() => post(dm.id, 'agent', `${S.OSCAR_SAY} The details are in ${channelLink()}.`, manager.id, FIRST_CHAT_REPLY_TYPING_MS));
-    // The app opens the channel once the link is in, and the round starts there.
-    setTimeout(() => { open(channel.id); void round!.play(); }, FIRST_CHAT_REPLY_TYPING_MS + 1_200);
+    round.onFinished(() => post(dm.id, 'agent', `${task.lastReport} The details are in ${channelLink()}.`, manager.id, FIRST_CHAT_REPLY_TYPING_MS));
+    open(channel.id);
+    // A moment to land in the channel before the round starts.
+    setTimeout(() => void (solo ? round!.playSolo() : round!.play()), 1_200);
+    return { conversation: channel, message: settled };
+  };
+
+  /** The buttons on a suggested task's card. */
+  const answerOffer = (messageId: string, what: string | undefined, body: Body): Reply => {
+    const message = findMessage(messageId);
+    const offer = message && taskOfferOf(message);
+    if (!message || !offer) return no(404, 'not found');
+    if (offer.status !== 'open' && offer.status !== 'chatting') return no(409, 'This suggestion was already answered.');
+    if (what === 'chat') {
+      const settled = settleOffer(message, { status: 'chatting' });
+      post(message.conversationId, 'agent', KEEP_CHATTING_REPLY, PM_ID);
+      return ok({ message: settled });
+    }
+    if (!workspaces.some((w) => w.id === body.workspaceId)) return no(409, 'That project no longer exists. Pick another one.');
+    if (what === 'start' && !offer.options?.[body.option ?? 0]) return no(400, 'That option no longer exists.');
+    if (what === 'start') return ok(startWork(message, body.workspaceId, body.option));
+    if (what === 'todo') {
+      const task: Task = {
+        id: id('task'), workspaceId: body.workspaceId, title: offer.title, description: offer.brief, status: 'backlog', assignee: null,
+        priority: 'medium', branch: null, conversationId: null, position: serial, prUrl: null, lastReport: null, startError: null,
+        archivedAt: null, channel: null, createdAt: now(), updatedAt: now(),
+      };
+      tasks.push(task);
+      emit({ type: 'task.changed', task });
+      return ok({ message: settleOffer(message, { status: 'todo', workspaceId: body.workspaceId }) });
+    }
+    return no(501, 'Not part of this demo.');
   };
 
   /** The Manager's answer to anything said once the round has started: where the work is. */
   const roundStatus = () => round!.hasPlayed()
     ? `The newsletter signup is done: see ${channelLink()}. This demo plays one round; reload to start over.`
-    : `The team is still on the newsletter signup in ${channelLink()}. I’ll tell you here when it’s done.`;
+    : `${conversations.find((c) => c.id === roundChannelId)?.members.length === 2 ? 'Design Engineer' : 'The team'} is still on the newsletter signup in ${channelLink()}. I’ll tell you here when it’s done.`;
 
   if (step === 'guided') provision(DEFAULT_DRAFT);
   if (step === 'empty') {
@@ -432,6 +491,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
       emit({ type: 'conversation.created', conversation: conv });
       return ok(conv);
     }
+    if (root === 'messages' && sub === 'task' && method === 'POST') return answerOffer(key, extra, body);
     if (root === 'conversations') {
       const conv = conversations.find((c) => c.id === key);
       if (!conv) return no(404, 'not found');
@@ -453,8 +513,8 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
         if (team) return ok({ message: resolveTeam(team, text) });
         const message = post(key, 'user', text);
         if (manager && guided === null && firstMain) {
-          // After the guided chat, anything said to the Manager starts the team round, once.
-          if (!round) startWork(conv, message);
+          // After the guided chat, the Manager answers with the task and its team, until the user starts it.
+          if (!round) offerWork(conv);
           else post(key, 'agent', roundStatus(), manager.id, FIRST_CHAT_REPLY_TYPING_MS);
         } else if (manager && name) {
           profile = { ...profile, displayName: name };
@@ -470,6 +530,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
       }
       if (sub === 'approvals' || sub === 'handovers') return ok([]);
       if (sub === 'files') return ok([]);
+      if (sub === 'waiting') return ok({ waiting: false });
       if (sub === 'read') return ok({ lastReadSeq: 0 });
       if (sub === 'target') {
         const ws = workspaces.find((w) => w.id === conv.workspaceId);

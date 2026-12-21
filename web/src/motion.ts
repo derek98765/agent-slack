@@ -255,3 +255,40 @@ export const setupRow: Variants = {
   initial: { opacity: 0, y: 10 },
   animate: { opacity: 1, y: 0, transition: t(SCENE.swap) },
 };
+
+/** The proposed first run (/demo-v2.html, demo/v2): the Manager greets you from the centre, then moves to the left as
+ *  the first step fades in on the right. */
+export type SetupViewV2 = 'welcome' | 'greeting' | 'connect' | 'customize';
+export const CAMERA_V2 = {
+  greeting: { scale: 0.84, y: '0%' },
+  connect: { scale: 0.88, y: '0%' },
+  customize: { scale: 0.98, y: '0%' },
+} as const;
+export const BACKDROP_V2: Record<SetupViewV2, { scale: number }> = {
+  welcome: { scale: 1 }, greeting: { scale: 1.02 }, connect: { scale: 1.04 }, customize: { scale: 1.06 },
+};
+/** The right column's first arrival waits until the Manager is most of the way to the left. */
+export const setupPanelAfterMove: Variants = {
+  ...setupPanel,
+  animate: { opacity: 1, y: 0, transition: { ...t(SCENE.swap), delay: SCENE.camera * 0.6, staggerChildren: SCENE.ripple * 2, delayChildren: SCENE.camera * 0.6 + DUR.fast } },
+};
+/** The tile wall (demo/v2/TileWall.tsx): Welcome's grid grows and bends into an arc around the Manager. Sizes are px in
+ *  a 1920 × 1080 window. Once bent it sways along its curve while a swell runs through it, slowly and without end. */
+export const WALL = {
+  eye: 900, radius: 960, back: 420, pitch: 166, drop: 10, pop: 150,
+  sway: { by: 36, every: 28 }, swell: { by: 30, every: 11 },
+} as const;
+export const wallBend: Transition = t(SCENE.zoom * 2, CINEMA);
+export const wallFade: Transition = t(SCENE.swap);
+export const wallOpen: Transition = pullBack;
+export const WALL_RIPPLE = { step: SCENE.ripple, each: DUR.slow } as const;
+/** The wall's featured agents, in ms: the first set pops up as the bubble gets to "your team" (sooner coming back from
+ *  step 1), stays, then sinks back before the next one. Each pops like a bubble, one after another. */
+export const AGENT_SETS = { arriving: (BUBBLE_LAG + SCENE.zoom) * 1000, returning: SCENE.camera * 1000, stay: 5200, between: 620 } as const;
+export const agentPop = (k: number): Transition => ({ type: 'spring', visualDuration: 0.42, bounce: 0.5, delay: k * SCENE.ripple * 4 });
+export const agentSink = (k: number): Transition => ({ ...t(DUR.slow, EASE_IN), delay: k * SCENE.ripple * 1.5 });
+/** Welcome's opening close-up (`closeUp`), `k` of the way in. */
+export const WALL_CLOSE_UP = (k: number) =>
+  `translateY(${100 * k}px) translateZ(${410 * k}px) rotateX(${24 * k}deg) rotateY(${-19 * k}deg) rotateZ(${-7 * k}deg)`;
+/** The greeting's screen has no fade of its own, so the wall shows through it: its parts arrive one by one. */
+export const greetingScene: Variants = { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 0, transition: t(SCENE.swap, EASE_IN) } };
