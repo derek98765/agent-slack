@@ -268,3 +268,58 @@ describe('a reply split around a message sent while it was written (stage 38)', 
     expect(ids(groupMessages([m('u1', 'user', null, 0), m('u2', 'user', null, 3)], live))).toEqual([['u1'], ['live:t'], ['u2'], ['live:t#1']]);
   });
 });
+
+describe('a reply that paused on a question card', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString();
+  const ids = (groups: ReturnType<typeof groupMessages>) => groups.flatMap((g) => g.items.map((i) => i.id));
+  const card = (id: string, minute: number, agentId = 'A'): Message => ({
+    ...m(id, 'agent', agentId, minute), kind: 'ask',
+    blocks: [{ type: 'question', questions: [{ question: 'Topic?', header: '', options: [], multiSelect: false }], status: 'answered', reply: { answers: [{ selected: [], other: 'x' }] } }],
+  });
+  const ask = (id: string, minute: number): Message['blocks'] => [
+    { type: 'tool_use', id, name: 'AskUserQuestion', input: {}, at: at(minute) },
+    { type: 'tool_result', toolUseId: id, content: 'ok', isError: false, at: at(minute + 2) },
+  ];
+  // Asked just after minute 1 (the card is stored at 2), answered at 3, carried on at 4.
+  const reply: Message = {
+    ...m('a1', 'agent', 'A', 0), kind: 'chat', costUsd: 0.3,
+    blocks: [{ type: 'text', text: 'First, the topic.', at: at(1) }, ...ask('q', 1), { type: 'text', text: 'Got it.', at: at(4) }, { type: 'ran_in', workspaceId: null }],
+  };
+  const texts = (items: ReturnType<typeof groupMessages>[number]['items'], id: string) => {
+    const item = items.find((i) => i.id === id)!;
+    return messageParts(item.blocks, item.liveText, !item.cont).map((p) => (p.kind === 'tools' ? 'tools' : p.text));
+  };
+
+  it("puts what the agent wrote after the user's pick below the card", () => {
+    const groups = groupMessages([m('u1', 'user', null, 0), card('c1', 2), reply]);
+    expect(ids(groups)).toEqual(['u1', 'a1', 'c1', 'a1#1']);
+    const items = groups.flatMap((g) => g.items);
+    expect(texts(items, 'a1')).toEqual(['First, the topic.', 'tools']);
+    expect(texts(items, 'a1#1')).toEqual(['Got it.']);
+    expect(items.filter((i) => i.id.startsWith('a1')).map((i) => i.costUsd)).toEqual([null, 0.3]);
+  });
+  it('splits a live turn the same way, so nothing moves when it ends', () => {
+    const live = { turnId: 't', conversationId: 'c', agentId: 'A', startedAt: at(0), blocks: reply.blocks.slice(0, 3), liveText: 'Got it.\n\nMore\n' };
+    expect(ids(groupMessages([m('u1', 'user', null, 0), card('c1', 2)], live))).toEqual(['u1', 'live:t', 'c1', 'live:t#1']);
+  });
+  it("leaves another agent's reply whole", () => {
+    expect(ids(groupMessages([m('u1', 'user', null, 0), card('c1', 2, 'B'), reply]))).toEqual(['u1', 'a1', 'c1']);
+  });
+  it('keeps the cost on the reply when it was stopped at the question', () => {
+    const stopped = { ...reply, blocks: reply.blocks.filter((b) => !(b.type === 'text' && b.text === 'Got it.')) };
+    const items = groupMessages([m('u1', 'user', null, 0), card('c1', 2), stopped]).flatMap((g) => g.items);
+    expect(items.map((i) => [i.id, i.costUsd])).toEqual([['u1', null], ['a1', 0.3], ['c1', null]]);
+  });
+  it('shows a suggested task after the question it asked first', () => {
+    const offer: Message = { ...reply, blocks: [...reply.blocks, { type: 'task_offer', title: 'Deck', brief: 'Do it.', status: 'open' }] };
+    const items = groupMessages([m('u1', 'user', null, 0), card('c1', 2), offer]).flatMap((g) => g.items);
+    expect(items.map((i) => i.id)).toEqual(['u1', 'a1', 'c1', 'a1#1']);
+    expect(items.map((i) => i.blocks.some((b) => b.type === 'task_offer'))).toEqual([false, false, false, true]);
+  });
+  it("moves the Manager's assignments below the last card it paused on", () => {
+    const routing: Message = { ...m('r1', 'agent', 'A', 0), kind: 'routing', text: '@QA: go', blocks: [...ask('q', 1), ...ask('q2', 4), { type: 'text', text: '@QA: go' }] };
+    const groups = groupMessages([m('u1', 'user', null, 0), card('c1', 2), card('c2', 5), routing]);
+    expect(ids(groups)).toEqual(['u1', 'c1', 'c2', 'r1']);
+    expect(groups.at(-1)!.items.at(-1)!.createdAt).toBe(at(6));
+  });
+});
