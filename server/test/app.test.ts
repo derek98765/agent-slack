@@ -618,7 +618,6 @@ describe('REST', () => {
     const list = await (await call('GET', '/api/workspaces')).json();
     expect(list.workspaces.map((w: { name: string }) => w.name)).toEqual(['Default', 'plain-project', 'App']);
     expect(list).not.toHaveProperty('selectedId'); // stage 47: no selected project
-    expect(await (await call('GET', '/api/settings')).json()).toEqual({ tipsSeen: [] });
 
     expect((await call('PUT', `/api/workspaces/${git.id}`, { color: 'red' })).status).toBe(400);
     expect(await (await call('PUT', `/api/workspaces/${git.id}`, { name: 'Renamed' })).json()).toMatchObject({ name: 'Renamed', color: '#1264A3' });

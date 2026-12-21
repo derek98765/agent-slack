@@ -129,7 +129,7 @@ export function placeLine(item: ActivityItem, where: string | null): string {
     case 'plan': return `Plan${at}`;
     case 'approval': return `Approval${at}`;
     case 'task_assigned': return 'Task assigned to you';
-    case 'task_review': return 'Task moved to Review';
+    case 'task_review': return 'Task moved to Blocked';
     case 'task_ready': return 'Task ready for review';
     case 'cleanup': return 'Cleanup reminder';
     case 'problem': return `Problem${at}`;
@@ -160,7 +160,7 @@ export function headline(item: ActivityItem, who: string, where: string | null):
     case 'plan': return `${who} has a plan for you${at}`;
     case 'approval': return `${who} is waiting for an approval${at}`;
     case 'task_assigned': return 'A task was assigned to you';
-    case 'task_review': return 'A task moved to Review';
+    case 'task_review': return 'A task moved to Blocked';
     case 'task_ready': return 'A task is ready for review';
     case 'cleanup': return `${who}: ${item.text}`;
     case 'problem': return item.agentId ? `${who}'s reply ran into a problem${at}` : `Something went wrong${at}`;

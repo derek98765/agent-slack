@@ -1,11 +1,17 @@
 import type { TodoBarInfo } from 'shared';
 
-/** The bar's line after "TODO ·". */
-export function todoBarText({ open, run }: TodoBarInfo): string {
-  if (!run) return `${open} open`;
-  const count = `${run.done} of ${run.total} done`;
-  const now = { preparing: 'getting ready', building: `${run.working} working`, merging: 'putting it together', stopping: 'stopping…', interrupted: 'interrupted when the app restarted', elsewhere: 'running on your other laptop' }[run.state];
-  return [count, now, ...(open ? [`${open} waiting for the next Start`] : [])].join(' · ');
+/** The bar's two lines: what there is (`title`), and what Start does or how the run is going (`detail`). `project`: named
+ *  when the page shows several. */
+export function todoBarText({ open, run, maxLanes }: TodoBarInfo, project?: string): { title: string; detail: string } {
+  const where = project ? ` in ${project}` : '';
+  if (!run) {
+    return {
+      title: `${open} ${open === 1 ? 'task' : 'tasks'} ready to start${where}`,
+      detail: open === 1 ? 'Your team builds it, and a second agent checks it.' : `Your team builds them ${maxLanes > 1 ? 'side by side' : 'one by one'}, and a second agent checks each one.`,
+    };
+  }
+  const now = { preparing: 'Getting ready', building: `${run.working} working`, merging: 'Putting it together', stopping: 'Stopping…', interrupted: 'Interrupted when the app restarted', elsewhere: 'Running on your other laptop' }[run.state];
+  return { title: `${run.done} of ${run.total} done${where}`, detail: [now, ...(open ? [`${open} waiting for the next Start`] : [])].join(' · ') };
 }
 
 /** What the confirm says before a run. The field under it is the cost limit. */

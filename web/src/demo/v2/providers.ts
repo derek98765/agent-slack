@@ -1,5 +1,5 @@
 import type { ProviderSetup, SetupProviders } from 'shared';
-import type { Reply } from '../teamRound.ts';
+import type { Reply } from '../channelStage.ts';
 
 /** What the pretend Mac starts with (?state=…), to look at every state of the connect step. */
 export const STATES = ['new', 'signed-in', 'both', 'limit', 'expired', 'offline', 'plan', 'node', 'manual'] as const;

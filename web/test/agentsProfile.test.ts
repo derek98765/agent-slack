@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Agent, ConversationWithMembers } from 'shared';
 import { useStore } from '../src/store.ts';
 import { closeAgentsProfile, trackNav, useNav } from '../src/nav.ts';
-import { useOnboarding } from '../src/onboarding.ts';
 
 const agent = (id: string, over: Partial<Agent> = {}) => ({ id, name: id, slug: id, avatar: '', description: '', persona: '', engine: 'claude', createdAt: '', updatedAt: '', ...over }) as Agent;
 const admin = agent('Admin', { admin: true }), bea = agent('Bea'), loner = agent('Loner');
@@ -18,11 +17,10 @@ beforeEach(() => {
   localStorage.clear();
   answers = {
     '/api/workspaces': { workspaces: [], legacyWorktrees: [] }, '/api/conversations': [dm(admin), dm(bea)],
-    '/api/agents': [admin, bea, loner], '/api/profile': { displayName: 'Sam', avatar: '' }, '/api/unread': {}, '/api/settings': { tipsSeen: [] },
+    '/api/agents': [admin, bea, loner], '/api/profile': { displayName: 'Sam', avatar: '' }, '/api/unread': {},
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(answers[url] ?? [])));
   useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, agentsProfile: null, agents: [], conversations: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {} });
-  useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useNav.setState({ places: [], index: -1 });
 });
 afterEach(async () => { await settle(); vi.unstubAllGlobals(); });

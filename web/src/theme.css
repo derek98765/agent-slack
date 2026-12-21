@@ -149,7 +149,7 @@
   --mask-activity-edge: linear-gradient(to bottom, var(--ink) 55%, transparent);
   --mask-feed-top: linear-gradient(to bottom, transparent, var(--ink) 2lh);
   /* The agent status spinner: a grey arc fading round its tail, cut to a 2px ring. */
-  --grad-spinner: conic-gradient(from 0deg, transparent, var(--ink-muted));
+  --grad-spinner: conic-gradient(from 0deg, transparent, var(--ink-muted)); --grad-spinner-on-fill: conic-gradient(from 0deg, transparent, var(--white));
   --mask-fade-right: linear-gradient(to right, var(--ink) 30%, color-mix(in srgb, var(--ink) 25%, transparent));
   --mask-ring: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--ink) calc(100% - 1.5px));
   --filter-portrait-shine: saturate(4) brightness(1.05) drop-shadow(0 0 5px var(--accent-bright-soft));
@@ -398,7 +398,7 @@
   .avatar-choice, .task-card, .act-card, .file-card, .preview-shot, .search-hit, .agent-activity, .activity-row,
   .qc-row, .qc-icon-btn, .pager-num, .tpl-chip, .new-agent-tab, .mem-file, .details-row, .top-nav button, .top-status, .lightbox-btn,
   .emoji-picker button, .mode-pop button, .summary-label, .link-btn, .pill.link, .add-member-icon,
-  .task-col, .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
+  .tool-group-head, .queue-stop, .composer, .chg-file > button, .identity-photo-remove, .import-source,
   .card.pickable, .rail-me > *, .sb-section-actions, .sb-resizer, .tool-group-more, .task-title-input,
   .task-desc-empty, .add-member-row, .imp-id, .checkbox-box, .portrait-tool, .portrait-tool-circle, .lightbox-nav) {
   transition-property: background-color, color, border-color, box-shadow, opacity, transform;
@@ -465,8 +465,8 @@
 .search-pop { animation:pop-in-down var(--dur-base) var(--ease-out); transform-origin:top center; }
 .mode-pop { animation:pop-in-up var(--dur-base) var(--ease-out); transform-origin:bottom right; }
 .notify-banner { animation:pop-in-down var(--dur-slow) var(--ease-out); }
-/* Things that appear in the chat as they happen: who's thinking or typing, the queue, a tip, a pinned question. */
-.live-row, .queue-strip, .tip-card, .q-pinned > * { animation:pop-in-up var(--dur-base) var(--ease-out); }
+/* Things that appear in the chat as they happen: who's thinking or typing, the queue, a pinned question. */
+.live-row, .queue-strip, .q-pinned > * { animation:pop-in-up var(--dur-base) var(--ease-out); }
 /* Unread counts pop when they appear (a new count remounts under a new key). */
 @keyframes badge-pop { from { scale:.8; opacity:0; } }
 .sb-badge, .rail-badge, .act-tab-count { animation:badge-pop var(--dur-base) var(--ease-out); }
@@ -490,7 +490,7 @@
 @media (prefers-reduced-motion: reduce) {
   .skel { animation:none; }
   .ctx-menu, .search-pop, .mode-pop, .link-box, .emoji-picker, .mention-pop, .me-menu, .notify-banner,
-  .live-row, .queue-strip, .tip-card, .q-pinned > *, .sb-badge, .rail-badge, .act-tab-count, .copy-done, .tooltip, .tooltip[data-side] { animation-name:fade-in; }
+  .live-row, .queue-strip, .q-pinned > *, .sb-badge, .rail-badge, .act-tab-count, .copy-done, .tooltip, .tooltip[data-side] { animation-name:fade-in; }
   :where(.btn, .icon-btn, .more-btn, .send-btn, .mode-btn, .seg button, .tpl-chip, .pager-num, .sb-hint-btn, .top-nav button, .lightbox-btn, .qc-icon-btn,
     .card.pickable, .task-card, .act-card, .rail-icon, .rail-me > *) { transform:none !important; }
   .sb-chevron { transition:none; }
@@ -981,8 +981,21 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 /* The TODO bar (TodoBar.tsx): above the message box, and above the board (.board). */
 .todo-bars { display:flex; flex-direction:column; gap:var(--space-6); flex-shrink:0; margin:0 var(--space-20) var(--space-8); }
 .todo-bars.board { margin:0 var(--task-gutter) var(--space-16); }
-.todo-bar { display:flex; align-items:center; gap:var(--space-10); min-height:40px; padding:var(--space-6) var(--space-8) var(--space-6) var(--space-12); border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-muted); color:var(--ink); font-size:var(--text-ui); }
+.todo-bar { display:flex; align-items:center; gap:var(--space-12); padding:var(--space-8) var(--space-10); border:1px solid var(--accent-line); border-radius:var(--r-lg); background:var(--accent-soft); color:var(--ink); font-size:var(--text-ui); }
+.todo-mark { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:var(--r-md); background:var(--grad-tag); color:var(--white); }
+.todo-mark .agent-status-spinner { width:16px; height:16px; background:var(--grad-spinner-on-fill); }
+.todo-words { flex:1; min-width:0; line-height:1.35; }
+.todo-words > * { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.todo-words > b { font-size:var(--text-base); font-weight:900; }
+.todo-words > span { color:var(--ink-muted); }
 .todo-bar .btn { flex-shrink:0; }
+.todo-start, .todo-stop { height:32px; padding-inline:var(--space-16); }
+.todo-start { display:inline-flex; align-items:center; gap:var(--space-6); }
+/* Above the board it is the page's main action, so it is larger. */
+.todo-bars.board .todo-bar { gap:var(--space-16); padding:var(--space-12) var(--space-16); box-shadow:var(--shadow-card); }
+.todo-bars.board .todo-mark { width:40px; height:40px; }
+.todo-bars.board .todo-words > b { font-size:var(--text-heading); }
+.todo-bars.board :is(.todo-start, .todo-stop) { height:40px; padding-inline:var(--space-24); font-size:var(--text-lead); }
 .task-col-more { align-self:center; padding-block:var(--space-6); font-size:var(--text-ui); }
 .task-sub { display:flex; align-items:center; gap:var(--space-6); font-size:var(--text-ui); color:var(--ink-muted); min-width:0; }
 .task-controls { display:flex; align-items:center; gap:var(--space-12); max-width:100%; }
@@ -1014,12 +1027,14 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .pf-empty { padding:var(--space-12) var(--space-8); color:var(--ink-muted); }
 
 .task-board { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, minmax(180px, 1fr)); grid-template-rows:minmax(0, 1fr); align-items:start; gap:var(--space-12); padding:var(--space-12) var(--task-gutter) var(--space-24); overflow:auto; background:var(--surface); }
-.task-col { display:flex; flex-direction:column; gap:var(--space-8); min-height:0; max-height:100%; padding:var(--space-8); border-radius:var(--r-lg); border:1px solid transparent; background:color-mix(in srgb, var(--lane) 9%, var(--surface)); --lane:var(--ink-muted); }
-.task-col.s-backlog { --lane-line:16%; --lane-pill:24%; background:color-mix(in srgb, var(--lane) 6%, var(--surface)); }
+.task-col { position:relative; isolation:isolate; display:flex; flex-direction:column; gap:var(--space-8); min-height:0; max-height:100%; padding:calc(var(--space-8) + var(--space-hairline)); --lane:var(--ink-muted); }
+/* The lane's colour is a box of its own behind the content, so it can grow and shrink smoothly (TaskBoard.tsx). */
+.task-col-box { position:absolute; inset:0; z-index:-1; border-radius:var(--r-lg); border:1px solid transparent; background:color-mix(in srgb, var(--lane) var(--lane-fill, 9%), var(--surface)); transition:border-color var(--dur-fast) var(--ease-out); }
+.task-col.s-backlog { --lane-line:16%; --lane-pill:24%; --lane-fill:6%; }
 .task-col.s-in_progress { --lane-pill:30%; --lane-line:18%; --lane:var(--blue); --lane-action-ink:color-mix(in srgb, var(--blue) 70%, var(--ink)); }
 .task-col.s-review { --lane-dot:color-mix(in srgb, var(--yellow) 65%, var(--warn-ink)); --lane:var(--yellow); --lane-action-ink:var(--warn-ink); }
 .task-col.s-done { --lane-pill:30%; --lane-dot:color-mix(in srgb, var(--green) 55%, var(--success-ink)); --lane:var(--green); --lane-action-ink:var(--success-ink); }
-.task-col.drop-over { border-color:var(--accent); }
+.task-col.drop-over .task-col-box { border-color:var(--accent); }
 .task-col-head { display:flex; align-items:center; gap:var(--space-8); min-height:29px; flex-shrink:0; padding-inline:var(--space-4); }
 .pill.task-col-title { color:color-mix(in srgb, var(--lane-action-ink, var(--lane)) 75%, var(--ink)); background:color-mix(in srgb, var(--lane) var(--lane-pill, 40%), var(--surface)); }
 .pill.lg.task-col-title { padding-inline:var(--space-12) var(--space-16); }
@@ -1030,7 +1045,8 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-col-new:focus-visible { outline-offset:-3px; }
 /* The scrollbar sits out in the lane's padding, 2px from its edge, not against the cards: the body reaches 5px into the
    padding and always keeps room for the bar (scrollbar-gutter), so cards line up with New task in every lane. */
-.task-col-body { overflow-y:auto; scrollbar-gutter:stable; margin-right:calc(-1 * var(--space-6)); padding-right:var(--space-hairline); display:flex; flex-direction:column; gap:var(--space-8); min-height:0; }
+.task-col-body:empty { display:none; }
+.task-col-body { position:relative; overflow-y:auto; scrollbar-gutter:stable; margin-right:calc(-1 * var(--space-6)); padding-right:var(--space-hairline); display:flex; flex-direction:column; gap:var(--space-8); min-height:0; }
 .task-card { background:var(--surface); border:1px solid var(--line-soft); border-radius:var(--r-md); padding:var(--space-12) var(--space-16); cursor:grab; box-shadow:var(--shadow-rest); }
 .task-card:hover { border-color:var(--line-strong); box-shadow:var(--shadow-card); }
 .task-card.active { border-color:var(--accent); box-shadow:var(--ring); }
@@ -1235,7 +1251,8 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 
 /* Stage 16: who is working on a task, its channel link, and start errors */
 .task-work { display:inline-flex; align-items:center; gap:var(--space-6); opacity:.55; }
-.task-work.live { opacity:1; }
+.task-work.live { opacity:1; animation:pulse var(--dur-breathe) var(--ease-loop) infinite; }
+@media (prefers-reduced-motion: reduce) { .task-work.live { animation:none; } }
 .task-stack { display:inline-flex; }
 .task-stack > * + * { margin-left:calc(-1 * var(--space-6)); }
 .task-stack .task-face { box-shadow:var(--shadow-avatar-halo); border-radius:var(--r-md); }

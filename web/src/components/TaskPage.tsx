@@ -1,5 +1,4 @@
 import OneBanner from './OneBanner.tsx';
-import { ContextTip } from './TipCard.tsx';
 import { Button } from './ui/Controls.tsx';
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -51,7 +50,6 @@ export default function TaskPage() {
     <main className="task-page flex min-h-0 min-w-0">
       <div className="task-main flex flex-col flex-1 min-w-0 min-h-0"
         onFocusCapture={(event) => { lastTaskControl.current = event.target; }}>
-        <ContextTip kind="tasks" ready={tasks.length > 0 && loaded} scope="tasks" />
         <header className="task-header">
           <div className="task-head">
             <div className="min-w-0">

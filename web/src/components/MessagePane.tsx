@@ -26,7 +26,6 @@ import { AgentAvatar } from './Avatar.tsx';
 import { learnFromSession } from '../sessionReview.ts';
 import Icon from './Icon.tsx';
 import { openMenuUnder } from '../menu.tsx';
-import TipCard, { ContextTip } from './TipCard.tsx';
 import ProjectChip from './ProjectChip.tsx';
 import TodoBars from './TodoBar.tsx';
 import { replyProjects } from '../dmProject.ts';
@@ -425,11 +424,6 @@ export default function MessagePane() {
         {conv.kind === 'group' && !conv.isMain && conv.taskId && <ChannelArchiveOffer channel={conv} taskStatus={task?.status} />}
         <PinnedQuestions items={pinned} askable={!primary || ENGINES[primary.engine].approvals} />
         {conv.members.map((m) => <SwitchNotice key={m.id} agent={m} here={conv.id} focusNext={() => composer.focus?.()} />)}
-        <ContextTip kind="memory" scope={conv.id} ready={list.some((message) =>
-          (message.sender === 'system' && /updated team memory:/.test(message.text)) ||
-          message.blocks.some((b) => b.type === 'file_changes' && b.files.some(({ path }) => /(?:^|\/)MEMORY\.md$/.test(path)))
-        )} />
-        <TipCard conv={conv} hasApproval={pending.length > 0} folder={target ? shorten(target.cwd) : null} />
         <AgentStatusBar key={conv.id} conversationId={conv.id} direct={conv.kind === 'direct'} orchestratorId={conv.orchestratorId}
           turns={lives} waves={waves} agents={agentById} approvals={pending} waiting={waitingFor} selected={shownTrace} onOpen={openActivity} onOpenTeam={openTeam} />
         {primary && ENGINES[primary.engine].localFiles && <ProjectChip conv={conv} />}

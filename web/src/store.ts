@@ -5,7 +5,6 @@ import { useActivity } from './activity.ts';
 import { api, type ArchiveResult, type ChannelKind, type Decision, type DirListing, type LimitsBody } from './api.ts';
 import { useSetup } from './setup.ts';
 import { useTasks } from './tasks.ts';
-import { useOnboarding } from './onboarding.ts';
 import { useMenu } from './menu.tsx';
 
 export type { LiveTurn } from 'shared';
@@ -19,7 +18,7 @@ export type Panel =
 export type ProjectSection = 'general' | 'folder' | 'worktrees' | 'memory' | 'usage';
 
 /** Account settings' sections, in their order. */
-export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'projects' | 'usage' | 'tips';
+export type AccountSection = 'profile' | 'appearance' | 'notifications' | 'projects' | 'usage';
 
 /** The create agent modal's side tabs: an empty (or template-filled) form, the template list, or import. */
 export type NewAgentTab = 'custom' | 'templates' | 'import';
@@ -216,7 +215,6 @@ export const useStore = create<State>((set, get) => ({
     void api.sync().then((sync) => set({ sync }), () => { /* an older server: no banner */ });
     await get().loadWorkspaces();
     // The tips only show in places, so the app never waits for them: late, they still show.
-    void useOnboarding.getState().load().catch(() => { /* Tips may not be loaded yet. */ });
     const [conversations, profile, unread, agents] = await Promise.all([api.conversations(), api.profile(), api.unread(), api.agents().catch(() => [])]);
     set({ conversations, profile, unread, agents, loaded: true });
     void get().loadQueues();

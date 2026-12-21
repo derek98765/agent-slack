@@ -447,15 +447,13 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Removed the project ${ws.name}. The folder ${ws.path ?? ''} is still on disk.`;
     }), { alwaysLoad: true }),
 
-    tool('change_settings', "Change the app's settings: the user's display name, or bring the tips back.", {
-      displayName: z.string().optional(),
-      showTipsAgain: z.boolean().optional(),
+    tool('change_settings', "Change the user's display name.", {
+      displayName: z.string(),
     }, (a) => run(async () => {
-      const done: string[] = [];
-      if (a.displayName?.trim()) { await call('PUT', '/api/profile', { displayName: a.displayName.trim() }); done.push(`display name is ${a.displayName.trim()}`); }
-      if (a.showTipsAgain) { await call('PUT', '/api/settings', { tipsSeen: [] }); done.push('tips will show again'); }
-      if (!done.length) throw new Error('Nothing to change.');
-      return `Done: ${done.join('; ')}.`;
+      const name = a.displayName.trim();
+      if (!name) throw new Error('Nothing to change.');
+      await call('PUT', '/api/profile', { displayName: name });
+      return `Done: display name is ${name}.`;
     }), { alwaysLoad: true }),
   ];
 

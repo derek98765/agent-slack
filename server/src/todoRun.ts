@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { ENGINES, canWrite, onVacation, type Agent, type ConversationWithMembers, type TodoBarInfo } from 'shared';
+import { ENGINES, canWrite, onVacation, type Agent, type ConversationWithMembers, type Task, type TodoBarInfo } from 'shared';
 import { ChannelError, createChannel, type ChannelDeps } from './channels.ts';
 import { estimateNote, money } from './laneReport.ts';
 import type { LaneMerger } from './laneMerge.ts';
@@ -63,14 +63,19 @@ export interface TodoRunDeps extends ChannelDeps {
 
 /** Stage 54: building a project's open TODO items with the team. Start approves the items open then; the Manager groups
  *  them into lanes (open_lanes) and the lane machinery of stage 49 builds, reviews and merges them. What must not depend
- *  on the model is here: which items are in the run, the cost limit, what counts as done, Stop, and ticking rows off. A
- *  row turns Done at the end, once its item passed review and its work is in the run's branch; every other row stays as
- *  it was, and the next Start takes it again. */
+ *  on the model is here: which items are in the run, the cost limit, what counts as done, Stop, and moving the rows. A
+ *  row turns Partial (In progress on the board) when its lane gets to it, and Done at the end, once its item passed review
+ *  and its work is in the run's branch; every other row is Open again then, and the next Start takes it again. */
 export class TodoRuns {
   /** Runs started or continued since the app started. Any other running one was interrupted by a restart. */
   private alive = new Set<string>();
   private starting = new Set<string>();
   private stopping = new Map<string, Promise<void>>();
+  /** Per project, the card moves under way, one after another: the end of a run waits for them. */
+  private moving = new Map<string, Promise<void>>();
+  /** The items a run already moved to In progress (`channelId:itemId`). Each moves once, so a row
+   *  someone changes in the file stays that way. */
+  private moved = new Set<string>();
 
   constructor(private readonly d: TodoRunDeps) {
     const { orchestrator, lanes, merger, bus } = d;
@@ -87,7 +92,7 @@ export class TodoRuns {
     lanes.endReason = async (id) => { const end = (await this.runOf(id))?.end; return end ? END_WORDS[end] : null; };
     merger.stopped = async (id) => !!(await this.runOf(id))?.end;
     bus.subscribe((e) => {
-      if (e.type === 'conversation.changed' && e.conversation.lane) later(async () => { const run = await this.runOf(e.conversation.id); if (run) this.changed(run); });
+      if (e.type === 'conversation.changed' && e.conversation.lane) later(async () => { const run = await this.runOf(e.conversation.id); if (run) { this.changed(run); await this.moveCards(run.workspaceId); } });
       // Its cost is saved right after the turn ends.
       const id = e.type === 'turn.done' ? e.message.conversationId : e.type === 'turn.silent' ? e.conversationId : null;
       if (id) setTimeout(() => later(async () => { const run = await this.runOf(id); if (run) { this.changed(run); await this.overLimit(run); } }), 200).unref();
@@ -123,6 +128,16 @@ export class TodoRuns {
   async has(conversationId: string): Promise<boolean> { return !!await this.runOf(conversationId); }
   async hasItem(workspaceId: string, itemId: string | null | undefined): Promise<boolean> {
     return !!itemId && !!(await this.current(workspaceId))?.items.some((i) => i.id === itemId);
+  }
+
+  /** Why the user can't move this card now: the run going on has it, as one of its items or as a channel's card. A run
+   *  can't stop one item. Null when nothing holds it. */
+  async holds(task: Pick<Task, 'workspaceId' | 'todoId' | 'conversationId'>): Promise<string | null> {
+    const run = await this.current(task.workspaceId);
+    if (!run || !(await this.hasItem(task.workspaceId, task.todoId) || (task.conversationId && await this.has(task.conversationId)))) return null;
+    return run.machineId === this.d.db.machineId
+      ? "The team is building this as part of the TODO, and one task can't be stopped on its own. To move it, press Stop on the TODO bar first."
+      : 'The team is building this as part of the TODO on your other laptop. To move it, stop the TODO there first.';
   }
 
   // ---- cost
@@ -247,7 +262,7 @@ export class TodoRuns {
       `  For each lane name "builders", one agent per item in the lane's order, picked for that item: a designer for a new screen, flow or feature; a visual designer when only the look changes; a bug fixer or developer for the rest. Name a "reviewer" who builds nothing in that lane. Only use agents from your list.`,
       `  When you assign a reviewer, tell them to start the review with PASS or FAIL. An item counts as done only after its builder replied and its reviewer then answered PASS; if a review doesn't say, ask the reviewer again for PASS or FAIL.`,
       `- Then assign lane 1's first item here: its builder, THEN its reviewer.`,
-      `Don't change these items' status: the app marks them Done.`,
+      `Don't change these items' status: the app marks them Partial while they are built, and Done at the end.`,
     ].join('\n');
   }
 
@@ -302,6 +317,28 @@ export class TodoRuns {
   }
 
   // ---- while it runs
+
+  /** Moves the item each running lane is on now to In progress: the first one it hasn't reported yet. */
+  private moveCards(workspaceId: string): Promise<void> {
+    const { db, lanes, todos, tasks } = this.d;
+    const next = (this.moving.get(workspaceId) ?? Promise.resolve()).then(async () => {
+      const run = await this.current(workspaceId);
+      if (!run || run.end || run.machineId !== db.machineId) return;
+      const plan = await lanes.planOf(run.channelId);
+      if (plan?.phase !== 'running') return;
+      for (const [i, id] of plan.laneIds.entries()) {
+        const state = await lanes.stateOf(id);
+        const n = state?.status === 'running' ? plan.lanes[i].items.find((x) => !state.items.some((r) => r.n === x)) : undefined;
+        const item = n === undefined ? undefined : run.items[n - 1];
+        const key = `${run.channelId}:${item?.id}`;
+        if (!item || this.moved.has(key)) continue;
+        this.moved.add(key);
+        if ((await tasks.list(workspaceId)).find((t) => t.todoId === item.id)?.status === 'backlog') await todos.updateItem(workspaceId, item.id, { status: 'in_progress' });
+      }
+    }).catch((e) => console.error('TODO run:', e));
+    this.moving.set(workspaceId, next);
+    return next;
+  }
 
   /** Nobody but the app decides that an item is done. For each item reported done, since the last item that was recorded:
    *  its own builder replied, then the reviewer replied after that with a clear PASS (not a FAIL, and not unclear), and
@@ -431,6 +468,7 @@ export class TodoRuns {
     const run = await this.runOf(channelId);
     if (!run || run.channelId !== channelId) return false;
     const { db, lanes, todos, tasks, bus } = this.d;
+    await this.moving.get(run.workspaceId);
     const conv = (await db.getConversation(channelId))!;
     const plan = await lanes.planOf(channelId);
     const git = !!conv.branch;
@@ -454,7 +492,7 @@ export class TodoRuns {
     }
     for (const item of run.items) if (!results.some((r) => r.item.id === item.id)) results.push({ item, done: false, why: END_WORDS[run.end ?? 'stuck'], branch: null });
     // A row the user (or an agent) rewrote while the run went on is no longer what was approved and built: leave it open.
-    const now = new Map((await todos.openItems(run.workspaceId).catch(() => [])).map((i) => [i.id, seenOf(i)]));
+    const now = new Map((await todos.openItems(run.workspaceId, { started: true }).catch(() => [])).map((i) => [i.id, seenOf(i)]));
     for (const r of results) {
       if (r.done && r.item.seen && now.has(r.item.id) && now.get(r.item.id) !== r.item.seen) {
         r.done = false;
@@ -466,6 +504,12 @@ export class TodoRuns {
       try { await todos.updateItem(run.workspaceId, r.item.id, { status: 'done' }); } catch (e) { unticked.push(`- ${r.item.title}: ${e instanceof Error ? e.message : e}`); }
     }
     const open = results.filter((r) => !r.done);
+    // Nobody works on these any more: back to To-do, for the next Start.
+    const cards = await tasks.list(run.workspaceId);
+    for (const r of open) {
+      if (cards.find((t) => t.todoId === r.item.id)?.status !== 'in_progress') continue;
+      try { await todos.updateItem(run.workspaceId, r.item.id, { status: 'backlog' }); } catch (e) { console.error('TODO run:', e); }
+    }
     // Half-finished work may not be committed: say in which folder it is, here and to the next run.
     const loose = new Map<string, string>();
     for (const branch of uniq(open.flatMap((r) => r.branch ?? []))) {

@@ -7,7 +7,7 @@ import {
   AGENT_ENGINES, AGENT_STATUSES, attachmentLine, onVacation, BUILT_IN_TEMPLATES, nextFreeName, CODEX_EFFORTS, CODEX_SANDBOXES, isCodexEffort, DISCUSS_ROUNDS_MAX, REPLY_LENGTHS,
   isDiscussionChannel, isProjectPlanningChannel, projectOfferOf, checkPlanReply, currentTeamProposal, FIRST_CHAT_REPLY_TYPING_MS, planAnswerMessageText, questionOf, type Message, type PlanReply, REACTIONS, type Reaction,
   type Agent, type AgentEngine, type ConversationMode, type ConversationUsage, type EnginesInfo, type MindDetails, type ReplyLength,
-  type ConversationWithMembers, type Workspace, TIP_KINDS, type TipKind,
+  type ConversationWithMembers, type Workspace,
   ENGINES, ENGINE_FIELDS, CLI_ENGINES, USAGE_PERIODS, PORTRAIT_AVATAR, engineStatus, leavesEngine, sidebarColumn, type EngineSettings, type SwitchWhen, type TaskResultState, PREVIEW_PAGES_MAX } from 'shared';
 import { setAdmin } from './admin.ts';
 import { addChannelMembers, ChannelError, ChannelOps, createChannel, ensureMainChannel, parseBranch } from './channels.ts';
@@ -224,7 +224,7 @@ type TaskBody = {
   title?: unknown; description?: unknown; status?: unknown; assignee?: unknown; priority?: unknown;
   branch?: unknown; conversationId?: unknown; index?: unknown;
   /** With `index`: it counts every project's cards in the column, as the Tasks board shows them (stage 47). */
-  acrossProjects?: unknown;
+  acrossProjects?: unknown; stop?: unknown;
   /** The title and description the form started from (a card from TODO.md): a save over newer text is refused. */
   base?: unknown;
 };
@@ -315,16 +315,18 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     opened: (lane: ConversationWithMembers) => quietly(activity.workOpened(lane, db.admin()?.id ?? null, lane.members.filter((m) => !m.admin).map((m) => m.name))),
   };
   const todoRuns = new TodoRuns({ ...channelDeps, todos, orchestrator, lanes: laneRuns, merger: laneMerges, openLanes: startsLanes });
-  flow.inRun = { channel: (id) => todoRuns.has(id), task: (t) => todoRuns.hasItem(t.workspaceId, t.todoId) };
+  flow.inRun = (id) => todoRuns.has(id);
   laneMerges.onMerged = async (id) => {
     // A TODO run posts its own report; other lane runs get the lanes' one.
     if (!await todoRuns.finish(id)) await postLaneReport({ db, bus, userName }, id);
     await previews?.finishLanes(id).catch((err: unknown) => console.error('previews:', err));
     await chatTasks.report(id);
   };
+  /** Stops everything in a conversation and waits until it's quiet. */
+  const stopAll = async (id: string) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); };
   const ops = new ChannelOps({
     ...channelDeps, busy, prune: () => activity.prune(), inRun: (id) => todoRuns.has(id), closing: async (id) => { await previews?.close(id); },
-    stop: async (id) => { chatTasks.stopped(id); orchestrator.stop(id); await orchestrator.whenIdle(id); },
+    stop: stopAll,
   });
   const cleanup = new CleanupReminder({ db, bus, ops, now });
   if (startCleanup) cleanup.start();
@@ -374,7 +376,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
 
   addSessionReviewRoutes(app, sessionReviews);
   addTodoRoutes(app, {
-    db, bus, tasks, todos, busy, runs: todoRuns, started: () => markTipSeen('add_todo'),
+    db, bus, tasks, todos, busy, runs: todoRuns,
     ask: async (id, text) => {
       const message = await db.insertMessage({ conversationId: id, sender: 'user', text });
       bus.emit({ type: 'message.created', message });
@@ -1249,10 +1251,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     if (body.workspaceId !== undefined && typeof body.workspaceId !== 'string') return c.json({ error: 'workspaceId must be a project id' }, 400);
     if (body.option !== undefined && !Number.isInteger(body.option)) return c.json({ error: 'option must be a number' }, 400);
     try {
-      const started = await chatTasks.start(c.req.param('id'), body.workspaceId, body.option as number | undefined);
-      // The card's tip has done its job.
-      await markTipSeen('start_task');
-      return c.json(started, 201);
+      return c.json(await chatTasks.start(c.req.param('id'), body.workspaceId, body.option as number | undefined), 201);
     } catch (e) { return refused(c, e); }
   });
   /** "Add to TODO" on a suggested task (stage 53): `{ workspaceId }` when the chat has no project. */
@@ -1260,9 +1259,7 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     const body = (await c.req.json().catch(() => ({}))) as { workspaceId?: unknown };
     if (body.workspaceId !== undefined && typeof body.workspaceId !== 'string') return c.json({ error: 'workspaceId must be a project id' }, 400);
     try {
-      const message = await chatTasks.addToTodo(c.req.param('id'), body.workspaceId);
-      await markTipSeen('add_todo');
-      return c.json({ message }, 201);
+      return c.json({ message: await chatTasks.addToTodo(c.req.param('id'), body.workspaceId) }, 201);
     } catch (e) { return refused(c, e); }
   });
   /** "Keep chatting" on a suggested task: no choice yet. */
@@ -1685,7 +1682,8 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       : (await tasks.create(ws.id, { ...item, description: parsed.patch.description ?? '', ...own }, parsed.index));
     bus.emit({ type: 'task.changed', task });
     (await activity.taskChanged(null, task));
-    return c.json(task, 201);
+    // A card added under In progress is handed over like one moved there. One made for a channel is already at work.
+    return c.json(task.status === 'in_progress' && !task.conversationId ? await flow.start(task) : task, 201);
   });
 
   /** Edits fields; `status` + `index` moves the card (index counts the target column without this card). */
@@ -1706,6 +1704,12 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     // A new title renames only the card: its channel keeps its name. A patch that includes `branch` can still move the branch (and the channel with it).
     const from = (body.base && typeof body.base === 'object' ? body.base : {}) as Record<string, unknown>;
     const base = Object.fromEntries((['title', 'description'] as const).filter((k) => typeof from[k] === 'string').map((k) => [k, from[k] as string]));
+    // A card at work only leaves its column when the user says to stop: nobody goes on working on a card that says otherwise.
+    const moves = parsed.patch.status !== undefined && parsed.patch.status !== cur.status;
+    const held = moves ? await todoRuns.holds(cur) : null;
+    if (held) return c.json({ error: held, inRun: true }, 409);
+    const stops = moves && parsed.patch.status !== 'in_progress' && !!cur.conversationId && busy(cur.conversationId);
+    if (stops && body.stop !== true) return c.json({ error: 'agents are still working on this task', busy: true }, 409);
     let task = (await tasks.update(cur.id, parsed.patch, parsed.index, body.acrossProjects === true, base))!;
     bus.emit({ type: 'task.changed', task });
     if (moveChannel && task.branch) {
@@ -1714,19 +1718,20 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
       bus.emit({ type: 'message.created', message: note });
       bus.emit({ type: 'conversation.changed', conversation: (await db.getConversation(moveChannel.id))! });
     }
+    // After the move, so the round that ends here isn't reported as ready for review.
+    if (stops) await stopAll(cur.conversationId!);
     (await activity.taskChanged(cur, task));
     // Moving the card is how work is handed over: the flow may make the channel and start the PM.
     if (task.status !== cur.status) task = (await flow.onMove(cur, task));
     return c.json(task);
   });
 
-  /** Runs the start step again (after a start error): staffing for In progress, a review for Review. */
+  /** Runs the start step again (after a start error). */
   app.post('/api/tasks/:id/start', async (c) => {
     const task = (await tasks.get(c.req.param('id')));
     if (!task) return c.json({ error: 'not found' }, 404);
-    const kind = task.status === 'in_progress' ? 'staff' : task.status === 'review' ? 'review' : null;
-    if (!kind) return c.json({ error: 'only a task in In progress or Review can be started' }, 400);
-    return c.json((await flow.start(task, kind)));
+    if (task.status !== 'in_progress') return c.json({ error: 'only a task in In progress can be started' }, 400);
+    return c.json(await flow.start(task));
   });
 
   // ---- a channel's branch: changes, merge, pull request
@@ -1839,16 +1844,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
   });
 
   // ---- settings
-  const tipsSeen = async (): Promise<TipKind[]> => {
-    try { const v = JSON.parse((await db.getSetting('tips_seen')) ?? '[]'); return Array.isArray(v) ? v.filter((k): k is TipKind => TIP_KINDS.includes(k)) : []; }
-    catch { return []; }
-  };
-  const markTipSeen = async (kind: TipKind) => {
-    const seen = await tipsSeen();
-    if (!seen.includes(kind)) await db.setSetting('tips_seen', JSON.stringify([...seen, kind]));
-  };
-  const settings = async () => ({ tipsSeen: await tipsSeen() });
-  app.get('/api/settings', async (c) => c.json(await settings()));
   app.get('/api/settings/project-location', async (c) => c.json(await projectLocation(db)));
   app.put('/api/settings/project-location', async (c) => {
     const { path: value } = (await c.req.json().catch(() => ({}))) as { path?: unknown };
@@ -1860,20 +1855,6 @@ export function createApp({ db, bus, turns, orchestrator, approvals, questions =
     await setProjectLocation(db, path === null ? null : resolve(path));
     return c.json(await projectLocation(db));
   });
-  /** `tipSeen` marks one tip as shown; `tipsSeen: []` ("Show tips again") brings them all back. */
-  app.put('/api/settings', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { tipSeen?: unknown; tipsSeen?: unknown };
-    if (body.tipSeen !== undefined) {
-      if (!TIP_KINDS.includes(body.tipSeen as TipKind)) return c.json({ error: `tipSeen must be one of ${TIP_KINDS.join(', ')}` }, 400);
-      await markTipSeen(body.tipSeen as TipKind);
-    }
-    if (body.tipsSeen !== undefined) {
-      if (!Array.isArray(body.tipsSeen) || !body.tipsSeen.every((k) => TIP_KINDS.includes(k as TipKind))) return c.json({ error: `tipsSeen must be a list of ${TIP_KINDS.join(', ')}` }, 400);
-      await db.setSetting('tips_seen', body.tipsSeen.length ? JSON.stringify([...new Set(body.tipsSeen)]) : null);
-    }
-    return c.json(await settings());
-  });
-
   // ---- the user's display name and avatar
   // ---- data sync between laptops
   app.get('/api/sync', (c) => c.json(sync?.get() ?? SYNC_OFF));

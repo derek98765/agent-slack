@@ -3,7 +3,6 @@ import type { TodoBarInfo } from 'shared';
 import { api } from '../api.ts';
 import { ask, errText, promptText, tell } from '../dialog.tsx';
 import { openSelectMenu } from '../menu.tsx';
-import { useOnboarding } from '../onboarding.ts';
 import { serverEventListeners, useStore } from '../store.ts';
 import { todoBarText, startBody } from '../todoBar.ts';
 import Icon from './Icon.tsx';
@@ -38,14 +37,22 @@ async function startTodo(bar: TodoBarInfo, name: string): Promise<void> {
   if (typed === null) return;
   const limit = Number(typed.replace(/^\$/, ''));
   if (!(limit > 0) || limit > 1000) return tell('Type an amount above $0 and up to $1000, like 10.', 'Check the cost limit');
-  try { await api.startTodo(bar.workspaceId, limit, bar.open); useOnboarding.getState().tipUsed('add_todo'); } catch (e) { await tell(errText(e), "Couldn't start"); }
+  try { await api.startTodo(bar.workspaceId, limit, bar.open); } catch (e) { await tell(errText(e), "Couldn't start"); }
 }
 
 async function stopTodo(id: string): Promise<void> {
   if (!await ask({ title: 'Stop building the TODO?', confirmLabel: 'Stop', danger: true,
-    body: 'Everyone stops right away. Parts that are finished and checked are kept and ticked off. The other items stay open, and half-finished work stays in its own channel. The next Start takes them again.' })) return;
+    body: 'Everyone stops right away. Parts that are finished and checked are kept and ticked off. The other items go back to To-do, and half-finished work stays in its own channel. The next Start takes them again.' })) return;
   try { await api.stopTodo(id); } catch (e) { void tell(errText(e)); }
 }
+
+/** The bar's square: a list, or a spinner while the team works. */
+const Mark = ({ going = false }: { going?: boolean }) => (
+  <span className="todo-mark" aria-hidden>{going ? <span className="agent-status-spinner" /> : <Icon name="list-ul" size={18} />}</span>
+);
+const Words = ({ title, detail }: { title: string; detail: string }) => (
+  <span className="todo-words" aria-live="polite"><b className="num">{title}</b><span className="num">{detail}</span></span>
+);
 
 /** One project's TODO: what is open and Start, or how far the team is and Stop (stage 54). */
 function Bar({ bar, name, label }: { bar: TodoBarInfo; name: string; label: boolean }) {
@@ -54,15 +61,17 @@ function Bar({ bar, name, label }: { bar: TodoBarInfo; name: string; label: bool
   const { run } = bar;
   const act = async (fn: () => Promise<void>) => { setBusy(true); try { await fn(); } finally { setBusy(false); } };
   const open = (id: string) => { show(id, null).catch((e: unknown) => void tell(errText(e))); };
+  const { title, detail } = todoBarText(bar, label ? name : undefined);
+  const going = !!run && !['interrupted', 'elsewhere'].includes(run.state);
   return (
-    <div className="todo-bar" role="region" aria-label={`TODO of ${name}`}>
-      {run && !['interrupted', 'elsewhere'].includes(run.state) ? <span className="agent-status-spinner text-accent" aria-hidden /> : <Icon name="list-ul" size={14} className="shrink-0" />}
-      <span className="min-w-0 flex-1 truncate" aria-live="polite"><b>TODO{label && ` of ${name}`}</b> · <span className="num">{todoBarText(bar)}</span></span>
+    <div className="todo-bar" role="region" aria-label={`Open tasks of ${name}`}>
+      <Mark going={going} />
+      <Words title={title} detail={detail} />
       {run?.needsYou && <Button appearance="link" className="shrink-0" onClick={() => open(run.needsYou!.id)}>#{run.needsYou.title} needs your answer</Button>}
       {run && !run.needsYou && <Button appearance="link" className="shrink-0" onClick={() => open(run.channelId)}>#{run.title}</Button>}
-      {!run && <Button compact appearance="primary" disabled={busy} onClick={() => void act(() => startTodo(bar, name))}>Start</Button>}
-      {run?.state === 'interrupted' && <Button compact appearance="primary" disabled={busy} onClick={() => void act(() => api.continueTodo(bar.workspaceId).catch((e) => tell(errText(e))))}>Continue</Button>}
-      {run && run.state !== 'elsewhere' && <Button compact disabled={busy || run.state === 'stopping'} onClick={() => void act(() => stopTodo(bar.workspaceId))}>Stop</Button>}
+      {!run && <Button appearance="primary" className="todo-start" disabled={busy} onClick={() => void act(() => startTodo(bar, name))}><Icon name="play" size={14} />Start</Button>}
+      {run?.state === 'interrupted' && <Button appearance="primary" className="todo-start" disabled={busy} onClick={() => void act(() => api.continueTodo(bar.workspaceId).catch((e) => tell(errText(e))))}><Icon name="play" size={14} />Continue</Button>}
+      {run && run.state !== 'elsewhere' && <Button className="todo-stop" disabled={busy || run.state === 'stopping'} onClick={() => void act(() => stopTodo(bar.workspaceId))}>Stop</Button>}
     </div>
   );
 }
@@ -80,11 +89,11 @@ export default function TodoBars({ projects, board = false }: { projects: { id: 
       {running.map((b) => <Bar key={b.workspaceId} bar={b} name={name(b)} label={projects.length > 1} />)}
       {ready.length === 1 && <Bar bar={ready[0]} name={name(ready[0])} label={projects.length > 1} />}
       {ready.length > 1 && (
-        <div className="todo-bar" role="region" aria-label="TODO">
-          <Icon name="list-ul" size={14} className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate"><b>TODO</b> · <span className="num">{ready.reduce((n, b) => n + b.open, 0)} open in {ready.length} projects</span></span>
-          <Button compact appearance="primary" aria-haspopup="menu" onClick={(e) => openSelectMenu(e.currentTarget, ready.map((b) => ({ icon: 'list-ul' as const, label: name(b), hint: `${b.open} open`, onSelect: () => startTodo(b, name(b)) })))}>
-            Start<Icon name="chevron-down" size={12} className="inline -mt-0.5 ml-1" />
+        <div className="todo-bar" role="region" aria-label="Open tasks">
+          <Mark />
+          <Words title={`${ready.reduce((n, b) => n + b.open, 0)} tasks ready to start`} detail={`In ${ready.length} projects. Pick the one to start.`} />
+          <Button appearance="primary" className="todo-start" aria-haspopup="menu" onClick={(e) => openSelectMenu(e.currentTarget, ready.map((b) => ({ icon: 'list-ul' as const, label: name(b), hint: `${b.open} open`, onSelect: () => startTodo(b, name(b)) })))}>
+            <Icon name="play" size={14} />Start<Icon name="chevron-down" size={14} />
           </Button>
         </div>
       )}

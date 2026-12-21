@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import type { ConversationWithMembers, TodoBarInfo } from 'shared';
+import type { ConversationWithMembers, Task, TodoBarInfo } from 'shared';
 import { createApp } from '../src/app.ts';
 import { ensureAdmin } from '../src/admin.ts';
 import { ensureMainChannels } from '../src/channels.ts';
@@ -124,7 +124,8 @@ it('builds what was open at Start, with its own agents per lane, and marks a row
   // The Manager can't tick it off itself.
   const id = /Header\..*<!-- id:([\w-]+) -->/.exec(s.todo())![1];
   expect((await s.call('PUT', `${s.base}/todo/items/${id}`, { status: 'Done' })).status).toBe(409);
-  expect(s.todo()).toMatch(/\| Open \| \*\*Header/);
+  // Passed, but not merged yet: it isn't Done before the end.
+  expect(s.todo()).toMatch(/\| Partial \| \*\*Header/);
 
   s.does.agent = (input) => {
     if (input.agent.name === 'Checker') return 'PASS';
@@ -165,6 +166,42 @@ it('Stop ends every lane, leaves rows open and branches alone; after a restart a
   expect((await s.bar(again)).run!.state).toBe('interrupted');
   expect((await again('POST', `${s.base}/todo-run/stop`)).status).toBe(204);
   expect((await s.bar(again)).run).toBeNull();
+});
+
+it("moves each card to In progress when its lane gets to it, holds them there, and puts unfinished ones back in To-do", async () => {
+  const s = await setup();
+  const column = async (status: string) => ((await s.call('GET', '/api/tasks')).body as Task[]).filter((t) => t.todoId && t.status === status).map((t) => t.title).sort();
+  const { channelId } = (await s.start()).body as { channelId: string };
+  expect(await column('backlog')).toEqual(['Footer', 'Header']); // nobody builds before the lanes are open
+  await s.lanes(channelId, { items: ['a', 'b'], lanes: [{ items: [1, 2], builders: ['Designer', 'Fixer'], reviewer: 'Checker' }] });
+  await s.calm([channelId]);
+  await waitFor(async () => (await column('in_progress')).length === 1);
+  expect(await column('in_progress')).toEqual(['Header']);
+  expect(await column('backlog')).toEqual(['Footer']); // its lane isn't there yet
+  expect(await s.bar()).toMatchObject({ open: 0, run: { total: 2 } });
+
+  // No card of the run can be moved while it goes, `stop` or not: neither the one being built, nor one that waits, nor the run's own.
+  const all = (await s.call('GET', '/api/tasks')).body as Task[];
+  const run = all.find((t) => t.conversationId === channelId)!;
+  for (const t of [...all.filter((x) => ['Header', 'Footer'].includes(x.title)), run]) {
+    const to = t.status === 'backlog' ? 'in_progress' : 'backlog';
+    expect(await s.call('PUT', `/api/tasks/${t.id}`, { status: to, stop: true })).toMatchObject({ status: 409, body: { inRun: true, error: expect.stringContaining('press Stop on the TODO bar') } });
+  }
+  expect(await column('in_progress')).toEqual(['Header']);
+  // Other cards still move.
+  expect((await s.call('PUT', `/api/tasks/${all.find((t) => t.title === 'Old')!.id}`, { status: 'backlog' })).status).toBe(200);
+  s.does.agent = (input) => (input.agent.name === 'Checker' ? 'PASS' : commit(input, `${input.agent.name}.txt`));
+  await s.say(channelId, '@Designer build'); await s.say(channelId, '@Checker review');
+  expect((await s.call('POST', `/api/conversations/${channelId}/lane-finish`, { items: [{ n: 1, done: true }], partial: true })).status).toBe(200);
+  await waitFor(async () => (await column('in_progress')).length === 2);
+
+  expect((await s.call('POST', `${s.base}/todo-run/stop`)).status).toBe(204);
+  expect(await column('in_progress')).toEqual([]);
+  expect(await column('backlog')).toEqual(['Footer', 'Old']);
+  expect(await column('done')).toEqual(['Header']); // it had passed, and needs no merge
+  const footer = ((await s.call('GET', '/api/tasks')).body as Task[]).find((t) => t.title === 'Footer')!;
+  expect((await s.call('PUT', `/api/tasks/${footer.id}`, { status: 'review' })).status).toBe(200); // free again
+  expect((await s.bar()).run).toBeNull();
 });
 
 it('Stop never resets a folder that held unsaved work, even when a lane counts as already merged and the build then fails', async () => {

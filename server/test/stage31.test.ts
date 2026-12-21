@@ -220,10 +220,8 @@ describe('stage 31: app tools', () => {
     expect((await db.listConversations()).some((c) => c.title === 'site')).toBe(false);
     expect(out(await tool('remove_workspace', { workspace: 'B' }))).toMatch(/Removed the project B/);
     expect((await db.listWorkspaces()).map((w) => w.name)).toEqual(['A']);
-    await call('PUT', '/api/settings', { tipSeen: 'channel' });
-    expect(out(await tool('change_settings', { displayName: 'Dee', showTipsAgain: true }))).toMatch(/display name is Dee/);
+    expect(out(await tool('change_settings', { displayName: 'Dee' }))).toMatch(/display name is Dee/);
     expect((await (await call('GET', '/api/profile')).json()).displayName).toBe('Dee');
-    expect((await (await call('GET', '/api/settings')).json()).tipsSeen).toEqual([]);
   });
 
   it('ask-first tools show an approval card and do nothing when denied', async () => {
@@ -285,20 +283,5 @@ describe('stage 31: app tools', () => {
     expect(buildCatchUp([m({})], bob, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[Derek]: do it');
     expect(buildCatchUp([m({})], pm, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[Derek]: do it');
     expect(buildCatchUp([m({ kind: 'chat' })], bob, [bob, pm], null, 'Derek', false, 'x').bundle).toBe('[PM]: do it');
-  });
-});
-
-describe('stage 31: one-time tips', () => {
-  it('remembers each tip once, and "Show tips again" brings them back', async () => {
-    const { call } = await setup();
-    const seen = async () => (await (await call('GET', '/api/settings')).json()).tipsSeen;
-    expect(await seen()).toEqual([]);
-    await call('PUT', '/api/settings', { tipSeen: 'channel' });
-    await call('PUT', '/api/settings', { tipSeen: 'channel' });
-    await call('PUT', '/api/settings', { tipSeen: 'approval' });
-    expect(await seen()).toEqual(['channel', 'approval']);
-    expect((await call('PUT', '/api/settings', { tipSeen: 'nope' })).status).toBe(400);
-    await call('PUT', '/api/settings', { tipsSeen: [] });
-    expect(await seen()).toEqual([]);
   });
 });

@@ -29,10 +29,10 @@ export interface NewMessage {
 }
 
 /** Settings keys. `selected_workspace_id` is legacy: nothing writes or reads it since stage 47 (each DM has its own
- *  project, and migration 013 used it once to give old DMs theirs), so an old row is harmless. `tips_seen` is
- *  the tip kinds already shown (JSON list); `onboarding_dismissed` and `agents_page_seen` feed the welcome checklist.
+ *  project, and migration 013 used it once to give old DMs theirs), so an old row is harmless, and so is
+ *  one of `tips_seen` (the app has no tips any more). `onboarding_dismissed` and `agents_page_seen` feed the welcome checklist.
  *  Settings are synced between laptops with the rest of the data. */
-export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'tips_seen' | 'onboarding_dismissed' | 'agents_page_seen'
+export type SettingKey = 'selected_workspace_id' | 'display_name' | 'user_avatar' | 'seeded' | 'onboarding_dismissed' | 'agents_page_seen'
   /** Stage 39: the agent holding the admin badge; the cleanup reminder's message; channels given cards on upgrade. */
   | 'admin_id' | 'cleanup_message_id' | 'work_cards_done' | 'first_run_started' | 'guided_setup_step' | 'starter_agent_ids'
   | 'first_run_workspace_id' | `project_location:${string}`

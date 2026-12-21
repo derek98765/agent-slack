@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Agent, ConversationWithMembers, TaskOfferBlock, WorkspaceInfo } from 'shared';
 import { api } from '../src/api.ts';
 import TaskOfferCard from '../src/components/TaskOfferCard.tsx';
-import { useOnboarding } from '../src/onboarding.ts';
 import { useStore } from '../src/store.ts';
 import { workChoices } from '../src/taskChoices.ts';
 
@@ -49,7 +48,6 @@ describe("the ways to work on a DM's suggested task", () => {
     const channel: ConversationWithMembers = { ...source, id: 'work', kind: 'group', title: 'add-dark-mode', taskId: 't1' };
     const offer = block({ options: [{ label: 'Ada', agentIds: ['ada'] }, { label: 'Ada and Bo', agentIds: ['ada', 'bo'] }] });
     const previous = useStore.getState();
-    const tipsSeen = useOnboarding.getState().tipsSeen;
     const host = document.createElement('div');
     const card = createRoot(host);
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -70,7 +68,6 @@ describe("the ways to work on a DM's suggested task", () => {
     } finally {
       await act(() => card.unmount());
       useStore.setState(previous);
-      useOnboarding.setState({ tipsSeen });
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     }

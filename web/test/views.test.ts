@@ -8,7 +8,6 @@ import { conversationToOpen, useStore } from '../src/store.ts';
 import { useActivity } from '../src/activity.ts';
 import { trackNav, useNav } from '../src/nav.ts';
 import { openActivityItem } from '../src/notify.ts';
-import { useOnboarding } from '../src/onboarding.ts';
 import { useTasks } from '../src/tasks.ts';
 import UsageStats from '../src/components/UsageStats.tsx';
 import MessagePane from '../src/components/MessagePane.tsx';
@@ -43,7 +42,7 @@ beforeEach(() => {
   answers = {
     '/api/workspaces': { workspaces: [ws('A'), ws('B')], legacyWorktrees: [] },
     '/api/conversations': CONVERSATIONS, '/api/profile': { displayName: 'Sam', avatar: 'tpl:initials' }, '/api/unread': {},
-    '/api/settings': { tipsSeen: [] }, '/api/agents-last-used': {}, '/api/activity': [], '/api/tasks': [],
+    '/api/agents-last-used': {}, '/api/activity': [], '/api/tasks': [],
     '/api/overview?period=week': stats('week'), '/api/overview?period=month': stats('month'), '/api/overview?period=all': stats('all'),
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -51,7 +50,6 @@ beforeEach(() => {
     return Response.json((typeof a === 'function' ? await (a as () => unknown)() : a) ?? []);
   }));
   useStore.setState({ loaded: false, view: 'chat', activeId: null, agentPage: null, conversations: [], workspaces: [], panel: null, liveTurns: {}, messages: {}, loadedMsgs: {}, highlightId: null, chatMode: 'general', closedProjects: [] });
-  useOnboarding.setState({ tipsSeen: null, tipOpen: {} });
   useActivity.setState({ items: [], loaded: false, filter: 'all' });
   useUsage.setState({ period: 'week', scope: null, stats: null, statsFailed: false });
   useStore.setState({ account: null });
@@ -65,26 +63,6 @@ describe('where the app opens', () => {
     expect(useStore.getInitialState().view).toBe('chat');
     await s().load();
     expect(s()).toMatchObject({ view: 'chat', activeId: 'dm-admin' });
-  });
-
-  it('delayed tip settings do not block the app or change the user’s view', async () => {
-    const settings = later();
-    answers['/api/settings'] = async () => { await settings.p; return { tipsSeen: ['dm'] }; };
-    const loading = s().load();
-    s().setView('task');
-    await loading;
-    expect(s()).toMatchObject({ loaded: true, view: 'task', activeId: 'dm-admin' });
-    expect(useOnboarding.getState().tipsSeen).toBeNull();
-    settings.go();
-    await settle();
-    expect(useOnboarding.getState().tipsSeen).toEqual(['dm']);
-    expect(s().view).toBe('task');
-  });
-
-  it('a failed tip settings request leaves Chat available', async () => {
-    answers['/api/settings'] = () => { throw new Error('down'); };
-    await s().load();
-    expect(s()).toMatchObject({ loaded: true, view: 'chat', activeId: 'dm-admin' });
   });
 
   it('Chat reopens the last conversation, else the admin (a star no longer picks one)', async () => {

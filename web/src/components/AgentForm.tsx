@@ -1,4 +1,3 @@
-import { ContextTip } from './TipCard.tsx';
 import { Button, IconButton, Tabs, TextArea, TextField, Card } from './ui/Controls.tsx';
 import { Checkbox } from './ui/Checkbox.tsx';
 import { AnimatePresence } from 'motion/react';
@@ -435,7 +434,6 @@ export default function AgentForm({ agent, template, onTyped, onCreated, portrai
       </Section>
 
       {f.engine !== 'minds' && <>
-        {agent && <ContextTip kind="skills" ready scope={agent.id} />}
         <SkillsField folders={f.skills} linked={agent?.linked?.skills} engine={f.engine} onChange={(skills) => setF((cur) => ({ ...cur, skills }))} />
       </>}
 

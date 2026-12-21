@@ -178,7 +178,6 @@ describe('Start as task', () => {
     const s = await setup({ Dana: suggests(commit) });
     await s.say(s.dm, 'add dark mode');
     expect(await s.offer(s.dm)).toMatchObject({ title: 'Add dark mode', status: 'open' });
-    expect((await s.call('GET', '/api/settings')).body.tipsSeen).not.toContain('start_task');
     const r = await s.start(s.dm);
     expect(r.status).toBe(201);
     expect(r.channel).toMatchObject({ kind: 'group', title: 'add-dark-mode', branch: 'add-dark-mode', workspaceId: s.shop.id });
@@ -193,7 +192,6 @@ describe('Start as task', () => {
     // Dana was asked directly: the Manager took no turn, though the brief mentions it.
     expect(s.calls.map((c) => c.agent.name)).toEqual(['Dana', 'Dana']);
     expect(await s.offer(s.dm)).toMatchObject({ status: 'started', conversationId: r.channel.id, channel: 'add-dark-mode' });
-    expect((await s.call('GET', '/api/settings')).body.tipsSeen).toContain('start_task');
   });
   it('a double click opens one channel', async () => {
     const s = await setup({ Dana: suggests() });
@@ -271,7 +269,6 @@ describe('Add to TODO (stage 53)', () => {
     expect(rows).toEqual([expect.stringContaining('**Add dark mode.** Goal: light \\| dark.<br><br>- Use `a \\| b`<br>- Tell @PM <!-- id:')]);
     expect((await s.call('GET', '/api/tasks')).body).toEqual([expect.objectContaining({ title: 'Add dark mode', status: 'backlog', workspaceId: s.shop.id, description: 'Goal: light | dark.\n\n- Use `a | b`\n- Tell @PM' })]);
     for (const what of ['todo', 'start', 'here']) expect(await s.call('POST', `${url}/${what}`, {})).toMatchObject({ status: 409, body: { error: 'This task is already in the TODO.' } });
-    expect((await s.call('GET', '/api/settings')).body.tipsSeen).toEqual(['add_todo']);
     // Nobody was started, and the agent hears of it with the next message.
     expect(s.calls).toHaveLength(1);
     await s.say(s.dm, 'thanks');

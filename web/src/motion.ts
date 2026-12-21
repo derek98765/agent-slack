@@ -12,6 +12,9 @@ const t = (duration: number, ease: readonly number[] = EASE_OUT): Transition => 
 /** For things that move to a new place (reordered rows, a sliding tab underline). */
 export const spring: Transition = { type: 'spring', stiffness: 500, damping: 40, mass: 1 };
 
+/** The task lanes' corners (`--r-lg`): given to the motion library as a number, so they stay round while a lane stretches. */
+export const LANE_RADIUS = 11;
+
 /** Fade only: content replacing a skeleton, a tab's body. */
 export const fade: Variants = {
   initial: { opacity: 0 },

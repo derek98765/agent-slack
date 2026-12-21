@@ -7,7 +7,6 @@ import { api } from '../api.ts';
 import { composer } from '../composer.ts';
 import { ensureProjectFolder } from '../dmProject.ts';
 import { openProjectBoard } from '../menus.ts';
-import { useOnboarding } from '../onboarding.ts';
 import { isWorking, serverEventListeners, useStore } from '../store.ts';
 import { type Choice, workChoices } from '../taskChoices.ts';
 import { AgentAvatar } from './Avatar.tsx';
@@ -58,7 +57,6 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   const start = (ws: WorkspaceInfo, option?: number) => run(option === undefined ? 'start' : `option-${option}`, async () => {
     if (!(await ensureProjectFolder(ws.id))) return;
     const { conversation } = await api.startSuggestedTask(messageId, ws.id, option);
-    useOnboarding.getState().tipUsed('start_task');
     const store = useStore.getState();
     if (!store.conversations.some((c) => c.id === conversation.id)) {
       store.handle({ type: 'conversation.created', conversation });
@@ -67,7 +65,6 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
   });
   const addToTodo = (ws: WorkspaceInfo) => run('todo', async () => {
     await api.addSuggestedTaskToTodo(messageId, ws.id);
-    useOnboarding.getState().tipUsed('add_todo');
   });
 
   const doHere = () => run('here', () => api.doSuggestedTaskHere(messageId));

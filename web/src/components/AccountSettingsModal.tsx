@@ -9,7 +9,6 @@ import { toSquareDataUrl } from '../image.ts';
 import { AvatarFace } from './Avatar.tsx';
 import SettingsModal, { SettingsGroup } from './SettingsModal.tsx';
 import UsageStats from './UsageStats.tsx';
-import { useOnboarding } from '../onboarding.ts';
 import { errText } from '../dialog.tsx';
 import { api } from '../api.ts';
 import FolderPicker from './FolderPicker.tsx';
@@ -30,7 +29,6 @@ export default function AccountSettingsModal({ initial }: { initial: AccountSect
       { id: 'notifications', label: 'Notifications', icon: 'bell', content: <NotificationsSection /> },
       { id: 'projects', label: 'Projects', icon: 'folder', content: <ProjectLocationSection /> },
       { id: 'usage', label: 'Usage', icon: 'chart', content: <UsageStats /> },
-      { id: 'tips', label: 'Tips', icon: 'info', content: <TipsSection /> },
     ]} />
   );
 }
@@ -190,25 +188,6 @@ function ProjectLocationSection() {
         <FolderPicker value={location.path} info={null} onChange={(path) => void save(path)} prompt="Choose the default folder for new projects" />
         {location.path !== location.defaultPath && <Button type="button" className="justify-self-start" onClick={() => void save(null)}>Reset to ~/Projects</Button>}
       </fieldset> : !error && <p role="status" className="text-ui text-ink-muted">Loading project location…</p>}
-    </SettingsGroup>
-  );
-}
-
-function TipsSection() {
-  const tipsSeen = useOnboarding((s) => s.tipsSeen?.length ?? 0);
-  const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const showAgain = () => {
-    setError(null);
-    useOnboarding.getState().showTipsAgain().then(() => setNote('They will show again.'), (e: unknown) => setError(errText(e)));
-  };
-  return (
-    <SettingsGroup label="Tips" error={error}
-      help="Short tips show once, above the message box: in your first channel, your first DM with an agent, and your first approval request.">
-      <div className="flex items-center gap-3">
-        <Button type="button" disabled={!tipsSeen} onClick={showAgain}>Show tips again</Button>
-        <span className="text-xs text-ink-muted" role="status">{tipsSeen ? '' : note || 'No tips have shown yet.'}</span>
-      </div>
     </SettingsGroup>
   );
 }

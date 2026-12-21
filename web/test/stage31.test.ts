@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PM_ID, type Agent, type ConversationWithMembers } from 'shared';
-import { ownAgents, runAction, sidebarHints, tipFor, useOnboarding } from '../src/onboarding.ts';
+import { ownAgents, runAction, sidebarHints } from '../src/onboarding.ts';
 import { permanent } from '../src/menus.ts';
 import { useStore } from '../src/store.ts';
 import { useTasks } from '../src/tasks.ts';
@@ -72,46 +72,5 @@ describe('stage 31: empty states', () => {
     expect(permanent(agent(PM_ID, { admin: true }))).toBe(true);
     expect(permanent(agent(PM_ID))).toBe(false);
     expect(permanent(agent('assistant'))).toBe(false);
-  });
-});
-
-describe('stage 31: tips', () => {
-  const fe = agent('fe', { name: 'Frontend Engineer' });
-  const channel = conv('c1', 'group', [agent(PM_ID, { admin: true }), fe]);
-  const dm = conv('d1', 'direct', [fe]);
-
-  it('shows each kind once, at its moment', () => {
-    expect(tipFor({ conv: channel, hasApproval: false, seen: [], open: {} })).toBe('channel');
-    expect(tipFor({ conv: dm, hasApproval: false, seen: [], open: {} })).toBe('dm');
-    expect(tipFor({ conv: dm, hasApproval: true, seen: [], open: {} })).toBe('approval');
-    expect(tipFor({ conv: channel, hasApproval: false, seen: ['channel'], open: {} })).toBeNull();
-    expect(tipFor({ conv: dm, hasApproval: true, seen: ['approval'], open: {} })).toBe('dm');
-    // Not in the admin's DM, nor a Codex agent's (it never asks), nor before the list has loaded.
-    expect(tipFor({ conv: conv('d2', 'direct', [agent(PM_ID, { admin: true })]), hasApproval: false, seen: [], open: {} })).toBeNull();
-    expect(tipFor({ conv: conv('d3', 'direct', [agent('cx', { engine: 'codex' })]), hasApproval: false, seen: [], open: {} })).toBeNull();
-    expect(tipFor({ conv: channel, hasApproval: false, seen: null, open: {} })).toBeNull();
-  });
-
-  it('a tip stays where it showed until closed, and never shows again after', () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tipsSeen: ['channel'] }))));
-    useOnboarding.setState({ tipsSeen: [], tipOpen: {} });
-    const s = () => useOnboarding.getState();
-    s().showTip('channel', 'c1');
-    expect(s().tipsSeen).toEqual(['channel']);
-    expect(tipFor({ conv: channel, hasApproval: false, seen: s().tipsSeen, open: s().tipOpen })).toBe('channel');
-    // Another channel: already seen.
-    expect(tipFor({ conv: conv('c2', 'group', [fe]), hasApproval: false, seen: s().tipsSeen, open: s().tipOpen })).toBeNull();
-    s().closeTip('channel');
-    expect(tipFor({ conv: channel, hasApproval: false, seen: s().tipsSeen, open: s().tipOpen })).toBeNull();
-  });
-
-  it('"Show tips again" brings them all back', async () => {
-    const stub = vi.fn(async () => new Response(JSON.stringify({ tipsSeen: [] })));
-    vi.stubGlobal('fetch', stub);
-    useOnboarding.setState({ tipsSeen: ['channel', 'dm', 'approval'], tipOpen: { dm: 'd1' } });
-    await useOnboarding.getState().showTipsAgain();
-    expect(stub).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ tipsSeen: [] }) }));
-    expect(useOnboarding.getState().tipsSeen).toEqual([]);
-    expect(tipFor({ conv: channel, hasApproval: false, seen: useOnboarding.getState().tipsSeen, open: {} })).toBe('channel');
   });
 });

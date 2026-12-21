@@ -996,12 +996,6 @@ export * from './plans.ts';
 export * from './taskOffers.ts';
 export * from './previews.ts';
 
-/** The one-time tips shown above the message box: in a first channel, a first DM with an agent, a first approval card.
- *  `start_task` is the line on a suggested task's card; it counts as seen once the user has started a task from one.
- *  `add_todo` is the next one there, until the user has added a task to a TODO from a card or started a TODO. */
-export type TipKind = 'channel' | 'dm' | 'approval' | 'tasks' | 'skills' | 'memory' | 'start_task' | 'add_todo';
-export const TIP_KINDS: readonly TipKind[] = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory', 'start_task', 'add_todo'];
-
 export * from './appTools.ts';
 
 /** Local provider checks used by the first-run setup. Ready still needs a real reply before setup is saved. */

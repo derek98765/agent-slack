@@ -5,7 +5,8 @@ import {
   BUILT_IN_TEMPLATES, DEFAULT_MANAGER_NAME, PM_ID, PORTRAIT_AVATAR, STARTER_AGENTS,
   type Agent, type ConversationWithMembers, type Message, type ServerEvent, type Task, type WorkspaceInfo,
 } from 'shared';
-import { createTeamRound, type Reply } from './teamRound.ts';
+import type { Reply } from './channelStage.ts';
+import { createTeamRound } from './teamRound.ts';
 import * as S from './teamScript.ts';
 
 type Body = Record<string, any>;
@@ -88,6 +89,8 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     const is = (m: string, p: string) => method === m && path === p;
     const fromRound = round.handle(method, url, body);
     if (fromRound) return fromRound;
+    if (is('GET', 'local-file')) return no(404, 'This file was moved or deleted.');
+    if (root === 'workspaces' && sub === 'worktrees') return ok(round.worktree());
 
     if (is('GET', 'setup')) return ok({ page: 'app', guidedStep: null, conversationId: null, chiefEngine: 'claude' });
     if (is('GET', 'conversations')) return ok(conversations);
@@ -103,7 +106,6 @@ export function createTeamBackend(emit: (e: ServerEvent) => void, speed: number)
     if (is('GET', 'engines')) return ok({ codex: noEngine, gemini: noEngine, grok: noEngine, muse: noEngine, minds: { available: false, version: null, minds: [], reason: noEngine.reason } });
     if (is('GET', 'overview')) return ok({ period: url.searchParams.get('period'), usd: task.channel?.costUsd ?? 0, replies: 0, finishedTasks: 0, channels: [], direct: { usd: 0, replies: 0 } });
     if (root === 'settings' && key === 'project-location') return ok({ path: '/Users/you/Projects', defaultPath: '/Users/you/Projects' });
-    if (root === 'settings') return ok({ tipsSeen: ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory'] });
     if (is('GET', 'profile')) return ok({ displayName: 'You', avatar: 'tpl:initials' });
 
     if (is('GET', 'workspaces')) return ok({ workspaces: [ws], legacyWorktrees: [] });

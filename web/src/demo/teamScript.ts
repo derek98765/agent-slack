@@ -189,14 +189,15 @@ describe('NewsletterSignup', () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // Patches, as git prints them.
 
-export interface FileChange { path: string; patch: string; added: number; removed: number }
+/** `content`: the whole file after the change, for the file cards and the viewer. */
+export interface FileChange { path: string; patch: string; added: number; removed: number; content: string }
 
 const lines = (text: string) => text.replace(/\n$/, '').split('\n');
 
 export function newFile(path: string, content: string): FileChange {
   const body = lines(content);
   return {
-    path, added: body.length, removed: 0,
+    path, content, added: body.length, removed: 0,
     patch: `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${body.length} @@\n${body.map((l) => `+${l}`).join('\n')}\n`,
   };
 }
@@ -236,7 +237,7 @@ export function editFile(path: string, before: string, after: string): FileChang
     return `@@ -${part[0].ai + 1},${oldLen} +${part[0].bi + 1},${newLen} @@\n${part.map((op) => `${op.t}${op.text}`).join('\n')}\n`;
   }).join('');
   return {
-    path, added: ops.filter((op) => op.t === '+').length, removed: ops.filter((op) => op.t === '-').length,
+    path, content: after, added: ops.filter((op) => op.t === '+').length, removed: ops.filter((op) => op.t === '-').length,
     patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n${body}`,
   };
 }
@@ -285,16 +286,6 @@ export const P = {
   landing: editFile('src/pages/Landing.tsx', LANDING_BEFORE, LANDING_AFTER),
   test: newFile('src/components/NewsletterSignup.test.tsx', TEST_TSX),
   fix: editFile('src/components/NewsletterSignup.tsx', SIGNUP_V1, SIGNUP_V2),
-};
-
-/** File contents by path, for the file cards and the viewer. */
-export const CONTENTS: Record<string, string> = {
-  'docs/newsletter-flow.md': FLOW_DOC,
-  'docs/newsletter-style.md': STYLE_DOC,
-  'src/lib/validateEmail.ts': VALIDATE_TS,
-  'src/components/NewsletterSignup.css': SIGNUP_CSS,
-  'src/pages/Landing.tsx': LANDING_AFTER,
-  'src/components/NewsletterSignup.test.tsx': TEST_TSX,
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

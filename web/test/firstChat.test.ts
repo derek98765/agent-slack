@@ -154,6 +154,31 @@ describe('demo backend: after the guided chat', () => {
     expect((call('GET', `conversations/${dm.id}/messages`).data as Message[]).at(-1)!.text).toContain('Newsletter signup built and tested');
   });
 
+  it('stops the round when its card is moved with stop, and goes on in the same channel', async () => {
+    vi.useFakeTimers();
+    const backend = createBackend('guided', () => {}, () => {}, 4);
+    const call = (method: string, path: string, body: Record<string, unknown> = {}) => backend(method, new URL(path, base), body);
+    const dm = (call('GET', 'conversations').data as ConversationWithMembers[]).find((c) => c.kind === 'direct')!;
+    const last = () => (call('GET', `conversations/${dm.id}/messages`).data as Message[]).at(-1)!;
+    call('POST', 'setup/advance', { step: 'name' });
+    call('POST', 'setup/advance', { step: 'work', work: ['later'] });
+    vi.advanceTimersByTime(10_000);
+    call('POST', `conversations/${dm.id}/messages`, { text: 'I want to build something' });
+    const workspaceId = (call('GET', 'workspaces').data as { workspaces: { id: string }[] }).workspaces[0]!.id;
+    const { conversation } = call('POST', `messages/${last().id}/task/start`, { workspaceId, option: 0 }).data as { conversation: ConversationWithMembers };
+    await vi.advanceTimersByTimeAsync(5_000);
+    const id = conversation.taskId!;
+    expect(call('PUT', `tasks/${id}`, { status: 'backlog', index: 0 })).toMatchObject({ status: 409, data: { busy: true } });
+    expect(call('PUT', `tasks/${id}`, { status: 'backlog', index: 0, stop: true }).status).toBe(200);
+    const said = () => (call('GET', `conversations/${conversation.id}/messages`).data as Message[]).length;
+    const before = said();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(said()).toBe(before);
+    call('PUT', `tasks/${id}`, { status: 'in_progress', index: 0 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(call('GET', `conversations/${conversation.id}/changes`).data).toMatchObject({ files: { length: 4 } });
+  });
+
   it('plays a short round with Design Engineer alone when the smaller option is picked', async () => {
     vi.useFakeTimers();
     const backend = createBackend('guided', () => {}, () => {}, 4);

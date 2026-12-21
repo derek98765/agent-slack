@@ -13,7 +13,7 @@ import { ProfileStore } from '../src/profile.ts';
 import type { RunTurnInput } from '../src/runner.ts';
 import { ensureAdmin } from '../src/admin.ts';
 import { TaskStore } from '../src/tasks.ts';
-import { startKindFor, taskSlug } from '../src/taskFlow.ts';
+import { startsWork, taskSlug } from '../src/taskFlow.ts';
 import { TurnCoordinator } from '../src/turns.ts';
 import { tempRepo } from './helpers.ts';
 
@@ -71,12 +71,10 @@ const commitFile = (name: string) => (i: RunTurnInput) => {
 };
 
 describe('task flow helpers', () => {
-  it('only Backlog → In progress and In progress → Review start agents', async () => {
-    expect(startKindFor('backlog', 'in_progress')).toBe('staff');
-    expect(startKindFor('in_progress', 'review')).toBe('review');
-    expect(startKindFor('review', 'done')).toBeNull();
-    expect(startKindFor('backlog', 'review')).toBeNull();
-    expect(startKindFor('review', 'in_progress')).toBeNull();
+  it('only a move into In progress starts agents, from any column', async () => {
+    for (const from of ['backlog', 'review', 'done'] as const) expect(startsWork(from, 'in_progress')).toBe(true);
+    expect(startsWork('in_progress', 'in_progress')).toBe(false);
+    for (const to of ['backlog', 'review', 'done'] as const) expect(startsWork('in_progress', to)).toBe(false);
   });
   it('slugs titles, falling back to the id for non-Latin text', async () => {
     expect(taskSlug({ id: 'abcdef1234', title: 'Fix the Login page!' })).toBe('fix-the-login-page');
@@ -123,11 +121,10 @@ describe('moving a task card', () => {
     expect(s.items('task_ready')).toHaveLength(1);
   });
 
-  it('In progress → Review: the PM gets the diff stat and puts a reviewer on it; other moves only post a note', async () => {
+  it('In progress → Blocked only posts a note; back to In progress goes on in the same channel', async () => {
     const s = (await setup({
-      PM: (i) => (i.prompt.includes('Moved to Review') && !i.prompt.includes('[Reviewer]') ? '@Reviewer: review the branch' : i.prompt.includes('Moved to In progress') && !i.prompt.includes('[Builder]') ? '@Builder: do it' : 'DONE'),
-      Builder: commitFile('b.txt'),
-      Reviewer: 'Found one issue: b.txt has no newline check.',
+      PM: (i) => (i.prompt.includes('Moved to In progress') && !i.prompt.includes('[Builder]') ? '@Builder: do it' : 'DONE'),
+      Builder: (i, n) => commitFile(`b${n}.txt`)(i),
     }));
     const t = await s.add('Add b');
     const conv = (await s.move(t.id, 'in_progress')).conversationId!;
@@ -135,19 +132,80 @@ describe('moving a task card', () => {
     s.calls.length = 0;
     await s.move(t.id, 'review');
     await s.idle(conv);
-    // The last one asks the silent PM for its wrap-up (stage 57).
-    expect(s.calls.map((c) => c.agent)).toEqual(['PM', 'Reviewer', 'PM', 'PM']);
-    expect(s.calls[0].prompt).toContain('Moved to Review: Add b');
-    expect(s.calls[0].prompt).toContain(`git diff ${s.base}...HEAD`);
-    expect(s.calls[0].prompt).toContain('b.txt');
-    expect((await s.db.listMessages(conv)).map((m) => m.text)).toContain('Found one issue: b.txt has no newline check.');
-    expect(s.items('task_ready')).toHaveLength(1); // only after the In progress round, not the review
+    expect(s.calls).toEqual([]);
+    expect((await s.db.listMessages(conv)).at(-1)).toMatchObject({ sender: 'system', text: 'derek moved this to Blocked.' });
+
+    const again = await s.move(t.id, 'in_progress');
+    expect(again).toMatchObject({ conversationId: conv, branch: 'add-b' });
+    await s.idle(conv);
+    expect(s.calls.map((c) => c.agent).slice(0, 2)).toEqual(['PM', 'Builder']);
 
     s.calls.length = 0;
     await s.move(t.id, 'done');
     await s.idle(conv);
     expect(s.calls).toEqual([]);
     expect((await s.db.listMessages(conv)).at(-1)).toMatchObject({ sender: 'system', text: 'derek moved this to Done.' });
+  });
+
+  it('a card at work is only moved when the user says to stop; then its agents stop, and it goes on later in the same channel', async () => {
+    let begun = 0;
+    let cut = 0;
+    const s = (await setup({
+      PM: (i) => (i.prompt.includes('Moved to In progress') ? '@Builder: build it' : 'DONE'),
+      Builder: (i, n) => { begun += 1; return n > 1 ? 'Finished it.' : new Promise<string>((r) => i.signal!.addEventListener('abort', () => { cut += 1; r('cut off'); })); },
+    }));
+    const t = await s.add('Long job');
+    const conv = (await s.move(t.id, 'in_progress')).conversationId!;
+    for (let i = 0; i < 200 && !begun; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(begun).toBe(1);
+
+    for (const status of ['backlog', 'review', 'done']) {
+      expect(await s.call('PUT', `/api/tasks/${t.id}`, { status, index: 0 })).toMatchObject({ status: 409, body: { busy: true } });
+    }
+    expect((await s.tasks.get(t.id))!.status).toBe('in_progress');
+    expect(cut).toBe(0);
+    // Everything but its column can still be changed.
+    expect((await s.call('PUT', `/api/tasks/${t.id}`, { priority: 'high', index: 0 })).status).toBe(200);
+
+    const moved = await s.call('PUT', `/api/tasks/${t.id}`, { status: 'backlog', index: 0, stop: true });
+    expect(moved).toMatchObject({ status: 200, body: { status: 'backlog', conversationId: conv } });
+    expect(cut).toBe(1);
+    expect(s.orchestrator.isActive(conv)).toBe(false);
+    await s.idle(conv);
+    expect(s.items('task_ready')).toHaveLength(0);
+    expect((await s.db.listMessages(conv)).at(-1)!.text).toBe('derek moved this to To-do.');
+
+    const again = await s.move(t.id, 'in_progress');
+    expect(again).toMatchObject({ conversationId: conv, branch: 'long-job' });
+    await s.idle(conv);
+    expect(begun).toBe(2);
+    // Nobody works on it now: it moves without a question.
+    expect((await s.call('PUT', `/api/tasks/${t.id}`, { status: 'done' })).status).toBe(200);
+  });
+
+  it('a card whose agents are already answering in its channel gets no second brief when it moves to In progress', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const s = (await setup({ PM: async (_i, n) => { if (n === 2) await gate; return 'SAY: Hello.'; } }));
+    const t = await s.add('Chatty');
+    const conv = (await s.move(t.id, 'in_progress')).conversationId!;
+    await s.idle(conv);
+    await s.move(t.id, 'review');
+    await s.call('POST', `/api/conversations/${conv}/messages`, { text: 'one more thing' });
+    await s.move(t.id, 'in_progress');
+    release();
+    await s.idle(conv);
+    expect((await s.db.listMessages(conv)).filter((m) => m.kind === 'task')).toHaveLength(1);
+  });
+
+  it('a new card added under In progress starts right away; one added anywhere else waits', async () => {
+    const s = (await setup({ PM: (_i, n) => (n === 1 ? '@Builder: build it' : 'DONE'), Builder: commitFile('n.txt') }));
+    for (const status of ['backlog', 'review', 'done']) expect((await s.add(`In ${status}`, { status })).conversationId).toBeNull();
+    const t = await s.add('Straight in', { status: 'in_progress', description: 'Do this now.' });
+    expect(t).toMatchObject({ status: 'in_progress', branch: 'straight-in', startError: null });
+    await s.idle(t.conversationId);
+    expect(s.calls.map((c) => c.agent).slice(0, 2)).toEqual(['PM', 'Builder']);
+    expect(s.calls[0].prompt).toContain('Do this now.');
   });
 
   it('a round where the PM only says DONE makes no "ready" item; same titles get -2', async () => {

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { positionAt, type Agent, type ServerEvent, type Task, type TaskStatus, type TodoAccess, type TodoInfo } from 'shared';
-import { api, type TaskBody } from './api.ts';
+import { positionAt, TASK_STATUSES, type Agent, type ServerEvent, type Task, type TaskStatus, type TodoAccess, type TodoInfo } from 'shared';
+import { api, BusyError, InRunError, type TaskBody } from './api.ts';
+import { ask, tell } from './dialog.tsx';
 
 export type TaskView = 'board' | 'list';
 export type OpenTask = { mode: 'edit'; id: string } | { mode: 'new'; status: TaskStatus } | null;
@@ -98,6 +99,21 @@ export const notInTodo = (task: Task, todos: TodoInfo[]) => !task.todoId && todo
 
 let todoReload: ReturnType<typeof setTimeout> | undefined;
 
+/** Saves a card. Moving one that agents are working on asks first, then stops them; one that is part of a TODO run can't be
+ *  moved, and the dialog says why. Null when it wasn't saved for either reason: the card stays where it was. */
+async function saveTask(task: Task | undefined, id: string, b: TaskBody): Promise<Task | null> {
+  try { return await api.updateTask(id, b); } catch (e) {
+    if (e instanceof InRunError) { await tell(e.message, 'The team is working on this'); return null; }
+    if (!(e instanceof BusyError)) throw e;
+    const to = TASK_STATUSES.find((s) => s.id === b.status)?.label ?? 'another column';
+    const stop = await ask({
+      title: `Stop working on “${task?.title ?? 'this task'}”?`, confirmLabel: 'Stop and move', danger: true,
+      body: `Agents are still working on this. Moving it to ${to} stops them.\n\nThe work so far is kept, and moving it back to In progress continues from there.`,
+    });
+    return stop ? api.updateTask(id, { ...b, stop: true }) : null;
+  }
+}
+
 interface TaskState {
   /** Each project's TODO.md (stage 53); projects without one aren't in it. */
   todos: TodoInfo[];
@@ -118,7 +134,8 @@ interface TaskState {
   /** `quiet` keeps an error that is on screen: why a move was refused must outlive the reload that follows it. */
   load: (opts?: { quiet?: boolean }) => Promise<void>;
   create: (workspaceId: string, b: TaskBody) => Promise<Task>;
-  update: (id: string, b: TaskBody) => Promise<void>;
+  /** False when the user kept the card as it was (agents are working on it). */
+  update: (id: string, b: TaskBody) => Promise<boolean>;
   /** Moves a card to `index` of a column as the board shows it (with the filter), right away, and asks the server;
    *  reloads the board if the server refuses. */
   move: (id: string, status: TaskStatus, index: number) => Promise<void>;
@@ -166,8 +183,9 @@ export const useTasks = create<TaskState>((set, get) => ({
   },
 
   update: async (id, b) => {
-    const task = await api.updateTask(id, b);
-    set((s) => ({ tasks: upsertTask(s.tasks, task) }));
+    const task = await saveTask(get().tasks.find((t) => t.id === id), id, b);
+    if (task) set((s) => ({ tasks: upsertTask(s.tasks, task) }));
+    return !!task;
   },
 
   move: async (id, status, index) => {
@@ -178,8 +196,10 @@ export const useTasks = create<TaskState>((set, get) => ({
     const at = boardIndex(tasks, id, status, position);
     set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, status, position } : t)) }));
     try {
-      const task = await api.updateTask(id, status === cur.status ? { index: at, acrossProjects: true } : { status, index: at, acrossProjects: true });
-      set((s) => ({ tasks: upsertTask(s.tasks, task), error: null }));
+      const task = await saveTask(cur, id, status === cur.status ? { index: at, acrossProjects: true } : { status, index: at, acrossProjects: true });
+      if (task) set((s) => ({ tasks: upsertTask(s.tasks, task), error: null }));
+      // Kept: back to its place, with what changed on the card while the question was open.
+      else set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, status: cur.status, position: cur.position } : t)) }));
     } catch (e) {
       set({ error: e instanceof Error ? e.message : String(e) });
       await get().load({ quiet: true });

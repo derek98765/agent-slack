@@ -1,4 +1,4 @@
-import type { HqChannels, AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoBarInfo, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, TipKind, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, WorkChoice, SessionReviewState, TaskResultState, PreviewStatus } from 'shared';
+import type { HqChannels, AgentHandover, SwitchWhen, ActivityItem, CleanupRow, Agent, AgentFileInfo, AgentTemplate, ConversationMode, ConversationSummary, ConversationUsage, MemoryStatus, BranchChanges, AgentEngine, AgentOverview, UsagePeriod, UsageOverview, CodexEffort, CodexSandbox, EnginesInfo, MindDetails, MindSummary, Approval, ReplyLength, AgentStatus, ConversationWithMembers, Message, RunTarget, SearchHit, Task, TaskPriority, TaskStatus, TodoAccess, TodoBarInfo, TodoDetail, TodoInfo, UnreadCounts, UserProfile, WorkspaceInfo, Worktree, SyncStatus, QuestionReply, PlanReply, Reaction, SkillFolder, SetupDraft, SetupProviders, SetupState, WorkChoice, SessionReviewState, TaskResultState, PreviewStatus } from 'shared';
 
 /** The server refused because the workspace's saved folder was moved or deleted (`folderMissing: true`). */
 export class FolderMissingError extends Error {}
@@ -19,6 +19,7 @@ async function fail(res: Response): Promise<never> {
   const b = await res.json().catch(() => ({}));
   if (b.folderMissing) throw new FolderMissingError(b.error);
   if (b.current) throw new TodoChangedError(b.error, b.current);
+  if (b.inRun) throw new InRunError(b.error);
   throw new HttpError(b.error ?? res.statusText, res.status, typeof b.error === 'string');
 }
 
@@ -56,6 +57,8 @@ export class ReplyingError extends Error {
 }
 /** Refused because agents are working: ask, then call again with `stop`. */
 export class BusyError extends Error {}
+/** A card can't be moved: the TODO run going on has it. The message says what to do. */
+export class InRunError extends Error {}
 export interface WorkspaceList { workspaces: WorkspaceInfo[]; legacyWorktrees: string[] }
 export interface DirListing {
   path: string; parent: string | null; exists: boolean; isGit: boolean; branch: string | null; defaultBranch: string | null;
@@ -66,6 +69,8 @@ export interface TaskBody {
   branch?: string | null; conversationId?: string | null; index?: number;
   /** With `index`: it counts every project's cards in the column, as the board shows them (stage 47). */
   acrossProjects?: boolean;
+  /** Moving a card out of In progress: stop the agents still working on it (without it that's a BusyError). */
+  stop?: boolean;
   /** The text the form started from: the server refuses to save over newer text in TODO.md (TodoChangedError). */
   base?: { title?: string; description?: string };
 }
@@ -89,7 +94,7 @@ const post = (url: string, method: string, body?: unknown) =>
 const noBody = async (r: Response) => { if (!r.ok) await fail(r); };
 /** Like json(), but a 409 with `busy` is a BusyError. */
 async function orBusy<T>(r: Response): Promise<T> {
-  if (r.status === 409) { const b = await r.json().catch(() => ({})); throw b.busy ? new BusyError(b.error) : new Error(b.error ?? r.statusText); }
+  if (r.status === 409) { const b = await r.clone().json().catch(() => ({})); if (b.busy) throw new BusyError(b.error); }
   return json<T>(r);
 }
 
@@ -223,11 +228,8 @@ export const api = {
   moveWorkspace: (id: string, index: number) => post(`/api/workspaces/${id}/move`, 'POST', { index }).then((r) => json<{ workspaces: WorkspaceInfo[] }>(r)),
   worktrees: (id: string) => fetch(`/api/workspaces/${id}/worktrees`).then((r) => json<Worktree[]>(r)),
   removeWorktree: (id: string, branch: string) => post(`/api/workspaces/${id}/worktrees?branch=${encodeURIComponent(branch)}`, 'DELETE').then(noBody),
-  settings: () => fetch('/api/settings').then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   projectLocation: () => fetch('/api/settings/project-location').then((r) => json<{ path: string; defaultPath: string }>(r)),
   setProjectLocation: (path: string | null) => post('/api/settings/project-location', 'PUT', { path }).then((r) => json<{ path: string; defaultPath: string }>(r)),
-  /** Marks one tip as shown, or with `null` brings every tip back ("Show tips again"). */
-  tipSeen: (kind: TipKind | null) => post('/api/settings', 'PUT', kind ? { tipSeen: kind } : { tipsSeen: [] }).then((r) => json<{ tipsSeen: TipKind[] }>(r)),
   pickFolder: (prompt?: string, showHidden?: boolean) => post('/api/fs/pick', 'POST', { prompt, showHidden }).then((r) => json<{ path: string | null; info: DirListing | null }>(r)),
   dirs: (path?: string) => fetch(`/api/fs/dirs${path ? `?path=${encodeURIComponent(path)}` : ''}`).then((r) => json<DirListing>(r)),
   uploadAgentAvatar: (id: string, dataUrl: string) => post(`/api/agents/${id}/avatar`, 'PUT', { dataUrl }).then((r) => json<Agent>(r)),
@@ -296,7 +298,7 @@ export const api = {
   continueTodo: (workspaceId: string) => post(`/api/workspaces/${workspaceId}/todo-run/continue`, 'POST', {}).then(noBody),
   tasks: (workspaceId: string) => fetch(`/api/workspaces/${workspaceId}/tasks`).then((r) => json<Task[]>(r)),
   createTask: (workspaceId: string, b: TaskBody) => post(`/api/workspaces/${workspaceId}/tasks`, 'POST', b).then((r) => json<Task>(r)),
-  updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => json<Task>(r)),
+  updateTask: (id: string, b: TaskBody) => post(`/api/tasks/${id}`, 'PUT', b).then((r) => orBusy<Task>(r)),
   deleteTask: (id: string) => post(`/api/tasks/${id}`, 'DELETE').then(noBody),
   startTask: (id: string) => post(`/api/tasks/${id}/start`, 'POST').then((r) => json<Task>(r)),
   changes: (conversationId: string) => fetch(`/api/conversations/${conversationId}/changes`).then((r) => json<BranchChanges>(r)),

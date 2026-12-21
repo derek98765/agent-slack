@@ -2,15 +2,9 @@
  *  live turns, the team map, routing, file changes, the task card and Code changes. Both demos play it: the team demo
  *  (teamBackend.ts) in its ready-made channel, and the first-run demo (backend.ts) in the channel Oscar opens once the
  *  guided chat is over. The demo that plays it owns the agents, the channel and the task; the round owns the branch. */
-import type {
-  Agent, BranchChanges, ConversationWithMembers, Message, MessageBlock, MessageKind, ServerEvent, Task, TeamRound, TeamRoundJob,
-} from 'shared';
+import type { Agent, ConversationWithMembers, Message, ServerEvent, Task } from 'shared';
+import { createStage } from './channelStage.ts';
 import * as S from './teamScript.ts';
-
-export type Reply = { status: number; data: unknown; raw?: string };
-type Body = Record<string, any>;
-const ok = (data: unknown = {}): Reply => ({ status: 200, data });
-const no = (status: number, error: string): Reply => ({ status, data: { error } });
 
 /** The commits' hashes, the same ones the agents' `git commit` output prints. */
 const HASHES: Record<string, string> = {
@@ -18,23 +12,6 @@ const HASHES: Record<string, string> = {
   'Test the newsletter signup states': '9b07d15e3c',
   'Lock Sign up while sending and announce errors': 'c3f8e61a07',
 };
-
-/** One thing an agent does in its turn, before its reply. */
-type Step =
-  | { plan: string }
-  | { done: string }
-  | { think: string }
-  | { tool: string; input: Record<string, unknown>; result: string; ms?: number; error?: boolean };
-
-interface TurnScript {
-  task?: string;
-  steps: Step[];
-  reply: string;
-  kind?: MessageKind;
-  files?: S.FileChange[];
-  commit?: string;
-  costUsd: number;
-}
 
 export interface RoundSetup {
   emit: (e: ServerEvent) => void;
@@ -55,135 +32,18 @@ export function createTeamRound({ emit, speed, id, store, channel, task, project
   // The Design Engineer maps the flow and then builds it (stage 51's team has no separate developer).
   const ux = design, dev = design;
   const worktree = S.worktreeOf(projectPath);
-  const now = () => new Date().toISOString();
-  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms / speed));
-
-  const say = (sender: Message['sender'], text: string) => {
-    const message: Message = {
-      id: id('message'), conversationId: channel.id, sender, agentId: null, kind: 'chat', text, blocks: [{ type: 'text', text }],
-      costUsd: null, createdAt: now(),
-    };
-    store(message);
-    emit({ type: 'message.created', message });
-  };
-  const taskChanged = (patch: Partial<Task>) => {
-    Object.assign(task, patch, { updatedAt: now() });
-    emit({ type: 'task.changed', task });
-  };
-
-  // The branch: files changed so far (latest patch per file, kept in order) and its commits.
-  const changed = new Map<string, S.FileChange>();
-  const commits: BranchChanges['commits'] = [];
-  let merged = false;
-  let fixed = false;
-
-  // ---- the team map: one round per request, a job per agent per wave
-  let round: TeamRound = { id: 0, conversationId: channel.id, coordinatorId: oscar.id, jobs: [] };
-  const publish = () => emit({ type: 'team.round', round });
-  const patchJob = (jobId: string, patch: Partial<TeamRoundJob>) => {
-    round = { ...round, jobs: round.jobs.map((j) => (j.id === jobId ? { ...j, ...patch } : j)) };
-    publish();
-  };
-  let wave = 0;
-  /** The waves still waiting, for the "Next: …" strip. */
-  let waiting: string[][] = [];
-  const schedule = (agentIds: string[], from: string | null) => {
-    wave += 1;
-    const previous = waiting.at(-1) ?? [];
-    const jobs = agentIds.map((agentId): TeamRoundJob => ({
-      id: `${wave}:${agentId}`, agentId, fromAgentId: from, waitingFor: previous.filter((x) => x !== agentId), phase: 'queued',
-    }));
-    round = { ...round, jobs: [...round.jobs, ...jobs] };
-    publish();
-    waiting = [...waiting, agentIds];
-    emit({ type: 'queue.changed', conversationId: channel.id, waves: waiting.slice(1) });
-    return jobs.map((j) => j.id);
-  };
-  const waveStarts = () => {
-    emit({ type: 'queue.changed', conversationId: channel.id, waves: waiting.slice(1) });
-  };
-  const waveEnds = () => {
-    waiting = waiting.slice(1);
-    emit({ type: 'queue.changed', conversationId: channel.id, waves: waiting.slice(1) });
-  };
-
-  /** Plays one agent turn: the live trace, block by block, then the saved reply. */
-  const turn = async (who: Agent, jobId: string, t: TurnScript) => {
-    const turnId = id('turn');
-    const startedAt = now();
-    emit({ type: 'turn.started', turnId, conversationId: channel.id, agentId: who.id, startedAt, ...(t.task && { task: t.task }) });
-    patchJob(jobId, { phase: 'working', turnId, handedAt: startedAt, task: t.task });
-    const trace: MessageBlock[] = [];
-    const block = (b: MessageBlock) => {
-      const stamped = { ...b, at: now() } as MessageBlock;
-      trace.push(stamped);
-      emit({ type: 'turn.block', turnId, block: stamped });
-    };
-    /** Fake typing: the text streams in a few letters at a time, at a pace you can read along with. */
-    const type = async (text: string) => {
-      for (let i = 0; i < text.length; i += 4) {
-        emit({ type: 'turn.delta', turnId, text: text.slice(i, i + 4) });
-        await wait(text[i + 3] === '\n' || text[i + 3] === '.' ? 90 : 30);
-      }
-    };
-    await wait(700);
-    for (const step of t.steps) {
-      if ('plan' in step) { block({ type: 'update', kind: 'plan', text: step.plan }); await wait(900); }
-      else if ('done' in step) { block({ type: 'update', kind: 'done', text: step.done }); await wait(500); }
-      else if ('think' in step) { block({ type: 'text', text: step.think }); await wait(300); }
-      else {
-        const callId = id('tool');
-        block({ type: 'tool_use', id: callId, name: step.tool, input: step.input });
-        await wait((step.ms ?? 900) * 0.7);
-        block({ type: 'tool_result', toolUseId: callId, content: step.result, isError: !!step.error });
-        await wait(200);
-      }
-    }
-    await wait(300);
-    await type(t.reply);
-    block({ type: 'text', text: t.reply });
-    if (t.files?.length) {
-      for (const f of t.files) {
-        // The fix edits a file that is new on the branch: against main it is still one new file, now the fixed version.
-        if (f === S.P.fix) { fixed = true; changed.set(f.path, S.newFile(f.path, S.SIGNUP_V2)); }
-        else changed.set(f.path, f);
-      }
-      trace.push({ type: 'file_changes', files: t.files.map(({ path, patch }) => ({ path, patch })), truncated: false, omitted: false });
-    }
-    if (t.commit) {
-      commits.unshift({ hash: HASHES[t.commit] ?? '0000000000', subject: t.commit, author: who.name, date: now() });
-    }
-    const message: Message = {
-      id: id('message'), conversationId: channel.id, sender: 'agent', agentId: who.id, kind: t.kind ?? 'chat', text: t.reply,
-      blocks: t.task ? [{ type: 'assignment', task: t.task }, ...trace] : trace, costUsd: t.costUsd, createdAt: startedAt,
-    };
-    store(message);
-    task.channel = { memberIds: channel.members.map((m) => m.id), costUsd: +((task.channel?.costUsd ?? 0) + t.costUsd).toFixed(3) };
-    emit({ type: 'turn.done', turnId, message });
-    patchJob(jobId, { phase: 'done', returnedAt: now(), messageId: message.id });
-  };
-
-  /** Adds the team to the channel, as Oscar's routing does. Anyone already in it is left as they are. */
-  const join = (who: Agent[]) => {
-    const fresh = who.filter((a) => !channel.members.some((m) => m.id === a.id));
-    if (!fresh.length) return;
-    channel.members = [...channel.members, ...fresh];
-    emit({ type: 'conversation.changed', conversation: channel });
-    const names = fresh.map((a) => `@${a.name}`);
-    say('system', `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ` : ''}${names.at(-1)} joined the channel, invited by ${oscar.name}.`);
-  };
-
-  const wt = (path: string) => `${worktree}/${path}`;
+  const stage = createStage({ emit, speed, id, store, channel, task, projectPath, branch: S.BRANCH, worktree, hashes: HASHES, manager: oscar });
+  const { wait, taskChanged, begin, schedule, waveStarts, waveEnds, turn, join, wt } = stage;
   let playing = false;
   let played = false;
+  let stopped = false;
   const finished: (() => void)[] = [];
 
   /** The whole round after the user's request. It plays once. */
   const play = async () => {
     if (playing || played) return;
     playing = true;
-    round = { id: round.id + 1, conversationId: channel.id, coordinatorId: oscar.id, jobs: [] };
-    publish();
+    begin();
     const [pm1] = schedule([oscar.id], null);
     waveStarts();
     await turn(oscar, pm1, {
@@ -300,7 +160,7 @@ export function createTeamRound({ emit, speed, id, store, channel, task, project
         { done: 'Fixed both problems; all 4 tests pass.' },
       ],
       reply: 'Fix round 1 done: Sign up is disabled while sending (and a second submit is ignored), and the error has `role="alert"`. All 4 tests pass; committed.',
-      files: [S.P.fix], commit: 'Lock Sign up while sending and announce errors', costUsd: 0.041,
+      files: [S.P.fix], onBranch: [S.newFile(S.P.fix.path, S.SIGNUP_V2)], commit: 'Lock Sign up while sending and announce errors', costUsd: 0.041,
     });
     waveEnds();
     await wait(600);
@@ -330,9 +190,8 @@ export function createTeamRound({ emit, speed, id, store, channel, task, project
   const playSolo = async () => {
     if (playing || played) return;
     playing = true;
-    round = { id: round.id + 1, conversationId: channel.id, coordinatorId: oscar.id, jobs: [] };
+    begin();
     const [job] = schedule([dev.id], null);
-    fixed = true;
     await turn(dev, job, {
       steps: [
         { plan: '1. Read the landing page and our tokens\n2. Add `validateEmail()`\n3. Build `NewsletterSignup` and place it\n4. Typecheck and commit' },
@@ -356,59 +215,15 @@ export function createTeamRound({ emit, speed, id, store, channel, task, project
     for (const fn of finished) fn();
   };
 
-  const changes = (): BranchChanges => {
-    const files = [...changed.values()];
-    return {
-      base: 'main', branch: S.BRANCH, repoPath: projectPath, worktreePath: merged ? null : worktree,
-      commits: merged ? [] : commits, files: merged ? [] : files.map(({ path, added, removed }) => ({ path, added, removed })),
-      patch: merged ? '' : files.map((f) => f.patch).join(''), truncated: false, uncommitted: [],
-      ahead: merged ? 0 : commits.length, behind: 0, merged, canPr: true,
-    };
-  };
-
-  const fileContent = (path: string) => {
-    const rel = path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : path.startsWith(`${projectPath}/`) ? path.slice(projectPath.length + 1) : path;
-    if (!changed.has(rel)) return null;
-    if (rel === 'src/components/NewsletterSignup.tsx') return fixed ? S.SIGNUP_V2 : S.SIGNUP_V1;
-    return S.CONTENTS[rel] ?? null;
-  };
-
-  /** The requests about the round's channel, branch and files. Anything else is the demo's: undefined. */
-  const handle = (method: string, url: URL, body: Body): Reply | undefined => {
-    const path = url.pathname.replace(/^\/api\//, '');
-    const [root, key, sub] = path.split('/');
-    if (method === 'GET' && path === 'local-file') {
-      const text = fileContent(url.searchParams.get('path') ?? '');
-      return text === null ? no(404, 'This file was moved or deleted.') : { status: 200, data: null, raw: text };
-    }
-    if (root === 'workspaces' && key === task.workspaceId && sub === 'worktrees') return ok(merged ? [] : [{ path: worktree, branch: S.BRANCH }]);
-    if (root === 'tasks' && key === task.id && !sub && method === 'PUT') { taskChanged(body as Partial<Task>); return ok(task); }
-    if (root !== 'conversations' || key !== channel.id) return undefined;
-    if (sub === 'files' && method === 'POST') {
-      return ok((body.paths as string[]).map((p) => {
-        const text = fileContent(p);
-        return { path: p, exists: text !== null, size: text?.length ?? null, modifiedAt: text !== null ? now() : null };
-      }));
-    }
-    if (sub === 'target') return ok({ cwd: merged ? projectPath : worktree, mode: 'worktree', workspaceId: task.workspaceId, branch: merged ? null : S.BRANCH, warning: null });
-    if (sub === 'branch-state') return ok({ git: true, branch: channel.branch, merged, worktree: merged ? null : worktree, dirty: false });
-    if (sub === 'changes') return ok(changes());
-    if (sub === 'merge') {
-      merged = true;
-      if (body.moveToDone) taskChanged({ status: 'done' });
-      return ok({ commit: 'a7d2e90f1b', task, worktreeError: null });
-    }
-    if (sub === 'pr') return no(400, 'The demo has no GitHub remote. In the real app this opens a pull request.');
-    if (sub === 'stop') return ok();
-    return undefined;
-  };
-
   return {
-    play, playSolo, handle,
+    play, playSolo, handle: stage.handle, worktree: stage.worktree,
     isPlaying: () => playing,
     hasPlayed: () => played,
+    /** Ends it at once. It can't be played again. */
+    stop: () => { if (!playing) return; stage.stop(); playing = false; played = true; stopped = true; },
+    wasStopped: () => stopped,
     /** The waves waiting behind the running one, for GET /queues. */
-    queue: () => waiting.slice(1),
+    queue: stage.queue,
     onFinished: (fn: () => void) => { finished.push(fn); },
   };
 }

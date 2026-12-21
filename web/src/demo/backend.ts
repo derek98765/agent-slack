@@ -1,15 +1,20 @@
 /** The demo's pretend server: just enough of the API, kept in memory, to walk through first run. It copies what
  *  server/src/firstRun.ts creates. Once the guided chat is over, anything you tell the Manager gets a suggested task card
- *  with the team for it; Start plays the team demo's scripted round (teamRound.ts) in a new work channel. Anything it doesn't know answers 501. */
+ *  with the team for it; Start plays the team demo's scripted round (teamRound.ts) in a new work channel. The Tasks page
+ *  has three tasks in To-do: moving one to In progress plays it in its own channel (todoRound.ts), and Start on the TODO
+ *  bar plays them all at once. Anything it doesn't know answers 501. */
 import {
   BUILT_IN_TEMPLATES, CLAUDE_MODELS, DEFAULT_MANAGER_NAME, FIRST_CHAT_NAME_SKIP_REPLY, FIRST_CHAT_REPLY_TYPING_MS, MAX_DISPLAY_NAME, MUSE_INSTALL, MUSE_MODELS, PM_ID, PORTRAIT_AVATAR,
-  STARTER_AGENTS, WORK_OPTIONS, firstChatClosing, firstChatRoster, firstChatStarterSelection, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome,
-  firstChatWorkPrompt, firstChatWorkReply, sameAgentName, setupNameAnswer, setupTeamAnswer, setupWorkAnswer, taskOfferOf, taskOfferText, workTeam,
+  STARTER_AGENTS, TASK_STATUSES, WORK_OPTIONS, firstChatClosing, firstChatRoster, firstChatStarterSelection, firstChatTeamOffer, firstChatTeamReply, firstChatWelcome,
+  firstChatWorkPrompt, firstChatWorkReply, positionAt, sameAgentName, setupNameAnswer, setupTeamAnswer, setupWorkAnswer, taskOfferOf, taskOfferText, workTeam,
   type Agent, type AgentEngine, type ConversationWithMembers, type Message, type ServerEvent, type SetupDraft, type SetupProviders,
-  type Task, type TaskOfferBlock, type TipKind, type UserProfile, type WorkChoice, type WorkspaceInfo,
+  type Task, type TaskOfferBlock, type TodoBarInfo, type UserProfile, type WorkChoice, type WorkspaceInfo,
 } from 'shared';
-import { createTeamRound, type Reply } from './teamRound.ts';
+import type { Reply } from './channelStage.ts';
+import { createTeamRound } from './teamRound.ts';
 import * as S from './teamScript.ts';
+import { createTodoRound } from './todoRound.ts';
+import { anyTodo, NEWSLETTER_TODO, TODOS, type TodoScript } from './todoScript.ts';
 
 /** Where the demo starts: Welcome, the setup steps, the first chat, or an app with nothing in it yet. */
 export type Step = 'welcome' | 'connect' | 'guided' | 'empty';
@@ -38,6 +43,8 @@ const no = (status: number, error: string): Reply => ({ status, data: { error } 
 
 /** The agents the scripted round needs. The Manager adds any the user didn't pick in the guided chat. */
 const ROUND_TEAM = ['Design Engineer', 'Visual Designer', 'QA Reviewer'] as const;
+/** How many of a run's tasks are worked on at the same time (MAX_LANES in server/src/lanes.ts). */
+const AT_ONCE = 3;
 /** What the Manager says to Keep chatting (server/src/chatTasks.ts). */
 const KEEP_CHATTING_REPLY = "Sure, let's keep talking. What would you like to change or ask before we start? When you're ready, I'll suggest it again.";
 
@@ -47,7 +54,6 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
   let guided: 'name' | 'work' | 'team' | null = null;
   let firstMain: ConversationWithMembers | undefined;
   let profile: UserProfile = { displayName: 'You', avatar: 'tpl:initials' };
-  let tipsSeen: TipKind[] = [];
   const defaultProjectPath = '/Users/you/Projects';
   let projectPath = defaultProjectPath;
   let agents: Agent[] = [];
@@ -89,9 +95,9 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     const main = addConversation({ kind: 'group', title: 'general', workspaceId: ws.id, isMain: true, members, orchestratorId: agents.find((a) => a.admin)?.id ?? null });
     return { ws, main };
   };
-  const post = (conversationId: string, sender: 'user' | 'agent', text: string, agentId: string | null = null, typingMs?: number, blocks: Message['blocks'] = [{ type: 'text', text }]) => {
+  const post = (conversationId: string, sender: Message['sender'], text: string, agentId: string | null = null, typingMs?: number, blocks: Message['blocks'] = [{ type: 'text', text }], kind: Message['kind'] = 'chat') => {
     const message: Message = {
-      id: id('message'), conversationId, sender, agentId, kind: 'chat' as Message['kind'], text,
+      id: id('message'), conversationId, sender, agentId, kind, text,
       blocks, costUsd: null, createdAt: now(),
     };
     (messages[conversationId] ??= []).push(message);
@@ -164,12 +170,197 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     return message;
   };
 
+  // ---- the To-do tasks
+
+  const columnOf = (status: Task['status'], without?: Task) =>
+    tasks.filter((t) => t !== without && !t.archivedAt && t.status === status).sort((a, b) => a.position - b.position);
+  const addTask = (workspaceId: string, fields: Partial<Task>): Task => {
+    const status = fields.status ?? 'backlog';
+    const task: Task = {
+      id: id('task'), workspaceId, title: fields.title ?? '', description: fields.description ?? '', status, assignee: fields.assignee ?? null,
+      priority: fields.priority ?? 'medium', branch: fields.branch ?? null, conversationId: null, position: positionAt(columnOf(status), Infinity),
+      prUrl: null, lastReport: null, startError: null, archivedAt: null, channel: null, createdAt: now(), updatedAt: now(),
+    };
+    tasks.push(task);
+    return task;
+  };
+  /** What the agents do for a task, by its id. One the user wrote has none of its own (`anyTodo`). */
+  const scripts = new Map<string, TodoScript>();
+  /** The tasks started so far, by task id. */
+  const todoRounds = new Map<string, ReturnType<typeof createTodoRound>>();
+  /** Start on the TODO bar: these tasks, all at once. */
+  interface Run { workspaceId: string; items: Task[]; done: Set<Task>; limitUsd: number; preparing: boolean }
+  let run: Run | null = null;
+
+  const mainOf = (workspaceId: string) => conversations.find((c) => c.workspaceId === workspaceId && c.isMain)!;
+  const todoChanged = (workspaceId: string) => emit({ type: 'todo.changed', workspaceId });
+  const patchTask = (task: Task, patch: Partial<Task>) => {
+    Object.assign(task, patch, { updatedAt: now() });
+    emit({ type: 'task.changed', task });
+    todoChanged(task.workspaceId);
+  };
+  /** Moves a card; `index` counts its column without it, and is the end when missing. */
+  const moveTask = (task: Task, status: Task['status'], index = Infinity) => patchTask(task, { status, position: positionAt(columnOf(status, task), index) });
+  const dollars = (usd: number) => `$${usd.toFixed(2)}`;
+  const tasksWord = (n: number) => (n === 1 ? '1 task' : `${n} tasks`);
+  const linkTo = (conv: ConversationWithMembers) => `[#${conv.title}](#/c/${conv.id})`;
+  const spentOn = (items: Task[]) => items.reduce((sum, t) => sum + (t.channel?.costUsd ?? 0), 0);
+
+  /** Starts one task, as server/src/taskFlow.ts does for a card moved to In progress: its channel and branch, the brief
+   *  there, and the team at work. Resolves true when it's finished, false when it was stopped. */
+  const startTodo = (task: Task): Promise<boolean> => {
+    const manager = admin()!;
+    const script = scripts.get(task.id) ?? anyTodo(task);
+    const ws = workspaces.find((w) => w.id === task.workspaceId)!;
+    if (!ws.isGit) { Object.assign(ws, { isGit: true, branch: 'main' }); emit({ type: 'workspaces.changed' }); }
+    const missing = [script.builder, 'QA Reviewer'].filter((name) => !agents.some((a) => sameAgentName(a.name, name)));
+    if (missing.length) addStarters(missing);
+
+    let channel = conversations.find((c) => c.id === task.conversationId);
+    if (!channel) {
+      const taken = (title: string) => conversations.some((c) => c.workspaceId === ws.id && c.title === title);
+      let title = script.slug;
+      for (let n = 2; taken(title); n++) title = `${script.slug}-${n}`;
+      channel = addConversation({ kind: 'group', title, workspaceId: ws.id, branch: `chat/${title}`, members: [manager], orchestratorId: manager.id, taskId: task.id });
+      emit({ type: 'conversation.created', conversation: channel });
+      post(mainOf(ws.id).id, 'system', `Started ${linkTo(channel)} for ${task.title}.`);
+    }
+    const conv = channel;
+    patchTask(task, { conversationId: conv.id, branch: conv.branch, channel: { memberIds: conv.members.map((a) => a.id), costUsd: task.channel?.costUsd ?? 0 } });
+    post(conv.id, 'user', `Moved to In progress: ${task.title}\n\n${task.description.trim() || '(no description)'}`, null, undefined, undefined, 'task');
+
+    const todoRound = createTodoRound({
+      speed, id, channel: conv, task, projectPath: ws.path!, script,
+      emit: (e) => {
+        emit(e);
+        if (e.type !== 'turn.done') return;
+        emit({ type: 'task.changed', task }); // its cost and members
+        // Once the turn has wrapped up: a run that reached its limit stops there.
+        setTimeout(() => { if (run?.items.includes(task) && spentOn(run.items) >= run.limitUsd) endRun('limit'); }, 0);
+      },
+      store: (m) => { (messages[m.conversationId] ??= []).push(m); conv.lastMessageAt = m.createdAt; },
+      team: { manager, builder: member(script.builder), qa: member('QA Reviewer') },
+    });
+    todoRounds.set(task.id, todoRound);
+    return todoRound.play();
+  };
+
+  /** Agents are at work on the task: in its own round, or the newsletter's from the first chat. */
+  const isPlaying = (task: Task) => todoRounds.get(task.id)?.state() === 'playing' || (task.conversationId !== null && task.conversationId === roundChannelId && !!round?.isPlaying());
+  const stopTodo = (task: Task) => {
+    if (!isPlaying(task)) return;
+    if (task.conversationId === roundChannelId) round!.stop();
+    todoRounds.get(task.id)?.stop();
+    post(task.conversationId!, 'system', 'Stopped.');
+  };
+
+  /** A card the user moved. Any move into In progress starts the team, unless it was already finished (one that was stopped
+   *  starts again, in the same channel). */
+  const afterMove = (task: Task, before: Task['status']) => {
+    const own = todoRounds.get(task.id);
+    const fresh = !task.conversationId || (own ? own.state() === 'stopped' : task.conversationId === roundChannelId && !!round?.wasStopped());
+    if (before !== 'in_progress' && task.status === 'in_progress' && fresh) return startAlone(task);
+    if (task.conversationId) post(task.conversationId, 'system', `${profile.displayName} moved this to ${TASK_STATUSES.find((s) => s.id === task.status)!.label}.`);
+  };
+  const startAlone = (task: Task) => {
+    void startTodo(task).then((finished) => {
+      if (!finished) return;
+      post(mainOf(task.workspaceId).id, 'agent', `Update from ${linkTo(todoRounds.get(task.id)!.channel)}:\n\n${task.lastReport}`, PM_ID);
+    });
+  };
+
+  const todoBar = (workspaceId: string): TodoBarInfo => {
+    const mine = run?.workspaceId === workspaceId ? run : null;
+    const open = columnOf('backlog').filter((t) => t.workspaceId === workspaceId && !mine?.items.includes(t)).length;
+    const main = mainOf(workspaceId);
+    return {
+      workspaceId, open, problem: null, maxLanes: AT_ONCE, cleanFirst: false, suggestedLimitUsd: Math.min(50, Math.max(5, open * 3)),
+      run: mine && {
+        channelId: main.id, title: main.title, state: mine.preparing ? 'preparing' : 'building', done: mine.done.size, total: mine.items.length,
+        working: mine.items.filter((t) => todoRounds.get(t.id)?.state() === 'playing').length,
+        spentUsd: spentOn(mine.items), limitUsd: mine.limitUsd, needsYou: null,
+      },
+    };
+  };
+
+  /** The end of a run: what is finished is in Done, the rest goes back to To-do, and the Manager reports in #general. */
+  const endRun = (why: 'stopped' | 'limit' | null) => {
+    const ended = run;
+    if (!ended) return;
+    run = null;
+    for (const task of ended.items) {
+      stopTodo(task);
+      if (!ended.done.has(task) && tasks.includes(task) && task.status === 'in_progress') moveTask(task, 'backlog', 0);
+    }
+    todoChanged(ended.workspaceId);
+    const { limitUsd } = ended;
+    // Without the ones the user deleted or archived meanwhile.
+    const items = ended.items.filter((t) => tasks.includes(t) && !t.archivedAt);
+    if (!items.length) return;
+    const done = items.filter((t) => ended.done.has(t));
+    const left = items.filter((t) => !ended.done.has(t));
+    const opener = why === 'stopped' ? `I stopped the team. ${done.length ? `${done.length} of ${tasksWord(items.length)} got done first.` : 'Nothing was finished yet.'}`
+      : why === 'limit' ? `I stopped because the run reached its ${dollars(limitUsd)} limit. ${done.length} of ${tasksWord(items.length)} got done.`
+      : left.length ? `We’re done with this round. ${done.length} of ${tasksWord(items.length)} got done.`
+      : `It’s all done: ${items.length === 1 ? 'the task is' : items.length === 2 ? 'both tasks are' : `all ${items.length} tasks are`} built and checked.`;
+    const line = (t: Task) => { const c = todoRounds.get(t.id)?.channel; return `- ${t.title}${c ? `: ${linkTo(c)}` : ''}`; };
+    post(mainOf(ended.workspaceId).id, 'agent', [
+      `@${profile.displayName} ${opener}`,
+      ...(done.length ? ['', '**Done**', ...done.map(line)] : []),
+      ...(left.length ? ['', '**Still open** (the next Start takes these again)', ...left.map(line)] : []),
+      '', `**Cost**: ${dollars(spentOn(items))} of the ${dollars(limitUsd)} limit.`,
+      ...(done.length ? ['', 'Each task’s work is on its own branch. Open its channel to look at it and merge it.'] : []),
+    ].join('\n'), PM_ID);
+  };
+
+  const startRun = (workspaceId: string, limitUsd: number, expected: number): Reply => {
+    if (run) return no(409, 'The team is already building this TODO.');
+    const items = columnOf('backlog').filter((t) => t.workspaceId === workspaceId);
+    if (!items.length) return no(409, 'There is nothing open in this TODO.');
+    if (items.length !== expected) return no(409, `The TODO changed while you were looking: it has ${tasksWord(items.length)} open now. Press Start again to see them.`);
+    const mine: Run = { workspaceId, items, done: new Set(), limitUsd, preparing: true };
+    run = mine;
+    const main = mainOf(workspaceId);
+    todoChanged(workspaceId);
+    post(main.id, 'agent', `I’m starting ${items.length === 1 ? 'your task' : `your ${items.length} tasks`} now${items.length > 1 ? ', side by side' : ''}. Each one gets its own channel, and the QA Reviewer checks it before it counts as done.`, PM_ID);
+    const queue = [...items];
+    const worker = async () => {
+      for (let task = queue.shift(); task && run === mine; task = queue.shift()) {
+        if (!tasks.includes(task) || task.archivedAt) continue;
+        if (task.status !== 'in_progress') moveTask(task, 'in_progress');
+        const finished = await startTodo(task);
+        if (run !== mine) return;
+        // Stopped in its own channel: it's left open.
+        if (!finished) { if (tasks.includes(task)) moveTask(task, 'backlog', 0); continue; }
+        mine.done.add(task);
+        moveTask(task, 'done', 0);
+      }
+    };
+    setTimeout(() => {
+      if (run !== mine) return;
+      mine.preparing = false;
+      void Promise.all(Array.from({ length: AT_ONCE }, worker)).then(() => { if (run === mine) endRun(null); });
+    }, 1_600 / speed);
+    return ok({ channelId: main.id });
+  };
+
+  /** A channel and its card are archived together, whichever one was picked. */
+  const archivePair = (conv: ConversationWithMembers | undefined, task: Task | undefined, archivedAt: string | null): Reply => {
+    if (!conv && !task) return no(404, 'not found');
+    if (task && archivedAt) stopTodo(task);
+    if (conv) { conv.archivedAt = archivedAt; emit({ type: 'conversation.changed', conversation: conv }); }
+    if (task) patchTask(task, { archivedAt });
+    return ok({ conversation: conv ?? null, task: task ?? null, keptWorktree: null, warning: null });
+  };
+
   /** What finishing setup creates. `bare` (`empty`) leaves out the starter agents and the first project. */
   const provision = (draft: SetupDraft, bare = false) => {
     const manager = addAgent({ ...draft, id: PM_ID, role: 'Manager', admin: true });
     addConversation({ kind: 'direct', title: manager.name, members: [manager] });
     if (!bare) {
-      firstMain = addProject('My Workspace', `${projectPath}/My Workspace`, []).main;
+      const { ws, main } = addProject('My Workspace', `${projectPath}/My Workspace`, []);
+      firstMain = main;
+      for (const script of TODOS) scripts.set(addTask(ws.id, script).id, script);
       guided = 'name';
       post(dmOf(PM_ID)!.id, 'agent', firstChatWelcome(manager.name), PM_ID);
     }
@@ -242,6 +433,7 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
       startError: null, archivedAt: null, channel: { memberIds: channel.members.map((a) => a.id), costUsd: 0 }, createdAt: now(), updatedAt: now(),
     };
     tasks.push(task);
+    scripts.set(task.id, NEWSLETTER_TODO); // if it's stopped and started again
     emit({ type: 'conversation.created', conversation: channel });
     emit({ type: 'task.changed', task });
 
@@ -284,28 +476,24 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     if (what === 'start' && !offer.options?.[body.option ?? 0]) return no(400, 'That option no longer exists.');
     if (what === 'start') return ok(startWork(message, body.workspaceId, body.option));
     if (what === 'todo') {
-      const task: Task = {
-        id: id('task'), workspaceId: body.workspaceId, title: offer.title, description: offer.brief, status: 'backlog', assignee: null,
-        priority: 'medium', branch: null, conversationId: null, position: serial, prUrl: null, lastReport: null, startError: null,
-        archivedAt: null, channel: null, createdAt: now(), updatedAt: now(),
-      };
-      tasks.push(task);
+      const task = addTask(body.workspaceId, { title: offer.title, description: offer.brief });
+      scripts.set(task.id, NEWSLETTER_TODO);
       emit({ type: 'task.changed', task });
+      todoChanged(task.workspaceId);
       return ok({ message: settleOffer(message, { status: 'todo', workspaceId: body.workspaceId }) });
     }
     return no(501, 'Not part of this demo.');
   };
 
   /** The Manager's answer to anything said once the round has started: where the work is. */
-  const roundStatus = () => round!.hasPlayed()
+  const roundStatus = () => round!.wasStopped()
+    ? `The newsletter signup was stopped. Move its card back to In progress on the Tasks page and the team goes on in ${channelLink()}.`
+    : round!.hasPlayed()
     ? `The newsletter signup is done: see ${channelLink()}. This demo plays one round; reload to start over.`
     : `${conversations.find((c) => c.id === roundChannelId)?.members.length === 2 ? 'Design Engineer' : 'The team'} is still on the newsletter signup in ${channelLink()}. I’ll tell you here when it’s done.`;
 
   if (step === 'guided') provision(DEFAULT_DRAFT);
-  if (step === 'empty') {
-    provision(DEFAULT_DRAFT, true);
-    tipsSeen = ['channel', 'dm', 'approval', 'tasks', 'skills', 'memory'];
-  }
+  if (step === 'empty') provision(DEFAULT_DRAFT, true);
 
   const starterWorkspaceId = () => guided === null ? firstMain?.workspaceId : null;
   const setupState = () => {
@@ -353,8 +541,43 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     const path = url.pathname.replace(/^\/api\//, '');
     const [root, key, sub, extra] = path.split('/');
     const is = (m: string, p: string) => method === m && path === p;
-    const fromRound = round?.handle(method, url, body);
-    if (fromRound) return fromRound;
+    const task = root === 'tasks' ? tasks.find((t) => t.id === key) : root === 'conversations' ? tasks.find((t) => t.conversationId === key) : undefined;
+
+    if ((root === 'tasks' || root === 'conversations') && method === 'POST' && (sub === 'archive' || sub === 'unarchive')) {
+      const convId = root === 'conversations' ? key : task?.conversationId;
+      return archivePair(conversations.find((c) => c.id === convId), task, sub === 'archive' ? now() : null);
+    }
+    if (root === 'tasks' && !sub && method === 'PUT') {
+      if (!task) return no(404, 'not found');
+      const { status = task.status, index, stop, acrossProjects: _across, base: _base, ...patch } = body;
+      const before = task.status;
+      if (status !== before && run?.items.includes(task)) {
+        return { status: 409, data: { inRun: true, error: "The team is building this as part of the TODO, and one task can't be stopped on its own. To move it, press Stop on the TODO bar first." } };
+      }
+      const stops = status !== before && status !== 'in_progress' && isPlaying(task);
+      if (stops && !stop) return { status: 409, data: { busy: true, error: 'agents are still working on this task' } };
+      Object.assign(task, patch);
+      if (status !== before || typeof index === 'number') moveTask(task, status, index);
+      else patchTask(task, {});
+      if (stops) stopTodo(task);
+      if (status !== before) afterMove(task, before);
+      return ok(task);
+    }
+    if (root === 'conversations' && sub === 'stop' && task) { stopTodo(task); return ok(); }
+    if (root === 'workspaces' && sub === 'todo-run') {
+      if (!workspaces.some((w) => w.id === key)) return no(404, 'not found');
+      if (method === 'GET') return ok(todoBar(key));
+      if (extra === 'start') return startRun(key, body.limitUsd, body.items);
+      if (extra === 'stop') { endRun('stopped'); return ok(); }
+    }
+    // A task's own round first: it goes on in the channel of a newsletter round that was stopped.
+    const played = [...todoRounds.values(), ...(round ? [round] : [])];
+    if (root === 'workspaces' && sub === 'worktrees') return ok(played.flatMap((r) => r.worktree()));
+    for (const r of played) {
+      const reply = r.handle(method, url, body);
+      if (reply) return reply;
+    }
+    if (is('GET', 'local-file')) return no(404, 'This file was moved or deleted.');
 
     if (is('GET', 'setup')) return ok(setupState());
     if (is('GET', 'setup/providers')) return ok(providers());
@@ -404,7 +627,10 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     if (is('GET', 'conversations')) return ok(conversations);
     if (is('GET', 'agents')) return ok(agents);
     if (is('GET', 'unread')) return ok(unread);
-    if (is('GET', 'queues')) return ok(round && roundChannelId ? { [roundChannelId]: round.queue() } : {});
+    if (is('GET', 'queues')) return ok({
+      ...(round && roundChannelId ? { [roundChannelId]: round.queue() } : {}),
+      ...Object.fromEntries([...todoRounds.values()].map((r) => [r.channel.id, r.queue()])),
+    });
     if (is('GET', 'agents-last-used')) return ok({});
     if (is('GET', 'activity') || is('GET', 'portraits')) return ok([]);
     if (root === 'activity' && method === 'POST') return ok({ ids: [] });
@@ -428,11 +654,6 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
       }
       return ok({ path: projectPath, defaultPath: defaultProjectPath });
     }
-    if (is('GET', 'settings')) return ok({ tipsSeen });
-    if (is('PUT', 'settings')) {
-      tipsSeen = body.tipSeen ? [...new Set([...tipsSeen, body.tipSeen as TipKind])] : [];
-      return ok({ tipsSeen });
-    }
     if (is('GET', 'profile')) return ok(profile);
     if (is('PUT', 'profile')) { profile = { ...profile, ...body }; emit({ type: 'profile.changed', profile }); return ok(profile); }
 
@@ -447,20 +668,20 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
     if (is('POST', 'fs/pick')) return ok(body.prompt?.includes('new projects') ? { path: '/Users/you/Documents', info: null } : { path: FOLDER, info: folder });
     if (is('GET', 'fs/dirs')) return ok(folder);
     if (root === 'workspaces' && sub === 'tasks') {
-      if (method === 'GET') return ok(tasks.filter((t) => t.workspaceId === key));
-      const task: Task = {
-        id: id('task'), workspaceId: key, title: '', description: '', status: 'backlog', assignee: null, priority: 'medium' as Task['priority'],
-        branch: null, conversationId: null, position: serial, prUrl: null, lastReport: null, startError: null,
-        createdAt: now(), updatedAt: now(), ...body,
-      } as Task;
-      tasks.push(task);
-      return ok(task);
+      if (method === 'GET') return ok(tasks.filter((t) => t.workspaceId === key && !t.archivedAt));
+      const created = addTask(key, body);
+      todoChanged(key);
+      if (created.status === 'in_progress') startAlone(created);
+      return ok(created);
     }
-    if (is('GET', 'tasks')) return ok(tasks);
+    if (is('GET', 'tasks')) return ok(tasks.filter((t) => !t.archivedAt));
     if (root === 'tasks' && !sub) {
-      if (method === 'DELETE') { tasks = tasks.filter((t) => t.id !== key); return ok(); }
-      const task = tasks.find((t) => t.id === key);
-      return task && method === 'PUT' ? ok(Object.assign(task, body)) : no(404, 'not found');
+      if (!task || method !== 'DELETE') return no(404, 'not found');
+      stopTodo(task);
+      tasks = tasks.filter((t) => t !== task);
+      emit({ type: 'task.deleted', taskId: task.id, workspaceId: task.workspaceId });
+      todoChanged(task.workspaceId);
+      return ok();
     }
 
     if (is('POST', 'agents')) {
@@ -543,6 +764,13 @@ export function createBackend(step: Step, emit: (e: ServerEvent) => void, open: 
         return ok(conv);
       }
       if (!sub && method === 'DELETE') {
+        // Its card goes with it, as in the app.
+        if (task) {
+          stopTodo(task);
+          tasks = tasks.filter((t) => t !== task);
+          emit({ type: 'task.deleted', taskId: task.id, workspaceId: task.workspaceId });
+          todoChanged(task.workspaceId);
+        }
         conversations = conversations.filter((c) => c.id !== key);
         emit({ type: 'conversation.deleted', conversationId: key });
         return ok();
