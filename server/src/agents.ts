@@ -89,6 +89,7 @@ export function parseAgentFile(id: string, text: string): Agent {
     mindId: optStr(f.mindId),
     // Only when the file picks skills, so an agent that has them all reads as before.
     ...(f.skills === undefined || f.skills === null ? {} : { skills: strList(f.skills, []) }),
+    ...(optStr(f.templateId) ? { templateId: optStr(f.templateId)! } : {}),
     ...(isSourcePath(f.source) ? { source: f.source } : {}),
     ...(f.useChrome === true ? { useChrome: true } : {}),
     disallowedTools: strList(f.disallowedTools, []),
@@ -117,6 +118,7 @@ export function serializeAgent(a: Agent): string {
     // Written only when there are some, so other agents' files stay as they were.
     ...(a.skills?.length ? { skills: a.skills } : {}),
     ...(a.useChrome ? { useChrome: true } : {}),
+    ...(a.templateId ? { templateId: a.templateId } : {}),
     askPatterns: a.askPatterns, disallowedTools: a.disallowedTools,
     alwaysAllow: a.alwaysAllow, maxBudgetUsd: a.maxBudgetUsd,
     // Written only while on vacation, so working agents' files stay as they were.
@@ -173,6 +175,7 @@ export class AgentStore {
       replyLength: input.replyLength ?? 'medium', tone: input.tone ?? null, engine: input.engine ?? 'claude', model: input.model ?? null,
       ...(input.reasoningEffort && ENGINES[input.engine ?? 'claude'].effort ? { reasoningEffort: input.reasoningEffort } : {}),
       sandbox: input.sandbox ?? DEFAULT_SANDBOX, networkAccess: input.networkAccess ?? false, mindId: input.mindId ?? null,
+      ...(input.templateId ? { templateId: input.templateId } : {}),
       ...(input.skills?.length ? { skills: input.skills } : {}), ...(input.source ? { source: input.source } : {}), ...(input.useChrome ? { useChrome: true } : {}),
       disallowedTools: input.disallowedTools ?? [], askPatterns: input.askPatterns ?? DEFAULT_ASK_PATTERNS,
       alwaysAllow: input.alwaysAllow ?? [], maxBudgetUsd: input.maxBudgetUsd ?? null, createdAt: ts, updatedAt: ts,

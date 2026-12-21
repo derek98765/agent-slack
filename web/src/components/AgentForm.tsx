@@ -247,7 +247,7 @@ export default function AgentForm({ agent, template, onTyped, onCreated, portrai
     ...(f.engine === 'minds' ? { mindId: f.mindId || null } : {}),
     // Saving something else never touches the engine, so it can't cancel a switch that started meanwhile.
     ...(agent && !engineTouched ? Object.fromEntries(ENGINE_FIELDS.map((k) => [k, undefined])) : {}),
-    skills: f.skills, useChrome: f.useChrome,
+    skills: f.skills, useChrome: f.useChrome, ...(!agent && template ? { templateId: template.id } : {}),
   });
   /** Saves the agent. Another engine while it is replying asks first: an empty error when the user backs out, with nothing
    *  saved (the save group stops quietly on it). */

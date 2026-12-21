@@ -6,8 +6,14 @@ import type { PreviewBlock } from './previews.ts';
  *  the newer card can be started. chatting: the user wants to keep talking about it before choosing. */
 export type TaskOfferStatus = 'open' | 'started' | 'here' | 'todo' | 'replaced' | 'chatting';
 
-/** One way to staff a suggested task: a label, the agents who would work on it, and why. */
-export interface TaskOption { label: string; agentIds: string[]; reason?: string }
+/** Someone a card would add to the team once the user agrees: a new agent made from a template or, with `agentId`, the
+ *  agent they already have from it, given back the `skills` (folders) it lost. `name`: as the card shows it. */
+export interface TeamAddition { templateId: string; name: string; agentId?: string; skills?: string[] }
+
+/** One way to staff a suggested task: a label, the agents who would work on it, and why. `adds`: who starting it adds to
+ *  the team. `skills`: what each agent could do when it was suggested, by id, checked again on Start. No agents and
+ *  nothing to add: the Manager picks from the team in the new channel. */
+export interface TaskOption { label: string; agentIds: string[]; reason?: string; adds?: TeamAddition[]; skills?: Record<string, string[]> }
 
 /** On the agent's reply that suggests a task (a TASK block in its text). */
 export interface TaskOfferBlock {

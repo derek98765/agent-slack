@@ -1375,6 +1375,7 @@ button.btn[aria-disabled="true"]::after { content:''; position:absolute; inset:-
 .task-choice-head { display:flex; align-items:center; gap:var(--space-8); flex-wrap:wrap; }
 .task-choice-label { font-weight:700; color:var(--ink); }
 .task-choice-note { margin-top:var(--space-tight); font-size:var(--text-xs); line-height:1.45; color:var(--ink-muted); }
+.task-choice-add { display:flex; align-items:center; gap:var(--space-6); margin-top:var(--space-4); font-size:var(--text-xs); color:var(--ink); }
 .task-offer > .task-choice-note { margin-top:var(--space-10); }
 .task-choice-team { flex-shrink:0; gap:var(--space-4); }
 .task-choice-team > * { width:36px; height:36px; }

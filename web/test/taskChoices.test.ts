@@ -6,7 +6,9 @@ import type { Agent, ConversationWithMembers, TaskOfferBlock, WorkspaceInfo } fr
 import { api } from '../src/api.ts';
 import TaskOfferCard from '../src/components/TaskOfferCard.tsx';
 import { useStore } from '../src/store.ts';
-import { workChoices } from '../src/taskChoices.ts';
+import { additionMark, workChoices } from '../src/taskChoices.ts';
+import { ProjectTeamCard } from '../src/components/GuidedSetup.tsx';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 const block = (more: Partial<TaskOfferBlock> = {}): TaskOfferBlock => ({ type: 'task_offer', title: 'Add dark mode', brief: 'Do it.', status: 'open', ...more });
 const dm = (admin: boolean): Pick<ConversationWithMembers, 'kind' | 'members'> => ({ kind: 'direct', members: [{ id: admin ? 'manager' : 'ada', admin } as Agent] });
@@ -71,5 +73,39 @@ describe("the ways to work on a DM's suggested task", () => {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('someone new on a card', () => {
+  const fresh = { templateId: 'ppt-designer', name: 'Ppt Designer' };
+
+  it('marks who it adds', () => {
+    expect(additionMark(fresh)).toBe('New');
+    expect(additionMark({ ...fresh, agentId: 'v', skills: ['a'] })).toBe('Adds 1 skill');
+    expect(additionMark({ ...fresh, agentId: 'v', skills: ['a', 'b'] })).toBe('Adds 2 skills');
+  });
+
+  it('says so on its row and on the button, only while that row is picked', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const conv = { ...dm(true), id: 'dm', title: 'Manager', workspaceId: null } as ConversationWithMembers;
+    const offer = block({ options: [{ label: 'Slide designer', agentIds: [], adds: [fresh] }, { label: 'Your team', agentIds: ['ada'] }] });
+    const host = document.createElement('div');
+    const card = createRoot(host);
+    try {
+      await act(() => card.render(createElement(TaskOfferCard, { messageId: 'offer', block: offer, conv })));
+      const [first, second] = host.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+      expect(first.textContent).toContain('Ppt DesignerNew');
+      expect(first.querySelector('.task-choice-team')?.getAttribute('aria-label')).toBe('Ppt Designer');
+      expect(host.querySelector('.task-offer-start')!.textContent).toBe('Add and start');
+      await act(async () => second.click());
+      expect(host.querySelector('.task-offer-start')!.textContent).toBe('Start');
+    } finally { await act(() => card.unmount()); vi.unstubAllGlobals(); }
+  });
+
+  it('marks them on the team card too', () => {
+    const proposal = { type: 'team_proposal' as const, sourceMessageId: 'u', agents: [{ id: 'new:ppt-designer', name: 'Ppt Designer', reason: 'Designs the deck.', add: fresh }] };
+    const html = renderToStaticMarkup(createElement(ProjectTeamCard, { proposal, messageId: 'm', conversationId: 'c' }));
+    expect(html).toContain('>New<');
+    expect(html).toContain('Add and use team');
   });
 });

@@ -905,7 +905,7 @@ export class Orchestrator {
     const planningInstructions = planning ? [
       `This is #${conv.title}, a project planning channel. Project files are read-only here. Start implementation in a separate branch channel.`,
       'If the user explicitly asks you to add an existing agent to this channel, call add_member directly. That invitation is separate from staffing new work.',
-      'Answer ordinary questions and reviews here. A new project idea with real work to scope (such as “I want to build a website”) gets a selectable team card: use list_agents and then suggest_team with the smallest relevant group of available agents. Do not write out team suggestions in plain text or invite the suggested team into this channel.',
+      'Answer ordinary questions and reviews here. A new project idea with real work to scope (such as “I want to build a website”) gets a selectable team card: use list_agents and then suggest_team with the smallest relevant group, chosen by their skills: available agents, plus the expert list_agents offers (new:<template id>) when nobody has a skill the work needs. Do not write out team suggestions in plain text or invite the suggested team into this channel.',
       'Use ASK for a focused follow-up whenever a scope decision would materially change what gets built. Continue scoping as the user answers. Choosing a team authorizes starting when the scope is clear, but never replaces an unresolved scope answer.',
       planningTaskRule,
       'Only to split a request into several channels, use open_suggested_work for each, which asks first. Give it a title too: a few readable words like a session name ("Launch page for Hello Minds"), not the channel name.',

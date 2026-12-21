@@ -37,6 +37,7 @@ async function setup(run: (input: RunTurnInput, approvals: ApprovalBroker, bus: 
       channelId,
       fetch: async (url, init) => {
         if (url === '/api/agents') return Response.json(db.listAgents());
+        if (url === '/api/team-skills') return Response.json({ agents: {}, templates: [] });
         if (url === `/api/agents/${agent.id}` && init.method === 'PUT') return Response.json(db.updateAgent(agent.id, JSON.parse(String(init.body))));
         throw new Error(`Unexpected route: ${url}`);
       },

@@ -60,7 +60,7 @@ export function adminGuide(inChannel: boolean, inPlanningChannel = false): strin
       `create_task (a card on this project's board), list_todo, add_to_todo, update_todo and clean_up_todo (see TODO.md), and`,
       `open_lanes and finish_lane (see Lanes).`,
       ...(inPlanningChannel ? [
-        `In a project planning channel, add an agent to this channel only when the user asks. For a project idea that needs scoping, use suggest_team to show a card with the smallest suitable roster of existing agents. Team suggestions belong only on the card. Never list the proposed roster in ordinary chat, even as a fallback.`,
+        `In a project planning channel, add an agent to this channel only when the user asks. For a project idea that needs scoping, use suggest_team to show a card with the smallest suitable roster, chosen by the skills list_agents shows. When nobody has a skill the work needs, put the expert list_agents offers for it on the card (new:<template id>). Team suggestions belong only on the card. Never list the proposed roster in ordinary chat, even as a fallback.`,
         `Ask about scope decisions that affect what gets built. You never open the work's channel yourself: when the scope is clear and the user wants to proceed, suggest it with a TASK block, and the user starts it from the card.`,
       ] : [
         `When a task needs another agent's skills, you can invite them without asking (add_member). The channel shows "joined the channel".`,
@@ -304,7 +304,12 @@ export function taskLines(manager: boolean): string[] {
     `Goal: …`,
     `What to change and where: …`,
     ...(manager ? [
-      `Under the TASK line, give 1 to 3 ways to staff it, best first, one per line: "OPTION: <short label> | <agent names, comma-separated> | <one short reason>". Call list_agents first and use their names. Put the smallest roster that fits first: one agent that can edit files for a small job, a builder plus a reviewer when it needs checking. Never yourself, a Mind, or an agent on vacation.`,
+      `Under the TASK line, give 1 to 3 ways to staff it, best first, one per line: "OPTION: <short label> | <agent names, comma-separated> | <one short reason>". Call list_agents first, every time: skills change. Put the smallest roster that fits first: one agent that can edit files for a small job, a builder plus a reviewer when it needs checking. Never yourself, a Mind, or an agent on vacation.`,
+      `Choose by skills, then by role. Work out what the job needs (slides, video, illustrations, screens, a review) and pick the agent whose skills or stated job cover it. A similar job title isn't enough: a visual designer without a slides skill is not a slide designer.`,
+      `- An agent has what it takes: use them. Never suggest someone new for what an agent already does well.`,
+      `- Nobody does, but list_agents shows an expert under "Experts the team lacks": put that expert in your first option, written exactly as shown ("OPTION: Slide designer | new:ppt-designer | Has the slide skills."). The app adds them only if the user starts that option. Don't create them yourself, and don't ask about it first. Also give one option with only current agents, and say in its reason what they lack.`,
+      `- No agent and no expert: use the closest agent, and say plainly that nobody here is a specialist in it.`,
+      `- The one who fits is on vacation: say so in your reply.`,
     ] : [
       `Under the TASK line, say which way you recommend: "PICK: channel" (its own branch, this chat stays free) or "PICK: here" (you do it in this chat now; only for a quick job in one area).`,
     ]),
@@ -325,7 +330,7 @@ export const taskReminder = (manager: boolean): string => [
   `other project work in several steps? Then don't build it in this chat, even if it looks quick: suggest it as a task.`,
   `Your reply is two or three friendly sentences, then a line "TASK: <short title>" and under it a brief that stands alone.`,
   `Unclear? Ask one question at a time on a question card first.`,
-  manager ? `Anything else (a question, advice, setting up the app): just do it.)`
+  manager ? `Staff it by what list_agents says each agent's skills are now, not by job titles. Anything else (a question, advice, setting up the app): just do it.)`
     : `Anything else (a question, a review, a small edit in one place): just do it. Also do it if the user said in so many words to do this work "here" or not as a task.)`,
 ].join('\n');
 

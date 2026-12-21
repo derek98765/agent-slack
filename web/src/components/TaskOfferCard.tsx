@@ -8,7 +8,7 @@ import { composer } from '../composer.ts';
 import { ensureProjectFolder } from '../dmProject.ts';
 import { openProjectBoard } from '../menus.ts';
 import { isWorking, serverEventListeners, useStore } from '../store.ts';
-import { type Choice, workChoices } from '../taskChoices.ts';
+import { additionMark, type Choice, newAgentFace, workChoices } from '../taskChoices.ts';
 import { AgentAvatar } from './Avatar.tsx';
 import Icon from './Icon.tsx';
 import Select from './Select.tsx';
@@ -124,7 +124,7 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
           </Button>
           <Button appearance="primary" className="task-offer-start" disabled={!!busy || (needsProject && (noProject || !!conv.archivedAt))}
             data-tip={noProject ? 'Pick a project first' : undefined} onClick={() => choose(way)}>
-            {way.kind === 'chat' ? way.label : busy === pickedKey && pickedKey !== 'here' ? 'Starting…' : error?.what === pickedKey && pickedKey !== 'here' && !error.text.endsWith(NO_OPTION) ? 'Try again' : way.kind === 'here' ? 'Do it here' : 'Start'}
+            {way.kind === 'chat' ? way.label : busy === pickedKey && pickedKey !== 'here' ? 'Starting…' : error?.what === pickedKey && pickedKey !== 'here' && !error.text.endsWith(NO_OPTION) ? 'Try again' : way.kind === 'here' ? 'Do it here' : way.kind === 'option' && way.adds ? 'Add and start' : 'Start'}
           </Button>
         </div>
       </>) : (
@@ -146,7 +146,9 @@ export default function TaskOfferCard({ messageId, block, conv }: { messageId: s
  *  right (names in their tip), and the reason under it. */
 function ChoiceRow({ choice, on, disabled, onPick }: { choice: Row; on: boolean; disabled: boolean; onPick: () => void }) {
   const agents = useStore((s) => s.agents);
-  const team = choice.kind === 'option' ? choice.agentIds.flatMap((id) => agents.find((a) => a.id === id) ?? []) : [];
+  const adds = (choice.kind === 'option' && choice.adds) || [];
+  const team = choice.kind === 'option'
+    ? [...choice.agentIds.flatMap((id) => agents.find((a) => a.id === id) ?? []), ...adds.filter((a) => !a.agentId).map(newAgentFace)] : [];
   const note = choice.kind === 'option' ? choice.reason : choice.note;
   return (
     <Button appearance="plain" type="button" role="radio" aria-checked={on} className="qc-row task-choice" disabled={disabled} onClick={onPick}>
@@ -157,6 +159,9 @@ function ChoiceRow({ choice, on, disabled, onPick }: { choice: Row; on: boolean;
           {choice.recommended && <Pill className="success">Recommended</Pill>}
         </span>
         {note && <span className="task-choice-note">{note}</span>}
+        {adds.map((a) => (
+          <span key={a.templateId} className="task-choice-add"><b>{a.name}</b><Pill className="accent framed">{additionMark(a)}</Pill></span>
+        ))}
       </span>
       {team.length > 0 && (
         <span className="avatar-stack task-choice-team" data-tip={team.map((a) => a.name).join(', ')} aria-label={team.map((a) => a.name).join(', ')}>

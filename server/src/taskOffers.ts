@@ -1,6 +1,8 @@
-import { canWrite, onVacation, taskOfferOf, taskOfferText, taskReportOf, type Agent, type Message, type MessageBlock, type TaskOption, type TaskOfferBlock, type TaskOfferStatus } from 'shared';
+import { canWrite, taskOfferOf, taskOfferText, taskReportOf, type Agent, type Message, type MessageBlock, type TaskOption, type TaskOfferBlock, type TaskOfferStatus } from 'shared';
 import type { Db } from './db.ts';
+import { enginesInfo } from './engines.ts';
 import type { EventBus } from './events.ts';
+import { findTemplate, resolveStaff, rosterable, skillsNow, type SkillContext } from './teamSkills.ts';
 
 /** Stage 52: an agent suggests a task by ending its reply with "TASK: <title>" and a brief. This file reads
  *  that block and tells the agent later what became of it; chatTasks.ts starts the task and reports back. */
@@ -100,30 +102,36 @@ export async function settleTaskOffer(db: Db, bus: EventBus, messageId: string, 
   return message;
 }
 
-/** Who can be on a roster: not the Manager, not a Mind, not an agent on vacation. */
-const rosterable = (a: Agent) => !a.admin && a.engine !== 'minds' && !onVacation(a);
+/** The choice the app adds when every option of the Manager's needs someone new. */
+export const CURRENT_TEAM = { label: 'Your current team', agentIds: [], reason: 'No new agent. The Manager picks from the agents you have.' } satisfies TaskOption;
 
-/** The Manager's options as agents: names or slugs matched, anyone who can't take part dropped, an option left empty
- *  (or with one agent who can't write) dropped. */
-export function resolveOptions(agents: Agent[], raw: RawOption[]): TaskOption[] {
+/** The Manager's options as agents: names or slugs matched, anyone who can't take part dropped, an option left empty (or
+ *  with one agent who can't write) dropped, and so is one whose expert can't be added. "new:<template>" is someone the
+ *  user agrees to add by starting it, so there is always one choice that adds nobody. */
+export function resolveOptions(agents: Agent[], raw: RawOption[], ctx: SkillContext = { engines: enginesInfo }): TaskOption[] {
   const out: TaskOption[] = [];
   for (const o of raw) {
-    const ids: string[] = [];
-    for (const n of o.names) {
-      const a = agents.find((x) => x.name.toLowerCase() === n.toLowerCase() || x.slug.toLowerCase() === n.toLowerCase());
-      if (a && rosterable(a) && !ids.includes(a.id)) ids.push(a.id);
+    const staff = resolveStaff(agents, o.names, ctx);
+    if (!staff) continue;
+    const { agentIds, adds } = staff;
+    const fresh = adds.filter((a) => !a.agentId);
+    if (!agentIds.length && !fresh.length) continue;
+    if (agentIds.length + fresh.length === 1) {
+      const only = fresh.length ? findTemplate(fresh[0].templateId)! : agents.find((x) => x.id === agentIds[0])!;
+      if (!canWrite(only)) continue;
     }
-    const only = ids.length === 1 ? agents.find((x) => x.id === ids[0]) : null;
-    if (!ids.length || (only && !canWrite(only))) continue;
-    out.push({ label: o.label, agentIds: ids, ...(o.reason ? { reason: o.reason } : {}) });
+    const skills = skillsNow(agents, agentIds, ctx.home);
+    out.push({ label: o.label, agentIds, ...(o.reason ? { reason: o.reason } : {}), ...(adds.length ? { adds } : {}), ...(skills ? { skills } : {}) });
   }
+  if (out.length && out.every((o) => o.adds)) out.splice(MAX_OPTIONS - 1, 1, CURRENT_TEAM);
   return out;
 }
 
-/** Null when the roster still holds under the same rules, else the text to refuse with. */
-export function rosterProblem(agents: Agent[], agentIds: string[]): string | null {
+/** Null when the roster still holds under the same rules, else the text to refuse with. `joining`: how many new agents
+ *  would work beside them. */
+export function rosterProblem(agents: Agent[], agentIds: string[], joining = 0): string | null {
   const found = agentIds.map((id) => ({ id, a: agents.find((x) => x.id === id) }));
-  const bad = found.find(({ a }) => !a || !rosterable(a)) ?? (agentIds.length === 1 && !canWrite(found[0]!.a!) ? found[0] : undefined);
+  const bad = found.find(({ a }) => !a || !rosterable(a)) ?? (agentIds.length + joining === 1 && found[0] && !canWrite(found[0].a!) ? found[0] : undefined);
   return bad ? `${bad.a?.name ?? 'An agent'} is no longer available. Ask the Manager for another option.` : null;
 }
 

@@ -3,8 +3,9 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { MAX_LANES } from './lanes.ts';
+import { templateAgent, type TeamSkills } from './teamSkills.ts';
 import {
-  APP_SERVER, APP_TOOLS, ENGINES, PREVIEW_PAGES_MAX, nextFreeName, sameAgentName, templateEngine,
+  APP_SERVER, APP_TOOLS, PREVIEW_PAGES_MAX, sameAgentName,
   type Agent, type AgentTemplate, type ConversationWithMembers, type EnginesInfo, type Task, type TodoBarInfo, type WorkspaceInfo,
 } from 'shared';
 
@@ -39,6 +40,8 @@ export function expandPath(p: string): string {
  *  channel tools are there, and they act on that channel and its workspace. */
 export function createAppTools(opts: { fetch: AppFetch; channelId?: string | null; main?: boolean; workSourceId?: string }): AppTools {
   const here = opts.channelId ?? null;
+  /** The Manager's DM and #general, where a card can offer someone new. */
+  const canStaff = !here || !!opts.main;
   const call = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
     const res = await opts.fetch(url, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = res.status === 204 ? null : await res.json().catch(() => null);
@@ -84,6 +87,14 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
   };
 
   const describeAgent = (a: Agent) => `- ${a.name} (id ${a.id})${a.admin ? ' [Manager: you]' : ''}${a.status === 'vacation' ? ' [on vacation]' : ''}: ${a.description || '(no description)'} · ${a.engine}${a.model ? ` ${a.model}` : ''}${a.reasoningEffort ? ` (${a.reasoningEffort} effort)` : ''}`;
+  /** A template worth a word to the Manager: one the team lacks, and what to write to suggest it. */
+  const describeTemplate = (t: TeamSkills['templates'][number]): string[] => {
+    if (t.state === 'covered') return [];
+    if (t.state === 'adds') return [`- new:${t.id}: ${t.agent} was made as the ${t.name} but no longer has ${t.missing!.join(', ')}. Suggesting new:${t.id} offers the user to give those back to ${t.agent}.`];
+    if (t.state === 'away') return [`- ${t.name}: ${t.agent} is this expert but is on vacation. Say so if the work needs them. A copy can't be suggested.`];
+    if (t.state === 'blocked') return [`- ${t.name}: can't be added, because ${t.reason}.`];
+    return [`- new:${t.id} (${t.name}, not made yet): ${t.description}.${t.skills.length ? ` Skills: ${t.skills.join(', ')}` : ''}`];
+  };
   const describeChannel = (c: ConversationWithMembers, ws: WorkspaceInfo[]) =>
     `- #${c.title} (id ${c.id}) in ${(c.workspaceId ? ws.find((w) => w.id === c.workspaceId)?.name ?? '?' : 'no project')} · ${c.isMain ? 'main channel (read-only project files)' : c.taskId ? 'work (has a task card)' : 'discussion'}${c.archivedAt ? ' · archived' : ''} · members: ${c.members.filter((m) => !m.admin).map((m) => m.name).join(', ') || 'only you'}`;
   /** The channel a member tool acts on: this one in a channel, else the one named. */
@@ -126,7 +137,12 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return lines(list.map((w) => `- ${w.name} (id ${w.id}): ${w.path ?? 'folder not set on this laptop'}${w.isGit ? ` · git, ${w.branch ?? 'detached'}` : ' · not a git repo'}`), 'No projects yet.');
     }), { alwaysLoad: true }),
 
-    tool('list_agents', "List the user's agents with their ids, roles and models.", {}, () => run(async () => lines((await agents()).map(describeAgent), 'No agents.')), { alwaysLoad: true }),
+    tool('list_agents', `List the user's agents with their ids, roles, models and the skills each one has now.${canStaff ? ' Then the experts the team lacks, from the templates.' : ''}`, {}, () => run(async () => {
+      const [list, team] = await Promise.all([agents(), call<TeamSkills>('GET', '/api/team-skills')]);
+      const roster = lines(list.map((a) => `${describeAgent(a)}${a.admin || a.engine === 'minds' ? '' : `\n  Skills: ${team.agents[a.id]?.join(', ') || 'none'}`}`), 'No agents.');
+      const experts = canStaff ? team.templates.flatMap(describeTemplate) : [];
+      return experts.length ? `${roster}\n\nExperts the team lacks:\n${experts.join('\n')}` : roster;
+    }), { alwaysLoad: true }),
 
     tool('list_templates', 'List the built-in agent templates.', {}, () => run(async () => {
       const { templates } = await call<{ templates: AgentTemplate[] }>('GET', '/api/templates');
@@ -177,13 +193,7 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
         const t = templates.find((x) => x.id === a.templateId) ?? templates.find((x) => sameAgentName(x.name, a.templateId!));
         if (!t) throw new Error(`No template "${a.templateId}". Templates: ${templates.map((x) => x.id).join(', ')}.`);
         // A template whose engine this Mac lacks runs on Claude, with Claude's default model (as the form does).
-        const { engine, model } = templateEngine(t, await call<EnginesInfo>('GET', '/api/engines'));
-        body = {
-          name: nextFreeName(t.name, taken), avatar: t.avatar, description: t.description, persona: t.persona, language: t.language,
-          replyLength: t.replyLength, tone: t.tone, engine, model,
-          sandbox: t.sandbox, networkAccess: t.networkAccess, askPatterns: t.askPatterns, disallowedTools: t.disallowedTools, maxBudgetUsd: t.maxBudgetUsd,
-          skills: t.skills, useChrome: t.useChrome && ENGINES[engine].chrome,
-        };
+        body = { ...templateAgent(t, await call<EnginesInfo>('GET', '/api/engines'), taken), avatar: t.avatar, portrait: null };
       } else {
         if (!a.name?.trim()) throw new Error('Give a name, or a templateId.');
         body = { name: a.name.trim() };
@@ -193,15 +203,15 @@ export function createAppTools(opts: { fetch: AppFetch; channelId?: string | nul
       return `Created ${agent.name} (id ${agent.id}) with its DM.`;
     }), { alwaysLoad: true }),
 
-    tool('suggest_team', 'Show a selectable team card in this project planning channel using existing agents. Ask scope questions separately and wait for the user to choose the team. Never write out the proposed roster in chat.', {
+    tool('suggest_team', 'Show a selectable team card in this project planning channel. Match agents by the skills list_agents shows; an expert the team lacks can be on it too, and joins only when the user chooses them. Ask scope questions separately and wait for the user to choose the team. Never write out the proposed roster in chat.', {
       agents: z.array(z.object({
-        agent: z.string().describe('Existing agent id or name'),
+        agent: z.string().describe('Agent id or name, or new:<template id> for an expert the team lacks, as list_agents gives it'),
         reason: z.string().trim().min(1).max(180).describe('What this agent would do for this request'),
       })).min(1),
     }, (a) => run(async () => {
       if (!here || !opts.main || !opts.workSourceId) throw new Error('Suggest a team from a user request in a project planning channel.');
       const list = await agents();
-      const picks = a.agents.map(({ agent, reason }) => ({ id: findAgent(list, agent).id, reason }));
+      const picks = a.agents.map(({ agent, reason }) => ({ id: /^new\s*:/i.test(agent) ? agent.trim().toLowerCase().replace(/^new\s*:\s*/, 'new:') : findAgent(list, agent).id, reason }));
       await call('POST', `/api/conversations/${here}/team-proposal`, { agents: picks, sourceMessageId: opts.workSourceId });
       return 'Team card shown. Ask only about scope still needed to start. Do not repeat the roster in your reply.';
     }), { alwaysLoad: true }),
